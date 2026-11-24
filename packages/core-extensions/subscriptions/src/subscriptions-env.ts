@@ -9,6 +9,8 @@ export const subscriptionsEnv = defineEnv({
 	vars: {
 		SUBSCRIPTIONS_STRIPE_SECRET_KEY: { type: 'string' },
 		SUBSCRIPTIONS_STRIPE_WEBHOOK_SECRET: { type: 'string' },
+		SUBSCRIPTIONS_STRIPE_PUBLISHABLE_KEY: { type: 'string' },
+		SUBSCRIPTIONS_CHECKOUT_UI: { type: 'string' },
 		SUBSCRIPTIONS_MOLLIE_API_KEY: { type: 'string' },
 		SUBSCRIPTIONS_MOLLIE_WEBHOOK_SECRETS: { type: 'string' },
 		SUBSCRIPTIONS_MOLLIE_ACCESS_TOKEN: { type: 'string' },
