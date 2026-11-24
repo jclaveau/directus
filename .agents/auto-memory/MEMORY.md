@@ -78,6 +78,7 @@ line appended below.
 ## fork (22) — branches, PR naming, licensing, derived branches, worktrees
 `.agents/auto-memory/index/fork.md`
 
+- [Diverge from upstream freely](feedback_directus_diverge_from_upstream_freely.md) — upstream diff is never a cost: don't cite it in designs, options or risks
 - [New feats base on v11.10.1-hhh-dev](feedback_directus_new_feat_base_hhh_dev.md) — fetch + sync hhh-dev first
 - [Derived branches regenerate themselves](project_scalabus_derived_branches.md) — never hand-edit `*-dist` / `ci-dialect-*`
 - [Worktrees share the main tree's node_modules](project_directus_worktree_shared_node_modules.md) — cross-package tests resolve from the main tree's branch
