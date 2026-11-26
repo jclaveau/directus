@@ -2,6 +2,7 @@
 
 Full hooks for this area. The routing keys live in `../MEMORY.md`.
 
+- [Cover upstream code too](../feedback_directus_cover_upstream_code_too.md) — 95% on the whole project is the goal; a missed upstream line is never "low value"
 - [core-extensions package traps](../project_directus_core_extensions_package_traps.md) — undeclared @directus/utils dep, unverified subagent tests, Stylelint Empty source (#681), mutant-branch proof of red
 - [CodeQL CSRF alert on a new route](../reference_directus_codeql_csrf_alert_new_route.md) — alert #25 (app.ts cookie-parser) dismissed won't fix 2026-11-04: SameSite=lax + CORS
 - [Re-pin a consumer lockfile to a new dist sha](../reference_directus_dist_repin_lockfile_integrity.md) — pnpm will not refresh tarball integrity; compute it, cross-check pnpm's `Actual`, swap sha + integrity
