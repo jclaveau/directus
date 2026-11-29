@@ -7,7 +7,7 @@ import {
 	isDirectusError,
 } from '@directus/errors';
 import type { PrimaryKey, RegisterUserInput } from '@directus/types';
-import express from 'express';
+import express, { type Router } from 'express';
 import Joi from 'joi';
 import checkRateLimit from '../middleware/rate-limiter-registration.js';
 import { respond } from '../middleware/respond.js';
@@ -18,7 +18,14 @@ import { AuthenticationService } from '../services/authentication.js';
 import { MetaService } from '../services/meta.js';
 import { TFAService } from '../services/tfa.js';
 import { UsersService } from '../services/users.js';
+import {
+	createLDAPAuthRouter,
+	createOAuth2AuthRouter,
+	createOpenIDAuthRouter,
+} from '../auth/drivers/index.js';
+import type { IdentityPurpose } from '../types/index.js';
 import asyncHandler from '../utils/async-handler.js';
+import { getAuthProviders } from '../utils/get-auth-providers.js';
 import { mutationBatchingFromQuery } from '../utils/mutation-batching-from-query.js';
 import { sanitizeQuery } from '../utils/sanitize-query.js';
 
@@ -304,6 +311,70 @@ router.delete(
 	respond,
 );
 
+const addIdentitySchema = Joi.object({
+	kind: Joi.string().valid('password')
+		.required(),
+	value: Joi.string().email()
+		.required(),
+});
+
+/**
+ * Point 6 C: an identity is added, never rewritten. A password identity
+ * starts unverified, its address mailed a token.
+ */
+router.post(
+	'/me/identities',
+	asyncHandler(async (req, res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
+		}
+
+		const { error, value } = addIdentitySchema.validate(req.body);
+
+		if (error) {
+			throw new InvalidPayloadError({ reason: error.message });
+		}
+
+		const service = new UsersService({
+			accountability: req.accountability,
+			schema: req.schema,
+		});
+
+		const identityId = await service.addPasswordIdentity(
+			req.accountability.user,
+			value.value,
+		);
+
+		res.locals['payload'] = { data: { id: identityId } };
+
+		return next();
+	}),
+	respond,
+);
+
+router.patch(
+	'/me/identities/:identity',
+	asyncHandler(async (req, _res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
+		}
+
+		const service = new UsersService({
+			accountability: req.accountability,
+			schema: req.schema,
+		});
+
+		await service.updateIdentity(
+			req.accountability.user,
+			req.params['identity']!,
+			req.body ?? {},
+		);
+
+		return next();
+	}),
+	respond,
+);
+
 router.delete(
 	'/me/identities/:identity',
 	asyncHandler(async (req, _res, next) => {
@@ -497,12 +568,13 @@ const registerSchema = Joi.object<RegisterUserInput>({
 	email: Joi.string().email().required(),
 	password: Joi.string().required(),
 	verification_url: Joi.string().uri(),
+	token: Joi.string(),
 	first_name: Joi.string(),
 	last_name: Joi.string(),
 });
 
 router.post(
-	'/register',
+	'/register/password',
 	checkRateLimit,
 	asyncHandler(async (req, _res, next) => {
 		const { error, value } = registerSchema.validate(req.body);
@@ -534,5 +606,64 @@ router.get(
 	}),
 	respond,
 );
+
+/**
+ * The router a provider's link or register flow starts at: point 4 A, a link
+ * starts at `/users/me/identities/<provider>`; point 31 B, a register at
+ * `/users/register/<provider>`.
+ */
+function createIdentityRouter(
+	providerName: string,
+	providerDriver: string,
+	identityPurpose: IdentityPurpose,
+): Router | undefined {
+	switch (providerDriver) {
+		case 'oauth2':
+			return createOAuth2AuthRouter(providerName, identityPurpose);
+
+		case 'openid':
+			return createOpenIDAuthRouter(providerName, identityPurpose);
+
+		case 'ldap':
+			return createLDAPAuthRouter(providerName, identityPurpose);
+
+		// Point 3 A: the ACS callback carries no state a link could name its
+		// account by
+		case 'saml':
+			return identityPurpose === 'link'
+				? createRefusedLinkRouter(providerName)
+				: undefined;
+	}
+
+	return undefined;
+}
+
+function createRefusedLinkRouter(providerName: string): Router {
+	return express.Router().all('/', () => {
+		throw new InvalidPayloadError({
+			reason: `The provider ${JSON.stringify(providerName)} can't link an identity`,
+		});
+	});
+}
+
+for (const authProvider of getAuthProviders()) {
+	for (const identityPurpose of ['link', 'register'] as const) {
+		const identityRouter = createIdentityRouter(
+			authProvider.name,
+			authProvider.driver,
+			identityPurpose,
+		);
+
+		if (identityRouter === undefined) {
+			continue;
+		}
+
+		const mountPath = identityPurpose === 'link'
+			? `/me/identities/${authProvider.name}`
+			: `/register/${authProvider.name}`;
+
+		router.use(mountPath, identityRouter);
+	}
+}
 
 export default router;
