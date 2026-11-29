@@ -55,7 +55,13 @@ export const registerUser =
 	<Schema>(
 		email: string,
 		password: string,
-		options: { verification_url?: string; first_name?: string; last_name?: string } = {},
+		options: {
+			verification_url?: string;
+			first_name?: string;
+			last_name?: string;
+			/** The token mailed to an address another account held unverified */
+			token?: string;
+		} = {},
 	): RestCommand<void, Schema> =>
 	() => ({
 		path: `/users/register/password`,

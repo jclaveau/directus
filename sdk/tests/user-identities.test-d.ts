@@ -1,5 +1,6 @@
 import { assertType, describe, test } from 'vitest';
 import type { DirectusUser, DirectusUserPayload } from '../src/index.js';
+import type { registerUser } from '../src/rest/commands/utils/users.js';
 
 describe('a user reads its emails through identities', () => {
 	test('the user holds identities and no email', () => {
@@ -35,5 +36,9 @@ describe('a user reads its emails through identities', () => {
 
 		// @ts-expect-error the api refuses an email key on a users write
 		assertType<DirectusUserPayload<any>>({ email: 'ada@example.com' });
+	});
+
+	test('a register sends the token mailed to an address held unverified', () => {
+		assertType<Parameters<typeof registerUser>[2]>({ token: 'mailed-token' });
 	});
 });
