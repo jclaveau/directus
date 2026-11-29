@@ -103,6 +103,24 @@ function refuseIdentityRewrite(identityRows: Partial<UserIdentity>[]): void {
 	}
 }
 
+/** Point 6 C: a nested or direct identity update writes `primary` only */
+function refuseUnpatchableIdentityKeys(
+	identityRows: Partial<UserIdentity>[],
+): void {
+	for (const identityRow of identityRows) {
+		const refusedKey = Object.keys(identityRow).find((identityKey) => {
+			return identityKey !== 'id'
+				&& !PATCHABLE_IDENTITY_KEYS.includes(identityKey);
+		});
+
+		if (refusedKey !== undefined) {
+			throw new InvalidPayloadError({
+				reason: `You can't change the ${JSON.stringify(refusedKey)} value manually`,
+			});
+		}
+	}
+}
+
 function toPasswordIdentityValues(
 	identityRows: Partial<UserIdentity>[],
 ): string[] {
@@ -385,6 +403,7 @@ export class UsersService extends ItemsService {
 				const nestedIdentities = toNestedIdentities(data);
 
 				refuseIdentityRewrite(nestedIdentities.updated);
+				refuseUnpatchableIdentityKeys(nestedIdentities.updated);
 
 				// One address can belong to one user only, across every key.
 				const addedValues = toPasswordIdentityValues(nestedIdentities.created);
@@ -1064,15 +1083,7 @@ export class UsersService extends ItemsService {
 		data: Partial<UserIdentity>,
 	): Promise<void> {
 		refuseIdentityRewrite([data]);
-
-		const refusedKey = Object.keys(data)
-			.find((identityKey) => !PATCHABLE_IDENTITY_KEYS.includes(identityKey));
-
-		if (refusedKey !== undefined) {
-			throw new InvalidPayloadError({
-				reason: `You can't change the ${JSON.stringify(refusedKey)} value manually`,
-			});
-		}
+		refuseUnpatchableIdentityKeys([data]);
 
 		await transaction(this.knex, async (trx) => {
 			const userIdentities: { id: string; primary: boolean }[] = await trx

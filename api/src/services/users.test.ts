@@ -543,6 +543,29 @@ describe('Integration Tests', () => {
 				]]));
 			});
 
+			it.each([
+				[{ update: [{ id: 'identity-id-1', kind: 'github' }] }, `"kind"`],
+				[[{ id: 'identity-id-1', user: 'user-id-53' }], `"user"`],
+			])('refuses a nested identity update of %j, naming %s', async (
+				nestedIdentities,
+				refusedKey,
+			) => {
+				const opts: MutationOptions = {};
+
+				await service.updateMany(
+					['user-id-52'],
+					{ identities: nestedIdentities },
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+					'user-id-52',
+					new InvalidPayloadError({
+						reason: `You can't change the ${refusedKey} value manually`,
+					}),
+				]]));
+			});
+
 			it('passes a nested identity update of its primary flag', async () => {
 				const opts: MutationOptions = {};
 
