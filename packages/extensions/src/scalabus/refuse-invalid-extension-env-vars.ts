@@ -1,4 +1,4 @@
-import { CORE_ENV_VAR_PREFIXES } from '@directus/env';
+import { CORE_ENV_VAR_PREFIXES } from '@directus/constants';
 import type { ExtensionEnvVars } from './define-env.js';
 
 const ENV_VAR_PREFIX_REGEX = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_$/;
