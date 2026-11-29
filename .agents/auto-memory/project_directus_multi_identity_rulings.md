@@ -167,6 +167,15 @@ logout call the provider that opened the session.
   with no email nor SSO id fail the migration. 7 B (refuse provider/
   external_identifier) not answered. 1: "even if unverified, it should trigger a
   duplicate" read as asked (conflicts view vs register refused).
+- **Point 1 = D, jean 2026-11-29 (overturns 1 A/S3-side claim refusal for
+  unverified holds only):** an address another account holds unverified still
+  refuses bob's register (RECORD_NOT_UNIQUE). A password reset on an address
+  whose identity is unverified mails NO reset token: it mails the address
+  "This address logs in with "<provider>"." + "Not yours? Register it: <token>".
+  `POST /users/register` with that token drops the unverified hold and creates
+  bob's `password` identity verified. A verified hold is never dropped (9 A:
+  admin moves it). Closes the takeover where a reset on ada's unverified primary
+  handed bob ada's account. New blackbox step `these mails were sent`.
 - **Dropped by that review (reviewer's call, not jean's):** `verifyPassword` skipping
   an unconfigured provider (ends in `InvalidCredentialsError`); misleading log text on
   concurrent email syncs; concurrent first logins of one subject → 403 (predates #772).
