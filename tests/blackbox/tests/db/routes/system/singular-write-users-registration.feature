@@ -142,7 +142,7 @@ Feature: A visitor registers and verifies the email address
       | 2       | directus_access          | 2      | 0      | 0      | 0      |
       | 2       | directus_settings        | 3      | 0      | 0      | 0      |
       | 2       | directus_user_identities | 3      | 1      | 0      | 0      |
-      | 2       | directus_users           | 1      | 1      | 1      | 0      |
+      | 2       | directus_users           | 1      | 1      | 0      | 0      |
       | 3       | directus_access          | 2      | 0      | 0      | 0      |
       | 3       | directus_settings        | 2      | 0      | 0      | 0      |
       | 3       | directus_user_identities | 1      | 0      | 0      | 0      |
