@@ -206,7 +206,14 @@ logout call the provider that opened the session.
 - **31 = A (2026-11-29):** a first SSO login of an unknown subject is refused
   ("Invalid user credentials."); an account is made only by register or an admin.
   `AUTH_<PROVIDER>_ALLOW_PUBLIC_REGISTRATION` loses its effect: handle it at build
-  (refuse at boot naming the var, per the bad-env-var rule, or drop it). The reviewer's held rename list
+  (refuse at boot naming the var, per the bad-env-var rule, or drop it).
+- **26 = C (2026-11-29):** two callbacks. `/auth/login/<provider>/callback` is a
+  lookup only, never writes an identity. `/users/me/identities/<provider>/callback`
+  is the only identity write: it trusts `linkUser` from its own signed cookie
+  (`oauth2.<provider>.link`; SameSite=strict withholds the session there), and the
+  INVALID_TOKEN retry re-signs that cookie. The driver gets one redirect_uri per
+  purpose; the consumer registers the 2nd at the IdP (docs name it), else
+  `redirect_uri_mismatch` on link. All #772 choices now ruled. The reviewer's held rename list
   was never saved: re-propose names at build for `link-user`, `sso-identity`,
   `user-identities`, `verified-email`, `app/src/utils/user-email.ts`. 1 D adds a
   blackbox step `these mails were sent`.
