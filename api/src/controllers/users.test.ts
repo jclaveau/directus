@@ -151,7 +151,8 @@ describe('users controller DELETE /me/identities/:identity', () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/me/identities/:identity';
+			return l.route?.path === '/me/identities/:identity'
+				&& l.route.methods.delete === true;
 		});
 
 		await layer!.route!.stack[0]!.handle(
@@ -172,7 +173,8 @@ describe('users controller DELETE /me/identities/:identity', () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/me/identities/:identity';
+			return l.route?.path === '/me/identities/:identity'
+				&& l.route.methods.delete === true;
 		});
 
 		await layer!.route!.stack[0]!.handle(

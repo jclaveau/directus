@@ -112,13 +112,13 @@ test('findAuthProvider answers undefined for an unknown provider', async () => {
 	expect(findAuthProvider('gitlab')).toBe(undefined);
 });
 
-test('a provider named email fails the boot', async () => {
-	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
+test('a provider named password fails the boot', async () => {
+	mockedDeps.env = { AUTH_PROVIDERS: ['password'] };
 
 	await expect(registerAuthProviders()).rejects.toThrow('process.exit');
 
 	expect(mockedDeps.logger.error).toHaveBeenCalledExactlyOnceWith(
-		'Cannot name an auth provider "email": it is the kind of the identities'
-		+ ' the default provider logs in with.',
+		'Cannot name an auth provider "password": it is the kind of the identities'
+		+ ' the local providers log in with.',
 	);
 });

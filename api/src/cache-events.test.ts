@@ -242,6 +242,7 @@ beforeEach(() => {
 
 	mockDb.batchInsert = vi.fn();
 	mockDb.raw = vi.fn();
+	mockDb.ref = vi.fn();
 	mockDb.client = { config: { client: 'pg' } };
 	// persistStreamBatch wraps its inserts in a transaction; run the callback with the
 	// same mock so batchInsert/builder assertions still see the calls.
