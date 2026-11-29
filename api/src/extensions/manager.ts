@@ -383,7 +383,7 @@ export class ExtensionManager {
 				const extensionPrefixes = this.extensionNamesByEnvPrefix.entries();
 
 				for (const [extensionPrefix, extensionNames] of extensionPrefixes) {
-					if (!undeclaredName.startsWith(extensionPrefix)) {
+					if (true) {
 						continue;
 					}
 
