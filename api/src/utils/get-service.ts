@@ -24,6 +24,7 @@ import {
 	VersionsService,
 	WebhooksService,
 } from '../services/index.js';
+import { IDENTITIES_COLLECTION } from '../auth/utils/user-identities.js';
 
 /**
  * Select the correct service for the given collection. This allows the individual services to run
@@ -69,6 +70,9 @@ export function getService(collection: string, opts: AbstractServiceOptions): It
 			return new TranslationsService(opts);
 		case 'directus_users':
 			return new UsersService(opts);
+		// The nested identities of a users write
+		case IDENTITIES_COLLECTION:
+			return new ItemsService(IDENTITIES_COLLECTION, opts);
 		case 'directus_versions':
 			return new VersionsService(opts);
 		case 'directus_webhooks':
