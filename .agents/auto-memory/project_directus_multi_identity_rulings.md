@@ -211,10 +211,16 @@ logout call the provider that opened the session.
   and its first identity, gated by `directus_settings.public_registration` (403
   FORBIDDEN "Public registration is disabled" like `/users/register`), role from
   `public_registration_role`. LDAP: POST `/users/register/ldap`. Third redirect
-  URI per provider. `AUTH_<P>_ALLOW_PUBLIC_REGISTRATION` dropped, boot refused
-  while set. Open at build: does `AUTH_<P>_DEFAULT_ROLE_ID` stay a per-provider
+  URI per provider. `AUTH_<P>_ALLOW_PUBLIC_REGISTRATION` kept, see 32. Open at build: does `AUTH_<P>_DEFAULT_ROLE_ID` stay a per-provider
   override; does `/users/register` become `/users/register/password`; the app's
   "register with <p>" button.
+- **32 = B (2026-11-29):** `directus_settings.public_registration` is the master
+  switch; `AUTH_<P>_ALLOW_PUBLIC_REGISTRATION` only narrows it (`=false` closes that
+  provider, unset inherits, `=true` never opens what the setting closed: 403).
+  The `password` provider gets the same flag, so SSO-only signup = setting true +
+  password flag false. Changelog both upgrade traps: setting on + SSO flag unset now
+  OPENS that provider; upstream SSO onboarding (setting false + flag true) closes
+  until the setting is turned on and password narrowed.
 - **26 = C (2026-11-29):** two callbacks. `/auth/login/<provider>/callback` is a
   lookup only, never writes an identity. `/users/me/identities/<provider>/callback`
   is the only identity write: it trusts `linkUser` from its own signed cookie
