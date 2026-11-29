@@ -15,9 +15,10 @@ export function getSystemFieldRowsWithAuthProviders(): FieldMeta[] {
 
 			systemField.options['choices'] = [
 				{ text: '$t:password', value: PASSWORD_IDENTITY_KIND },
-				...getAuthProviders().map(({ name }) => {
-					return { text: formatTitle(name), value: name };
-				}),
+				// A local provider's identities are of kind `password` (24 B)
+				...getAuthProviders()
+					.filter(({ driver }) => driver !== 'local')
+					.map(({ name }) => ({ text: formatTitle(name), value: name })),
 			];
 		}
 
