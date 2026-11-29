@@ -1,3 +1,4 @@
+import { defineEnv } from '@directus/extensions/scalabus';
 import { afterEach, expect, test, vi } from 'vitest';
 
 // The bundles declaring their entries in code: what a load reads off their
@@ -677,6 +678,275 @@ test('fails the boot on a name under a core prefix nothing declares', async () =
 		'"DB_HOTS" is under the core prefix "DB_",'
 			+ ' but core declares no such variable.',
 	));
+
+	expect(exitSpy).toHaveBeenCalledWith(1);
+});
+
+test('boots a defineEnv prefix of several words under a core one', async () => {
+	const exitSpy = vi.spyOn(process, 'exit')
+		// process.exit returns never: the stub returns so the test goes on.
+		.mockImplementation(() => undefined as never);
+
+	mocks.extensions = {
+		module: new Map([
+			[
+				'maintenance',
+				{
+					type: 'bundle',
+					name: 'maintenance',
+					path: '/extensions/maintenance',
+					entrypoint: { app: 'app.js', api: 'api.js' },
+					entriesFrom: 'code',
+					entries: [],
+				},
+			],
+		]),
+		registry: new Map(),
+	};
+
+	mocks.settings = [
+		{
+			id: 'maintenance-id',
+			source: 'module',
+			folder: 'maintenance',
+			bundle: null,
+			enabled: true,
+		},
+		{
+			id: 'vacuum-id',
+			source: 'module',
+			folder: 'vacuum',
+			bundle: 'maintenance-id',
+			enabled: true,
+		},
+	];
+
+	mocks.rawEnvVarValues = {
+		DB_VACUUM_CRON_FREQUENCY: '0 6 * * *',
+		DB_HOTS: 'localhost',
+	};
+
+	mocks.importCodeBundles.mockResolvedValue({
+		codeBundles: [
+			{
+				source: 'module',
+				folder: 'maintenance',
+				name: 'maintenance',
+				apiPath: '/extensions/maintenance/api.js',
+				entries: [
+					defineEnv({
+						prefix: 'DB_VACUUM_',
+						vars: { DB_VACUUM_CRON_FREQUENCY: { type: 'string' } },
+					}).defineHook('vacuum', vi.fn()),
+				],
+			},
+		],
+		failures: [],
+	});
+
+	mocks.pathExists.mockResolvedValue(false);
+
+	await new ExtensionManager().initialize({ schedule: false, watch: false });
+
+	expect(mocks.env).toEqual({
+		SERVE_APP: true,
+		TEMP_PATH: '/tmp/directus-test',
+		EXTENSIONS_SANDBOX_MEMORY: 128,
+		EXTENSIONS_SANDBOX_TIMEOUT: 10000,
+		DB_VACUUM_CRON_FREQUENCY: '0 6 * * *',
+	});
+
+	expect(mocks.logger.error).toHaveBeenCalledWith(new Error(
+		'"DB_HOTS" is under the core prefix "DB_",'
+			+ ' but core declares no such variable.',
+	));
+
+	expect(exitSpy).toHaveBeenCalledWith(1);
+});
+
+test('fails the boot on a typo under a core and an extension prefix', async () => {
+	const exitSpy = vi.spyOn(process, 'exit')
+		// process.exit returns never: the stub returns so the test goes on.
+		.mockImplementation(() => undefined as never);
+
+	mocks.extensions = {
+		module: new Map([
+			[
+				'maintenance',
+				{
+					type: 'bundle',
+					name: 'maintenance',
+					path: '/extensions/maintenance',
+					entrypoint: { app: 'app.js', api: 'api.js' },
+					entriesFrom: 'code',
+					entries: [],
+				},
+			],
+		]),
+		registry: new Map(),
+	};
+
+	mocks.settings = [
+		{
+			id: 'maintenance-id',
+			source: 'module',
+			folder: 'maintenance',
+			bundle: null,
+			enabled: true,
+		},
+		{
+			id: 'vacuum-id',
+			source: 'module',
+			folder: 'vacuum',
+			bundle: 'maintenance-id',
+			enabled: true,
+		},
+	];
+
+	mocks.rawEnvVarValues = {
+		DB_VACUUM_CRON_FREQUNCY: '0 6 * * *',
+	};
+
+	mocks.importCodeBundles.mockResolvedValue({
+		codeBundles: [
+			{
+				source: 'module',
+				folder: 'maintenance',
+				name: 'maintenance',
+				apiPath: '/extensions/maintenance/api.js',
+				entries: [
+					defineEnv({
+						prefix: 'DB_VACUUM_',
+						vars: { DB_VACUUM_CRON_FREQUENCY: { type: 'string' } },
+					}).defineHook('vacuum', vi.fn()),
+				],
+			},
+		],
+		failures: [],
+	});
+
+	mocks.pathExists.mockResolvedValue(false);
+
+	await new ExtensionManager().initialize({ schedule: false, watch: false });
+
+	expect(mocks.logger.error).toHaveBeenCalledWith(new Error([
+		'"DB_VACUUM_CRON_FREQUNCY" is under the core prefix "DB_",'
+		+ ' but core declares no such variable.',
+		'"DB_VACUUM_CRON_FREQUNCY" is under the prefix "DB_VACUUM_" of the'
+		+ ' extension "maintenance", which declares no such variable.',
+	].join('\n')));
+
+	expect(exitSpy).toHaveBeenCalledWith(1);
+});
+
+test('names every extension declaring the prefix a typo is under', async () => {
+	const exitSpy = vi.spyOn(process, 'exit')
+		// process.exit returns never: the stub returns so the test goes on.
+		.mockImplementation(() => undefined as never);
+
+	mocks.extensions = {
+		module: new Map([
+			[
+				'alpha',
+				{
+					type: 'bundle',
+					name: 'alpha',
+					path: '/extensions/alpha',
+					entrypoint: { app: 'app.js', api: 'api.js' },
+					entriesFrom: 'code',
+					entries: [],
+				},
+			],
+			[
+				'beta',
+				{
+					type: 'bundle',
+					name: 'beta',
+					path: '/extensions/beta',
+					entrypoint: { app: 'app.js', api: 'api.js' },
+					entriesFrom: 'code',
+					entries: [],
+				},
+			],
+		]),
+		registry: new Map(),
+	};
+
+	mocks.settings = [
+		{
+			id: 'alpha-id',
+			source: 'module',
+			folder: 'alpha',
+			bundle: null,
+			enabled: true,
+		},
+		{
+			id: 'alpha-hook-id',
+			source: 'module',
+			folder: 'alpha-hook',
+			bundle: 'alpha-id',
+			enabled: true,
+		},
+		{
+			id: 'beta-id',
+			source: 'module',
+			folder: 'beta',
+			bundle: null,
+			enabled: true,
+		},
+		{
+			id: 'beta-hook-id',
+			source: 'module',
+			folder: 'beta-hook',
+			bundle: 'beta-id',
+			enabled: true,
+		},
+	];
+
+	mocks.rawEnvVarValues = { DB_REPLICA_TYP: 'pg' };
+
+	mocks.importCodeBundles.mockResolvedValue({
+		codeBundles: [
+			{
+				source: 'module',
+				folder: 'alpha',
+				name: 'alpha',
+				apiPath: '/extensions/alpha/api.js',
+				entries: [
+					defineEnv({
+						prefix: 'DB_REPLICA_',
+						vars: { DB_REPLICA_HOST: { type: 'string' } },
+					}).defineHook('alpha-hook', vi.fn()),
+				],
+			},
+			{
+				source: 'module',
+				folder: 'beta',
+				name: 'beta',
+				apiPath: '/extensions/beta/api.js',
+				entries: [
+					defineEnv({
+						prefix: 'DB_REPLICA_',
+						vars: { DB_REPLICA_PORT: { type: 'number' } },
+					}).defineHook('beta-hook', vi.fn()),
+				],
+			},
+		],
+		failures: [],
+	});
+
+	mocks.pathExists.mockResolvedValue(false);
+
+	await new ExtensionManager().initialize({ schedule: false, watch: false });
+
+	expect(mocks.logger.error).toHaveBeenCalledWith(new Error([
+		'"DB_REPLICA_TYP" is under the core prefix "DB_",'
+		+ ' but core declares no such variable.',
+		'"DB_REPLICA_TYP" is under the prefix "DB_REPLICA_" of the'
+		+ ' extension "alpha", which declares no such variable.',
+		'"DB_REPLICA_TYP" is under the prefix "DB_REPLICA_" of the'
+		+ ' extension "beta", which declares no such variable.',
+	].join('\n')));
 
 	expect(exitSpy).toHaveBeenCalledWith(1);
 });

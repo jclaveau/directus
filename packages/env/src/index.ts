@@ -21,5 +21,5 @@ export type { EnvVarDeclaredType, EnvType } from './types/env-type.js';
 export type { Env, EnvVarName } from './types/env.js';
 export { getDefaultType } from './utils/get-default-type.js';
 export { findEnvVarDeclaration } from './utils/find-env-var-declaration.js';
-export { CORE_ENV_VAR_PREFIXES } from './constants/core-env-var-prefixes.js';
+export { CORE_ENV_VAR_PREFIXES } from '@directus/constants';
 export { isCoreEnvVarName } from './utils/is-core-env-var-name.js';

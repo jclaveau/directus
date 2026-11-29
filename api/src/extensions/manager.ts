@@ -155,7 +155,7 @@ export class ExtensionManager {
 	 */
 	private envVarDeclarers: ExtensionEnvVarDeclarers = new Map();
 
-	private extensionEnvPrefixes: Set<string> = new Set();
+	private extensionNamesByEnvPrefix: Map<string, string[]> = new Map();
 
 	/**
 	 * A local-to-extensions scoped emitter that can be used to fire and listen to custom events
@@ -360,7 +360,7 @@ export class ExtensionManager {
 		const undeclaredNames = findUndeclaredEnvVars({
 			rawEnvVarNames: Object.keys(useEnvVarRawValues()),
 			envVarDeclarers: this.envVarDeclarers,
-			extensionPrefixes: this.extensionEnvPrefixes,
+			extensionPrefixes: this.extensionNamesByEnvPrefix.keys(),
 		});
 
 		const corePrefixRefusals: string[] = [];
@@ -379,6 +379,21 @@ export class ExtensionManager {
 				corePrefixRefusals.push(`${JSON.stringify(undeclaredName)} is under`
 					+ ` the core prefix ${JSON.stringify(matchedCorePrefix)},`
 					+ ' but core declares no such variable.');
+
+				const extensionPrefixes = this.extensionNamesByEnvPrefix.entries();
+
+				for (const [extensionPrefix, extensionNames] of extensionPrefixes) {
+					if (!undeclaredName.startsWith(extensionPrefix)) {
+						continue;
+					}
+
+					for (const extensionName of extensionNames) {
+						corePrefixRefusals.push(`${JSON.stringify(undeclaredName)} is under`
+							+ ` the prefix ${JSON.stringify(extensionPrefix)} of the extension`
+							+ ` ${JSON.stringify(extensionName)},`
+							+ ' which declares no such variable.');
+					}
+				}
 			}
 		}
 
@@ -1048,7 +1063,15 @@ export class ExtensionManager {
 			}
 
 			for (const { prefix } of extensionEnvVars.values()) {
-				this.extensionEnvPrefixes.add(prefix);
+				const prefixExtensionNames = this.extensionNamesByEnvPrefix.get(prefix)
+					?? [];
+
+				if (!prefixExtensionNames.includes(bundle.name)) {
+					this.extensionNamesByEnvPrefix.set(
+						prefix,
+						[...prefixExtensionNames, bundle.name],
+					);
+				}
 			}
 
 			const unregisterFunctions: PromiseCallback[] = [];
@@ -1256,7 +1279,7 @@ export class ExtensionManager {
 		});
 
 		this.envVarDeclarers.clear();
-		this.extensionEnvPrefixes.clear();
+		this.extensionNamesByEnvPrefix.clear();
 	}
 
 	/**
