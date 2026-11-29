@@ -155,7 +155,7 @@ export class ExtensionManager {
 	 */
 	private envVarDeclarers: ExtensionEnvVarDeclarers = new Map();
 
-	private extensionEnvPrefixes: Map<string, string> = new Map();
+	private extensionNameByEnvPrefix: Map<string, string> = new Map();
 
 	/**
 	 * A local-to-extensions scoped emitter that can be used to fire and listen to custom events
@@ -360,7 +360,7 @@ export class ExtensionManager {
 		const undeclaredNames = findUndeclaredEnvVars({
 			rawEnvVarNames: Object.keys(useEnvVarRawValues()),
 			envVarDeclarers: this.envVarDeclarers,
-			extensionPrefixes: this.extensionEnvPrefixes.keys(),
+			extensionPrefixes: this.extensionNameByEnvPrefix.keys(),
 		});
 
 		const corePrefixRefusals: string[] = [];
@@ -380,7 +380,9 @@ export class ExtensionManager {
 					+ ` the core prefix ${JSON.stringify(matchedCorePrefix)},`
 					+ ' but core declares no such variable.');
 
-				for (const [extensionPrefix, extensionName] of this.extensionEnvPrefixes) {
+				const extensionPrefixes = this.extensionNameByEnvPrefix.entries();
+
+				for (const [extensionPrefix, extensionName] of extensionPrefixes) {
 					if (undeclaredName.startsWith(extensionPrefix)) {
 						corePrefixRefusals.push(`${JSON.stringify(undeclaredName)} is under`
 							+ ` the prefix ${JSON.stringify(extensionPrefix)} of the extension`
@@ -1057,7 +1059,7 @@ export class ExtensionManager {
 			}
 
 			for (const { prefix } of extensionEnvVars.values()) {
-				this.extensionEnvPrefixes.set(prefix, bundle.name);
+				this.extensionNameByEnvPrefix.set(prefix, bundle.name);
 			}
 
 			const unregisterFunctions: PromiseCallback[] = [];
@@ -1265,7 +1267,7 @@ export class ExtensionManager {
 		});
 
 		this.envVarDeclarers.clear();
-		this.extensionEnvPrefixes.clear();
+		this.extensionNameByEnvPrefix.clear();
 	}
 
 	/**

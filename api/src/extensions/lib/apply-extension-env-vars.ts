@@ -52,7 +52,7 @@ export function applyExtensionEnvVars({
 			const quotedName = JSON.stringify(envVarName);
 			const otherDeclarer = envVarDeclarers.get(envVarName);
 
-			const coveringCorePrefix = CORE_ENV_VAR_PREFIXES.find((corePrefix) => {
+			const matchedCorePrefix = CORE_ENV_VAR_PREFIXES.find((corePrefix) => {
 				return envVarName.startsWith(corePrefix)
 					&& !prefix.startsWith(corePrefix);
 			});
@@ -63,10 +63,10 @@ export function applyExtensionEnvVars({
 						+ ' which core declares.',
 				);
 			}
-			else if (coveringCorePrefix !== undefined) {
+			else if (matchedCorePrefix !== undefined) {
 				declarationRefusals.push(
 					`Env variable ${quotedName} is under the core prefix`
-						+ ` ${JSON.stringify(coveringCorePrefix)};`
+						+ ` ${JSON.stringify(matchedCorePrefix)};`
 						+ ' name its prefix under it.',
 				);
 			}
