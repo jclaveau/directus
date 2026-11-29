@@ -14,7 +14,6 @@ export type DirectusUser<Schema = any> = MergeCoreCollection<
 		id: string; // uuid
 		first_name: string | null;
 		last_name: string | null;
-		primary_identity: DirectusUserIdentity<Schema> | string | null;
 		identities: DirectusUserIdentity<Schema>[] | string[];
 		password: string | null; // will just be *s
 		location: string | null;

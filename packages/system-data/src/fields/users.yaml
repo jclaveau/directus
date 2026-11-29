@@ -13,17 +13,6 @@ fields:
       iconRight: account_circle
     width: half
 
-  - field: primary_identity
-    special:
-      - m2o
-    interface: select-dropdown-m2o
-    options:
-      template: '{{value}}'
-    display: related-values
-    display_options:
-      template: '{{value}}'
-    width: half
-
   - field: password
     special:
       - hash

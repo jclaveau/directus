@@ -1,4 +1,4 @@
-import type { MaybeWithMeta, User } from '@directus/types';
+import type { MaybeWithMeta, User, UserIdentity } from '@directus/types';
 
 export function userName(user: MaybeWithMeta<Partial<User>>): string {
 	if (!user) {
@@ -13,16 +13,35 @@ export function userName(user: MaybeWithMeta<Partial<User>>): string {
 		return user.first_name;
 	}
 
-	const primaryIdentity = user.primary_identity;
+	const firstIdentity = findFirstIdentity(user.identities ?? []);
 
 	// An SSO identity's value is the provider's identifier, never shown
-	if (
-		typeof primaryIdentity === 'object'
-		&& primaryIdentity?.kind === 'email'
-		&& primaryIdentity.value
-	) {
-		return primaryIdentity.value;
+	if (firstIdentity?.kind === 'password' && firstIdentity.value) {
+		return firstIdentity.value;
 	}
 
 	return 'Unknown User';
+}
+
+/**
+ * The identity an account is shown by: the one flagged `primary`, else the
+ * oldest. A reader reads its own identities only.
+ */
+function findFirstIdentity(
+	identities: (string | Partial<UserIdentity>)[],
+): Partial<UserIdentity> | undefined {
+	const identityRows = identities.filter((identity) => {
+		return typeof identity === 'object';
+	}) as Partial<UserIdentity>[];
+
+	return [...identityRows].sort((left, right) => {
+		if (Boolean(left.primary) !== Boolean(right.primary)) {
+			return left.primary
+				? -1
+				: 1;
+		}
+
+		return String(left.date_created ?? '')
+			.localeCompare(String(right.date_created ?? ''));
+	})[0];
 }

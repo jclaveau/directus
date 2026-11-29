@@ -179,10 +179,6 @@ data:
     one_field: identities
     one_deselect_action: delete
 
-  - many_collection: directus_users
-    many_field: primary_identity
-    one_collection: directus_user_identities
-
   ### Dashboards
   - many_collection: directus_dashboards
     many_field: user_created

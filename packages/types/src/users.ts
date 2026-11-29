@@ -16,10 +16,15 @@ export type Avatar = {
 export type UserIdentity = {
 	id: string;
 	user: string | User;
-	/** `email`, or the name of the auth provider that vouches for `value` */
+	/** `password`, or the name of the SSO provider that vouches for `value` */
 	kind: string;
 	value: string;
 	verified: boolean;
+	/** The identity the account is shown by; with none flagged, the oldest */
+	primary: boolean;
+	date_created: string;
+	/** The address an SSO provider sent, never a login */
+	email: string | null;
 	auth_data: Record<string, any> | null;
 	user_info: Record<string, unknown> | null;
 	scope: string | null;
@@ -30,7 +35,6 @@ export type User = {
 	status: 'draft' | 'invited' | 'unverified' | 'active' | 'suspended' | 'archived';
 	first_name: string | null;
 	last_name: string | null;
-	primary_identity: string | UserIdentity | null;
 	identities: (string | UserIdentity)[];
 	password: string | null;
 	token: string | null;
@@ -58,6 +62,8 @@ export type RegisterUserInput = {
 	email: string;
 	password: NonNullable<User['password']>;
 	verification_url?: string | null;
+	/** Mailed by a password reset on the address another account holds unverified */
+	token?: string | null;
 	first_name?: User['first_name'];
 	last_name?: User['last_name'];
 };

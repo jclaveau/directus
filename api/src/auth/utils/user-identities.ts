@@ -1,30 +1,8 @@
-import type { SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
-import { DEFAULT_AUTH_PROVIDER } from '../../constants.js';
-import {
-	createScopedCacheExtensionHandle,
-} from '../../extensions/lib/scoped-cache-handle.js';
-import { scopedCachePurgeEnabled } from '../../scoped-cache/config.js';
 import type { UserIdentity } from '../../types/index.js';
 
 export const IDENTITIES_COLLECTION = 'directus_user_identities';
-export const EMAIL_IDENTITY_KIND = 'email';
-
-/**
- * The `default` provider logs in with an email identity, every other provider
- * with an identity of its own name.
- */
-export function toIdentityKind(providerName: string): string {
-	return providerName === DEFAULT_AUTH_PROVIDER
-		? EMAIL_IDENTITY_KIND
-		: providerName;
-}
-
-export function toProviderName(identityKind: string): string {
-	return identityKind === EMAIL_IDENTITY_KIND
-		? DEFAULT_AUTH_PROVIDER
-		: identityKind;
-}
+export const PASSWORD_IDENTITY_KIND = 'password';
 
 /**
  * The identity of that kind and value, case aside: the unique index on
@@ -55,8 +33,46 @@ export async function fetchIdentityById(
 }
 
 /**
- * The email identity a password login is made with: the account's primary
- * identity whatever its `verified`, or any verified email identity.
+ * Narrows `identityAlias` to the account's first identity: the one flagged
+ * `primary`, else the oldest.
+ */
+export function whereFirstIdentity(
+	knex: Knex,
+	builder: Knex.QueryBuilder,
+	identityAlias: string,
+): Knex.QueryBuilder {
+	const flaggedSubquery = knex({ flagged: IDENTITIES_COLLECTION })
+		.select(knex.raw('1'))
+		.where('flagged.user', knex.ref(`${identityAlias}.user`))
+		.andWhere('flagged.primary', true);
+
+	const olderSubquery = knex({ older: IDENTITIES_COLLECTION })
+		.select(knex.raw('1'))
+		.where('older.user', knex.ref(`${identityAlias}.user`))
+		.andWhere((olderBuilder) => {
+			olderBuilder
+				.where('older.date_created', '<', knex.ref(`${identityAlias}.date_created`))
+				.orWhere((tieBuilder) => {
+					tieBuilder
+						.where('older.date_created', knex.ref(`${identityAlias}.date_created`))
+						.andWhere('older.id', '<', knex.ref(`${identityAlias}.id`));
+				});
+		});
+
+	return builder.where((firstBuilder) => {
+		firstBuilder
+			.where(`${identityAlias}.primary`, true)
+			.orWhere((oldestBuilder) => {
+				oldestBuilder
+					.whereNotExists(flaggedSubquery)
+					.whereNotExists(olderSubquery);
+			});
+	});
+}
+
+/**
+ * The password identity a password login is made with: the account's first
+ * identity whatever its `verified`, or any verified password identity.
  */
 export async function fetchPasswordLoginIdentity(
 	knex: Knex,
@@ -65,53 +81,37 @@ export async function fetchPasswordLoginIdentity(
 	return await knex
 		.select<UserIdentity>('identity.*')
 		.from({ identity: IDENTITIES_COLLECTION })
-		.innerJoin({ owner: 'directus_users' }, 'owner.id', 'identity.user')
-		.where('identity.kind', EMAIL_IDENTITY_KIND)
+		.where('identity.kind', PASSWORD_IDENTITY_KIND)
 		.andWhereRaw('LOWER(??) = ?', ['identity.value', emailAddress.toLowerCase()])
 		.andWhere((builder) => {
 			builder
 				.where('identity.verified', true)
-				.orWhere('identity.id', knex.ref('owner.primary_identity'));
+				.orWhere((firstBuilder) => {
+					whereFirstIdentity(knex, firstBuilder, 'identity');
+				});
 		})
 		.first();
 }
 
 /**
- * The address shown for an account: its primary identity's value when that
- * identity is an email, else its first email identity.
+ * The address shown for an account: its password identity flagged `primary`,
+ * else the oldest.
  */
 export async function fetchUserEmail(
 	knex: Knex,
 	userId: string,
 ): Promise<string | null> {
 	const emailRow: { value: string } | undefined = await knex
-		.select('identity.value')
-		.from({ identity: IDENTITIES_COLLECTION })
-		.leftJoin({ owner: 'directus_users' }, 'owner.primary_identity', 'identity.id')
-		.where('identity.user', userId)
-		.andWhere('identity.kind', EMAIL_IDENTITY_KIND)
-		.orderByRaw('?? IS NULL', ['owner.id'])
-		.orderBy('identity.id')
+		.select('value')
+		.from(IDENTITIES_COLLECTION)
+		.where('user', userId)
+		.andWhere('kind', PASSWORD_IDENTITY_KIND)
+		.orderBy([
+			{ column: 'primary', order: 'desc' },
+			{ column: 'date_created', order: 'asc' },
+			{ column: 'id', order: 'asc' },
+		])
 		.first();
 
 	return emailRow?.value ?? null;
-}
-
-/**
- * A raw knex write of `primary_identity` skips the ItemsService purge, so the
- * scoped reads of the account would keep the old primary identity.
- */
-export async function purgePrimaryIdentityWrites(
-	schema: SchemaOverview,
-	userIds: string[],
-): Promise<void> {
-	if (userIds.length === 0 || !scopedCachePurgeEnabled()) {
-		return;
-	}
-
-	await createScopedCacheExtensionHandle(async () => schema)
-		.purgeForMutatedRows(
-			'directus_users',
-			userIds.map((userId) => ({ id: userId })),
-		);
 }

@@ -10,10 +10,13 @@ export type DirectusUserIdentity<Schema = any> = MergeCoreCollection<
 	{
 		id: string; // uuid
 		user: DirectusUser<Schema> | string;
-		/** `email`, or the name of the auth provider that vouches for `value` */
+		/** `password`, or the name of the SSO provider that vouches for `value` */
 		kind: string;
 		value: string;
 		verified: boolean;
+		primary: boolean;
+		date_created: 'datetime';
+		email: string | null;
 		auth_data: Record<string, any> | null;
 		user_info: Record<string, unknown> | null;
 		scope: string | null;

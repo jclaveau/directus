@@ -14,8 +14,8 @@ fields:
     interface: select-dropdown
     options:
       choices:
-        - text: $t:email
-          value: email
+        - text: $t:password
+          value: password
   - field: value
     width: half
     interface: input
@@ -24,6 +24,21 @@ fields:
     special:
       - cast-boolean
     interface: boolean
+  - field: primary
+    width: half
+    special:
+      - cast-boolean
+    interface: boolean
+  - field: date_created
+    width: half
+    special:
+      - date-created
+    interface: datetime
+    readonly: true
+  - field: email
+    width: half
+    interface: input
+    readonly: true
   - field: auth_data
     hidden: true
   - field: user_info

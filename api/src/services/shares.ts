@@ -287,8 +287,10 @@ export class SharesService extends ItemsService {
 			fields: [
 				'first_name',
 				'last_name',
-				'primary_identity.kind',
-				'primary_identity.value',
+				'identities.kind',
+				'identities.value',
+				'identities.primary',
+				'identities.date_created',
 				'id',
 			],
 		});

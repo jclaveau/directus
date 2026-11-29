@@ -1,5 +1,5 @@
 import {
-	EMAIL_IDENTITY_KIND,
+	PASSWORD_IDENTITY_KIND,
 	fetchIdentity,
 } from '../../../auth/utils/user-identities.js';
 import getDatabase from '../../../database/index.js';
@@ -22,7 +22,11 @@ export default async function usersPasswd({ email, password }: { email?: string;
 		const schema = await getSchema();
 		const service = new UsersService({ schema, knex: database });
 
-		const emailIdentity = await fetchIdentity(database, EMAIL_IDENTITY_KIND, email);
+		const emailIdentity = await fetchIdentity(
+			database,
+			PASSWORD_IDENTITY_KIND,
+			email,
+		);
 
 		const user = emailIdentity
 			? { id: emailIdentity.user }
