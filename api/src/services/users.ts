@@ -728,9 +728,15 @@ export class UsersService extends ItemsService {
 		}
 		// We want to be able to re-send the verification email
 		else if (user.status !== ('unverified' satisfies User['status'])) {
-			// To avoid giving attackers infos about registered emails we dont fail for violated unique constraints
+			// Points 9 A and 1 D: an address another account holds, verified or
+			// not, is never registered twice
 			await stall(STALL_TIME, timeStart);
-			return;
+
+			throw new RecordNotUniqueError({
+				collection: IDENTITIES_COLLECTION,
+				field: 'value',
+				value: null,
+			});
 		}
 
 		if (hasEmailVerification) {

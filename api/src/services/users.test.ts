@@ -1736,6 +1736,27 @@ describe('Integration Tests', () => {
 				});
 			});
 
+			it('refuses an address an active account holds', async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta({
+						public_registration: true,
+					}, { scopedCacheFingerprints: [] }));
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({ id: 'user-id-1', status: 'active' });
+
+				await expect(service.registerUser({
+					email: 'held@example.com',
+					password: 'new-password',
+				})).rejects.toStrictEqual(new RecordNotUniqueError({
+					collection: 'directus_user_identities',
+					field: 'value',
+					value: null,
+				}));
+
+				expect(superCreateOneSpy).not.toHaveBeenCalled();
+			});
+
 			it('refuses a registration verification url off the allow list', async () => {
 				await expect(service.registerUser({
 					email: 'ada@example.com',
