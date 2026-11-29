@@ -22,7 +22,9 @@ Feature: A nested write to users, roles or policies hands its user checks up
       |   target_collection: directus_users          |                      |
       |   target:                                    |                      |
       |     id: 5e1f0000-0000-4000-8000-000000000011 |                      |
-      |     email: a2o-create@write.email            |                      |
+      |     identities:                              |                      |
+      |       - kind: password                       |                      |
+      |         value: a2o-create@write.email        |                      |
       | method: GET                                  | code: 200            |+
       | path: /users                                 | body:                |
       | query:                                       |   data:              |
@@ -46,7 +48,9 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | path: /users                                      |                    |
       | payload:                                          |                    |
       |   id: 5e1f0000-0000-4000-8000-000000000012        |                    |
-      |   email: a2o-update@write.email                   |                    |
+      |   identities:                                     |                    |
+      |     - kind: password                              |                    |
+      |       value: a2o-update@write.email               |                    |
       |   status: draft                                   |                    |
       | method: POST                                      | code: 200          |+
       | path: /items/test_write_user_link                 |                    |
@@ -86,7 +90,9 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | path: /users                                              |            |
       | payload:                                                  |            |
       |   id: 5e1f0000-0000-4000-8000-000000000013                |            |
-      |   email: policies-emptied@write.email                     |            |
+      |   identities:                                             |            |
+      |     - kind: password                                      |            |
+      |       value: policies-emptied@write.email                 |            |
       | method: POST                                              | code: 200  |+
       | path: /access                                             |            |
       | payload:                                                  |            |
@@ -140,7 +146,9 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | path: /users                                              |            |
       | payload:                                                  |            |
       |   id: 5e1f0000-0000-4000-8000-000000000014                |            |
-      |   email: policies-deleted@write.email                     |            |
+      |   identities:                                             |            |
+      |     - kind: password                                      |            |
+      |       value: policies-deleted@write.email                 |            |
       | method: POST                                              | code: 200  |+
       | path: /access                                             |            |
       | payload:                                                  |            |
@@ -194,7 +202,9 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | path: /users                                      |                  |
       | payload:                                          |                  |
       |   id: 5e1f0000-0000-4000-8000-000000000015        |                  |
-      |   email: role-emptied@write.email                 |                  |
+      |   identities:                                     |                  |
+      |     - kind: password                              |                  |
+      |       value: role-emptied@write.email             |                  |
       |   role: 5e1f0000-0000-4000-8000-000000000001      |                  |
       | method: PATCH                                     | code: 200        |+
       | path: /roles/5e1f0000-0000-4000-8000-000000000001 |                  |
@@ -236,7 +246,9 @@ Feature: A nested write to users, roles or policies hands its user checks up
       |   users:                                          |                         |
       |     create:                                       |                         |
       |       - id: 5e1f0000-0000-4000-8000-000000000016  |                         |
-      |         email: role-created@write.email           |                         |
+      |         identities:                               |                         |
+      |           - kind: password                        |                         |
+      |             value: role-created@write.email       |                         |
       | method: GET                                       | code: 200               |+
       | path: /users                                      | body:                   |
       | query:                                            |   data:                 |
@@ -261,7 +273,9 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | path: /users                                      |                         |
       | payload:                                          |                         |
       |   id: 5e1f0000-0000-4000-8000-000000000017        |                         |
-      |   email: role-updated@write.email                 |                         |
+      |   identities:                                     |                         |
+      |     - kind: password                              |                         |
+      |       value: role-updated@write.email             |                         |
       |   status: draft                                   |                         |
       | method: PATCH                                     | code: 200               |+
       | path: /roles/5e1f0000-0000-4000-8000-000000000001 |                         |
@@ -301,7 +315,9 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | path: /users                                      |                  |
       | payload:                                          |                  |
       |   id: 5e1f0000-0000-4000-8000-000000000018        |                  |
-      |   email: role-deleted@write.email                 |                  |
+      |   identities:                                     |                  |
+      |     - kind: password                              |                  |
+      |       value: role-deleted@write.email             |                  |
       |   role: 5e1f0000-0000-4000-8000-000000000001      |                  |
       | method: PATCH                                     | code: 200        |+
       | path: /roles/5e1f0000-0000-4000-8000-000000000001 |                  |

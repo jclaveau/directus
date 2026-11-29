@@ -12,66 +12,68 @@ Feature: A share reads with its sender's role chain and its own
 
   Scenario: a share reads through the parent roles of its sender and its role
     Given these requests are sent:
-      | request                            | response  |
-      | method: POST                       | code: 200 |+
-      | path: /collections                 |           |
-      | payload:                           |           |
-      |   collection: role_share_notes     |           |
-      |   schema: {}                       |           |
-      |   meta: {}                         |           |
-      |   fields:                          |           |
-      |     - field: label                 |           |
-      |       type: string                 |           |
-      |       meta: {}                     |           |
-      | method: POST                       | code: 200 |+
-      | path: /items/role_share_notes      |           |
-      | payload:                           |           |
-      |   label: shared                    |           |
-      | remember: note                     |           |
-      | method: POST                       | code: 200 |+
-      | path: /policies                    |           |
-      | payload:                           |           |
-      |   id: <sharer-policy>              |           |
-      |   name: sharer-<run>               |           |
-      |   app_access: false                |           |
-      |   admin_access: false              |           |
-      |   permissions:                     |           |
-      |     - collection: role_share_notes |           |
-      |       action: read                 |           |
-      |       fields: ['*']                |           |
-      |     - collection: role_share_notes |           |
-      |       action: share                |           |
-      |       fields: ['*']                |           |
-      |     - collection: directus_shares  |           |
-      |       action: create               |           |
-      |       fields: ['*']                |           |
-      |     - collection: directus_shares  |           |
-      |       action: read                 |           |
-      |       fields: ['*']                |           |
-      | method: POST                       | code: 200 |+
-      | path: /roles                       |           |
-      | payload:                           |           |
-      |   id: <parent-role>                |           |
-      |   name: parent-<run>               |           |
-      |   policies:                        |           |
-      |     - policy: <sharer-policy>      |           |
-      | method: POST                       | code: 200 |+
-      | path: /roles                       |           |
-      | payload:                           |           |
-      |   id: <child-role>                 |           |
-      |   name: child-<run>                |           |
-      |   parent: <parent-role>            |           |
-      | method: POST                       | code: 200 |+
-      | path: /roles                       |           |
-      | payload:                           |           |
-      |   id: <outsider-role>              |           |
-      |   name: outsider-<run>             |           |
-      | method: POST                       | code: 200 |+
-      | path: /users                       |           |
-      | payload:                           |           |
-      |   email: sharer-<run>@example.com  |           |
-      |   role: <child-role>               |           |
-      |   token: sharer-<run>              |           |
+      | request                               | response  |
+      | method: POST                          | code: 200 |+
+      | path: /collections                    |           |
+      | payload:                              |           |
+      |   collection: role_share_notes        |           |
+      |   schema: {}                          |           |
+      |   meta: {}                            |           |
+      |   fields:                             |           |
+      |     - field: label                    |           |
+      |       type: string                    |           |
+      |       meta: {}                        |           |
+      | method: POST                          | code: 200 |+
+      | path: /items/role_share_notes         |           |
+      | payload:                              |           |
+      |   label: shared                       |           |
+      | remember: note                        |           |
+      | method: POST                          | code: 200 |+
+      | path: /policies                       |           |
+      | payload:                              |           |
+      |   id: <sharer-policy>                 |           |
+      |   name: sharer-<run>                  |           |
+      |   app_access: false                   |           |
+      |   admin_access: false                 |           |
+      |   permissions:                        |           |
+      |     - collection: role_share_notes    |           |
+      |       action: read                    |           |
+      |       fields: ['*']                   |           |
+      |     - collection: role_share_notes    |           |
+      |       action: share                   |           |
+      |       fields: ['*']                   |           |
+      |     - collection: directus_shares     |           |
+      |       action: create                  |           |
+      |       fields: ['*']                   |           |
+      |     - collection: directus_shares     |           |
+      |       action: read                    |           |
+      |       fields: ['*']                   |           |
+      | method: POST                          | code: 200 |+
+      | path: /roles                          |           |
+      | payload:                              |           |
+      |   id: <parent-role>                   |           |
+      |   name: parent-<run>                  |           |
+      |   policies:                           |           |
+      |     - policy: <sharer-policy>         |           |
+      | method: POST                          | code: 200 |+
+      | path: /roles                          |           |
+      | payload:                              |           |
+      |   id: <child-role>                    |           |
+      |   name: child-<run>                   |           |
+      |   parent: <parent-role>               |           |
+      | method: POST                          | code: 200 |+
+      | path: /roles                          |           |
+      | payload:                              |           |
+      |   id: <outsider-role>                 |           |
+      |   name: outsider-<run>                |           |
+      | method: POST                          | code: 200 |+
+      | path: /users                          |           |
+      | payload:                              |           |
+      |   identities:                         |           |
+      |     - kind: password                  |           |
+      |       value: sharer-<run>@example.com |           |
+      |   role: <child-role>                  |           |
+      |   token: sharer-<run>                 |           |
     Then these requests get these responses:
       | request                              | response                           |
       | as: sharer-<run>                     | code: 200                          |+

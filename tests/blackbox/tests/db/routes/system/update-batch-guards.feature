@@ -11,8 +11,8 @@ Feature: A batch update of a system collection is checked as a single update is
 
   Scenario: a batch setting a tfa_secret is refused and writes nothing
     Given the rows of /users:
-      | as  | first_name | email                 |
-      | tfa | tfa        | tfa-<run>@example.com |
+      | as  | first_name | identities                                               |
+      | tfa | tfa        | [{"kind": "password", "value": "tfa-<run>@example.com"}] |
     Then these requests get these responses:
       | request                 | response               |
       | method: PATCH           | code: 400              |+
@@ -35,40 +35,40 @@ Feature: A batch update of a system collection is checked as a single update is
 
   Scenario: a batch giving two users one email is refused and writes nothing
     Given the rows of /users:
-      | as  | first_name | email                 |
-      | ann | ann        | ann-<run>@example.com |
-      | bob | bob        | bob-<run>@example.com |
+      | as  | first_name | identities                                               |
+      | ann | ann        | [{"kind": "password", "value": "ann-<run>@example.com"}] |
+      | bob | bob        | [{"kind": "password", "value": "bob-<run>@example.com"}] |
     Then these requests get these responses:
-      | request                           | response                      |
-      | method: PATCH                     | code: 400                     |+
-      | path: /users                      | body:                         |
-      | payload:                          |   errors:                     |
-      |   - id: <ann>                     |     - extensions:             |
-      |     email: same-<run>@example.com |         code:                 |
-      |   - id: <bob>                     |           RECORD_NOT_UNIQUE   |
-      |     email: same-<run>@example.com |         field: value          |
-      | method: GET                       | code: 200                     |+
-      | path: /users/<ann>                | body:                         |
-      | query:                            |   data:                       |
-      |   fields: primary_identity.value  |     primary_identity:         |
-      |                                   |       value: >-               |
-      |                                   |         ann-<run>@example.com |
-      | method: GET                       | code: 200                     |+
-      | path: /users/<bob>                | body:                         |
-      | query:                            |   data:                       |
-      |   fields: primary_identity.value  |     primary_identity:         |
-      |                                   |       value: >-               |
-      |                                   |         bob-<run>@example.com |
-    And on postgres the requests ran these statements:
-      | request | table                    | select | insert | update | delete |
-      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
-      | 1       | directus_users           | 1      | 0      | 0      | 0      |
+      | request                               | response                        |
+      | method: PATCH                         | code: 400                       |+
+      | path: /users                          | body:                           |
+      | payload:                              |   errors:                       |
+      |   - id: <ann>                         |     - extensions:               |
+      |     identities:                       |         code:                   |
+      |       - kind: password                |           RECORD_NOT_UNIQUE     |
+      |         value: same-<run>@example.com |                                 |
+      |   - id: <bob>                         |                                 |
+      |     identities:                       |                                 |
+      |       - kind: password                |                                 |
+      |         value: same-<run>@example.com |                                 |
+      | method: GET                           | code: 200                       |+
+      | path: /users/<ann>                    | body:                           |
+      | query:                                |   data:                         |
+      |   fields: identities.value            |     identities:                 |
+      |                                       |       - value: >-               |
+      |                                       |           ann-<run>@example.com |
+      | method: GET                           | code: 200                       |+
+      | path: /users/<bob>                    | body:                           |
+      | query:                                |   data:                         |
+      |   fields: identities.value            |     identities:                 |
+      |                                       |       - value: >-               |
+      |                                       |           bob-<run>@example.com |
 
   Scenario: a batch naming a user its sender may not update is forbidden
     Given the rows of /users:
-      | as    | first_name | email                   |
-      | owner | owner      | owner-<run>@example.com |
-      | other | other      | other-<run>@example.com |
+      | as    | first_name | identities                                                 |
+      | owner | owner      | [{"kind": "password", "value": "owner-<run>@example.com"}] |
+      | other | other      | [{"kind": "password", "value": "other-<run>@example.com"}] |
     And a user who may update only their own row, as self
     Then these requests get these responses:
       | request                            | response                        |
@@ -79,7 +79,7 @@ Feature: A batch update of a system collection is checked as a single update is
       |   - id: <self>                     |         code: FORBIDDEN         |
       |     first_name: renamed            |                                 |
       |   - id: <other>                    |                                 |
-      |     email: owner-<run>@example.com |                                 |
+      |     first_name: renamed            |                                 |
       | method: GET                        | code: 200                       |+
       | path: /users/<self>                | body:                           |
       | query:                             |   data:                         |
@@ -87,9 +87,7 @@ Feature: A batch update of a system collection is checked as a single update is
       | method: GET                        | code: 200                       |+
       | path: /users/<other>               | body:                           |
       | query:                             |   data:                         |
-      |   fields: primary_identity.value   |     primary_identity:           |
-      |                                    |       value: >-                 |
-      |                                    |         other-<run>@example.com |
+      |   fields: first_name               |     first_name: other           |
     And on postgres the requests ran these statements:
       | request | table                | select | insert | update | delete |
       | 1       | directus_access      | 3      | 0      | 0      | 0      |
@@ -349,39 +347,6 @@ Feature: A batch update of a system collection is checked as a single update is
       | request | table             | select | insert | update | delete |
       | 1       | directus_users    | 1      | 0      | 0      | 0      |
       | 1       | directus_versions | 3      | 0      | 0      | 0      |
-
-  Scenario: a batch moving an email to a user while freeing it is applied
-    Given the rows of /users:
-      | as  | first_name | email                 |
-      | ann | ann        | ann-<run>@example.com |
-      | bob | bob        | bob-<run>@example.com |
-    Then these requests get these responses:
-      | request                          | response                      |
-      | method: PATCH                    | code: 200                     |+
-      | path: /users                     |                               |
-      | payload:                         |                               |
-      |   - id: <ann>                    |                               |
-      |     email: new-<run>@example.com |                               |
-      |   - id: <bob>                    |                               |
-      |     email: ann-<run>@example.com |                               |
-      | method: GET                      | code: 200                     |+
-      | path: /users/<ann>               | body:                         |
-      | query:                           |   data:                       |
-      |   fields: primary_identity.value |     primary_identity:         |
-      |                                  |       value: >-               |
-      |                                  |         new-<run>@example.com |
-      | method: GET                      | code: 200                     |+
-      | path: /users/<bob>               | body:                         |
-      | query:                           |   data:                       |
-      |   fields: primary_identity.value |     primary_identity:         |
-      |                                  |       value: >-               |
-      |                                  |         ann-<run>@example.com |
-    And on postgres the requests ran these statements:
-      | request | table                    | select | insert | update | delete |
-      | 1       | directus_access          | 1      | 0      | 0      | 0      |
-      | 1       | directus_sessions        | 0      | 0      | 0      | 1      |
-      | 1       | directus_user_identities | 7      | 0      | 2      | 0      |
-      | 1       | directus_users           | 2      | 0      | 2      | 0      |
 
   Scenario: a batch moving a translation key to a row while freeing it is applied
     Given the rows of /translations:

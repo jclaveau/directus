@@ -37,7 +37,7 @@ defineSsoFeature(
 		};
 	},
 	{
-		// The users the logins created. Another feature's logins share the
+		// The users the registers created. Another feature's flows share the
 		// providers, never the email domain.
 		async afterFeature(vendor) {
 			const ssoUsers = await request(getUrl(vendor))
@@ -45,7 +45,7 @@ defineSsoFeature(
 				.query({
 					fields: 'id',
 					filter: JSON.stringify({
-						primary_identity: { value: { _ends_with: '@nomap.example.com' } },
+						identities: { email: { _ends_with: '@nomap.example.com' } },
 					}),
 				})
 				.set('Authorization', AUTH);

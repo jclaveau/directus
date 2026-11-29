@@ -77,6 +77,7 @@ describe(oneLine`
 				.send({
 					first_name: name,
 					token,
+					identities: [{ kind: 'password', value: `${token}@example.com` }],
 					policies: {
 						create: [{
 							policy: {

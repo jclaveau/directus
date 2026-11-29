@@ -64,6 +64,7 @@ describe(oneLine`
 				.send({
 					first_name: 'perm o2m user',
 					token: userToken,
+					identities: [{ kind: 'password', value: `${userToken}@example.com` }],
 					policies: {
 						create: [{
 							policy: {

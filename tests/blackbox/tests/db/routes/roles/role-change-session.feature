@@ -12,59 +12,61 @@ Feature: A role change reaches a static token at once, a session at its next log
 
   Scenario: a user moved to a role that cannot read keeps reading in the session
     Given these requests are sent:
-      | request                             | response  |
-      | method: POST                        | code: 200 |+
-      | path: /collections                  |           |
-      | payload:                            |           |
-      |   collection: role_change_notes     |           |
-      |   schema: {}                        |           |
-      |   meta: {}                          |           |
-      |   fields:                           |           |
-      |     - field: label                  |           |
-      |       type: string                  |           |
-      |       meta: {}                      |           |
-      | method: POST                        | code: 200 |+
-      | path: /items/role_change_notes      |           |
-      | payload:                            |           |
-      |   label: v1                         |           |
-      | method: POST                        | code: 200 |+
-      | path: /policies                     |           |
-      | payload:                            |           |
-      |   id: <reader-policy>               |           |
-      |   name: reader-<run>                |           |
-      |   app_access: false                 |           |
-      |   admin_access: false               |           |
-      |   permissions:                      |           |
-      |     - collection: role_change_notes |           |
-      |       action: read                  |           |
-      |       fields: ['*']                 |           |
-      | method: POST                        | code: 200 |+
-      | path: /roles                        |           |
-      | payload:                            |           |
-      |   id: <reader-role>                 |           |
-      |   name: reader-<run>                |           |
-      |   policies:                         |           |
-      |     - policy: <reader-policy>       |           |
-      | method: POST                        | code: 200 |+
-      | path: /roles                        |           |
-      | payload:                            |           |
-      |   id: <outsider-role>               |           |
-      |   name: outsider-<run>              |           |
-      | method: POST                        | code: 200 |+
-      | path: /users                        |           |
-      | payload:                            |           |
-      |   id: <mover>                       |           |
-      |   email: mover-<run>@example.com    |           |
-      |   password: mover-password          |           |
-      |   role: <reader-role>               |           |
-      |   token: mover-<run>                |           |
-      | method: POST                        | code: 200 |+
-      | path: /auth/login                   |           |
-      | payload:                            |           |
-      |   email: mover-<run>@example.com    |           |
-      |   password: mover-password          |           |
-      |   mode: session                     |           |
-      | remember_session: old-session       |           |
+      | request                              | response  |
+      | method: POST                         | code: 200 |+
+      | path: /collections                   |           |
+      | payload:                             |           |
+      |   collection: role_change_notes      |           |
+      |   schema: {}                         |           |
+      |   meta: {}                           |           |
+      |   fields:                            |           |
+      |     - field: label                   |           |
+      |       type: string                   |           |
+      |       meta: {}                       |           |
+      | method: POST                         | code: 200 |+
+      | path: /items/role_change_notes       |           |
+      | payload:                             |           |
+      |   label: v1                          |           |
+      | method: POST                         | code: 200 |+
+      | path: /policies                      |           |
+      | payload:                             |           |
+      |   id: <reader-policy>                |           |
+      |   name: reader-<run>                 |           |
+      |   app_access: false                  |           |
+      |   admin_access: false                |           |
+      |   permissions:                       |           |
+      |     - collection: role_change_notes  |           |
+      |       action: read                   |           |
+      |       fields: ['*']                  |           |
+      | method: POST                         | code: 200 |+
+      | path: /roles                         |           |
+      | payload:                             |           |
+      |   id: <reader-role>                  |           |
+      |   name: reader-<run>                 |           |
+      |   policies:                          |           |
+      |     - policy: <reader-policy>        |           |
+      | method: POST                         | code: 200 |+
+      | path: /roles                         |           |
+      | payload:                             |           |
+      |   id: <outsider-role>                |           |
+      |   name: outsider-<run>               |           |
+      | method: POST                         | code: 200 |+
+      | path: /users                         |           |
+      | payload:                             |           |
+      |   id: <mover>                        |           |
+      |   identities:                        |           |
+      |     - kind: password                 |           |
+      |       value: mover-<run>@example.com |           |
+      |   password: mover-password           |           |
+      |   role: <reader-role>                |           |
+      |   token: mover-<run>                 |           |
+      | method: POST                         | code: 200 |+
+      | path: /auth/login                    |           |
+      | payload:                             |           |
+      |   email: mover-<run>@example.com     |           |
+      |   password: mover-password           |           |
+      |   mode: session                      |           |
+      | remember_session: old-session        |           |
     Then these requests get these responses:
       | request                          | response                           |
       | as: <old-session>                | code: 200                          |+
@@ -148,58 +150,60 @@ Feature: A role change reaches a static token at once, a session at its next log
 
   Scenario: a session refreshed after a role change takes the new role
     Given these requests are sent:
-      | request                              | response  |
-      | method: POST                         | code: 200 |+
-      | path: /collections                   |           |
-      | payload:                             |           |
-      |   collection: role_refresh_notes     |           |
-      |   schema: {}                         |           |
-      |   meta: {}                           |           |
-      |   fields:                            |           |
-      |     - field: label                   |           |
-      |       type: string                   |           |
-      |       meta: {}                       |           |
-      | method: POST                         | code: 200 |+
-      | path: /items/role_refresh_notes      |           |
-      | payload:                             |           |
-      |   label: v1                          |           |
-      | method: POST                         | code: 200 |+
-      | path: /policies                      |           |
-      | payload:                             |           |
-      |   id: <reader-policy>                |           |
-      |   name: reader-<run>                 |           |
-      |   app_access: false                  |           |
-      |   admin_access: false                |           |
-      |   permissions:                       |           |
-      |     - collection: role_refresh_notes |           |
-      |       action: read                   |           |
-      |       fields: ['*']                  |           |
-      | method: POST                         | code: 200 |+
-      | path: /roles                         |           |
-      | payload:                             |           |
-      |   id: <reader-role>                  |           |
-      |   name: reader-<run>                 |           |
-      |   policies:                          |           |
-      |     - policy: <reader-policy>        |           |
-      | method: POST                         | code: 200 |+
-      | path: /roles                         |           |
-      | payload:                             |           |
-      |   id: <outsider-role>                |           |
-      |   name: outsider-<run>               |           |
-      | method: POST                         | code: 200 |+
-      | path: /users                         |           |
-      | payload:                             |           |
-      |   id: <mover>                        |           |
-      |   email: refresher-<run>@example.com |           |
-      |   password: mover-password           |           |
-      |   role: <reader-role>                |           |
-      | method: POST                         | code: 200 |+
-      | path: /auth/login                    |           |
-      | payload:                             |           |
-      |   email: refresher-<run>@example.com |           |
-      |   password: mover-password           |           |
-      |   mode: session                      |           |
-      | remember_session: old-session        |           |
+      | request                                  | response  |
+      | method: POST                             | code: 200 |+
+      | path: /collections                       |           |
+      | payload:                                 |           |
+      |   collection: role_refresh_notes         |           |
+      |   schema: {}                             |           |
+      |   meta: {}                               |           |
+      |   fields:                                |           |
+      |     - field: label                       |           |
+      |       type: string                       |           |
+      |       meta: {}                           |           |
+      | method: POST                             | code: 200 |+
+      | path: /items/role_refresh_notes          |           |
+      | payload:                                 |           |
+      |   label: v1                              |           |
+      | method: POST                             | code: 200 |+
+      | path: /policies                          |           |
+      | payload:                                 |           |
+      |   id: <reader-policy>                    |           |
+      |   name: reader-<run>                     |           |
+      |   app_access: false                      |           |
+      |   admin_access: false                    |           |
+      |   permissions:                           |           |
+      |     - collection: role_refresh_notes     |           |
+      |       action: read                       |           |
+      |       fields: ['*']                      |           |
+      | method: POST                             | code: 200 |+
+      | path: /roles                             |           |
+      | payload:                                 |           |
+      |   id: <reader-role>                      |           |
+      |   name: reader-<run>                     |           |
+      |   policies:                              |           |
+      |     - policy: <reader-policy>            |           |
+      | method: POST                             | code: 200 |+
+      | path: /roles                             |           |
+      | payload:                                 |           |
+      |   id: <outsider-role>                    |           |
+      |   name: outsider-<run>                   |           |
+      | method: POST                             | code: 200 |+
+      | path: /users                             |           |
+      | payload:                                 |           |
+      |   id: <mover>                            |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: refresher-<run>@example.com |           |
+      |   password: mover-password               |           |
+      |   role: <reader-role>                    |           |
+      | method: POST                             | code: 200 |+
+      | path: /auth/login                        |           |
+      | payload:                                 |           |
+      |   email: refresher-<run>@example.com     |           |
+      |   password: mover-password               |           |
+      |   mode: session                          |           |
+      | remember_session: old-session            |           |
     Then these requests get these responses:
       | request                                  | response                           |
       | method: PATCH                            | code: 200                          |+

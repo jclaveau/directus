@@ -66,7 +66,9 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: agg-cache-<run>@example.com     |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
       |     - policy: <reader-policy-0>          |           |
@@ -159,7 +161,9 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: agg-cache-<run>@example.com     |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
       |     - policy: <reader-policy-0>          |           |
@@ -251,7 +255,9 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: agg-cache-<run>@example.com     |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
       |     - policy: <reader-policy-0>          |           |
@@ -342,7 +348,9 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: agg-cache-<run>@example.com     |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
       |     - policy: <reader-policy-0>          |           |
@@ -443,7 +451,9 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: agg-cache-<run>@example.com     |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
       |     - policy: <reader-policy-0>          |           |
@@ -542,7 +552,9 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: agg-cache-<run>@example.com     |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
       |     - policy: <reader-policy-0>          |           |
@@ -629,7 +641,9 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: agg-cache-<run>@example.com     |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
       |     - policy: <reader-policy-0>          |           |
@@ -713,7 +727,9 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: agg-cache-<run>@example.com     |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
       |     - policy: <reader-policy-0>          |           |
@@ -818,7 +834,9 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: agg-cache-<run>@example.com     |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
       |     - policy: <reader-policy-0>          |           |
@@ -902,7 +920,9 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: agg-cache-<run>@example.com     |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
       |     - policy: <reader-policy-0>          |           |
@@ -1005,7 +1025,9 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: agg-cache-<run>@example.com     |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
       |     - policy: <reader-policy-0>          |           |
@@ -1080,7 +1102,9 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: agg-cache-<run>@example.com     |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
       |     - policy: <reader-policy-0>          |           |
@@ -1197,7 +1221,9 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: agg-cache-<run>@example.com     |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
       |     - policy: <reader-policy-0>          |           |
@@ -1315,7 +1341,9 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: agg-cache-<run>@example.com     |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
       |     - policy: <reader-policy-0>          |           |
@@ -1396,7 +1424,9 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: agg-cache-<run>@example.com     |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
       |     - policy: <reader-policy-0>          |           |

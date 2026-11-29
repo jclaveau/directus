@@ -13,12 +13,15 @@ Feature: A user requests a password reset and resets the password
 
   Scenario: a reset requested for an unknown user or a URL off the allow list
     Given these requests are sent:
-      | request                               | response  |
-      | method: POST                          | code: 200 |+
-      | path: /users                          |           |
-      | payload:                              |           |
-      |   email: requesting-<run>@example.com |           |
-      |   password: requesting-password       |           |
+      | request                                   | response  |
+      | method: POST                              | code: 200 |+
+      | path: /users                              |           |
+      | payload:                                  |           |
+      |   identities:                             |           |
+      |     - kind: password                      |           |
+      |       value: requesting-<run>@example.com |           |
+      |       verified: true                      |           |
+      |   password: requesting-password           |           |
     Then these requests get these responses:
       | request                               | response                               |
       | method: POST                          | code: 204                              |+
@@ -49,12 +52,15 @@ Feature: A user requests a password reset and resets the password
 
   Scenario: a reset token is refused for another scope or an inactive user
     Given these requests are sent:
-      | request                              | response  |
-      | method: POST                         | code: 200 |+
-      | path: /users                         |           |
-      | payload:                             |           |
-      |   email: suspended-<run>@example.com |           |
-      |   status: suspended                  |           |
+      | request                                  | response  |
+      | method: POST                             | code: 200 |+
+      | path: /users                             |           |
+      | payload:                                 |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: suspended-<run>@example.com |           |
+      |       verified: true                     |           |
+      |   status: suspended                      |           |
     Then these requests get these responses:
       | request                                | response                           |
       | method: POST                           | code: 403                          |+
@@ -85,8 +91,8 @@ Feature: A user requests a password reset and resets the password
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_identities:
-      | id           | user   | kind  | value                       | verified |
-      | <user-email> | <user> | email | resetting-<run>@example.com | true     |
+      | id           | user   | kind     | value                       | verified |
+      | <user-email> | <user> | password | resetting-<run>@example.com | true     |
     Then these requests get these responses:
       | request                                | response                            |
       | method: POST                           | code: 403                           |+
@@ -142,11 +148,14 @@ Feature: A user requests a password reset and resets the password
 
   Scenario: a reset is refused on an account with no password
     Given these requests are sent:
-      | request                               | response  |
-      | method: POST                          | code: 200 |+
-      | path: /users                          |           |
-      | payload:                              |           |
-      |   email: nopassword-<run>@example.com |           |
+      | request                                   | response  |
+      | method: POST                              | code: 200 |+
+      | path: /users                              |           |
+      | payload:                                  |           |
+      |   identities:                             |           |
+      |     - kind: password                      |           |
+      |       value: nopassword-<run>@example.com |           |
+      |       verified: true                      |           |
     Then these requests get these responses:
       | request                                 | response                      |
       | method: POST                            | code: 403                     |+

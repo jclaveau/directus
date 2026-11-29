@@ -87,22 +87,24 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
 
   Scenario: an invitation of an active user leaves the user as they were
     Given these requests are sent:
-      | request                           | response  |
-      | method: POST                      | code: 200 |+
-      | path: /roles                      |           |
-      | payload:                          |           |
-      |   id: <kept-role>                 |           |
-      |   name: kept-<run>                |           |
-      | method: POST                      | code: 200 |+
-      | path: /roles                      |           |
-      | payload:                          |           |
-      |   id: <offered-role>              |           |
-      |   name: offered-<run>             |           |
-      | method: POST                      | code: 200 |+
-      | path: /users                      |           |
-      | payload:                          |           |
-      |   email: active-<run>@example.com |           |
-      |   role: <kept-role>               |           |
+      | request                               | response  |
+      | method: POST                          | code: 200 |+
+      | path: /roles                          |           |
+      | payload:                              |           |
+      |   id: <kept-role>                     |           |
+      |   name: kept-<run>                    |           |
+      | method: POST                          | code: 200 |+
+      | path: /roles                          |           |
+      | payload:                              |           |
+      |   id: <offered-role>                  |           |
+      |   name: offered-<run>                 |           |
+      | method: POST                          | code: 200 |+
+      | path: /users                          |           |
+      | payload:                              |           |
+      |   identities:                         |           |
+      |     - kind: password                  |           |
+      |       value: active-<run>@example.com |           |
+      |   role: <kept-role>                   |           |
     Then these requests get these responses:
       | request                              | response                |
       | method: POST                         | code: 204               |+
@@ -134,7 +136,7 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
     Then these requests get these responses:
       | request                              | response             |
       | method: POST                         | code: 204            |+
-      | path: /users/register                |                      |
+      | path: /users/register/password       |                      |
       | headers:                             |                      |
       |   X-Forwarded-For: 198.51.100.41     |                      |
       | payload:                             |                      |
@@ -179,7 +181,7 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
     Then these requests get these responses:
       | request                              | response                 |
       | method: POST                         | code: 204                |+
-      | path: /users/register                |                          |
+      | path: /users/register/password       |                          |
       | headers:                             |                          |
       |   X-Forwarded-For: 198.51.100.42     |                          |
       | payload:                             |                          |
@@ -202,11 +204,14 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
 
   Scenario: a reset requested to an allowed URL is accepted
     Given these requests are sent:
-      | request                              | response  |
-      | method: POST                         | code: 200 |+
-      | path: /users                         |           |
-      | payload:                             |           |
-      |   email: resetting-<run>@example.com |           |
+      | request                                  | response  |
+      | method: POST                             | code: 200 |+
+      | path: /users                             |           |
+      | payload:                                 |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: resetting-<run>@example.com |           |
+      |       verified: true                     |           |
     Then these requests get these responses:
       | request                              | response  |
       | method: POST                         | code: 204 |+

@@ -10,16 +10,20 @@ Feature: Users are updated by query, by themselves and in their sessions
 
   Scenario: users matched by a query take the update
     Given these requests are sent:
-      | request                             | response  |
-      | method: POST                        | code: 200 |+
-      | path: /users                        |           |
-      | payload:                            |           |
-      |   - email: first-<run>@example.com  |           |
-      |     first_name: queried-<run>       |           |
-      |     status: draft                   |           |
-      |   - email: second-<run>@example.com |           |
-      |     first_name: queried-<run>       |           |
-      |     status: draft                   |           |
+      | request                                 | response  |
+      | method: POST                            | code: 200 |+
+      | path: /users                            |           |
+      | payload:                                |           |
+      |   - identities:                         |           |
+      |       - kind: password                  |           |
+      |         value: first-<run>@example.com  |           |
+      |     first_name: queried-<run>           |           |
+      |     status: draft                       |           |
+      |   - identities:                         |           |
+      |       - kind: password                  |           |
+      |         value: second-<run>@example.com |           |
+      |     first_name: queried-<run>           |           |
+      |     status: draft                       |           |
     Then these requests get these responses:
       | request                    | response                  |
       | method: PATCH              | code: 200                 |+
@@ -41,39 +45,41 @@ Feature: Users are updated by query, by themselves and in their sessions
 
   Scenario: users created together with one email twice are refused
     Then these requests get these responses:
-      | request                            | response                            |
-      | method: POST                       | code: 400                           |+
-      | path: /users                       | body:                               |
-      | payload:                           |   errors:                           |
-      |   - email: Twice-<run>@example.com |     - message: >-                   |
-      |   - email: twice-<run>@example.com |         Value                       |
-      |                                    |         "[twice-<run>@example.com]" |
-      |                                    |         for field "value" in        |
-      |                                    |         collection                  |
-      |                                    |         "directus_user_identities"  |
-      |                                    |         has to be unique.           |
+      | request                                | response                            |
+      | method: POST                           | code: 400                           |+
+      | path: /users                           | body:                               |
+      | payload:                               |   errors:                           |
+      |   - identities:                        |     - message: >-                   |
+      |       - kind: password                 |         Value                       |
+      |         value: Twice-<run>@example.com |         "[twice-<run>@example.com]" |
+      |   - identities:                        |         for field "value" in        |
+      |       - kind: password                 |         collection                  |
+      |         value: twice-<run>@example.com |         "directus_user_identities"  |
+      |                                        |         has to be unique.           |
     And on postgres the requests ran these statements:
       | request | table          | select | insert | update | delete |
       | 1       | directus_users | 1      | 0      | 0      | 0      |
 
   Scenario: an admin updates their own name and two-factor secret
     Given these requests are sent:
-      | request                         | response  |
-      | method: POST                    | code: 200 |+
-      | path: /policies                 |           |
-      | payload:                        |           |
-      |   id: <self-policy>             |           |
-      |   name: self-<run>              |           |
-      |   app_access: true              |           |
-      |   admin_access: true            |           |
-      | method: POST                    | code: 200 |+
-      | path: /users                    |           |
-      | payload:                        |           |
-      |   id: <self-user>               |           |
-      |   email: self-<run>@example.com |           |
-      |   token: <self-token>           |           |
-      |   policies:                     |           |
-      |     - policy: <self-policy>     |           |
+      | request                             | response  |
+      | method: POST                        | code: 200 |+
+      | path: /policies                     |           |
+      | payload:                            |           |
+      |   id: <self-policy>                 |           |
+      |   name: self-<run>                  |           |
+      |   app_access: true                  |           |
+      |   admin_access: true                |           |
+      | method: POST                        | code: 200 |+
+      | path: /users                        |           |
+      | payload:                            |           |
+      |   id: <self-user>                   |           |
+      |   identities:                       |           |
+      |     - kind: password                |           |
+      |       value: self-<run>@example.com |           |
+      |   token: <self-token>               |           |
+      |   policies:                         |           |
+      |     - policy: <self-policy>         |           |
     Then these requests get these responses:
       | request                              | response                     |
       | as: <self-token>                     | code: 200                    |+
@@ -127,129 +133,115 @@ Feature: Users are updated by query, by themselves and in their sessions
       | 4       | directus_user_identities | 1      | 0      | 0      | 0      | 0    |
       | 4       | directus_users           | 2      | 0      | 1      | 0      | 0    |
 
-  Scenario: only an admin sets the provider and the external identifier
+  Scenario: now — a users write naming a provider, an identifier or an email is refused
     Given these requests are sent:
-      | request                            | response  |
-      | method: POST                       | code: 200 |+
-      | path: /policies                    |           |
-      | payload:                           |           |
-      |   id: <limited-policy>             |           |
-      |   name: limited-<run>              |           |
-      |   app_access: false                |           |
-      |   admin_access: false              |           |
-      | method: POST                       | code: 200 |+
-      | path: /permissions                 |           |
-      | payload:                           |           |
-      |   policy: <limited-policy>         |           |
-      |   collection: directus_users       |           |
-      |   action: update                   |           |
-      |   fields:                          |           |
-      |     - '*'                          |           |
-      | method: POST                       | code: 200 |+
-      | path: /users                       |           |
-      | payload:                           |           |
-      |   id: <limited-user>               |           |
-      |   email: limited-<run>@example.com |           |
-      |   token: <limited-token>           |           |
-      |   policies:                        |           |
-      |     - policy: <limited-policy>     |           |
+      | request                                | response  |
+      | method: POST                           | code: 200 |+
+      | path: /policies                        |           |
+      | payload:                               |           |
+      |   id: <limited-policy>                 |           |
+      |   name: limited-<run>                  |           |
+      |   app_access: false                    |           |
+      |   admin_access: false                  |           |
+      | method: POST                           | code: 200 |+
+      | path: /permissions                     |           |
+      | payload:                               |           |
+      |   policy: <limited-policy>             |           |
+      |   collection: directus_users           |           |
+      |   action: update                       |           |
+      |   fields:                              |           |
+      |     - '*'                              |           |
+      | method: POST                           | code: 200 |+
+      | path: /users                           |           |
+      | payload:                               |           |
+      |   id: <limited-user>                   |           |
+      |   identities:                          |           |
+      |     - kind: password                   |           |
+      |       value: limited-<run>@example.com |           |
+      |   token: <limited-token>               |           |
+      |   policies:                            |           |
+      |     - policy: <limited-policy>         |           |
     Then these requests get these responses:
-      | request                            | response                                 |
-      | as: <limited-token>                | code: 400                                |+
-      | method: PATCH                      | body:                                    |
-      | path: /users/me                    |   errors:                                |
-      | payload:                           |     - message: >-                        |
-      |   provider: default                |         Invalid payload. You can't       |
-      |                                    |         change the "provider"            |
-      |                                    |         value manually.                  |
-      | as: <limited-token>                | code: 400                                |+
-      | method: PATCH                      | body:                                    |
-      | path: /users/me                    |   errors:                                |
-      | payload:                           |     - message: >-                        |
-      |   external_identifier: ext-<run>   |         Invalid payload. You can't       |
-      |                                    |         change the                       |
-      |                                    |         "external_identifier"            |
-      |                                    |         value manually.                  |
-      | method: PATCH                      | code: 200                                |+
-      | path: /users/<limited-user>        | body:                                    |
-      | query:                             |   data:                                  |
-      |   fields:                          |     identities:                          |
-      |     - identities.kind              |       - kind: email                      |
-      |     - identities.value             |         value: limited-<run>@example.com |
-      |   deep:                            |       - kind: sso-<run>                  |
-      |     identities:                    |         value: ext-<run>                 |
-      |       _sort: kind                  |                                          |
-      | payload:                           |                                          |
-      |   provider: sso-<run>              |                                          |
-      |   external_identifier: ext-<run>   |                                          |
-      | method: PATCH                      | code: 400                                |+
-      | path: /users/<limited-user>        | body:                                    |
-      | payload:                           |   errors:                                |
-      |   external_identifier: other-<run> |     - message: >-                        |
-      |                                    |         Invalid payload. An              |
-      |                                    |         "external_identifier" needs a    |
-      |                                    |         provider other than "default".   |
-      | method: PATCH                      | code: 400                                |+
-      | path: /users                       | body:                                    |
-      | payload:                           |   errors:                                |
-      |   keys:                            |     - message: >-                        |
-      |     - <limited-user>               |         Invalid payload. You can't       |
-      |     - <limited-user>               |         change the "tfa_secret"          |
-      |   data:                            |         value manually.                  |
-      |     tfa_secret: JBSWY3DPEHPK3PXP   |                                          |
-    And on postgres the requests ran these statements:
-      | request | table                    | select | insert | update | delete | with |
-      | 1       | directus_access          | 3      | 0      | 0      | 0      | 0    |
-      | 1       | directus_collections     | 1      | 0      | 0      | 0      | 0    |
-      | 1       | directus_fields          | 1      | 0      | 0      | 0      | 0    |
-      | 1       | directus_permissions     | 3      | 0      | 0      | 0      | 0    |
-      | 1       | directus_policies        | 1      | 0      | 0      | 0      | 0    |
-      | 1       | directus_relations       | 1      | 0      | 0      | 0      | 0    |
-      | 1       | directus_users           | 2      | 0      | 0      | 0      | 0    |
-      | 1       | geometry_columns         | 0      | 0      | 0      | 0      | 1    |
-      | 1       | information_schema       | 1      | 0      | 0      | 0      | 0    |
-      | 1       | pg_constraint            | 1      | 0      | 0      | 0      | 0    |
-      | 1       | pg_index                 | 2      | 0      | 0      | 0      | 0    |
-      | 1       | pg_proc                  | 1      | 0      | 0      | 0      | 0    |
-      | 2       | directus_users           | 2      | 0      | 0      | 0      | 0    |
-      | 3       | directus_access          | 2      | 0      | 0      | 0      | 0    |
-      | 3       | directus_roles           | 1      | 0      | 0      | 0      | 0    |
-      | 3       | directus_user_identities | 1      | 1      | 0      | 0      | 0    |
-      | 3       | directus_users           | 3      | 0      | 1      | 0      | 0    |
-      | 5       | directus_users           | 1      | 0      | 0      | 0      | 0    |
+      | request                            | response                            |
+      | as: <limited-token>                | code: 400                           |+
+      | method: PATCH                      | body:                               |
+      | path: /users/me                    |   errors:                           |
+      | payload:                           |     - message: >-                   |
+      |   provider: default                |         Invalid payload. Users have |
+      |                                    |         no "provider" field: write  |
+      |                                    |         the identity itself.        |
+      | method: PATCH                      | code: 400                           |+
+      | path: /users/<limited-user>        | body:                               |
+      | payload:                           |   errors:                           |
+      |   provider: sso-<run>              |     - message: >-                   |
+      |                                    |         Invalid payload. Users have |
+      |                                    |         no "provider" field: write  |
+      |                                    |         the identity itself.        |
+      | method: PATCH                      | code: 400                           |+
+      | path: /users/<limited-user>        | body:                               |
+      | payload:                           |   errors:                           |
+      |   external_identifier: ext-<run>   |     - message: >-                   |
+      |                                    |         Invalid payload. Users have |
+      |                                    |         no "external_identifier"    |
+      |                                    |         field: write the identity   |
+      |                                    |         itself.                     |
+      | method: PATCH                      | code: 400                           |+
+      | path: /users/<limited-user>        | body:                               |
+      | payload:                           |   errors:                           |
+      |   email: other-<run>@example.com   |     - message: >-                   |
+      |                                    |         Invalid payload. Users have |
+      |                                    |         no "email" field: write the |
+      |                                    |         identity itself.            |
+      | method: GET                        | code: 200                           |+
+      | path: /users/<limited-user>        | body:                               |
+      | query:                             |   data:                             |
+      |   fields:                          |     identities:                     |
+      |     - identities.kind              |       - kind: password              |
+      |     - identities.value             |         value: >-                   |
+      |                                    |           limited-<run>@example.com |
+      | method: PATCH                      | code: 400                           |+
+      | path: /users                       | body:                               |
+      | payload:                           |   errors:                           |
+      |   keys:                            |     - message: >-                   |
+      |     - <limited-user>               |         Invalid payload. You can't  |
+      |     - <limited-user>               |         change the "tfa_secret"     |
+      |   data:                            |         value manually.             |
+      |     tfa_secret: JBSWY3DPEHPK3PXP   |                                     |
 
   Scenario: a password change ends every other session of the user
     Given these requests are sent:
-      | request                            | response  |
-      | method: POST                       | code: 200 |+
-      | path: /policies                    |           |
-      | payload:                           |           |
-      |   id: <session-policy>             |           |
-      |   name: session-<run>              |           |
-      |   app_access: true                 |           |
-      |   admin_access: true               |           |
-      | method: POST                       | code: 200 |+
-      | path: /users                       |           |
-      | payload:                           |           |
-      |   id: <session-user>               |           |
-      |   email: session-<run>@example.com |           |
-      |   password: first-password         |           |
-      |   policies:                        |           |
-      |     - policy: <session-policy>     |           |
-      | method: POST                       | code: 200 |+
-      | path: /auth/login                  |           |
-      | payload:                           |           |
-      |   email: session-<run>@example.com |           |
-      |   password: first-password         |           |
-      |   mode: session                    |           |
-      | remember_session: kept-session     |           |
-      | method: POST                       | code: 200 |+
-      | path: /auth/login                  |           |
-      | payload:                           |           |
-      |   email: session-<run>@example.com |           |
-      |   password: first-password         |           |
-      |   mode: session                    |           |
-      | remember_session: other-session    |           |
+      | request                                | response  |
+      | method: POST                           | code: 200 |+
+      | path: /policies                        |           |
+      | payload:                               |           |
+      |   id: <session-policy>                 |           |
+      |   name: session-<run>                  |           |
+      |   app_access: true                     |           |
+      |   admin_access: true                   |           |
+      | method: POST                           | code: 200 |+
+      | path: /users                           |           |
+      | payload:                               |           |
+      |   id: <session-user>                   |           |
+      |   identities:                          |           |
+      |     - kind: password                   |           |
+      |       value: session-<run>@example.com |           |
+      |   password: first-password             |           |
+      |   policies:                            |           |
+      |     - policy: <session-policy>         |           |
+      | method: POST                           | code: 200 |+
+      | path: /auth/login                      |           |
+      | payload:                               |           |
+      |   email: session-<run>@example.com     |           |
+      |   password: first-password             |           |
+      |   mode: session                        |           |
+      | remember_session: kept-session         |           |
+      | method: POST                           | code: 200 |+
+      | path: /auth/login                      |           |
+      | payload:                               |           |
+      |   email: session-<run>@example.com     |           |
+      |   password: first-password             |           |
+      |   mode: session                        |           |
+      | remember_session: other-session        |           |
     Then these requests get these responses:
       | request                          | response                               |
       | as: <kept-session>               | code: 200                              |+
@@ -265,8 +257,8 @@ Feature: Users are updated by query, by themselves and in their sessions
       | as: <kept-session>               | code: 200                              |+
       | method: GET                      | body:                                  |
       | path: /users/me                  |   data:                                |
-      | query:                           |     primary_identity:                  |
-      |   fields: primary_identity.value |       value: session-<run>@example.com |
+      | query:                           |     identities:                        |
+      |   fields: identities.value       |       - value: session-<run>@example.com |
       | method: PATCH                    | code: 200                              |+
       | path: /users/<session-user>      | body:                                  |
       | payload:                         |   data:                                |
@@ -301,3 +293,51 @@ Feature: Users are updated by query, by themselves and in their sessions
       | 5       | directus_revisions       | 0      | 1      | 0      | 0      |
       | 5       | directus_user_identities | 2      | 0      | 0      | 0      |
       | 5       | directus_users           | 3      | 0      | 1      | 0      |
+
+  Scenario: now — an identity is added beside the user's, never rewritten
+    Given these requests are sent:
+      | request                            | response  |
+      | method: POST                       | code: 200 |+
+      | path: /users                       |           |
+      | payload:                           |           |
+      |   id: <own-user>                   |           |
+      |   identities:                      |           |
+      |     - id: <own-identity>           |           |
+      |       kind: password               |           |
+      |       value: own-<run>@example.com |           |
+      |   token: <own-token>               |           |
+    Then these requests get these responses:
+      | request                               | response                               |
+      | as: <own-token>                       | code: 400                              |+
+      | method: PATCH                         | body:                                  |
+      | path: >-                              |   errors:                              |
+      |   /users/me/identities/<own-identity> |     - message: >-                      |
+      | payload:                              |         Invalid payload. An identity's |
+      |   value: renamed-<run>@example.com    |         "value" is never rewritten:    |
+      |                                       |         add the new one, delete the    |
+      |                                       |         old.                           |
+      | as: <own-token>                       | code: 200                              |+
+      | method: POST                          |                                        |
+      | path: /users/me/identities            |                                        |
+      | payload:                              |                                        |
+      |   kind: password                      |                                        |
+      |   value: added-<run>@example.com      |                                        |
+      | method: GET                           | code: 200                              |+
+      | path: /users/<own-user>               | body:                                  |
+      | query:                                |   data:                                |
+      |   fields:                             |     identities:                        |
+      |     - identities.value                |     - value: added-<run>@example.com   |
+      |     - identities.verified             |       verified: false                  |
+      |   deep:                               |     - value: own-<run>@example.com     |
+      |     identities:                       |       verified: false                  |
+      |       _sort: value                    |                                        |
+
+  Scenario: now — a SAML provider can't link an identity
+    Then these requests get these responses:
+      | request                         | response                               |
+      | method: GET                     | code: 400                              |+
+      | path: /users/me/identities/saml | body:                                  |
+      |                                 |   errors:                              |
+      |                                 |     - message: >-                      |
+      |                                 |         Invalid payload. The provider  |
+      |                                 |         "saml" can't link an identity. |

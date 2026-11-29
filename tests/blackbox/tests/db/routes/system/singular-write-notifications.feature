@@ -7,13 +7,15 @@ Feature: Notifications are written one at a time or in batches
 
   Scenario: a notification is sent, archived one by one and in batches, deleted
     Given these requests are sent:
-      | request                              | response  |
-      | method: POST                         | code: 200 |+
-      | path: /users                         |           |
-      | payload:                             |           |
-      |   id: <recipient>                    |           |
-      |   email: recipient-<run>@example.com |           |
-      |   email_notifications: false         |           |
+      | request                                  | response  |
+      | method: POST                             | code: 200 |+
+      | path: /users                             |           |
+      | payload:                                 |           |
+      |   id: <recipient>                        |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: recipient-<run>@example.com |           |
+      |   email_notifications: false             |           |
     Then these requests get these responses:
       | request                               | response                   |
       | method: POST                          | code: 200                  |+

@@ -10,66 +10,75 @@ Feature: A role's users list moves users in and takes the others out
 
   Scenario: the users list of a role moves users in and takes the others out
     Given these requests are sent:
-      | request                             | response  |
-      | method: POST                        | code: 200 |+
-      | path: /roles                        |           |
-      | payload:                            |           |
-      |   id: <first-role>                  |           |
-      |   name: first-<run>                 |           |
-      | method: POST                        | code: 200 |+
-      | path: /roles                        |           |
-      | payload:                            |           |
-      |   id: <second-role>                 |           |
-      |   name: second-<run>                |           |
-      | method: POST                        | code: 200 |+
-      | path: /users                        |           |
-      | payload:                            |           |
-      |   - id: <first-user>                |           |
-      |     email: first-<run>@example.com  |           |
-      |     role: <first-role>              |           |
-      |   - id: <second-user>               |           |
-      |     email: second-<run>@example.com |           |
-      |     role: <first-role>              |           |
+      | request                                 | response  |
+      | method: POST                            | code: 200 |+
+      | path: /roles                            |           |
+      | payload:                                |           |
+      |   id: <first-role>                      |           |
+      |   name: first-<run>                     |           |
+      | method: POST                            | code: 200 |+
+      | path: /roles                            |           |
+      | payload:                                |           |
+      |   id: <second-role>                     |           |
+      |   name: second-<run>                    |           |
+      | method: POST                            | code: 200 |+
+      | path: /users                            |           |
+      | payload:                                |           |
+      |   - id: <first-user>                    |           |
+      |     first_name: first-<run>             |           |
+      |     identities:                         |           |
+      |       - kind: password                  |           |
+      |         value: first-<run>@example.com  |           |
+      |     role: <first-role>                  |           |
+      |   - id: <second-user>                   |           |
+      |     first_name: second-<run>            |           |
+      |     identities:                         |           |
+      |       - kind: password                  |           |
+      |         value: second-<run>@example.com |           |
+      |     role: <first-role>                  |           |
     Then these requests get these responses:
-      | request                              | response                                |
-      | method: PATCH                        | code: 200                               |+
-      | path: /roles/<second-role>           |                                         |
-      | payload:                             |                                         |
-      |   users:                             |                                         |
-      |     - id: <first-user>               |                                         |
-      | method: GET                          | code: 200                               |+
-      | path: /users                         | body:                                   |
-      | query:                               |   data:                                 |
-      |   fields:                            |     - primary_identity:                 |
-      |     - primary_identity.value         |         value: first-<run>@example.com  |
-      |     - status                         |       status: active                    |
-      |     - role                           |       role: <second-role>               |
-      |   sort: primary_identity.value       |     - primary_identity:                 |
-      |   filter:                            |         value: second-<run>@example.com |
-      |     identities:                      |       status: active                    |
-      |       value:                         |       role: <first-role>                |
-      |         _contains: <run>             |                                         |
-      | method: PATCH                        | code: 200                               |+
-      | path: /roles/<second-role>           |                                         |
-      | payload:                             |                                         |
-      |   users:                             |                                         |
-      |     - id: <second-user>              |                                         |
-      |     - email: third-<run>@example.com |                                         |
-      | method: GET                          | code: 200                               |+
-      | path: /users                         | body:                                   |
-      | query:                               |   data:                                 |
-      |   fields:                            |     - primary_identity:                 |
-      |     - primary_identity.value         |         value: first-<run>@example.com  |
-      |     - status                         |       status: active                    |
-      |     - role                           |       role: null                        |
-      |   sort: primary_identity.value       |     - primary_identity:                 |
-      |   filter:                            |         value: second-<run>@example.com |
-      |     identities:                      |       status: active                    |
-      |       value:                         |       role: <second-role>               |
-      |         _contains: <run>             |     - primary_identity:                 |
-      |                                      |         value: third-<run>@example.com  |
-      |                                      |       status: active                    |
-      |                                      |       role: <second-role>               |
+      | request                                | response                              |
+      | method: PATCH                          | code: 200                             |+
+      | path: /roles/<second-role>             |                                       |
+      | payload:                               |                                       |
+      |   users:                               |                                       |
+      |     - id: <first-user>                 |                                       |
+      | method: GET                            | code: 200                             |+
+      | path: /users                           | body:                                 |
+      | query:                                 |   data:                               |
+      |   fields:                              |   - identities:                       |
+      |     - identities.value                 |     - value: first-<run>@example.com  |
+      |     - status                           |     status: active                    |
+      |     - role                             |     role: <second-role>               |
+      |   sort: first_name                     |   - identities:                       |
+      |   filter:                              |     - value: second-<run>@example.com |
+      |     identities:                        |     status: active                    |
+      |       value:                           |     role: <first-role>                |
+      |         _contains: <run>               |                                       |
+      | method: PATCH                          | code: 200                             |+
+      | path: /roles/<second-role>             |                                       |
+      | payload:                               |                                       |
+      |   users:                               |                                       |
+      |     - id: <second-user>                |                                       |
+      |     - first_name: third-<run>          |                                       |
+      |       identities:                      |                                       |
+      |       - value: third-<run>@example.com |                                       |
+      |         kind: password                 |                                       |
+      | method: GET                            | code: 200                             |+
+      | path: /users                           | body:                                 |
+      | query:                                 |   data:                               |
+      |   fields:                              |   - identities:                       |
+      |     - identities.value                 |     - value: first-<run>@example.com  |
+      |     - status                           |     status: active                    |
+      |     - role                             |     role: null                        |
+      |   sort: first_name                     |   - identities:                       |
+      |   filter:                              |     - value: second-<run>@example.com |
+      |     identities:                        |     status: active                    |
+      |       value:                           |     role: <second-role>               |
+      |         _contains: <run>               |   - identities:                       |
+      |                                        |     - value: third-<run>@example.com  |
+      |                                        |     status: active                    |
+      |                                        |     role: <second-role>               |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete | with |
       | 1       | directus_access          | 4      | 0      | 0      | 0      | 0    |

@@ -22,7 +22,9 @@ Feature: A single permission reaches its policy's users from the next request on
       | method: POST                           | code: 200 |+
       | path: /users                           |           |
       | payload:                               |           |
-      |   email: reader-<run>@example.com      |           |
+      |   identities:                          |           |
+      |     - kind: password                   |           |
+      |       value: reader-<run>@example.com  |           |
       |   token: <reader-token>                |           |
       |   policies:                            |           |
       |     - policy: <reader-policy>          |           |

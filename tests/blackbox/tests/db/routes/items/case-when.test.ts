@@ -16,6 +16,7 @@ describe('retrieves items with filters', async () => {
 			.send({
 				first_name: `${collection} user`,
 				token: userToken,
+				identities: [{ kind: 'password', value: `${userToken}@example.com` }],
 				policies: {
 					create: [
 						{

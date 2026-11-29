@@ -27,7 +27,8 @@ import {
 } from './sso-identity-provider';
 
 type LoginCell = {
-	login: string;
+	login?: string;
+	register?: string;
 	profile: IdentityProfile;
 	code?: string;
 	remember_session?: string;
@@ -42,6 +43,7 @@ type RequestCell = {
 
 const LOGIN_CELL_KEYS = [
 	'login',
+	'register',
 	'profile',
 	'code',
 	'remember_session',
@@ -68,12 +70,16 @@ const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
 
 export const SSO_CLIENT_ID = 'sso-blackbox-client';
 
+const REGISTRATION_FIELDS = ['public_registration'];
+
 /**
  * Binds a feature whose scenarios each hold `Then these requests get these
  * responses:`, against an instance of its own trusting the `mockoauth` (OAuth2)
  * and `mockopenid` (OpenID) providers this file starts. A row is a request to
  * that instance, or a `login: <provider>` walking the code flow with `profile`
  * as the provider's answer, and `code`, when given, as the code it hands back.
+ * A `register: <provider>` walks the same flow from `/users/register/<provider>`,
+ * public registration open the time the feature runs.
  * A scenario may end with the statements its requests ran on postgres.
  */
 export function defineSsoFeature(
@@ -100,9 +106,26 @@ export function defineSsoFeature(
 		};
 
 		let instance: ChildProcess;
+		let registrationSettings: Record<string, unknown> = {};
 
 		beforeAll(async () => {
 			await hooks.beforeFeature?.(vendor);
+
+			const readSettings = await request(getUrl(vendor))
+				.get('/settings')
+				.query({ fields: REGISTRATION_FIELDS.join(',') })
+				.set('Authorization', AUTH);
+
+			expect(readSettings.statusCode).toBe(200);
+
+			registrationSettings = readSettings.body.data;
+
+			const openedSettings = await request(getUrl(vendor))
+				.patch('/settings')
+				.send({ public_registration: true })
+				.set('Authorization', AUTH);
+
+			expect(openedSettings.statusCode).toBe(200);
 
 			for (const provider of Object.values(ssoInstance.providersByName)) {
 				await provider.start();
@@ -140,6 +163,13 @@ export function defineSsoFeature(
 			for (const provider of Object.values(ssoInstance.providersByName)) {
 				await provider.stop();
 			}
+
+			const restoredSettings = await request(getUrl(vendor))
+				.patch('/settings')
+				.send(registrationSettings)
+				.set('Authorization', AUTH);
+
+			expect(restoredSettings.statusCode).toBe(200);
 
 			await hooks.afterFeature?.(vendor);
 		}, 60_000);
@@ -187,19 +217,33 @@ async function logIn(
 	loginCell: LoginCell,
 ) {
 	const instanceUrl = getUrl(vendor, ssoInstance.vendorEnv);
-	const provider = ssoInstance.providersByName[loginCell.login]!;
+
+	if (loginCell.login !== undefined && loginCell.register !== undefined) {
+		throw new Error(
+			`A row names both "login" and "register": ${JSON.stringify(loginCell)}`,
+		);
+	}
+
+	const providerName = (loginCell.login ?? loginCell.register)!;
+	const provider = ssoInstance.providersByName[providerName]!;
 
 	provider.nextProfile = loginCell.profile;
 
-	const loginStart = await request(instanceUrl)
-		.get(`/auth/login/${loginCell.login}`);
+	const loginStart = await request(instanceUrl).get(loginCell.login === undefined
+		? `/users/register/${providerName}`
+		: `/auth/login/${providerName}`);
 
 	expect(loginStart.statusCode).toBe(302);
 
-	// `oauth2.<provider>` or `openid.<provider>`, after the driver.
+	// `oauth2.<provider>` or `openid.<provider>`, after the driver, and
+	// `.register` after it for a register.
+	const cookieSuffix = loginCell.login === undefined
+		? `.${providerName}.register=`
+		: `.${providerName}=`;
+
 	const flowCookie = ([] as string[])
 		.concat(loginStart.headers['set-cookie'] ?? [])
-		.find((cookie) => cookie.includes(`.${loginCell.login}=`))
+		.find((cookie) => cookie.includes(cookieSuffix))
 		?.split(';')[0];
 
 	const authorizeAnswer = await request(provider.issuerUrl)
@@ -249,18 +293,20 @@ async function sendRows(
 		const requestCell = loadYaml(withKeys(requestText, ssoInstance)) as
 			LoginCell | RequestCell;
 
+		const isFlowCell = 'login' in requestCell || 'register' in requestCell;
+
 		cellOfKnownKeys(
 			'request',
 			requestCell,
-			'login' in requestCell
+			isFlowCell
 ? LOGIN_CELL_KEYS
 : REQUEST_CELL_KEYS,
 			'sso-steps.ts',
 		);
 
-		const response = 'login' in requestCell
-			? await logIn(vendor, ssoInstance, requestCell)
-			: await sendRequest(vendor, ssoInstance, requestCell);
+		const response = isFlowCell
+			? await logIn(vendor, ssoInstance, requestCell as LoginCell)
+			: await sendRequest(vendor, ssoInstance, requestCell as RequestCell);
 
 		expect({
 			code: response.statusCode,
@@ -273,9 +319,13 @@ async function sendRows(
 				'sso-steps.ts',
 			));
 
-		if ('login' in requestCell && requestCell.remember_session) {
-			ssoInstance.keysByName[requestCell.remember_session] = rememberedText(
-				requestCell.remember_session,
+		const rememberedName = isFlowCell
+			? (requestCell as LoginCell).remember_session
+			: undefined;
+
+		if (rememberedName) {
+			ssoInstance.keysByName[rememberedName] = rememberedText(
+				rememberedName,
 				response.body.data.refresh_token,
 			);
 		}

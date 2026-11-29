@@ -117,7 +117,7 @@ export async function CreateUser(vendor: Vendor, options: Partial<OptionsCreateU
 	const userResponse = await request(getUrl(vendor))
 		.get(`/users`)
 		.query({
-			filter: { primary_identity: { value: { _eq: options.email } } },
+			filter: { identities: { value: { _eq: options.email } } },
 		})
 		.set('Authorization', `Bearer ${USER.TESTS_FLOW.TOKEN}`);
 
@@ -142,13 +142,18 @@ export async function CreateUser(vendor: Vendor, options: Partial<OptionsCreateU
 		delete options.roleName;
 	}
 
+	const { email: emailAddress, ...userFields } = options;
+
 	// Action
 	const response = await request(getUrl(vendor))
 		.post(`/users`)
 		.set('Authorization', `Bearer ${USER.TESTS_FLOW.TOKEN}`)
-		.send(options);
+		.send({
+			...userFields,
+			identities: [{ kind: 'password', value: emailAddress }],
+		});
 
-	return dataOrThrow(response, `user "${options.email}"`);
+	return dataOrThrow(response, `user "${emailAddress}"`);
 }
 
 /**

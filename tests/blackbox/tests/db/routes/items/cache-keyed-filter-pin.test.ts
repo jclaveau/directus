@@ -1211,7 +1211,7 @@ describe(oneLine`
 			const reader = await request(getUrl(vendor, env))
 				.post('/users')
 				.send({
-					email: `${readerToken}@example.com`,
+					identities: [{ kind: 'password', value: `${readerToken}@example.com` }],
 					token: readerToken,
 					policies: [{ policy: policy.body.data.id }],
 				})

@@ -1,11 +1,15 @@
-Feature: A first SSO login creates the user, a later one updates it
+Feature: An SSO register creates the user, a later login updates it
 
   - The instance trusts two identity providers the file starts on ports of
     their own: `mockoauth` speaks OAuth2, `mockopenid` speaks OpenID and signs
     an `id_token`. Both sync the user's profile on every login.
   - A `login: <provider>` row walks the code flow, the provider answering
     `profile`; `remember_session: name` keeps the Directus refresh token it
-    got, which `<name>` stands for afterwards.
+    got, which `<name>` stands for afterwards. A `register: <provider>` row
+    walks it from `/users/register/<provider>`, which creates the account the
+    provider's identity logs in: a login never creates one.
+  - Public registration is a setting every user shares: the feature opens it,
+    and puts it back as it found it once its scenarios ran.
   - The providers hand `<sub>-refresh-<n>` out as refresh tokens, n counting
     the ones that subject got. Directus stores the one a login brings, then
     trades it at once, and again on every refresh: it keeps the last one.
@@ -15,10 +19,10 @@ Feature: A first SSO login creates the user, a later one updates it
     the first the mapping lists.
   - Any other row is a request as the admin.
 
-  Scenario: an OAuth2 login creates the user, a later one updates it
+  Scenario: an OAuth2 register creates the user, a later login updates it
     Then these requests get these responses:
       | request                        | response                                   |
-      | login: mockoauth               | code: 200                                  |+
+      | register: mockoauth            | code: 200                                  |+
       | profile:                       |                                            |
       |   sub: ada-oauth               |                                            |
       |   email: ada@sso.example.com   |                                            |
@@ -28,22 +32,19 @@ Feature: A first SSO login creates the user, a later one updates it
       | method: GET                    | code: 200                                  |+
       | path: /users                   | body:                                      |
       | query:                         |   data:                                    |
-      |   fields:                      |   - primary_identity:                      |
-      |     - primary_identity.value   |       value: ada@sso.example.com           |
-      |     - identities.kind          |     identities:                            |
-      |     - identities.value         |     - kind: email                          |
-      |     - identities.auth_data     |       value: ada@sso.example.com           |
-      |     - first_name               |       auth_data: null                      |
-      |     - last_name                |     - kind: mockoauth                      |
-      |     - role                     |       value: ada-oauth                     |
-      |   filter:                      |       auth_data:                           |
-      |     primary_identity:          |         refreshToken: ada-oauth-refresh-2  |
-      |       value:                   |     first_name: Ada                        |
-      |         _eq: >-                |     last_name: Lovelace                    |
-      |           ada@sso.example.com  |     role: >-                               |
-      |   deep:                        |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
-      |     identities:                |                                            |
-      |       _sort: kind              |                                            |
+      |   fields:                      |   - identities:                            |
+      |     - identities.kind          |     - kind: mockoauth                      |
+      |     - identities.value         |       value: ada-oauth                     |
+      |     - identities.email         |       email: ada@sso.example.com           |
+      |     - identities.auth_data     |       auth_data:                           |
+      |     - first_name               |         refreshToken: ada-oauth-refresh-2  |
+      |     - last_name                |     first_name: Ada                        |
+      |     - role                     |     last_name: Lovelace                    |
+      |   filter:                      |     role: >-                               |
+      |     identities:                |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
+      |       email:                   |                                            |
+      |         _eq: >-                |                                            |
+      |           ada@sso.example.com  |                                            |
       | login: mockoauth               | code: 200                                  |+
       | profile:                       |                                            |
       |   sub: ada-oauth               |                                            |
@@ -55,22 +56,19 @@ Feature: A first SSO login creates the user, a later one updates it
       | method: GET                    | code: 200                                  |+
       | path: /users                   | body:                                      |
       | query:                         |   data:                                    |
-      |   fields:                      |   - primary_identity:                      |
-      |     - primary_identity.value   |       value: ada@sso.example.com           |
-      |     - identities.kind          |     identities:                            |
-      |     - identities.value         |     - kind: email                          |
-      |     - identities.auth_data     |       value: ada@sso.example.com           |
-      |     - first_name               |       auth_data: null                      |
-      |     - last_name                |     - kind: mockoauth                      |
-      |     - role                     |       value: ada-oauth                     |
-      |   filter:                      |       auth_data:                           |
-      |     primary_identity:          |         refreshToken: ada-oauth-refresh-4  |
-      |       value:                   |     first_name: Augusta                    |
-      |         _eq: >-                |     last_name: King                        |
-      |           ada@sso.example.com  |     role: >-                               |
-      |   deep:                        |       d70c0943-5b55-4c5d-a613-f539a27a57f5 |
-      |     identities:                |                                            |
-      |       _sort: kind              |                                            |
+      |   fields:                      |   - identities:                            |
+      |     - identities.kind          |     - kind: mockoauth                      |
+      |     - identities.value         |       value: ada-oauth                     |
+      |     - identities.email         |       email: ada@sso.example.com           |
+      |     - identities.auth_data     |       auth_data:                           |
+      |     - first_name               |         refreshToken: ada-oauth-refresh-4  |
+      |     - last_name                |     first_name: Augusta                    |
+      |     - role                     |     last_name: King                        |
+      |   filter:                      |     role: >-                               |
+      |     identities:                |       d70c0943-5b55-4c5d-a613-f539a27a57f5 |
+      |       email:                   |                                            |
+      |         _eq: >-                |                                            |
+      |           ada@sso.example.com  |                                            |
       | method: POST                   | code: 200                                  |+
       | path: /auth/refresh            |                                            |
       | payload:                       |                                            |
@@ -80,21 +78,18 @@ Feature: A first SSO login creates the user, a later one updates it
       | path: /users                   | body:                                      |
       | query:                         |   data:                                    |
       |   fields:                      |   - identities:                            |
-      |     - identities.kind          |     - kind: email                          |
-      |     - identities.auth_data     |       auth_data: null                      |
-      |   filter:                      |     - kind: mockoauth                      |
-      |     primary_identity:          |       auth_data:                           |
-      |       value:                   |         refreshToken: ada-oauth-refresh-5  |
+      |     - identities.kind          |     - kind: mockoauth                      |
+      |     - identities.auth_data     |       auth_data:                           |
+      |   filter:                      |         refreshToken: ada-oauth-refresh-5  |
+      |     identities:                |                                            |
+      |       email:                   |                                            |
       |         _eq: >-                |                                            |
       |           ada@sso.example.com  |                                            |
-      |   deep:                        |                                            |
-      |     identities:                |                                            |
-      |       _sort: kind              |                                            |
 
-  Scenario: an OpenID login creates the user, a later one updates it
+  Scenario: an OpenID register creates the user, a later login updates it
     Then these requests get these responses:
       | request                          | response                                     |
-      | login: mockopenid                | code: 200                                    |+
+      | register: mockopenid             | code: 200                                    |+
       | profile:                         |                                              |
       |   sub: grace-openid              |                                              |
       |   email: grace@sso.example.com   |                                              |
@@ -103,22 +98,19 @@ Feature: A first SSO login creates the user, a later one updates it
       | method: GET                      | code: 200                                    |+
       | path: /users                     | body:                                        |
       | query:                           |   data:                                      |
-      |   fields:                        |   - primary_identity:                        |
-      |     - primary_identity.value     |       value: grace@sso.example.com           |
-      |     - identities.kind            |     identities:                              |
-      |     - identities.value           |     - kind: email                            |
-      |     - identities.auth_data       |       value: grace@sso.example.com           |
-      |     - first_name                 |       auth_data: null                        |
-      |     - last_name                  |     - kind: mockopenid                       |
-      |     - role                       |       value: grace-openid                    |
-      |   filter:                        |       auth_data:                             |
-      |     primary_identity:            |         refreshToken: grace-openid-refresh-2 |
-      |       value:                     |     first_name: Grace                        |
-      |         _eq: >-                  |     last_name: Hopper                        |
-      |           grace@sso.example.com  |     role: >-                                 |
-      |   deep:                          |       d70c0943-5b55-4c5d-a613-f539a27a57f5   |
-      |     identities:                  |                                              |
-      |       _sort: kind                |                                              |
+      |   fields:                        |   - identities:                              |
+      |     - identities.kind            |     - kind: mockopenid                       |
+      |     - identities.value           |       value: grace-openid                    |
+      |     - identities.email           |       email: grace@sso.example.com           |
+      |     - identities.auth_data       |       auth_data:                             |
+      |     - first_name                 |         refreshToken: grace-openid-refresh-2 |
+      |     - last_name                  |     first_name: Grace                        |
+      |     - role                       |     last_name: Hopper                        |
+      |   filter:                        |     role: >-                                 |
+      |     identities:                  |       d70c0943-5b55-4c5d-a613-f539a27a57f5   |
+      |       email:                     |                                              |
+      |         _eq: >-                  |                                              |
+      |           grace@sso.example.com  |                                              |
       | login: mockopenid                | code: 200                                    |+
       | profile:                         |                                              |
       |   sub: grace-openid              |                                              |
@@ -129,22 +121,19 @@ Feature: A first SSO login creates the user, a later one updates it
       | method: GET                      | code: 200                                    |+
       | path: /users                     | body:                                        |
       | query:                           |   data:                                      |
-      |   fields:                        |   - primary_identity:                        |
-      |     - primary_identity.value     |       value: grace@sso.example.com           |
-      |     - identities.kind            |     identities:                              |
-      |     - identities.value           |     - kind: email                            |
-      |     - identities.auth_data       |       value: grace@sso.example.com           |
-      |     - first_name                 |       auth_data: null                        |
-      |     - last_name                  |     - kind: mockopenid                       |
-      |     - role                       |       value: grace-openid                    |
-      |   filter:                        |       auth_data:                             |
-      |     primary_identity:            |         refreshToken: grace-openid-refresh-4 |
-      |       value:                     |     first_name: Amazing                      |
-      |         _eq: >-                  |     last_name: Grace                         |
-      |           grace@sso.example.com  |     role: >-                                 |
-      |   deep:                          |       d70c0943-5b55-4c5d-a613-f539a27a57f5   |
-      |     identities:                  |                                              |
-      |       _sort: kind                |                                              |
+      |   fields:                        |   - identities:                              |
+      |     - identities.kind            |     - kind: mockopenid                       |
+      |     - identities.value           |       value: grace-openid                    |
+      |     - identities.email           |       email: grace@sso.example.com           |
+      |     - identities.auth_data       |       auth_data:                             |
+      |     - first_name                 |         refreshToken: grace-openid-refresh-4 |
+      |     - last_name                  |     first_name: Amazing                      |
+      |     - role                       |     last_name: Grace                         |
+      |   filter:                        |     role: >-                                 |
+      |     identities:                  |       d70c0943-5b55-4c5d-a613-f539a27a57f5   |
+      |       email:                     |                                              |
+      |         _eq: >-                  |                                              |
+      |           grace@sso.example.com  |                                              |
       | method: POST                     | code: 200                                    |+
       | path: /auth/refresh              |                                              |
       | payload:                         |                                              |
@@ -154,21 +143,18 @@ Feature: A first SSO login creates the user, a later one updates it
       | path: /users                     | body:                                        |
       | query:                           |   data:                                      |
       |   fields:                        |   - identities:                              |
-      |     - identities.kind            |     - kind: email                            |
-      |     - identities.auth_data       |       auth_data: null                        |
-      |   filter:                        |     - kind: mockopenid                       |
-      |     primary_identity:            |       auth_data:                             |
-      |       value:                     |         refreshToken: grace-openid-refresh-5 |
+      |     - identities.kind            |     - kind: mockopenid                       |
+      |     - identities.auth_data       |       auth_data:                             |
+      |   filter:                        |         refreshToken: grace-openid-refresh-5 |
+      |     identities:                  |                                              |
+      |       email:                     |                                              |
       |         _eq: >-                  |                                              |
       |           grace@sso.example.com  |                                              |
-      |   deep:                          |                                              |
-      |     identities:                  |                                              |
-      |       _sort: kind                |                                              |
 
   Scenario: an OAuth2 user in two mapped groups gets the role mapped first
     Then these requests get these responses:
       | request                       | response                                   |
-      | login: mockoauth              | code: 200                                  |+
+      | register: mockoauth           | code: 200                                  |+
       | profile:                      |                                            |
       |   sub: kay-oauth              |                                            |
       |   email: kay@sso.example.com  |                                            |
@@ -181,8 +167,8 @@ Feature: A first SSO login creates the user, a later one updates it
       |   fields:                     |   - role: >-                               |
       |     - role                    |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
       |   filter:                     |                                            |
-      |     primary_identity:         |                                            |
-      |       value:                  |                                            |
+      |     identities:               |                                            |
+      |       email:                  |                                            |
       |         _eq: >-               |                                            |
       |           kay@sso.example.com |                                            |
       | login: mockoauth              | code: 200                                  |+
@@ -198,8 +184,8 @@ Feature: A first SSO login creates the user, a later one updates it
       |   fields:                     |   - role: >-                               |
       |     - role                    |       0c6f2a9d-3e18-4b57-9d40-7a1e5c8b2f63 |
       |   filter:                     |                                            |
-      |     primary_identity:         |                                            |
-      |       value:                  |                                            |
+      |     identities:               |                                            |
+      |       email:                  |                                            |
       |         _eq: >-               |                                            |
       |           kay@sso.example.com |                                            |
     And on postgres the requests ran these statements:
@@ -234,7 +220,7 @@ Feature: A first SSO login creates the user, a later one updates it
   Scenario: an OpenID user's group maps their role, a later login changes it
     Then these requests get these responses:
       | request                       | response                                   |
-      | login: mockopenid             | code: 200                                  |+
+      | register: mockopenid          | code: 200                                  |+
       | profile:                      |                                            |
       |   sub: lin-openid             |                                            |
       |   email: lin@sso.example.com  |                                            |
@@ -247,8 +233,8 @@ Feature: A first SSO login creates the user, a later one updates it
       |   fields:                     |   - role: >-                               |
       |     - role                    |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
       |   filter:                     |                                            |
-      |     primary_identity:         |                                            |
-      |       value:                  |                                            |
+      |     identities:               |                                            |
+      |       email:                  |                                            |
       |         _eq: >-               |                                            |
       |           lin@sso.example.com |                                            |
       | login: mockopenid             | code: 200                                  |+
@@ -264,8 +250,8 @@ Feature: A first SSO login creates the user, a later one updates it
       |   fields:                     |   - role: >-                               |
       |     - role                    |       0c6f2a9d-3e18-4b57-9d40-7a1e5c8b2f63 |
       |   filter:                     |                                            |
-      |     primary_identity:         |                                            |
-      |       value:                  |                                            |
+      |     identities:               |                                            |
+      |       email:                  |                                            |
       |         _eq: >-               |                                            |
       |           lin@sso.example.com |                                            |
     And on postgres the requests ran these statements:
@@ -296,3 +282,20 @@ Feature: A first SSO login creates the user, a later one updates it
       | 4       | pg_constraint            | 1      | 0      | 0      | 0      | 0    |
       | 4       | pg_index                 | 2      | 0      | 0      | 0      | 0    |
       | 4       | pg_proc                  | 1      | 0      | 0      | 0      | 0    |
+
+  Scenario: now — a login of a subject no account holds creates no user
+    Then these requests get these responses:
+      | request                          | response                                 |
+      | login: mockoauth                 | code: 401                                |+
+      | profile:                         | body:                                    |
+      |   sub: eve-oauth                 |   errors:                                |
+      |   email: eve@sso.example.com     |     - message: Invalid user credentials. |
+      | method: GET                      | code: 200                                |+
+      | path: /users                     | body:                                    |
+      | query:                           |   data: []                               |
+      |   fields:                        |                                          |
+      |     - id                         |                                          |
+      |   filter:                        |                                          |
+      |     identities:                  |                                          |
+      |       email:                     |                                          |
+      |         _eq: eve@sso.example.com |                                          |

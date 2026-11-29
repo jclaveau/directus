@@ -15,91 +15,93 @@ Feature: A user's one role resolves the role variables and orders the presets
 
   Scenario: a preset of the user's role beats the parent's, a direct one both
     Given these requests are sent:
-      | request                             | response  |
-      | method: POST                        | code: 200 |+
-      | path: /collections                  |           |
-      | payload:                            |           |
-      |   collection: role_preset_notes     |           |
-      |   schema: {}                        |           |
-      |   meta: {}                          |           |
-      |   fields:                           |           |
-      |     - field: label                  |           |
-      |       type: string                  |           |
-      |       meta: {}                      |           |
-      |     - field: note                   |           |
-      |       type: string                  |           |
-      |       meta: {}                      |           |
-      |     - field: tag                    |           |
-      |       type: string                  |           |
-      |       meta: {}                      |           |
-      | method: POST                        | code: 200 |+
-      | path: /policies                     |           |
-      | payload:                            |           |
-      |   id: <parent-policy>               |           |
-      |   name: parent-<run>                |           |
-      |   app_access: false                 |           |
-      |   admin_access: false               |           |
-      |   permissions:                      |           |
-      |     - collection: role_preset_notes |           |
-      |       action: create                |           |
-      |       fields: ['*']                 |           |
-      |       presets:                      |           |
-      |         label: from the parent      |           |
-      |         note: from the parent       |           |
-      |         tag: from the parent        |           |
-      |     - collection: role_preset_notes |           |
-      |       action: read                  |           |
-      |       fields: ['*']                 |           |
-      | method: POST                        | code: 200 |+
-      | path: /policies                     |           |
-      | payload:                            |           |
-      |   id: <child-policy>                |           |
-      |   name: child-<run>                 |           |
-      |   app_access: false                 |           |
-      |   admin_access: false               |           |
-      |   permissions:                      |           |
-      |     - collection: role_preset_notes |           |
-      |       action: create                |           |
-      |       fields: ['*']                 |           |
-      |       presets:                      |           |
-      |         label: from the child       |           |
-      |         note: from the child        |           |
-      | method: POST                        | code: 200 |+
-      | path: /policies                     |           |
-      | payload:                            |           |
-      |   id: <user-policy>                 |           |
-      |   name: user-<run>                  |           |
-      |   app_access: false                 |           |
-      |   admin_access: false               |           |
-      |   permissions:                      |           |
-      |     - collection: role_preset_notes |           |
-      |       action: create                |           |
-      |       fields: ['*']                 |           |
-      |       presets:                      |           |
-      |         label: from the user        |           |
-      | method: POST                        | code: 200 |+
-      | path: /roles                        |           |
-      | payload:                            |           |
-      |   id: <parent-role>                 |           |
-      |   name: parent-<run>                |           |
-      |   policies:                         |           |
-      |     - policy: <parent-policy>       |           |
-      | method: POST                        | code: 200 |+
-      | path: /roles                        |           |
-      | payload:                            |           |
-      |   id: <child-role>                  |           |
-      |   name: child-<run>                 |           |
-      |   parent: <parent-role>             |           |
-      |   policies:                         |           |
-      |     - policy: <child-policy>        |           |
-      | method: POST                        | code: 200 |+
-      | path: /users                        |           |
-      | payload:                            |           |
-      |   email: preset-<run>@example.com   |           |
-      |   role: <child-role>                |           |
-      |   token: preset-<run>               |           |
-      |   policies:                         |           |
-      |     - policy: <user-policy>         |           |
+      | request                               | response  |
+      | method: POST                          | code: 200 |+
+      | path: /collections                    |           |
+      | payload:                              |           |
+      |   collection: role_preset_notes       |           |
+      |   schema: {}                          |           |
+      |   meta: {}                            |           |
+      |   fields:                             |           |
+      |     - field: label                    |           |
+      |       type: string                    |           |
+      |       meta: {}                        |           |
+      |     - field: note                     |           |
+      |       type: string                    |           |
+      |       meta: {}                        |           |
+      |     - field: tag                      |           |
+      |       type: string                    |           |
+      |       meta: {}                        |           |
+      | method: POST                          | code: 200 |+
+      | path: /policies                       |           |
+      | payload:                              |           |
+      |   id: <parent-policy>                 |           |
+      |   name: parent-<run>                  |           |
+      |   app_access: false                   |           |
+      |   admin_access: false                 |           |
+      |   permissions:                        |           |
+      |     - collection: role_preset_notes   |           |
+      |       action: create                  |           |
+      |       fields: ['*']                   |           |
+      |       presets:                        |           |
+      |         label: from the parent        |           |
+      |         note: from the parent         |           |
+      |         tag: from the parent          |           |
+      |     - collection: role_preset_notes   |           |
+      |       action: read                    |           |
+      |       fields: ['*']                   |           |
+      | method: POST                          | code: 200 |+
+      | path: /policies                       |           |
+      | payload:                              |           |
+      |   id: <child-policy>                  |           |
+      |   name: child-<run>                   |           |
+      |   app_access: false                   |           |
+      |   admin_access: false                 |           |
+      |   permissions:                        |           |
+      |     - collection: role_preset_notes   |           |
+      |       action: create                  |           |
+      |       fields: ['*']                   |           |
+      |       presets:                        |           |
+      |         label: from the child         |           |
+      |         note: from the child          |           |
+      | method: POST                          | code: 200 |+
+      | path: /policies                       |           |
+      | payload:                              |           |
+      |   id: <user-policy>                   |           |
+      |   name: user-<run>                    |           |
+      |   app_access: false                   |           |
+      |   admin_access: false                 |           |
+      |   permissions:                        |           |
+      |     - collection: role_preset_notes   |           |
+      |       action: create                  |           |
+      |       fields: ['*']                   |           |
+      |       presets:                        |           |
+      |         label: from the user          |           |
+      | method: POST                          | code: 200 |+
+      | path: /roles                          |           |
+      | payload:                              |           |
+      |   id: <parent-role>                   |           |
+      |   name: parent-<run>                  |           |
+      |   policies:                           |           |
+      |     - policy: <parent-policy>         |           |
+      | method: POST                          | code: 200 |+
+      | path: /roles                          |           |
+      | payload:                              |           |
+      |   id: <child-role>                    |           |
+      |   name: child-<run>                   |           |
+      |   parent: <parent-role>               |           |
+      |   policies:                           |           |
+      |     - policy: <child-policy>          |           |
+      | method: POST                          | code: 200 |+
+      | path: /users                          |           |
+      | payload:                              |           |
+      |   identities:                         |           |
+      |     - kind: password                  |           |
+      |       value: preset-<run>@example.com |           |
+      |   role: <child-role>                  |           |
+      |   token: preset-<run>                 |           |
+      |   policies:                           |           |
+      |     - policy: <user-policy>           |           |
     Then these requests get these responses:
       | request                                      | response                 |
       | as: preset-<run>                             | code: 200                |+
@@ -136,74 +138,76 @@ Feature: A user's one role resolves the role variables and orders the presets
 
   Scenario: the role variables resolve to the user's role and its chain
     Given these requests are sent:
-      | request                               | response  |
-      | method: POST                          | code: 200 |+
-      | path: /collections                    |           |
-      | payload:                              |           |
-      |   collection: role_variable_notes     |           |
-      |   schema: {}                          |           |
-      |   meta: {}                            |           |
-      |   fields:                             |           |
-      |     - field: label                    |           |
-      |       type: string                    |           |
-      |       meta: {}                        |           |
-      |     - field: role_tag                 |           |
-      |       type: string                    |           |
-      |       meta: {}                        |           |
-      |     - field: created_role             |           |
-      |       type: uuid                      |           |
-      |       meta:                           |           |
-      |         special: [role-created]       |           |
-      | method: POST                          | code: 200 |+
-      | path: /policies                       |           |
-      | payload:                              |           |
-      |   id: <child-policy>                  |           |
-      |   name: child-<run>                   |           |
-      |   app_access: false                   |           |
-      |   admin_access: false                 |           |
-      |   permissions:                        |           |
-      |     - collection: role_variable_notes |           |
-      |       action: read                    |           |
-      |       fields: ['*']                   |           |
-      |       permissions:                    |           |
-      |         role_tag:                     |           |
-      |           _in: $CURRENT_ROLES         |           |
-      |     - collection: role_variable_notes |           |
-      |       action: create                  |           |
-      |       fields: ['*']                   |           |
-      |       validation:                     |           |
-      |         role_tag:                     |           |
-      |           _eq: $CURRENT_ROLE          |           |
-      |       presets:                        |           |
-      |         role_tag: $CURRENT_ROLE       |           |
-      | method: POST                          | code: 200 |+
-      | path: /roles                          |           |
-      | payload:                              |           |
-      |   id: <parent-role>                   |           |
-      |   name: parent-<run>                  |           |
-      | method: POST                          | code: 200 |+
-      | path: /roles                          |           |
-      | payload:                              |           |
-      |   id: <child-role>                    |           |
-      |   name: child-<run>                   |           |
-      |   parent: <parent-role>               |           |
-      |   policies:                           |           |
-      |     - policy: <child-policy>          |           |
-      | method: POST                          | code: 200 |+
-      | path: /users                          |           |
-      | payload:                              |           |
-      |   email: variable-<run>@example.com   |           |
-      |   role: <child-role>                  |           |
-      |   token: variable-<run>               |           |
-      | method: POST                          | code: 200 |+
-      | path: /items/role_variable_notes      |           |
-      | payload:                              |           |
-      |   - label: parent row                 |           |
-      |     role_tag: <parent-role>           |           |
-      |   - label: child row                  |           |
-      |     role_tag: <child-role>            |           |
-      |   - label: other row                  |           |
-      |     role_tag: <other-role>            |           |
+      | request                                 | response  |
+      | method: POST                            | code: 200 |+
+      | path: /collections                      |           |
+      | payload:                                |           |
+      |   collection: role_variable_notes       |           |
+      |   schema: {}                            |           |
+      |   meta: {}                              |           |
+      |   fields:                               |           |
+      |     - field: label                      |           |
+      |       type: string                      |           |
+      |       meta: {}                          |           |
+      |     - field: role_tag                   |           |
+      |       type: string                      |           |
+      |       meta: {}                          |           |
+      |     - field: created_role               |           |
+      |       type: uuid                        |           |
+      |       meta:                             |           |
+      |         special: [role-created]         |           |
+      | method: POST                            | code: 200 |+
+      | path: /policies                         |           |
+      | payload:                                |           |
+      |   id: <child-policy>                    |           |
+      |   name: child-<run>                     |           |
+      |   app_access: false                     |           |
+      |   admin_access: false                   |           |
+      |   permissions:                          |           |
+      |     - collection: role_variable_notes   |           |
+      |       action: read                      |           |
+      |       fields: ['*']                     |           |
+      |       permissions:                      |           |
+      |         role_tag:                       |           |
+      |           _in: $CURRENT_ROLES           |           |
+      |     - collection: role_variable_notes   |           |
+      |       action: create                    |           |
+      |       fields: ['*']                     |           |
+      |       validation:                       |           |
+      |         role_tag:                       |           |
+      |           _eq: $CURRENT_ROLE            |           |
+      |       presets:                          |           |
+      |         role_tag: $CURRENT_ROLE         |           |
+      | method: POST                            | code: 200 |+
+      | path: /roles                            |           |
+      | payload:                                |           |
+      |   id: <parent-role>                     |           |
+      |   name: parent-<run>                    |           |
+      | method: POST                            | code: 200 |+
+      | path: /roles                            |           |
+      | payload:                                |           |
+      |   id: <child-role>                      |           |
+      |   name: child-<run>                     |           |
+      |   parent: <parent-role>                 |           |
+      |   policies:                             |           |
+      |     - policy: <child-policy>            |           |
+      | method: POST                            | code: 200 |+
+      | path: /users                            |           |
+      | payload:                                |           |
+      |   identities:                           |           |
+      |     - kind: password                    |           |
+      |       value: variable-<run>@example.com |           |
+      |   role: <child-role>                    |           |
+      |   token: variable-<run>                 |           |
+      | method: POST                            | code: 200 |+
+      | path: /items/role_variable_notes        |           |
+      | payload:                                |           |
+      |   - label: parent row                   |           |
+      |     role_tag: <parent-role>             |           |
+      |   - label: child row                    |           |
+      |     role_tag: <child-role>              |           |
+      |   - label: other row                    |           |
+      |     role_tag: <other-role>              |           |
     Then these requests get these responses:
       | request                                | response                            |
       | as: variable-<run>                     | code: 200                           |+
@@ -256,44 +260,46 @@ Feature: A user's one role resolves the role variables and orders the presets
 
   Scenario: an app user reads the presets of their own role, not the parent's
     Given these requests are sent:
-      | request                        | response  |
-      | method: POST                   | code: 200 |+
-      | path: /policies                |           |
-      | payload:                       |           |
-      |   id: <app-policy>             |           |
-      |   name: app-<run>              |           |
-      |   app_access: true             |           |
-      |   admin_access: false          |           |
-      | method: POST                   | code: 200 |+
-      | path: /roles                   |           |
-      | payload:                       |           |
-      |   id: <parent-role>            |           |
-      |   name: parent-<run>           |           |
-      | method: POST                   | code: 200 |+
-      | path: /roles                   |           |
-      | payload:                       |           |
-      |   id: <child-role>             |           |
-      |   name: child-<run>            |           |
-      |   parent: <parent-role>        |           |
-      |   policies:                    |           |
-      |     - policy: <app-policy>     |           |
-      | method: POST                   | code: 200 |+
-      | path: /users                   |           |
-      | payload:                       |           |
-      |   email: app-<run>@example.com |           |
-      |   role: <child-role>           |           |
-      |   token: app-<run>             |           |
-      | method: POST                   | code: 200 |+
-      | path: /presets                 |           |
-      | payload:                       |           |
-      |   - bookmark: child-<run>      |           |
-      |     collection: directus_users |           |
-      |     role: <child-role>         |           |
-      |   - bookmark: parent-<run>     |           |
-      |     collection: directus_users |           |
-      |     role: <parent-role>        |           |
-      |   - bookmark: everyone-<run>   |           |
-      |     collection: directus_users |           |
+      | request                            | response  |
+      | method: POST                       | code: 200 |+
+      | path: /policies                    |           |
+      | payload:                           |           |
+      |   id: <app-policy>                 |           |
+      |   name: app-<run>                  |           |
+      |   app_access: true                 |           |
+      |   admin_access: false              |           |
+      | method: POST                       | code: 200 |+
+      | path: /roles                       |           |
+      | payload:                           |           |
+      |   id: <parent-role>                |           |
+      |   name: parent-<run>               |           |
+      | method: POST                       | code: 200 |+
+      | path: /roles                       |           |
+      | payload:                           |           |
+      |   id: <child-role>                 |           |
+      |   name: child-<run>                |           |
+      |   parent: <parent-role>            |           |
+      |   policies:                        |           |
+      |     - policy: <app-policy>         |           |
+      | method: POST                       | code: 200 |+
+      | path: /users                       |           |
+      | payload:                           |           |
+      |   identities:                      |           |
+      |     - kind: password               |           |
+      |       value: app-<run>@example.com |           |
+      |   role: <child-role>               |           |
+      |   token: app-<run>                 |           |
+      | method: POST                       | code: 200 |+
+      | path: /presets                     |           |
+      | payload:                           |           |
+      |   - bookmark: child-<run>          |           |
+      |     collection: directus_users     |           |
+      |     role: <child-role>             |           |
+      |   - bookmark: parent-<run>         |           |
+      |     collection: directus_users     |           |
+      |     role: <parent-role>            |           |
+      |   - bookmark: everyone-<run>       |           |
+      |     collection: directus_users     |           |
     Then these requests get these responses:
       | request                                | response                       |
       | as: app-<run>                          | code: 200                      |+

@@ -31,8 +31,8 @@ Feature: A GraphQL socket refuses a second connection_init before reading its to
       | id       | role          | token        |
       | <reader> | <reader-role> | reader-<run> |
     And the rows of directus_user_identities:
-      | id             | user     | kind  | value                    |
-      | <reader-email> | <reader> | email | reader-<run>@example.com |
+      | id             | user     | kind     | value                    |
+      | <reader-email> | <reader> | password | reader-<run>@example.com |
     Then the socket exchanges these frames:
       | sent                          | received                                   |
       | type: connection_init         | - type: connection_ack                     |+
@@ -60,9 +60,9 @@ Feature: A GraphQL socket refuses a second connection_init before reading its to
       | <reader> | <reader-role> | reader-<run> |
       | <other>  | <reader-role> | other-<run>  |
     And the rows of directus_user_identities:
-      | id             | user     | kind  | value                    |
-      | <reader-email> | <reader> | email | reader-<run>@example.com |
-      | <other-email>  | <other>  | email | other-<run>@example.com  |
+      | id             | user     | kind     | value                    |
+      | <reader-email> | <reader> | password | reader-<run>@example.com |
+      | <other-email>  | <other>  | password | other-<run>@example.com  |
     When the socket exchanges these frames:
       | sent                                          | received               |
       | type: connection_init                         | - type: connection_ack |+
@@ -104,8 +104,8 @@ Feature: A GraphQL socket refuses a second connection_init before reading its to
       | id       | role          | token        |
       | <reader> | <reader-role> | reader-<run> |
     And the rows of directus_user_identities:
-      | id             | user     | kind  | value                    |
-      | <reader-email> | <reader> | email | reader-<run>@example.com |
+      | id             | user     | kind     | value                    |
+      | <reader-email> | <reader> | password | reader-<run>@example.com |
     When the socket exchanges these frames:
       | sent                                          | received               |
       | type: connection_init                         | - type: connection_ack |+

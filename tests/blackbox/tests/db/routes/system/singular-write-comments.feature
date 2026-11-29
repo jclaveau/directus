@@ -103,7 +103,9 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       | path: /users                             |           |
       | payload:                                 |           |
       |   id: <reader>                           |           |
-      |   email: reader-<run>@example.com        |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: reader-<run>@example.com    |           |
       |   email_notifications: false             |           |
       |   policies:                              |           |
       |     - policy: <reader-policy>            |           |
@@ -169,7 +171,9 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       | path: /users                             |           |
       | payload:                                 |           |
       |   id: <reader>                           |           |
-      |   email: reader-<run>@example.com        |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: reader-<run>@example.com    |           |
       |   email_notifications: false             |           |
       |   policies:                              |           |
       |     - policy: <reader-policy>            |           |
@@ -244,7 +248,9 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: author-<run>@example.com        |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: author-<run>@example.com    |           |
       |   token: <author-token>                  |           |
       |   policies:                              |           |
       |     - policy: <author-policy>            |           |
@@ -264,7 +270,9 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       | path: /users                             |           |
       | payload:                                 |           |
       |   id: <reader>                           |           |
-      |   email: reader-<run>@example.com        |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: reader-<run>@example.com    |           |
       |   email_notifications: false             |           |
       |   policies:                              |           |
       |     - policy: <reader-policy>            |           |
@@ -338,7 +346,9 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   email: author-<run>@example.com        |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: author-<run>@example.com    |           |
       |   token: <author-token>                  |           |
       |   policies:                              |           |
       |     - policy: <author-policy>            |           |
@@ -358,7 +368,9 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       | path: /users                             |           |
       | payload:                                 |           |
       |   id: <reader>                           |           |
-      |   email: reader-<run>@example.com        |           |
+      |   identities:                            |           |
+      |     - kind: password                     |           |
+      |       value: reader-<run>@example.com    |           |
       |   email_notifications: false             |           |
       |   policies:                              |           |
       |     - policy: <reader-policy>            |           |
@@ -430,44 +442,46 @@ Feature: Comments are written one at a time or in batches, and notify who they m
 
   Scenario: a comment notifies a mentioned user who reads through a parent role
     Given these requests are sent:
-      | request                                  | response  |
-      | method: POST                             | code: 200 |+
-      | path: /items/test_singular_comments      |           |
-      | payload:                                 |           |
-      |   name: role-mentioned-<run>             |           |
-      | remember: entry                          |           |
-      | method: POST                             | code: 200 |+
-      | path: /policies                          |           |
-      | payload:                                 |           |
-      |   id: <reader-policy>                    |           |
-      |   name: reader-<run>                     |           |
-      |   app_access: true                       |           |
-      |   admin_access: false                    |           |
-      |   permissions:                           |           |
-      |     - collection: test_singular_comments |           |
-      |       action: read                       |           |
-      |       fields:                            |           |
-      |         - '*'                            |           |
-      | method: POST                             | code: 200 |+
-      | path: /roles                             |           |
-      | payload:                                 |           |
-      |   id: <parent-role>                      |           |
-      |   name: parent-<run>                     |           |
-      |   policies:                              |           |
-      |     - policy: <reader-policy>            |           |
-      | method: POST                             | code: 200 |+
-      | path: /roles                             |           |
-      | payload:                                 |           |
-      |   id: <child-role>                       |           |
-      |   name: child-<run>                      |           |
-      |   parent: <parent-role>                  |           |
-      | method: POST                             | code: 200 |+
-      | path: /users                             |           |
-      | payload:                                 |           |
-      |   id: <reader>                           |           |
-      |   email: role-reader-<run>@example.com   |           |
-      |   email_notifications: false             |           |
-      |   role: <child-role>                     |           |
+      | request                                    | response  |
+      | method: POST                               | code: 200 |+
+      | path: /items/test_singular_comments        |           |
+      | payload:                                   |           |
+      |   name: role-mentioned-<run>               |           |
+      | remember: entry                            |           |
+      | method: POST                               | code: 200 |+
+      | path: /policies                            |           |
+      | payload:                                   |           |
+      |   id: <reader-policy>                      |           |
+      |   name: reader-<run>                       |           |
+      |   app_access: true                         |           |
+      |   admin_access: false                      |           |
+      |   permissions:                             |           |
+      |     - collection: test_singular_comments   |           |
+      |       action: read                         |           |
+      |       fields:                              |           |
+      |         - '*'                              |           |
+      | method: POST                               | code: 200 |+
+      | path: /roles                               |           |
+      | payload:                                   |           |
+      |   id: <parent-role>                        |           |
+      |   name: parent-<run>                       |           |
+      |   policies:                                |           |
+      |     - policy: <reader-policy>              |           |
+      | method: POST                               | code: 200 |+
+      | path: /roles                               |           |
+      | payload:                                   |           |
+      |   id: <child-role>                         |           |
+      |   name: child-<run>                        |           |
+      |   parent: <parent-role>                    |           |
+      | method: POST                               | code: 200 |+
+      | path: /users                               |           |
+      | payload:                                   |           |
+      |   id: <reader>                             |           |
+      |   identities:                              |           |
+      |     - kind: password                       |           |
+      |       value: role-reader-<run>@example.com |           |
+      |   email_notifications: false               |           |
+      |   role: <child-role>                       |           |
     Then these requests get these responses:
       | request                              | response                                 |
       | method: POST                         | code: 200                                |+

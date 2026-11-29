@@ -9,36 +9,40 @@ Feature: A deleted role suspends its users and drops its presets
 
   Scenario: a deleted role suspends its user, drops its preset, frees its child
     Given these requests are sent:
-      | request                                 | response  |
-      | method: POST                            | code: 200 |+
-      | path: /roles                            |           |
-      | payload:                                |           |
-      |   id: <deleted-role>                    |           |
-      |   name: deleted-<run>                   |           |
-      | method: POST                            | code: 200 |+
-      | path: /roles                            |           |
-      | payload:                                |           |
-      |   id: <child-role>                      |           |
-      |   name: child-<run>                     |           |
-      |   parent: <deleted-role>                |           |
-      | method: POST                            | code: 200 |+
-      | path: /users                            |           |
-      | payload:                                |           |
-      |   id: <member>                          |           |
-      |   email: member-<run>@example.com       |           |
-      |   role: <deleted-role>                  |           |
-      | method: POST                            | code: 200 |+
-      | path: /users                            |           |
-      | payload:                                |           |
-      |   id: <child-member>                    |           |
-      |   email: child-member-<run>@example.com |           |
-      |   role: <child-role>                    |           |
-      | method: POST                            | code: 200 |+
-      | path: /presets                          |           |
-      | payload:                                |           |
-      |   bookmark: deleted-<run>               |           |
-      |   collection: directus_users            |           |
-      |   role: <deleted-role>                  |           |
+      | request                                     | response  |
+      | method: POST                                | code: 200 |+
+      | path: /roles                                |           |
+      | payload:                                    |           |
+      |   id: <deleted-role>                        |           |
+      |   name: deleted-<run>                       |           |
+      | method: POST                                | code: 200 |+
+      | path: /roles                                |           |
+      | payload:                                    |           |
+      |   id: <child-role>                          |           |
+      |   name: child-<run>                         |           |
+      |   parent: <deleted-role>                    |           |
+      | method: POST                                | code: 200 |+
+      | path: /users                                |           |
+      | payload:                                    |           |
+      |   id: <member>                              |           |
+      |   identities:                               |           |
+      |     - kind: password                        |           |
+      |       value: member-<run>@example.com       |           |
+      |   role: <deleted-role>                      |           |
+      | method: POST                                | code: 200 |+
+      | path: /users                                |           |
+      | payload:                                    |           |
+      |   id: <child-member>                        |           |
+      |   identities:                               |           |
+      |     - kind: password                        |           |
+      |       value: child-member-<run>@example.com |           |
+      |   role: <child-role>                        |           |
+      | method: POST                                | code: 200 |+
+      | path: /presets                              |           |
+      | payload:                                    |           |
+      |   bookmark: deleted-<run>                   |           |
+      |   collection: directus_users                |           |
+      |   role: <deleted-role>                      |           |
     Then these requests get these responses:
       | request                                | response               |
       | method: DELETE                         | code: 204              |+

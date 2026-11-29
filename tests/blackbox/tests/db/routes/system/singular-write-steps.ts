@@ -370,7 +370,10 @@ async function createReader(
 	const response = await request(instanceUrl())
 		.post('/users')
 		.send({
-			email: `reader-${scenarioKeys.run}@example.com`,
+			identities: [{
+				kind: 'password',
+				value: `reader-${scenarioKeys.run}@example.com`,
+			}],
 			token: withKeys(tokenCell, scenarioKeys),
 			policies,
 		})

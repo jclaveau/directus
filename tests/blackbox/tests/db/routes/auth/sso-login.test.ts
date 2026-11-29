@@ -66,7 +66,7 @@ defineSsoFeature(
 
 			expect(created.statusCode).toBe(200);
 		},
-		// The users the logins created, then their role. Another feature's logins
+		// The users the registers created, then their role. Another feature's flows
 		// share the providers, never the email domain.
 		async afterFeature(vendor) {
 			const ssoUsers = await request(getUrl(vendor))
@@ -74,7 +74,7 @@ defineSsoFeature(
 				.query({
 					fields: 'id',
 					filter: JSON.stringify({
-						primary_identity: { value: { _ends_with: '@sso.example.com' } },
+						identities: { email: { _ends_with: '@sso.example.com' } },
 					}),
 				})
 				.set('Authorization', AUTH);

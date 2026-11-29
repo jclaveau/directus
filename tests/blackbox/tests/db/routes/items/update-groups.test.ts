@@ -191,7 +191,10 @@ describe.each(vendors)('%s', (vendor) => {
 				.send(parseGherkinTable<{ name: string }>(table).map((user) => {
 					return {
 						first_name: user.name,
-						email: `${user.name}-${randomUUID()}@example.com`,
+						identities: [{
+							kind: 'password',
+							value: `${user.name}-${randomUUID()}@example.com`,
+						}],
 					};
 				}))
 				.set('Authorization', AUTH);

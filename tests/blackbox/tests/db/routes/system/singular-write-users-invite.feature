@@ -61,8 +61,8 @@ Feature: A user is invited, re-invited and accepts the invitation
       | id          | role           | status  |
       | <accepting> | <invitee-role> | invited |
     And the rows of directus_user_identities:
-      | id                | user        | kind  | value                       | verified |
-      | <accepting-email> | <accepting> | email | accepting-<run>@example.com | true     |
+      | id         | user        | kind     | value                       | verified |
+      | <identity> | <accepting> | password | accepting-<run>@example.com | true     |
     Then these requests get these responses:
       | request                                | response                     |
       | method: POST                           | code: 204                    |+
@@ -102,8 +102,8 @@ Feature: A user is invited, re-invited and accepts the invitation
       | id       |
       | <active> |
     And the rows of directus_user_identities:
-      | id             | user     | kind  | value                    |
-      | <active-email> | <active> | email | active-<run>@example.com |
+      | id             | user     | kind     | value                    |
+      | <active-email> | <active> | password | active-<run>@example.com |
     Then these requests get these responses:
       | request                              | response                                |
       | method: POST                         | code: 403                               |+
@@ -165,9 +165,9 @@ Feature: A user is invited, re-invited and accepts the invitation
       | <again> | <again-role> | invited |
       | <known> | null         | active  |
     And the rows of directus_user_identities:
-      | id            | user    | kind  | value                   |
-      | <again-email> | <again> | email | again-<run>@example.com |
-      | <known-email> | <known> | email | known-<run>@example.com |
+      | id            | user    | kind     | value                   |
+      | <again-email> | <again> | password | again-<run>@example.com |
+      | <known-email> | <known> | password | known-<run>@example.com |
     Then these requests get these responses:
       | request                           | response                                |
       | method: POST                      | code: 400                               |+
@@ -225,8 +225,8 @@ Feature: A user is invited, re-invited and accepts the invitation
       | id          | role        | status  |
       | <same-user> | <same-role> | invited |
     And the rows of directus_user_identities:
-      | id                | user        | kind  | value                  |
-      | <same-user-email> | <same-user> | email | same-<run>@example.com |
+      | id                | user        | kind     | value                  |
+      | <same-user-email> | <same-user> | password | same-<run>@example.com |
     Then these requests get these responses:
       | request                              | response                |
       | method: POST                         | code: 204               |+
