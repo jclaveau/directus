@@ -9,6 +9,7 @@ import axios from 'axios';
 import { type ChildProcess, spawn } from 'child_process';
 import { load as loadYaml } from 'js-yaml';
 import { cloneDeep } from 'lodash-es';
+import { once } from 'node:events';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -87,6 +88,7 @@ describe.each(vendors)('%s', (vendor) => {
 	let env: Env;
 	let instance: ChildProcess | undefined;
 	let instanceStdout: string[] = [];
+	let instanceClosed: Promise<unknown> = Promise.resolve();
 	let extensionsDir: string | undefined;
 
 	function instanceUrl() {
@@ -118,6 +120,15 @@ describe.each(vendors)('%s', (vendor) => {
 				return row.extension === extensionName;
 			});
 
+			const extensionPrefixes = new Set(rowsOfExtension.map((row) => row.prefix));
+
+			if (extensionPrefixes.size !== 1) {
+				throw new Error(
+					`Extension ${JSON.stringify(extensionName)} names the prefixes`
+						+ ` ${JSON.stringify([...extensionPrefixes])}; give it one.`,
+				);
+			}
+
 			const extensionFolder = join(extensionsDir, 'sources', extensionName);
 			await mkdir(extensionFolder, { recursive: true });
 
@@ -142,7 +153,7 @@ describe.each(vendors)('%s', (vendor) => {
 				join(extensionFolder, 'api.mjs'),
 				bundleSourceOf(
 					extensionName,
-					rowsOfExtension[0]!.prefix,
+					[...extensionPrefixes][0]!,
 					Object.fromEntries(rowsOfExtension.map((row) => {
 						return [row.variable, { type: row.type }];
 					})),
@@ -172,6 +183,7 @@ describe.each(vendors)('%s', (vendor) => {
 		});
 
 		spawned.stdout?.on('data', (chunk) => instanceStdout.push(String(chunk)));
+		instanceClosed = once(spawned, 'close');
 		instance = spawned;
 	};
 
@@ -181,7 +193,7 @@ describe.each(vendors)('%s', (vendor) => {
 		const spawned = instance as ChildProcess;
 		let answeredPing = false;
 
-		while (spawned.exitCode === null) {
+		while (spawned.exitCode === null && spawned.signalCode === null) {
 			try {
 				await axios.get(`${instanceUrl()}/server/ping`);
 				answeredPing = true;
@@ -194,6 +206,9 @@ describe.each(vendors)('%s', (vendor) => {
 
 		expect(answeredPing).toBe(false);
 		expect(spawned.exitCode).toBe(Number(exitCode));
+
+		// Its stdout may still hold the refusal after the exit; close drains it.
+		await instanceClosed;
 	};
 
 	// A blank line in the doc string parts two lines of the error; the lines
@@ -214,7 +229,7 @@ describe.each(vendors)('%s', (vendor) => {
 
 	const refusedBootTitles = [
 		'a variable under a core prefix its prefix is not under ends the boot',
-		'a typo under an extension\'s prefix ends the boot',
+		'a typo under an extension\'s prefix under a core one ends the boot',
 		'a typo under a prefix two extensions declare names both',
 	];
 

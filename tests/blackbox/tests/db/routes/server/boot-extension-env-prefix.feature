@@ -39,7 +39,7 @@ Feature: An extension's env prefix under a core one boots, and a typo ends it
       "ASSETS_CONTENT_SECURITY_POLICY_"; name its prefix under it.
       """
 
-  Scenario: a typo under an extension's prefix ends the boot
+  Scenario: a typo under an extension's prefix under a core one ends the boot
     Given these extensions declare these variables:
       | extension | prefix     | variable                 | type   |
       | vacuum    | DB_VACUUM_ | DB_VACUUM_CRON_FREQUENCY | string |
