@@ -150,11 +150,11 @@ export async function down(knex: Knex): Promise<void> {
 function listPasswordProviders(): string[] {
 	const env = useEnv();
 
-	const configuredProviders = toArray(env['AUTH_PROVIDERS'] as string)
+	const configuredProviders = toArray(env['AUTH_PROVIDERS'] as string[] | string)
 		.filter((providerName) => {
 			const driverKey = `AUTH_${providerName.toUpperCase()}_DRIVER`;
 
-			return providerName && env[driverKey] === 'local';
+			return providerName && env[driverKey as keyof typeof env] === 'local';
 		});
 
 	return [DEFAULT_PROVIDER, ...configuredProviders];
@@ -291,14 +291,18 @@ async function setSessionIdentities(
  * account holding two of either can't be reverted.
  */
 async function refuseUnrevertibleUsers(knex: Knex): Promise<void> {
-	const countRows: { user: string; is_password: boolean; total: number | string }[]
-		= await knex(IDENTITIES_TABLE)
-			.select('user')
-			.select(knex.raw(`(?? = ?) AS ??`, ['kind', PASSWORD_KIND, 'is_password']))
-			.count({ total: '*' })
-			.groupBy('user', knex.raw(`(?? = ?)`, ['kind', PASSWORD_KIND]))
-			.havingRaw('COUNT(*) > 1')
-			.orderBy('user');
+	// knex types a `count` row with its count alone
+	const countRows = await knex(IDENTITIES_TABLE)
+		.select('user')
+		.select(knex.raw(`(?? = ?) AS ??`, ['kind', PASSWORD_KIND, 'is_password']))
+		.count({ total: '*' })
+		.groupBy('user', knex.raw(`(?? = ?)`, ['kind', PASSWORD_KIND]))
+		.havingRaw('COUNT(*) > 1')
+		.orderBy('user') as {
+			user: string;
+			is_password: boolean;
+			total: number | string;
+		}[];
 
 	const countRow = countRows[0];
 

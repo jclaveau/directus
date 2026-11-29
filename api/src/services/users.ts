@@ -3,6 +3,7 @@ import { ForbiddenError, InvalidPayloadError, RecordNotUniqueError } from '@dire
 import type {
 	AbstractServiceOptions,
 	ActionEventParams,
+	Filter,
 	Item,
 	MutationOptions,
 	PrimaryKey,
@@ -681,7 +682,7 @@ export class UsersService extends ItemsService {
 		const first_name = input.first_name ?? null;
 		const last_name = input.last_name ?? null;
 
-		const partialUser: Partial<User> & { identities: Partial<UserIdentity>[] } = {
+		const partialUser: Partial<Item> = {
 			// Required fields
 			identities: [{
 				kind: PASSWORD_IDENTITY_KIND,
@@ -1169,7 +1170,7 @@ function identitiesService(context: {
 export type PublicRegistrationSettings = {
 	public_registration_role: string | null;
 	public_registration_verify_email: boolean;
-	public_registration_email_filter: Record<string, unknown> | null;
+	public_registration_email_filter: Filter | null;
 };
 
 /**
