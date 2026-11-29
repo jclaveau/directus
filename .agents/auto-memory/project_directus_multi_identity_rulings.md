@@ -213,8 +213,10 @@ logout call the provider that opened the session.
   `public_registration_role`. LDAP: POST `/users/register/ldap`. Third redirect
   URI per provider. `AUTH_<P>_ALLOW_PUBLIC_REGISTRATION` kept, see 32. `/users/register` becomes `/users/register/password` (jean: clearer;
   SDK `registerUser` follows). The app's login page gets a "register with <p>"
-  button per provider. Asked: 33, `AUTH_<P>_DEFAULT_ROLE_ID` vs
-  `public_registration_role`.
+  button per provider. 33 = A: new account's role = `AUTH_<P>_ROLE_MAPPING`
+  match, else `AUTH_<P>_DEFAULT_ROLE_ID`, else `public_registration_role` (changelog:
+  DEFAULT_ROLE_ID unset used to give no role). Multi-role per account comes in a
+  follow-up after #772 merges (jean), so no per-provider role design here.
 - **32 = B (2026-11-29):** `directus_settings.public_registration` is the master
   switch; `AUTH_<P>_ALLOW_PUBLIC_REGISTRATION` only narrows it (`=false` closes that
   provider, unset inherits, `=true` never opens what the setting closed: 403).
