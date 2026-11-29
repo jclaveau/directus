@@ -1,11 +1,14 @@
 ---
 name: project_directus_multi_identity_rulings
-description: Multi-identity design round (several emails / SSO providers per account) — jean's rulings 2026-11-26/27; table sketch, linking, S3, points 1-4, email dropped for primary_identity (8 E), user_info + scope on SSO rows (11 C), S3 = F conflicts view
+description: Multi-identity design (#772) — jean's rulings 2026-11-26/29, all choices ruled, later rounds overturn earlier ones; email dropped, primary flag, password kind, login / link / register as separate routes
 metadata:
   type: project
 ---
 
-Design round 2026-11-25/27, closed. Build go (jean 2026-11-27: "go, open the pr and
+Read bottom-up: rounds 2026-11-28/29 below overturn parts of the first round
+(`primary_identity` → `primary` flag, kind `email` → `password`, S3 A → 2 A).
+
+First design round 2026-11-25/27. Build go (jean 2026-11-27: "go, open the pr and
 /pr-autoreview it once done"): #772 exists as a draft, so update its body, mark it
 ready, autoreview once CI is green; merge stays a separate ask. Sketch: `directus_user_identities`
 (user FK ON DELETE CASCADE, kind email|<provider>, value, verified, auth_data moved
@@ -234,6 +237,13 @@ logout call the provider that opened the session.
   was never saved: re-propose names at build for `link-user`, `sso-identity`,
   `user-identities`, `verified-email`, `app/src/utils/user-email.ts`. 1 D adds a
   blackbox step `these mails were sent`.
+- **Build go (jean 2026-11-29: "attack the code, open the pr and /pr-autoreview
+  it"):** build pushed to #772 (`736459458b`..`5aa685a634`, merge `dcbf00bb70`);
+  at the 2026-11-29 14:13 handoff the build agent had not reported and the
+  autoreview of that push had not been launched. Brief given to it: no rename beyond
+  what 24 B forces (candidates come back ranked), uncovered decisions come back as
+  open questions. jean confirmed: #772 = multi-identity only ("big enough for one
+  dedicated pr"), multi-role is its own PR.
 - **Dropped by that review (reviewer's call, not jean's):** `verifyPassword` skipping
   an unconfigured provider (ends in `InvalidCredentialsError`); misleading log text on
   concurrent email syncs; concurrent first logins of one subject → 403 (predates #772).
