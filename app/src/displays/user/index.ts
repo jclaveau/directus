@@ -59,8 +59,10 @@ export default defineDisplay({
 	fields: [
 		'id',
 		'avatar.id',
-		'primary_identity.kind',
-		'primary_identity.value',
+		'identities.kind',
+		'identities.value',
+		'identities.primary',
+		'identities.date_created',
 		'first_name',
 		'last_name',
 	],

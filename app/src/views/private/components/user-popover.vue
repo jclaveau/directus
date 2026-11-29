@@ -30,6 +30,8 @@ const avatarSrc = computed(() => {
 	return null;
 });
 
+const shownEmail = computed(() => userEmail(data.value));
+
 const active = ref(false);
 
 watch(active, () => {
@@ -58,8 +60,10 @@ async function fetchUser() {
 					'avatar.id',
 					'role.name',
 					'status',
-					'primary_identity.kind',
-					'primary_identity.value',
+					'identities.kind',
+					'identities.value',
+					'identities.primary',
+					'identities.date_created',
 				],
 			},
 		});
@@ -105,7 +109,7 @@ function navigateToUser() {
 					{{ t(`fields.directus_users.status_${data.status}`) }}
 				</v-chip>
 				<v-chip v-if="data.role?.name" small>{{ data.role.name }}</v-chip>
-				<div class="email">{{ userEmail(data) }}</div>
+				<div v-if="shownEmail" class="email">{{ shownEmail }}</div>
 			</div>
 		</div>
 	</v-menu>

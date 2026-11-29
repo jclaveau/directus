@@ -69,9 +69,11 @@ const {
 				fields: [
 					'*',
 					'role.*',
-					'primary_identity.id',
-					'primary_identity.kind',
-					'primary_identity.value',
+					'identities.id',
+					'identities.kind',
+					'identities.value',
+					'identities.primary',
+					'identities.date_created',
 				],
 			}
 		: undefined,
@@ -83,14 +85,14 @@ const {
 } = permissions;
 
 const user = computed(() => {
-	const primaryIdentity = item.value?.primary_identity;
-
 	return {
 		...item.value,
 		role: item.value?.role?.id,
-		primary_identity: typeof primaryIdentity === 'object'
-			? primaryIdentity?.id
-			: primaryIdentity,
+		identities: item.value?.identities?.map((identity) => {
+			return typeof identity === 'object'
+				? identity.id
+				: identity;
+		}),
 	};
 });
 

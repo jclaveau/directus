@@ -4,6 +4,7 @@ import { useAppStore } from '@directus/stores';
 import { useHead } from '@unhead/vue';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import SsoLinks from '@/routes/login/components/sso-links.vue';
 import RegisterForm from './register-form.vue';
 
 withDefaults(
@@ -43,6 +44,12 @@ useHead({
 		</div>
 
 		<register-form v-else @was-successful="wasSuccessful = $event" />
+
+		<sso-links
+			v-if="wasSuccessful === false && authenticated === false"
+			:providers="serverStore.auth.providers"
+			link-purpose="register"
+		/>
 
 		<div v-if="wasSuccessful == false" class="login-wrapper">
 			{{ t('already_have_an_account') }}

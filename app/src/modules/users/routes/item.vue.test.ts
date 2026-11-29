@@ -17,11 +17,15 @@ vi.mock('@/composables/use-item', () => {
 					first_name: 'Ada',
 					status: 'active',
 					role: { id: 'role-1', name: 'Editor' },
-					primary_identity: {
-						id: 'email-identity',
-						kind: 'email',
-						value: 'ada@example.com',
-					},
+					identities: [
+						{
+							id: 'password-identity',
+							kind: 'password',
+							value: 'ada@example.com',
+							primary: true,
+							date_created: '2026-01-01T00:00:00.000Z',
+						},
+					],
 				}),
 				permissions: {
 					collectionPermissions: {
@@ -137,7 +141,7 @@ describe('the user item page', () => {
 					first_name: 'Ada',
 					status: 'active',
 					role: 'role-1',
-					primary_identity: 'email-identity',
+					identities: ['password-identity'],
 				});
 		},
 	);

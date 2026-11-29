@@ -13,7 +13,7 @@ import { useRouter } from 'vue-router';
 type ActivityRecord = {
 	user: {
 		id: string;
-		primary_identity: UserIdentity | null;
+		identities: UserIdentity[];
 		first_name: string;
 		last_name: string;
 	} | null;
@@ -57,8 +57,10 @@ async function loadActivity() {
 			params: {
 				fields: [
 					'user.id',
-					'user.primary_identity.kind',
-					'user.primary_identity.value',
+					'user.identities.kind',
+					'user.identities.value',
+					'user.identities.primary',
+					'user.identities.date_created',
 					'user.first_name',
 					'user.last_name',
 					'action',

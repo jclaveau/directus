@@ -20,7 +20,7 @@ type CommentsByDateDisplay = {
 		display: string;
 		user_created: Pick<
 			User,
-			'id' | 'primary_identity' | 'first_name' | 'last_name' | 'avatar'
+			'id' | 'identities' | 'first_name' | 'last_name' | 'avatar'
 		>;
 	})[];
 };
@@ -92,8 +92,10 @@ function useComments(collection: Ref<string>, primaryKey: Ref<PrimaryKey>) {
 							'comment',
 							'date_created',
 							'user_created.id',
-							'user_created.primary_identity.kind',
-							'user_created.primary_identity.value',
+							'user_created.identities.kind',
+							'user_created.identities.value',
+							'user_created.identities.primary',
+							'user_created.identities.date_created',
 							'user_created.first_name',
 							'user_created.last_name',
 							'user_created.avatar.id',
@@ -116,7 +118,7 @@ function useComments(collection: Ref<string>, primaryKey: Ref<PrimaryKey>) {
 					display: string;
 					user_created: Pick<
 						User,
-						'id' | 'primary_identity' | 'first_name' | 'last_name' | 'avatar'
+						'id' | 'identities' | 'first_name' | 'last_name' | 'avatar'
 					>;
 				};
 			});
@@ -216,8 +218,10 @@ async function loadUserPreviews(comments: Comment[], regex: RegExp) {
 				fields: [
 					'first_name',
 					'last_name',
-					'primary_identity.kind',
-					'primary_identity.value',
+					'identities.kind',
+					'identities.value',
+					'identities.primary',
+					'identities.date_created',
 					'id',
 				],
 			},

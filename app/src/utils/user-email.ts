@@ -1,17 +1,40 @@
-import type { User } from '@directus/types';
+import type { UserIdentity } from '@directus/types';
+
+type IdentityList = (string | Partial<UserIdentity>)[];
 
 /**
- * The value of the user's primary identity when it is an email: an SSO
- * identity's value is the provider's identifier, never shown.
+ * The value of the user's first identity when it is a password one: an SSO
+ * identity's value is the provider's identifier, never shown. The first
+ * identity is the one flagged `primary`, else the oldest. A reader reads its
+ * own identities only, so another user's identities are absent.
  */
 export function userEmail(
-	user?: Pick<Partial<User>, 'primary_identity'> | null,
+	user?: { identities?: IdentityList | null } | null,
 ): string | null {
-	const primaryIdentity = user?.primary_identity;
+	const firstIdentity = findFirstIdentity(user?.identities ?? []);
 
-	if (typeof primaryIdentity === 'object' && primaryIdentity?.kind === 'email') {
-		return primaryIdentity.value;
+	if (firstIdentity?.kind === 'password' && firstIdentity.value) {
+		return firstIdentity.value;
 	}
 
 	return null;
+}
+
+export function findFirstIdentity(
+	identities: IdentityList,
+): Partial<UserIdentity> | undefined {
+	const identityRows = identities.filter((identity) => {
+		return typeof identity === 'object' && identity !== null;
+	}) as Partial<UserIdentity>[];
+
+	return [...identityRows].sort((left, right) => {
+		if (Boolean(left.primary) !== Boolean(right.primary)) {
+			return left.primary
+				? -1
+				: 1;
+		}
+
+		return String(left.date_created ?? '')
+			.localeCompare(String(right.date_created ?? ''));
+	})[0];
 }

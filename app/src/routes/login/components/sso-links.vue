@@ -8,9 +8,18 @@ import { computed, ref, toRefs, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 
-const props = defineProps<{
-	providers: AuthProvider[];
-}>();
+const props = withDefaults(
+	defineProps<{
+		providers: AuthProvider[];
+		linkPurpose?: 'login' | 'register';
+	}>(),
+	{
+		linkPurpose: 'login',
+	},
+);
+
+// SAML can't register an account
+const REGISTERING_SSO_DRIVERS = ['oauth2', 'openid'];
 
 const { t } = useI18n();
 
@@ -22,13 +31,24 @@ const ssoProviders = ref<{ name: string; label: string; link: string; icon: stri
 watch(
 	providers,
 	() => {
+		const linkDrivers = props.linkPurpose === 'register'
+			? REGISTERING_SSO_DRIVERS
+			: AUTH_SSO_DRIVERS;
+
 		ssoProviders.value = providers.value
-			.filter((provider) => AUTH_SSO_DRIVERS.includes(provider.driver))
+			.filter((provider) => linkDrivers.includes(provider.driver))
 			.map((provider) => {
 				const ssoLoginLink = new URL(window.location.origin);
-				ssoLoginLink.pathname = `${getRootPath()}auth/login/${provider.name}`;
 
-				const redirectToLink = new URL(window.location.href);
+				ssoLoginLink.pathname = props.linkPurpose === 'register'
+					? `${getRootPath()}users/register/${provider.name}`
+					: `${getRootPath()}auth/login/${provider.name}`;
+
+				// A registered account lands logged in on the login page
+				const redirectToLink = props.linkPurpose === 'register'
+					? new URL(`${getRootPath()}admin/login`, window.location.origin)
+					: new URL(window.location.href);
+
 				redirectToLink.searchParams.set('continue', '');
 
 				ssoLoginLink.searchParams.set('redirect', redirectToLink.toString());
@@ -71,7 +91,13 @@ const errorFormatted = computed(() => {
 					<v-icon :name="provider.icon" />
 				</div>
 				<div class="sso-title">
-					<v-text-overflow :text="t('log_in_with', { provider: provider.label })" />
+					<v-text-overflow
+						:text="
+							linkPurpose === 'register'
+								? t('register_with', { provider: provider.label })
+								: t('log_in_with', { provider: provider.label })
+						"
+					/>
 				</div>
 			</a>
 		</template>

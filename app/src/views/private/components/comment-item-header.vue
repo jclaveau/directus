@@ -13,7 +13,7 @@ const props = defineProps<{
 		display: string;
 		user_created: Pick<
 			User,
-			'id' | 'primary_identity' | 'first_name' | 'last_name' | 'avatar'
+			'id' | 'identities' | 'first_name' | 'last_name' | 'avatar'
 		>;
 	};
 	refresh: () => Promise<void>;

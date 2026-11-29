@@ -22,7 +22,7 @@ const mockUsersResponse = {
 	language: null,
 	first_name: 'Test',
 	last_name: 'User',
-	primary_identity: null,
+	identities: [],
 	last_page: null,
 	tfa_secret: null,
 	avatar: null,

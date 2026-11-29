@@ -59,7 +59,7 @@ async function onSubmit() {
 			password: password.value,
 		};
 
-		await api.post('/users/register', credentials);
+		await api.post('/users/register/password', credentials);
 
 		// If email verification is not required, automatically log in the user
 		if (!requiresEmailVerification.value) {

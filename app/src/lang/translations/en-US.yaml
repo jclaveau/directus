@@ -878,6 +878,7 @@ color: Color
 circle: Circle
 empty_item: Empty Item
 log_in_with: 'Log In with {provider}'
+register_with: 'Register with {provider}'
 link_identity_with: 'Link {provider}'
 conditional_styles: Conditional Styles
 advanced_settings: Advanced Settings
@@ -1390,7 +1391,6 @@ fields:
   directus_users:
     first_name: First Name
     last_name: Last Name
-    primary_identity: Primary Identity
     password: Password
     avatar: Avatar
     location: Location
@@ -1485,6 +1485,9 @@ fields:
     kind: Kind
     value: Value
     verified: Verified
+    primary: Primary
+    date_created: Date Created
+    email: Email
     scope: Scope
   directus_shares:
     name: Name

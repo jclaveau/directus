@@ -102,8 +102,10 @@ async function loadItemName() {
 						'id',
 						'first_name',
 						'last_name',
-						'primary_identity.kind',
-						'primary_identity.value',
+						'identities.kind',
+						'identities.value',
+						'identities.primary',
+						'identities.date_created',
 					],
 				},
 			});

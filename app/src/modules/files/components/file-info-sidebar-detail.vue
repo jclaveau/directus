@@ -98,8 +98,10 @@ function useUser() {
 				params: {
 					fields: [
 						'id',
-						'primary_identity.kind',
-						'primary_identity.value',
+						'identities.kind',
+						'identities.value',
+						'identities.primary',
+						'identities.date_created',
 						'first_name',
 						'last_name',
 						'role',
@@ -120,8 +122,10 @@ function useUser() {
 					params: {
 						fields: [
 							'id',
-							'primary_identity.kind',
-							'primary_identity.value',
+							'identities.kind',
+							'identities.value',
+							'identities.primary',
+							'identities.date_created',
 							'first_name',
 							'last_name',
 							'role',

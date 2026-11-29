@@ -60,19 +60,22 @@ beforeEach(() => {
 	vi.mocked(api.get).mockResolvedValue({
 		data: {
 			data: {
-				primary_identity: 'email-identity',
 				identities: [
 					{
-						id: 'email-identity',
-						kind: 'email',
+						id: 'password-identity',
+						kind: 'password',
 						value: 'ada@example.com',
 						verified: true,
+						primary: false,
+						date_created: '2026-01-01T00:00:00.000Z',
 					},
 					{
 						id: 'github-identity',
 						kind: 'github',
 						value: null,
 						verified: false,
+						primary: false,
+						date_created: '2026-02-01T00:00:00.000Z',
 					},
 				],
 			},
@@ -88,21 +91,22 @@ describe('the identity list', () => {
 		expect(api.get).toHaveBeenCalledWith('/users/me', {
 			params: {
 				fields: [
-					'primary_identity',
 					'identities.id',
 					'identities.kind',
 					'identities.value',
 					'identities.verified',
+					'identities.primary',
+					'identities.date_created',
 				],
 			},
 		});
 	});
 
-	test('shows an email value and hides an SSO value', async () => {
+	test('shows a password value and hides an SSO value', async () => {
 		const wrapper = mountIdentities([]);
 		await flushPromises();
 
-		const emailRow = wrapper.find('[data-identity="email-identity"]');
+		const emailRow = wrapper.find('[data-identity="password-identity"]');
 		const githubRow = wrapper.find('[data-identity="github-identity"]');
 
 		expect(emailRow.find('.kind').text()).toBe('Email');
@@ -113,6 +117,44 @@ describe('the identity list', () => {
 		expect(githubRow.find('.value.hidden').text()).toBe('Hidden');
 		expect(githubRow.find('.primary').exists()).toBe(false);
 		expect(githubRow.find('.verified').exists()).toBe(false);
+	});
+
+	test('marks the identity flagged primary over the oldest', async () => {
+		vi.mocked(api.get).mockReset();
+
+		vi.mocked(api.get).mockResolvedValue({
+			data: {
+				data: {
+					identities: [
+						{
+							id: 'password-identity',
+							kind: 'password',
+							value: 'ada@example.com',
+							verified: true,
+							primary: false,
+							date_created: '2026-01-01T00:00:00.000Z',
+						},
+						{
+							id: 'github-identity',
+							kind: 'github',
+							value: null,
+							verified: false,
+							primary: true,
+							date_created: '2026-02-01T00:00:00.000Z',
+						},
+					],
+				},
+			},
+		});
+
+		const wrapper = mountIdentities([]);
+		await flushPromises();
+
+		expect(wrapper.find('[data-identity="password-identity"] .primary').exists())
+			.toBe(false);
+
+		expect(wrapper.find('[data-identity="github-identity"] .primary').exists())
+			.toBe(true);
 	});
 
 	test('a failed read shows the error', async () => {
@@ -146,22 +188,48 @@ describe('removing an identity', () => {
 	});
 
 	test('a refused removal shows the api error', async () => {
-		const lastIdentityError = new Error(
-			'Invalid payload. The identity "email-identity" is the account\'s'
-			+ ' last identity.',
-		);
+		const removalError = new Error('Network Error');
 
-		vi.mocked(api.delete).mockRejectedValue(lastIdentityError);
+		vi.mocked(api.delete).mockRejectedValue(removalError);
 		const wrapper = mountIdentities([]);
 		await flushPromises();
 
-		await wrapper.find('[data-identity="email-identity"] .remove button')
+		await wrapper.find('[data-identity="password-identity"] .remove button')
 			.trigger('click');
 
 		await flushPromises();
 
-		expect(unexpectedError).toHaveBeenCalledWith(lastIdentityError);
+		expect(unexpectedError).toHaveBeenCalledWith(removalError);
 		expect(api.get).toHaveBeenCalledTimes(1);
+	});
+
+	test('shows no remove button on the last identity', async () => {
+		vi.mocked(api.get).mockReset();
+
+		vi.mocked(api.get).mockResolvedValue({
+			data: {
+				data: {
+					identities: [
+						{
+							id: 'password-identity',
+							kind: 'password',
+							value: 'ada@example.com',
+							verified: true,
+							primary: false,
+							date_created: '2026-01-01T00:00:00.000Z',
+						},
+					],
+				},
+			},
+		});
+
+		const wrapper = mountIdentities([]);
+		await flushPromises();
+
+		expect(wrapper.find('[data-identity="password-identity"]').exists())
+			.toBe(true);
+
+		expect(wrapper.find('.remove').exists()).toBe(false);
 	});
 });
 
@@ -181,15 +249,15 @@ describe('linking a provider', () => {
 		expect(linkButtons.length).toBe(2);
 
 		expect(linkButtons[0]!.find('a').attributes('href')).toBe(
-			'http://localhost:3000/auth/login/github?link=true'
-			+ '&redirect=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Fusers%2Fme',
+			'http://localhost:3000/users/me/identities/github'
+			+ '?redirect=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Fusers%2Fme',
 		);
 
 		expect(linkButtons[0]!.find('.content').text()).toContain('Link GitHub');
 
 		expect(linkButtons[1]!.find('a').attributes('href')).toBe(
-			'http://localhost:3000/auth/login/keycloak?link=true'
-			+ '&redirect=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Fusers%2Fme',
+			'http://localhost:3000/users/me/identities/keycloak'
+			+ '?redirect=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Fusers%2Fme',
 		);
 
 		expect(linkButtons[1]!.find('.content').text()).toContain('Link Keycloak');

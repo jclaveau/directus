@@ -44,14 +44,13 @@ const systemDefaults: Record<string, Partial<Preset>> = {
 		layout: 'cards',
 		layout_query: {
 			cards: {
-				sort: ['primary_identity.value'],
+				sort: ['first_name'],
 			},
 		},
 		layout_options: {
 			cards: {
 				icon: 'account_circle',
 				title: '{{ first_name }} {{ last_name }}',
-				subtitle: '{{ primary_identity.value }}',
 				size: 4,
 			},
 		},

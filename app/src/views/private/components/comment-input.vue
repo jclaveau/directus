@@ -54,7 +54,7 @@ const showMentionDropDown = ref(false);
 
 const searchResult = ref<Pick<
 	User,
-	'id' | 'primary_identity' | 'first_name' | 'last_name' | 'avatar'
+	'id' | 'identities' | 'first_name' | 'last_name' | 'avatar'
 >[]>([]);
 
 const userPreviews = ref<Record<string, string>>({});
@@ -99,7 +99,7 @@ const loadUsers = throttle(async (name: string): Promise<any> => {
 				},
 			},
 			{
-				primary_identity: {
+				identities: {
 					value: {
 						_starts_with: name,
 					},
@@ -123,8 +123,10 @@ const loadUsers = throttle(async (name: string): Promise<any> => {
 				fields: [
 					'first_name',
 					'last_name',
-					'primary_identity.kind',
-					'primary_identity.value',
+					'identities.kind',
+					'identities.value',
+					'identities.primary',
+					'identities.date_created',
 					'id',
 					'avatar.id',
 				],

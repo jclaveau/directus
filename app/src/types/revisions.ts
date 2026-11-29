@@ -19,7 +19,7 @@ export type RevisionPartial = {
 			| string
 			| {
 					id: string;
-					primary_identity: UserIdentity | null;
+					identities: UserIdentity[];
 					first_name: string;
 					last_name: string;
 			  };

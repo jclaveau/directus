@@ -3,14 +3,18 @@ import api from '@/api';
 import { useServerStore } from '@/stores/server';
 import { getRootPath } from '@/utils/get-root-path';
 import { unexpectedError } from '@/utils/unexpected-error';
+import { findFirstIdentity } from '@/utils/user-email';
 import formatTitle from '@directus/format-title';
 import type { UserIdentity } from '@directus/types';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-type ShownIdentity = Pick<UserIdentity, 'id' | 'kind' | 'value' | 'verified'>;
+type ShownIdentity = Pick<
+	UserIdentity,
+	'id' | 'kind' | 'value' | 'verified' | 'primary' | 'date_created'
+>;
 
-const EMAIL_KIND = 'email';
+const PASSWORD_KIND = 'password';
 
 // SAML cannot link an identity to a logged-in account
 const LINKING_SSO_DRIVERS = ['oauth2', 'openid'];
@@ -20,16 +24,21 @@ const { t } = useI18n();
 const serverStore = useServerStore();
 
 const userIdentities = ref<ShownIdentity[]>([]);
-const primaryIdentity = ref<string | null>(null);
 const removingIdentity = ref<string | null>(null);
+
+const firstIdentityId = computed(() => {
+	return findFirstIdentity(userIdentities.value)?.id ?? null;
+});
+
+// The account's last identity can't be removed
+const removableIdentity = computed(() => userIdentities.value.length > 1);
 
 const linkingProviders = computed(() => {
 	return serverStore.auth.providers
 		.filter((provider) => LINKING_SSO_DRIVERS.includes(provider.driver))
 		.map((provider) => {
 			const linkUrl = new URL(window.location.origin);
-			linkUrl.pathname = `${getRootPath()}auth/login/${provider.name}`;
-			linkUrl.searchParams.set('link', 'true');
+			linkUrl.pathname = `${getRootPath()}users/me/identities/${provider.name}`;
 			linkUrl.searchParams.set('redirect', window.location.href);
 
 			return {
@@ -44,13 +53,13 @@ const linkingProviders = computed(() => {
 onMounted(fetchIdentities);
 
 function identityIcon(identityKind: string) {
-	return identityKind === EMAIL_KIND
+	return identityKind === PASSWORD_KIND
 		? 'alternate_email'
 		: 'account_circle';
 }
 
 function identityKindName(identityKind: string) {
-	return identityKind === EMAIL_KIND
+	return identityKind === PASSWORD_KIND
 		? t('email')
 		: formatTitle(identityKind);
 }
@@ -60,17 +69,17 @@ async function fetchIdentities() {
 		const response = await api.get('/users/me', {
 			params: {
 				fields: [
-					'primary_identity',
 					'identities.id',
 					'identities.kind',
 					'identities.value',
 					'identities.verified',
+					'identities.primary',
+					'identities.date_created',
 				],
 			},
 		});
 
 		userIdentities.value = response.data.data.identities;
-		primaryIdentity.value = response.data.data.primary_identity;
 	}
 	catch (error) {
 		unexpectedError(error);
@@ -107,13 +116,18 @@ async function removeIdentity(identityId: string) {
 			<span class="kind">{{ identityKindName(userIdentity.kind) }}</span>
 			<span v-if="userIdentity.value" class="value">{{ userIdentity.value }}</span>
 			<span v-else class="value hidden">{{ t('hidden') }}</span>
-			<v-chip v-if="userIdentity.id === primaryIdentity" class="primary" small>
+			<v-chip
+				v-if="userIdentity.id === firstIdentityId"
+				class="primary"
+				small
+			>
 				{{ t('primary') }}
 			</v-chip>
 			<v-chip v-if="userIdentity.verified" class="verified" small>
 				{{ t('verified') }}
 			</v-chip>
 			<v-button
+				v-if="removableIdentity"
 				v-tooltip="t('remove')"
 				class="remove"
 				icon

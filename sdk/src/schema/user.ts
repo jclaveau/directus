@@ -40,9 +40,11 @@ export type DirectusUser<Schema = any> = MergeCoreCollection<
 >;
 
 /**
- * A directus_users create or update body: the api writes `email` as the
- * user's email identity
+ * A directus_users create or update body: the api refuses an `email` key, a
+ * user's addresses are written as nested identities
  */
-export type DirectusUserPayload<Schema = any> = Partial<DirectusUser<Schema>> & {
-	email?: string | null;
+export type DirectusUserPayload<Schema = any> = Partial<
+	Omit<DirectusUser<Schema>, 'identities'>
+> & {
+	identities?: Partial<DirectusUserIdentity<Schema>>[] | string[];
 };
