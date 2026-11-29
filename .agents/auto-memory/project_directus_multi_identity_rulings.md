@@ -203,10 +203,18 @@ logout call the provider that opened the session.
   linkUser) vs 26 C (own `/users/me/identities/<provider>/callback`, a 2nd redirect
   URI the consumer registers at the IdP; oauth2.ts:68 / openid.ts:79 build one fixed
   redirect_uri today), and 31 (does a first SSO login still create the account).
-- **31 = A (2026-11-29):** a first SSO login of an unknown subject is refused
-  ("Invalid user credentials."); an account is made only by register or an admin.
-  `AUTH_<PROVIDER>_ALLOW_PUBLIC_REGISTRATION` loses its effect: handle it at build
-  (refuse at boot naming the var, per the bad-env-var rule, or drop it).
+- **31 = B (2026-11-29, replaces 31 A):** registration and login are split the
+  same way for every provider, `password` treated as one provider among others
+  (jean: simpler mental model). `/auth/login/<p>/callback` only looks up; a
+  first SSO login of an unknown subject is refused ("Invalid user credentials.").
+  `GET /users/register/<p>` + `/users/register/<p>/callback` create the account
+  and its first identity, gated by `directus_settings.public_registration` (403
+  FORBIDDEN "Public registration is disabled" like `/users/register`), role from
+  `public_registration_role`. LDAP: POST `/users/register/ldap`. Third redirect
+  URI per provider. `AUTH_<P>_ALLOW_PUBLIC_REGISTRATION` dropped, boot refused
+  while set. Open at build: does `AUTH_<P>_DEFAULT_ROLE_ID` stay a per-provider
+  override; does `/users/register` become `/users/register/password`; the app's
+  "register with <p>" button.
 - **26 = C (2026-11-29):** two callbacks. `/auth/login/<provider>/callback` is a
   lookup only, never writes an identity. `/users/me/identities/<provider>/callback`
   is the only identity write: it trusts `linkUser` from its own signed cookie
