@@ -2,10 +2,15 @@ import { oneLine } from '@directus/utils';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
 	findAuthProvider,
+	findAuthProviderName,
 	getAuthProvider,
 	registerAuthProviders,
 } from './auth.js';
-import { OAuth2AuthDriver, OpenIDAuthDriver } from './auth/drivers/index.js';
+import {
+	LocalAuthDriver,
+	OAuth2AuthDriver,
+	OpenIDAuthDriver,
+} from './auth/drivers/index.js';
 import { getConfigFromEnv } from './utils/get-config-from-env.js';
 
 // Hoisted: `constants.ts` reads the env as `auth.ts` imports it.
@@ -110,6 +115,22 @@ test('findAuthProvider answers undefined for an unknown provider', async () => {
 
 	expect(findAuthProvider('default')).toEqual({ driver: 'local' });
 	expect(findAuthProvider('gitlab')).toBe(undefined);
+});
+
+test(oneLine`
+	findAuthProviderName answers the provider of an identity kind, undefined for
+	a kind no provider logs in with
+`, async () => {
+	mockedDeps.env = { AUTH_PROVIDERS: [] };
+
+	vi.mocked(LocalAuthDriver).mockImplementationOnce(function () {
+		return { driver: 'local', identityKind: 'password' } as any;
+	});
+
+	await registerAuthProviders();
+
+	expect(findAuthProviderName('password')).toBe('default');
+	expect(findAuthProviderName('gitlab')).toBe(undefined);
 });
 
 test('a provider named password fails the boot', async () => {

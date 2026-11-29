@@ -145,3 +145,21 @@ test('unflags an identity and leaves the others', async () => {
 		{ primary: false },
 	);
 });
+
+test('writes nothing for an empty payload on an own identity', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000c1', primary: true },
+	]);
+
+	const updateMany = vi.spyOn(ItemsService.prototype, 'updateMany');
+	const updateOne = vi.spyOn(ItemsService.prototype, 'updateOne');
+
+	await service.updateIdentity(
+		'user-id-1',
+		'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
+		{},
+	);
+
+	expect(updateMany).not.toHaveBeenCalled();
+	expect(updateOne).not.toHaveBeenCalled();
+});

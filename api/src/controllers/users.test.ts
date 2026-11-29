@@ -1,16 +1,57 @@
-import { InvalidCredentialsError, InvalidQueryError } from '@directus/errors';
+import {
+	InvalidCredentialsError,
+	InvalidPayloadError,
+	InvalidQueryError,
+} from '@directus/errors';
 import { oneLine } from '@directus/utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const updateOne = vi.fn();
 const readOne = vi.fn();
 const removeIdentity = vi.fn();
+const addPasswordIdentity = vi.fn();
+const updateIdentity = vi.fn();
 
 vi.mock('../services/users.js', () => {
 	return {
 		UsersService: vi.fn(function () {
-			return { updateOne, readOne, removeIdentity };
+			return {
+				updateOne,
+				readOne,
+				removeIdentity,
+				addPasswordIdentity,
+				updateIdentity,
+			};
 		}),
+	};
+});
+
+vi.mock('../utils/get-auth-providers.js', () => {
+	return {
+		getAuthProviders: () => {
+			return [
+				{ name: 'github', driver: 'oauth2' },
+				{ name: 'okta', driver: 'openid' },
+				{ name: 'ldap', driver: 'ldap' },
+				{ name: 'saml', driver: 'saml' },
+			];
+		},
+	};
+});
+
+vi.mock('../auth/drivers/index.js', () => {
+	function identityRouter(driver: string) {
+		return (providerName: string, identityPurpose: string) => {
+			return Object.assign(() => {}, {
+				routedBy: `${driver} ${providerName} ${identityPurpose}`,
+			});
+		};
+	}
+
+	return {
+		createOAuth2AuthRouter: identityRouter('oauth2'),
+		createOpenIDAuthRouter: identityRouter('openid'),
+		createLDAPAuthRouter: identityRouter('ldap'),
 	};
 });
 
@@ -189,5 +230,173 @@ describe('users controller DELETE /me/identities/:identity', () => {
 
 		expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
 		expect(removeIdentity).not.toHaveBeenCalled();
+	});
+});
+
+describe('users controller POST /me/identities', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	test('adds a password identity to the session account', async () => {
+		addPasswordIdentity.mockResolvedValue('identity-3');
+
+		const next = vi.fn();
+		const res = { locals: {} as Record<string, unknown> };
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/identities'
+				&& l.route.methods.post === true;
+		});
+
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: {},
+				body: { kind: 'password', value: 'ada@example.com' },
+			} as any,
+			res as any,
+			next,
+		);
+
+		expect(addPasswordIdentity).toHaveBeenCalledWith('u-1', 'ada@example.com');
+		expect(res.locals).toEqual({ payload: { data: { id: 'identity-3' } } });
+		expect(next).toHaveBeenCalledWith();
+	});
+
+	test('refuses an address that is not an email', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/identities'
+				&& l.route.methods.post === true;
+		});
+
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: {},
+				body: { kind: 'password', value: 'ada' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next).toHaveBeenCalledWith(new InvalidPayloadError({
+			reason: '"value" must be a valid email',
+		}));
+
+		expect(addPasswordIdentity).not.toHaveBeenCalled();
+	});
+
+	test('refuses a request without a session user', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/identities'
+				&& l.route.methods.post === true;
+		});
+
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: null },
+				schema: {},
+				body: { kind: 'password', value: 'ada@example.com' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
+		expect(addPasswordIdentity).not.toHaveBeenCalled();
+	});
+});
+
+describe('users controller PATCH /me/identities/:identity', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	test('updates the identity of the session account', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/identities/:identity'
+				&& l.route.methods.patch === true;
+		});
+
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: {},
+				params: { identity: 'identity-2' },
+				body: { primary: true },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(updateIdentity).toHaveBeenCalledWith(
+			'u-1',
+			'identity-2',
+			{ primary: true },
+		);
+
+		expect(next).toHaveBeenCalledWith();
+	});
+
+	test('refuses a request without a session user', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/identities/:identity'
+				&& l.route.methods.patch === true;
+		});
+
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: null },
+				schema: {},
+				params: { identity: 'identity-2' },
+				body: { primary: true },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
+		expect(updateIdentity).not.toHaveBeenCalled();
+	});
+});
+
+describe('users controller provider identity routers', () => {
+	test.each([
+		['/me/identities/github', 'oauth2 github link'],
+		['/register/github', 'oauth2 github register'],
+		['/me/identities/okta', 'openid okta link'],
+		['/register/okta', 'openid okta register'],
+		['/me/identities/ldap', 'ldap ldap link'],
+		['/register/ldap', 'ldap ldap register'],
+		['/register/saml', undefined],
+	])('mounts at %s the router of %s', (mountPath, routedBy) => {
+		const layer = router.stack.find((l: any) => {
+			return l.handle.routedBy !== undefined && l.match(mountPath);
+		});
+
+		expect((layer?.handle as any)?.routedBy).toBe(routedBy);
+	});
+
+	test('refuses a saml link, its callback naming no account', async () => {
+		const layer = router.stack.find((l: any) => {
+			return l.handle.name === 'router' && l.match('/me/identities/saml');
+		});
+
+		const error = await new Promise((resolve) => {
+			layer!.handle(
+				{ method: 'GET', url: '/' } as any,
+				{} as any,
+				resolve,
+			);
+		});
+
+		expect(error).toEqual(new InvalidPayloadError({
+			reason: 'The provider "saml" can\'t link an identity',
+		}));
 	});
 });

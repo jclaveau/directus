@@ -2217,6 +2217,35 @@ describe('Integration Tests', () => {
 						+ 'Not yours? Register it: release-token',
 				});
 			});
+
+			it('logs a mail that fails', async () => {
+				tracker.on.select('directus_user_identities').responseOnce({
+					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000085',
+					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000084',
+					kind: 'password',
+					value: 'ada@example.com',
+					verified: false,
+				});
+
+				tracker.on.select('directus_user_identities').responseOnce(undefined);
+				vi.spyOn(jwt, 'sign').mockReturnValueOnce('release-token' as any);
+				const mailError = new Error('SMTP down');
+
+				vi.mocked(MailService.prototype.send)
+					.mockRejectedValueOnce(mailError);
+
+				const logError = vi.spyOn(useLogger(), 'error').mockReturnValue();
+				onTestFinished(() => logError.mockRestore());
+
+				await service.requestPasswordReset('ada@example.com', null);
+
+				await vi.waitFor(() => {
+					expect(logError).toHaveBeenCalledWith(
+						mailError,
+						'Could not send unverified address mail',
+					);
+				});
+			});
 		});
 
 		describe('addPasswordIdentity (point 6 C)', () => {

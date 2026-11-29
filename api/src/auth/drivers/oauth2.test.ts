@@ -150,21 +150,31 @@ describe('OAuth2AuthDriver generateAuthUrl', () => {
 	test.each([
 		{
 			purpose: 'login',
+			reprompt: false,
 			prompt: undefined,
 			redirectUri: 'http://localhost:8055/auth/login/github/callback',
 		},
 		{
+			purpose: 'login',
+			reprompt: true,
+			prompt: 'consent',
+			redirectUri: 'http://localhost:8055/auth/login/github/callback',
+		},
+		{
 			purpose: 'link',
+			reprompt: true,
 			prompt: 'login',
 			redirectUri: 'http://localhost:8055/users/me/identities/github/callback',
 		},
 		{
 			purpose: 'register',
+			reprompt: false,
 			prompt: undefined,
 			redirectUri: 'http://localhost:8055/users/register/github/callback',
 		},
-	] as const)('a $purpose flow asks prompt $prompt', ({
+	] as const)('a $purpose flow, reprompt $reprompt, asks prompt $prompt', ({
 		purpose,
+		reprompt,
 		prompt,
 		redirectUri,
 	}) => {
@@ -178,7 +188,7 @@ describe('OAuth2AuthDriver generateAuthUrl', () => {
 				clientId: 'client-id',
 				clientSecret: 'client-secret',
 			},
-		).generateAuthUrl('verifier', false, purpose);
+		).generateAuthUrl('verifier', reprompt, purpose);
 
 		expect(mockedDeps.authorizationUrl).toHaveBeenCalledExactlyOnceWith({
 			scope: 'email',

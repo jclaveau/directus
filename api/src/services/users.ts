@@ -124,10 +124,7 @@ export class UsersService extends ItemsService {
 	 * User email has to be unique case-insensitive. This is an additional check to make sure that
 	 * the email is unique regardless of casing
 	 */
-	private async checkUniqueEmails(
-		emails: string[],
-		excludeKeys: PrimaryKey[] = [],
-	): Promise<void> {
+	private async checkUniqueEmails(emails: string[]): Promise<void> {
 		emails = emails.map((email) => email.toLowerCase());
 
 		const duplicates = emails.filter((value, index, array) => array.indexOf(value) !== index);
@@ -140,17 +137,11 @@ export class UsersService extends ItemsService {
 			});
 		}
 
-		const query = this.knex
+		const results = await this.knex
 			.select('value')
 			.from(IDENTITIES_COLLECTION)
 			.where('kind', PASSWORD_IDENTITY_KIND)
 			.whereRaw(`LOWER(??) IN (${emails.map(() => '?')})`, ['value', ...emails]);
-
-		if (excludeKeys.length > 0) {
-			query.whereNotIn('user', excludeKeys);
-		}
-
-		const results = await query;
 
 		if (results.length) {
 			throw new RecordNotUniqueError({

@@ -2499,6 +2499,68 @@ describe('listCacheEntries', () => {
 		]);
 	});
 
+	it(oneLine`
+		shows no email for a user logging in by sso or holding no identity
+	`, async () => {
+		queryRows = [
+			{
+				cache_key: 'k1',
+				redis_key: '',
+				coarse: false,
+				method: 'GET',
+				path: '/items/b',
+				collection: null,
+				user_id: 'u-k1',
+				user_first_name: null,
+				user_last_name: null,
+				user_identity_kind: 'github',
+				user_identity_value: '12345',
+				query: '{}',
+				bytes: '0',
+				last_filled: new Date(500).toISOString(),
+				hits: '0',
+				misses: '0',
+				fills: '0',
+				last_hit_at: null,
+				ttl_ms: null,
+				fill_ms: null,
+				hit_ms: null,
+				recommended_ttl_ms: null,
+				audited_at: null,
+			},
+			{
+				cache_key: 'k2',
+				redis_key: '',
+				coarse: false,
+				method: 'GET',
+				path: '/items/b',
+				collection: null,
+				user_id: 'u-k2',
+				user_first_name: null,
+				user_last_name: null,
+				user_identity_kind: null,
+				user_identity_value: null,
+				query: '{}',
+				bytes: '0',
+				last_filled: new Date(500).toISOString(),
+				hits: '0',
+				misses: '0',
+				fills: '0',
+				last_hit_at: null,
+				ttl_ms: null,
+				fill_ms: null,
+				hit_ms: null,
+				recommended_ttl_ms: null,
+				audited_at: null,
+			},
+		];
+
+		await expect(listCacheEntries()).resolves.toMatchObject([
+			{ user: { id: 'u-k1', email: null, name: 'Unknown User' } },
+			{ user: { id: 'u-k2', email: null, name: 'Unknown User' } },
+		]);
+	});
+
 	// The ranking is decided in SQL and the merge must not re-derive it: reading
 	// the order back off the descriptor lookup would re-rank the page by key.
 	it('keeps the order the aggregate returned', async () => {

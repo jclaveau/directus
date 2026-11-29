@@ -157,21 +157,31 @@ describe('OpenIDAuthDriver generateAuthUrl', () => {
 	test.each([
 		{
 			purpose: 'login',
+			reprompt: false,
 			prompt: undefined,
 			redirectUri: 'http://localhost:8055/auth/login/oidc/callback',
 		},
 		{
+			purpose: 'login',
+			reprompt: true,
+			prompt: 'consent',
+			redirectUri: 'http://localhost:8055/auth/login/oidc/callback',
+		},
+		{
 			purpose: 'link',
+			reprompt: true,
 			prompt: 'login',
 			redirectUri: 'http://localhost:8055/users/me/identities/oidc/callback',
 		},
 		{
 			purpose: 'register',
+			reprompt: false,
 			prompt: undefined,
 			redirectUri: 'http://localhost:8055/users/register/oidc/callback',
 		},
-	] as const)('a $purpose flow asks prompt $prompt', async ({
+	] as const)('a $purpose flow, reprompt $reprompt, asks prompt $prompt', async ({
 		purpose,
+		reprompt,
 		prompt,
 		redirectUri,
 	}) => {
@@ -183,7 +193,7 @@ describe('OpenIDAuthDriver generateAuthUrl', () => {
 				clientId: 'client-id',
 				clientSecret: 'client-secret',
 			},
-		).generateAuthUrl('verifier', false, purpose);
+		).generateAuthUrl('verifier', reprompt, purpose);
 
 		expect(mockedDeps.authorizationUrl).toHaveBeenCalledExactlyOnceWith({
 			scope: 'openid profile email',
