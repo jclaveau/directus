@@ -211,9 +211,10 @@ logout call the provider that opened the session.
   and its first identity, gated by `directus_settings.public_registration` (403
   FORBIDDEN "Public registration is disabled" like `/users/register`), role from
   `public_registration_role`. LDAP: POST `/users/register/ldap`. Third redirect
-  URI per provider. `AUTH_<P>_ALLOW_PUBLIC_REGISTRATION` kept, see 32. Open at build: does `AUTH_<P>_DEFAULT_ROLE_ID` stay a per-provider
-  override; does `/users/register` become `/users/register/password`; the app's
-  "register with <p>" button.
+  URI per provider. `AUTH_<P>_ALLOW_PUBLIC_REGISTRATION` kept, see 32. `/users/register` becomes `/users/register/password` (jean: clearer;
+  SDK `registerUser` follows). The app's login page gets a "register with <p>"
+  button per provider. Asked: 33, `AUTH_<P>_DEFAULT_ROLE_ID` vs
+  `public_registration_role`.
 - **32 = B (2026-11-29):** `directus_settings.public_registration` is the master
   switch; `AUTH_<P>_ALLOW_PUBLIC_REGISTRATION` only narrows it (`=false` closes that
   provider, unset inherits, `=true` never opens what the setting closed: 403).
