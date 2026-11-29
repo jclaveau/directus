@@ -8,7 +8,7 @@ export interface CacheEntry {
 	path: string;
 	method: string;
 	collection: string | null;
-	user: { id: string; email: string | null } | null;
+	user: { id: string; email: string | null; name: string } | null;
 	query: string;
 	url: string;
 	createdAt: number;
@@ -240,10 +240,12 @@ export function formatLastHit(
 }
 
 export function formatUser(
-	user: { email: string | null } | null,
+	user: { name: string } | null,
 	publicLabel: string,
 ): string {
-	return user?.email ?? publicLabel;
+	return user === null
+		? publicLabel
+		: user.name;
 }
 
 export function shortKey(key: string): string {

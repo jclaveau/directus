@@ -109,9 +109,17 @@ describe('formatLastHit', () => {
 });
 
 describe('formatUser', () => {
-	it('shows the email, else the public label', () => {
-		expect(formatUser({ id: 'x', email: 'a@b.com' }, 'public')).toBe('a@b.com');
-		expect(formatUser({ id: 'x', email: null }, 'public')).toBe('public');
+	it('shows the user name, else the public label', () => {
+		expect(formatUser(
+			{ id: 'x', email: 'a@b.com', name: 'a@b.com' },
+			'public',
+		)).toBe('a@b.com');
+
+		expect(formatUser(
+			{ id: 'x', email: null, name: 'Unknown User' },
+			'public',
+		)).toBe('Unknown User');
+
 		expect(formatUser(null, 'public')).toBe('public');
 	});
 });
@@ -133,7 +141,11 @@ describe('formatQuery', () => {
 
 describe('filterEntries', () => {
 	const rows = [
-		entry({ key: 'a', path: '/items/x', user: { id: 'u', email: 'ann@co' } }),
+		entry({
+			key: 'a',
+			path: '/items/x',
+			user: { id: 'u', email: 'ann@co', name: 'ann@co' },
+		}),
 		entry({ key: 'b', path: '/items/y', user: null }),
 	];
 
@@ -184,13 +196,13 @@ describe('sortEntries', () => {
 		const rows = [
 			entry({
 				key: 'x',
-				user: { id: 'u', email: 'bob@co' },
+				user: { id: 'u', email: 'bob@co', name: 'bob@co' },
 				size: 5,
 				redisKey: 'rk-x',
 			}),
 			entry({
 				key: 'y',
-				user: { id: 'u', email: 'ann@co' },
+				user: { id: 'u', email: 'ann@co', name: 'ann@co' },
 				size: 9,
 				redisKey: 'rk-y',
 			}),
