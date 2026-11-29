@@ -292,6 +292,8 @@ export function filterEntries(
 			entry.path,
 			entry.query,
 			entry.user?.email,
+			// The shown label, an SSO-only user having no email
+			entry.user?.name,
 			entry.key,
 			entry.redisKey,
 			entry.method,
@@ -355,7 +357,7 @@ export function sortEntries(entries: CacheEntry[], sort: EntrySort): CacheEntry[
 		EntrySortField,
 		(entry: CacheEntry) => string | number | null
 	> = {
-		user: (entry) => entry.user?.email ?? null,
+		user: (entry) => entry.user?.name ?? null,
 		hits: (entry) => entry.hits,
 		ratio: (entry) => {
 			const total = entry.hits + entry.fills;

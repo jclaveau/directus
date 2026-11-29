@@ -141,6 +141,26 @@ describe('actions', () => {
 		});
 	});
 
+	describe('hydrate fields', () => {
+		test('asks the identities that name the user', async () => {
+			const getSpy = vi.spyOn(api, 'get');
+			await useUserStore().hydrate();
+
+			expect(getSpy).toHaveBeenCalledWith('/users/me', {
+				params: {
+					fields: [
+						'*',
+						'role.id',
+						'identities.kind',
+						'identities.value',
+						'identities.primary',
+						'identities.date_created',
+					],
+				},
+			});
+		});
+	});
+
 	describe('trackPage', () => {
 		const page = '/test';
 

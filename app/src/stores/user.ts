@@ -66,7 +66,15 @@ export const useUserStore = defineStore('userStore', () => {
 		loading.value = true;
 
 		try {
-			const fields = ['*', 'role.id'];
+			// The identities name the user when it has no first or last name
+			const fields = [
+				'*',
+				'role.id',
+				'identities.kind',
+				'identities.value',
+				'identities.primary',
+				'identities.date_created',
+			];
 
 			const [{ data: user }, { data: globals }, { data: roles }] = await Promise.all([
 				api.get('/users/me', { params: { fields } }),
