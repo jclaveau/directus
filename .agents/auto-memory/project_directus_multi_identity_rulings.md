@@ -195,7 +195,14 @@ logout call the provider that opened the session.
   the cache page's entry `user: {id, email}` label (`cache-events.ts:1846`, filter by
   email from 333bee0559), not a cache event; jean asked why an email beside the id.
   30 = B (the cache page labels the entry with userName(), never "Public" for a
-  logged-in fill). `user-name.ts` keeps its literal, `'password'` under 24 B. The reviewer's held rename list
+  logged-in fill). `user-name.ts` keeps its literal, `'password'` under 24 B.
+- **Round 7 (2026-11-29):** 4 = A (a link starts at `GET /users/me/identities/
+  <provider>`, never `link=true` on the login route). 5: "POST /auth/login should
+  never create an identity" = 5 A (a link adds only its own identity, the provider
+  address stays in user_info). Asked: 26 B (login callback routed by the cookie's
+  linkUser) vs 26 C (own `/users/me/identities/<provider>/callback`, a 2nd redirect
+  URI the consumer registers at the IdP; oauth2.ts:68 / openid.ts:79 build one fixed
+  redirect_uri today), and 31 (does a first SSO login still create the account). The reviewer's held rename list
   was never saved: re-propose names at build for `link-user`, `sso-identity`,
   `user-identities`, `verified-email`, `app/src/utils/user-email.ts`. 1 D adds a
   blackbox step `these mails were sent`.
