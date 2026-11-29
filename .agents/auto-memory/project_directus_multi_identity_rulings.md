@@ -185,6 +185,20 @@ logout call the provider that opened the session.
   fixes it first. 29 = A (remove button hidden on the last identity). Asked: 4/5/26
   link flow example, 6 (jean: identities only added or deleted, never edited), 11
   rewrite, 14 (a provider interface), 17/30 rewritten without primary_identity.
+- **Round 6 (2026-11-29, no code changed, no build go):** 6 = C (identities only
+  added / deleted, `value` never rewritten, `primary` still patchable). 11 = B (filter
+  key stays `email`, builder typed from identities `value`). 13 = C confirmed (down()
+  refuses 2+ SSO or 2+ password identities). 14 = A (store `SsoLogin.email` on the SSO
+  row, view joins on it). 17: reading identities MUST stay scoped to the reader's own
+  identities: no grant copied, another user's preview falls back to name / "Unknown
+  User". SSO link cases (4, 5, 26) deferred until the rest is done. 30 reframed: it is
+  the cache page's entry `user: {id, email}` label (`cache-events.ts:1846`, filter by
+  email from 333bee0559), not a cache event; jean asked why an email beside the id.
+  Still open: 30, `user-name.ts` literal (recommend keep, `'password'` under 24 B),
+  `tmp/` untracked (recommend `.git/info/exclude`). The reviewer's held rename list
+  was never saved: re-propose names at build for `link-user`, `sso-identity`,
+  `user-identities`, `verified-email`, `app/src/utils/user-email.ts`. 1 D adds a
+  blackbox step `these mails were sent`.
 - **Dropped by that review (reviewer's call, not jean's):** `verifyPassword` skipping
   an unconfigured provider (ends in `InvalidCredentialsError`); misleading log text on
   concurrent email syncs; concurrent first logins of one subject → 403 (predates #772).
