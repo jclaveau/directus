@@ -9,10 +9,15 @@ export interface AuthDriverOptions {
 export interface UserIdentity {
 	id: string;
 	user: string;
-	/** `email`, or the name of the auth provider that vouches for `value` */
+	/** `password`, or the name of the SSO provider that vouches for `value` */
 	kind: string;
 	value: string;
 	verified: boolean;
+	/** The identity the account is shown by; one per account at most */
+	primary: boolean;
+	date_created: string | Date;
+	/** On an SSO identity, the address its provider sent last */
+	email: string | null;
 	auth_data: string | Record<string, unknown> | null;
 	user_info: string | Record<string, unknown> | null;
 	scope: string | null;
@@ -25,15 +30,21 @@ export interface User {
 	password: string | null;
 	status: 'active' | 'suspended' | 'invited';
 	role: string | null;
-	primary_identity: string | null;
 	/** The identity the login, or the session, was made with */
 	identity: UserIdentity | null;
 	app_access: boolean;
 	admin_access: boolean;
 }
 
+/**
+ * What an identity is looked up for: a login finds it, a link adds it to the
+ * session's account, a register creates its account
+ */
+export type IdentityPurpose = 'login' | 'link' | 'register';
+
 export interface IdentityLookupOptions {
-	/** The account a logged-in user links the identity to, from their session */
+	purpose: IdentityPurpose;
+	/** The account a link adds the identity to, from the session it started in */
 	linkUser: string | null;
 }
 

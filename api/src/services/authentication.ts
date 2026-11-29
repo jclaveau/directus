@@ -12,11 +12,10 @@ import type { Knex } from 'knex';
 import type { StringValue } from 'ms';
 import { performance } from 'node:perf_hooks';
 import argon2 from 'argon2';
-import { findAuthProvider, getAuthProvider } from '../auth.js';
+import { findAuthProvider, findAuthProviderName, getAuthProvider } from '../auth.js';
 import {
-	EMAIL_IDENTITY_KIND,
 	fetchIdentityById,
-	toProviderName,
+	PASSWORD_IDENTITY_KIND,
 } from '../auth/utils/user-identities.js';
 import { DEFAULT_AUTH_PROVIDER } from '../constants.js';
 import getDatabase from '../database/index.js';
@@ -92,8 +91,8 @@ export class AuthenticationService {
 		options?: Partial<{
 			otp: string;
 			session: boolean;
-			/** The account an SSO login made from a session links its identity to */
-			linkUser: string | null;
+			/** A register creates the account the identity logs in */
+			purpose: 'login' | 'register';
 		}>,
 	): Promise<LoginResult> {
 		const { nanoid } = await import('nanoid');
@@ -107,7 +106,8 @@ export class AuthenticationService {
 
 		try {
 			loginIdentity = await provider.getIdentity(cloneDeep(payload), {
-				linkUser: options?.linkUser ?? null,
+				purpose: options?.purpose ?? 'login',
+				linkUser: null,
 			});
 		} catch (err) {
 			await stall(STALL_TIME, timeStart);
@@ -125,7 +125,6 @@ export class AuthenticationService {
 				'status',
 				'role',
 				'tfa_secret',
-				'primary_identity',
 			)
 			.from('directus_users')
 			.where('id', loginIdentity.user)
@@ -343,12 +342,14 @@ export class AuthenticationService {
 				user_last_name: 'u.last_name',
 				user_password: 'u.password',
 				user_status: 'u.status',
-				user_primary_identity: 'u.primary_identity',
 				user_role: 'u.role',
 				identity_id: 'i.id',
 				identity_kind: 'i.kind',
 				identity_value: 'i.value',
 				identity_verified: 'i.verified',
+				identity_primary: 'i.primary',
+				identity_date_created: 'i.date_created',
+				identity_email: 'i.email',
 				identity_auth_data: 'i.auth_data',
 				identity_user_info: 'i.user_info',
 				identity_scope: 'i.scope',
@@ -404,7 +405,6 @@ export class AuthenticationService {
 				last_name: record.user_last_name,
 				password: record.user_password,
 				status: record.user_status,
-				primary_identity: record.user_primary_identity,
 				identity: record.identity_id
 					? {
 						id: record.identity_id,
@@ -412,6 +412,9 @@ export class AuthenticationService {
 						kind: record.identity_kind,
 						value: record.identity_value,
 						verified: record.identity_verified,
+						primary: record.identity_primary,
+						date_created: record.identity_date_created,
+						email: record.identity_email,
 						auth_data: record.identity_auth_data,
 						user_info: record.identity_user_info,
 						scope: record.identity_scope,
@@ -571,7 +574,6 @@ export class AuthenticationService {
 				'u.password',
 				'u.status',
 				'u.role',
-				'u.primary_identity',
 				{ identity_id: 's.identity' },
 			)
 			.from('directus_sessions as s')
@@ -609,7 +611,6 @@ export class AuthenticationService {
 				'password',
 				'status',
 				'role',
-				'primary_identity',
 			)
 			.from('directus_users')
 			.where('id', userID)
@@ -631,11 +632,11 @@ export class AuthenticationService {
 			.select<UserIdentity[]>('*')
 			.from('directus_user_identities')
 			.where('user', userID)
-			.andWhereNot('kind', EMAIL_IDENTITY_KIND)
+			.andWhereNot('kind', PASSWORD_IDENTITY_KIND)
 			.orderBy('id');
 
 		for (const ssoIdentity of ssoIdentities) {
-			const provider = findAuthProvider(toProviderName(ssoIdentity.kind));
+			const provider = findAuthProvider(ssoIdentity.kind);
 
 			if (!provider) {
 				continue;
@@ -669,7 +670,7 @@ function toSessionProvider(
 	identityKind: string | null,
 ): string | null {
 	if (identityKind) {
-		return toProviderName(identityKind);
+		return findAuthProviderName(identityKind) ?? identityKind;
 	}
 
 	return userId

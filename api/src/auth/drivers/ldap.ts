@@ -23,14 +23,16 @@ import type {
 	AuthDriverOptions,
 	AuthenticationMode,
 	IdentityLookupOptions,
+	IdentityPurpose,
 	User,
 	UserIdentity,
 } from '../../types/index.js';
 import asyncHandler from '../../utils/async-handler.js';
 import { getIPFromReq } from '../../utils/get-ip-from-req.js';
 import { AuthDriver } from '../auth.js';
+import { getAuthProvider } from '../../auth.js';
 import { getLinkUser } from '../utils/link-user.js';
-import { loginSsoIdentity } from '../utils/sso-identity.js';
+import { resolveSsoIdentity } from '../utils/sso-identity.js';
 import { isEmailUnverified } from '../utils/verified-email.js';
 
 interface UserInfo {
@@ -233,7 +235,10 @@ export class LDAPAuthDriver extends AuthDriver {
 	}
 
 	async getUserID(payload: Record<string, any>): Promise<string> {
-		const identity = await this.getIdentity(payload, { linkUser: null });
+		const identity = await this.getIdentity(payload, {
+			purpose: 'login',
+			linkUser: null,
+		});
 
 		return identity.user;
 	}
@@ -301,12 +306,13 @@ export class LDAPAuthDriver extends AuthDriver {
 			updatePayload['email'] = userInfo.email;
 		}
 
-		// Linked before the login binds: the bind proves the DN is the user's first
-		if (options.linkUser) {
+		// A link or a register writes before the login binds: the bind proves the
+		// DN is the user's first
+		if (options.purpose !== 'login') {
 			await this.bindAs(userInfo.dn, payload['password']);
 		}
 
-		return await loginSsoIdentity({ knex: this.knex, schema: this.schema }, {
+		return await resolveSsoIdentity({ knex: this.knex, schema: this.schema }, {
 			logPrefix: '[LDAP]',
 			provider: this.config['provider'],
 			identifier: userInfo.dn,
@@ -329,9 +335,8 @@ export class LDAPAuthDriver extends AuthDriver {
 				provider: this.config['provider'],
 				providerPayload: { userInfo, userRole },
 			},
-			allowPublicRegistration: true,
-			linkUser: options.linkUser,
-		});
+			allowPublicRegistration: this.config['allowPublicRegistration'],
+		}, options);
 	}
 
 	async verify(user: User, password?: string): Promise<void> { // bb-out-of-scope: #619 LDAP login
@@ -422,7 +427,10 @@ const ldapEntryToObject = (entry: SearchEntry): Record<string, string | string[]
 	return object;
 };
 
-export function createLDAPAuthRouter(provider: string): Router { // bb-out-of-scope: #619 LDAP login
+export function createLDAPAuthRouter( // bb-out-of-scope: #619 LDAP login
+	provider: string,
+	identityPurpose: IdentityPurpose = 'login',
+): Router {
 	const router = Router();
 
 	const loginSchema = Joi.object({
@@ -430,7 +438,6 @@ export function createLDAPAuthRouter(provider: string): Router { // bb-out-of-sc
 		password: Joi.string().required(),
 		mode: Joi.string().valid('cookie', 'json', 'session'),
 		otp: Joi.string(),
-		link: Joi.boolean(),
 	}).unknown();
 
 	router.post(
@@ -459,12 +466,25 @@ export function createLDAPAuthRouter(provider: string): Router { // bb-out-of-sc
 				throw new InvalidPayloadError({ reason: error.message });
 			}
 
+			// A link adds the identity to the session's account, and opens no session
+			if (identityPurpose === 'link') {
+				const linkedIdentity = await getAuthProvider(provider)
+					.getIdentity(req.body, {
+						purpose: 'link',
+						linkUser: getLinkUser(req),
+					});
+
+				res.locals['payload'] = { data: { id: linkedIdentity.id } };
+
+				return next();
+			}
+
 			const mode: AuthenticationMode = req.body.mode ?? 'json';
 
 			const { accessToken, refreshToken, expires } = await authenticationService.login(provider, req.body, {
 				session: mode === 'session',
 				otp: req.body?.otp,
-				linkUser: getLinkUser(req, req.body.link),
+				purpose: identityPurpose,
 			});
 
 			const payload = { access_token: accessToken, expires } as {

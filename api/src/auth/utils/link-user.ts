@@ -3,18 +3,12 @@ import { ForbiddenError } from '@directus/errors';
 import type { Request } from 'express';
 
 /**
- * Linking B: the account an SSO login made with `link` adds its identity to,
- * the one of the session the request is made from. Null without `link`.
+ * Point 4 A: the account a link started at `/users/me/identities/<provider>`
+ * adds its identity to, the one of the session the request is made from.
  *
- * OPEN(#772): the parameter is named `link`, in the query, or the LDAP body
- *
- * @throws ForbiddenError when `link` is asked without a logged-in session
+ * @throws ForbiddenError without a logged-in session
  */
-export function getLinkUser(req: Request, linkRequested: unknown): string | null {
-	if (linkRequested !== true && linkRequested !== 'true') {
-		return null;
-	}
-
+export function getLinkUser(req: Request): string {
 	const sessionUser = req.accountability?.user;
 	const sessionToken = req.cookies?.[useEnv()['SESSION_COOKIE_NAME'] as string];
 

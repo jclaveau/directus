@@ -11,7 +11,7 @@ import {
 } from '@directus/errors';
 import type { Accountability } from '@directus/types';
 import { oneLine, parseJSON, toArray } from '@directus/utils';
-import express, { Router } from 'express';
+import express, { Router, type Response } from 'express';
 import { flatten } from 'flat';
 import jwt from 'jsonwebtoken';
 import type { Client } from 'openid-client';
@@ -27,6 +27,7 @@ import type {
 	AuthData,
 	AuthDriverOptions,
 	IdentityLookupOptions,
+	IdentityPurpose,
 	User,
 	UserIdentity,
 } from '../../types/index.js';
@@ -37,10 +38,17 @@ import { getIPFromReq } from '../../utils/get-ip-from-req.js';
 import { getSecret } from '../../utils/get-secret.js';
 import { isLoginRedirectAllowed } from '../../utils/is-login-redirect-allowed.js';
 import { verifyJWT } from '../../utils/jwt.js';
-import { Url } from '../../utils/url.js';
 import { LocalAuthDriver } from './local.js';
 import { getLinkUser } from '../utils/link-user.js';
-import { loginSsoIdentity, updateIdentityAuthData } from '../utils/sso-identity.js';
+import {
+	resolveSsoIdentity,
+	updateIdentityAuthData,
+} from '../utils/sso-identity.js';
+import {
+	IDENTITY_PURPOSES,
+	toCallbackUrl,
+	toFlowCookieName,
+} from '../utils/sso-purpose.js';
 import { isEmailUnverified, isEmailVouched } from '../utils/verified-email.js';
 
 const DEFAULT_SCOPE = 'email';
@@ -55,7 +63,6 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 	constructor(options: AuthDriverOptions, config: Record<string, any>) { // bb-out-of-scope: #622 OAuth2 login
 		super(options, config);
 
-		const env = useEnv();
 		const logger = useLogger();
 
 		const { authorizeUrl, accessUrl, profileUrl, clientId, clientSecret, ...additionalConfig } = config;
@@ -65,14 +72,7 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 			throw new InvalidProviderConfigError({ provider: additionalConfig['provider'] });
 		}
 
-		const redirectUrl = new Url(env['PUBLIC_URL']).addPath(
-			'auth',
-			'login',
-			additionalConfig['provider'],
-			'callback',
-		);
-
-		this.redirectUrl = redirectUrl.toString();
+		this.redirectUrl = toCallbackUrl(additionalConfig['provider'], 'login');
 		this.usersService = new UsersService({ knex: this.knex, schema: this.schema });
 		this.config = additionalConfig;
 
@@ -113,7 +113,9 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 		this.client = new issuer.Client({
 			client_id: clientId,
 			client_secret: clientSecret,
-			redirect_uris: [this.redirectUrl],
+			redirect_uris: IDENTITY_PURPOSES.map((identityPurpose) => {
+				return toCallbackUrl(additionalConfig['provider'], identityPurpose);
+			}),
 			response_types: ['code'],
 			...clientOptionsOverrides,
 		});
@@ -123,7 +125,11 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 		return generators.codeVerifier();
 	}
 
-	generateAuthUrl(codeVerifier: string, prompt = false): string { // bb-out-of-scope: #622 OAuth2 login
+	generateAuthUrl( // bb-out-of-scope: #622 OAuth2 login
+		codeVerifier: string,
+		prompt = false,
+		identityPurpose: IdentityPurpose = 'login',
+	): string {
 		const { plainCodeChallenge } = this.config;
 
 		try {
@@ -133,8 +139,9 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 			return this.client.authorizationUrl({
 				scope: this.config['scope'] ?? DEFAULT_SCOPE,
 				access_type: 'offline',
-				prompt: prompt ? 'consent' : undefined,
+				prompt: toPromptParam(prompt, identityPurpose),
 				...paramsConfig,
+				redirect_uri: toCallbackUrl(this.config['provider'], identityPurpose),
 				code_challenge: codeChallenge,
 				code_challenge_method: plainCodeChallenge ? 'plain' : 'S256',
 				// Some providers require state even with PKCE
@@ -146,7 +153,10 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 	}
 
 	override async getUserID(payload: Record<string, any>): Promise<string> {
-		const identity = await this.getIdentity(payload, { linkUser: null });
+		const identity = await this.getIdentity(payload, {
+			purpose: 'login',
+			linkUser: null,
+		});
 
 		return identity.user;
 	}
@@ -173,7 +183,7 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 				: generators.codeChallenge(payload['codeVerifier']);
 
 			tokenSet = await this.client.oauthCallback(
-				this.redirectUrl,
+				toCallbackUrl(this.config['provider'], options.purpose),
 				{ code: payload['code'], state: payload['state'] },
 				{ code_verifier: payload['codeVerifier'], state: codeChallenge },
 			);
@@ -259,7 +269,7 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 			updatePayload['email'] = userPayload.email;
 		}
 
-		return await loginSsoIdentity({ knex: this.knex, schema: this.schema }, {
+		return await resolveSsoIdentity({ knex: this.knex, schema: this.schema }, {
 			logPrefix: '[OAuth2]',
 			provider,
 			identifier,
@@ -277,9 +287,8 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 				provider: this.config['provider'],
 				providerPayload: { accessToken: tokenSet.access_token, idToken: tokenSet.id_token, userInfo },
 			},
-			allowPublicRegistration: Boolean(allowPublicRegistration),
-			linkUser: options.linkUser,
-		});
+			allowPublicRegistration,
+		}, options);
 	}
 
 	override async login(user: User): Promise<void> {
@@ -318,6 +327,23 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 	}
 }
 
+/**
+ * Point 22 A: a link asks the provider for a fresh login, so the identity it
+ * adds is the one the user logs in with now, not the one already open there.
+ */
+function toPromptParam(
+	prompt: boolean,
+	identityPurpose: IdentityPurpose,
+): string | undefined {
+	if (identityPurpose === 'link') {
+		return 'login';
+	}
+
+	return prompt
+		? 'consent'
+		: undefined;
+}
+
 const handleError = (e: any) => {
 	const logger = useLogger();
 
@@ -344,40 +370,62 @@ const handleError = (e: any) => {
 	return e;
 };
 
-export function createOAuth2AuthRouter(providerName: string): Router { // bb-out-of-scope: #622 OAuth2 login
+export function createOAuth2AuthRouter( // bb-out-of-scope: #622 OAuth2 login
+	providerName: string,
+	identityPurpose: IdentityPurpose = 'login',
+): Router {
 	const router = Router();
 	const env = useEnv();
+	const cookieName = toFlowCookieName('oauth2', providerName, identityPurpose);
+
+	/**
+	 * Signs the flow's cookie and sends the browser to the provider. Point 26 C:
+	 * a link's account is the one its cookie names, the INVALID_TOKEN retry
+	 * signs it again rather than reading a session.
+	 */
+	const startFlow = async (
+		res: Response,
+		flowState: { redirect: unknown; prompt: boolean; linkUser: string | null },
+	) => {
+		const provider = getAuthProvider(providerName) as OAuth2AuthDriver;
+		const codeVerifier = provider.generateCodeVerifier();
+
+		const token = jwt.sign({ verifier: codeVerifier, ...flowState }, getSecret(), {
+			expiresIn: '5m',
+			issuer: 'directus',
+		});
+
+		res.cookie(cookieName, token, {
+			httpOnly: true,
+			sameSite: 'lax',
+		});
+
+		return res.redirect(provider.generateAuthUrl(
+			codeVerifier,
+			flowState.prompt,
+			identityPurpose,
+		));
+	};
 
 	router.get(
 		'/',
-		(req, res) => {
-			const provider = getAuthProvider(providerName) as OAuth2AuthDriver;
-			const codeVerifier = provider.generateCodeVerifier();
-			const prompt = !!req.query['prompt'];
+		asyncHandler(async (req, res) => {
 			const redirect = req.query['redirect'];
-			const linkUser = getLinkUser(req, req.query['link']);
+
+			const linkUser = identityPurpose === 'link'
+				? getLinkUser(req)
+				: null;
 
 			if (isLoginRedirectAllowed(redirect, providerName) === false) {
 				throw new InvalidPayloadError({ reason: `URL "${redirect}" can't be used to redirect after login` });
 			}
 
-			const token = jwt.sign({
-				verifier: codeVerifier,
+			return await startFlow(res, {
 				redirect,
-				prompt,
+				prompt: !!req.query['prompt'],
 				linkUser,
-			}, getSecret(), {
-				expiresIn: '5m',
-				issuer: 'directus',
 			});
-
-			res.cookie(`oauth2.${providerName}`, token, {
-				httpOnly: true,
-				sameSite: 'lax',
-			});
-
-			return res.redirect(provider.generateAuthUrl(codeVerifier, prompt));
-		},
+		}),
 		respond,
 	);
 
@@ -398,7 +446,7 @@ export function createOAuth2AuthRouter(providerName: string): Router { // bb-out
 			let tokenData;
 
 			try {
-				tokenData = verifyJWT(req.cookies[`oauth2.${providerName}`], getSecret()) as {
+				tokenData = verifyJWT(req.cookies[cookieName], getSecret()) as {
 					verifier: string;
 					redirect?: string;
 					prompt: boolean;
@@ -429,28 +477,47 @@ export function createOAuth2AuthRouter(providerName: string): Router { // bb-out
 			const authModeEnvVarName = `AUTH_${providerName.toUpperCase()}_MODE` as const;
 			const authMode = env[authModeEnvVarName] ?? 'session';
 
+			const callbackPayload = {
+				code: req.query['code'],
+				codeVerifier: verifier,
+				state: req.query['state'],
+			};
+
 			let authResponse;
 
 			try {
-				res.clearCookie(`oauth2.${providerName}`);
+				res.clearCookie(cookieName);
+
+				// A link adds the identity to the session it started in, and opens none
+				if (identityPurpose === 'link') {
+					const linkedIdentity = await getAuthProvider(providerName)
+						.getIdentity(callbackPayload, {
+							purpose: 'link',
+							linkUser: linkUser ?? null,
+						});
+
+					if (redirect) {
+						return res.redirect(redirect);
+					}
+
+					res.locals['payload'] = { data: { id: linkedIdentity.id } };
+
+					return next();
+				}
 
 				authResponse = await authenticationService.login(
 					providerName,
-					{
-						code: req.query['code'],
-						codeVerifier: verifier,
-						state: req.query['state'],
-					},
-					{ session: authMode === 'session', linkUser: linkUser ?? null },
+					callbackPayload,
+					{ session: authMode === 'session', purpose: identityPurpose },
 				);
 			} catch (error: any) {
 				// Prompt user for a new refresh_token if invalidated
 				if (isDirectusError(error, ErrorCode.InvalidToken) && !prompt) {
-					return res.redirect(`./?${redirect
-? `redirect=${redirect}&`
-: ''}${linkUser
-? 'link=true&'
-: ''}prompt=true`);
+					return await startFlow(res, {
+						redirect,
+						prompt: true,
+						linkUser: linkUser ?? null,
+					});
 				}
 
 				if (redirect) {

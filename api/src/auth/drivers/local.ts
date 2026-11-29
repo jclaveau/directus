@@ -19,11 +19,20 @@ import asyncHandler from '../../utils/async-handler.js';
 import { getIPFromReq } from '../../utils/get-ip-from-req.js';
 import { stall } from '../../utils/stall.js';
 import { AuthDriver } from '../auth.js';
-import { fetchPasswordLoginIdentity } from '../utils/user-identities.js';
+import {
+	fetchPasswordLoginIdentity,
+	PASSWORD_IDENTITY_KIND,
+} from '../utils/user-identities.js';
 
+/** Every local driver logs in with a `password` identity, whatever its name */
 export class LocalAuthDriver extends AuthDriver {
+	override identityKind = PASSWORD_IDENTITY_KIND;
+
 	async getUserID(payload: Record<string, any>): Promise<string> {
-		const identity = await this.getIdentity(payload, { linkUser: null });
+		const identity = await this.getIdentity(payload, {
+			purpose: 'login',
+			linkUser: null,
+		});
 
 		return identity.user;
 	}

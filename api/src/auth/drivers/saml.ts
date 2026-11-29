@@ -23,7 +23,7 @@ import asyncHandler from '../../utils/async-handler.js';
 import { getConfigFromEnv } from '../../utils/get-config-from-env.js';
 import { LocalAuthDriver } from './local.js';
 import { isLoginRedirectAllowed } from '../../utils/is-login-redirect-allowed.js';
-import { loginSsoIdentity } from '../utils/sso-identity.js';
+import { resolveSsoIdentity } from '../utils/sso-identity.js';
 import { isEmailUnverified } from '../utils/verified-email.js';
 
 // Register the samlify schema validator
@@ -46,15 +46,19 @@ export class SAMLAuthDriver extends LocalAuthDriver {
 	}
 
 	override async getUserID(payload: Record<string, any>): Promise<string> {
-		const identity = await this.getIdentity(payload, { linkUser: null });
+		const identity = await this.getIdentity(payload, {
+			purpose: 'login',
+			linkUser: null,
+		});
 
 		return identity.user;
 	}
 
-	// OPEN(#772): no linking from a session: the ACS callback carries no session state
+	// Point 3 A: the ACS callback carries no state of its own, so a SAML
+	// provider never links. OPEN(#772): nor registers, for the same reason
 	override async getIdentity(
 		payload: Record<string, any>,
-		_options: IdentityLookupOptions,
+		options: IdentityLookupOptions,
 	): Promise<UserIdentity> { // bb-out-of-scope: #622 SAML login
 		const logger = useLogger();
 
@@ -71,7 +75,7 @@ export class SAMLAuthDriver extends LocalAuthDriver {
 		const firstName = payload[givenNameKey ?? 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname'];
 		const lastName = payload[familyNameKey ?? 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname'];
 
-		return await loginSsoIdentity({ knex: this.knex, schema: this.schema }, {
+		return await resolveSsoIdentity({ knex: this.knex, schema: this.schema }, {
 			logPrefix: '[SAML]',
 			provider,
 			identifier: identifier.toLowerCase(),
@@ -96,9 +100,8 @@ export class SAMLAuthDriver extends LocalAuthDriver {
 				provider: this.config['provider'],
 				providerPayload: { ...payload },
 			},
-			allowPublicRegistration: Boolean(allowPublicRegistration),
-			linkUser: null,
-		});
+			allowPublicRegistration,
+		}, options);
 	}
 
 	// There's no local checks to be done when the user is authenticated in the IdP

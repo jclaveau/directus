@@ -8,7 +8,7 @@ import type {
 	User,
 	UserIdentity,
 } from '../types/index.js';
-import { IDENTITIES_COLLECTION, toIdentityKind } from './utils/user-identities.js';
+import { IDENTITIES_COLLECTION } from './utils/user-identities.js';
 
 export abstract class AuthDriver {
 	knex: Knex;
@@ -19,7 +19,7 @@ export abstract class AuthDriver {
 	constructor(options: AuthDriverOptions, config: Record<string, any>) {
 		this.knex = options.knex;
 		this.schema = options.schema;
-		this.identityKind = toIdentityKind(config['provider'] ?? DEFAULT_AUTH_PROVIDER);
+		this.identityKind = config['provider'] ?? DEFAULT_AUTH_PROVIDER;
 	}
 
 	/**
