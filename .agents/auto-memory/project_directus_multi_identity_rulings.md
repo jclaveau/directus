@@ -250,6 +250,32 @@ logout call the provider that opened the session.
   results go in a PR comment; not reported yet); no merge. Partial: 1 D (mail
   sent, bb step `these mails were sent` waits on Q2); 19 A dissolved under 6 C / 2 A
   (Q7). 20 = #778.
+- **Second autoreview done 2026-11-29, not merged** (head `72a2a8476a`; reviewer's
+  report: CI green but CodeQL rate-limit alerts, autoreviewed 100%): 6 fixes pushed
+  (`8ebbccf7be`..`72a2a8476a`); **30 choices, Rules 1-30, none ruled**, now/A/B gherkin in
+  https://github.com/jclaveau/directus/pull/772#issuecomment-7257506715 (keep numbers;
+  Q1=R4, Q2..Q10=R21,22,23,24,25,26,27,28,13; `OPEN(#772)`=R29, identifier renames=R30).
+  Red ones: R1 LDAP register/link binds with no limiter, R2 SSO register skips
+  `public_registration_email_filter`, R3 removed identity grants access until the
+  CURRENT_USER cache TTL. Rule 30 is separate from the file renames below.
+- **Autoreview Rules ruled, jean 2026-11-30 (no build go):** 1 A (LDAP register
+  refused before the bind, link bind limited as a login), 2 A (SSO register applies
+  `public_registration_email_filter`), 3 A (identity write purges the CURRENT_USER
+  filter context), 6 A (a write leaving a user no identity refused), 8 A (mention mail
+  + TFA use the primary identity's address, SSO rows included), 9 A, 11 A (migration
+  rewrites permission fields `email` → `identities` + read on its rows), 12 A, 16 A
+  (identities fully typed in the SDK like other system tables + add/update commands),
+  18 A (non-boolean `primary` refused; Directus checks no type on write, cast-boolean
+  acts on read only), 19 A, 21 A (mailpit), 23 A (link answers the row), 30 A (all
+  identifier renames). **20 (jean):** adding a password identity stores it unverified
+  and mails NOTHING; verifying is a dedicated action (limiter asked, round 2 Rule 20).
+  **28 (jean's view):** only `primary` is writable through /items or nested; every
+  other identity write lives in the api's own logic. Asked back with rewritten
+  gherkin (round 2): 4, 5, 10 (keep revisions for disputes, conceal auth_data only),
+  13 (jean: down() needs no copy from the SSO row's email), 14, 15, 17.1/17.2, 20, 22,
+  24, 25.1-25.3, 26, 27 (index enough; translator mangles the field name), 28, 29.
+  7: confirmed A is the recommendation, not ruled. jean asked to stop writing "1 D":
+  call it "the unverified-hold mail" / "the release", and to write full sentences.
 - **Open questions Q1-Q10, none ruled (keep numbers):** Q1 migrated identities are
   `verified:false`, so under 1 D every migrated user's password reset gets the "logs
   in with" mail: mark migrated rows verified? Q2 mail capture: A mailpit / B sendmail
