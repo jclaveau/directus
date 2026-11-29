@@ -220,7 +220,7 @@ export function findUndeclaredEnvVars({
 }: {
 	rawEnvVarNames: string[];
 	envVarDeclarers: ExtensionEnvVarDeclarers;
-	extensionPrefixes: Set<string>;
+	extensionPrefixes: Iterable<string>;
 }): string[] {
 	const declaredPrefixes = [...CORE_ENV_VAR_PREFIXES, ...extensionPrefixes];
 
