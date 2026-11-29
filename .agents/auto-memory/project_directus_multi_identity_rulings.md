@@ -194,8 +194,8 @@ logout call the provider that opened the session.
   User". SSO link cases (4, 5, 26) deferred until the rest is done. 30 reframed: it is
   the cache page's entry `user: {id, email}` label (`cache-events.ts:1846`, filter by
   email from 333bee0559), not a cache event; jean asked why an email beside the id.
-  Still open: 30, `user-name.ts` literal (recommend keep, `'password'` under 24 B),
-  `tmp/` untracked (recommend `.git/info/exclude`). The reviewer's held rename list
+  30 = B (the cache page labels the entry with userName(), never "Public" for a
+  logged-in fill). `user-name.ts` keeps its literal, `'password'` under 24 B. The reviewer's held rename list
   was never saved: re-propose names at build for `link-user`, `sso-identity`,
   `user-identities`, `verified-email`, `app/src/utils/user-email.ts`. 1 D adds a
   blackbox step `these mails were sent`.
