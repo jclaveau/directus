@@ -54,7 +54,7 @@ export function applyExtensionEnvVars({
 
 			const matchedCorePrefix = CORE_ENV_VAR_PREFIXES.find((corePrefix) => {
 				return envVarName.startsWith(corePrefix)
-					&& false;
+					&& !prefix.startsWith(corePrefix);
 			});
 
 			if (isCoreEnvVarName(envVarName)) {
