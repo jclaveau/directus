@@ -764,6 +764,81 @@ test('boots a defineEnv prefix of several words under a core one', async () => {
 	expect(exitSpy).toHaveBeenCalledWith(1);
 });
 
+test('fails the boot on a typo under a core and an extension prefix', async () => {
+	const exitSpy = vi.spyOn(process, 'exit')
+		// process.exit returns never: the stub returns so the test goes on.
+		.mockImplementation(() => undefined as never);
+
+	mocks.extensions = {
+		module: new Map([
+			[
+				'maintenance',
+				{
+					type: 'bundle',
+					name: 'maintenance',
+					path: '/extensions/maintenance',
+					entrypoint: { app: 'app.js', api: 'api.js' },
+					entriesFrom: 'code',
+					entries: [],
+				},
+			],
+		]),
+		registry: new Map(),
+	};
+
+	mocks.settings = [
+		{
+			id: 'maintenance-id',
+			source: 'module',
+			folder: 'maintenance',
+			bundle: null,
+			enabled: true,
+		},
+		{
+			id: 'vacuum-id',
+			source: 'module',
+			folder: 'vacuum',
+			bundle: 'maintenance-id',
+			enabled: true,
+		},
+	];
+
+	mocks.rawEnvVarValues = {
+		DB_VACUUM_CRON_FREQUNCY: '0 6 * * *',
+	};
+
+	mocks.importCodeBundles.mockResolvedValue({
+		codeBundles: [
+			{
+				source: 'module',
+				folder: 'maintenance',
+				name: 'maintenance',
+				apiPath: '/extensions/maintenance/api.js',
+				entries: [
+					defineEnv({
+						prefix: 'DB_VACUUM_',
+						vars: { DB_VACUUM_CRON_FREQUENCY: { type: 'string' } },
+					}).defineHook('vacuum', vi.fn()),
+				],
+			},
+		],
+		failures: [],
+	});
+
+	mocks.pathExists.mockResolvedValue(false);
+
+	await new ExtensionManager().initialize({ schedule: false, watch: false });
+
+	expect(mocks.logger.error).toHaveBeenCalledWith(new Error([
+		'"DB_VACUUM_CRON_FREQUNCY" is under the core prefix "DB_",'
+		+ ' but core declares no such variable.',
+		'"DB_VACUUM_CRON_FREQUNCY" is under the prefix "DB_VACUUM_" of the'
+		+ ' extension "maintenance", which declares no such variable.',
+	].join('\n')));
+
+	expect(exitSpy).toHaveBeenCalledWith(1);
+});
+
 test('gives core its guess back on a reload without the bundle', async () => {
 	mocks.extensions = {
 		module: new Map([
