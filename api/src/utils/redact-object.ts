@@ -93,8 +93,12 @@ export function redactObject(
 
 			const value = object[key];
 
-			if (isObject(value)) {
-				traverse(value, [...globalCheckPaths, ...localCheckPaths]);
+			// An array's items are redacted as its keyed values are
+			if (isObject(value) || Array.isArray(value)) {
+				traverse(
+					value as UnknownObject,
+					[...globalCheckPaths, ...localCheckPaths],
+				);
 			}
 		}
 	}
