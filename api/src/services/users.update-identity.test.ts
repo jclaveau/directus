@@ -1,0 +1,147 @@
+import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
+import { SchemaBuilder } from '@directus/schema-builder';
+import knex from 'knex';
+import { MockClient, createTracker } from 'knex-mock-client';
+import { afterEach, expect, test, vi } from 'vitest';
+import { ItemsService, UsersService } from './index.js';
+
+vi.mock('../../src/database/index', () => {
+	return {
+		default: vi.fn(),
+		getDatabaseForAccountability: vi.fn(),
+		getDatabaseClient: vi.fn().mockReturnValue('postgres'),
+	};
+});
+
+vi.mock('@directus/env', () => {
+	return {
+		useEnv: vi.fn().mockReturnValue({
+			AUTH_PROVIDERS: [],
+			EMAIL_TEMPLATES_PATH: './templates',
+		}),
+	};
+});
+
+const schema = new SchemaBuilder()
+	.collection('directus_users', (c) => {
+		c.field('id').uuid()
+			.primary();
+	})
+	.collection('directus_user_identities', (c) => {
+		c.field('id').uuid()
+			.primary();
+
+		c.field('user').uuid();
+		c.field('kind').string();
+		c.field('primary').boolean();
+	})
+	.build();
+
+// Its own file: knex locks rows only on a dialect, and a pg mock client
+// turns every mock client of the file to pg
+const pgDatabase = knex.default({ client: MockClient, dialect: 'pg' });
+const tracker = createTracker(pgDatabase);
+const service = new UsersService({ knex: pgDatabase, schema });
+
+afterEach(() => {
+	tracker.reset();
+	vi.restoreAllMocks();
+});
+
+test('refuses rewriting the value of an identity', async () => {
+	await expect(service.updateIdentity(
+		'user-id-1',
+		'identity-id-1',
+		{ value: 'new@example.com' },
+	)).rejects.toStrictEqual(new InvalidPayloadError({
+		reason: `An identity's "value" is never rewritten: add the new one,`
+			+ ' delete the old',
+	}));
+
+	expect(tracker.history.select).toStrictEqual([]);
+});
+
+test('refuses any key but primary (point 6 C)', async () => {
+	await expect(service.updateIdentity(
+		'user-id-1',
+		'identity-id-1',
+		{ verified: true },
+	)).rejects.toStrictEqual(new InvalidPayloadError({
+		reason: `You can't change the "verified" value manually`,
+	}));
+
+	expect(tracker.history.select).toStrictEqual([]);
+});
+
+test('refuses an identity of another account', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ id: 'identity-id-1', primary: true },
+	]);
+
+	await expect(service.updateIdentity(
+		'user-id-1',
+		'identity-id-9',
+		{ primary: true },
+	)).rejects.toStrictEqual(new ForbiddenError({
+		reason: `The identity "identity-id-9" isn't one of the account's`,
+	}));
+});
+
+test('flags an identity primary and unsets the other flagged ones', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000a1', primary: true },
+		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000a2', primary: false },
+		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000a3', primary: true },
+	]);
+
+	const updateMany = vi.spyOn(ItemsService.prototype, 'updateMany')
+		.mockResolvedValue([]);
+
+	const updateOne = vi.spyOn(ItemsService.prototype, 'updateOne')
+		.mockResolvedValue('8e2b4c10-5d3a-4f6e-9a7b-0000000000a2');
+
+	await service.updateIdentity(
+		'user-id-1',
+		'8e2b4c10-5d3a-4f6e-9a7b-0000000000a2',
+		{ primary: true },
+	);
+
+	expect(updateMany).toHaveBeenCalledWith(
+		[
+			'8e2b4c10-5d3a-4f6e-9a7b-0000000000a1',
+			'8e2b4c10-5d3a-4f6e-9a7b-0000000000a3',
+		],
+		{ primary: false },
+	);
+
+	expect(updateOne).toHaveBeenCalledWith(
+		'8e2b4c10-5d3a-4f6e-9a7b-0000000000a2',
+		{ primary: true },
+	);
+});
+
+test('unflags an identity and leaves the others', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b1', primary: true },
+		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b2', primary: true },
+	]);
+
+	const updateMany = vi.spyOn(ItemsService.prototype, 'updateMany')
+		.mockResolvedValue([]);
+
+	const updateOne = vi.spyOn(ItemsService.prototype, 'updateOne')
+		.mockResolvedValue('8e2b4c10-5d3a-4f6e-9a7b-0000000000b2');
+
+	await service.updateIdentity(
+		'user-id-1',
+		'8e2b4c10-5d3a-4f6e-9a7b-0000000000b2',
+		{ primary: false },
+	);
+
+	expect(updateMany).not.toHaveBeenCalled();
+
+	expect(updateOne).toHaveBeenCalledWith(
+		'8e2b4c10-5d3a-4f6e-9a7b-0000000000b2',
+		{ primary: false },
+	);
+});

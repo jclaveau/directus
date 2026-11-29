@@ -1,4 +1,5 @@
 import {
+	ForbiddenError,
 	InvalidCredentialsError,
 	InvalidPayloadError,
 	InvalidProviderConfigError,
@@ -24,6 +25,7 @@ import {
 	REFRESH_COOKIE_OPTIONS,
 	SESSION_COOKIE_OPTIONS,
 } from '../../constants.js';
+import { getAuthProvider } from '../../auth.js';
 import emitter from '../../emitter.js';
 import { ItemsService } from '../../services/items.js';
 import { createLDAPAuthRouter, LDAPAuthDriver } from './ldap.js';
@@ -39,6 +41,7 @@ const mockedDeps = vi.hoisted(() => {
 		logger: { warn: vi.fn(), error: vi.fn() },
 		updateOne: vi.fn(),
 		createOne: vi.fn(),
+		readOpenPublicRegistration: vi.fn(),
 		createIdentity: vi.fn(),
 		updateIdentity: vi.fn(),
 		login: vi.fn(),
@@ -79,6 +82,7 @@ vi.mock('../../services/users.js', () => {
 		UsersService: vi.fn(function () {
 			return { updateOne: mockedDeps.updateOne, createOne: mockedDeps.createOne };
 		}),
+		readOpenPublicRegistration: mockedDeps.readOpenPublicRegistration,
 	};
 });
 
@@ -109,6 +113,8 @@ vi.mock('../../services/authentication.js', () => {
 });
 
 vi.mock('../../middleware/respond.js', () => ({ respond: vi.fn() }));
+
+vi.mock('../../auth.js', () => ({ getAuthProvider: vi.fn() }));
 
 type SearchEvent = [string, unknown?];
 
@@ -731,6 +737,7 @@ describe('LDAPAuthDriver.getUserID', () => {
 			expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
 				'identity-1',
 				{
+					email: null,
 					user_info: {
 						dn: 'cn=jdoe,ou=users,dc=example',
 						userAccountControl: 0,
@@ -813,20 +820,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			}]);
 
-			knexTracker.on.select('directus_user_identities').responseOnce({
-				id: 'identity-1',
-				user: 'user-1',
-			});
-
-			knexTracker.on.select('directus_user_identities').responseOnce(undefined);
-
 			knexTracker.on.select('directus_user_identities').response({
 				id: 'identity-1',
 				user: 'user-1',
 			});
-
-			knexTracker.on.update('directus_users').response(1);
-			mockedDeps.createIdentity.mockResolvedValueOnce('identity-2');
 
 			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
 				.resolves.toBe('user-1');
@@ -845,6 +842,7 @@ describe('LDAPAuthDriver.getUserID', () => {
 			expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
 				'identity-1',
 				{
+					email: 'john@example.com',
 					user_info: {
 						dn: 'cn=jdoe,ou=users,dc=example',
 						userAccountControl: 512,
@@ -857,28 +855,9 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			]]);
 
-			expect(knexTracker.history.select[1]!.bindings).toEqual([
-				'email',
-				'john@example.com',
-				1,
-			]);
-
-			expect(mockedDeps.createIdentity.mock.calls).toStrictEqual([[{
-				user: 'user-1',
-				kind: 'email',
-				value: 'john@example.com',
-				verified: false,
-			}]]);
-
-			expect(knexTracker.history.update[0]!.sql).toBe(
-				'update "directus_users" set "primary_identity" = ? '
-				+ 'where "id" = ? and "primary_identity" is null',
-			);
-
-			expect(knexTracker.history.update[0]!.bindings).toEqual([
-				'identity-2',
-				'user-1',
-			]);
+			// Point 2 A: an SSO login never adds a password identity
+			expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+			expect(knexTracker.history.update).toStrictEqual([]);
 
 			expect(vi.mocked(emitter.emitFilter).mock.calls[0]![2]).toEqual({
 				identifier: 'cn=jdoe,ou=users,dc=example',
@@ -1125,7 +1104,7 @@ describe('LDAPAuthDriver.getUserID', () => {
 
 			await ldapDriver.getUserID({ identifier: 'jdoe' });
 
-			expect(knexTracker.history.select).toHaveLength(2);
+			expect(knexTracker.history.select).toHaveLength(3);
 
 			expect(knexTracker.history.select[0]!.sql).toBe(
 				'select * from "directus_user_identities" '
@@ -1133,6 +1112,11 @@ describe('LDAPAuthDriver.getUserID', () => {
 			);
 
 			expect(knexTracker.history.select[1]!.sql).toBe(
+				'select "id" from "directus_user_identities" where "user" = ?'
+				+ ' order by "date_created" asc, "id" asc limit ?',
+			);
+
+			expect(knexTracker.history.select[2]!.sql).toBe(
 				'select * from "directus_user_identities" where "id" = ? limit ?',
 			);
 
@@ -1240,7 +1224,44 @@ describe('LDAPAuthDriver.getUserID', () => {
 	});
 
 	describe('new user', () => {
-		test('creates the user from LDAP info and returns its new id', async () => {
+		test('a login of an unknown DN creates no user', async () => {
+			const ldapDriver = new LDAPAuthDriver(
+				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+				{
+					bindDn: 'cn=admin',
+					bindPassword: 'secret',
+					userDn: 'ou=users,dc=example',
+					provider: 'ldap',
+					clientUrl: 'ldap://ldap.example',
+					requireVerifiedEmail: false,
+					allowPublicRegistration: true,
+				},
+			);
+
+			replySearch(['searchEntry']);
+
+			replySearch(['searchEntry', {
+				pojo: { objectName: 'cn=jdoe,ou=users,dc=example', attributes: [] },
+			}]);
+
+			knexTracker.on.select('directus_user_identities').response(undefined);
+
+			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+				.rejects.toStrictEqual(new InvalidCredentialsError());
+
+			expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
+				'[LDAP] No user holds this identity of provider "ldap"',
+			);
+
+			expect(mockedDeps.readOpenPublicRegistration).not.toHaveBeenCalled();
+			expect(emitter.emitFilter).not.toHaveBeenCalled();
+			expect(mockedDeps.createOne).not.toHaveBeenCalled();
+			expect(mockedDeps.ldapClient.bind).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('registering', () => {
+		test('binds as the user, then creates it from LDAP info', async () => {
 			const ldapDriver = new LDAPAuthDriver(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
@@ -1274,8 +1295,19 @@ describe('LDAPAuthDriver.getUserID', () => {
 				['end'],
 			);
 
+			mockedDeps.ldapClient.bind.mockImplementationOnce(
+				(_bindDn: string, _bindPassword: string, bindCallback: any) => {
+					bindCallback(null);
+				},
+			);
+
+			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+				public_registration_role: 'role-public',
+				public_registration_verify_email: false,
+				public_registration_email_filter: null,
+			});
+
 			knexTracker.on.select('directus_roles').response({ id: 'role-editor' });
-			knexTracker.on.select('directus_user_identities').responseOnce(undefined);
 			knexTracker.on.select('directus_user_identities').responseOnce(undefined);
 
 			knexTracker.on.select('directus_user_identities').response({
@@ -1283,13 +1315,23 @@ describe('LDAPAuthDriver.getUserID', () => {
 				user: 'user-new',
 			});
 
-			knexTracker.on.update('directus_users').response(1);
 			mockedDeps.createOne.mockResolvedValueOnce('user-new');
-			mockedDeps.createIdentity.mockResolvedValueOnce('identity-1');
-			mockedDeps.createIdentity.mockResolvedValueOnce('identity-2');
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
-				.resolves.toBe('user-new');
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe', password: 'pw' },
+				{ purpose: 'register', linkUser: null },
+			)).resolves.toStrictEqual({ id: 'identity-1', user: 'user-new' });
+
+			expect(mockedDeps.ldapClient.bind).toHaveBeenCalledWith(
+				'cn=jdoe,ou=users,dc=example',
+				'pw',
+				expect.any(Function),
+			);
+
+			expect(mockedDeps.readOpenPublicRegistration.mock.calls).toStrictEqual([[
+				{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+				undefined,
+			]]);
 
 			expect(vi.mocked(emitter.emitFilter).mock.calls).toStrictEqual([[
 				'auth.create',
@@ -1322,8 +1364,8 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			]]);
 
-			expect(knexTracker.history.select[2]!.bindings).toEqual([
-				'email',
+			expect(knexTracker.history.select[1]!.bindings).toEqual([
+				'password',
 				'john@example.com',
 				1,
 			]);
@@ -1332,14 +1374,12 @@ describe('LDAPAuthDriver.getUserID', () => {
 				first_name: 'John',
 				last_name: 'Doe',
 				role: 'role-editor',
-			}]]);
-
-			expect(mockedDeps.createIdentity.mock.calls).toStrictEqual([
-				[{
-					user: 'user-new',
+				identities: [{
 					kind: 'ldap',
 					value: 'cn=jdoe,ou=users,dc=example',
 					verified: true,
+					primary: true,
+					email: 'john@example.com',
 					auth_data: null,
 					user_info: {
 						dn: 'cn=jdoe,ou=users,dc=example',
@@ -1350,24 +1390,91 @@ describe('LDAPAuthDriver.getUserID', () => {
 					},
 					scope: null,
 				}],
-				[{
-					user: 'user-new',
-					kind: 'email',
-					value: 'john@example.com',
-					verified: false,
-				}],
+			}]]);
+
+			expect(knexTracker.history.select[2]!.bindings).toEqual([
+				'ldap',
+				'cn=jdoe,ou=users,dc=example',
+				1,
 			]);
 
-			expect(knexTracker.history.update[0]!.sql).toBe(
-				'update "directus_users" set "primary_identity" = ? where "id" = ?',
+			expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+			expect(mockedDeps.updateOne).not.toHaveBeenCalled();
+		});
+
+		test('refuses a register without password before any lookup', async () => {
+			const ldapDriver = new LDAPAuthDriver(
+				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+				{
+					bindDn: 'cn=admin',
+					bindPassword: 'secret',
+					userDn: 'ou=users,dc=example',
+					provider: 'ldap',
+					clientUrl: 'ldap://ldap.example',
+					requireVerifiedEmail: false,
+				},
 			);
 
-			expect(knexTracker.history.update[0]!.bindings).toEqual([
-				'identity-2',
-				'user-new',
-			]);
+			replySearch(['searchEntry']);
 
-			expect(mockedDeps.updateOne).not.toHaveBeenCalled();
+			replySearch(['searchEntry', {
+				pojo: { objectName: 'cn=jdoe,ou=users,dc=example', attributes: [] },
+			}]);
+
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'register', linkUser: null },
+			)).rejects.toStrictEqual(new InvalidCredentialsError());
+
+			expect(knexTracker.history.select).toStrictEqual([]);
+			expect(mockedDeps.readOpenPublicRegistration).not.toHaveBeenCalled();
+			expect(mockedDeps.createOne).not.toHaveBeenCalled();
+		});
+
+		test('passes its ALLOW_PUBLIC_REGISTRATION to the setting check', async () => {
+			const ldapDriver = new LDAPAuthDriver(
+				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+				{
+					bindDn: 'cn=admin',
+					bindPassword: 'secret',
+					userDn: 'ou=users,dc=example',
+					provider: 'ldap',
+					clientUrl: 'ldap://ldap.example',
+					requireVerifiedEmail: false,
+					allowPublicRegistration: false,
+				},
+			);
+
+			replySearch(['searchEntry']);
+
+			replySearch(['searchEntry', {
+				pojo: { objectName: 'cn=jdoe,ou=users,dc=example', attributes: [] },
+			}]);
+
+			mockedDeps.ldapClient.bind.mockImplementationOnce(
+				(_bindDn: string, _bindPassword: string, bindCallback: any) => {
+					bindCallback(null);
+				},
+			);
+
+			mockedDeps.readOpenPublicRegistration.mockRejectedValueOnce(
+				new ForbiddenError({ reason: 'Public registration is disabled' }),
+			);
+
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe', password: 'pw' },
+				{ purpose: 'register', linkUser: null },
+			)).rejects.toStrictEqual(
+				new ForbiddenError({ reason: 'Public registration is disabled' }),
+			);
+
+			expect(mockedDeps.readOpenPublicRegistration.mock.calls).toStrictEqual([[
+				{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+				false,
+			]]);
+
+			expect(emitter.emitFilter).not.toHaveBeenCalled();
+			expect(mockedDeps.createOne).not.toHaveBeenCalled();
 		});
 
 		test('refuses to create a user while requireVerifiedEmail is on', async () => {
@@ -1388,10 +1495,22 @@ describe('LDAPAuthDriver.getUserID', () => {
 				pojo: { objectName: 'cn=jdoe,ou=users,dc=example', attributes: [] },
 			}]);
 
-			knexTracker.on.select('directus_user_identities').response(undefined);
+			mockedDeps.ldapClient.bind.mockImplementationOnce(
+				(_bindDn: string, _bindPassword: string, bindCallback: any) => {
+					bindCallback(null);
+				},
+			);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
-				.rejects.toStrictEqual(new InvalidCredentialsError());
+			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+				public_registration_role: 'role-public',
+				public_registration_verify_email: false,
+				public_registration_email_filter: null,
+			});
+
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe', password: 'pw' },
+				{ purpose: 'register', linkUser: null },
+			)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(mockedDeps.logger.warn).toHaveBeenCalledWith(
 				'[LDAP] Unverified email can\'t create a user for provider "ldap"',
@@ -1421,19 +1540,29 @@ describe('LDAPAuthDriver.getUserID', () => {
 				pojo: { objectName: 'cn=jdoe,ou=users,dc=example', attributes: [] },
 			}]);
 
-			knexTracker.on.select('directus_user_identities').responseOnce(undefined);
+			mockedDeps.ldapClient.bind.mockImplementationOnce(
+				(_bindDn: string, _bindPassword: string, bindCallback: any) => {
+					bindCallback(null);
+				},
+			);
+
+			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+				public_registration_role: 'role-public',
+				public_registration_verify_email: false,
+				public_registration_email_filter: null,
+			});
 
 			knexTracker.on.select('directus_user_identities').response({
 				id: 'identity-1',
 				user: 'user-new',
 			});
 
-			knexTracker.on.update('directus_users').response(1);
 			mockedDeps.createOne.mockResolvedValueOnce('user-new');
-			mockedDeps.createIdentity.mockResolvedValueOnce('identity-1');
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
-				.resolves.toBe('user-new');
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe', password: 'pw' },
+				{ purpose: 'register', linkUser: null },
+			)).resolves.toStrictEqual({ id: 'identity-1', user: 'user-new' });
 
 			expect(vi.mocked(emitter.emitFilter).mock.calls[0]![1]).toStrictEqual({
 				provider: 'ldap',
@@ -1448,25 +1577,73 @@ describe('LDAPAuthDriver.getUserID', () => {
 				first_name: undefined,
 				last_name: undefined,
 				role: 'role-default',
+				identities: [{
+					kind: 'ldap',
+					value: 'cn=jdoe,ou=users,dc=example',
+					verified: true,
+					primary: true,
+					email: null,
+					auth_data: null,
+					user_info: {
+						dn: 'cn=jdoe,ou=users,dc=example',
+						userAccountControl: 0,
+					},
+					scope: null,
+				}],
 			}]]);
+		});
 
-			expect(mockedDeps.createIdentity.mock.calls).toStrictEqual([[{
-				user: 'user-new',
-				kind: 'ldap',
-				value: 'cn=jdoe,ou=users,dc=example',
-				verified: true,
-				auth_data: null,
-				user_info: {
-					dn: 'cn=jdoe,ou=users,dc=example',
-					userAccountControl: 0,
+		test('falls back to the public registration role', async () => {
+			const ldapDriver = new LDAPAuthDriver(
+				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+				{
+					bindDn: 'cn=admin',
+					bindPassword: 'secret',
+					userDn: 'ou=users,dc=example',
+					provider: 'ldap',
+					clientUrl: 'ldap://ldap.example',
+					requireVerifiedEmail: false,
 				},
-				scope: null,
-			}]]);
+			);
 
-			expect(knexTracker.history.update[0]!.bindings).toEqual([
-				'identity-1',
-				'user-new',
-			]);
+			replySearch(['searchEntry']);
+
+			replySearch(['searchEntry', {
+				pojo: { objectName: 'cn=jdoe,ou=users,dc=example', attributes: [] },
+			}]);
+
+			mockedDeps.ldapClient.bind.mockImplementationOnce(
+				(_bindDn: string, _bindPassword: string, bindCallback: any) => {
+					bindCallback(null);
+				},
+			);
+
+			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+				public_registration_role: 'role-public',
+				public_registration_verify_email: false,
+				public_registration_email_filter: null,
+			});
+
+			knexTracker.on.select('directus_user_identities').response({
+				id: 'identity-1',
+				user: 'user-new',
+			});
+
+			mockedDeps.createOne.mockResolvedValueOnce('user-new');
+
+			await ldapDriver.getIdentity(
+				{ identifier: 'jdoe', password: 'pw' },
+				{ purpose: 'register', linkUser: null },
+			);
+
+			expect(vi.mocked(emitter.emitFilter).mock.calls[0]![1]).toStrictEqual({
+				provider: 'ldap',
+				first_name: undefined,
+				last_name: undefined,
+				email: undefined,
+				external_identifier: 'cn=jdoe,ou=users,dc=example',
+				role: 'role-public',
+			});
 		});
 
 		test('creates with what the auth.create hook returns', async () => {
@@ -1488,40 +1665,57 @@ describe('LDAPAuthDriver.getUserID', () => {
 				pojo: { objectName: 'cn=jdoe,ou=users,dc=example', attributes: [] },
 			}]);
 
-			knexTracker.on.select('directus_user_identities').responseOnce(undefined);
+			mockedDeps.ldapClient.bind.mockImplementationOnce(
+				(_bindDn: string, _bindPassword: string, bindCallback: any) => {
+					bindCallback(null);
+				},
+			);
+
+			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+				public_registration_role: 'role-public',
+				public_registration_verify_email: false,
+				public_registration_email_filter: null,
+			});
 
 			knexTracker.on.select('directus_user_identities').response({
 				id: 'identity-1',
 				user: 'user-new',
 			});
 
-			knexTracker.on.update('directus_users').response(1);
 			mockedDeps.createOne.mockResolvedValueOnce('user-new');
-			mockedDeps.createIdentity.mockResolvedValueOnce('identity-1');
 
 			vi.mocked(emitter.emitFilter).mockResolvedValueOnce({
 				external_identifier: 'cn=john,ou=users,dc=example',
 				status: 'draft',
 			});
 
-			await ldapDriver.getUserID({ identifier: 'jdoe' });
+			await ldapDriver.getIdentity(
+				{ identifier: 'jdoe', password: 'pw' },
+				{ purpose: 'register', linkUser: null },
+			);
 
 			expect(mockedDeps.createOne.mock.calls).toStrictEqual([[{
 				status: 'draft',
+				identities: [{
+					kind: 'ldap',
+					value: 'cn=john,ou=users,dc=example',
+					verified: true,
+					primary: true,
+					email: null,
+					auth_data: null,
+					user_info: {
+						dn: 'cn=jdoe,ou=users,dc=example',
+						userAccountControl: 0,
+					},
+					scope: null,
+				}],
 			}]]);
 
-			expect(mockedDeps.createIdentity.mock.calls).toStrictEqual([[{
-				user: 'user-new',
-				kind: 'ldap',
-				value: 'cn=john,ou=users,dc=example',
-				verified: true,
-				auth_data: null,
-				user_info: {
-					dn: 'cn=jdoe,ou=users,dc=example',
-					userAccountControl: 0,
-				},
-				scope: null,
-			}]]);
+			expect(knexTracker.history.select[0]!.bindings).toEqual([
+				'ldap',
+				'cn=john,ou=users,dc=example',
+				1,
+			]);
 		});
 
 		test('refuses an email held by another account', async () => {
@@ -1546,23 +1740,40 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			}]);
 
-			knexTracker.on.select('directus_user_identities').responseOnce(undefined);
+			mockedDeps.ldapClient.bind.mockImplementationOnce(
+				(_bindDn: string, _bindPassword: string, bindCallback: any) => {
+					bindCallback(null);
+				},
+			);
+
+			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+				public_registration_role: 'role-public',
+				public_registration_verify_email: false,
+				public_registration_email_filter: null,
+			});
 
 			knexTracker.on.select('directus_user_identities').response({
 				id: 'identity-9',
 				user: 'user-other',
 			});
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
-				.rejects.toStrictEqual(new InvalidProviderError());
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe', password: 'pw' },
+				{ purpose: 'register', linkUser: null },
+			)).rejects.toStrictEqual(new InvalidProviderError());
 
 			expect(mockedDeps.logger.warn).toHaveBeenCalledWith(
 				'[LDAP] Failed to register user. Email held by another user'
 				+ ' for provider "ldap"',
 			);
 
+			expect(knexTracker.history.select[0]!.bindings).toEqual([
+				'password',
+				'john@example.com',
+				1,
+			]);
+
 			expect(mockedDeps.createOne).not.toHaveBeenCalled();
-			expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 		});
 
 		test('refuses a user that is not unique as an invalid provider', async () => {
@@ -1584,7 +1795,17 @@ describe('LDAPAuthDriver.getUserID', () => {
 				pojo: { objectName: 'cn=jdoe,ou=users,dc=example', attributes: [] },
 			}]);
 
-			knexTracker.on.select('directus_user_identities').response(undefined);
+			mockedDeps.ldapClient.bind.mockImplementationOnce(
+				(_bindDn: string, _bindPassword: string, bindCallback: any) => {
+					bindCallback(null);
+				},
+			);
+
+			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+				public_registration_role: 'role-public',
+				public_registration_verify_email: false,
+				public_registration_email_filter: null,
+			});
 
 			const notUniqueError = new RecordNotUniqueError({
 				collection: 'directus_user_identities',
@@ -1592,11 +1813,12 @@ describe('LDAPAuthDriver.getUserID', () => {
 				value: 'cn=jdoe,ou=users,dc=example',
 			});
 
-			mockedDeps.createOne.mockResolvedValueOnce('user-new');
-			mockedDeps.createIdentity.mockRejectedValueOnce(notUniqueError);
+			mockedDeps.createOne.mockRejectedValueOnce(notUniqueError);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
-				.rejects.toStrictEqual(new InvalidProviderError());
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe', password: 'pw' },
+				{ purpose: 'register', linkUser: null },
+			)).rejects.toStrictEqual(new InvalidProviderError());
 
 			expect(mockedDeps.logger.warn).toHaveBeenCalledWith(
 				notUniqueError,
@@ -1623,16 +1845,28 @@ describe('LDAPAuthDriver.getUserID', () => {
 				pojo: { objectName: 'cn=jdoe,ou=users,dc=example', attributes: [] },
 			}]);
 
-			knexTracker.on.select('directus_user_identities').response(undefined);
+			mockedDeps.ldapClient.bind.mockImplementationOnce(
+				(_bindDn: string, _bindPassword: string, bindCallback: any) => {
+					bindCallback(null);
+				},
+			);
+
+			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+				public_registration_role: 'role-public',
+				public_registration_verify_email: false,
+				public_registration_email_filter: null,
+			});
 
 			mockedDeps.createOne.mockRejectedValueOnce(
 				new InvalidPayloadError({ reason: 'Bad email' }),
 			);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
-				.rejects.toStrictEqual(
-					new InvalidPayloadError({ reason: 'Bad email' }),
-				);
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe', password: 'pw' },
+				{ purpose: 'register', linkUser: null },
+			)).rejects.toStrictEqual(
+				new InvalidPayloadError({ reason: 'Bad email' }),
+			);
 		});
 	});
 
@@ -1676,7 +1910,7 @@ describe('LDAPAuthDriver.getUserID', () => {
 
 			await expect(ldapDriver.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ linkUser: 'session-user' },
+				{ purpose: 'link', linkUser: 'session-user' },
 			))
 				.resolves.toStrictEqual({
 					id: 'identity-2',
@@ -1696,6 +1930,8 @@ describe('LDAPAuthDriver.getUserID', () => {
 				kind: 'ldap',
 				value: 'cn=jdoe,ou=users,dc=example',
 				verified: true,
+				primary: false,
+				email: null,
 				auth_data: null,
 				user_info: {
 					dn: 'cn=jdoe,ou=users,dc=example',
@@ -1705,6 +1941,7 @@ describe('LDAPAuthDriver.getUserID', () => {
 			}]]);
 
 			expect(mockedDeps.createOne).not.toHaveBeenCalled();
+			expect(mockedDeps.readOpenPublicRegistration).not.toHaveBeenCalled();
 		});
 
 		test('refuses a link without password before any identity lookup', async () => {
@@ -1730,7 +1967,7 @@ describe('LDAPAuthDriver.getUserID', () => {
 
 			await expect(ldapDriver.getIdentity(
 				{ identifier: 'jdoe' },
-				{ linkUser: 'session-user' },
+				{ purpose: 'link', linkUser: 'session-user' },
 			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 
@@ -1772,7 +2009,7 @@ describe('LDAPAuthDriver.verify', () => {
 		);
 
 		await expect(ldapDriver.verify({
-			identity: { kind: 'email', value: 'jdoe@example.com' },
+			identity: { kind: 'password', value: 'jdoe@example.com' },
 		} as any, 'pw')).rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(mockedDeps.ldapClient.bind).not.toHaveBeenCalled();
@@ -2138,7 +2375,7 @@ describe('createLDAPAuthRouter', () => {
 		expect(mockedDeps.login).toHaveBeenCalledWith(
 			'ldap',
 			{ identifier: 'jdoe', password: 'pw', otp: '123456' },
-			{ session: false, otp: '123456', linkUser: null },
+			{ session: false, otp: '123456', purpose: 'login' },
 		);
 
 		expect(httpResponse.locals).toEqual({
@@ -2259,7 +2496,7 @@ describe('createLDAPAuthRouter', () => {
 		expect(mockedDeps.login).toHaveBeenCalledWith(
 			'ldap',
 			{ identifier: 'jdoe', password: 'pw', mode: 'session' },
-			{ session: true, otp: undefined, linkUser: null },
+			{ session: true, otp: undefined, purpose: 'login' },
 		);
 
 		expect(httpResponse.cookie).toHaveBeenCalledWith(
@@ -2270,6 +2507,83 @@ describe('createLDAPAuthRouter', () => {
 
 		expect(httpResponse.locals).toEqual({
 			payload: { data: { access_token: 'access-1', expires: 900000 } },
+		});
+	});
+
+	test('a link router adds the identity and opens no session', async () => {
+		const ldapRouter = createLDAPAuthRouter('ldap', 'link');
+		const nextHandler = vi.fn();
+		const httpResponse = { locals: {} as Record<string, unknown>, cookie: vi.fn() };
+		const getIdentity = vi.fn().mockResolvedValueOnce({ id: 'identity-2' });
+
+		vi.mocked(getAuthProvider).mockReturnValueOnce({ getIdentity } as any);
+
+		await ldapRouter.stack[0]!.route!.stack[0]!.handle(
+			{
+				ip: '10.0.0.1',
+				get: () => undefined,
+				body: { identifier: 'jdoe', password: 'pw' },
+				schema: {},
+				accountability: { user: 'session-user' },
+				cookies: { directus_session_token: 'session-token' },
+				token: 'session-token',
+			} as any,
+			httpResponse as any,
+			nextHandler,
+		);
+
+		expect(getAuthProvider).toHaveBeenCalledWith('ldap');
+
+		expect(getIdentity).toHaveBeenCalledWith(
+			{ identifier: 'jdoe', password: 'pw' },
+			{ purpose: 'link', linkUser: 'session-user' },
+		);
+
+		expect(httpResponse.locals).toEqual({
+			payload: { data: { id: 'identity-2' } },
+		});
+
+		expect(mockedDeps.login).not.toHaveBeenCalled();
+		expect(httpResponse.cookie).not.toHaveBeenCalled();
+		expect(nextHandler).toHaveBeenCalledWith();
+	});
+
+	test('a register router logs in with the register purpose', async () => {
+		const ldapRouter = createLDAPAuthRouter('ldap', 'register');
+		const nextHandler = vi.fn();
+		const httpResponse = { locals: {} as Record<string, unknown>, cookie: vi.fn() };
+
+		mockedDeps.login.mockResolvedValueOnce({
+			accessToken: 'access-1',
+			refreshToken: 'refresh-1',
+			expires: 900000,
+		});
+
+		await ldapRouter.stack[0]!.route!.stack[0]!.handle(
+			{
+				ip: '10.0.0.1',
+				get: () => undefined,
+				body: { identifier: 'jdoe', password: 'pw' },
+				schema: {},
+			} as any,
+			httpResponse as any,
+			nextHandler,
+		);
+
+		expect(mockedDeps.login).toHaveBeenCalledWith(
+			'ldap',
+			{ identifier: 'jdoe', password: 'pw' },
+			{ session: false, otp: undefined, purpose: 'register' },
+		);
+
+		expect(httpResponse.locals).toEqual({
+			payload: {
+				data: {
+					access_token: 'access-1',
+					expires: 900000,
+					refresh_token: 'refresh-1',
+				},
+			},
 		});
 	});
 });

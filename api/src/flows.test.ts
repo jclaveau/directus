@@ -1091,7 +1091,7 @@ describe('event flows on item creates', () => {
 });
 
 describe('a log operation of a users create', () => {
-	test('redacts the nested primary identity of the payload', async () => {
+	test('redacts the nested identities of the payload', async () => {
 		const recordLogOptions = vi.fn();
 
 		getFlowManager().addOperation('log', (options) => {
@@ -1134,12 +1134,12 @@ describe('a log operation of a users create', () => {
 			[{
 				data: {
 					first_name: 'Ada',
-					primary_identity: {
+					identities: [{
 						kind: 'mockoauth',
 						value: 'ada-oauth',
 						auth_data: '{"refreshToken":"r1"}',
 						user_info: { sub: 'ada-oauth' },
-					},
+					}],
 				},
 			}],
 			{ collection: 'directus_users' },
@@ -1149,12 +1149,12 @@ describe('a log operation of a users create', () => {
 			[{
 				payload: {
 					first_name: 'Ada',
-					primary_identity: {
+					identities: [{
 						kind: 'mockoauth',
 						value: '--redacted--',
 						auth_data: '--redacted--',
 						user_info: '--redacted--',
-					},
+					}],
 				},
 			}],
 		]);

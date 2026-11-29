@@ -154,7 +154,7 @@ describe('a comment mention in its caller\'s transaction', () => {
 				id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
 				first_name: 'Jane',
 				last_name: 'Doe',
-				primary_identity: { kind: 'email', value: 'jane@example.com' },
+				identities: [{ kind: 'password', value: 'jane@example.com' }],
 				email_notifications: true,
 				role: null,
 			}, { scopedCacheFingerprints: [] }));

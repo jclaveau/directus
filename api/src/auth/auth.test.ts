@@ -33,8 +33,10 @@ describe('getIdentity of a driver that only finds the user id', () => {
 			{ provider: 'github' },
 		);
 
-		await expect(userIdDriver.getIdentity({}, { linkUser: null }))
-			.resolves.toStrictEqual({
+		await expect(userIdDriver.getIdentity({}, {
+			purpose: 'login',
+			linkUser: null,
+		})).resolves.toStrictEqual({
 				id: 'identity-1',
 				user: 'user-id-1',
 				kind: 'github',
@@ -53,10 +55,12 @@ describe('getIdentity of a driver that only finds the user id', () => {
 			{},
 		);
 
-		await expect(userIdDriver.getIdentity({}, { linkUser: null }))
-			.rejects.toStrictEqual(new InvalidCredentialsError());
+		await expect(userIdDriver.getIdentity({}, {
+			purpose: 'login',
+			linkUser: null,
+		})).rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(tracker.history.select[0]!.bindings)
-			.toStrictEqual(['user-id-1', 'email', 1]);
+			.toStrictEqual(['user-id-1', 'default', 1]);
 	});
 });

@@ -20,6 +20,8 @@ const mockedDeps = vi.hoisted(() => {
 		createIdentity: vi.fn(),
 		updateIdentity: vi.fn(),
 		updateOne: vi.fn(),
+		readOpenPublicRegistration: vi.fn(),
+		authorizationUrl: vi.fn(),
 		profileGroups: [] as string[],
 		emailVerified: true as unknown,
 		email: 'ada@example.com' as string | undefined,
@@ -35,6 +37,7 @@ vi.mock('openid-client', () => {
 					Client: function () {
 						return {
 							issuer: { metadata: {} },
+							authorizationUrl: mockedDeps.authorizationUrl,
 							callback: async () => {
 								return {
 									access_token: 'access',
@@ -57,6 +60,15 @@ vi.mock('openid-client', () => {
 		custom: { http_options: 'http_options' },
 		generators: { codeChallenge: () => 'challenge' },
 		errors: { OPError: class {}, RPError: class {} },
+	};
+});
+
+vi.mock('@directus/env', async (importOriginal) => {
+	const actualEnv = await importOriginal<typeof import('@directus/env')>();
+
+	return {
+		...actualEnv,
+		useEnv: () => ({ ...actualEnv.useEnv(), PUBLIC_URL: 'http://localhost:8055' }),
 	};
 });
 
@@ -92,6 +104,7 @@ vi.mock('../../services/users.js', () => {
 				updateOne: mockedDeps.updateOne,
 			};
 		}),
+		readOpenPublicRegistration: mockedDeps.readOpenPublicRegistration,
 	};
 });
 
@@ -140,53 +153,56 @@ afterEach(() => {
 	mockedDeps.email = 'ada@example.com';
 });
 
-describe('OpenIDAuthDriver getUserID with a verified email required', () => {
-	test.each([false, 'false', undefined])(
-		'a first login with email_verified %j creates no user',
-		async (emailVerified) => {
-			knexTracker.on.select('directus_user_identities').response(undefined);
-			mockedDeps.emailVerified = emailVerified;
-
-			await expect(new OpenIDAuthDriver(
-				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
-				{
-					provider: 'oidc',
-					issuerUrl: 'https://idp.example.com',
-					clientId: 'client-id',
-					clientSecret: 'client-secret',
-					allowPublicRegistration: true,
-				},
-			).getUserID({ code: 'code', codeVerifier: 'verifier', state: 'state' }))
-				.rejects.toThrow(new InvalidCredentialsError());
-
-			expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
-				'[OpenID] Unverified email can\'t create a user for provider "oidc"',
-			);
-
-			expect(mockedDeps.createOne).not.toHaveBeenCalled();
-			expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+describe('OpenIDAuthDriver generateAuthUrl', () => {
+	test.each([
+		{
+			purpose: 'login',
+			prompt: undefined,
+			redirectUri: 'http://localhost:8055/auth/login/oidc/callback',
 		},
-	);
+		{
+			purpose: 'link',
+			prompt: 'login',
+			redirectUri: 'http://localhost:8055/users/me/identities/oidc/callback',
+		},
+		{
+			purpose: 'register',
+			prompt: undefined,
+			redirectUri: 'http://localhost:8055/users/register/oidc/callback',
+		},
+	] as const)('a $purpose flow asks prompt $prompt', async ({
+		purpose,
+		prompt,
+		redirectUri,
+	}) => {
+		await new OpenIDAuthDriver(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				provider: 'oidc',
+				issuerUrl: 'https://idp.example.com',
+				clientId: 'client-id',
+				clientSecret: 'client-secret',
+			},
+		).generateAuthUrl('verifier', false, purpose);
 
-	test('a first login with email_verified "true" creates the user', async () => {
-		knexTracker.on.select('"id" = ?').response({
-			id: 'identity-1',
-			user: 'user-1',
-			kind: 'oidc',
-			value: 'Ada',
+		expect(mockedDeps.authorizationUrl).toHaveBeenCalledExactlyOnceWith({
+			scope: 'openid profile email',
+			access_type: 'offline',
+			prompt,
+			redirect_uri: redirectUri,
+			code_challenge: 'challenge',
+			code_challenge_method: 'S256',
+			state: 'challenge',
+			nonce: 'challenge',
 		});
+	});
+});
 
+describe('OpenIDAuthDriver getUserID with a verified email required', () => {
+	test('a login of an unknown identity creates no user', async () => {
 		knexTracker.on.select('directus_user_identities').response(undefined);
-		knexTracker.on.update('directus_users').response(1);
-		mockedDeps.createOne.mockResolvedValue('user-1');
 
-		mockedDeps.createIdentity
-			.mockResolvedValueOnce('identity-1')
-			.mockResolvedValueOnce('identity-2');
-
-		mockedDeps.emailVerified = 'true';
-
-		const userId = await new OpenIDAuthDriver(
+		await expect(new OpenIDAuthDriver(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'oidc',
@@ -195,153 +211,19 @@ describe('OpenIDAuthDriver getUserID with a verified email required', () => {
 				clientSecret: 'client-secret',
 				allowPublicRegistration: true,
 			},
-		).getUserID({ code: 'code', codeVerifier: 'verifier', state: 'state' });
+		).getUserID({ code: 'code', codeVerifier: 'verifier', state: 'state' }))
+			.rejects.toThrow(new InvalidCredentialsError());
 
-		expect(userId).toBe('user-1');
-		expect(mockedDeps.createOne).toHaveBeenCalledOnce();
+		expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
+			'[OpenID] No user holds this identity of provider "oidc"',
+		);
 
-		expect(mockedDeps.createIdentity.mock.calls).toEqual([
-			[{
-				user: 'user-1',
-				kind: 'oidc',
-				value: 'Ada',
-				verified: true,
-				auth_data: '{"refreshToken":"refresh"}',
-				user_info: {
-					sub: 'Ada',
-					email: 'ada@example.com',
-					groups: [],
-					email_verified: 'true',
-				},
-				scope: 'openid profile email',
-			}],
-			[{
-				user: 'user-1',
-				kind: 'email',
-				value: 'ada@example.com',
-				verified: true,
-			}],
-		]);
+		expect(mockedDeps.readOpenPublicRegistration).not.toHaveBeenCalled();
+		expect(mockedDeps.createOne).not.toHaveBeenCalled();
+		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 	});
 
-	test('a first login without an email creates the user', async () => {
-		knexTracker.on.select('"id" = ?').response({
-			id: 'identity-1',
-			user: 'user-1',
-			kind: 'oidc',
-			value: 'Ada',
-		});
-
-		knexTracker.on.select('directus_user_identities').response(undefined);
-		knexTracker.on.update('directus_users').response(1);
-		mockedDeps.createOne.mockResolvedValue('user-1');
-		mockedDeps.createIdentity.mockResolvedValueOnce('identity-1');
-		mockedDeps.email = undefined;
-		mockedDeps.emailVerified = undefined;
-
-		const userId = await new OpenIDAuthDriver(
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
-			{
-				provider: 'oidc',
-				issuerUrl: 'https://idp.example.com',
-				clientId: 'client-id',
-				clientSecret: 'client-secret',
-				allowPublicRegistration: true,
-			},
-		).getUserID({ code: 'code', codeVerifier: 'verifier', state: 'state' });
-
-		expect(userId).toBe('user-1');
-
-		expect(mockedDeps.createIdentity.mock.calls).toEqual([
-			[{
-				user: 'user-1',
-				kind: 'oidc',
-				value: 'Ada',
-				verified: true,
-				auth_data: '{"refreshToken":"refresh"}',
-				user_info: {
-					sub: 'Ada',
-					groups: [],
-				},
-				scope: 'openid profile email',
-			}],
-		]);
-
-		expect(knexTracker.history.update).toMatchObject([{
-			sql: 'update "directus_users" set "primary_identity" = ? where "id" = ?',
-			bindings: ['identity-1', 'user-1'],
-		}]);
-	});
-
-	test('a first login creates the user when not required', async () => {
-		knexTracker.on.select('"id" = ?').response({
-			id: 'identity-1',
-			user: 'user-1',
-			kind: 'oidc',
-			value: 'Ada',
-		});
-
-		knexTracker.on.select('directus_user_identities').response(undefined);
-		knexTracker.on.update('directus_users').response(1);
-		mockedDeps.createOne.mockResolvedValue('user-1');
-
-		mockedDeps.createIdentity
-			.mockResolvedValueOnce('identity-1')
-			.mockResolvedValueOnce('identity-2');
-
-		mockedDeps.emailVerified = false;
-
-		const userId = await new OpenIDAuthDriver(
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
-			{
-				provider: 'oidc',
-				issuerUrl: 'https://idp.example.com',
-				clientId: 'client-id',
-				clientSecret: 'client-secret',
-				requireVerifiedEmail: false,
-				allowPublicRegistration: true,
-				defaultRoleId: 'role-default',
-			},
-		).getUserID({ code: 'code', codeVerifier: 'verifier', state: 'state' });
-
-		expect(userId).toBe('user-1');
-
-		expect(mockedDeps.createOne.mock.calls).toEqual([[{
-			first_name: undefined,
-			last_name: undefined,
-			role: 'role-default',
-		}]]);
-
-		expect(mockedDeps.createIdentity.mock.calls).toEqual([
-			[{
-				user: 'user-1',
-				kind: 'oidc',
-				value: 'Ada',
-				verified: true,
-				auth_data: '{"refreshToken":"refresh"}',
-				user_info: {
-					sub: 'Ada',
-					email: 'ada@example.com',
-					groups: [],
-					email_verified: false,
-				},
-				scope: 'openid profile email',
-			}],
-			[{
-				user: 'user-1',
-				kind: 'email',
-				value: 'ada@example.com',
-				verified: false,
-			}],
-		]);
-
-		expect(knexTracker.history.update).toMatchObject([{
-			sql: 'update "directus_users" set "primary_identity" = ? where "id" = ?',
-			bindings: ['identity-2', 'user-1'],
-		}]);
-	});
-
-	test('a known user login adds an unverified email as unverified', async () => {
+	test('a known user login with an unverified email logs in', async () => {
 		knexTracker.on.select('"id" = ?').response({
 			id: 'identity-1',
 			user: 'user-1',
@@ -357,8 +239,6 @@ describe('OpenIDAuthDriver getUserID with a verified email required', () => {
 		});
 
 		knexTracker.on.select('directus_user_identities').response(undefined);
-		knexTracker.on.update('directus_users').response(1);
-		mockedDeps.createIdentity.mockResolvedValue('identity-2');
 		mockedDeps.emailVerified = false;
 
 		const userId = await new OpenIDAuthDriver(
@@ -374,18 +254,27 @@ describe('OpenIDAuthDriver getUserID with a verified email required', () => {
 
 		expect(userId).toBe('user-1');
 		expect(mockedDeps.updateOne).not.toHaveBeenCalled();
+		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 
-		expect(mockedDeps.createIdentity.mock.calls).toEqual([[{
-			user: 'user-1',
-			kind: 'email',
-			value: 'ada@example.com',
-			verified: false,
-		}]]);
+		expect(mockedDeps.updateIdentity.mock.calls).toEqual([[
+			'identity-1',
+			{
+				email: 'ada@example.com',
+				user_info: {
+					sub: 'Ada',
+					email: 'ada@example.com',
+					groups: [],
+					email_verified: false,
+				},
+				scope: 'openid profile email',
+				auth_data: '{"refreshToken":"refresh"}',
+			},
+		]]);
 
 		expect(mockedDeps.logger.warn).not.toHaveBeenCalled();
 	});
 
-	test('a known user login syncs a verified email', async () => {
+	test('a known user login stores a verified email on its identity', async () => {
 		knexTracker.on.select('"id" = ?').response({
 			id: 'identity-1',
 			user: 'user-1',
@@ -401,8 +290,6 @@ describe('OpenIDAuthDriver getUserID with a verified email required', () => {
 		});
 
 		knexTracker.on.select('directus_user_identities').response(undefined);
-		knexTracker.on.update('directus_users').response(1);
-		mockedDeps.createIdentity.mockResolvedValue('identity-2');
 
 		const userId = await new OpenIDAuthDriver(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
@@ -421,6 +308,7 @@ describe('OpenIDAuthDriver getUserID with a verified email required', () => {
 		expect(mockedDeps.updateIdentity.mock.calls).toEqual([[
 			'identity-1',
 			{
+				email: 'ada@example.com',
 				user_info: {
 					sub: 'Ada',
 					email: 'ada@example.com',
@@ -432,18 +320,9 @@ describe('OpenIDAuthDriver getUserID with a verified email required', () => {
 			},
 		]]);
 
-		expect(mockedDeps.createIdentity.mock.calls).toEqual([[{
-			user: 'user-1',
-			kind: 'email',
-			value: 'ada@example.com',
-			verified: true,
-		}]]);
-
-		expect(knexTracker.history.update).toMatchObject([{
-			sql: 'update "directus_users" set "primary_identity" = ?'
-				+ ' where "id" = ? and "primary_identity" is null',
-			bindings: ['identity-2', 'user-1'],
-		}]);
+		// Point 2 A: a login adds no other identity to the account
+		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+		expect(knexTracker.history.update).toEqual([]);
 	});
 
 	test('an unverified email identifier logs no one in', async () => {
@@ -469,5 +348,210 @@ describe('OpenIDAuthDriver getUserID with a verified email required', () => {
 		expect(knexTracker.history.all).toEqual([]);
 		expect(mockedDeps.updateOne).not.toHaveBeenCalled();
 		expect(mockedDeps.updateIdentity).not.toHaveBeenCalled();
+	});
+});
+
+describe('OpenIDAuthDriver getIdentity to register', () => {
+	test.each([false, 'false', undefined])(
+		'a register with email_verified %j creates no user',
+		async (emailVerified) => {
+			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+				public_registration_role: null,
+			});
+
+			mockedDeps.emailVerified = emailVerified;
+
+			await expect(new OpenIDAuthDriver(
+				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+				{
+					provider: 'oidc',
+					issuerUrl: 'https://idp.example.com',
+					clientId: 'client-id',
+					clientSecret: 'client-secret',
+					allowPublicRegistration: true,
+				},
+			).getIdentity(
+				{ code: 'code', codeVerifier: 'verifier', state: 'state' },
+				{ purpose: 'register', linkUser: null },
+			)).rejects.toThrow(new InvalidCredentialsError());
+
+			expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
+				'[OpenID] Unverified email can\'t create a user for provider "oidc"',
+			);
+
+			expect(mockedDeps.createOne).not.toHaveBeenCalled();
+		},
+	);
+
+	test('a register with email_verified "true" creates the user', async () => {
+		knexTracker.on.select('directus_user_identities').responseOnce(undefined);
+
+		knexTracker.on.select('directus_user_identities').response({
+			id: 'identity-1',
+			user: 'user-1',
+			kind: 'oidc',
+			value: 'Ada',
+		});
+
+		mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+			public_registration_role: 'role-public',
+		});
+
+		mockedDeps.createOne.mockResolvedValue('user-1');
+		mockedDeps.emailVerified = 'true';
+
+		const identity = await new OpenIDAuthDriver(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				provider: 'oidc',
+				issuerUrl: 'https://idp.example.com',
+				clientId: 'client-id',
+				clientSecret: 'client-secret',
+				allowPublicRegistration: true,
+			},
+		).getIdentity(
+			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
+			{ purpose: 'register', linkUser: null },
+		);
+
+		expect(identity).toEqual({
+			id: 'identity-1',
+			user: 'user-1',
+			kind: 'oidc',
+			value: 'Ada',
+		});
+
+		expect(mockedDeps.readOpenPublicRegistration).toHaveBeenCalledWith(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			true,
+		);
+
+		expect(mockedDeps.createOne.mock.calls).toEqual([[{
+			first_name: undefined,
+			last_name: undefined,
+			role: 'role-public',
+			identities: [{
+				kind: 'oidc',
+				value: 'Ada',
+				verified: true,
+				primary: true,
+				email: 'ada@example.com',
+				auth_data: '{"refreshToken":"refresh"}',
+				user_info: {
+					sub: 'Ada',
+					email: 'ada@example.com',
+					groups: [],
+					email_verified: 'true',
+				},
+				scope: 'openid profile email',
+			}],
+		}]]);
+	});
+
+	test('a register without an email creates the user', async () => {
+		knexTracker.on.select('directus_user_identities').response({
+			id: 'identity-1',
+			user: 'user-1',
+			kind: 'oidc',
+			value: 'Ada',
+		});
+
+		mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+			public_registration_role: 'role-public',
+		});
+
+		mockedDeps.createOne.mockResolvedValue('user-1');
+		mockedDeps.email = undefined;
+		mockedDeps.emailVerified = undefined;
+
+		await new OpenIDAuthDriver(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				provider: 'oidc',
+				issuerUrl: 'https://idp.example.com',
+				clientId: 'client-id',
+				clientSecret: 'client-secret',
+				allowPublicRegistration: true,
+			},
+		).getIdentity(
+			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
+			{ purpose: 'register', linkUser: null },
+		);
+
+		expect(mockedDeps.createOne.mock.calls).toEqual([[{
+			first_name: undefined,
+			last_name: undefined,
+			role: 'role-public',
+			identities: [{
+				kind: 'oidc',
+				value: 'Ada',
+				verified: true,
+				primary: true,
+				email: null,
+				auth_data: '{"refreshToken":"refresh"}',
+				user_info: {
+					sub: 'Ada',
+					groups: [],
+				},
+				scope: 'openid profile email',
+			}],
+		}]]);
+	});
+
+	test('a register creates the user when not required', async () => {
+		knexTracker.on.select('directus_user_identities').responseOnce(undefined);
+
+		knexTracker.on.select('directus_user_identities').response({
+			id: 'identity-1',
+			user: 'user-1',
+			kind: 'oidc',
+			value: 'Ada',
+		});
+
+		mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+			public_registration_role: 'role-public',
+		});
+
+		mockedDeps.createOne.mockResolvedValue('user-1');
+		mockedDeps.emailVerified = false;
+
+		await new OpenIDAuthDriver(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				provider: 'oidc',
+				issuerUrl: 'https://idp.example.com',
+				clientId: 'client-id',
+				clientSecret: 'client-secret',
+				requireVerifiedEmail: false,
+				allowPublicRegistration: true,
+				defaultRoleId: 'role-default',
+			},
+		).getIdentity(
+			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
+			{ purpose: 'register', linkUser: null },
+		);
+
+		expect(mockedDeps.createOne.mock.calls).toEqual([[{
+			first_name: undefined,
+			last_name: undefined,
+			role: 'role-default',
+			identities: [{
+				kind: 'oidc',
+				value: 'Ada',
+				verified: true,
+				primary: true,
+				email: 'ada@example.com',
+				auth_data: '{"refreshToken":"refresh"}',
+				user_info: {
+					sub: 'Ada',
+					email: 'ada@example.com',
+					groups: [],
+					email_verified: false,
+				},
+				scope: 'openid profile email',
+			}],
+		}]]);
+
+		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 	});
 });

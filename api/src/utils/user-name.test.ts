@@ -15,27 +15,75 @@ test('should return "Test" when user first name is "Test" but does not have last
 	expect(userName({ first_name: 'Test' })).toBe('Test');
 });
 
-test('returns the primary identity value when it is an email', () => {
+test('returns the first identity value when it is a password identity', () => {
 	expect(userName({
-		primary_identity: {
-			kind: 'email',
+		identities: [{
+			kind: 'password',
 			value: 'test@example.com',
-		} as any,
+		}] as any,
 	})).toBe('test@example.com');
 });
 
-test('returns "Unknown User" when the primary identity is an SSO identity', () => {
+test('returns the identity flagged primary over an older one', () => {
 	expect(userName({
-		primary_identity: {
-			kind: 'github',
-			value: '583231',
-		} as any,
+		identities: [
+			{
+				kind: 'password',
+				value: 'old@example.com',
+				primary: false,
+				date_created: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				kind: 'password',
+				value: 'flagged@example.com',
+				primary: true,
+				date_created: '2026-06-01T00:00:00.000Z',
+			},
+		] as any,
+	})).toBe('flagged@example.com');
+});
+
+test('returns the oldest identity when none is flagged primary', () => {
+	expect(userName({
+		identities: [
+			{
+				kind: 'password',
+				value: 'new@example.com',
+				primary: false,
+				date_created: '2026-06-01T00:00:00.000Z',
+			},
+			{
+				kind: 'password',
+				value: 'old@example.com',
+				primary: false,
+				date_created: '2026-01-01T00:00:00.000Z',
+			},
+		] as any,
+	})).toBe('old@example.com');
+});
+
+test('returns "Unknown User" when the first identity is an SSO identity', () => {
+	expect(userName({
+		identities: [
+			{
+				kind: 'github',
+				value: '583231',
+				primary: true,
+				date_created: '2026-06-01T00:00:00.000Z',
+			},
+			{
+				kind: 'password',
+				value: 'old@example.com',
+				primary: false,
+				date_created: '2026-01-01T00:00:00.000Z',
+			},
+		] as any,
 	})).toBe(unknownUser);
 });
 
-test('returns "Unknown User" when the primary identity is a bare key', () => {
+test('returns "Unknown User" when the identities are bare keys', () => {
 	expect(userName({
-		primary_identity: '6f0c4c7e-0d6a-4f8e-9a51-2a0f4b8e9c11',
+		identities: ['6f0c4c7e-0d6a-4f8e-9a51-2a0f4b8e9c11'],
 	})).toBe(unknownUser);
 });
 

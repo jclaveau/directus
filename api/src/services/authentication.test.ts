@@ -10,19 +10,19 @@ const state = vi.hoisted(() => {
 		scoped: true,
 		purgeForMutatedRows: vi.fn(),
 		provider: {
-			identityKind: 'email',
-			getIdentity: async () => {
+			identityKind: 'password',
+			getIdentity: vi.fn(async () => {
 				return {
 					id: 'identity-1',
 					user: 'u-1',
-					kind: 'email',
+					kind: 'password',
 					value: 'u-1@example.com',
 					verified: true,
 					auth_data: null,
 					user_info: null,
 					scope: null,
 				};
-			},
+			}),
 			login: async () => {
 				throw new Error('wrong password');
 			},
@@ -30,6 +30,7 @@ const state = vi.hoisted(() => {
 			logout: vi.fn(),
 		},
 		providerNames: [] as string[],
+		providerNameByKind: { password: 'default' } as Record<string, string>,
 		foundProviders: {} as Record<string, { verify: (...args: any[]) => any }>,
 		passwordMatches: false,
 	};
@@ -68,6 +69,9 @@ vi.mock('../auth.js', () => {
 		},
 		findAuthProvider: (providerName: string) => {
 			return state.foundProviders[providerName];
+		},
+		findAuthProviderName: (identityKind: string) => {
+			return state.providerNameByKind[identityKind];
 		},
 	};
 });
@@ -180,7 +184,6 @@ describe('a login spending the last attempt', () => {
 			{
 				id: 'u-1',
 				status: 'active',
-				primary_identity: 'identity-1',
 				tfa_secret: null,
 			},
 		]);
@@ -239,6 +242,7 @@ describe('a login whose identity has no account', () => {
 	beforeEach(() => {
 		tracker = createTracker(db);
 		tracker.on.select('directus_users').response(undefined);
+		state.provider.getIdentity.mockClear();
 	});
 
 	afterEach(() => {
@@ -250,6 +254,33 @@ describe('a login whose identity has no account', () => {
 
 		await expect(service.login('default', { password: 'nope' }))
 			.rejects.toStrictEqual(new InvalidCredentialsError());
+	});
+
+	it('asks the provider for a login identity by default', async () => {
+		const service = new AuthenticationService({ knex: db, schema });
+
+		await expect(service.login('default', { password: 'nope' }))
+			.rejects.toStrictEqual(new InvalidCredentialsError());
+
+		expect(state.provider.getIdentity.mock.calls).toStrictEqual([[
+			{ password: 'nope' },
+			{ purpose: 'login', linkUser: null },
+		]]);
+	});
+
+	it('asks the provider for a register identity, never a link', async () => {
+		const service = new AuthenticationService({ knex: db, schema });
+
+		await expect(service.login(
+			'default',
+			{ password: 'nope' },
+			{ purpose: 'register' },
+		)).rejects.toStrictEqual(new InvalidCredentialsError());
+
+		expect(state.provider.getIdentity.mock.calls).toStrictEqual([[
+			{ password: 'nope' },
+			{ purpose: 'register', linkUser: null },
+		]]);
 	});
 });
 
@@ -280,12 +311,14 @@ describe('a refresh calling the provider of the session identity', () => {
 			user_last_name: 'Lovelace',
 			user_password: null,
 			user_status: 'active',
-			user_primary_identity: 'identity-7',
 			user_role: 'role-1',
 			identity_id: 'identity-7',
 			identity_kind: 'github',
 			identity_value: '4242',
 			identity_verified: true,
+			identity_primary: false,
+			identity_date_created: '2026-11-29T10:00:00.000Z',
+			identity_email: 'ada@example.com',
 			identity_auth_data: '{"refreshToken":"refresh-1"}',
 			identity_user_info: { login: 'ada' },
 			identity_scope: 'read:user',
@@ -307,13 +340,15 @@ describe('a refresh calling the provider of the session identity', () => {
 			last_name: 'Lovelace',
 			password: null,
 			status: 'active',
-			primary_identity: 'identity-7',
 			identity: {
 				id: 'identity-7',
 				user: 'u-1',
 				kind: 'github',
 				value: '4242',
 				verified: true,
+				primary: false,
+				date_created: '2026-11-29T10:00:00.000Z',
+				email: 'ada@example.com',
 				auth_data: '{"refreshToken":"refresh-1"}',
 				user_info: { login: 'ada' },
 				scope: 'read:user',
@@ -322,6 +357,41 @@ describe('a refresh calling the provider of the session identity', () => {
 			app_access: true,
 			admin_access: false,
 		}]]);
+	});
+
+	it(oneLine`
+		refreshes a password identity session through the local provider that
+		logs in with it
+	`, async () => {
+		tracker.on.select('directus_sessions').response({
+			session_expires: null,
+			session_next_token: null,
+			user_id: 'u-1',
+			user_first_name: 'Ada',
+			user_last_name: 'Lovelace',
+			user_password: 'hashed-password',
+			user_status: 'active',
+			user_role: 'role-1',
+			identity_id: 'identity-1',
+			identity_kind: 'password',
+			identity_value: 'ada@example.com',
+			identity_verified: true,
+			identity_primary: true,
+			identity_date_created: '2026-11-29T10:00:00.000Z',
+			identity_email: null,
+			identity_auth_data: null,
+			identity_user_info: null,
+			identity_scope: null,
+			share_id: null,
+			share_start: null,
+			share_end: null,
+		});
+
+		const service = new AuthenticationService({ knex: db, schema });
+
+		await service.refresh('refresh-token');
+
+		expect(state.providerNames).toStrictEqual(['default']);
 	});
 
 	it(oneLine`
@@ -335,12 +405,14 @@ describe('a refresh calling the provider of the session identity', () => {
 			user_last_name: 'Lovelace',
 			user_password: 'hashed-password',
 			user_status: 'active',
-			user_primary_identity: null,
 			user_role: 'role-1',
 			identity_id: null,
 			identity_kind: null,
 			identity_value: null,
 			identity_verified: null,
+			identity_primary: null,
+			identity_date_created: null,
+			identity_email: null,
 			identity_auth_data: null,
 			identity_user_info: null,
 			identity_scope: null,
@@ -361,7 +433,6 @@ describe('a refresh calling the provider of the session identity', () => {
 			last_name: 'Lovelace',
 			password: 'hashed-password',
 			status: 'active',
-			primary_identity: null,
 			identity: null,
 			role: 'role-1',
 			app_access: true,
@@ -415,7 +486,6 @@ describe('a logout calling the provider of the session identity', () => {
 			password: null,
 			status: 'active',
 			role: 'role-1',
-			primary_identity: 'identity-7',
 			identity_id: 'identity-7',
 		});
 
@@ -439,7 +509,6 @@ describe('a logout calling the provider of the session identity', () => {
 			password: null,
 			status: 'active',
 			role: 'role-1',
-			primary_identity: 'identity-7',
 			identity: {
 				id: 'identity-7',
 				user: 'u-1',
@@ -462,7 +531,6 @@ describe('a logout calling the provider of the session identity', () => {
 			password: 'hashed-password',
 			status: 'active',
 			role: 'role-1',
-			primary_identity: null,
 			identity_id: null,
 		});
 
@@ -479,7 +547,6 @@ describe('a logout calling the provider of the session identity', () => {
 			password: 'hashed-password',
 			status: 'active',
 			role: 'role-1',
-			primary_identity: null,
 			identity: null,
 		}]]);
 
@@ -496,7 +563,6 @@ describe('a logout calling the provider of the session identity', () => {
 			password: null,
 			status: 'active',
 			role: 'role-1',
-			primary_identity: null,
 			identity_id: 'identity-gone',
 		});
 
@@ -515,7 +581,6 @@ describe('a logout calling the provider of the session identity', () => {
 			password: null,
 			status: 'active',
 			role: 'role-1',
-			primary_identity: null,
 			identity: null,
 		}]]);
 	});
@@ -631,7 +696,7 @@ describe('a password check of an account', () => {
 		]]);
 
 		expect(tracker.history.select[1]!.bindings)
-			.toStrictEqual(['u-1', 'email']);
+			.toStrictEqual(['u-1', 'password']);
 	});
 
 	it('rethrows a provider failure that is not a refusal', async () => {

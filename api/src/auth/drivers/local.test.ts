@@ -27,11 +27,11 @@ afterEach(() => {
 });
 
 describe('LocalAuthDriver', () => {
-	test('getUserID answers the user of the email identity', async () => {
+	test('getUserID answers the user of the password identity', async () => {
 		vi.mocked(fetchPasswordLoginIdentity).mockResolvedValue({
 			id: 'identity-1',
 			user: 'user-id-1',
-			kind: 'email',
+			kind: 'password',
 			value: 'ada@example.com',
 		} as any);
 
@@ -47,10 +47,32 @@ describe('LocalAuthDriver', () => {
 	test('refuses a payload without email before any lookup', async () => {
 		const localDriver = new LocalAuthDriver({ knex: db, schema: {} as any }, {});
 
-		await expect(localDriver.getIdentity({}, { linkUser: null }))
-			.rejects.toStrictEqual(new InvalidCredentialsError());
+		await expect(localDriver.getIdentity({}, {
+			purpose: 'login',
+			linkUser: null,
+		})).rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(fetchPasswordLoginIdentity).not.toHaveBeenCalled();
+	});
+
+	test('logs in with a password identity, whatever its name', () => {
+		const localDriver = new LocalAuthDriver(
+			{ knex: db, schema: {} as any },
+			{ provider: 'staff' },
+		);
+
+		expect(localDriver.identityKind).toBe('password');
+	});
+
+	test('leaves a driver extending it the kind of its provider', () => {
+		class ExtendingDriver extends LocalAuthDriver {}
+
+		const extendingDriver = new ExtendingDriver(
+			{ knex: db, schema: {} as any },
+			{ provider: 'github' },
+		);
+
+		expect(extendingDriver.identityKind).toBe('github');
 	});
 
 	test('refuses an email no identity holds', async () => {
@@ -60,7 +82,7 @@ describe('LocalAuthDriver', () => {
 
 		await expect(localDriver.getIdentity(
 			{ email: 'nobody@example.com' },
-			{ linkUser: null },
+			{ purpose: 'login', linkUser: null },
 		)).rejects.toStrictEqual(new InvalidCredentialsError());
 	});
 });

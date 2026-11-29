@@ -12,9 +12,6 @@ import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { clearSystemCache } from '../cache.js';
-import {
-	validateAccess,
-} from '../permissions/modules/validate-access/validate-access.js';
 import { validateRemainingAdminUsers } from '../permissions/modules/validate-remaining-admin/validate-remaining-admin-users.js';
 import { getDatabaseClient } from '../database/index.js';
 import emitter from '../emitter.js';
@@ -24,6 +21,7 @@ import { transaction } from '../utils/transaction.js';
 import { withMeta } from '../utils/read-meta.js';
 import { ItemsService, MailService, UsersService } from './index.js';
 import { SettingsService } from './settings.js';
+import { readOpenPublicRegistration } from './users.js';
 
 vi.mock('../../src/database/index', () => ({
 	default: vi.fn(),
@@ -52,25 +50,6 @@ vi.mock('@directus/env', () => ({
 		PASSWORD_RESET_URL_ALLOW_LIST: ['https://app.example.com/reset'],
 	}),
 }));
-
-const scopedCache = vi.hoisted(() => {
-	return { purgeEnabled: false, purgeForMutatedRows: vi.fn() };
-});
-
-vi.mock('../extensions/lib/scoped-cache-handle.js', () => {
-	return {
-		createScopedCacheExtensionHandle: () => {
-			return { purgeForMutatedRows: scopedCache.purgeForMutatedRows };
-		},
-	};
-});
-
-vi.mock('../scoped-cache/config.js', async (importOriginal) => {
-	return {
-		...await importOriginal<typeof import('../scoped-cache/config.js')>(),
-		scopedCachePurgeEnabled: () => scopedCache.purgeEnabled,
-	};
-});
 
 vi.mock('../permissions/modules/validate-remaining-admin/validate-remaining-admin-users.js');
 
@@ -103,7 +82,6 @@ const schema = new SchemaBuilder()
 		c.field('password').string();
 		c.field('status').string();
 		c.field('role').uuid();
-		c.field('primary_identity').uuid();
 	})
 	.collection('directus_user_identities', (c) => {
 		c.field('id').uuid()
@@ -113,6 +91,8 @@ const schema = new SchemaBuilder()
 		c.field('kind').string();
 		c.field('value').string();
 		c.field('verified').boolean();
+		c.field('primary').boolean();
+		c.field('date_created').timestamp();
 		c.field('auth_data').json();
 	})
 	.collection('directus_comments', (c) => {
@@ -175,178 +155,141 @@ describe('Integration Tests', () => {
 
 		afterEach(() => {
 			vi.clearAllMocks();
-			scopedCache.purgeEnabled = false;
 		});
 
 		describe('createMany', () => {
 			vi.spyOn(ItemsService.prototype, 'createMany').mockResolvedValue([1]);
 
 			it('should not checkUniqueEmails', async () => {
-				await service.createMany([{}]);
+				await service.createMany([
+					{ identities: [{ kind: 'github', value: 'octocat' }] },
+				]);
 
 				expect(checkUniqueEmailsSpy).not.toBeCalled();
 			});
 
 			it('should checkUniqueEmails once', async () => {
-				tracker.on.select('directus_user_identities').response([]);
-				tracker.on.update('directus_users').response(1);
-
-				await service.createMany([{ email: 'test@example.com' }]);
+				await service.createMany([
+					{ identities: [{ kind: 'password', value: 'test@example.com' }] },
+				]);
 
 				expect(checkUniqueEmailsSpy).toBeCalledTimes(1);
+				expect(checkUniqueEmailsSpy).toHaveBeenCalledWith(['test@example.com']);
 
-				expect(superCreateOneSpy).toHaveBeenCalledWith({
-					user: 1,
-					kind: 'email',
-					value: 'test@example.com',
-					verified: false,
-				});
+				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
+					[{ identities: [{ kind: 'password', value: 'test@example.com' }] }],
+					{ userIntegrityCheckFlags: UserIntegrityCheckFlag.UserLimits },
+				);
+			});
 
-				expect(tracker.history.update[0]!.bindings)
-					.toStrictEqual(['user-id-1', 1]);
+			it('checks the addresses of a create-shaped identities payload', async () => {
+				const opts: MutationOptions = {};
+
+				await service.createMany([{
+					identities: {
+						create: [{ kind: 'password', value: 'ada@example.com' }],
+					},
+				}], opts);
+
+				expect(opts.preMutationError).toBe(undefined);
+				expect(checkUniqueEmailsSpy).toHaveBeenCalledWith(['ada@example.com']);
 			});
 
 			it('should not checkPasswordPolicy', async () => {
-				await service.createMany([{}]);
+				await service.createMany([
+					{ identities: [{ kind: 'password', value: 'test@example.com' }] },
+				]);
 
 				expect(checkPasswordPolicySpy).not.toBeCalled();
 			});
 
 			it('should checkPasswordPolicy once', async () => {
-				await service.createMany([{ password: 'testpassword' }]);
+				await service.createMany([{
+					identities: [{ kind: 'password', value: 'test@example.com' }],
+					password: 'testpassword',
+				}]);
 
 				expect(checkPasswordPolicySpy).toBeCalledTimes(1);
 			});
 
 			it('checks an empty password against the policy', async () => {
-				await service.createMany([{ password: '' }]);
+				await service.createMany([{
+					identities: [{ kind: 'password', value: 'test@example.com' }],
+					password: '',
+				}]);
 
 				expect(checkPasswordPolicySpy).toHaveBeenCalledWith(['']);
 			});
 
 			it('skips a null password, as an update does', async () => {
-				await service.createMany([{ password: null }, { password: 'testpassword' }]);
+				await service.createMany([
+					{
+						identities: [{ kind: 'password', value: 'first@example.com' }],
+						password: null,
+					},
+					{
+						identities: [{ kind: 'password', value: 'second@example.com' }],
+						password: 'testpassword',
+					},
+				]);
 
 				expect(checkPasswordPolicySpy).toHaveBeenCalledWith(['testpassword']);
 			});
 
-			it('refuses a provider from a non-admin', async () => {
+			it.each([
+				['email', 'ada@example.com'],
+				['provider', 'github'],
+				['external_identifier', 'octocat'],
+				['auth_data', '{"refreshToken":"rotated"}'],
+			])('refuses the identity key %s, even from an admin', async (
+				identityKey,
+				identityValue,
+			) => {
 				const opts: MutationOptions = {};
 
 				await new UsersService({
 					knex: db,
 					schema,
-					accountability: { role: 'test', admin: false } as Accountability,
+					accountability: { role: 'admin', admin: true } as Accountability,
 				}).createMany(
-					[{ provider: 'github', external_identifier: 'octocat' }],
+					[{
+						identities: [{ kind: 'password', value: 'ada@example.com' }],
+						[identityKey]: identityValue,
+					}],
 					opts,
 				);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: `You can't change the "provider" value manually`,
+					reason: `Users have no "${identityKey}" field: write the identity`
+						+ ' itself',
 				}));
+			});
+
+			it('refuses a user without an identity (point 23 A)', async () => {
+				const opts: MutationOptions = {};
+
+				await service.createMany([{ first_name: 'Ada' }], opts);
+
+				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
+					reason: 'A user needs an identity',
+				}));
+
+				expect(checkUniqueEmailsSpy).not.toBeCalled();
 			});
 
 			it('refuses an empty email', async () => {
 				const opts: MutationOptions = {};
 
-				await service.createMany([{ email: '' }], opts);
+				await service.createMany(
+					[{ identities: [{ kind: 'password', value: '' }] }],
+					opts,
+				);
 
 				expect(opts.preMutationError).toStrictEqual(new FailedValidationError({
 					field: 'email',
 					type: 'email',
 					path: [],
 				}));
-			});
-
-			it('strips the identity keys of every row after a refused one', async () => {
-				const opts: MutationOptions = {};
-
-				await new UsersService({
-					knex: db,
-					schema,
-					accountability: { role: 'test', admin: false } as Accountability,
-				}).createMany(
-					[
-						{ provider: 'github', external_identifier: 'octocat' },
-						{ email: 'ada@example.com', first_name: 'Ada' },
-					],
-					opts,
-				);
-
-				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
-					[{}, { first_name: 'Ada' }],
-					expect.anything(),
-				);
-
-				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: `You can't change the "provider" value manually`,
-				}));
-			});
-
-			it('fires users.create once the identities are written', async () => {
-				vi.mocked(ItemsService.prototype.createMany)
-					.mockImplementationOnce(async (_data, createOpts) => {
-						const actionEvent = {
-							event: 'users.create',
-							meta: { key: 1 },
-							context: {},
-						} as any;
-
-						if (createOpts?.bypassEmitAction) {
-							createOpts.bypassEmitAction(actionEvent);
-						}
-						else {
-							await emitter.emitAction(
-								actionEvent.event,
-								actionEvent.meta,
-								actionEvent.context,
-							);
-						}
-
-						return [1];
-					});
-
-				const emittedActions: unknown[] = [];
-
-				const emitAction = vi.spyOn(emitter, 'emitAction')
-					.mockImplementation(async (event) => {
-						emittedActions.push([
-							event,
-							tracker.history.transactions.map((trx) => trx.state),
-						]);
-					});
-
-				onTestFinished(() => {
-					emitAction.mockRestore();
-				});
-
-				superCreateOneSpy.mockRejectedValueOnce(new Error('identity write failed'));
-				tracker.on.select('directus_user_identities').response([]);
-
-				await expect(service.createMany([{ email: 'ada@example.com' }]))
-					.rejects.toStrictEqual(new Error('identity write failed'));
-
-				expect(emittedActions).toStrictEqual([]);
-
-				tracker.on.update('directus_users').response(1);
-
-				vi.mocked(ItemsService.prototype.createMany)
-					.mockImplementationOnce(async (_data, createOpts) => {
-						createOpts!.bypassEmitAction!({
-							event: 'users.create',
-							meta: { key: 1 },
-							context: {},
-						} as any);
-
-						return [1];
-					});
-
-				await service.createMany([{ email: 'ada@example.com' }]);
-
-				expect(emittedActions).toStrictEqual([
-					['users.create', ['rolled back', 'committed']],
-				]);
 			});
 
 			it('should request user limits checks', async () => {
@@ -532,92 +475,81 @@ describe('Integration Tests', () => {
 			});
 
 			it('should checkUniqueEmails once', async () => {
-				superUpdateGroupsSpy.mockImplementationOnce(itemsUpdateGroups);
-				tracker.on.update('directus_users').response(1);
-				tracker.on.select('directus_user_identities').response([]);
-
 				await service.updateMany(
 					['8e2b4c10-5d3a-4f6e-9a7b-000000000009'],
-					{ email: 'test@example.com' },
+					{
+						identities: {
+							create: [{ kind: 'password', value: 'test@example.com' }],
+						},
+					},
 				);
 
 				expect(checkUniqueEmailsSpy).toBeCalledTimes(1);
-
-				expect(superCreateOneSpy).toHaveBeenCalledWith({
-					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000009',
-					kind: 'email',
-					value: 'test@example.com',
-					verified: false,
-				});
-
-				expect(clearUserSessionsSpy).toHaveBeenCalledWith(
-					['8e2b4c10-5d3a-4f6e-9a7b-000000000009'],
-					undefined,
-				);
-			});
-
-			it('purges the account whose primary identity the email became', async () => {
-				scopedCache.purgeEnabled = true;
-				superUpdateGroupsSpy.mockImplementationOnce(itemsUpdateGroups);
-				tracker.on.update('directus_users').response(1);
-				tracker.on.select('directus_user_identities').response([]);
-
-				await service.updateMany(
-					['8e2b4c10-5d3a-4f6e-9a7b-000000000052'],
-					{ email: 'test@example.com' },
-				);
-
-				expect(scopedCache.purgeForMutatedRows).toHaveBeenCalledWith(
-					'directus_users',
-					[{ id: '8e2b4c10-5d3a-4f6e-9a7b-000000000052' }],
-				);
-			});
-
-			it('replaces the value of the email identity the account shows', async () => {
-				superUpdateGroupsSpy.mockImplementationOnce(itemsUpdateGroups);
-				tracker.on.update('directus_users').response(1);
-
-				tracker.on.select('directus_user_identities')
-					.responseOnce({ value: 'old@example.com' });
-
-				tracker.on.select('directus_user_identities').responseOnce({
-					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000051',
-					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000050',
-					kind: 'email',
-					value: 'old@example.com',
-				});
-
-				await service.updateMany(
-					['8e2b4c10-5d3a-4f6e-9a7b-000000000050'],
-					{ email: 'new@example.com' },
-				);
+				expect(checkUniqueEmailsSpy).toHaveBeenCalledWith(['test@example.com']);
 
 				expect(superUpdateGroupsSpy).toHaveBeenCalledWith(
 					[{
-						data: { value: 'new@example.com', verified: false },
-						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000051'],
+						data: {
+							identities: {
+								create: [{ kind: 'password', value: 'test@example.com' }],
+							},
+						},
+						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000009'],
 					}],
-					expect.anything(),
+					{},
+				);
+			});
+
+			it.each([
+				[{ update: [{ id: 'identity-id-1', value: 'new@example.com' }] }],
+				[[{ id: 'identity-id-1', value: 'new@example.com' }]],
+			])('refuses rewriting an identity value, nested as %j', async (
+				nestedIdentities,
+			) => {
+				const opts: MutationOptions = {};
+
+				await service.updateMany(
+					['user-id-50'],
+					{ identities: nestedIdentities },
+					opts,
 				);
 
-				expect(superCreateOneSpy).not.toHaveBeenCalled();
+				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+					'user-id-50',
+					new InvalidPayloadError({
+						reason: `An identity's "value" is never rewritten: add the new`
+							+ ' one, delete the old',
+					}),
+				]]));
+			});
+
+			it('passes a nested identity update of its primary flag', async () => {
+				const opts: MutationOptions = {};
+
+				await service.updateMany(
+					['user-id-51'],
+					{ identities: [{ id: 'identity-id-2', primary: true }] },
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toBe(undefined);
+				expect(checkUniqueEmailsSpy).not.toBeCalled();
 			});
 
 			it('should disallow updating multiple items to same email', async () => {
 				const opts: MutationOptions = {};
 
-				await expect(service.updateMany(
+				await service.updateMany(
 					['user-id-10', 'user-id-11'],
-					{ email: 'test@example.com' },
+					{
+						identities: {
+							create: [{ kind: 'password', value: 'test@example.com' }],
+						},
+					},
 					opts,
-				)).rejects.toStrictEqual(new RecordNotUniqueError({
-					collection: 'directus_user_identities',
-					field: 'value',
-					value: 'test@example.com',
-				}));
+				);
 
-				expect(superUpdateGroupsSpy).not.toHaveBeenCalled();
-				expect(superCreateOneSpy).not.toHaveBeenCalled();
+				expect(checkUniqueEmailsSpy).not.toHaveBeenCalled();
 
 				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([
 					[
@@ -625,7 +557,7 @@ describe('Integration Tests', () => {
 						new RecordNotUniqueError({
 							collection: 'directus_user_identities',
 							field: 'value',
-							value: 'test@example.com',
+							value: null,
 						}),
 					],
 					[
@@ -633,7 +565,7 @@ describe('Integration Tests', () => {
 						new RecordNotUniqueError({
 							collection: 'directus_user_identities',
 							field: 'value',
-							value: 'test@example.com',
+							value: null,
 						}),
 					],
 				]));
@@ -685,124 +617,43 @@ describe('Integration Tests', () => {
 							}),
 						]]));
 					});
-
-					it.each([
-						'email',
-						'provider',
-						'external_identifier',
-					])('%s', async (field) => {
-						await expect(service.updateMany([1], { [field]: 'test' }))
-							.rejects.toStrictEqual(new InvalidPayloadError({
-								reason: `You can't change the "${field}" value manually`,
-							}));
-
-						expect(validateAccess).toHaveBeenCalledWith(
-							{
-								accountability: { role: 'test', admin: false },
-								action: 'update',
-								collection: 'directus_users',
-								primaryKeys: [1],
-							},
-							{ schema, knex: db },
-						);
-
-						expect(superUpdateGroupsSpy).not.toHaveBeenCalled();
-					});
-
-					it('refuses a batch whose other row may not be updated', async () => {
-						const opts: MutationOptions = {};
-
-						vi.mocked(validateAccess).mockRejectedValueOnce(new ForbiddenError());
-
-						await service.updateBatch([
-							{ id: 'user-id-self', first_name: 'renamed' },
-							{ id: 'user-id-other', email: 'self@example.com' },
-						], opts);
-
-						expect(superUpdateGroupsSpy).toHaveBeenCalledWith(
-							[
-								{ data: { first_name: 'renamed' }, keys: ['user-id-self'] },
-								{ data: {}, keys: ['user-id-other'] },
-							],
-							{
-								preMutationErrorsByKey: new Map([
-									['user-id-other', new ForbiddenError()],
-								]),
-								preMutationError: new ForbiddenError(),
-							},
-						);
-
-						expect(superCreateOneSpy).not.toHaveBeenCalled();
-					});
 				});
 
 				describe.each([
+					['non-admin users', { role: 'test', admin: false } as Accountability],
 					['admin users', { role: 'admin', admin: true } as Accountability],
 					['null accountability', null],
-				])('should allow updates for %s', (_, accountability) => {
+				])('refuses the identity keys for %s (points 7 B, 18 B)', (
+					_,
+					accountability,
+				) => {
 					const service = new UsersService({
 						knex: db,
 						schema,
 						accountability,
 					});
 
-					it('provider and external_identifier', async () => {
-						tracker.on.update('directus_users').response(1);
+					it.each([
+						'email',
+						'provider',
+						'external_identifier',
+						'auth_data',
+					])('%s', async (identityKey) => {
+						const opts: MutationOptions = {};
 
 						await service.updateMany(
 							['user-id-14'],
-							{ provider: 'test', external_identifier: 'test-id' },
+							{ [identityKey]: 'test' },
+							opts,
 						);
 
-						expect(superUpdateGroupsSpy).toHaveBeenCalledWith(
-							[{ data: {}, keys: ['user-id-14'] }],
-							{},
-						);
-
-						expect(superCreateOneSpy).toHaveBeenCalledWith({
-							user: 'user-id-14',
-							kind: 'test',
-							value: 'test-id',
-							verified: true,
-							auth_data: null,
-						});
-
-						expect(tracker.history.update[0]!.bindings)
-							.toStrictEqual(['user-id-1', 'user-id-14']);
-					});
-
-					it('provider without external_identifier', async () => {
-						await expect(service.updateMany(['user-id-15'], { provider: 'test' }))
-							.rejects.toStrictEqual(new InvalidPayloadError({
-								reason: 'The provider "test" needs an "external_identifier"',
-							}));
-					});
-
-					it.each([
-						[{ email: null }, 'The "email" value writes no identity'],
-						[{ provider: null }, 'The "provider" value writes no identity'],
-						[
-							{ external_identifier: null },
-							'The "external_identifier" value writes no identity',
-						],
-						[{ provider: 'default' }, 'The "provider" value writes no identity'],
-						[
-							{ auth_data: '{"refreshToken":"rotated"}' },
-							'The "auth_data" value writes no identity',
-						],
-					])('refuses %j, which writes no identity', async (data, reason) => {
-						await expect(service.updateMany(['user-id-18'], data))
-							.rejects.toStrictEqual(new InvalidPayloadError({ reason }));
-					});
-
-					it('external_identifier without provider', async () => {
-						await expect(service.updateMany(
-							['user-id-17'],
-							{ external_identifier: 'test-id' },
-						)).rejects.toStrictEqual(new InvalidPayloadError({
-							reason: 'An "external_identifier" needs a provider other than'
-								+ ' "default"',
-						}));
+						expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+							'user-id-14',
+							new InvalidPayloadError({
+								reason: `Users have no "${identityKey}" field: write the`
+									+ ' identity itself',
+							}),
+						]]));
 					});
 				});
 			});
@@ -838,62 +689,27 @@ describe('Integration Tests', () => {
 					.toHaveBeenNthCalledWith(2, ['second-password']);
 			});
 
-			it('checks emails against the users the batch keeps', async () => {
-				tracker.on.select('directus_user_identities').response([]);
-				tracker.on.update('directus_users').response(1);
-
+			it('checks the addresses each row adds', async () => {
 				await service.updateBatch([
-					{ id: 'user-id-23', email: 'first@example.com' },
-					{ id: 'user-id-24', email: 'second@example.com' },
+					{
+						id: 'user-id-23',
+						identities: {
+							create: [{ kind: 'password', value: 'first@example.com' }],
+						},
+					},
+					{
+						id: 'user-id-24',
+						identities: {
+							create: [{ kind: 'password', value: 'second@example.com' }],
+						},
+					},
 				]);
 
-				expect(superCreateOneSpy).toHaveBeenNthCalledWith(1, {
-					user: 'user-id-23',
-					kind: 'email',
-					value: 'first@example.com',
-					verified: false,
-				});
+				expect(checkUniqueEmailsSpy)
+					.toHaveBeenNthCalledWith(1, ['first@example.com']);
 
-				expect(superCreateOneSpy).toHaveBeenNthCalledWith(2, {
-					user: 'user-id-24',
-					kind: 'email',
-					value: 'second@example.com',
-					verified: false,
-				});
-
-				expect(checkUniqueEmailsSpy).toHaveBeenNthCalledWith(
-					1,
-					['first@example.com'],
-					['user-id-23', 'user-id-24'],
-				);
-
-				expect(checkUniqueEmailsSpy).toHaveBeenNthCalledWith(
-					2,
-					['second@example.com'],
-					['user-id-23', 'user-id-24'],
-				);
-			});
-
-			it('refuses two rows set to the same email, whatever the casing', async () => {
-				const opts: MutationOptions = {};
-
-				await expect(service.updateBatch([
-					{ id: 'user-id-25', email: 'same@example.com' },
-					{ id: 'user-id-26', email: 'SAME@example.com' },
-				], opts)).rejects.toStrictEqual(new RecordNotUniqueError({
-					collection: 'directus_user_identities',
-					field: 'value',
-					value: 'SAME@example.com',
-				}));
-
-				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
-					'user-id-26',
-					new RecordNotUniqueError({
-						collection: 'directus_user_identities',
-						field: 'value',
-						value: 'SAME@example.com',
-					}),
-				]]));
+				expect(checkUniqueEmailsSpy)
+					.toHaveBeenNthCalledWith(2, ['second@example.com']);
 			});
 
 			it('keeps each row\'s own error when several rows are refused', async () => {
@@ -906,7 +722,12 @@ describe('Integration Tests', () => {
 
 				await expect(service.updateBatch([
 					{ id: 'user-id-27', tfa_secret: 'secret' },
-					{ id: 'user-id-28', email: 'not-an-email' },
+					{
+						id: 'user-id-28',
+						identities: {
+							create: [{ kind: 'password', value: 'not-an-email' }],
+						},
+					},
 				], opts)).rejects.toStrictEqual(new InvalidPayloadError({
 					reason: `You can't change the "tfa_secret" value manually`,
 				}));
@@ -1124,7 +945,11 @@ describe('Integration Tests', () => {
 
 				expect(superCreateOneSpy.mock.lastCall![0]).toEqual(
 					expect.objectContaining({
-						email: 'user@example.com',
+						identities: [{
+							kind: 'password',
+							value: 'user@example.com',
+							primary: true,
+						}],
 						status: 'invited',
 						role: 'invite-role',
 					}),
@@ -1359,6 +1184,8 @@ describe('Integration Tests', () => {
 
 		describe('requestPasswordReset', () => {
 			it('should reject when the target user is not active (users.ts L575)', async () => {
+				tracker.on.select('directus_user_identities').response(undefined);
+
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail').mockResolvedValueOnce({
 					id: 'user-id-req-1',
 					status: 'suspended',
@@ -1371,6 +1198,8 @@ describe('Integration Tests', () => {
 			});
 
 			it('refuses an account without a password (point 10)', async () => {
+				tracker.on.select('directus_user_identities').response(undefined);
+
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({
 						id: 'user-id-req-2',
@@ -1429,8 +1258,8 @@ describe('Integration Tests', () => {
 					}));
 
 				await expect(service.createMany([
-					{ email: 'Ada@example.com' },
-					{ email: 'ada@example.com' },
+					{ identities: [{ kind: 'password', value: 'Ada@example.com' }] },
+					{ identities: [{ kind: 'password', value: 'ada@example.com' }] },
 				], opts)).rejects.toStrictEqual(new RecordNotUniqueError({
 					collection: 'directus_user_identities',
 					field: 'value',
@@ -1460,12 +1289,14 @@ describe('Integration Tests', () => {
 						value: '[ada@example.com]',
 					}));
 
-				await expect(service.createMany([{ email: 'Ada@Example.com' }], opts))
-					.rejects.toStrictEqual(new RecordNotUniqueError({
-						collection: 'directus_user_identities',
-						field: 'value',
-						value: '[ada@example.com]',
-					}));
+				await expect(service.createMany(
+					[{ identities: [{ kind: 'password', value: 'Ada@Example.com' }] }],
+					opts,
+				)).rejects.toStrictEqual(new RecordNotUniqueError({
+					collection: 'directus_user_identities',
+					field: 'value',
+					value: '[ada@example.com]',
+				}));
 
 				expect(opts.preMutationError).toStrictEqual(new RecordNotUniqueError({
 					collection: 'directus_user_identities',
@@ -1479,17 +1310,21 @@ describe('Integration Tests', () => {
 				`);
 
 				expect(tracker.history.select[0]?.bindings)
-					.toStrictEqual(['email', 'ada@example.com']);
+					.toStrictEqual(['password', 'ada@example.com']);
 			});
 
-			it('skips the users the batch rewrites when looking up a holder', async () => {
+			it('looks up a holder of the address an update adds', async () => {
 				checkUniqueEmailsSpy.mockImplementationOnce(usersCheckUniqueEmails);
 				tracker.on.select('directus_user_identities').response([]);
-				tracker.on.update('directus_users').response(1);
 				const opts: MutationOptions = {};
 
 				await service.updateBatch(
-					[{ id: 'user-id-40', email: 'new@example.com' }],
+					[{
+						id: 'user-id-40',
+						identities: {
+							create: [{ kind: 'password', value: 'New@example.com' }],
+						},
+					}],
 					opts,
 				);
 
@@ -1497,18 +1332,11 @@ describe('Integration Tests', () => {
 
 				expect(tracker.history.select[0]?.sql).toBe(oneLine`
 					select "value" from "directus_user_identities"
-					where "kind" = ? and LOWER("value") IN (?) and "user" not in (?)
+					where "kind" = ? and LOWER("value") IN (?)
 				`);
 
 				expect(tracker.history.select[0]?.bindings)
-					.toStrictEqual(['email', 'new@example.com', 'user-id-40']);
-
-				expect(superCreateOneSpy).toHaveBeenCalledWith({
-					user: 'user-id-40',
-					kind: 'email',
-					value: 'new@example.com',
-					verified: false,
-				});
+					.toStrictEqual(['password', 'new@example.com']);
 			});
 		});
 
@@ -1524,7 +1352,10 @@ describe('Integration Tests', () => {
 
 				const opts: MutationOptions = {};
 
-				await service.createMany([{ password: 'x' }], opts);
+				await service.createMany([{
+					identities: [{ kind: 'password', value: 'ada@example.com' }],
+					password: 'x',
+				}], opts);
 
 				expect(opts.preMutationError).toBe(undefined);
 
@@ -1543,7 +1374,10 @@ describe('Integration Tests', () => {
 
 				const opts: MutationOptions = {};
 
-				await service.createMany([{ password: 'short' }], opts);
+				await service.createMany([{
+					identities: [{ kind: 'password', value: 'ada@example.com' }],
+					password: 'short',
+				}], opts);
 
 				expect(opts.preMutationError).toStrictEqual(new FailedValidationError(
 					joiValidationErrorItemToErrorExtensions({
@@ -1566,7 +1400,10 @@ describe('Integration Tests', () => {
 
 				const opts: MutationOptions = {};
 
-				await service.createMany([{ password: 'long-enough' }], opts);
+				await service.createMany([{
+					identities: [{ kind: 'password', value: 'ada@example.com' }],
+					password: 'long-enough',
+				}], opts);
 
 				expect(opts.preMutationError).toBe(undefined);
 			});
@@ -1582,7 +1419,10 @@ describe('Integration Tests', () => {
 
 				const opts: MutationOptions = {};
 
-				await service.createMany([{ password: 'long-enough' }], opts);
+				await service.createMany([{
+					identities: [{ kind: 'password', value: 'ada@example.com' }],
+					password: 'long-enough',
+				}], opts);
 
 				expect(opts.preMutationError).toBe(undefined);
 			});
@@ -1727,8 +1567,9 @@ describe('Integration Tests', () => {
 				tracker.on.select('directus_user_identities').response({
 					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000061',
 					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000060',
-					kind: 'email',
+					kind: 'password',
 					value: 'gone@example.com',
+					verified: true,
 				});
 
 				tracker.on.select('directus_users').response(undefined);
@@ -1736,7 +1577,7 @@ describe('Integration Tests', () => {
 				await expect(service.requestPasswordReset('gone@example.com', null))
 					.rejects.toStrictEqual(new ForbiddenError({ reason: 'Inactive user' }));
 
-				expect(tracker.history.select[1]?.bindings)
+				expect(tracker.history.select[2]?.bindings)
 					.toStrictEqual(['8e2b4c10-5d3a-4f6e-9a7b-000000000060', 1]);
 			});
 		});
@@ -1751,7 +1592,7 @@ describe('Integration Tests', () => {
 				tracker.on.select('directus_user_identities').response({
 					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000043',
 					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000042',
-					kind: 'email',
+					kind: 'password',
 					value: 'ada@example.com',
 				});
 
@@ -1764,7 +1605,7 @@ describe('Integration Tests', () => {
 					.resolves.toBe('8e2b4c10-5d3a-4f6e-9a7b-000000000042');
 
 				expect(tracker.history.select[0]?.bindings)
-					.toStrictEqual(['email', 'ada@example.com', 1]);
+					.toStrictEqual(['password', 'ada@example.com', 1]);
 
 				expect(tracker.history.select[1]?.bindings)
 					.toStrictEqual(['8e2b4c10-5d3a-4f6e-9a7b-000000000042', 1]);
@@ -1799,7 +1640,7 @@ describe('Integration Tests', () => {
 				tracker.on.select('directus_user_identities').response({
 					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000045',
 					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000044',
-					kind: 'email',
+					kind: 'password',
 					value: 'ada@example.com',
 				});
 
@@ -1935,7 +1776,12 @@ describe('Integration Tests', () => {
 
 				expect(superCreateOneSpy).toHaveBeenCalledWith(
 					{
-						email: 'ada@example.com',
+						identities: [{
+							kind: 'password',
+							value: 'ada@example.com',
+							verified: false,
+							primary: true,
+						}],
 						password: 'new-password',
 						role: 'role-id-1',
 						status: 'unverified',
@@ -2003,6 +1849,8 @@ describe('Integration Tests', () => {
 			});
 
 			it('mails a reset link to an allowed url and logs a failure', async () => {
+				tracker.on.select('directus_user_identities').response(undefined);
+
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({
 						id: 'user-id-47',
@@ -2047,6 +1895,8 @@ describe('Integration Tests', () => {
 			});
 
 			it('mails a reset link to the admin app when no url is given', async () => {
+				tracker.on.select('directus_user_identities').response(undefined);
+
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({
 						id: 'user-id-48',
@@ -2147,6 +1997,299 @@ describe('Integration Tests', () => {
 						ip: '10.0.0.2',
 					},
 				});
+			});
+		});
+
+		describe('registerUser with a release token (point 1 D)', () => {
+			it('drops the unverified hold, registers the address verified', async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta({
+						public_registration: true,
+						public_registration_verify_email: true,
+						public_registration_role: 'role-id-1',
+					}, { scopedCacheFingerprints: [] }));
+
+				vi.mocked(verifyJWT).mockReturnValueOnce({
+					identity: '8e2b4c10-5d3a-4f6e-9a7b-000000000071',
+					scope: 'release-unverified-identity',
+				} as any);
+
+				tracker.on.select('directus_user_identities').response({
+					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000071',
+					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000070',
+					kind: 'password',
+					value: 'ada@example.com',
+					verified: false,
+				});
+
+				await service.registerUser({
+					email: 'ada@example.com',
+					password: 'new-password',
+					token: 'release-token',
+				});
+
+				expect(ItemsService.prototype.deleteMany).toHaveBeenCalledWith(
+					['8e2b4c10-5d3a-4f6e-9a7b-000000000071'],
+					undefined,
+				);
+
+				expect(superCreateOneSpy).toHaveBeenCalledWith({
+					identities: [{
+						kind: 'password',
+						value: 'ada@example.com',
+						verified: true,
+						primary: true,
+					}],
+					password: 'new-password',
+					role: 'role-id-1',
+					status: 'active',
+					first_name: null,
+					last_name: null,
+				});
+
+				expect(MailService.prototype.send).not.toHaveBeenCalled();
+			});
+
+			it('refuses a token releasing a verified hold', async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta(
+						{ public_registration: true },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				vi.mocked(verifyJWT).mockReturnValueOnce({
+					identity: '8e2b4c10-5d3a-4f6e-9a7b-000000000073',
+					scope: 'release-unverified-identity',
+				} as any);
+
+				tracker.on.select('directus_user_identities').response({
+					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000073',
+					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000072',
+					kind: 'password',
+					value: 'ada@example.com',
+					verified: true,
+				});
+
+				await expect(service.registerUser({
+					email: 'ada@example.com',
+					password: 'new-password',
+					token: 'release-token',
+				})).rejects.toStrictEqual(new ForbiddenError({
+					reason: 'Not a token releasing this address',
+				}));
+
+				expect(superCreateOneSpy).not.toHaveBeenCalled();
+			});
+
+			it('refuses a token of another scope', async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta(
+						{ public_registration: true },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				vi.mocked(verifyJWT).mockReturnValueOnce({
+					identity: '8e2b4c10-5d3a-4f6e-9a7b-000000000075',
+					scope: 'password-reset',
+				} as any);
+
+				await expect(service.registerUser({
+					email: 'ada@example.com',
+					password: 'new-password',
+					token: 'reset-token',
+				})).rejects.toStrictEqual(new ForbiddenError({
+					reason: 'Not a token releasing this address',
+				}));
+
+				expect(tracker.history.select).toStrictEqual([]);
+			});
+		});
+
+		describe('requestPasswordReset on an unverified hold (point 1 D)', () => {
+			it('mails the provider the account logs in with, no reset token', async () => {
+				tracker.on.select('directus_user_identities').responseOnce({
+					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000081',
+					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000080',
+					kind: 'password',
+					value: 'ada@example.com',
+					verified: false,
+				});
+
+				tracker.on.select('directus_user_identities')
+					.responseOnce({ kind: 'github' });
+
+				const signToken = vi.spyOn(jwt, 'sign')
+					.mockReturnValueOnce('release-token' as any);
+
+				const getUserByEmail = vi.spyOn(
+					UsersService.prototype as any,
+					'getUserByEmail',
+				);
+
+				onTestFinished(() => getUserByEmail.mockRestore());
+
+				await service.requestPasswordReset('ada@example.com', null);
+
+				expect(signToken).toHaveBeenCalledWith(
+					{
+						identity: '8e2b4c10-5d3a-4f6e-9a7b-000000000081',
+						scope: 'release-unverified-identity',
+					},
+					expect.any(String),
+					{ expiresIn: '1d', issuer: 'directus' },
+				);
+
+				expect(MailService.prototype.send).toHaveBeenCalledWith({
+					to: 'ada@example.com',
+					subject: 'Password Reset Request',
+					text: 'This address logs in with "github".\n'
+						+ 'Not yours? Register it: release-token',
+				});
+
+				expect(tracker.history.select[1]?.bindings).toStrictEqual([
+					'8e2b4c10-5d3a-4f6e-9a7b-000000000080',
+					'8e2b4c10-5d3a-4f6e-9a7b-000000000081',
+					1,
+				]);
+
+				expect(getUserByEmail).not.toHaveBeenCalled();
+			});
+
+			it('names password when the hold is the only identity', async () => {
+				tracker.on.select('directus_user_identities').responseOnce({
+					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000083',
+					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000082',
+					kind: 'password',
+					value: 'ada@example.com',
+					verified: false,
+				});
+
+				tracker.on.select('directus_user_identities').responseOnce(undefined);
+				vi.spyOn(jwt, 'sign').mockReturnValueOnce('release-token' as any);
+
+				await service.requestPasswordReset('ada@example.com', null);
+
+				expect(MailService.prototype.send).toHaveBeenCalledWith({
+					to: 'ada@example.com',
+					subject: 'Password Reset Request',
+					text: 'This address logs in with "password".\n'
+						+ 'Not yours? Register it: release-token',
+				});
+			});
+		});
+
+		describe('addPasswordIdentity (point 6 C)', () => {
+			it('adds an unverified identity and mails its token', async () => {
+				const signToken = vi.spyOn(jwt, 'sign')
+					.mockReturnValueOnce('verify-token' as any);
+
+				await expect(service.addPasswordIdentity(
+					'8e2b4c10-5d3a-4f6e-9a7b-000000000090',
+					'ada@example.com',
+				)).resolves.toBe('user-id-1');
+
+				expect(checkUniqueEmailsSpy).toHaveBeenCalledWith(['ada@example.com']);
+
+				expect(superCreateOneSpy).toHaveBeenCalledWith({
+					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000090',
+					kind: 'password',
+					value: 'ada@example.com',
+					verified: false,
+					primary: false,
+				});
+
+				expect(signToken).toHaveBeenCalledWith(
+					{ identity: 'user-id-1', scope: 'identity-verification' },
+					expect.any(String),
+					{ expiresIn: undefined, issuer: 'directus' },
+				);
+
+				expect(MailService.prototype.send).toHaveBeenCalledWith({
+					to: 'ada@example.com',
+					subject: 'Verify your email address',
+					text: 'Verify this address: verify-token',
+				});
+			});
+
+			it('logs a verification mail that fails', async () => {
+				vi.spyOn(jwt, 'sign').mockReturnValueOnce('verify-token' as any);
+				const mailError = new Error('SMTP down');
+
+				vi.mocked(MailService.prototype.send)
+					.mockRejectedValueOnce(mailError);
+
+				const logError = vi.spyOn(useLogger(), 'error').mockReturnValue();
+				onTestFinished(() => logError.mockRestore());
+
+				await service.addPasswordIdentity(
+					'8e2b4c10-5d3a-4f6e-9a7b-000000000091',
+					'ada@example.com',
+				);
+
+				await vi.waitFor(() => {
+					expect(logError).toHaveBeenCalledWith(
+						mailError,
+						'Could not send address verification mail',
+					);
+				});
+			});
+
+			it('refuses an address that is no email', async () => {
+				await expect(service.addPasswordIdentity(
+					'8e2b4c10-5d3a-4f6e-9a7b-000000000092',
+					'not-an-email',
+				)).rejects.toStrictEqual(new FailedValidationError({
+					field: 'email',
+					type: 'email',
+					path: [],
+				}));
+
+				expect(superCreateOneSpy).not.toHaveBeenCalled();
+				expect(MailService.prototype.send).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('readOpenPublicRegistration (point 32 B)', () => {
+			it.each([undefined, true])('opens with the setting on and the flag %s', async (
+				providerFlag,
+			) => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta({
+						public_registration: true,
+						public_registration_role: 'role-id-1',
+					}, { scopedCacheFingerprints: [] }));
+
+				await expect(readOpenPublicRegistration(
+					{ knex: db, schema },
+					providerFlag,
+				)).resolves.toStrictEqual({
+					public_registration_role: 'role-id-1',
+					public_registration_verify_email: false,
+					public_registration_email_filter: null,
+				});
+			});
+
+			it.each([
+				[true, false],
+				[false, true],
+				[false, undefined],
+				[null, true],
+			])('stays closed with the setting %s and the flag %s', async (
+				publicRegistration,
+				providerFlag,
+			) => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta(
+						{ public_registration: publicRegistration },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				await expect(readOpenPublicRegistration(
+					{ knex: db, schema },
+					providerFlag,
+				)).rejects.toStrictEqual(new ForbiddenError({
+					reason: 'Public registration is disabled',
+				}));
 			});
 		});
 	});

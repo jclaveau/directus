@@ -122,14 +122,11 @@ describe('notification emails', () => {
 
 		expect(tracker.history.select).toMatchObject([{
 			sql: oneLine`
-				select "identity"."value"
-				from "directus_user_identities" as "identity"
-				left join "directus_users" as "owner"
-				on "owner"."primary_identity" = "identity"."id"
-				where "identity"."user" = ? and "identity"."kind" = ?
-				order by "owner"."id" IS NULL, "identity"."id" asc limit ?
+				select "value" from "directus_user_identities"
+				where "user" = ? and "kind" = ?
+				order by "primary" desc, "date_created" asc, "id" asc limit ?
 			`,
-			bindings: ['user-a', 'email', 1],
+			bindings: ['user-a', 'password', 1],
 		}]);
 
 		expect(vi.mocked(MailService.prototype.send).mock.calls).toEqual([[{

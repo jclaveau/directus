@@ -17,6 +17,7 @@ const mockedDeps = vi.hoisted(() => {
 	return {
 		logger: { warn: vi.fn(), error: vi.fn() },
 		createOne: vi.fn(),
+		readOpenPublicRegistration: vi.fn(),
 		createIdentity: vi.fn(),
 		updateIdentity: vi.fn(),
 	};
@@ -61,6 +62,7 @@ vi.mock('../../services/users.js', () => {
 		UsersService: vi.fn(function () {
 			return { createOne: mockedDeps.createOne };
 		}),
+		readOpenPublicRegistration: mockedDeps.readOpenPublicRegistration,
 	};
 });
 
@@ -107,21 +109,8 @@ afterEach(() => {
 });
 
 describe('SAMLAuthDriver getUserID', () => {
-	test('creates a first-login user with the default role', async () => {
-		knexTracker.on.select('"id" = ?').response({
-			id: 'identity-1',
-			user: 'user-1',
-			kind: 'saml',
-			value: 'ada',
-		});
-
+	test('a first login of an unknown subject creates no user', async () => {
 		knexTracker.on.select('directus_user_identities').response(undefined);
-		knexTracker.on.update('directus_users').response(1);
-		mockedDeps.createOne.mockResolvedValue('user-1');
-
-		mockedDeps.createIdentity
-			.mockResolvedValueOnce('identity-1')
-			.mockResolvedValueOnce('identity-2');
 
 		const samlDriver = new SAMLAuthDriver(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
@@ -132,74 +121,17 @@ describe('SAMLAuthDriver getUserID', () => {
 				defaultRoleId: 'role-default',
 				identifierKey: 'uid',
 				emailKey: 'mail',
-				givenNameKey: 'givenName',
-				familyNameKey: 'sn',
 			},
 		);
 
-		const userId = await samlDriver.getUserID({
-			uid: 'Ada',
-			mail: 'ada@example.com',
-			givenName: 'Ada',
-			sn: 'Lovelace',
-		});
-
-		expect(userId).toBe('user-1');
-
-		expect(mockedDeps.createOne.mock.calls).toEqual([[{
-			first_name: 'Ada',
-			last_name: 'Lovelace',
-			role: 'role-default',
-		}]]);
-
-		expect(mockedDeps.createIdentity.mock.calls).toEqual([
-			[{
-				user: 'user-1',
-				kind: 'saml',
-				value: 'ada',
-				verified: true,
-				auth_data: null,
-				user_info: {
-					uid: 'Ada',
-					mail: 'ada@example.com',
-					givenName: 'Ada',
-					sn: 'Lovelace',
-				},
-				scope: null,
-			}],
-			[{
-				user: 'user-1',
-				kind: 'email',
-				value: 'ada@example.com',
-				verified: false,
-			}],
-		]);
-
-		expect(knexTracker.history.update).toMatchObject([{
-			sql: 'update "directus_users" set "primary_identity" = ? where "id" = ?',
-			bindings: ['identity-2', 'user-1'],
-		}]);
-	});
-
-	test('a first login with a verified email required creates no user', async () => {
-		knexTracker.on.select('directus_user_identities').response(undefined);
-
-		await expect(new SAMLAuthDriver(
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
-			{
-				provider: 'saml',
-				allowPublicRegistration: true,
-				defaultRoleId: 'role-default',
-				identifierKey: 'uid',
-				emailKey: 'mail',
-			},
-		).getUserID({ uid: 'Ada', mail: 'ada@example.com' }))
+		await expect(samlDriver.getUserID({ uid: 'Ada', mail: 'ada@example.com' }))
 			.rejects.toThrow(new InvalidCredentialsError());
 
 		expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
-			'[SAML] Unverified email can\'t create a user for provider "saml"',
+			'[SAML] No user holds this identity of provider "saml"',
 		);
 
+		expect(mockedDeps.readOpenPublicRegistration).not.toHaveBeenCalled();
 		expect(mockedDeps.createOne).not.toHaveBeenCalled();
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 	});
@@ -237,8 +169,105 @@ describe('SAMLAuthDriver getUserID', () => {
 
 		expect(mockedDeps.updateIdentity.mock.calls).toEqual([[
 			'identity-1',
-			{ user_info: { uid: 'Ada' }, scope: null },
+			{ email: null, user_info: { uid: 'Ada' }, scope: null },
 		]]);
+	});
+});
+
+describe('SAMLAuthDriver getIdentity to register', () => {
+	test('creates the user with its SAML identity and the default role', async () => {
+		mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+			public_registration_role: 'role-public',
+			public_registration_verify_email: false,
+			public_registration_email_filter: null,
+		});
+
+		knexTracker.on.select('directus_user_identities').responseOnce(undefined);
+
+		knexTracker.on.select('directus_user_identities').response({
+			id: 'identity-1',
+			user: 'user-1',
+			kind: 'saml',
+			value: 'ada',
+		});
+
+		mockedDeps.createOne.mockResolvedValue('user-1');
+
+		const samlDriver = new SAMLAuthDriver(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				provider: 'saml',
+				requireVerifiedEmail: false,
+				allowPublicRegistration: true,
+				defaultRoleId: 'role-default',
+				identifierKey: 'uid',
+				emailKey: 'mail',
+				givenNameKey: 'givenName',
+				familyNameKey: 'sn',
+			},
+		);
+
+		await expect(samlDriver.getIdentity(
+			{ uid: 'Ada', mail: 'ada@example.com', givenName: 'Ada', sn: 'Lovelace' },
+			{ purpose: 'register', linkUser: null },
+		)).resolves.toEqual({
+			id: 'identity-1',
+			user: 'user-1',
+			kind: 'saml',
+			value: 'ada',
+		});
+
+		expect(mockedDeps.createOne.mock.calls).toEqual([[{
+			first_name: 'Ada',
+			last_name: 'Lovelace',
+			role: 'role-default',
+			identities: [{
+				kind: 'saml',
+				value: 'ada',
+				verified: true,
+				primary: true,
+				email: 'ada@example.com',
+				auth_data: null,
+				user_info: {
+					uid: 'Ada',
+					mail: 'ada@example.com',
+					givenName: 'Ada',
+					sn: 'Lovelace',
+				},
+				scope: null,
+			}],
+		}]]);
+
+		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+	});
+
+	test('a verified email required registers no user', async () => {
+		mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+			public_registration_role: 'role-public',
+			public_registration_verify_email: false,
+			public_registration_email_filter: null,
+		});
+
+		await expect(new SAMLAuthDriver(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				provider: 'saml',
+				allowPublicRegistration: true,
+				defaultRoleId: 'role-default',
+				identifierKey: 'uid',
+				emailKey: 'mail',
+			},
+		).getIdentity(
+			{ uid: 'Ada', mail: 'ada@example.com' },
+			{ purpose: 'register', linkUser: null },
+		)).rejects.toThrow(new InvalidCredentialsError());
+
+		expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
+			'[SAML] Unverified email can\'t create a user for provider "saml"',
+		);
+
+		expect(mockedDeps.createOne).not.toHaveBeenCalled();
+		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 	});
 });
 
