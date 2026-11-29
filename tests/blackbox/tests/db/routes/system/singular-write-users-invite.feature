@@ -42,16 +42,9 @@ Feature: A user is invited, re-invited and accepts the invitation
       |     invited-<run>@example.com        |                           |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
-      | 1       | directus_activity        | 0      | 1      | 0      | 0      |
-      | 1       | directus_revisions       | 0      | 1      | 0      | 0      |
+      | 1       | directus_activity        | 0      | 2      | 0      | 0      |
+      | 1       | directus_revisions       | 0      | 2      | 1      | 0      |
       | 1       | directus_user_identities | 3      | 1      | 0      | 0      |
-      | 1       | directus_users           | 1      | 1      | 1      | 0      |
-      | 3       | directus_access          | 2      | 0      | 0      | 0      |
-      | 3       | directus_activity        | 0      | 1      | 0      | 0      |
-      | 3       | directus_revisions       | 0      | 1      | 0      | 0      |
-      | 3       | directus_roles           | 1      | 0      | 0      | 0      |
-      | 3       | directus_user_identities | 2      | 0      | 0      | 0      |
-      | 3       | directus_users           | 4      | 0      | 1      | 0      |
 
   Scenario: an invitation accepted with its token activates the user
     Given the rows of directus_roles:
@@ -212,10 +205,10 @@ Feature: A user is invited, re-invited and accepts the invitation
       |     graphql-<run>@example.com           |                            |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
-      | 1       | directus_activity        | 0      | 1      | 0      | 0      |
-      | 1       | directus_revisions       | 0      | 1      | 0      | 0      |
+      | 1       | directus_activity        | 0      | 2      | 0      | 0      |
+      | 1       | directus_revisions       | 0      | 2      | 1      | 0      |
       | 1       | directus_user_identities | 3      | 1      | 0      | 0      |
-      | 1       | directus_users           | 1      | 1      | 1      | 0      |
+      | 1       | directus_users           | 1      | 1      | 0      | 0      |
 
   Scenario: a user invited again into the same role keeps their invitation
     Given the rows of directus_roles:

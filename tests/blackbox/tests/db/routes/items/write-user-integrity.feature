@@ -35,10 +35,10 @@ Feature: A nested write to users, roles or policies hands its user checks up
       |   fields: status                             |                      |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
-      | 1       | directus_activity        | 0      | 2      | 0      | 0      |
-      | 1       | directus_revisions       | 0      | 2      | 1      | 0      |
+      | 1       | directus_activity        | 0      | 3      | 0      | 0      |
+      | 1       | directus_revisions       | 0      | 3      | 2      | 0      |
       | 1       | directus_user_identities | 2      | 1      | 0      | 0      |
-      | 1       | directus_users           | 2      | 1      | 1      | 0      |
+      | 1       | directus_users           | 2      | 1      | 0      | 0      |
       | 1       | test_write_user_link     | 1      | 1      | 0      | 0      |
 
   Scenario: an any-to-one field activates the existing user it holds
@@ -67,10 +67,10 @@ Feature: A nested write to users, roles or policies hands its user checks up
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
       | 1       | directus_access          | 1      | 0      | 0      | 0      |
-      | 1       | directus_activity        | 0      | 1      | 0      | 0      |
-      | 1       | directus_revisions       | 0      | 1      | 0      | 0      |
+      | 1       | directus_activity        | 0      | 2      | 0      | 0      |
+      | 1       | directus_revisions       | 0      | 2      | 1      | 0      |
       | 1       | directus_user_identities | 3      | 1      | 0      | 0      |
-      | 1       | directus_users           | 2      | 1      | 1      | 0      |
+      | 1       | directus_users           | 2      | 1      | 0      | 0      |
       | 2       | directus_access          | 1      | 0      | 0      | 0      |
       | 2       | directus_activity        | 0      | 2      | 0      | 0      |
       | 2       | directus_revisions       | 0      | 2      | 1      | 0      |
@@ -116,11 +116,11 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | 1       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
       | 1       | directus_users           | 1      | 0      | 0      | 0      | 0    |
       | 2       | directus_access          | 3      | 0      | 0      | 0      | 0    |
-      | 2       | directus_activity        | 0      | 1      | 0      | 0      | 0    |
-      | 2       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
+      | 2       | directus_activity        | 0      | 2      | 0      | 0      | 0    |
+      | 2       | directus_revisions       | 0      | 2      | 1      | 0      | 0    |
       | 2       | directus_roles           | 1      | 0      | 0      | 0      | 0    |
       | 2       | directus_user_identities | 3      | 1      | 0      | 0      | 0    |
-      | 2       | directus_users           | 2      | 1      | 1      | 0      | 0    |
+      | 2       | directus_users           | 2      | 1      | 0      | 0      | 0    |
       | 3       | directus_access          | 1      | 1      | 0      | 0      | 0    |
       | 3       | directus_activity        | 0      | 1      | 0      | 0      | 0    |
       | 3       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
@@ -168,10 +168,10 @@ Feature: A nested write to users, roles or policies hands its user checks up
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete | with |
       | 1       | directus_access          | 1      | 0      | 0      | 0      | 0    |
-      | 1       | directus_activity        | 0      | 1      | 0      | 0      | 0    |
-      | 1       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
+      | 1       | directus_activity        | 0      | 2      | 0      | 0      | 0    |
+      | 1       | directus_revisions       | 0      | 2      | 1      | 0      | 0    |
       | 1       | directus_user_identities | 3      | 1      | 0      | 0      | 0    |
-      | 1       | directus_users           | 2      | 1      | 1      | 0      | 0    |
+      | 1       | directus_users           | 2      | 1      | 0      | 0      | 0    |
       | 2       | directus_access          | 1      | 1      | 0      | 0      | 0    |
       | 2       | directus_activity        | 0      | 1      | 0      | 0      | 0    |
       | 2       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
@@ -226,10 +226,10 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | 1       | directus_roles           | 2      | 1      | 0      | 0      |
       | 1       | directus_users           | 2      | 0      | 0      | 0      |
       | 2       | directus_access          | 1      | 0      | 0      | 0      |
-      | 2       | directus_activity        | 0      | 1      | 0      | 0      |
-      | 2       | directus_revisions       | 0      | 1      | 0      | 0      |
+      | 2       | directus_activity        | 0      | 2      | 0      | 0      |
+      | 2       | directus_revisions       | 0      | 2      | 1      | 0      |
       | 2       | directus_user_identities | 3      | 1      | 0      | 0      |
-      | 2       | directus_users           | 2      | 1      | 1      | 0      |
+      | 2       | directus_users           | 2      | 1      | 0      | 0      |
       | 3       | directus_access          | 4      | 0      | 0      | 0      |
       | 3       | directus_activity        | 0      | 2      | 0      | 0      |
       | 3       | directus_revisions       | 0      | 1      | 0      | 0      |
@@ -260,11 +260,11 @@ Feature: A nested write to users, roles or policies hands its user checks up
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
       | 1       | directus_access          | 2      | 0      | 0      | 0      |
-      | 1       | directus_activity        | 0      | 2      | 0      | 0      |
-      | 1       | directus_revisions       | 0      | 1      | 0      | 0      |
+      | 1       | directus_activity        | 0      | 3      | 0      | 0      |
+      | 1       | directus_revisions       | 0      | 2      | 1      | 0      |
       | 1       | directus_roles           | 5      | 0      | 0      | 0      |
       | 1       | directus_user_identities | 2      | 1      | 0      | 0      |
-      | 1       | directus_users           | 3      | 1      | 1      | 0      |
+      | 1       | directus_users           | 3      | 1      | 0      | 0      |
 
   Scenario: a role's users updating a user outside it activate it and move it in
     When these requests get these responses:
@@ -297,10 +297,10 @@ Feature: A nested write to users, roles or policies hands its user checks up
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
       | 1       | directus_access          | 1      | 0      | 0      | 0      |
-      | 1       | directus_activity        | 0      | 1      | 0      | 0      |
-      | 1       | directus_revisions       | 0      | 1      | 0      | 0      |
+      | 1       | directus_activity        | 0      | 2      | 0      | 0      |
+      | 1       | directus_revisions       | 0      | 2      | 1      | 0      |
       | 1       | directus_user_identities | 3      | 1      | 0      | 0      |
-      | 1       | directus_users           | 2      | 1      | 1      | 0      |
+      | 1       | directus_users           | 2      | 1      | 0      | 0      |
       | 2       | directus_access          | 4      | 0      | 0      | 0      |
       | 2       | directus_activity        | 0      | 2      | 0      | 0      |
       | 2       | directus_revisions       | 0      | 1      | 0      | 0      |
@@ -336,10 +336,10 @@ Feature: A nested write to users, roles or policies hands its user checks up
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
       | 1       | directus_access          | 1      | 0      | 0      | 0      |
-      | 1       | directus_activity        | 0      | 1      | 0      | 0      |
-      | 1       | directus_revisions       | 0      | 1      | 0      | 0      |
+      | 1       | directus_activity        | 0      | 2      | 0      | 0      |
+      | 1       | directus_revisions       | 0      | 2      | 1      | 0      |
       | 1       | directus_user_identities | 3      | 1      | 0      | 0      |
-      | 1       | directus_users           | 2      | 1      | 1      | 0      |
+      | 1       | directus_users           | 2      | 1      | 0      | 0      |
       | 2       | directus_access          | 4      | 0      | 0      | 0      |
       | 2       | directus_activity        | 0      | 2      | 0      | 0      |
       | 2       | directus_revisions       | 0      | 1      | 0      | 0      |

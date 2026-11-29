@@ -1,7 +1,8 @@
 import { getUrl } from '@common/config';
 import vendors, { type Vendor } from '@common/get-dbs-to-test';
+import { USER } from '@common/variables';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 describe('/auth/login/saml', () => {
 	const authCookies = {} as Record<Vendor, string>;
@@ -85,6 +86,18 @@ describe('/auth/login/saml', () => {
 	});
 
 	describe('POST /acs', () => {
+		// A SAML login never registers (point 31 B): the account of the IdP's
+		// `user1`, whose `uid` is 1, holds its SAML identity before it logs in
+		beforeAll(async () => {
+			for (const vendor of vendors) {
+				await request(getUrl(vendor))
+					.post('/users')
+					.send({ identities: [{ kind: 'saml', value: '1' }] })
+					.set('Authorization', `Bearer ${USER.ADMIN.TOKEN}`)
+					.expect(200);
+			}
+		});
+
 		describe('when no redirect is provided', () => {
 			describe('returns directus refresh token in JSON', () => {
 				it.each(vendors)('%s', async (vendor) => {

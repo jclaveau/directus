@@ -337,11 +337,18 @@ export class UsersService extends ItemsService {
 
 				const nestedIdentities = toNestedIdentities(payload);
 
-				if (nestedIdentities.created.length === 0) {
+				// A user not written yet holds no identity: a row naming its own id is
+				// created with it, as a nested create writes a key no row holds
+				const identityRows = [
+					...nestedIdentities.created,
+					...nestedIdentities.updated,
+				];
+
+				if (identityRows.length === 0) {
 					throw new InvalidPayloadError({ reason: 'A user needs an identity' });
 				}
 
-				createdIdentities.push(...nestedIdentities.created);
+				createdIdentities.push(...identityRows);
 			}
 
 			await this.checkPasswordIdentityValues(createdIdentities);

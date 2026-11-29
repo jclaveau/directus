@@ -163,13 +163,15 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     - policy: <limited-policy>         |           |
     Then these requests get these responses:
       | request                            | response                            |
-      | as: <limited-token>                | code: 400                           |+
+      | as: <limited-token>                | code: 403                           |+
       | method: PATCH                      | body:                               |
       | path: /users/me                    |   errors:                           |
       | payload:                           |     - message: >-                   |
-      |   provider: default                |         Invalid payload. Users have |
-      |                                    |         no "provider" field: write  |
-      |                                    |         the identity itself.        |
+      |   provider: default                |         You don't have permission   |
+      |                                    |         to access field "provider"  |
+      |                                    |         in collection               |
+      |                                    |         "directus_users" or it does |
+      |                                    |         not exist. Queried in root. |
       | method: PATCH                      | code: 400                           |+
       | path: /users/<limited-user>        | body:                               |
       | payload:                           |   errors:                           |

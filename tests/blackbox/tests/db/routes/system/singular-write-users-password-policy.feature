@@ -41,11 +41,11 @@ Feature: A single user's password is checked against the password policy
       | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
       | 1       | directus_users           | 1      | 0      | 0      | 0      |
       | 3       | directus_access          | 1      | 0      | 0      | 0      |
-      | 3       | directus_activity        | 0      | 1      | 0      | 0      |
-      | 3       | directus_revisions       | 0      | 1      | 0      | 0      |
+      | 3       | directus_activity        | 0      | 2      | 0      | 0      |
+      | 3       | directus_revisions       | 0      | 2      | 1      | 0      |
       | 3       | directus_settings        | 1      | 0      | 0      | 0      |
       | 3       | directus_user_identities | 3      | 1      | 0      | 0      |
-      | 3       | directus_users           | 2      | 1      | 1      | 0      |
+      | 3       | directus_users           | 2      | 1      | 0      | 0      |
 
   Scenario: a batch creating a user with an empty password is checked like a single create
     Given these requests are sent:

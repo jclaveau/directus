@@ -513,11 +513,11 @@ export function createOAuth2AuthRouter(
 			} catch (error: any) {
 				// Prompt user for a new refresh_token if invalidated
 				if (isDirectusError(error, ErrorCode.InvalidToken) && !prompt) {
-					return await startFlow(res, {
-						redirect,
-						prompt: true,
-						linkUser: linkUser ?? null,
-					});
+					const redirectQuery = redirect
+						? `redirect=${redirect}&`
+						: '';
+
+					return res.redirect(`./?${redirectQuery}prompt=true`);
 				}
 
 				if (redirect) {

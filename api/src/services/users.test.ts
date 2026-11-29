@@ -277,6 +277,26 @@ describe('Integration Tests', () => {
 				expect(checkUniqueEmailsSpy).not.toBeCalled();
 			});
 
+			it('creates an identity naming its own id with the user', async () => {
+				const opts: MutationOptions = {};
+
+				await service.createMany(
+					[{
+						identities: [{
+							id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000a1',
+							kind: 'password',
+							value: 'ada@example.com',
+						}],
+					}],
+					opts,
+				);
+
+				expect(opts.preMutationError).toBe(undefined);
+
+				expect(checkUniqueEmailsSpy)
+					.toHaveBeenCalledWith(['ada@example.com']);
+			});
+
 			it('refuses an empty email', async () => {
 				const opts: MutationOptions = {};
 

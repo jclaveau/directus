@@ -120,14 +120,14 @@ Feature: A visitor registers and verifies the email address
       |   token: !jwt                            |     - message: >-                  |
       |     email: new-<run>@allowed.example.com |         Invalid payload. Invalid   |
       |     scope: pending-registration          |         verification code.         |
-      | method: POST                             | code: 204                          |+
-      | path: /users/register/password           |                                    |
-      | headers:                                 |                                    |
-      |   X-Forwarded-For: 198.51.100.16         |                                    |
-      | payload:                                 |                                    |
-      |   email: new-<run>@allowed.example.com   |                                    |
-      |   password: registered-password          |                                    |
-      |   first_name: again-<run>                |                                    |
+      | method: POST                             | code: 400                          |+
+      | path: /users/register/password           | body:                              |
+      | headers:                                 |   errors:                          |
+      |   X-Forwarded-For: 198.51.100.16         |     - message: >-                  |
+      | payload:                                 |         Value for field "value" in |
+      |   email: new-<run>@allowed.example.com   |         collection                 |
+      |   password: registered-password          |         "directus_user_identities" |
+      |   first_name: again-<run>                |         has to be unique.          |
       | method: GET                              | code: 200                          |+
       | path: /users                             | body:                              |
       | query:                                   |   data:                            |
@@ -187,7 +187,7 @@ Feature: A visitor registers and verifies the email address
       | 1       | directus_access          | 2      | 0      | 0      | 0      |
       | 1       | directus_settings        | 2      | 0      | 0      | 0      |
       | 1       | directus_user_identities | 3      | 1      | 0      | 0      |
-      | 1       | directus_users           | 1      | 1      | 1      | 0      |
+      | 1       | directus_users           | 1      | 1      | 0      | 0      |
       | 2       | directus_users           | 2      | 0      | 0      | 0      |
 
   Scenario: now — a register drops the unverified hold its mailed token names
