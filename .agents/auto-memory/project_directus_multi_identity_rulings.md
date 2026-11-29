@@ -157,8 +157,10 @@ logout call the provider that opened the session.
   is Directus's own password store, not posix), 1 (jean: add an identity only from a
   logged-in session; overturns S3 A; an IdP sending an unverified address squats it
   today, sso-identity.ts:363), 7 (refuse provider/external_identifier like email).
-- **Round 3, jean 2026-11-28:** 15 = A (users service refuses a primary_identity
-  of another account) + an account with no primary takes "the first" identity
+- **Round 3, jean 2026-11-28:** 15 = the `primary` FLAG (b772's 15 B; jean
+  2026-11-29 corrected my misread as a772's 15 A): `directus_users.primary_identity`
+  is DROPPED, each identity row gets `primary` boolean with unique(user) where
+  primary; an account with no flagged row takes "the first" identity
   = the oldest by a new `date_created` column (default now(); jean 15 B, uuids
   being random); also picks the replacement of a removed primary (point 9). 24 = B: the local drivers' kind is
   renamed `password` (value = the address), for every local driver whatever its
@@ -176,6 +178,13 @@ logout call the provider that opened the session.
   bob's `password` identity verified. A verified hold is never dropped (9 A:
   admin moves it). Closes the takeover where a reset on ada's unverified primary
   handed bob ada's account. New blackbox step `these mails were sent`.
+- **Round 5, jean 2026-11-29:** 2 = A (an SSO login never adds a `password`
+  identity; the address stays in user_info; identities added only from a logged-in
+  link). 7 = B (users PATCH refuses provider/external_identifier). 13: down()
+  refuses an account holding 2+ SSO or 2+ password identities, the consumer dev
+  fixes it first. 29 = A (remove button hidden on the last identity). Asked: 4/5/26
+  link flow example, 6 (jean: identities only added or deleted, never edited), 11
+  rewrite, 14 (a provider interface), 17/30 rewritten without primary_identity.
 - **Dropped by that review (reviewer's call, not jean's):** `verifyPassword` skipping
   an unconfigured provider (ends in `InvalidCredentialsError`); misleading log text on
   concurrent email syncs; concurrent first logins of one subject → 403 (predates #772).
