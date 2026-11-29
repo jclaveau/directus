@@ -202,7 +202,11 @@ logout call the provider that opened the session.
   address stays in user_info). Asked: 26 B (login callback routed by the cookie's
   linkUser) vs 26 C (own `/users/me/identities/<provider>/callback`, a 2nd redirect
   URI the consumer registers at the IdP; oauth2.ts:68 / openid.ts:79 build one fixed
-  redirect_uri today), and 31 (does a first SSO login still create the account). The reviewer's held rename list
+  redirect_uri today), and 31 (does a first SSO login still create the account).
+- **31 = A (2026-11-29):** a first SSO login of an unknown subject is refused
+  ("Invalid user credentials."); an account is made only by register or an admin.
+  `AUTH_<PROVIDER>_ALLOW_PUBLIC_REGISTRATION` loses its effect: handle it at build
+  (refuse at boot naming the var, per the bad-env-var rule, or drop it). The reviewer's held rename list
   was never saved: re-propose names at build for `link-user`, `sso-identity`,
   `user-identities`, `verified-email`, `app/src/utils/user-email.ts`. 1 D adds a
   blackbox step `these mails were sent`.
