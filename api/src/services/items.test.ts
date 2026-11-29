@@ -7762,7 +7762,6 @@ describe('Services / Items / a batched upsert', () => {
 					role: 'a0000000-0000-4000-8000-000000000001',
 					status: 'active',
 					identities: [{
-						id: '30000000-0000-4000-8000-000000000003',
 						kind: 'password',
 						value: 'ada@example.com',
 						primary: true,
@@ -7846,7 +7845,6 @@ describe('Services / Items / a batched upsert', () => {
 					role: 'e0000000-0000-4000-8000-000000000001',
 					status: 'active',
 					identities: [{
-						id: '30000000-0000-4000-8000-000000000003',
 						kind: 'password',
 						value: 'ada@example.com',
 						primary: true,

@@ -235,8 +235,13 @@ beforeEach(() => {
 		},
 	};
 
-	mockDb = vi.fn((table: string) => {
-		lastTable = table;
+	// An aliased sub-query (`db({ alias: table })`) builds inside the outer
+	// query, so the outer table keeps its staged rows.
+	mockDb = vi.fn((table: string | Record<string, string>) => {
+		if (typeof table === 'string') {
+			lastTable = table;
+		}
+
 		return builder;
 	});
 
