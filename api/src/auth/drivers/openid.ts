@@ -196,11 +196,11 @@ export class OpenIDAuthDriver extends LocalAuthDriver {
 		return generators.codeVerifier();
 	}
 
-	async generateAuthUrl( // bb-out-of-scope: #622 OpenID login
+	async generateAuthUrl(
 		codeVerifier: string,
 		prompt = false,
 		identityPurpose: IdentityPurpose = 'login',
-	): Promise<string> {
+	): Promise<string> { // bb-out-of-scope: #622 OpenID login
 		const { plainCodeChallenge } = this.config;
 
 		try {
@@ -453,10 +453,10 @@ const handleError = (e: any) => {
 	return e;
 };
 
-export function createOpenIDAuthRouter( // bb-out-of-scope: #622 OpenID login
+export function createOpenIDAuthRouter(
 	providerName: string,
 	identityPurpose: IdentityPurpose = 'login',
-): Router {
+): Router { // bb-out-of-scope: #622 OpenID login
 	const router = Router();
 	const env = useEnv();
 	const cookieName = toFlowCookieName('openid', providerName, identityPurpose);

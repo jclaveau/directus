@@ -427,10 +427,10 @@ const ldapEntryToObject = (entry: SearchEntry): Record<string, string | string[]
 	return object;
 };
 
-export function createLDAPAuthRouter( // bb-out-of-scope: #619 LDAP login
+export function createLDAPAuthRouter(
 	provider: string,
 	identityPurpose: IdentityPurpose = 'login',
-): Router {
+): Router { // bb-out-of-scope: #619 LDAP login
 	const router = Router();
 
 	const loginSchema = Joi.object({

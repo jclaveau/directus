@@ -125,11 +125,11 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 		return generators.codeVerifier();
 	}
 
-	generateAuthUrl( // bb-out-of-scope: #622 OAuth2 login
+	generateAuthUrl(
 		codeVerifier: string,
 		prompt = false,
 		identityPurpose: IdentityPurpose = 'login',
-	): string {
+	): string { // bb-out-of-scope: #622 OAuth2 login
 		const { plainCodeChallenge } = this.config;
 
 		try {
@@ -370,10 +370,10 @@ const handleError = (e: any) => {
 	return e;
 };
 
-export function createOAuth2AuthRouter( // bb-out-of-scope: #622 OAuth2 login
+export function createOAuth2AuthRouter(
 	providerName: string,
 	identityPurpose: IdentityPurpose = 'login',
-): Router {
+): Router { // bb-out-of-scope: #622 OAuth2 login
 	const router = Router();
 	const env = useEnv();
 	const cookieName = toFlowCookieName('oauth2', providerName, identityPurpose);
