@@ -239,11 +239,47 @@ logout call the provider that opened the session.
   blackbox step `these mails were sent`.
 - **Build go (jean 2026-11-29: "attack the code, open the pr and /pr-autoreview
   it"):** build pushed to #772 (`736459458b`..`5aa685a634`, merge `dcbf00bb70`);
-  at the 2026-11-29 14:13 handoff the build agent had not reported and the
-  autoreview of that push had not been launched. Brief given to it: no rename beyond
-  what 24 B forces (candidates come back ranked), uncovered decisions come back as
-  open questions. jean confirmed: #772 = multi-identity only ("big enough for one
-  dedicated pr"), multi-role is its own PR.
+  brief given to the build agent: no rename beyond what 24 B forces (candidates come
+  back ranked), uncovered decisions come back as open questions. jean confirmed:
+  #772 = multi-identity only ("big enough for one dedicated pr"), multi-role is its
+  own PR.
+- **Build reported 2026-11-29** (agent's report, not re-verified): head `6232406201`,
+  CI jobs green, codecov API patch 96.38% (`codecov/patch` status not yet posted);
+  `/pr-autoreview 772` launched 2026-11-29 after the report, asked to turn Q1-Q10 +
+  the `OPEN(#772)` markers into now/A/B gherkin blocks without fixing them (its
+  results go in a PR comment; not reported yet); no merge. Partial: 1 D (mail
+  sent, bb step `these mails were sent` waits on Q2); 19 A dissolved under 6 C / 2 A
+  (Q7). 20 = #778.
+- **Open questions Q1-Q10, none ruled (keep numbers):** Q1 migrated identities are
+  `verified:false`, so under 1 D every migrated user's password reset gets the "logs
+  in with" mail: mark migrated rows verified? Q2 mail capture: A mailpit / B sendmail
+  stub / C nodemailer stub (CI: `spawn /usr/sbin/sendmail ENOENT`). Q3 provider the
+  1 D mail names: `primary desc, date_created asc` of the other identities,
+  `password` if the hold is the only one. Q4 link response `{data:{id}}` or the row.
+  Q5 register cookie `<driver>.<provider>.register`. Q6 app: presets subtitle,
+  mention search on `identities.value`, register redirect
+  `/admin/login?continue=`, "Email" label, fieldTypedFrom, no LDAP register button,
+  POST/PATCH identities not wired in the UI. Q7 confirm 19 A moot. Q8 duplicate
+  address within one batch caught only by the DB index (400 RecordNotUnique). Q9 on
+  user create an identity row with an `id` is created: an id owned by another user
+  could move it, refuse? Q10 no down() test.
+- **`OPEN(#772)` markers:** `users.ts:1040` (route the verify-address token goes
+  to), `saml.ts:58` (ACS carries no state, so no SAML register), `auth/auth.ts:39`
+  (driver that never wrote an identity row can't log in), `oauth2.ts:265` +
+  `openid.ts:349` (email syncs only with syncUserInfo on).
+- **Rename candidates, nothing renamed (first = proposed):** `link-user` →
+  link-session-user > session-account > identity-link-target; `sso-identity` →
+  sso-login > provider-identity > identity-resolution; `user-identities` →
+  identities > identity-store > account-identities; `verified-email` →
+  email-verification > address-trust > identity-verification;
+  `app/src/utils/user-email.ts` → user-identity > identity-display >
+  primary-identity.
+- **Behaviour the build changed beyond the rulings:** register of a held address =
+  400 unique error on `directus_user_identities.value`, not 204; nested identity
+  creates now write activity + revision rows (the 11 C "sync write makes no
+  `directus_revisions` row" check was not reported); limited user's `PATCH /users/me
+  {provider}` = 403 field access; CLI `init` writes a raw identity row; the bb
+  scenario "a batch moving an email…" was removed.
 - **Dropped by that review (reviewer's call, not jean's):** `verifyPassword` skipping
   an unconfigured provider (ends in `InvalidCredentialsError`); misleading log text on
   concurrent email syncs; concurrent first logins of one subject → 403 (predates #772).

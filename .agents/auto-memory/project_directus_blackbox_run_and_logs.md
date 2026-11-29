@@ -89,6 +89,11 @@ failure in an earlier setup step (Start database/services) = infra flake → rer
 workflow (workflowName=`Check`); find its run id via `gh run list --branch <b> --json databaseId,workflowName,headSha` filtered by head sha; find the failing job id via `gh run view <run-id> --json jobs`.
 push+PR double-run means two `Check` runs per head — the one WITH the bb jobs is the `pull_request` one.
 
+**Statement-count tables: never fill them from an interleaved log.** #772
+(2026-11-29): tables copied from a log mixing several requests' lines were wrong,
+shard red on `2f49437e21`, redone in `5c71c122df`. Take each table from output
+attributable to its one scenario.
+
 **Server logs artifact (since ae171d4151, #574):** every process a suite spawns
 (own-instance suites included) is teed by `tests/blackbox/setup/server-log-tee.mjs`
 (NODE_OPTIONS `--import`, active when TEST_SAVE_LOGS set; CI = `debug`) into
