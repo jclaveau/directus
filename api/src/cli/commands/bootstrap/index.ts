@@ -6,6 +6,7 @@ import getDatabase, {
 	isInstalled,
 	validateDatabaseConnection,
 } from '../../../database/index.js';
+import { PASSWORD_IDENTITY_KIND } from '../../../auth/utils/user-identities.js';
 import installDatabase from '../../../database/seeds/run.js';
 import { useLogger } from '../../../logger/index.js';
 import { AccessService } from '../../../services/access.js';
@@ -118,5 +119,15 @@ async function createDefaultAdmin(schema: SchemaOverview) {
 
 	const token = env['ADMIN_TOKEN'] ?? null;
 
-	await usersService.createOne({ ...defaultAdminUser, email: adminEmail, password: adminPassword, token, role });
+	await usersService.createOne({
+		...defaultAdminUser,
+		identities: [{
+			kind: PASSWORD_IDENTITY_KIND,
+			value: adminEmail,
+			primary: true,
+		}],
+		password: adminPassword,
+		token,
+		role,
+	});
 }

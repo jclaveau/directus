@@ -5,6 +5,10 @@ import Joi from 'joi';
 import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
 import ora from 'ora';
+import {
+	IDENTITIES_COLLECTION,
+	PASSWORD_IDENTITY_KIND,
+} from '../../../auth/utils/user-identities.js';
 import runMigrations from '../../../database/migrations/run.js';
 import runSeed from '../../../database/seeds/run.js';
 import { generateHash } from '../../../utils/generate-hash.js';
@@ -105,12 +109,23 @@ export default async function init(): Promise<void> {
 	await db('directus_policies').insert({ ...defaultAdminPolicy, id: policy });
 	await db('directus_access').insert({ id: randomUUID(), role, policy });
 
+	const adminId = randomUUID();
+
 	await db('directus_users').insert({
 		...defaultAdminUser,
-		id: randomUUID(),
-		email: firstUser.email.trim(),
+		id: adminId,
 		password: firstUser.password,
 		role,
+	});
+
+	await db(IDENTITIES_COLLECTION).insert({
+		id: randomUUID(),
+		user: adminId,
+		kind: PASSWORD_IDENTITY_KIND,
+		value: firstUser.email.trim(),
+		verified: false,
+		primary: true,
+		date_created: new Date(),
 	});
 
 	await db.destroy();
