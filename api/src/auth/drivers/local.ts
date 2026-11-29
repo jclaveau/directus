@@ -10,6 +10,7 @@ import { respond } from '../../middleware/respond.js';
 import { createDefaultAccountability } from '../../permissions/utils/create-default-accountability.js';
 import { AuthenticationService } from '../../services/authentication.js';
 import type {
+	AuthDriverOptions,
 	AuthenticationMode,
 	IdentityLookupOptions,
 	User,
@@ -24,9 +25,16 @@ import {
 	PASSWORD_IDENTITY_KIND,
 } from '../utils/user-identities.js';
 
-/** Every local driver logs in with a `password` identity, whatever its name */
 export class LocalAuthDriver extends AuthDriver {
-	override identityKind = PASSWORD_IDENTITY_KIND;
+	constructor(options: AuthDriverOptions, config: Record<string, any>) {
+		super(options, config);
+
+		// Every local provider logs in with a `password` identity, whatever its
+		// name; an SSO driver extending this one keeps its provider's kind
+		if (new.target === LocalAuthDriver) {
+			this.identityKind = PASSWORD_IDENTITY_KIND;
+		}
+	}
 
 	async getUserID(payload: Record<string, any>): Promise<string> {
 		const identity = await this.getIdentity(payload, {
