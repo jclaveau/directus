@@ -5,7 +5,7 @@ export const MAILPIT_API_URL = 'http://127.0.0.1:8883/api/v1';
 
 export type SentMailCell = {
 	subject: string;
-	/** A part of the mail's text, its whitespace runs read as one space */
+	/** The mail's whole text, its whitespace runs read as one space */
 	text?: string;
 };
 
@@ -59,7 +59,8 @@ export async function readMailsTo(address: string): Promise<SentMailCell[]> {
 
 /**
  * `And these mails were sent:` — each row's address got a mail with the
- * row's subject, its text holding the row's `text` when the row gives one.
+ * row's subject, its text equal to the row's `text` when the row gives one,
+ * the whitespace runs of both read as one space (ruling 8 A).
  */
 export async function expectMailsSent(
 	sentMails: { to: string; mail: SentMailCell }[],
@@ -70,7 +71,7 @@ export async function expectMailsSent(
 				? expect.objectContaining({ subject: mail.subject })
 				: {
 					subject: mail.subject,
-					text: expect.stringContaining(mail.text),
+					text: mail.text.replaceAll(/\s+/g, ' ').trim(),
 				});
 	}
 }
