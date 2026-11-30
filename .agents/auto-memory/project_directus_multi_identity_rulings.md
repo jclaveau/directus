@@ -282,8 +282,10 @@ logout call the provider that opened the session.
   it has one. **1.5 A**: an admin's users create with a password identity and no
   password is refused ("Invalid payload. A password identity needs a password."), the
   admin invites instead. **1.6 (jean): an invite should be created WITH a password**,
-  no `invited` exemption; asked back: A random unknown password hashed vs B admin-typed.
-  1.7 asked: acceptInvite also marks the identity verified.
+  no `invited` exemption. **1.6 A**: inviteUser stores a random password nobody knows
+  (hash only, never returned; login + reset refuse `invited`), accept replaces it.
+  **1.7 A**: acceptInvite also marks the password identity verified, same transaction
+  (the mailed token proves the mailbox).
 - **Autoreview Rules ruled, jean 2026-11-30 (no build go):** 1 A (LDAP register
   refused before the bind, link bind limited as a login), 2 A (SSO register applies
   `public_registration_email_filter`), 3 A (identity write purges the CURRENT_USER
