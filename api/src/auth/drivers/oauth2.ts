@@ -27,7 +27,7 @@ import type {
 	AuthData,
 	AuthDriverOptions,
 	IdentityLookupOptions,
-	IdentityPurpose,
+	FlowPurpose,
 	User,
 	UserIdentity,
 } from '../../types/index.js';
@@ -113,8 +113,8 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 		this.client = new issuer.Client({
 			client_id: clientId,
 			client_secret: clientSecret,
-			redirect_uris: IDENTITY_PURPOSES.map((identityPurpose) => {
-				return toCallbackUrl(additionalConfig['provider'], identityPurpose);
+			redirect_uris: IDENTITY_PURPOSES.map((flowPurpose) => {
+				return toCallbackUrl(additionalConfig['provider'], flowPurpose);
 			}),
 			response_types: ['code'],
 			...clientOptionsOverrides,
@@ -128,7 +128,7 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 	generateAuthUrl(
 		codeVerifier: string,
 		prompt = false,
-		identityPurpose: IdentityPurpose = 'login',
+		flowPurpose: FlowPurpose = 'login',
 	): string { // bb-out-of-scope: #622 OAuth2 login
 		const { plainCodeChallenge } = this.config;
 
@@ -143,8 +143,8 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 				...paramsConfig,
 				// Point 22 A: a link asks the provider for a fresh login, so the
 				// identity it adds is the one logged in now; 14 A: over the params
-				...(identityPurpose === 'link' && { prompt: 'login' }),
-				redirect_uri: toCallbackUrl(this.config['provider'], identityPurpose),
+				...(flowPurpose === 'link' && { prompt: 'login' }),
+				redirect_uri: toCallbackUrl(this.config['provider'], flowPurpose),
 				code_challenge: codeChallenge,
 				code_challenge_method: plainCodeChallenge ? 'plain' : 'S256',
 				// Some providers require state even with PKCE
@@ -349,11 +349,11 @@ const handleError = (e: any) => {
 
 export function createOAuth2AuthRouter(
 	providerName: string,
-	identityPurpose: IdentityPurpose = 'login',
+	flowPurpose: FlowPurpose = 'login',
 ): Router { // bb-out-of-scope: #622 OAuth2 login
 	const router = Router();
 	const env = useEnv();
-	const cookieName = toFlowCookieName('oauth2', providerName, identityPurpose);
+	const cookieName = toFlowCookieName('oauth2', providerName, flowPurpose);
 
 	/**
 	 * Signs the flow's cookie and sends the browser to the provider. Point 26 C:
@@ -380,7 +380,7 @@ export function createOAuth2AuthRouter(
 		return res.redirect(provider.generateAuthUrl(
 			codeVerifier,
 			flowState.prompt,
-			identityPurpose,
+			flowPurpose,
 		));
 	};
 
@@ -389,7 +389,7 @@ export function createOAuth2AuthRouter(
 		asyncHandler(async (req, res) => {
 			const redirect = req.query['redirect'];
 
-			const linkUser = identityPurpose === 'link'
+			const linkUser = flowPurpose === 'link'
 				? readLinkSessionUser(req)
 				: null;
 
@@ -466,7 +466,7 @@ export function createOAuth2AuthRouter(
 				res.clearCookie(cookieName);
 
 				// A link adds the identity to the session it started in, and opens none
-				if (identityPurpose === 'link') {
+				if (flowPurpose === 'link') {
 					const linkedIdentity = await getAuthProvider(providerName)
 						.getIdentity(callbackPayload, {
 							purpose: 'link',
@@ -485,7 +485,7 @@ export function createOAuth2AuthRouter(
 				authResponse = await authenticationService.login(
 					providerName,
 					callbackPayload,
-					{ session: authMode === 'session', purpose: identityPurpose },
+					{ session: authMode === 'session', purpose: flowPurpose },
 				);
 			} catch (error: any) {
 				// Prompt user for a new refresh_token if invalidated

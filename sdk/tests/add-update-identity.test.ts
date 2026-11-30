@@ -1,16 +1,19 @@
 import { expect, it } from 'vitest';
-import { addIdentity, updateIdentity } from '../src/rest/commands/utils/users.js';
+import {
+	createMyIdentity,
+	updateIdentity,
+} from '../src/rest/commands/utils/users.js';
 
-it('addIdentity posts an email identity', () => {
-	expect(addIdentity('ada2@example.com')()).toEqual({
+it('createMyIdentity posts an email identity', () => {
+	expect(createMyIdentity('ada2@example.com')()).toEqual({
 		method: 'POST',
 		path: '/users/me/identities',
 		body: '{"kind":"email","value":"ada2@example.com"}',
 	});
 });
 
-it('addIdentity refuses an empty value', () => {
-	expect(() => addIdentity('')()).toThrow(new Error('Value cannot be empty'));
+it('createMyIdentity refuses an empty value', () => {
+	expect(() => createMyIdentity('')()).toThrow(new Error('Value cannot be empty'));
 });
 
 it('updateIdentity patches the identity on the authenticated user', () => {

@@ -25,7 +25,7 @@ import {
 	createOpenIDAuthRouter,
 	createSAMLAuthRouter,
 } from '../auth/drivers/index.js';
-import type { IdentityPurpose } from '../types/index.js';
+import type { FlowPurpose } from '../types/index.js';
 import asyncHandler from '../utils/async-handler.js';
 import { getAuthProviders } from '../utils/get-auth-providers.js';
 import { mutationBatchingFromQuery } from '../utils/mutation-batching-from-query.js';
@@ -675,39 +675,39 @@ router.get(
 function createIdentityRouter(
 	providerName: string,
 	providerDriver: string,
-	identityPurpose: IdentityPurpose,
+	flowPurpose: FlowPurpose,
 ): Router | undefined {
 	switch (providerDriver) {
 		case 'oauth2':
-			return createOAuth2AuthRouter(providerName, identityPurpose);
+			return createOAuth2AuthRouter(providerName, flowPurpose);
 
 		case 'openid':
-			return createOpenIDAuthRouter(providerName, identityPurpose);
+			return createOpenIDAuthRouter(providerName, flowPurpose);
 
 		case 'ldap':
-			return createLDAPAuthRouter(providerName, identityPurpose);
+			return createLDAPAuthRouter(providerName, flowPurpose);
 
 		// Point 29.2 A: the start alone, the IdP answers at the login's ACS
 		case 'saml':
-			return createSAMLAuthRouter(providerName, identityPurpose);
+			return createSAMLAuthRouter(providerName, flowPurpose);
 	}
 
 	return undefined;
 }
 
 for (const authProvider of getAuthProviders()) {
-	for (const identityPurpose of ['link', 'register'] as const) {
+	for (const flowPurpose of ['link', 'register'] as const) {
 		const identityRouter = createIdentityRouter(
 			authProvider.name,
 			authProvider.driver,
-			identityPurpose,
+			flowPurpose,
 		);
 
 		if (identityRouter === undefined) {
 			continue;
 		}
 
-		const mountPath = identityPurpose === 'link'
+		const mountPath = flowPurpose === 'link'
 			? `/me/identities/${authProvider.name}`
 			: `/register/${authProvider.name}`;
 

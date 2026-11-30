@@ -1,8 +1,8 @@
 import { useEnv } from '@directus/env';
 import { Url } from '../../utils/url.js';
-import type { IdentityPurpose } from '../../types/index.js';
+import type { FlowPurpose } from '../../types/index.js';
 
-export const IDENTITY_PURPOSES: IdentityPurpose[] = ['login', 'link', 'register'];
+export const IDENTITY_PURPOSES: FlowPurpose[] = ['login', 'link', 'register'];
 
 /**
  * Point 26 C: one redirect_uri per purpose, each its own callback.
@@ -12,16 +12,16 @@ export const IDENTITY_PURPOSES: IdentityPurpose[] = ['login', 'link', 'register'
  */
 export function toCallbackUrl(
 	providerName: string,
-	identityPurpose: IdentityPurpose,
+	flowPurpose: FlowPurpose,
 ): string {
-	const callbackPaths: Record<IdentityPurpose, string[]> = {
+	const callbackPaths: Record<FlowPurpose, string[]> = {
 		login: ['auth', 'login', providerName, 'callback'],
 		link: ['users', 'me', 'identities', providerName, 'callback'],
 		register: ['users', 'register', providerName, 'callback'],
 	};
 
 	return new Url(useEnv()['PUBLIC_URL'])
-		.addPath(...callbackPaths[identityPurpose])
+		.addPath(...callbackPaths[flowPurpose])
 		.toString();
 }
 
@@ -33,7 +33,7 @@ export function toCallbackUrl(
 export function toFlowCookieName(
 	driverPrefix: string,
 	providerName: string,
-	identityPurpose: IdentityPurpose,
+	flowPurpose: FlowPurpose,
 ): string {
-	return `${driverPrefix}.${providerName}.${identityPurpose}`;
+	return `${driverPrefix}.${providerName}.${flowPurpose}`;
 }

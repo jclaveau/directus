@@ -299,7 +299,7 @@ export class UsersService extends ItemsService {
 		status: string;
 		password: string;
 		email: string;
-		emailIdentity: string;
+		emailIdentityId: string;
 	} | undefined> {
 		const emailIdentity = await fetchIdentityByKindValue(
 			this.knex,
@@ -318,7 +318,7 @@ export class UsersService extends ItemsService {
 			.first();
 
 		return user
-? { ...user, email: emailIdentity.value, emailIdentity: emailIdentity.id }
+? { ...user, email: emailIdentity.value, emailIdentityId: emailIdentity.id }
 : undefined;
 	}
 
@@ -829,7 +829,7 @@ export class UsersService extends ItemsService {
 			await service.updateOne(user.id, { password, status: 'active' });
 
 			await identitiesService({ knex: trx, schema: this.schema })
-				.updateOne(user.emailIdentity, { verified: true });
+				.updateOne(user.emailIdentityId, { verified: true });
 		});
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
@@ -974,7 +974,7 @@ export class UsersService extends ItemsService {
 
 			// The registration mail reached this address
 			await identitiesService({ knex: trx, schema: this.schema })
-				.updateOne(user.emailIdentity, { verified: true });
+				.updateOne(user.emailIdentityId, { verified: true });
 		});
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
@@ -1104,7 +1104,7 @@ export class UsersService extends ItemsService {
 			await service.updateOne(user.id, { password, status: 'active' }, opts);
 
 			await identitiesService({ knex: trx, schema: this.schema })
-				.updateOne(user.emailIdentity, { verified: true });
+				.updateOne(user.emailIdentityId, { verified: true });
 		});
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged

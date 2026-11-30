@@ -29,7 +29,7 @@ import type {
 	AuthDriverOptions,
 	AuthenticationMode,
 	IdentityLookupOptions,
-	IdentityPurpose,
+	FlowPurpose,
 	User,
 	UserIdentity,
 } from '../../types/index.js';
@@ -327,7 +327,7 @@ export class LDAPAuthDriver extends AuthDriver {
 				);
 			}
 
-			await this.bindAsLimited(userInfo.dn, payload['password']);
+			await this.bindWithAttemptLimit(userInfo.dn, payload['password']);
 		}
 
 		return await resolveSsoIdentity({ knex: this.knex, schema: this.schema }, {
@@ -365,7 +365,10 @@ export class LDAPAuthDriver extends AuthDriver {
 		await this.bindAs(user.identity.value, password);
 	}
 
-	private async bindAsLimited(userDn: string, password: string): Promise<void> { // bb-out-of-scope: #619 LDAP login
+	private async bindWithAttemptLimit(
+		userDn: string,
+		password: string,
+	): Promise<void> { // bb-out-of-scope: #619 LDAP login
 		const { auth_login_attempts: allowedAttempts } = await new SettingsService({
 			knex: this.knex,
 			schema: this.schema,
@@ -480,7 +483,7 @@ const ldapEntryToObject = (entry: SearchEntry): Record<string, string | string[]
 
 export function createLDAPAuthRouter(
 	provider: string,
-	identityPurpose: IdentityPurpose = 'login',
+	flowPurpose: FlowPurpose = 'login',
 ): Router { // bb-out-of-scope: #619 LDAP login
 	const router = Router();
 
@@ -518,7 +521,7 @@ export function createLDAPAuthRouter(
 			}
 
 			// A link adds the identity to the session's account, and opens no session
-			if (identityPurpose === 'link') {
+			if (flowPurpose === 'link') {
 				const timeStart = performance.now();
 				let linkedIdentity: UserIdentity;
 
@@ -545,7 +548,7 @@ export function createLDAPAuthRouter(
 			const { accessToken, refreshToken, expires } = await authenticationService.login(provider, req.body, {
 				session: mode === 'session',
 				otp: req.body?.otp,
-				purpose: identityPurpose,
+				purpose: flowPurpose,
 			});
 
 			const payload = { access_token: accessToken, expires } as {

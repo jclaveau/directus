@@ -164,7 +164,7 @@ export const deleteMyIdentity = <Schema>(
  * @returns The added identity, as the user may read it
  * @throws Will throw if value is empty
  */
-export const addIdentity = <Schema>(
+export const createMyIdentity = <Schema>(
 	value: DirectusUserIdentity<Schema>['value'],
 ): RestCommand<DirectusUserIdentity<Schema>, Schema> => {
 	return () => {

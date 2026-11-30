@@ -46,9 +46,9 @@ vi.mock('../utils/get-auth-providers.js', () => {
 
 vi.mock('../auth/drivers/index.js', () => {
 	function identityRouter(driver: string) {
-		return (providerName: string, identityPurpose: string) => {
+		return (providerName: string, flowPurpose: string) => {
 			return Object.assign(() => {}, {
-				routedBy: `${driver} ${providerName} ${identityPurpose}`,
+				routedBy: `${driver} ${providerName} ${flowPurpose}`,
 			});
 		};
 	}

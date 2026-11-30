@@ -18,7 +18,7 @@ import { UsersService } from '../../services/users.js';
 import type {
 	AuthDriverOptions,
 	IdentityLookupOptions,
-	IdentityPurpose,
+	FlowPurpose,
 	User,
 	UserIdentity,
 } from '../../types/index.js';
@@ -112,7 +112,7 @@ export class SAMLAuthDriver extends LocalAuthDriver {
  * comes back with the answer is the nonce alone.
  */
 type SamlFlowState = {
-	purpose: IdentityPurpose;
+	purpose: FlowPurpose;
 	linkUser: string | null;
 	redirect: string | null;
 	requestId: string;
@@ -139,9 +139,9 @@ function readFlowState(
 		return null;
 	}
 
-	for (const identityPurpose of IDENTITY_PURPOSES) {
+	for (const flowPurpose of IDENTITY_PURPOSES) {
 		const flowCookie = req.cookies?.[
-			toFlowCookieName('saml', providerName, identityPurpose)
+			toFlowCookieName('saml', providerName, flowPurpose)
 		];
 
 		if (flowCookie === undefined) {
@@ -157,7 +157,7 @@ function readFlowState(
 			continue;
 		}
 
-		if (flowState.nonce === relayState && flowState.purpose === identityPurpose) {
+		if (flowState.nonce === relayState && flowState.purpose === flowPurpose) {
 			return flowState;
 		}
 	}
@@ -187,7 +187,7 @@ function toUnsolicitedRedirect(
 
 export function createSAMLAuthRouter(
 	providerName: string,
-	identityPurpose: IdentityPurpose = 'login',
+	flowPurpose: FlowPurpose = 'login',
 ) { // bb-out-of-scope: #777 SAML login
 	const router = Router();
 	const env = useEnv();
@@ -203,7 +203,7 @@ export function createSAMLAuthRouter(
 				});
 			}
 
-			const linkUser = identityPurpose === 'link'
+			const linkUser = flowPurpose === 'link'
 				? readLinkSessionUser(req)
 				: null;
 
@@ -212,7 +212,7 @@ export function createSAMLAuthRouter(
 			const nonce = randomBytes(32).toString('base64url');
 
 			const flowState: SamlFlowState = {
-				purpose: identityPurpose,
+				purpose: flowPurpose,
 				linkUser,
 				redirect: (redirect as string | undefined) ?? null,
 				requestId,
@@ -220,7 +220,7 @@ export function createSAMLAuthRouter(
 			};
 
 			res.cookie(
-				toFlowCookieName('saml', providerName, identityPurpose),
+				toFlowCookieName('saml', providerName, flowPurpose),
 				jwt.sign(flowState, getSecret(), { expiresIn: '5m', issuer: 'directus' }),
 				{ ...FLOW_COOKIE_OPTIONS, maxAge: 5 * 60 * 1000 },
 			);
@@ -234,7 +234,7 @@ export function createSAMLAuthRouter(
 
 	// A link or a register only starts at its own route: the IdP answers all of
 	// them at the login's ACS
-	if (identityPurpose !== 'login') {
+	if (flowPurpose !== 'login') {
 		return router;
 	}
 
@@ -300,11 +300,11 @@ export function createSAMLAuthRouter(
 					throw new InvalidCredentialsError();
 				}
 
-				const identityPurpose = flowState?.purpose ?? 'login';
+				const flowPurpose = flowState?.purpose ?? 'login';
 
 				// A link adds the identity to the account that started it, and opens no
 				// session
-				if (identityPurpose === 'link') {
+				if (flowPurpose === 'link') {
 					const linkedIdentity = await getAuthProvider(providerName)
 						.getIdentity(extract.attributes, {
 							purpose: 'link',
@@ -324,7 +324,7 @@ export function createSAMLAuthRouter(
 
 				const { accessToken, refreshToken, expires } = await authService.login(providerName, extract.attributes, {
 					session: authMode === 'session',
-					purpose: identityPurpose,
+					purpose: flowPurpose,
 				});
 
 				res.locals['payload'] = {

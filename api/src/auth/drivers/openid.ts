@@ -28,7 +28,7 @@ import type {
 	AuthData,
 	AuthDriverOptions,
 	IdentityLookupOptions,
-	IdentityPurpose,
+	FlowPurpose,
 	User,
 	UserIdentity,
 } from '../../types/index.js';
@@ -169,8 +169,8 @@ export class OpenIDAuthDriver extends LocalAuthDriver {
 			{
 				client_id: clientId,
 				...(!isPrivateKeyJwtAuthMethod && { client_secret: clientSecret }),
-				redirect_uris: IDENTITY_PURPOSES.map((identityPurpose) => {
-					return toCallbackUrl(this.config['provider'], identityPurpose);
+				redirect_uris: IDENTITY_PURPOSES.map((flowPurpose) => {
+					return toCallbackUrl(this.config['provider'], flowPurpose);
 				}),
 				response_types: ['code'],
 				...clientOptionsOverrides,
@@ -199,7 +199,7 @@ export class OpenIDAuthDriver extends LocalAuthDriver {
 	async generateAuthUrl(
 		codeVerifier: string,
 		prompt = false,
-		identityPurpose: IdentityPurpose = 'login',
+		flowPurpose: FlowPurpose = 'login',
 	): Promise<string> { // bb-out-of-scope: #622 OpenID login
 		const { plainCodeChallenge } = this.config;
 
@@ -215,8 +215,8 @@ export class OpenIDAuthDriver extends LocalAuthDriver {
 				...paramsConfig,
 				// Point 22 A: a link asks the provider for a fresh login, so the
 				// identity it adds is the one logged in now; 14 A: over the params
-				...(identityPurpose === 'link' && { prompt: 'login' }),
-				redirect_uri: toCallbackUrl(this.config['provider'], identityPurpose),
+				...(flowPurpose === 'link' && { prompt: 'login' }),
+				redirect_uri: toCallbackUrl(this.config['provider'], flowPurpose),
 				code_challenge: codeChallenge,
 				code_challenge_method: plainCodeChallenge ? 'plain' : 'S256',
 				// Some providers require state even with PKCE
@@ -432,11 +432,11 @@ const handleError = (e: any) => {
 
 export function createOpenIDAuthRouter(
 	providerName: string,
-	identityPurpose: IdentityPurpose = 'login',
+	flowPurpose: FlowPurpose = 'login',
 ): Router { // bb-out-of-scope: #622 OpenID login
 	const router = Router();
 	const env = useEnv();
-	const cookieName = toFlowCookieName('openid', providerName, identityPurpose);
+	const cookieName = toFlowCookieName('openid', providerName, flowPurpose);
 
 	/**
 	 * Signs the flow's cookie and sends the browser to the provider. Point 26 C:
@@ -466,7 +466,7 @@ export function createOpenIDAuthRouter(
 			return res.redirect(await provider.generateAuthUrl(
 				codeVerifier,
 				flowState.prompt,
-				identityPurpose,
+				flowPurpose,
 			));
 		}
 		catch {
@@ -484,7 +484,7 @@ export function createOpenIDAuthRouter(
 		asyncHandler(async (req, res) => {
 			const redirect = req.query['redirect'];
 
-			const linkUser = identityPurpose === 'link'
+			const linkUser = flowPurpose === 'link'
 				? readLinkSessionUser(req)
 				: null;
 
@@ -563,7 +563,7 @@ export function createOpenIDAuthRouter(
 				res.clearCookie(cookieName);
 
 				// A link adds the identity to the session it started in, and opens none
-				if (identityPurpose === 'link') {
+				if (flowPurpose === 'link') {
 					const linkedIdentity = await getAuthProvider(providerName)
 						.getIdentity(callbackPayload, {
 							purpose: 'link',
@@ -582,7 +582,7 @@ export function createOpenIDAuthRouter(
 				authResponse = await authenticationService.login(
 					providerName,
 					callbackPayload,
-					{ session: authMode === 'session', purpose: identityPurpose },
+					{ session: authMode === 'session', purpose: flowPurpose },
 				);
 			} catch (error: any) {
 				// Prompt user for a new refresh_token if invalidated

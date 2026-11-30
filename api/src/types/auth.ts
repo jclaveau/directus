@@ -40,10 +40,10 @@ export interface User {
  * What an identity is looked up for: a login finds it, a link adds it to the
  * session's account, a register creates its account
  */
-export type IdentityPurpose = 'login' | 'link' | 'register';
+export type FlowPurpose = 'login' | 'link' | 'register';
 
 export interface IdentityLookupOptions {
-	purpose: IdentityPurpose;
+	purpose: FlowPurpose;
 	/** The account a link adds the identity to, from the session it started in */
 	linkUser: string | null;
 }

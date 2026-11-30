@@ -1341,7 +1341,7 @@ describe('Integration Tests', () => {
 					.mockResolvedValueOnce({
 						id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b0',
 						status: 'invited',
-						emailIdentity: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b1',
+						emailIdentityId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b1',
 					});
 
 				const writtenInTransaction: boolean[] = [];
@@ -2259,7 +2259,7 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000049',
 						status: 'active',
 						password: 'hashed',
-						emailIdentity: '8e2b4c10-5d3a-4f6e-9a7b-0000000000f8',
+						emailIdentityId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000f8',
 					});
 
 				tracker.on.select('directus_users')
@@ -2291,7 +2291,7 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000050',
 						status: 'active',
 						password: 'hashed',
-						emailIdentity: '8e2b4c10-5d3a-4f6e-9a7b-0000000000f9',
+						emailIdentityId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000f9',
 					});
 
 				tracker.on.select('directus_users')
@@ -2368,7 +2368,7 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000082',
 						status: 'active',
 						password: 'hashed',
-						emailIdentity: '8e2b4c10-5d3a-4f6e-9a7b-000000000083',
+						emailIdentityId: '8e2b4c10-5d3a-4f6e-9a7b-000000000083',
 					});
 
 				tracker.on.select('directus_users')
