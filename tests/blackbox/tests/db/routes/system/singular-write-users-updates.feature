@@ -302,9 +302,19 @@ Feature: Users are updated by query, by themselves and in their sessions
       | 5       | directus_users           | 3      | 0      | 1      | 0      |
 
   Scenario: an identity is added beside the user's, never rewritten
-    Given the rows of directus_users:
+    Given the rows of directus_policies:
+      | id           | name      | app_access | admin_access |
+      | <own-policy> | own-<run> | false      | false        |
+    And the rows of directus_permissions:
+      | policy       | collection     | action | fields   |
+      | <own-policy> | directus_users | update | password |
+      | <own-policy> | directus_users | read   | id       |
+    And the rows of directus_users:
       | id         | token       |
       | <own-user> | <own-token> |
+    And the rows of directus_access:
+      | id           | user       | policy       |
+      | <own-access> | <own-user> | <own-policy> |
     And the rows of directus_user_identities:
       | id             | user       | kind  | value                 | primary |
       | <own-identity> | <own-user> | email | own-<run>@example.com | true    |
@@ -333,16 +343,17 @@ Feature: Users are updated by query, by themselves and in their sessions
       | method: POST                          | code: 401                            |+
       | path: /auth/login/email               | body:                                |
       | payload:                              |   errors:                            |
-      |   email: added-<run>@example.com      |     - message: >-                    |
+      |   email: own-<run>@example.com        |     - message: >-                    |
       |   password: added-password            |         Invalid user credentials.    |
-      | method: PATCH                         | code: 200                            |+
-      | path: /users/<own-user>               |                                      |
+      | as: <own-token>                       | code: 200                            |+
+      | method: PATCH                         |                                      |
+      | path: /users/me                       |                                      |
       | payload:                              |                                      |
       |   password: added-password            |                                      |
       | method: POST                          | code: 200                            |+
       | path: /auth/login/email               |                                      |
       | payload:                              |                                      |
-      |   email: added-<run>@example.com      |                                      |
+      |   email: own-<run>@example.com        |                                      |
       |   password: added-password            |                                      |
       | method: GET                           | code: 200                            |+
       | path: /users/<own-user>               | body:                                |
