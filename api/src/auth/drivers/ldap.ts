@@ -4,7 +4,7 @@ import {
 	HitRateLimitError,
 	InvalidCredentialsError,
 	InvalidPayloadError,
-	InvalidProviderConfigError,
+	InvalidAuthProviderConfigError,
 	ServiceUnavailableError,
 	UnexpectedResponseError,
 	isDirectusError,
@@ -86,7 +86,7 @@ export class LDAPAuthDriver extends AuthDriver {
 			(!clientUrl && !config['client']?.socketPath)
 		) {
 			logger.error('Invalid provider config');
-			throw new InvalidProviderConfigError({ provider });
+			throw new InvalidAuthProviderConfigError({ provider });
 		}
 
 		const clientConfig = typeof config['client'] === 'object' ? config['client'] : {};
@@ -126,7 +126,7 @@ export class LDAPAuthDriver extends AuthDriver {
 
 							if (isDirectusError(error, ErrorCode.InvalidCredentials)) {
 								logger.warn('Invalid bind user');
-								reject(new InvalidProviderConfigError({ provider }));
+								reject(new InvalidAuthProviderConfigError({ provider }));
 							} else {
 								reject(error);
 							}

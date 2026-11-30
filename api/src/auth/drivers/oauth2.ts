@@ -3,7 +3,7 @@ import {
 	ErrorCode,
 	InvalidCredentialsError,
 	InvalidPayloadError,
-	InvalidProviderConfigError,
+	InvalidAuthProviderConfigError,
 	InvalidProviderError,
 	InvalidTokenError,
 	isDirectusError,
@@ -69,7 +69,9 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 
 		if (!authorizeUrl || !accessUrl || !profileUrl || !clientId || !clientSecret || !additionalConfig['provider']) {
 			logger.error('Invalid provider config');
-			throw new InvalidProviderConfigError({ provider: additionalConfig['provider'] });
+			throw new InvalidAuthProviderConfigError({
+				provider: additionalConfig['provider'],
+			});
 		}
 
 		this.redirectUrl = toCallbackUrl(additionalConfig['provider'], 'login');

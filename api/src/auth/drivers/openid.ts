@@ -3,7 +3,7 @@ import {
 	ErrorCode,
 	InvalidCredentialsError,
 	InvalidPayloadError,
-	InvalidProviderConfigError,
+	InvalidAuthProviderConfigError,
 	InvalidProviderError,
 	InvalidTokenError,
 	isDirectusError,
@@ -81,7 +81,7 @@ export class OpenIDAuthDriver extends LocalAuthDriver {
 
 		if (!issuerUrl || !clientId || !(clientSecret || (isPrivateKeyJwtAuthMethod && clientPrivateKeys)) || !provider) {
 			logger.error('Invalid provider config');
-			throw new InvalidProviderConfigError({ provider });
+			throw new InvalidAuthProviderConfigError({ provider });
 		}
 
 		this.redirectUrl = toCallbackUrl(provider, 'login');
@@ -149,7 +149,7 @@ export class OpenIDAuthDriver extends LocalAuthDriver {
 
 		if (!supportedTypes?.includes('code')) {
 			logger.error('OpenID provider does not support required code flow');
-			throw new InvalidProviderConfigError({
+			throw new InvalidAuthProviderConfigError({
 				provider,
 			});
 		}

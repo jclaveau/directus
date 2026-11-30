@@ -11,7 +11,7 @@ export enum ErrorCode {
 	InvalidOtp = 'INVALID_OTP',
 	InvalidPayload = 'INVALID_PAYLOAD',
 	InvalidProvider = 'INVALID_PROVIDER',
-	InvalidProviderConfig = 'INVALID_PROVIDER_CONFIG',
+	InvalidAuthProviderConfig = 'INVALID_AUTH_PROVIDER_CONFIG',
 	InvalidQuery = 'INVALID_QUERY',
 	InvalidToken = 'INVALID_TOKEN',
 	ItemNotFound = 'ITEM_NOT_FOUND',

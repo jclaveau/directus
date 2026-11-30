@@ -3,7 +3,7 @@ import {
 	HitRateLimitError,
 	InvalidCredentialsError,
 	InvalidPayloadError,
-	InvalidProviderConfigError,
+	InvalidAuthProviderConfigError,
 	InvalidProviderError,
 	RecordNotUniqueError,
 	ServiceUnavailableError,
@@ -178,7 +178,7 @@ describe('LDAPAuthDriver constructor', () => {
 					clientUrl: 'ldap://ldap.example',
 				},
 			);
-		}).toThrow(new InvalidProviderConfigError({ provider: 'ldap' }));
+		}).toThrow(new InvalidAuthProviderConfigError({ provider: 'ldap' }));
 
 		expect(mockedDeps.logger.error).toHaveBeenCalledWith('Invalid provider config');
 	});
@@ -194,7 +194,7 @@ describe('LDAPAuthDriver constructor', () => {
 					clientUrl: 'ldap://ldap.example',
 				},
 			);
-		}).toThrow(new InvalidProviderConfigError({ provider: 'ldap' }));
+		}).toThrow(new InvalidAuthProviderConfigError({ provider: 'ldap' }));
 	});
 
 	test('refuses a config without userDn', () => {
@@ -208,7 +208,7 @@ describe('LDAPAuthDriver constructor', () => {
 					clientUrl: 'ldap://ldap.example',
 				},
 			);
-		}).toThrow(new InvalidProviderConfigError({ provider: 'ldap' }));
+		}).toThrow(new InvalidAuthProviderConfigError({ provider: 'ldap' }));
 	});
 
 	test('refuses a config without provider', () => {
@@ -222,7 +222,7 @@ describe('LDAPAuthDriver constructor', () => {
 					clientUrl: 'ldap://ldap.example',
 				},
 			);
-		}).toThrow(new InvalidProviderConfigError({ provider: undefined as any }));
+		}).toThrow(new InvalidAuthProviderConfigError({ provider: undefined as any }));
 	});
 
 	test('refuses a config with neither clientUrl nor socketPath', () => {
@@ -237,7 +237,7 @@ describe('LDAPAuthDriver constructor', () => {
 					client: { timeout: 5 },
 				},
 			);
-		}).toThrow(new InvalidProviderConfigError({ provider: 'ldap' }));
+		}).toThrow(new InvalidAuthProviderConfigError({ provider: 'ldap' }));
 	});
 
 	test('accepts a socketPath client in place of clientUrl', () => {
@@ -564,7 +564,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				{ purpose: 'login', linkUser: null },
 			))
 				.rejects.toStrictEqual(
-					new InvalidProviderConfigError({ provider: 'ldap' }),
+					new InvalidAuthProviderConfigError({ provider: 'ldap' }),
 				);
 
 			expect(mockedDeps.logger.warn).toHaveBeenCalledWith('Invalid bind user');

@@ -1,5 +1,5 @@
 import { useEnv } from '@directus/env';
-import { InvalidProviderConfigError } from '@directus/errors';
+import { InvalidAuthProviderConfigError } from '@directus/errors';
 import type { AuthDriver } from './auth/auth.js';
 import { describeUnverifiableEmail } from './auth/utils/verified-email.js';
 import {
@@ -23,7 +23,7 @@ export function getAuthProvider(provider: string): AuthDriver {
 
 	if (!providers.has(provider)) {
 		logger.error('Auth provider not configured');
-		throw new InvalidProviderConfigError({ provider });
+		throw new InvalidAuthProviderConfigError({ provider });
 	}
 
 	return providers.get(provider)!;
