@@ -4,8 +4,8 @@ Feature: A user requests a password reset and resets the password
     polls the mailpit service the instances mail to.
   - `!jwt` signs its claims with the instance's secret, as Directus signs the
     token it mails. An account with no password holds a reset token whose
-    `hash` is `33c587`, the hash Directus takes of a null password, and is
-    refused: a reset needs a password set.
+    `hash` is `33c587`, the hash Directus takes of a null password: the
+    reset sets its first password (point 16 A).
     The Given of a reset that succeeds writes the argon2 hash of
     `first-password`, whose `hash` is `570182ad`.
   - A request authenticates as the admin. `<run>` stands for a value unique to
@@ -167,7 +167,7 @@ Feature: A user requests a password reset and resets the password
       | 4       | directus_user_identities | 1      | 0      | 0      | 0      |
       | 4       | directus_users           | 2      | 0      | 1      | 0      |
 
-  Scenario: a reset is refused on a legacy account with no password
+  Scenario: a reset sets the first password of an account with none
     Given the rows of directus_users:
       | id     |
       | <user> |
@@ -176,18 +176,34 @@ Feature: A user requests a password reset and resets the password
       | <user-email> | <user> | email | nopassword-<run>@example.com | true     |
     Then these requests get these responses:
       | request                                 | response                      |
-      | method: POST                            | code: 403                     |+
-      | path: /auth/password/reset              | body:                         |
-      | payload:                                |   errors:                     |
-      |   token: !jwt                           |     - message: >-             |
-      |     email: nopassword-<run>@example.com |         No password is set on |
-      |     scope: password-reset               |         this account          |
-      |     hash: 33c587                        |                               |
-      |   password: reset-password              |                               |
       | method: POST                            | code: 204                     |+
       | path: /auth/password/request            |                               |
       | payload:                                |                               |
       |   email: nopassword-<run>@example.com   |                               |
+      | method: POST                            | code: 204                     |+
+      | path: /auth/password/reset              |                               |
+      | payload:                                |                               |
+      |   token: !jwt                           |                               |
+      |     email: nopassword-<run>@example.com |                               |
+      |     scope: password-reset               |                               |
+      |     hash: 33c587                        |                               |
+      |   password: reset-password              |                               |
+      | method: POST                            | code: 403                     |+
+      | path: /auth/password/reset              | body:                         |
+      | payload:                                |   errors:                     |
+      |   token: !jwt                           |     - message: >-             |
+      |     email: nopassword-<run>@example.com |         Bad user credentials  |
+      |     scope: password-reset               |                               |
+      |     hash: 33c587                        |                               |
+      |   password: second-password             |                               |
+      | method: POST                            | code: 200                     |+
+      | path: /auth/login                       |                               |
+      | payload:                                |                               |
+      |   email: nopassword-<run>@example.com   |                               |
+      |   password: reset-password              |                               |
+    And these mails were sent:
+      | to                           | mail                            |
+      | nopassword-<run>@example.com | subject: Password Reset Request |
 
   Scenario: a reset on an unverified address marks it verified
     Given the rows of directus_users:

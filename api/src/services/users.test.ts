@@ -1449,11 +1449,11 @@ describe('Integration Tests', () => {
 				await expect(promise).rejects.toThrowError('Bad user credentials');
 			});
 
-			it('refuses an account without a password (point 10)', async () => {
+			it('sets the first password of an account (point 16 A)', async () => {
 				vi.mocked(verifyJWT).mockReturnValue({
 					email: 'user@example.com',
 					scope: 'password-reset',
-					hash: 'some-hash',
+					hash: '33c587',
 				} as any);
 
 				vi.spyOn(UsersService.prototype as any, 'checkPasswordPolicy')
@@ -1461,15 +1461,26 @@ describe('Integration Tests', () => {
 
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({
-						id: 'user-id-reset-3',
+						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000160',
 						status: 'active',
 						password: null,
+						emailIdentityId: '8e2b4c10-5d3a-4f6e-9a7b-000000000161',
 					});
 
+				tracker.on.select('directus_users')
+					.response({ id: '8e2b4c10-5d3a-4f6e-9a7b-000000000160' });
+
 				await expect(service.resetPassword('reset-token', 'new-password'))
-					.rejects.toEqual(new ForbiddenError({
-						reason: 'No password is set on this account',
-					}));
+					.resolves.toBeUndefined();
+
+				expect(superUpdateGroupsSpy).toHaveBeenNthCalledWith(
+					1,
+					[{
+						data: { password: 'new-password', status: 'active' },
+						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000160'],
+					}],
+					expect.anything(),
+				);
 			});
 		});
 
@@ -1488,7 +1499,7 @@ describe('Integration Tests', () => {
 				await expect(promise).rejects.toThrowError('Inactive user');
 			});
 
-			it('refuses an account without a password (point 10)', async () => {
+			it('mails an account without a password (point 16 A)', async () => {
 				tracker.on.select('directus_user_identities').response(undefined);
 
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
@@ -1499,10 +1510,33 @@ describe('Integration Tests', () => {
 						email: 'user@example.com',
 					});
 
-				await expect(service.requestPasswordReset('user@example.com', null))
-					.rejects.toEqual(new ForbiddenError({
-						reason: 'No password is set on this account',
-					}));
+				const signToken = vi.spyOn(jwt, 'sign')
+					.mockReturnValueOnce('reset-token' as any);
+
+				await service.requestPasswordReset('user@example.com', null);
+
+				expect(signToken).toHaveBeenCalledWith(
+					{
+						email: 'user@example.com',
+						scope: 'password-reset',
+						hash: '33c587',
+					},
+					expect.anything(),
+					{ expiresIn: '1d', issuer: 'directus' },
+				);
+
+				expect(MailService.prototype.send).toHaveBeenCalledWith({
+					to: 'user@example.com',
+					subject: 'Password Reset Request',
+					template: {
+						name: 'password-reset',
+						data: {
+							url: 'http://localhost:8055/admin/reset-password'
+								+ '?token=reset-token',
+							email: 'user@example.com',
+						},
+					},
+				});
 			});
 		});
 

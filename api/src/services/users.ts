@@ -1010,15 +1010,7 @@ export class UsersService extends ItemsService {
 			});
 		}
 
-		// Point 10: a first password is set from a logged-in session only, so an
-		// account the IdP offboards stays locked out
-		if (!user.password) {
-			await stall(STALL_TIME, timeStart);
-			throw new ForbiddenError({
-				reason: 'No password is set on this account',
-			});
-		}
-
+		// Point 16 A: a null password hashes too, the reset sets the first one
 		const payload = { email: user.email, scope: 'password-reset', hash: getSimpleHash('' + user.password) };
 		const token = jwt.sign(payload, getSecret(), { expiresIn: '1d', issuer: 'directus' });
 
@@ -1074,12 +1066,6 @@ export class UsersService extends ItemsService {
 		if (user?.status !== 'active') {
 			throw new ForbiddenError({
 				reason: 'Inactive user',
-			});
-		}
-
-		if (!user.password) {
-			throw new ForbiddenError({
-				reason: 'No password is set on this account',
 			});
 		}
 
