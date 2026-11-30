@@ -1,6 +1,6 @@
 ---
 name: project_directus_multi_identity_rulings
-description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, Rule 16 + round-6 open choices 1-3 unruled; email dropped, primary flag, identity kind `email` (14 B 2026-11-30, NOT `password`), login / link / register as separate routes
+description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, all choices ruled up to round 6, build of 16 A + round-6 1-3 A awaiting go; email dropped, primary flag, identity kind `email` (14 B 2026-11-30, NOT `password`), login / link / register as separate routes
 metadata:
   type: project
 ---
@@ -465,3 +465,12 @@ logout call the provider that opened the session.
   name); 3 invite, now random argon2 password (1.6 A) / A null until accepting (reco:
   1.2 gone, upstream behaviour). Dropped the agent's "/server/info lists providers": the
   app reads `GET /auth`, `/server/info` never listed providers.
+- **Ruled 2026-11-30 (jean):** 16 A, overturning 10 A: a password reset on an account
+  with a null password is allowed when it holds an email identity, and the reset sets
+  its first password (UX). Round-6 1 A (refusal names `PATCH /users/me`), 2 A
+  (`/users/register/email`), 3 A (an invited user's password stays null until
+  accepting). Not built yet: awaiting an explicit go. jean asked to confirm that an
+  account with an email identity and no password cannot log in by password without an
+  invite or a reset: confirmed (`local.ts:57` refuses a null password, a register on a
+  held address is refused by 9 A); other ways in: an SSO identity then `PATCH
+  /users/me`, an admin setting `password`, the CLI `users passwd`, a static `token`.
