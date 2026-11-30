@@ -208,19 +208,6 @@ describe('Integration Tests', () => {
 				);
 			});
 
-			it('skips the policy for an invited user (point 1.6 A)', async () => {
-				const opts: MutationOptions = {};
-
-				await service.createMany([{
-					identities: [{ kind: 'email', value: 'ann@example.com' }],
-					password: 'random-invite-password',
-					status: 'invited',
-				}], opts);
-
-				expect(opts.preMutationError).toBe(undefined);
-				expect(checkPasswordPolicySpy).not.toBeCalled();
-			});
-
 			it('checks the addresses of a create-shaped identities payload', async () => {
 				const opts: MutationOptions = {};
 
@@ -1196,17 +1183,14 @@ describe('Integration Tests', () => {
 				expect(mailService.send).toBeCalledTimes(1);
 			});
 
-			it('stores a random password nobody knows (point 1.6 A)', async () => {
+			it('leaves an invited user with no password (round-6 3 A)', async () => {
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce(undefined);
 
 				await service.inviteUser('ann@example.com', 'invite-role', null);
 
-				expect(superCreateOneSpy.mock.lastCall![0]).toEqual(
-					expect.objectContaining({
-						password: expect.stringMatching(/^[\w-]{43}$/),
-					}),
-				);
+				expect(superCreateOneSpy.mock.lastCall![0])
+					.not.toHaveProperty('password');
 			});
 
 			it('should re-send invites for invited users', async () => {

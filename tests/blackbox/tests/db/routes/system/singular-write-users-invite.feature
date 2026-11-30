@@ -28,8 +28,7 @@ Feature: A user is invited, re-invited and accepts the invitation
       | query:                               |   data:                   |
       |   fields: status,role,password       |     - status: invited     |
       |   filter[identities][value][_eq]: >- |       role: <first-role>  |
-      |     invited-<run>@example.com        |       password: >-        |
-      |                                      |         **********        |
+      |     invited-<run>@example.com        |       password: null      |
       | method: POST                         | code: 204                 |+
       | path: /users/invite                  |                           |
       | payload:                             |                           |

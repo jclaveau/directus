@@ -23,7 +23,6 @@ import Joi from 'joi';
 import type { Knex } from 'knex';
 import jwt from 'jsonwebtoken';
 import type { StringValue } from 'ms';
-import { randomBytes } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import {
 	clearCachesAfterCommit,
@@ -470,11 +469,8 @@ export class UsersService extends ItemsService {
 	 * Create multiple new users
 	 */
 	override async createMany(data: Partial<Item>[], opts: MutationOptions = {}): Promise<PrimaryKey[]> {
-		// Point 1.6 A: an invited user's password is random, accepting the
-		// invite sets the one the policy checks
 		const passwords = data
 			.filter((payload) => 'password' in payload && payload['password'] !== null)
-			.filter((payload) => payload['status'] !== 'invited')
 			.map((payload) => payload['password']);
 
 		const someActive = data.some((payload) => !('status' in payload) || payload['status'] === 'active');
@@ -764,8 +760,6 @@ export class UsersService extends ItemsService {
 						value: email,
 						primary: true,
 					}],
-					// Point 1.6 A: a password nobody knows, replaced on accept
-					password: randomBytes(32).toString('base64url'),
 					role,
 					status: 'invited',
 				}, opts);
