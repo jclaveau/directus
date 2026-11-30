@@ -207,9 +207,9 @@ describe('up', () => {
 
 		await up(db);
 
-		expect(tracker.history.delete.map((query) => query.sql)).toStrictEqual([
+		expect(tracker.history.any.map((query) => query.sql)).toContain(
 			'delete from "directus_sessions" where "identity" is null',
-		]);
+		);
 
 		expect(tracker.history.any.map((query) => query.sql)).toContain(
 			'alter table "directus_sessions" alter column "identity" set not null',

@@ -398,10 +398,12 @@ export class AuthenticationService {
 			this.knex,
 		);
 
+		const sessionProvider = record.user_id
+			? toSessionProviderName(record.identity_kind)
+			: null;
+
 		if (record.user_id) {
-			const provider = getAuthProvider(
-				toSessionProviderName(record.identity_kind),
-			);
+			const provider = getAuthProvider(sessionProvider!);
 
 			await provider.refresh({
 				id: record.user_id,
