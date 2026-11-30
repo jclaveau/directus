@@ -1538,10 +1538,19 @@ describe('Integration Tests', () => {
 			});
 
 			it('refuses when AUTH_PROVIDERS leaves email out', async () => {
-				vi.mocked(useEnv)()['AUTH_PROVIDERS'] = ['github'];
+				const testEnv = vi.mocked(useEnv)();
+
+				const foundAllowRegistration
+					= testEnv['AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION'];
+
+				testEnv['AUTH_PROVIDERS'] = ['github'];
+				testEnv['AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION'] = true;
 
 				onTestFinished(() => {
-					vi.mocked(useEnv)()['AUTH_PROVIDERS'] = ['email'];
+					testEnv['AUTH_PROVIDERS'] = ['email'];
+
+					testEnv['AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION']
+						= foundAllowRegistration;
 				});
 
 				vi.spyOn(SettingsService.prototype, 'readSingleton').mockResolvedValueOnce(

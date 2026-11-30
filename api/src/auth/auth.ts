@@ -1,12 +1,12 @@
 import type { SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
-import { EMAIL_AUTH_PROVIDER } from '../constants.js';
 import type {
 	AuthDriverOptions,
 	IdentityLookupOptions,
 	User,
 	UserIdentity,
 } from '../types/index.js';
+import { EMAIL_IDENTITY_KIND } from './utils/user-identities.js';
 
 export abstract class AuthDriver {
 	knex: Knex;
@@ -17,7 +17,7 @@ export abstract class AuthDriver {
 	constructor(options: AuthDriverOptions, config: Record<string, any>) {
 		this.knex = options.knex;
 		this.schema = options.schema;
-		this.identityKind = config['provider'] ?? EMAIL_AUTH_PROVIDER;
+		this.identityKind = config['provider'] ?? EMAIL_IDENTITY_KIND;
 	}
 
 	/**

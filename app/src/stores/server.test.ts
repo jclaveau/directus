@@ -222,3 +222,33 @@ describe('dehydrate action', () => {
 		expect(serverStore.auth.providers).toEqual([]);
 	});
 });
+
+describe('providerOptions', () => {
+	test('lists the email provider like the others, none named default', async () => {
+		apiGetSpy.mockImplementation((path: string) => {
+			if (path === '/server/info') {
+				return Promise.resolve({ data: {} });
+			}
+
+			if (path.startsWith('/auth')) {
+				return Promise.resolve({
+					data: {
+						data: [
+							{ driver: 'local', name: 'email' },
+							{ driver: 'oauth2', name: 'github' },
+						],
+					},
+				});
+			}
+
+			return;
+		});
+
+		const serverStore = useServerStore();
+		await serverStore.hydrate();
+
+		expect(serverStore.providerOptions).toEqual([
+			{ text: 'Email', value: 'email', driver: 'local' },
+		]);
+	});
+});

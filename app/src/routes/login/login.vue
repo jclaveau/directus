@@ -25,12 +25,12 @@ const appStore = useAppStore();
 const serverStore = useServerStore();
 const { auth, providerOptions } = storeToRefs(serverStore);
 
-const initialOption = unref(providerOptions)
+const initialProviderOption = unref(providerOptions)
 	.find((option) => option.value === EMAIL_AUTH_PROVIDER)
 	?? unref(providerOptions)[0];
 
-const driver = ref(initialOption?.driver);
-const provider = ref(initialOption?.value);
+const driver = ref(initialProviderOption?.driver);
+const provider = ref(initialProviderOption?.value);
 
 const providerSelect = computed({
 	get() {
