@@ -1,6 +1,6 @@
 ---
 name: project_directus_multi_identity_rulings
-description: Multi-identity design (#772) — jean's rulings 2026-11-26/29, all choices ruled, later rounds overturn earlier ones; email dropped, primary flag, identity kind `email` (14 B 2026-11-30, NOT `password`), login / link / register as separate routes
+description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, Rule 16 + round-6 open choices 1-3 unruled; email dropped, primary flag, identity kind `email` (14 B 2026-11-30, NOT `password`), login / link / register as separate routes
 metadata:
   type: project
 ---
@@ -345,6 +345,29 @@ logout call the provider that opened the session.
   24, 25.1-25.3, 26, 27 (index enough; translator mangles the field name), 28, 29.
   7: confirmed A is the recommendation, not ruled. jean asked to stop writing "1 D":
   call it "the unverified-hold mail" / "the release", and to write full sentences.
+- **2026-11-30 rulings build reported** (agent's report, not re-verified): C1-C13 built,
+  none blocked, head `7c85d95202`, CI green, pushed to `v11.10.1-feat/multi-identity`,
+  no merge. `/pr-autoreview 772` launched 2026-11-30 after the report, asked to carry
+  the 9 build choices as numbered blocks; its results not reported yet. Behaviour
+  change disclosed: accepting an invitation now flushes the response cache (1.7 A is an
+  identity write, 3 A), `cache-user-role-writes.feature` re-pinned to MISS.
+- **Build choices Rules 1-9, none ruled (keep numbers; `now` = `1994519bba`, A = the
+  other way; gherkin was in the agent's `build-choices.feature`):**
+  1 verify route, now 400 on a non-password identity, 204, own per-account limiter / A
+  verify answers the row, the mails spend the login limiter.
+  2 driver with only `getUserID`, now login 500 / A fallback keeps it logging in.
+  3 IdP-initiated SAML (no flow cookie), now logs in, redirects to an allowed
+  RelayState / A refused 401.
+  4 SAML link at the ACS, now `{ id }` or a redirect / A the whole row (as 23 A).
+  5 remove confirm asks to type, now provider_email, else value, else kind name / A
+  always the value, no confirm when none.
+  6 app LDAP register, now 204 then a second login request / A register opens the
+  session (`mode: session`).
+  7 app identities panel, now "unverified" and no button / A a Verify button.
+  8 bb `these mails were sent`, now subject equal + text substring / A whole text,
+  whitespace collapsed.
+  9 column rename, now the index and the conflicts view's column renamed to
+  `provider_email` too / A they keep `email`.
 - **Open questions Q1-Q10, none ruled (keep numbers):** Q1 migrated identities are
   `verified:false`, so under 1 D every migrated user's password reset gets the "logs
   in with" mail: mark migrated rows verified? Q2 mail capture: A mailpit / B sendmail
@@ -402,6 +425,43 @@ logout call the provider that opened the session.
   their own counter with the login budget, never suspending). 13: jean asked whether
   the consumer has such policies: its schema-sync has none listing `provider` or
   `external_identifier`, only `*` own-row reads, which the migration already covers.
+- **Build go (jean 2026-11-30: "go", after round 6 + the consumer check):** background
+  agent builds 11 A, 14 B (add takes no password, only `PATCH /users/me` sets it; kind
+  `email`; 1.2 "a password identity MUST have a password" no longer holds), 7 A, 8 A,
+  `OUT_OF_SCOPE_FEATURE_ISSUES` saml → #777. Nothing to build: 1 now, 9 now, 13 now
+  (no consumer policy lists the moved provider fields; repo schema-sync only, prod not
+  checked), 15 A; Rule 2 dropped (the driver list is closed, no "extension driver").
+  Renames covered, for a Sonnet agent after the build: `identityPurpose` →
+  `flowPurpose` (shadowed the router's param), `addIdentity` → `createMyIdentity`,
+  `emailIdentity` → `emailIdentityId`, `bindAsLimited` → `bindWithAttemptLimit`.
+  To ask back: `/users/register/password` + any `password` provider / env flag name
+  (14 B did not cover them). No merge; not reported yet.
+- **Rule 16, asked 2026-11-30, unruled:** jean asks why not allow a password reset on
+  an account with no password. now = keep 10 A (recommended: an IdP-offboarded user
+  would set a first password through a personal address) / A = reset sets it
+  (`users.ts:1030`, `:1093`). While 10 A holds, an SSO-only account's first password
+  comes ONLY from `PATCH /users/me`, never the reset mail.
+- **Round 6 build reported 2026-11-30** (agent's report, not re-verified): 11 A, 14 B,
+  7 A, 8 A, saml → #777 pushed (`30f0dcce3c..dc711cd684`), PR body updated, no merge;
+  CI not waited on (check run 46414316955); no local tests. 14 B also dropped the 1.4 A
+  add `password` rules and the 1.5 A create refusal. 11 A is reported by `GET /auth`
+  (the app reads providers there), not `/server/info` as the round-6 ruling line says.
+  The report does not cover the 4 build-go renames.
+- **Round 6 build choices, none ruled** (keep numbers; agent's `now` cells not checked
+  against code; gherkin in the session scratchpad `round6-open-choices.feature`):
+  1 `password` sent with an add: now Joi `"password" is not allowed` / A the refusal
+  names `PATCH /users/me`. 2 now `/users/register/password` + `password` provider/env
+  names kept / A `/users/register/email` (the build go's "ask back"). 3 effective
+  `allowPublicRegistration`: now `GET /auth` only / A `/server/info` too. 4 invited
+  user (1.6 A): now random argon2 password / A null until accepting (14 B allows null).
 
 **Why:** today one provider per user (`authentication.ts:142`), one email, one auth_data.
 **How to apply:** do not re-raise linking or S3 placement; see [[project_directus_pr749_c_rulings]].
+- **Build landed 2026-11-30:** `30f0dcce3c..dc711cd684` (7 commits), renames `6d94a5fcdd`
+  (`IDENTITY_PURPOSES`, `addIdentitySchema` left as is). Round-6 open choices, unruled,
+  recommendation beside each: 1 add-with-password refusal, now Joi `"password" is not
+  allowed` (reco) / A names `PATCH /users/me`; 2 register route, now
+  `/users/register/password` / A `/users/register/email` (reco: SSO routes take the kind
+  name); 3 invite, now random argon2 password (1.6 A) / A null until accepting (reco:
+  1.2 gone, upstream behaviour). Dropped the agent's "/server/info lists providers": the
+  app reads `GET /auth`, `/server/info` never listed providers.
