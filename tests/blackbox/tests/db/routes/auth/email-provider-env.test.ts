@@ -9,11 +9,12 @@ import vendors from '@common/get-dbs-to-test';
 import { freePortOfWorker } from '@utils/free-port-of-worker';
 import { sleep } from '@utils/sleep';
 import { stopSpawnedInstance } from '@utils/stop-spawned-instance';
+import { USER } from '@common/variables';
 import { type ChildProcess, spawn } from 'child_process';
 import { load as loadYaml } from 'js-yaml';
 import { cloneDeep } from 'lodash-es';
 import request from 'supertest';
-import { afterEach, describe, expect } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect } from 'vitest';
 
 const feature = loadFeature('./tests/db/routes/auth/email-provider-env.feature');
 
@@ -22,7 +23,7 @@ type ErrorsRow = { errors: string };
 type Row = { request: string; response: string };
 
 type RequestCell = {
-	method: 'GET' | 'POST';
+	method: 'GET' | 'PATCH' | 'POST';
 	path: string;
 	payload?: object;
 };
@@ -49,6 +50,27 @@ type StartedInstance = {
 
 describe.each(vendors)('%s', (vendor) => {
 	let startedInstance: StartedInstance | undefined;
+	let foundPublicRegistration: unknown;
+
+	beforeAll(async () => {
+		const response = await request(getUrl(vendor))
+			.get('/settings')
+			.query({ fields: 'public_registration' })
+			.set('Authorization', `Bearer ${USER.ADMIN.TOKEN}`);
+
+		expect(response.statusCode).toEqual(200);
+
+		foundPublicRegistration = response.body.data.public_registration;
+	});
+
+	afterAll(async () => {
+		const response = await request(getUrl(vendor))
+			.patch('/settings')
+			.send({ public_registration: foundPublicRegistration })
+			.set('Authorization', `Bearer ${USER.ADMIN.TOKEN}`);
+
+		expect(response.statusCode).toEqual(200);
+	});
 
 	afterEach(async () => {
 		await stopSpawnedInstance(startedInstance?.process);
@@ -58,8 +80,10 @@ describe.each(vendors)('%s', (vendor) => {
 	async function startInstance(variables: VariableRow[]) {
 		const env = cloneDeep(config.envs);
 		const port = await freePortOfWorker();
+		// Not `getUrl`: under TEST_LOCAL or TEST_NO_CACHE it names a shared server.
+		const spawnedUrl = `http://127.0.0.1:${port}`;
 		env[vendor].PORT = String(port);
-		env[vendor]['PUBLIC_URL'] = getUrl(vendor, env);
+		env[vendor]['PUBLIC_URL'] = spawnedUrl;
 		env[vendor]['LOG_STYLE'] = 'raw';
 
 		for (const { variable, value } of variables) {
@@ -71,7 +95,7 @@ describe.each(vendors)('%s', (vendor) => {
 				cwd: paths.cwd,
 				env: env[vendor],
 			}),
-			url: getUrl(vendor, env),
+			url: spawnedUrl,
 			stdout: '',
 			stderr: '',
 			exitCode: undefined,
@@ -115,7 +139,44 @@ describe.each(vendors)('%s', (vendor) => {
 
 	defineFeature(feature, (scenario) => {
 		for (const { title } of feature.scenarios) {
-			scenario(title, ({ when, then }) => {
+			scenario(title, ({ given, when, then }) => {
+				given.optional(
+					'these requests are sent:',
+					async (table: Row[]) => {
+						for (const row of table) {
+							const requestCell = cellOfKnownKeys<RequestCell>(
+								'request',
+								loadYaml(row.request),
+								REQUEST_CELL_KEYS,
+								'email-provider-env.test.ts',
+							);
+
+							const expectedResponse = responseCellOf<ResponseCell>(
+								loadYaml(row.response),
+								RESPONSE_CELL_KEYS,
+								'email-provider-env.test.ts',
+							);
+
+							if (requestCell.method !== 'PATCH') {
+								throw new Error(
+									'A Given request is a PATCH, not '
+									+ `${JSON.stringify(requestCell.method)}.`,
+								);
+							}
+
+							const response = await request(getUrl(vendor))
+								.patch(requestCell.path)
+								.send(requestCell.payload)
+								.set('Authorization', `Bearer ${USER.ADMIN.TOKEN}`);
+
+							expect({
+								code: response.statusCode,
+								body: response.body,
+							}).toMatchObject(expectedResponse);
+						}
+					},
+				);
+
 				when(
 					'an instance starts with these variables:',
 					async (table: VariableRow[]) => {
@@ -165,6 +226,10 @@ describe.each(vendors)('%s', (vendor) => {
 								RESPONSE_CELL_KEYS,
 								'email-provider-env.test.ts',
 							);
+
+							if (requestCell.method === 'PATCH') {
+								throw new Error('A Then request is a GET or a POST, not "PATCH".');
+							}
 
 							const pendingRequest = requestCell.method === 'GET'
 								? request(instance.url).get(requestCell.path)

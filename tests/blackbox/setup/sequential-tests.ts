@@ -148,6 +148,8 @@ export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> =
 			// Turn public registration on and off in the settings singleton, which a
 			// sibling registering or reading the settings would see mid-change.
 			'/tests/db/routes/system/singular-write-users-registration.test.ts',
+			// Turns public registration on, like `singular-write-users-registration`.
+			'/tests/db/routes/auth/email-provider-env.test.ts',
 			// Adds a foreign key column to `directus_users` and drops it after, like
 			// `cache-nested-relation-tags`.
 			'/tests/db/routes/system/singular-write-users-nested-delete.test.ts',

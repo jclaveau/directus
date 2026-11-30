@@ -9,6 +9,9 @@ Feature: The password login is the email provider, listed like any other
     message it logs at the error level, in their order.
   - A request authenticates as nobody. A response cell states the keys it
     checks.
+  - A Given request goes to the shared instance as the admin. Public
+    registration is a setting every instance shares: the feature puts it back
+    as it found it once its scenarios ran.
 
   Scenario: the email provider is listed like the others, and /auth/login is gone
     When an instance starts with these variables:
@@ -31,6 +34,12 @@ Feature: The password login is the email provider, listed like any other
       |                   |         code: ROUTE_NOT_FOUND                   |
 
   Scenario: an instance whose AUTH_PROVIDERS leaves email out has no password login
+    Given these requests are sent:
+      | request                     | response  |
+      | method: PATCH               | code: 200 |+
+      | path: /settings             |           |
+      | payload:                    |           |
+      |   public_registration: true |           |
     When an instance starts with these variables:
       | variable                             | value |
       | AUTH_PROVIDERS                       | saml  |
