@@ -299,10 +299,20 @@ logout call the provider that opened the session.
   index to field `value`), 28 A ((a) = remove + owner re-adds). **24 A** (login flow
   cookie renamed `<driver>.<provider>.login`: the fork's only consumer enables no
   external provider, so no in-flight login breaks). **29.1 A** (an env var, default
-  false, mails the verify token at the add; name still open). **29.3 B** (getIdentity
+  false, mails the verify token at the add), named
+  `EMAIL_VERIFICATION_ON_IDENTITY_ADD` (shares the radical of
+  EMAIL_VERIFICATION_TOKEN_TTL, TYPE_MAP boolean). **29.3 B** (getIdentity
   abstract, base fallback + getUserID deleted from base and all 5 drivers; jean: the
-  size of the diff vs upstream is not a reason). Still open: 29.2 (what SAML needs
-  to link and register like oauth2/openid).
+  size of the diff vs upstream is not a reason). **29.2 A** (SAML links and
+  registers like oauth2/openid): link + register start routes; each start signs a
+  flow cookie `saml.<provider>.<purpose>` (purpose, linkUser, redirect, AuthnRequest
+  id, random nonce; `sameSite: 'none'`, `secure: true`, 5 min, so https only);
+  RelayState carries the nonce only, the ACS reads the matching cookie then clears it;
+  the ACS checks `InResponseTo` against the cookie's request id; a response with no
+  matching cookie (IdP-initiated, someone else's RelayState) can only log in. Rejected
+  B (signed flow in RelayState, no cookie): bob's link RelayState posted from ada's
+  browser lands ada's SAML identity on bob. A also closes the older unchecked ACS
+  redirect to RelayState (saml.ts:208). Testable in bb (`auth-saml` IdP).
 - **Autoreview Rules ruled, jean 2026-11-30 (no build go):** 1 A (LDAP register
   refused before the bind, link bind limited as a login), 2 A (SSO register applies
   `public_registration_email_filter`), 3 A (identity write purges the CURRENT_USER
