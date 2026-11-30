@@ -941,7 +941,9 @@ describe('Services / Utils', () => {
 			stored({ maxWorkers: 8, setBy: 'writer-id' });
 
 			tracker.on.select('directus_user_identities')
-				.response({ value: 'ann@example.com' });
+				.response([
+					{ kind: 'password', value: 'ann@example.com', email: null },
+				]);
 
 			await expect(service(admin).readAutoscaleConfig()).resolves.toMatchObject({
 				key: 'directus_settings.autoscale_settings',
@@ -979,7 +981,9 @@ describe('Services / Utils', () => {
 			stored(null);
 
 			tracker.on.select('directus_user_identities')
-				.response({ value: 'ann@example.com' });
+				.response([
+					{ kind: 'password', value: 'ann@example.com', email: null },
+				]);
 
 			await service(admin).updateAutoscaleConfig({ maxWorkers: 8 }, 'mcp');
 
@@ -1058,7 +1062,9 @@ describe('Services / Utils', () => {
 				.mockResolvedValue({ audit_limit: 40, value_max_size: '2mb' });
 
 			tracker.on.select('directus_user_identities')
-				.response({ value: 'ann@example.com' });
+				.response([
+					{ kind: 'password', value: 'ann@example.com', email: null },
+				]);
 
 			const answer = await service(admin).updateCacheSettings({
 				value_max_size: null,
@@ -1105,7 +1111,9 @@ describe('Services / Utils', () => {
 			vi.mocked(readSharedSettings).mockResolvedValue(null);
 
 			tracker.on.select('directus_user_identities')
-				.response({ value: 'ann@example.com' });
+				.response([
+					{ kind: 'password', value: 'ann@example.com', email: null },
+				]);
 
 			const answer = await service(admin)
 				.updateCacheSettings({ audit_limit: 40 }, 'mcp');
@@ -1171,7 +1179,9 @@ describe('Services / Utils', () => {
 				.mockResolvedValue({ audit_limit: 40, setBy: 'writer-id' });
 
 			tracker.on.select('directus_user_identities')
-				.response({ value: 'ann@example.com' });
+				.response([
+					{ kind: 'password', value: 'ann@example.com', email: null },
+				]);
 
 			await expect(service(admin).readCacheSettings()).resolves.toMatchObject({
 				sharedSettings: { audit_limit: 40, setBy: 'writer-id' },
@@ -1411,7 +1421,9 @@ describe('Services / Utils', () => {
 		// stamped with where it came from exactly as the configuration's is.
 		it('stamps the surface the change came in through', async () => {
 			tracker.on.select('directus_user_identities')
-				.response({ value: 'ann@example.com' });
+				.response([
+					{ kind: 'password', value: 'ann@example.com', email: null },
+				]);
 
 			await expect(service(admin).updateSupervisorConfig(
 				{ listenTimeout: 20_000 },

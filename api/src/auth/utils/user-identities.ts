@@ -94,24 +94,33 @@ export async function fetchPasswordLoginIdentity(
 }
 
 /**
- * The address shown for an account: its password identity flagged `primary`,
- * else the oldest.
+ * Point 8 A: the address an account is mailed at, from its identity flagged
+ * `primary`, else the oldest holding one. A password identity's address is
+ * its value, an SSO one's the `email` its provider sent.
  */
 export async function fetchUserEmail(
 	knex: Knex,
 	userId: string,
 ): Promise<string | null> {
-	const emailRow: { value: string } | undefined = await knex
-		.select('value')
+	const identityRows: Pick<UserIdentity, 'kind' | 'value' | 'email'>[] = await knex
+		.select('kind', 'value', 'email')
 		.from(IDENTITIES_COLLECTION)
 		.where('user', userId)
-		.andWhere('kind', PASSWORD_IDENTITY_KIND)
 		.orderBy([
 			{ column: 'primary', order: 'desc' },
 			{ column: 'date_created', order: 'asc' },
 			{ column: 'id', order: 'asc' },
-		])
-		.first();
+		]);
 
-	return emailRow?.value ?? null;
+	for (const identityRow of identityRows) {
+		const identityAddress = identityRow.kind === PASSWORD_IDENTITY_KIND
+			? identityRow.value
+			: identityRow.email;
+
+		if (identityAddress) {
+			return identityAddress;
+		}
+	}
+
+	return null;
 }

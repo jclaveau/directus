@@ -314,15 +314,7 @@ Sam Sender has mentioned you in a comment:
 
 		expect(vi.mocked(UsersService.prototype.readOne).mock.calls).toEqual([
 			[senderUuid, {
-				fields: [
-					'id',
-					'first_name',
-					'last_name',
-					'identities.kind',
-					'identities.value',
-					'identities.primary',
-					'identities.date_created',
-				],
+				fields: ['id', 'first_name', 'last_name'],
 			}],
 			['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', {
 				fields: [

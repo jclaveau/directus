@@ -110,7 +110,9 @@ describe('notification emails', () => {
 		tracker.on.insert('directus_notifications').response([1]);
 
 		tracker.on.select('directus_user_identities')
-			.response([{ value: 'user-a@example.com' }]);
+			.response([
+				{ kind: 'password', value: 'user-a@example.com', email: null },
+			]);
 
 		await new NotificationsService({ knex: database, schema })
 			.createMany([{ recipient: 'user-a', subject: 'Hi' }]);
@@ -122,11 +124,11 @@ describe('notification emails', () => {
 
 		expect(tracker.history.select).toMatchObject([{
 			sql: oneLine`
-				select "value" from "directus_user_identities"
-				where "user" = ? and "kind" = ?
-				order by "primary" desc, "date_created" asc, "id" asc limit ?
+				select "kind", "value", "email" from "directus_user_identities"
+				where "user" = ?
+				order by "primary" desc, "date_created" asc, "id" asc
 			`,
-			bindings: ['user-a', 'password', 1],
+			bindings: ['user-a'],
 		}]);
 
 		expect(vi.mocked(MailService.prototype.send).mock.calls).toEqual([[{
@@ -157,7 +159,9 @@ describe('notification emails', () => {
 		tracker.on.insert('directus_notifications').response([1]);
 
 		tracker.on.select('directus_user_identities')
-			.response([{ value: 'user-a@example.com' }]);
+			.response([
+				{ kind: 'password', value: 'user-a@example.com', email: null },
+			]);
 
 		await transaction(database, async (trx) => {
 			await new NotificationsService({ knex: trx, schema })
@@ -180,7 +184,9 @@ describe('notification emails', () => {
 		tracker.on.insert('directus_notifications').response([1]);
 
 		tracker.on.select('directus_user_identities')
-			.response([{ value: 'user-b@example.com' }]);
+			.response([
+				{ kind: 'password', value: 'user-b@example.com', email: null },
+			]);
 
 		const reshapeRows = () => {
 			return [
@@ -234,7 +240,9 @@ describe('notification emails', () => {
 		tracker.on.insert('directus_notifications').response([1, 2]);
 
 		tracker.on.select('directus_user_identities')
-			.response([{ value: 'user-b@example.com' }]);
+			.response([
+				{ kind: 'password', value: 'user-b@example.com', email: null },
+			]);
 
 		const readError = new Error('user-a deleted');
 
@@ -275,7 +283,9 @@ describe('notification emails', () => {
 		tracker.on.insert('directus_notifications').response([1]);
 
 		tracker.on.select('directus_user_identities')
-			.response([{ value: 'user-a@example.com' }]);
+			.response([
+				{ kind: 'password', value: 'user-a@example.com', email: null },
+			]);
 
 		await new NotificationsService({ knex: database, schema })
 			.createMany([{ recipient: { id: 'user-a' } as never, subject: 'A' }]);
@@ -309,7 +319,9 @@ describe('notification emails', () => {
 		transaction
 	`, async () => {
 		tracker.on.select('directus_user_identities')
-			.response([{ value: 'user-a@example.com' }]);
+			.response([
+				{ kind: 'password', value: 'user-a@example.com', email: null },
+			]);
 
 		await emitter.emitWrittenFilter(
 			'notifications.created',

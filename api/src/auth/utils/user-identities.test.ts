@@ -63,34 +63,56 @@ test('fetchPasswordLoginIdentity takes a verified or first password', async () =
 });
 
 test('fetchUserEmail returns null for an account without an email', async () => {
-	tracker.on.select('directus_user_identities').response(undefined);
+	tracker.on.select('directus_user_identities').response([
+		{ kind: 'github', value: '12345', email: null },
+	]);
 
 	expect(await fetchUserEmail(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f'))
 		.toBe(null);
 });
 
 test('fetchUserEmail returns the email shown first', async () => {
-	tracker.on.select('directus_user_identities')
-		.response({ value: 'ann@example.com' });
+	tracker.on.select('directus_user_identities').response([
+		{ kind: 'password', value: 'ann@example.com', email: null },
+		{ kind: 'password', value: 'ann.old@example.com', email: null },
+	]);
 
 	expect(await fetchUserEmail(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f'))
 		.toBe('ann@example.com');
 });
 
-test('fetchUserEmail orders the flagged password first, then oldest', async () => {
-	tracker.on.select('directus_user_identities').response(undefined);
+test('fetchUserEmail mails an SSO identity at its email (point 8 A)', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ kind: 'github', value: '12345', email: 'bob@example.com' },
+		{ kind: 'password', value: 'bob.old@example.com', email: null },
+	]);
+
+	expect(await fetchUserEmail(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f'))
+		.toBe('bob@example.com');
+});
+
+test('fetchUserEmail skips an SSO identity with no email (point 8 A)', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ kind: 'github', value: '12345', email: null },
+		{ kind: 'password', value: 'bob@example.com', email: null },
+	]);
+
+	expect(await fetchUserEmail(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f'))
+		.toBe('bob@example.com');
+});
+
+test('fetchUserEmail orders the flagged identity first, then oldest', async () => {
+	tracker.on.select('directus_user_identities').response([]);
 
 	await fetchUserEmail(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f');
 
 	expect(tracker.history.select[0]!.sql).toBe(
-		'select "value" from "directus_user_identities"'
-		+ ' where "user" = ? and "kind" = ?'
-		+ ' order by "primary" desc, "date_created" asc, "id" asc limit ?',
+		'select "kind", "value", "email" from "directus_user_identities"'
+		+ ' where "user" = ?'
+		+ ' order by "primary" desc, "date_created" asc, "id" asc',
 	);
 
 	expect(tracker.history.select[0]!.bindings).toEqual([
 		'0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f',
-		'password',
-		1,
 	]);
 });

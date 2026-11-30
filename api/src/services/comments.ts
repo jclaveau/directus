@@ -108,16 +108,10 @@ export class CommentsService extends ItemsService {
 			const collection = item['collection']!;
 			const itemKey = item['item']!;
 
+			// Point 9 A: read with no accountability, by name only, so a role that
+			// can't read identities is still named and no address is mailed
 			const sender = await this.usersService.readOne(this.accountability.user, {
-				fields: [
-					'id',
-					'first_name',
-					'last_name',
-					'identities.kind',
-					'identities.value',
-					'identities.primary',
-					'identities.date_created',
-				],
+				fields: ['id', 'first_name', 'last_name'],
 			});
 
 			// Two spellings of one uuid mention one user, who is notified once;
