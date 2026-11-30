@@ -1,4 +1,5 @@
 import { useEnv } from '@directus/env';
+import { listAuthProviderNames } from './list-auth-provider-names.js';
 
 interface AuthProvider {
 	name: string;
@@ -52,8 +53,8 @@ export function addPublicRegistration(
 export function getAuthProviders({ sessionOnly } = { sessionOnly: false }): AuthProvider[] {
 	const env = useEnv();
 
-	let providers = env['AUTH_PROVIDERS'].filter(
-		(provider) => provider && env[`AUTH_${provider.toUpperCase()}_DRIVER` as const],
+	let providers = listAuthProviderNames().filter(
+		(provider) => env[`AUTH_${provider.toUpperCase()}_DRIVER` as const],
 	);
 
 	if (sessionOnly) {

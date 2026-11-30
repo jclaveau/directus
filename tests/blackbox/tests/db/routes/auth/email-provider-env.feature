@@ -33,6 +33,26 @@ Feature: The password login is the email provider, listed like any other
       |   password: any   |       extensions:                               |
       |                   |         code: ROUTE_NOT_FOUND                   |
 
+  Scenario: an instance reads each provider AUTH_PROVIDERS lists trimmed
+    When an instance starts with these variables:
+      | variable       | value       |
+      | AUTH_PROVIDERS | saml, email |
+    Then these requests get these responses:
+      | request                 | response                                 |
+      | method: GET             | code: 200                                |+
+      | path: /auth             | body:                                    |
+      |                         |   data:                                  |
+      |                         |     - name: saml                         |
+      |                         |       driver: saml                       |
+      |                         |     - name: email                        |
+      |                         |       driver: local                      |
+      | method: POST            | code: 401                                |+
+      | path: /auth/login/email | body:                                    |
+      | payload:                |   errors:                                |
+      |   email: a@b.test       |     - message: Invalid user credentials. |
+      |   password: any         |       extensions:                        |
+      |                         |         code: INVALID_CREDENTIALS        |
+
   Scenario: an instance whose AUTH_PROVIDERS leaves email out has no password login
     Given these requests are sent:
       | request                     | response  |

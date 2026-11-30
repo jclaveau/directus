@@ -41,6 +41,19 @@ const scenarios = [
 	},
 
 	{
+		name: 'when the names listed carry spaces',
+		input: {
+			AUTH_PROVIDERS: ['saml', ' email '],
+			AUTH_SAML_DRIVER: 'saml',
+			AUTH_EMAIL_DRIVER: 'local',
+		},
+		output: [
+			{ name: 'saml', driver: 'saml' },
+			{ name: 'email', driver: 'local' },
+		],
+	},
+
+	{
 		name: 'when multiple provider and driver are properly configured',
 		input: {
 			AUTH_PROVIDERS: ['directus', 'custom'],

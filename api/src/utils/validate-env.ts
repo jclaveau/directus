@@ -3,6 +3,7 @@ import { parse as parseBytesConfiguration } from 'bytes';
 import { validateHeaderName } from 'node:http';
 import { useLogger } from '../logger/index.js';
 import { getMilliseconds } from './get-milliseconds.js';
+import { listAuthProviderNames } from './list-auth-provider-names.js';
 import {
 	allowedOutOfScopeFeatures,
 	OUT_OF_SCOPE_FEATURE_ISSUES,
@@ -328,15 +329,8 @@ export function validateOutOfScopeFeaturesEnv(): void {
 		featureName: string;
 	}[] = [];
 
-	for (const providerName of String(env['AUTH_PROVIDERS'] ?? '').split(',')) {
-		const trimmedProviderName = providerName.trim();
-
-		if (trimmedProviderName === '') {
-			continue;
-		}
-
-		const driverEnvVarName
-			= `AUTH_${trimmedProviderName.toUpperCase()}_DRIVER`;
+	for (const providerName of listAuthProviderNames()) {
+		const driverEnvVarName = `AUTH_${providerName.toUpperCase()}_DRIVER`;
 
 		const driverName = String(env[driverEnvVarName]);
 

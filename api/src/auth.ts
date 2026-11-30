@@ -1,4 +1,3 @@
-import { useEnv } from '@directus/env';
 import { InvalidAuthProviderConfigError } from '@directus/errors';
 import type { AuthDriver } from './auth/auth.js';
 import { describeUnverifiableEmail } from './auth/utils/verified-email.js';
@@ -15,6 +14,7 @@ import { useLogger } from './logger/index.js';
 import type { AuthDriverOptions } from './types/index.js';
 import { getConfigFromEnv } from './utils/get-config-from-env.js';
 import { getSchema } from './utils/get-schema.js';
+import { listAuthProviderNames } from './utils/list-auth-provider-names.js';
 
 const providers: Map<string, AuthDriver> = new Map();
 
@@ -49,14 +49,11 @@ export function findProviderNameByKind(identityKind: string): string | undefined
 }
 
 export async function registerAuthProviders(): Promise<void> {
-	const env = useEnv();
 	const logger = useLogger();
 	const options = { knex: getDatabase(), schema: await getSchema() };
 
 	// Register configured providers
-	env['AUTH_PROVIDERS'].forEach((name: string) => {
-		name = name.trim();
-
+	listAuthProviderNames().forEach((name) => {
 		const { driver, ...config } = getConfigFromEnv(`AUTH_${name.toUpperCase()}_`);
 
 		if (!driver) {

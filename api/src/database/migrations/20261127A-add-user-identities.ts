@@ -1,7 +1,7 @@
 import { useEnv } from '@directus/env';
-import { toArray } from '@directus/utils';
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
+import { listAuthProviderNames } from '../../utils/list-auth-provider-names.js';
 import { getDatabaseClient } from '../index.js';
 
 const IDENTITIES_TABLE = 'directus_user_identities';
@@ -255,11 +255,11 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
 function listPasswordProviders(): string[] {
 	const env = useEnv();
 
-	const configuredProviders = toArray(env['AUTH_PROVIDERS'] as string[] | string)
+	const configuredProviders = listAuthProviderNames()
 		.filter((providerName) => {
 			const driverKey = `AUTH_${providerName.toUpperCase()}_DRIVER`;
 
-			return providerName && env[driverKey as keyof typeof env] === 'local';
+			return env[driverKey as keyof typeof env] === 'local';
 		});
 
 	return [UPSTREAM_DEFAULT_PROVIDER, ...configuredProviders];
