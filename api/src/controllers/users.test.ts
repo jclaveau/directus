@@ -57,6 +57,7 @@ vi.mock('../auth/drivers/index.js', () => {
 		createOAuth2AuthRouter: identityRouter('oauth2'),
 		createOpenIDAuthRouter: identityRouter('openid'),
 		createLDAPAuthRouter: identityRouter('ldap'),
+		createSAMLAuthRouter: identityRouter('saml'),
 	};
 });
 
@@ -451,31 +452,14 @@ describe('users controller provider identity routers', () => {
 		['/register/okta', 'openid okta register'],
 		['/me/identities/ldap', 'ldap ldap link'],
 		['/register/ldap', 'ldap ldap register'],
-		['/register/saml', undefined],
+		['/me/identities/saml', 'saml saml link'],
+		['/register/saml', 'saml saml register'],
 	])('mounts at %s the router of %s', (mountPath, routedBy) => {
 		const layer = router.stack.find((l: any) => {
 			return l.handle.routedBy !== undefined && l.match(mountPath);
 		});
 
 		expect((layer?.handle as any)?.routedBy).toBe(routedBy);
-	});
-
-	test('refuses a saml link, its callback naming no account', async () => {
-		const layer = router.stack.find((l: any) => {
-			return l.handle.name === 'router' && l.match('/me/identities/saml');
-		});
-
-		const error = await new Promise((resolve) => {
-			layer!.handle(
-				{ method: 'GET', url: '/' } as any,
-				{} as any,
-				resolve,
-			);
-		});
-
-		expect(error).toEqual(new InvalidPayloadError({
-			reason: 'The provider "saml" can\'t link an identity',
-		}));
 	});
 });
 

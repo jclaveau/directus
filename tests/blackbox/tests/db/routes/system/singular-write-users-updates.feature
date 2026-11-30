@@ -333,13 +333,3 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   deep:                               |     - value: own-<run>@example.com   |
       |     identities:                       |       verified: false                |
       |       _sort: value                    |                                      |
-
-  Scenario: now — a SAML provider can't link an identity
-    Then these requests get these responses:
-      | request                         | response                               |
-      | method: GET                     | code: 400                              |+
-      | path: /users/me/identities/saml | body:                                  |
-      |                                 |   errors:                              |
-      |                                 |     - message: >-                      |
-      |                                 |         Invalid payload. The provider  |
-      |                                 |         "saml" can't link an identity. |

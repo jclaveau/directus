@@ -5,7 +5,9 @@ import {
 	InvalidPayloadError,
 	isDirectusError,
 } from '@directus/errors';
-import express, { Router } from 'express';
+import express, { Router, type Request } from 'express';
+import jwt from 'jsonwebtoken';
+import { randomBytes } from 'node:crypto';
 import * as samlify from 'samlify';
 import { getAuthProvider } from '../../auth.js';
 import { REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../../constants.js';
@@ -16,13 +18,18 @@ import { UsersService } from '../../services/users.js';
 import type {
 	AuthDriverOptions,
 	IdentityLookupOptions,
+	IdentityPurpose,
 	User,
 	UserIdentity,
 } from '../../types/index.js';
 import asyncHandler from '../../utils/async-handler.js';
 import { getConfigFromEnv } from '../../utils/get-config-from-env.js';
+import { getSecret } from '../../utils/get-secret.js';
+import { verifyJWT } from '../../utils/jwt.js';
 import { LocalAuthDriver } from './local.js';
 import { isLoginRedirectAllowed } from '../../utils/is-login-redirect-allowed.js';
+import { getLinkUser } from '../utils/link-user.js';
+import { IDENTITY_PURPOSES, toFlowCookieName } from '../utils/sso-purpose.js';
 import { resolveSsoIdentity } from '../utils/sso-identity.js';
 import { isEmailUnverified } from '../utils/verified-email.js';
 
@@ -45,8 +52,6 @@ export class SAMLAuthDriver extends LocalAuthDriver {
 		this.idp = samlify.IdentityProvider(getConfigFromEnv(`AUTH_${config['provider'].toUpperCase()}_IDP`));
 	}
 
-	// Point 3 A: the ACS callback carries no state of its own, so a SAML
-	// provider never links. OPEN(#772): nor registers, for the same reason
 	override async getIdentity(
 		payload: Record<string, any>,
 		options: IdentityLookupOptions,
@@ -101,36 +106,143 @@ export class SAMLAuthDriver extends LocalAuthDriver {
 	}
 }
 
-export function createSAMLAuthRouter(providerName: string) { // bb-out-of-scope: #622 SAML login
+/**
+ * What a start keeps for the ACS (point 29.2 A). The IdP posts its answer
+ * cross-site, so the cookie is `sameSite: 'none'`, and the RelayState that
+ * comes back with the answer is the nonce alone.
+ */
+type SamlFlowState = {
+	purpose: IdentityPurpose;
+	linkUser: string | null;
+	redirect: string | null;
+	requestId: string;
+	nonce: string;
+};
+
+const FLOW_COOKIE_OPTIONS = {
+	httpOnly: true,
+	sameSite: 'none',
+	secure: true,
+} as const;
+
+/**
+ * The flow whose cookie holds the RelayState's nonce, or null for an answer
+ * no start of this browser asked for (IdP-initiated, or another browser's
+ * RelayState): that one can only log in.
+ */
+function readFlowState(
+	req: Request,
+	providerName: string,
+	relayState: unknown,
+): SamlFlowState | null {
+	if (typeof relayState !== 'string') {
+		return null;
+	}
+
+	for (const identityPurpose of IDENTITY_PURPOSES) {
+		const flowCookie = req.cookies?.[
+			toFlowCookieName('saml', providerName, identityPurpose)
+		];
+
+		if (flowCookie === undefined) {
+			continue;
+		}
+
+		let flowState: SamlFlowState;
+
+		try {
+			flowState = verifyJWT(flowCookie, getSecret()) as SamlFlowState;
+		} catch (error) {
+			useLogger().warn(error, `[SAML] Couldn't verify the SAML flow cookie`);
+			continue;
+		}
+
+		if (flowState.nonce === relayState && flowState.purpose === identityPurpose) {
+			return flowState;
+		}
+	}
+
+	return null;
+}
+
+/**
+ * Where an answer with no flow goes back to: its RelayState when that is a
+ * path or a URL the redirect allow list accepts, as the start route checks.
+ */
+function toUnsolicitedRedirect(
+	relayState: unknown,
+	providerName: string,
+): string | null {
+	if (typeof relayState !== 'string') {
+		return null;
+	}
+
+	const isPathOrUrl = URL.canParse(relayState)
+		|| (relayState.startsWith('/') && !relayState.startsWith('//'));
+
+	return isPathOrUrl && isLoginRedirectAllowed(relayState, providerName)
+		? relayState
+		: null;
+}
+
+export function createSAMLAuthRouter(
+	providerName: string,
+	identityPurpose: IdentityPurpose = 'login',
+) { // bb-out-of-scope: #622 SAML login
 	const router = Router();
 	const env = useEnv();
+
+	router.get(
+		'/',
+		asyncHandler(async (req, res) => {
+			const redirect = req.query['redirect'];
+
+			if (isLoginRedirectAllowed(redirect, providerName) === false) {
+				throw new InvalidPayloadError({
+					reason: `URL "${redirect}" can't be used to redirect after login`,
+				});
+			}
+
+			const linkUser = identityPurpose === 'link'
+				? getLinkUser(req)
+				: null;
+
+			const { sp, idp } = getAuthProvider(providerName) as SAMLAuthDriver;
+			const { id: requestId, context: url } = sp.createLoginRequest(idp, 'redirect');
+			const nonce = randomBytes(32).toString('base64url');
+
+			const flowState: SamlFlowState = {
+				purpose: identityPurpose,
+				linkUser,
+				redirect: (redirect as string | undefined) ?? null,
+				requestId,
+				nonce,
+			};
+
+			res.cookie(
+				toFlowCookieName('saml', providerName, identityPurpose),
+				jwt.sign(flowState, getSecret(), { expiresIn: '5m', issuer: 'directus' }),
+				{ ...FLOW_COOKIE_OPTIONS, maxAge: 5 * 60 * 1000 },
+			);
+
+			const parsedUrl = new URL(url);
+			parsedUrl.searchParams.append('RelayState', nonce);
+
+			return res.redirect(parsedUrl.toString());
+		}),
+	);
+
+	// A link or a register only starts at its own route: the IdP answers all of
+	// them at the login's ACS
+	if (identityPurpose !== 'login') {
+		return router;
+	}
 
 	router.get(
 		'/metadata',
 		asyncHandler(async (_req, res) => {
 			const { sp } = getAuthProvider(providerName) as SAMLAuthDriver;
 			return res.header('Content-Type', 'text/xml').send(sp.getMetadata());
-		}),
-	);
-
-	router.get(
-		'/',
-		asyncHandler(async (req, res) => {
-			const { sp, idp } = getAuthProvider(providerName) as SAMLAuthDriver;
-			const { context: url } = sp.createLoginRequest(idp, 'redirect');
-			const parsedUrl = new URL(url);
-
-			if (req.query['redirect']) {
-				const redirect = req.query['redirect'] as string;
-
-				if (isLoginRedirectAllowed(redirect, providerName) === false) {
-					throw new InvalidPayloadError({ reason: `URL "${redirect}" can't be used to redirect after login` });
-				}
-
-				parsedUrl.searchParams.append('RelayState', redirect);
-			}
-
-			return res.redirect(parsedUrl.toString());
 		}),
 	);
 
@@ -158,19 +270,61 @@ export function createSAMLAuthRouter(providerName: string) { // bb-out-of-scope:
 		asyncHandler(async (req, res, next) => {
 			const logger = useLogger();
 
-			const relayState: string | undefined = req.body?.RelayState;
+			const relayState: unknown = req.body?.RelayState;
+			const flowState = readFlowState(req, providerName, relayState);
+
+			const redirect = flowState === null
+				? toUnsolicitedRedirect(relayState, providerName)
+				: flowState.redirect;
 
 			const authModeEnvVarName = `AUTH_${providerName.toUpperCase()}_MODE` as const;
 			const authMode = env[authModeEnvVarName] ?? 'session';
 
 			try {
+				if (flowState !== null) {
+					res.clearCookie(
+						toFlowCookieName('saml', providerName, flowState.purpose),
+						FLOW_COOKIE_OPTIONS,
+					);
+				}
+
 				const { sp, idp } = getAuthProvider(providerName) as SAMLAuthDriver;
 				const { extract } = await sp.parseLoginResponse(idp, 'post', req);
+
+				// An answer made for another request than the flow's own is refused
+				if (
+					flowState !== null
+					&& extract.response?.inResponseTo !== flowState.requestId
+				) {
+					logger.warn(`[SAML] The response answers another request than its flow's`);
+					throw new InvalidCredentialsError();
+				}
+
+				const identityPurpose = flowState?.purpose ?? 'login';
+
+				// A link adds the identity to the account that started it, and opens no
+				// session
+				if (identityPurpose === 'link') {
+					const linkedIdentity = await getAuthProvider(providerName)
+						.getIdentity(extract.attributes, {
+							purpose: 'link',
+							linkUser: flowState?.linkUser ?? null,
+						});
+
+					if (redirect) {
+						return res.redirect(redirect);
+					}
+
+					res.locals['payload'] = { data: { id: linkedIdentity.id } };
+
+					return next();
+				}
 
 				const authService = new AuthenticationService({ accountability: req.accountability, schema: req.schema });
 
 				const { accessToken, refreshToken, expires } = await authService.login(providerName, extract.attributes, {
 					session: authMode === 'session',
+					purpose: identityPurpose,
 				});
 
 				res.locals['payload'] = {
@@ -181,7 +335,7 @@ export function createSAMLAuthRouter(providerName: string) { // bb-out-of-scope:
 					},
 				};
 
-				if (relayState) {
+				if (redirect) {
 					if (authMode === 'session') {
 						res.cookie(
 							env['SESSION_COOKIE_NAME'],
@@ -196,12 +350,12 @@ export function createSAMLAuthRouter(providerName: string) { // bb-out-of-scope:
 						);
 					}
 
-					return res.redirect(relayState);
+					return res.redirect(redirect);
 				}
 
 				return next();
 			} catch (error) {
-				if (relayState) {
+				if (redirect) {
 					let reason = 'UNKNOWN_EXCEPTION';
 
 					if (isDirectusError(error)) {
@@ -210,7 +364,7 @@ export function createSAMLAuthRouter(providerName: string) { // bb-out-of-scope:
 						logger.warn(error, `[SAML] Unexpected error during SAML login`);
 					}
 
-					return res.redirect(`${relayState.split('?')[0]}?reason=${reason}`);
+					return res.redirect(`${redirect.split('?')[0]}?reason=${reason}`);
 				}
 
 				logger.warn(error, `[SAML] Unexpected error during SAML login`);

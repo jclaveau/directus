@@ -158,8 +158,16 @@ describe('/auth/login/saml', () => {
 						.split('<input type="hidden" name="RelayState" value="')[1]
 						?.split('" />')[0];
 
+					// Point 29.2 A: the redirect comes back from the start's flow cookie,
+					// RelayState holding its nonce alone
+					const flowCookie = samlLogin
+						.get('Set-Cookie')!
+						.find((cookie) => cookie.startsWith('saml.saml.login='))!
+						.split(';')[0]!;
+
 					const acsResponse = await request(getUrl(vendor))
 						.post('/auth/login/saml/acs')
+						.set('Cookie', flowCookie)
 						.send({
 							SAMLResponse,
 							RelayState,
@@ -186,6 +194,97 @@ describe('/auth/login/saml', () => {
 					// Assert
 					expect(samlLogin.statusCode).toBe(400);
 				});
+			});
+		});
+	});
+
+	// Point 29.2 A: a link starts from the account's session, and the IdP's
+	// answer comes back at the login's ACS with the start's flow cookie
+	describe('GET /users/me/identities/saml', () => {
+		it.each(vendors)('%s links the IdP user2 to its session', async (vendor) => {
+			const linkEmail = `saml-link-${vendor}@example.com`;
+
+			const createdUser = await request(getUrl(vendor))
+				.post('/users')
+				.send({ email: linkEmail, password: 'saml-link-pass' })
+				.set('Authorization', `Bearer ${USER.ADMIN.TOKEN}`)
+				.expect(200);
+
+			const sessionLogin = await request(getUrl(vendor))
+				.post('/auth/login')
+				.send({ email: linkEmail, password: 'saml-link-pass', mode: 'session' })
+				.expect(200);
+
+			const sessionCookie = sessionLogin
+				.get('Set-Cookie')!
+				.find((cookie) => cookie.startsWith('directus_session_token='))!
+				.split(';')[0]!;
+
+			const linkStart = await request(getUrl(vendor))
+				.get('/users/me/identities/saml')
+				.set('Cookie', sessionCookie)
+				.expect(302);
+
+			const flowCookie = linkStart
+				.get('Set-Cookie')!
+				.find((cookie) => cookie.startsWith('saml.saml.link='))!
+				.split(';')[0]!;
+
+			const idpLoginPage = await request('http://127.0.0.1:8880')
+				.get(`/simplesaml/module.php/core/authenticate.php?as=example-userpass`)
+				.expect(302);
+
+			const idpCookies = idpLoginPage
+				.get('Set-Cookie')!
+				.map((cookie) => cookie.split(';')[0])
+				.join(';');
+
+			const AuthState = decodeURIComponent(String(idpLoginPage.headers['location']))
+				.split('AuthState=')[1];
+
+			const idpLogin = await request('http://127.0.0.1:8880')
+				.post(`/simplesaml/module.php/core/loginuserpass.php?`)
+				.set('Cookie', idpCookies)
+				.set('Content-Type', 'application/x-www-form-urlencoded')
+				.send({ username: 'user2', password: 'user2pass', AuthState })
+				.expect(303);
+
+			const idpSession = idpLogin
+				.get('Set-Cookie')!
+				.map((cookie) => cookie.split(';')[0])
+				.join(';');
+
+			const samlRedirectUrl = String(linkStart.headers['location'])
+				.split('/simplesaml/');
+
+			const authResponse = await request(samlRedirectUrl[0]!)
+				.get(`/simplesaml/${samlRedirectUrl[1]}`)
+				.set('Cookie', idpSession)
+				.expect(200);
+
+			const SAMLResponse = authResponse.text
+				.split('<input type="hidden" name="SAMLResponse" value="')[1]
+				?.split('" />')[0];
+
+			const RelayState = authResponse.text
+				.split('<input type="hidden" name="RelayState" value="')[1]
+				?.split('" />')[0];
+
+			await request(getUrl(vendor))
+				.post('/auth/login/saml/acs')
+				.set('Cookie', flowCookie)
+				.send({ SAMLResponse, RelayState })
+				.expect(200);
+
+			const linkedUser = await request(getUrl(vendor))
+				.get(`/users/${createdUser.body.data.id}`)
+				.query({ fields: ['identities.kind', 'identities.value'] })
+				.set('Authorization', `Bearer ${USER.ADMIN.TOKEN}`)
+				.expect(200);
+
+			expect(linkedUser.body.data.identities).toContainEqual({
+				kind: 'saml',
+				value: '2',
 			});
 		});
 	});

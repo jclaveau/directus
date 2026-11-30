@@ -23,6 +23,7 @@ import {
 	createLDAPAuthRouter,
 	createOAuth2AuthRouter,
 	createOpenIDAuthRouter,
+	createSAMLAuthRouter,
 } from '../auth/drivers/index.js';
 import type { IdentityPurpose } from '../types/index.js';
 import asyncHandler from '../utils/async-handler.js';
@@ -687,23 +688,12 @@ function createIdentityRouter(
 		case 'ldap':
 			return createLDAPAuthRouter(providerName, identityPurpose);
 
-		// Point 3 A: the ACS callback carries no state a link could name its
-		// account by
+		// Point 29.2 A: the start alone, the IdP answers at the login's ACS
 		case 'saml':
-			return identityPurpose === 'link'
-				? createRefusedLinkRouter(providerName)
-				: undefined;
+			return createSAMLAuthRouter(providerName, identityPurpose);
 	}
 
 	return undefined;
-}
-
-function createRefusedLinkRouter(providerName: string): Router {
-	return express.Router().all('/', () => {
-		throw new InvalidPayloadError({
-			reason: `The provider ${JSON.stringify(providerName)} can't link an identity`,
-		});
-	});
 }
 
 for (const authProvider of getAuthProviders()) {

@@ -1,4 +1,5 @@
 import { InvalidCredentialsError } from '@directus/errors';
+import jwt from 'jsonwebtoken';
 import knex, { type Knex } from 'knex';
 import { MockClient, createTracker, type Tracker } from 'knex-mock-client';
 import {
@@ -11,6 +12,7 @@ import {
 	vi,
 } from 'vitest';
 import emitter from '../../emitter.js';
+import { verifyJWT } from '../../utils/jwt.js';
 import { SAMLAuthDriver } from './saml.js';
 
 const mockedDeps = vi.hoisted(() => {
@@ -38,6 +40,14 @@ vi.mock('../../utils/get-config-from-env.js', () => {
 });
 
 vi.mock('../../auth.js', () => ({ getAuthProvider: vi.fn() }));
+vi.mock('../../utils/jwt.js', () => ({ verifyJWT: vi.fn() }));
+
+vi.mock('node:crypto', async (importOriginal) => {
+	return {
+		...await importOriginal<typeof import('node:crypto')>(),
+		randomBytes: vi.fn(() => Buffer.from('abc')),
+	};
+});
 
 vi.mock('../../logger/index.js', () => {
 	return {
@@ -334,6 +344,312 @@ describe('createSAMLAuthRouter /logout', () => {
 	});
 });
 
+describe('createSAMLAuthRouter / (point 29.2 A)', () => {
+	test('a link start signs its flow cookie, the nonce its RelayState', async () => {
+		const { getAuthProvider } = await import('../../auth.js');
+		const { createSAMLAuthRouter } = await import('./saml.js');
+
+		// as any: the provider stub carries only what the route calls
+		vi.mocked(getAuthProvider).mockReturnValue({
+			sp: {
+				createLoginRequest: vi.fn(() => {
+					return {
+						id: 'request-1',
+						context: 'https://idp.example.com/sso?SAMLRequest=x',
+					};
+				}),
+			},
+			idp: {},
+		} as any);
+
+		const signFlow = vi.spyOn(jwt, 'sign')
+			.mockReturnValueOnce('flow-token' as any);
+
+		const cookie = vi.fn();
+		const redirect = vi.fn();
+
+		// as any: request and response stubs carry only what the handler reads
+		await createSAMLAuthRouter('saml', 'link').stack.find(
+			(l: any) => l.route?.path === '/' && l.route.methods['get'],
+		)!.route!.stack[0]!.handle(
+			{
+				query: {},
+				accountability: { user: 'user-1' },
+				token: 'session-token',
+				cookies: { directus_session_token: 'session-token' },
+			} as any,
+			{ cookie, redirect } as any,
+			vi.fn(),
+		);
+
+		expect(signFlow).toHaveBeenCalledWith(
+			{
+				purpose: 'link',
+				linkUser: 'user-1',
+				redirect: null,
+				requestId: 'request-1',
+				nonce: 'YWJj',
+			},
+			expect.any(String),
+			{ expiresIn: '5m', issuer: 'directus' },
+		);
+
+		expect(cookie).toHaveBeenCalledWith('saml.saml.link', 'flow-token', {
+			httpOnly: true,
+			sameSite: 'none',
+			secure: true,
+			maxAge: 300_000,
+		});
+
+		expect(redirect).toHaveBeenCalledWith(
+			'https://idp.example.com/sso?SAMLRequest=x&RelayState=YWJj',
+		);
+	});
+
+	test('a link router mounts its start alone', async () => {
+		const { createSAMLAuthRouter } = await import('./saml.js');
+
+		expect(createSAMLAuthRouter('saml', 'link').stack.map((l: any) => {
+			return l.route?.path;
+		})).toStrictEqual(['/']);
+	});
+});
+
+describe('createSAMLAuthRouter /acs (point 29.2 A)', () => {
+	test('links the identity to the account its flow cookie names', async () => {
+		const { getAuthProvider } = await import('../../auth.js');
+		const { createSAMLAuthRouter } = await import('./saml.js');
+
+		vi.mocked(verifyJWT).mockReturnValueOnce({
+			purpose: 'link',
+			linkUser: 'user-1',
+			redirect: null,
+			requestId: 'request-1',
+			nonce: 'YWJj',
+		});
+
+		const getIdentity = vi.fn(async () => ({ id: 'identity-1' }));
+
+		// as any: the provider stub carries only what the route calls
+		vi.mocked(getAuthProvider).mockReturnValue({
+			sp: {
+				parseLoginResponse: vi.fn(async () => {
+					return {
+						extract: {
+							attributes: { uid: 'ada' },
+							response: { inResponseTo: 'request-1' },
+						},
+					};
+				}),
+			},
+			idp: {},
+			getIdentity,
+		} as any);
+
+		const clearCookie = vi.fn();
+		const locals: Record<string, unknown> = {};
+		const next = vi.fn();
+
+		// as any: request and response stubs carry only what the handler reads
+		await createSAMLAuthRouter('saml').stack.find(
+			(l: any) => l.route?.path === '/acs' && l.route.methods['post'],
+		)!.route!.stack[1]!.handle(
+			{
+				body: { RelayState: 'YWJj' },
+				cookies: { 'saml.saml.link': 'flow-token' },
+				schema: {},
+			} as any,
+			{ clearCookie, locals } as any,
+			next,
+		);
+
+		expect(getIdentity).toHaveBeenCalledWith(
+			{ uid: 'ada' },
+			{ purpose: 'link', linkUser: 'user-1' },
+		);
+
+		expect(clearCookie).toHaveBeenCalledWith('saml.saml.link', {
+			httpOnly: true,
+			sameSite: 'none',
+			secure: true,
+		});
+
+		expect(locals).toStrictEqual({ payload: { data: { id: 'identity-1' } } });
+		expect(next).toHaveBeenCalledWith();
+	});
+
+	test('refuses an answer to another request than its flow\'s', async () => {
+		const { getAuthProvider } = await import('../../auth.js');
+		const { createSAMLAuthRouter } = await import('./saml.js');
+
+		vi.mocked(verifyJWT).mockReturnValueOnce({
+			purpose: 'link',
+			linkUser: 'user-1',
+			redirect: null,
+			requestId: 'request-1',
+			nonce: 'YWJj',
+		});
+
+		const getIdentity = vi.fn();
+
+		// as any: the provider stub carries only what the route calls
+		vi.mocked(getAuthProvider).mockReturnValue({
+			sp: {
+				parseLoginResponse: vi.fn(async () => {
+					return {
+						extract: {
+							attributes: { uid: 'ada' },
+							response: { inResponseTo: 'request-9' },
+						},
+					};
+				}),
+			},
+			idp: {},
+			getIdentity,
+		} as any);
+
+		const next = vi.fn();
+
+		// as any: request and response stubs carry only what the handler reads
+		await createSAMLAuthRouter('saml').stack.find(
+			(l: any) => l.route?.path === '/acs' && l.route.methods['post'],
+		)!.route!.stack[1]!.handle(
+			{
+				body: { RelayState: 'YWJj' },
+				cookies: { 'saml.saml.link': 'flow-token' },
+				schema: {},
+			} as any,
+			{ clearCookie: vi.fn(), locals: {} } as any,
+			next,
+		);
+
+		expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
+		expect(getIdentity).not.toHaveBeenCalled();
+	});
+
+	test('only logs in an answer whose nonce no cookie holds', async () => {
+		const { getAuthProvider } = await import('../../auth.js');
+
+		const {
+			AuthenticationService,
+		} = await import('../../services/authentication.js');
+
+		const { createSAMLAuthRouter } = await import('./saml.js');
+
+		// as any: the provider stub carries only what the route calls
+		vi.mocked(getAuthProvider).mockReturnValue({
+			sp: {
+				parseLoginResponse: vi.fn(async () => {
+					return {
+						extract: {
+							attributes: { uid: 'ada' },
+							response: { inResponseTo: 'request-1' },
+						},
+					};
+				}),
+			},
+			idp: {},
+		} as any);
+
+		const login = vi.fn(async () => {
+			throw new InvalidCredentialsError();
+		});
+
+		vi.mocked(AuthenticationService).mockImplementation(function () {
+			return { login } as any;
+		});
+
+		const redirect = vi.fn();
+		const next = vi.fn();
+
+		// as any: request and response stubs carry only what the handler reads
+		await createSAMLAuthRouter('saml').stack.find(
+			(l: any) => l.route?.path === '/acs' && l.route.methods['post'],
+		)!.route!.stack[1]!.handle(
+			{ body: { RelayState: 'YWJj' }, cookies: {}, schema: {} } as any,
+			{ redirect, locals: {} } as any,
+			next,
+		);
+
+		expect(login).toHaveBeenCalledWith(
+			'saml',
+			{ uid: 'ada' },
+			{ session: true, purpose: 'login' },
+		);
+
+		expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
+		expect(redirect).not.toHaveBeenCalled();
+	});
+
+	test('registers the account of a register flow', async () => {
+		const { getAuthProvider } = await import('../../auth.js');
+
+		const {
+			AuthenticationService,
+		} = await import('../../services/authentication.js');
+
+		const { createSAMLAuthRouter } = await import('./saml.js');
+
+		vi.mocked(verifyJWT).mockReturnValueOnce({
+			purpose: 'register',
+			linkUser: null,
+			redirect: '/admin/users/me',
+			requestId: 'request-1',
+			nonce: 'YWJj',
+		});
+
+		// as any: the provider stub carries only what the route calls
+		vi.mocked(getAuthProvider).mockReturnValue({
+			sp: {
+				parseLoginResponse: vi.fn(async () => {
+					return {
+						extract: {
+							attributes: { uid: 'ada' },
+							response: { inResponseTo: 'request-1' },
+						},
+					};
+				}),
+			},
+			idp: {},
+		} as any);
+
+		const login = vi.fn(async () => {
+			return {
+				accessToken: 'access-token',
+				refreshToken: 'refresh-token',
+				expires: 900_000,
+			};
+		});
+
+		vi.mocked(AuthenticationService).mockImplementation(function () {
+			return { login } as any;
+		});
+
+		const redirect = vi.fn();
+
+		// as any: request and response stubs carry only what the handler reads
+		await createSAMLAuthRouter('saml').stack.find(
+			(l: any) => l.route?.path === '/acs' && l.route.methods['post'],
+		)!.route!.stack[1]!.handle(
+			{
+				body: { RelayState: 'YWJj' },
+				cookies: { 'saml.saml.register': 'flow-token' },
+				schema: {},
+			} as any,
+			{ clearCookie: vi.fn(), cookie: vi.fn(), redirect, locals: {} } as any,
+			vi.fn(),
+		);
+
+		expect(login).toHaveBeenCalledWith(
+			'saml',
+			{ uid: 'ada' },
+			{ session: true, purpose: 'register' },
+		);
+
+		expect(redirect).toHaveBeenCalledWith('/admin/users/me');
+	});
+});
+
 describe('createSAMLAuthRouter /acs', () => {
 	afterEach(async () => {
 		const { useEnv } = await import('@directus/env');
@@ -358,11 +674,24 @@ describe('createSAMLAuthRouter /acs', () => {
 		vi.mocked(getAuthProvider).mockReturnValue({
 			sp: {
 				parseLoginResponse: vi.fn(async () => {
-					return { extract: { attributes: {} } };
+					return {
+						extract: {
+							attributes: {},
+							response: { inResponseTo: 'request-1' },
+						},
+					};
 				}),
 			},
 			idp: {},
 		} as any);
+
+		vi.mocked(verifyJWT).mockReturnValueOnce({
+			purpose: 'login',
+			linkUser: null,
+			redirect: 'https://app.example.com/',
+			requestId: 'request-1',
+			nonce: 'YWJj',
+		});
 
 		vi.mocked(AuthenticationService).mockImplementation(function () {
 			return {
@@ -384,10 +713,11 @@ describe('createSAMLAuthRouter /acs', () => {
 			(l: any) => l.route?.path === '/acs' && l.route.methods['post'],
 		)!.route!.stack[1]!.handle(
 			{
-				body: { RelayState: 'https://app.example.com/' },
+				body: { RelayState: 'YWJj' },
+				cookies: { 'saml.saml.login': 'flow-token' },
 				schema: {},
 			} as any,
-			{ cookie, redirect, locals: {} } as any,
+			{ cookie, clearCookie: vi.fn(), redirect, locals: {} } as any,
 			vi.fn(),
 		);
 
