@@ -1511,7 +1511,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 			expect(mockedDeps.updateOne).not.toHaveBeenCalled();
 		});
 
-		test('refuses a register without password before any lookup', async () => {
+		test('refuses a register without password before any read', async () => {
 			const ldapDriver = new LDAPAuthDriver(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
@@ -2105,7 +2105,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 			expect(mockedDeps.ldapClient.bind.mock.calls.length).toBe(1);
 		});
 
-		test('refuses a link without password before any identity lookup', async () => {
+		test('refuses a link without password before any read', async () => {
 			const ldapDriver = new LDAPAuthDriver(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{

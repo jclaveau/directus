@@ -45,7 +45,6 @@ import { Url } from '../utils/url.js';
 import { ItemsService } from './items.js';
 import {
 	fetchIdentityByKindValue,
-	fetchPasswordLoginIdentity,
 	IDENTITIES_COLLECTION,
 	PASSWORD_IDENTITY_KIND,
 } from '../auth/utils/user-identities.js';
@@ -293,10 +292,7 @@ export class UsersService extends ItemsService {
 	/**
 	 * Get basic information of user identified by email
 	 */
-	private async getUserByEmail(
-		email: string,
-		identityLookup: 'any' | 'password-login' = 'any',
-	): Promise<{
+	private async getUserByEmail(email: string): Promise<{
 		id: string;
 		role: string;
 		status: string;
@@ -304,9 +300,11 @@ export class UsersService extends ItemsService {
 		email: string;
 		emailIdentity: string;
 	} | undefined> {
-		const emailIdentity = identityLookup === 'any'
-			? await fetchIdentityByKindValue(this.knex, PASSWORD_IDENTITY_KIND, email)
-			: await fetchPasswordLoginIdentity(this.knex, email);
+		const emailIdentity = await fetchIdentityByKindValue(
+			this.knex,
+			PASSWORD_IDENTITY_KIND,
+			email,
+		);
 
 		if (!emailIdentity) {
 			return undefined;
@@ -654,6 +652,11 @@ export class UsersService extends ItemsService {
 		// Only clear the caches if the role has been updated
 		if (groups.some(({ data }) => 'role' in data)) {
 			await this.clearCaches(opts);
+		}
+
+		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+		if (groups.some(({ data }) => 'identities' in data)) {
+			await this.flushIdentityContexts();
 		}
 	}
 
@@ -1123,7 +1126,8 @@ export class UsersService extends ItemsService {
 
 	/**
 	 * Point 6 C: adds a password identity to the account, unverified and not
-	 * primary, and mails the address a token verifying it. Point 1.4 A: an
+	 * primary. Point 29.1 A: it mails the address a token verifying it only
+	 * when EMAIL_VERIFICATION_ON_IDENTITY_ADD is true. Point 1.4 A: an
 	 * account with no password takes its first one with it, an account with a
 	 * password takes none.
 	 *
@@ -1354,6 +1358,8 @@ export class UsersService extends ItemsService {
 		refuseUnpatchableIdentityKeys([data]);
 
 		await transaction(this.knex, async (trx) => {
+			// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent writes of one
+			// account's identities both read the rows before either writes
 			const userIdentities: { id: string; primary: boolean }[] = await trx
 				.select('id', 'primary')
 				.from(IDENTITIES_COLLECTION)
@@ -1395,6 +1401,8 @@ export class UsersService extends ItemsService {
 	 */
 	async removeIdentity(userId: string, identityId: string): Promise<void> {
 		await transaction(this.knex, async (trx) => {
+			// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent writes of one
+			// account's identities both read the rows before either writes
 			const userIdentities: { id: string }[] = await trx
 				.select('id')
 				.from(IDENTITIES_COLLECTION)

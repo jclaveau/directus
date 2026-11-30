@@ -56,7 +56,7 @@ Feature: A single user is checked as it is created
       | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
       | 1       | directus_users           | 1      | 0      | 0      | 0      |
 
-  Scenario: now — a user created with no identity is refused and not written
+  Scenario: a user created with no identity is refused and not written
     Then these requests get these responses:
       | request                               | response                              |
       | method: POST                          | code: 400                             |+

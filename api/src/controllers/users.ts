@@ -323,7 +323,8 @@ const addIdentitySchema = Joi.object({
 
 /**
  * Point 6 C: an identity is added, never rewritten. A password identity
- * starts unverified, its address mailed a token.
+ * starts unverified, its address mailed a token only when
+ * EMAIL_VERIFICATION_ON_IDENTITY_ADD is true (point 29.1 A).
  */
 router.post(
 	'/me/identities',

@@ -136,7 +136,7 @@
     - verified
     - primary
     - date_created
-    - email
+    - provider_email
     - scope
 
 - collection: directus_users

@@ -137,7 +137,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | 4       | directus_user_identities | 1      | 0      | 0      | 0      | 0    |
       | 4       | directus_users           | 2      | 0      | 1      | 0      | 0    |
 
-  Scenario: now — a users write naming a provider, an identifier or an email is refused
+  Scenario: a users write naming a provider, an identifier or an email is refused
     Given these requests are sent:
       | request                                | response  |
       | method: POST                           | code: 200 |+
@@ -301,7 +301,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | 5       | directus_user_identities | 2      | 0      | 0      | 0      |
       | 5       | directus_users           | 3      | 0      | 1      | 0      |
 
-  Scenario: now — an identity is added beside the user's, never rewritten
+  Scenario: an identity is added beside the user's, never rewritten
     Given the rows of directus_users:
       | id         | token       |
       | <own-user> | <own-token> |

@@ -284,7 +284,7 @@ Feature: An SSO register creates the user, a later login updates it
       | 4       | pg_index                 | 2      | 0      | 0      | 0      | 0    |
       | 4       | pg_proc                  | 1      | 0      | 0      | 0      | 0    |
 
-  Scenario: now — a login of a subject no account holds creates no user
+  Scenario: a login of a subject no account holds creates no user
     Then these requests get these responses:
       | request                          | response                                 |
       | login: mockoauth                 | code: 401                                |+

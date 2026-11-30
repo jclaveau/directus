@@ -1490,7 +1490,7 @@ fields:
     verified: Verified
     primary: Primary
     date_created: Date Created
-    email: Email
+    provider_email: Provider Email
     scope: Scope
   directus_shares:
     name: Name
