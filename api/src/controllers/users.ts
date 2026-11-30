@@ -640,7 +640,7 @@ const registerSchema = Joi.object<RegisterUserInput>({
 });
 
 router.post(
-	'/register/password',
+	'/register/email',
 	checkRateLimit,
 	asyncHandler(async (req, _res, next) => {
 		const { error, value } = registerSchema.validate(req.body);

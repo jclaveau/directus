@@ -244,7 +244,7 @@ export async function registerSsoAccount(
 
 	const emailFilter = settings.public_registration_email_filter;
 
-	// Point 2 A: the filter the password register applies, on the address that
+	// Point 2 A: the filter the email register applies, on the address that
 	// lands on the account
 	if (emailFilter
 		&& validatePayload(emailFilter, { email: accountEmail }).length !== 0) {

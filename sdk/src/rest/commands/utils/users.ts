@@ -58,7 +58,7 @@ export const registerUser =
 		options: { verification_url?: string; first_name?: string; last_name?: string } = {},
 	): RestCommand<void, Schema> =>
 	() => ({
-		path: `/users/register/password`,
+		path: `/users/register/email`,
 		method: 'POST',
 		body: JSON.stringify({
 			email,

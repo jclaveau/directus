@@ -19,7 +19,7 @@ Feature: A visitor registers and verifies the email address
     Then these requests get these responses:
       | request                              | response                                |
       | method: POST                         | code: 400                               |+
-      | path: /users/register/password       | body:                                   |
+      | path: /users/register/email          | body:                                   |
       | headers:                             |   errors:                               |
       |   X-Forwarded-For: 198.51.100.11     |     - message: >-                       |
       | payload:                             |         Invalid payload. URL            |
@@ -28,7 +28,7 @@ Feature: A visitor registers and verifies the email address
       |   verification_url: >-               |         registered users.               |
       |     https://elsewhere.test/verify    |                                         |
       | method: POST                         | code: 403                               |+
-      | path: /users/register/password       | body:                                   |
+      | path: /users/register/email          | body:                                   |
       | headers:                             |   errors:                               |
       |   X-Forwarded-For: 198.51.100.12     |     - message: >-                       |
       | payload:                             |         Public registration is disabled |
@@ -63,14 +63,14 @@ Feature: A visitor registers and verifies the email address
     Then these requests get these responses:
       | request                                  | response                           |
       | method: POST                             | code: 403                          |+
-      | path: /users/register/password           | body:                              |
+      | path: /users/register/email              | body:                              |
       | headers:                                 |   errors:                          |
       |   X-Forwarded-For: 198.51.100.13         |     - message: Invalid payload     |
       | payload:                                 |                                    |
       |   email: refused-<run>@example.com       |                                    |
       |   password: registered-password          |                                    |
       | method: POST                             | code: 204                          |+
-      | path: /users/register/password           |                                    |
+      | path: /users/register/email              |                                    |
       | headers:                                 |                                    |
       |   X-Forwarded-For: 198.51.100.14         |                                    |
       | payload:                                 |                                    |
@@ -78,7 +78,7 @@ Feature: A visitor registers and verifies the email address
       |   password: registered-password          |                                    |
       |   first_name: registered-<run>           |                                    |
       | method: POST                             | code: 204                          |+
-      | path: /users/register/password           |                                    |
+      | path: /users/register/email              |                                    |
       | headers:                                 |                                    |
       |   X-Forwarded-For: 198.51.100.15         |                                    |
       | payload:                                 |                                    |
@@ -121,7 +121,7 @@ Feature: A visitor registers and verifies the email address
       |     email: new-<run>@allowed.example.com |         Invalid payload. Invalid   |
       |     scope: pending-registration          |         verification code.         |
       | method: POST                             | code: 400                          |+
-      | path: /users/register/password           | body:                              |
+      | path: /users/register/email              | body:                              |
       | headers:                                 |   errors:                          |
       |   X-Forwarded-For: 198.51.100.16         |     - message: >-                  |
       | payload:                                 |         Value for field "value" in |
@@ -170,7 +170,7 @@ Feature: A visitor registers and verifies the email address
     Then these requests get these responses:
       | request                              | response                        |
       | method: POST                         | code: 204                       |+
-      | path: /users/register/password       |                                 |
+      | path: /users/register/email          |                                 |
       | headers:                             |                                 |
       |   X-Forwarded-For: 198.51.100.40     |                                 |
       | payload:                             |                                 |

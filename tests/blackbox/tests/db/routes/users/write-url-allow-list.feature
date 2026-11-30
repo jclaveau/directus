@@ -137,7 +137,7 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
     Then these requests get these responses:
       | request                              | response             |
       | method: POST                         | code: 204            |+
-      | path: /users/register/password       |                      |
+      | path: /users/register/email          |                      |
       | headers:                             |                      |
       |   X-Forwarded-For: 198.51.100.41     |                      |
       | payload:                             |                      |
@@ -182,7 +182,7 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
     Then these requests get these responses:
       | request                              | response                 |
       | method: POST                         | code: 204                |+
-      | path: /users/register/password       |                          |
+      | path: /users/register/email          |                          |
       | headers:                             |                          |
       |   X-Forwarded-For: 198.51.100.42     |                          |
       | payload:                             |                          |
