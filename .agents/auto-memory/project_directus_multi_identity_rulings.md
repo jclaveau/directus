@@ -286,6 +286,21 @@ logout call the provider that opened the session.
   (hash only, never returned; login + reset refuse `invited`), accept replaces it.
   **1.7 A**: acceptInvite also marks the password identity verified, same transaction
   (the mailed token proves the mailbox).
+- **Round-2 leftovers ruled, jean 2026-11-30 (no build go):** 10 A (revisions of
+  identities conceal `auth_data`, keep `user_info`), 14 A (a link's `prompt=login`
+  wins over AUTH_<P>_PARAMS), 15 A (user/kind/value/verified `readonly: true`), 17.1 A
+  (app LDAP link dialog), **17.2 A amended:** removing an identity asks the user to
+  TYPE the identity's address (the SSO row's `email`, or its `value` when the
+  provider gave no address) to confirm, 20 A (`POST /users/me/identities/<id>/verify`
+  under the login limiter + a route taking the token back), 25.1 A (subtitle
+  `{{ identities.value }} {{ identities.email }}`), 25.2 A (mention search reads
+  identities.email, `value` only on password rows), 25.3 A for (a) (b) (c), 26 A
+  (delete refuseIdentityRewrite), 27 A (pg translator maps the (kind, lower(value))
+  index to field `value`), 28 A ((a) = remove + owner re-adds). Still open: 24 (jean
+  asked whether A makes two cookie names), 29 (a) env var to mail the verify token on
+  add, (b) SAML usage / drop it, (c) re-explained: the driver map is closed
+  (auth.ts:113 switch) and all 5 drivers override getIdentity, so the base fallback
+  and its OPEN(#772) marker are unreachable.
 - **Autoreview Rules ruled, jean 2026-11-30 (no build go):** 1 A (LDAP register
   refused before the bind, link bind limited as a login), 2 A (SSO register applies
   `public_registration_email_filter`), 3 A (identity write purges the CURRENT_USER
