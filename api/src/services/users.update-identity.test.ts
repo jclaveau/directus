@@ -174,3 +174,22 @@ test('writes nothing for an empty payload on an own identity', async () => {
 	expect(updateMany).not.toHaveBeenCalled();
 	expect(updateOne).not.toHaveBeenCalled();
 });
+
+test('flushes the filter contexts once the identity is gone (point 3 A)', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ id: 'identity-pw' },
+		{ id: 'identity-gh' },
+	]);
+
+	const deleteIdentity = vi.spyOn(ItemsService.prototype, 'deleteOne')
+		.mockResolvedValueOnce('identity-pw');
+
+	const flushContexts = vi
+		.spyOn(UsersService.prototype as any, 'flushIdentityContexts')
+		.mockResolvedValueOnce(undefined);
+
+	await service.removeIdentity('user-id-1', 'identity-pw');
+
+	expect(deleteIdentity.mock.calls).toStrictEqual([['identity-pw']]);
+	expect(flushContexts.mock.calls).toStrictEqual([[]]);
+});
