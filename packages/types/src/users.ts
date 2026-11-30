@@ -62,8 +62,6 @@ export type RegisterUserInput = {
 	email: string;
 	password: NonNullable<User['password']>;
 	verification_url?: string | null;
-	/** Mailed by a password reset on the address another account holds unverified */
-	token?: string | null;
 	first_name?: User['first_name'];
 	last_name?: User['last_name'];
 };

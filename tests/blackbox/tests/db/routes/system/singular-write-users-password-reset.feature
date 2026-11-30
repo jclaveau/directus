@@ -42,11 +42,11 @@ Feature: A user requests a password reset and resets the password
       |   email: requesting-<run>@example.com |                                        |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
-      | 1       | directus_user_identities | 2      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
       | 1       | directus_users           | 1      | 0      | 0      | 0      |
       | 2       | directus_users           | 1      | 0      | 0      | 0      |
       | 3       | directus_settings        | 1      | 0      | 0      | 0      |
-      | 3       | directus_user_identities | 2      | 0      | 0      | 0      |
+      | 3       | directus_user_identities | 1      | 0      | 0      | 0      |
       | 3       | directus_users           | 2      | 0      | 0      | 0      |
 
   Scenario: a reset token is refused for another scope or an inactive user
@@ -133,7 +133,7 @@ Feature: A user requests a password reset and resets the password
       | 2       | directus_revisions       | 0      | 1      | 0      | 0      |
       | 2       | directus_sessions        | 0      | 0      | 0      | 1      |
       | 2       | directus_settings        | 2      | 0      | 0      | 0      |
-      | 2       | directus_user_identities | 2      | 0      | 0      | 0      |
+      | 2       | directus_user_identities | 2      | 0      | 1      | 0      |
       | 2       | directus_users           | 3      | 0      | 1      | 0      |
       | 3       | directus_settings        | 1      | 0      | 0      | 0      |
       | 3       | directus_user_identities | 1      | 0      | 0      | 0      |
@@ -169,3 +169,30 @@ Feature: A user requests a password reset and resets the password
       | path: /auth/password/request            |                               |
       | payload:                                |                               |
       |   email: nopassword-<run>@example.com   |                               |
+
+  Scenario: a reset on an unverified address marks it verified
+    Given the rows of directus_users:
+      | id     | password                                                              |
+      | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_identities:
+      | id           | user   | kind     | value                        | verified |
+      | <user-email> | <user> | password | unverified-<run>@example.com | false    |
+    Then these requests get these responses:
+      | request                                 | response                 |
+      | method: POST                            | code: 204                |+
+      | path: /auth/password/request            |                          |
+      | payload:                                |                          |
+      |   email: unverified-<run>@example.com   |                          |
+      | method: POST                            | code: 204                |+
+      | path: /auth/password/reset              |                          |
+      | payload:                                |                          |
+      |   token: !jwt                           |                          |
+      |     email: unverified-<run>@example.com |                          |
+      |     scope: password-reset               |                          |
+      |     hash: 570182ad                      |                          |
+      |   password: reset-password              |                          |
+      | method: GET                             | code: 200                |+
+      | path: /users/<user>                     | body:                    |
+      | query:                                  |   data:                  |
+      |   fields: identities.verified           |     identities:          |
+      |                                         |     - verified: true     |

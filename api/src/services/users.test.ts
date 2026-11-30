@@ -1620,7 +1620,7 @@ describe('Integration Tests', () => {
 				await expect(service.requestPasswordReset('gone@example.com', null))
 					.rejects.toStrictEqual(new ForbiddenError({ reason: 'Inactive user' }));
 
-				expect(tracker.history.select[2]?.bindings)
+				expect(tracker.history.select[1]?.bindings)
 					.toStrictEqual(['8e2b4c10-5d3a-4f6e-9a7b-000000000060', 1]);
 			});
 		});
@@ -2064,114 +2064,9 @@ describe('Integration Tests', () => {
 			});
 		});
 
-		describe('registerUser with a release token (point 1 D)', () => {
-			it('drops the unverified hold, registers the address verified', async () => {
-				vi.spyOn(SettingsService.prototype, 'readSingleton')
-					.mockResolvedValueOnce(withMeta({
-						public_registration: true,
-						public_registration_verify_email: true,
-						public_registration_role: 'role-id-1',
-					}, { scopedCacheFingerprints: [] }));
-
-				vi.mocked(verifyJWT).mockReturnValueOnce({
-					identity: '8e2b4c10-5d3a-4f6e-9a7b-000000000071',
-					scope: 'release-unverified-identity',
-				} as any);
-
+		describe('a reset on an unverified address (point 1 A)', () => {
+			it('mails the reset token to the unverified address', async () => {
 				tracker.on.select('directus_user_identities').response({
-					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000071',
-					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000070',
-					kind: 'password',
-					value: 'ada@example.com',
-					verified: false,
-				});
-
-				await service.registerUser({
-					email: 'ada@example.com',
-					password: 'new-password',
-					token: 'release-token',
-				});
-
-				expect(ItemsService.prototype.deleteMany).toHaveBeenCalledWith(
-					['8e2b4c10-5d3a-4f6e-9a7b-000000000071'],
-					undefined,
-				);
-
-				expect(superCreateOneSpy).toHaveBeenCalledWith({
-					identities: [{
-						kind: 'password',
-						value: 'ada@example.com',
-						verified: true,
-						primary: true,
-					}],
-					password: 'new-password',
-					role: 'role-id-1',
-					status: 'active',
-					first_name: null,
-					last_name: null,
-				});
-
-				expect(MailService.prototype.send).not.toHaveBeenCalled();
-			});
-
-			it('refuses a token releasing a verified hold', async () => {
-				vi.spyOn(SettingsService.prototype, 'readSingleton')
-					.mockResolvedValueOnce(withMeta(
-						{ public_registration: true },
-						{ scopedCacheFingerprints: [] },
-					));
-
-				vi.mocked(verifyJWT).mockReturnValueOnce({
-					identity: '8e2b4c10-5d3a-4f6e-9a7b-000000000073',
-					scope: 'release-unverified-identity',
-				} as any);
-
-				tracker.on.select('directus_user_identities').response({
-					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000073',
-					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000072',
-					kind: 'password',
-					value: 'ada@example.com',
-					verified: true,
-				});
-
-				await expect(service.registerUser({
-					email: 'ada@example.com',
-					password: 'new-password',
-					token: 'release-token',
-				})).rejects.toStrictEqual(new ForbiddenError({
-					reason: 'Not a token releasing this address',
-				}));
-
-				expect(superCreateOneSpy).not.toHaveBeenCalled();
-			});
-
-			it('refuses a token of another scope', async () => {
-				vi.spyOn(SettingsService.prototype, 'readSingleton')
-					.mockResolvedValueOnce(withMeta(
-						{ public_registration: true },
-						{ scopedCacheFingerprints: [] },
-					));
-
-				vi.mocked(verifyJWT).mockReturnValueOnce({
-					identity: '8e2b4c10-5d3a-4f6e-9a7b-000000000075',
-					scope: 'password-reset',
-				} as any);
-
-				await expect(service.registerUser({
-					email: 'ada@example.com',
-					password: 'new-password',
-					token: 'reset-token',
-				})).rejects.toStrictEqual(new ForbiddenError({
-					reason: 'Not a token releasing this address',
-				}));
-
-				expect(tracker.history.select).toStrictEqual([]);
-			});
-		});
-
-		describe('requestPasswordReset on an unverified hold (point 1 D)', () => {
-			it('mails the provider the account logs in with, no reset token', async () => {
-				tracker.on.select('directus_user_identities').responseOnce({
 					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000081',
 					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000080',
 					kind: 'password',
@@ -2179,95 +2074,67 @@ describe('Integration Tests', () => {
 					verified: false,
 				});
 
-				tracker.on.select('directus_user_identities')
-					.responseOnce({ kind: 'github' });
+				tracker.on.select('directus_users').response({
+					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000080',
+					status: 'active',
+					password: 'hashed',
+				});
 
-				const signToken = vi.spyOn(jwt, 'sign')
-					.mockReturnValueOnce('release-token' as any);
-
-				const getUserByEmail = vi.spyOn(
-					UsersService.prototype as any,
-					'getUserByEmail',
-				);
-
-				onTestFinished(() => getUserByEmail.mockRestore());
+				vi.spyOn(jwt, 'sign').mockReturnValueOnce('reset-token' as any);
 
 				await service.requestPasswordReset('ada@example.com', null);
 
-				expect(signToken).toHaveBeenCalledWith(
-					{
-						identity: '8e2b4c10-5d3a-4f6e-9a7b-000000000081',
-						scope: 'release-unverified-identity',
+				expect(MailService.prototype.send).toHaveBeenCalledWith({
+					to: 'ada@example.com',
+					subject: 'Password Reset Request',
+					template: {
+						name: 'password-reset',
+						data: {
+							url: 'http://localhost:8055/admin/reset-password?token=reset-token',
+							email: 'ada@example.com',
+						},
 					},
-					expect.any(String),
-					{ expiresIn: '1d', issuer: 'directus' },
+				});
+			});
+
+			it('marks the reset address verified with the password', async () => {
+				vi.mocked(verifyJWT).mockReturnValue({
+					email: 'ada@example.com',
+					scope: 'password-reset',
+					hash: '48fb3dd3',
+				} as any);
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000082',
+						status: 'active',
+						password: 'hashed',
+						emailIdentity: '8e2b4c10-5d3a-4f6e-9a7b-000000000083',
+					});
+
+				tracker.on.select('directus_users')
+					.response({ id: '8e2b4c10-5d3a-4f6e-9a7b-000000000082' });
+
+				const writtenInTransaction: boolean[] = [];
+
+				superUpdateGroupsSpy.mockImplementation(async function (this: any) {
+					writtenInTransaction.push(this.knex.isTransaction === true);
+
+					return ['8e2b4c10-5d3a-4f6e-9a7b-000000000082'];
+				});
+
+				await service.resetPassword('reset-token', 'new-password');
+
+				expect(superUpdateGroupsSpy).toHaveBeenNthCalledWith(
+					2,
+					[{
+						data: { verified: true },
+						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000083'],
+					}],
+					expect.anything(),
 				);
 
-				expect(MailService.prototype.send).toHaveBeenCalledWith({
-					to: 'ada@example.com',
-					subject: 'Password Reset Request',
-					text: 'This address logs in with "github".\n'
-						+ 'Not yours? Register it: release-token',
-				});
-
-				expect(tracker.history.select[1]?.bindings).toStrictEqual([
-					'8e2b4c10-5d3a-4f6e-9a7b-000000000080',
-					'8e2b4c10-5d3a-4f6e-9a7b-000000000081',
-					1,
-				]);
-
-				expect(getUserByEmail).not.toHaveBeenCalled();
-			});
-
-			it('names password when the hold is the only identity', async () => {
-				tracker.on.select('directus_user_identities').responseOnce({
-					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000083',
-					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000082',
-					kind: 'password',
-					value: 'ada@example.com',
-					verified: false,
-				});
-
-				tracker.on.select('directus_user_identities').responseOnce(undefined);
-				vi.spyOn(jwt, 'sign').mockReturnValueOnce('release-token' as any);
-
-				await service.requestPasswordReset('ada@example.com', null);
-
-				expect(MailService.prototype.send).toHaveBeenCalledWith({
-					to: 'ada@example.com',
-					subject: 'Password Reset Request',
-					text: 'This address logs in with "password".\n'
-						+ 'Not yours? Register it: release-token',
-				});
-			});
-
-			it('logs a mail that fails', async () => {
-				tracker.on.select('directus_user_identities').responseOnce({
-					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000085',
-					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000084',
-					kind: 'password',
-					value: 'ada@example.com',
-					verified: false,
-				});
-
-				tracker.on.select('directus_user_identities').responseOnce(undefined);
-				vi.spyOn(jwt, 'sign').mockReturnValueOnce('release-token' as any);
-				const mailError = new Error('SMTP down');
-
-				vi.mocked(MailService.prototype.send)
-					.mockRejectedValueOnce(mailError);
-
-				const logError = vi.spyOn(useLogger(), 'error').mockReturnValue();
-				onTestFinished(() => logError.mockRestore());
-
-				await service.requestPasswordReset('ada@example.com', null);
-
-				await vi.waitFor(() => {
-					expect(logError).toHaveBeenCalledWith(
-						mailError,
-						'Could not send unverified address mail',
-					);
-				});
+				expect(writtenInTransaction).toStrictEqual([true, true]);
 			});
 		});
 

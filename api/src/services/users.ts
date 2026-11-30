@@ -686,14 +686,9 @@ export class UsersService extends ItemsService {
 			env['AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION'],
 		);
 
-		const releasedHold = input.token
-			? await this.verifyReleaseToken(input.token, input.email)
-			: null;
-
 		const publicRegistrationRole = settings.public_registration_role;
 
-		const hasEmailVerification = releasedHold === null
-			&& settings.public_registration_verify_email;
+		const hasEmailVerification = settings.public_registration_verify_email;
 
 		const emailFilter = settings.public_registration_email_filter;
 		const first_name = input.first_name ?? null;
@@ -704,8 +699,7 @@ export class UsersService extends ItemsService {
 			identities: [{
 				kind: PASSWORD_IDENTITY_KIND,
 				value: input.email,
-				// The mailed token proved this inbox
-				verified: releasedHold !== null,
+				verified: false,
 				primary: true,
 			}],
 			password: input.password,
@@ -723,22 +717,6 @@ export class UsersService extends ItemsService {
 			});
 		}
 
-		if (releasedHold !== null) {
-			await transaction(this.knex, async (trx) => {
-				await identitiesService({ knex: trx, schema: this.schema })
-					.deleteOne(releasedHold);
-
-				await new UsersService({
-					knex: trx,
-					schema: this.schema,
-					accountability: this.accountability,
-				}).createOne(partialUser);
-			});
-
-			await stall(STALL_TIME, timeStart);
-			return;
-		}
-
 		const user = await this.getUserByEmail(input.email);
 
 		if (isEmpty(user)) {
@@ -746,8 +724,8 @@ export class UsersService extends ItemsService {
 		}
 		// We want to be able to re-send the verification email
 		else if (user.status !== ('unverified' satisfies User['status'])) {
-			// Points 9 A and 1 D: an address another account holds, verified or
-			// not, is never registered twice
+			// Point 9 A: an address another account holds, verified or not, is
+			// never registered twice
 			await stall(STALL_TIME, timeStart);
 
 			throw new RecordNotUniqueError({
@@ -794,33 +772,6 @@ export class UsersService extends ItemsService {
 		}
 
 		await stall(STALL_TIME, timeStart);
-	}
-
-	/**
-	 * Point 1 D: the token a password reset mailed to an address another
-	 * account holds unverified. The hold it names is dropped by the register.
-	 *
-	 * @returns the id of the unverified identity the register drops
-	 * @throws ForbiddenError when the token isn't one, or the hold changed
-	 */
-	private async verifyReleaseToken(token: string, email: string): Promise<string> {
-		const { identity, scope } = verifyJWT(token, getSecret()) as {
-			identity: string;
-			scope: string;
-		};
-
-		const heldIdentity = scope === 'release-unverified-identity'
-			? await fetchIdentity(this.knex, PASSWORD_IDENTITY_KIND, email)
-			: undefined;
-
-		// A verified hold is never dropped: an admin moves it
-		if (heldIdentity?.id !== identity || heldIdentity.verified) {
-			throw new ForbiddenError({
-				reason: 'Not a token releasing this address',
-			});
-		}
-
-		return heldIdentity.id;
 	}
 
 	async verifyRegistration(token: string): Promise<string> {
@@ -870,21 +821,9 @@ export class UsersService extends ItemsService {
 			accountability: this.accountability,
 		});
 
-		const heldIdentity = await fetchIdentity(
-			this.knex,
-			PASSWORD_IDENTITY_KIND,
-			email,
-		);
-
-		// Point 1 D: no reset token for an address no mail proved, its holder
-		// may not own it
-		if (heldIdentity && !heldIdentity.verified) {
-			await this.mailUnverifiedHold(mailService, heldIdentity);
-			await stall(STALL_TIME, timeStart);
-			return;
-		}
-
-		const user = await this.getUserByEmail(email, 'password-login');
+		// Point 1 A: an unverified address gets the token too, the reset
+		// proves its inbox
+		const user = await this.getUserByEmail(email);
 
 		if (user?.status !== 'active') {
 			await stall(STALL_TIME, timeStart);
@@ -932,46 +871,6 @@ export class UsersService extends ItemsService {
 		await stall(STALL_TIME, timeStart);
 	}
 
-	/**
-	 * Mails an address held unverified the provider its account logs in with,
-	 * and a token registering it to whoever reads the mail.
-	 */
-	private async mailUnverifiedHold(
-		mailService: MailService,
-		heldIdentity: UserIdentity,
-	): Promise<void> {
-		const otherIdentity: { kind: string } | undefined = await this.knex
-			.select('kind')
-			.from(IDENTITIES_COLLECTION)
-			.where('user', heldIdentity.user)
-			.andWhereNot('id', heldIdentity.id)
-			.orderBy([
-				{ column: 'primary', order: 'desc' },
-				{ column: 'date_created', order: 'asc' },
-				{ column: 'id', order: 'asc' },
-			])
-			.first();
-
-		const loginKind = otherIdentity?.kind ?? PASSWORD_IDENTITY_KIND;
-
-		const token = jwt.sign(
-			{ identity: heldIdentity.id, scope: 'release-unverified-identity' },
-			getSecret(),
-			{ expiresIn: '1d', issuer: 'directus' },
-		);
-
-		mailService
-			.send({
-				to: heldIdentity.value,
-				subject: 'Password Reset Request',
-				text: `This address logs in with ${JSON.stringify(loginKind)}.\n`
-					+ `Not yours? Register it: ${token}`,
-			})
-			.catch((error) => {
-				logger.error(error, `Could not send unverified address mail`);
-			});
-	}
-
 	async resetPassword(token: string, password: string): Promise<void> {
 		const { email, scope, hash } = verifyJWT(token, getSecret()) as {
 			email: string;
@@ -992,7 +891,7 @@ export class UsersService extends ItemsService {
 			opts.preMutationError = err;
 		}
 
-		const user = await this.getUserByEmail(email, 'password-login');
+		const user = await this.getUserByEmail(email);
 
 		if (user?.status !== 'active') {
 			throw new ForbiddenError({
@@ -1012,17 +911,23 @@ export class UsersService extends ItemsService {
 			});
 		}
 
-		// Allow unauthenticated update
-		const service = new UsersService({
-			knex: this.knex,
-			schema: this.schema,
-			accountability: {
-				...(this.accountability ?? createDefaultAccountability()),
-				admin: true, // We need to skip permissions checks for the update call below
-			},
-		});
+		// One transaction: the mailed token proved the address it reset
+		await transaction(this.knex, async (trx) => {
+			// Allow unauthenticated update
+			const service = new UsersService({
+				knex: trx,
+				schema: this.schema,
+				accountability: {
+					...(this.accountability ?? createDefaultAccountability()),
+					admin: true, // We need to skip permissions checks for the update call below
+				},
+			});
 
-		await service.updateOne(user.id, { password, status: 'active' }, opts);
+			await service.updateOne(user.id, { password, status: 'active' }, opts);
+
+			await identitiesService({ knex: trx, schema: this.schema })
+				.updateOne(user.emailIdentity, { verified: true });
+		});
 	}
 
 	/**
