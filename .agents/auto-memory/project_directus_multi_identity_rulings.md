@@ -313,6 +313,13 @@ logout call the provider that opened the session.
   B (signed flow in RelayState, no cookie): bob's link RelayState posted from ada's
   browser lands ada's SAML identity on bob. A also closes the older unchecked ACS
   redirect to RelayState (saml.ts:208). Testable in bb (`auth-saml` IdP).
+- **Build go (jean 2026-11-30: "go", after 29.2 A):** a background agent builds every
+  2026-11-30 ruling not yet in the code, one commit per ruling, in the `multi-identity`
+  worktree; push only `git push origin HEAD:v11.10.1-feat/multi-identity`; tests in CI;
+  a choice met during the build stops it and returns as gherkin; no merge, branch switch
+  or new PR. 29.2 A covers SAML link, so it overtakes 3 A / oos issue #777. NOT covered
+  by that go: build-agent file renames, eta "only" wording fix, tmp sweep. Supersedes
+  the "(no build go)" notes of the 2026-11-30 bullets; not reported yet.
 - **Autoreview Rules ruled, jean 2026-11-30 (no build go):** 1 A (LDAP register
   refused before the bind, link bind limited as a login), 2 A (SSO register applies
   `public_registration_email_filter`), 3 A (identity write purges the CURRENT_USER
