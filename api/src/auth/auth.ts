@@ -1,4 +1,3 @@
-import { InvalidCredentialsError } from '@directus/errors';
 import type { SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
 import { DEFAULT_AUTH_PROVIDER } from '../constants.js';
@@ -8,7 +7,6 @@ import type {
 	User,
 	UserIdentity,
 } from '../types/index.js';
-import { IDENTITIES_COLLECTION } from './utils/user-identities.js';
 
 export abstract class AuthDriver {
 	knex: Knex;
@@ -23,41 +21,17 @@ export abstract class AuthDriver {
 	}
 
 	/**
-	 * Get the identity a provider payload logs in with
+	 * Get the identity a provider payload logs in with, links or registers
 	 *
-	 * A driver that only implements `getUserID` logs in with the user's identity
-	 * of this provider's kind.
+	 * Point 29.3 B: every driver finds the identity itself; the user id is its
+	 * `user`.
 	 *
 	 * @throws InvalidCredentialsError
 	 */
-	async getIdentity(
+	abstract getIdentity(
 		payload: Record<string, any>,
-		_options: IdentityLookupOptions,
-	): Promise<UserIdentity> {
-		const userId = await this.getUserID(payload);
-
-		// OPEN(#772): a driver that never wrote an identity row cannot log in
-		const identity = await this.knex
-			.select<UserIdentity>('*')
-			.from(IDENTITIES_COLLECTION)
-			.where({ user: userId, kind: this.identityKind })
-			.first();
-
-		if (!identity) {
-			throw new InvalidCredentialsError();
-		}
-
-		return identity;
-	}
-
-	/**
-	 * Get user id for a given provider payload
-	 *
-	 * @param payload Any data that the user might've provided
-	 * @throws InvalidCredentialsError
-	 * @return User id of the identifier
-	 */
-	abstract getUserID(payload: Record<string, any>): Promise<string>;
+		options: IdentityLookupOptions,
+	): Promise<UserIdentity>;
 
 	/**
 	 * Verify user password

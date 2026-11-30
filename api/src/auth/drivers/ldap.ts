@@ -249,15 +249,6 @@ export class LDAPAuthDriver extends AuthDriver {
 		});
 	}
 
-	async getUserID(payload: Record<string, any>): Promise<string> {
-		const identity = await this.getIdentity(payload, {
-			purpose: 'login',
-			linkUser: null,
-		});
-
-		return identity.user;
-	}
-
 	override async getIdentity(
 		payload: Record<string, any>,
 		options: IdentityLookupOptions,

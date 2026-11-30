@@ -45,15 +45,6 @@ export class SAMLAuthDriver extends LocalAuthDriver {
 		this.idp = samlify.IdentityProvider(getConfigFromEnv(`AUTH_${config['provider'].toUpperCase()}_IDP`));
 	}
 
-	override async getUserID(payload: Record<string, any>): Promise<string> {
-		const identity = await this.getIdentity(payload, {
-			purpose: 'login',
-			linkUser: null,
-		});
-
-		return identity.user;
-	}
-
 	// Point 3 A: the ACS callback carries no state of its own, so a SAML
 	// provider never links. OPEN(#772): nor registers, for the same reason
 	override async getIdentity(

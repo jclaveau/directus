@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 describe('LocalAuthDriver', () => {
-	test('getUserID answers the user of the password identity', async () => {
+	test('getIdentity answers the password identity', async () => {
 		vi.mocked(fetchPasswordLoginIdentity).mockResolvedValue({
 			id: 'identity-1',
 			user: 'user-id-1',
@@ -37,8 +37,15 @@ describe('LocalAuthDriver', () => {
 
 		const localDriver = new LocalAuthDriver({ knex: db, schema: {} as any }, {});
 
-		await expect(localDriver.getUserID({ email: 'ada@example.com' }))
-			.resolves.toBe('user-id-1');
+		await expect(localDriver.getIdentity(
+			{ email: 'ada@example.com' },
+			{ purpose: 'login', linkUser: null },
+		)).resolves.toStrictEqual({
+			id: 'identity-1',
+			user: 'user-id-1',
+			kind: 'password',
+			value: 'ada@example.com',
+		});
 
 		expect(fetchPasswordLoginIdentity)
 			.toHaveBeenCalledWith(db, 'ada@example.com');

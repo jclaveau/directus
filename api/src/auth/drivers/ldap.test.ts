@@ -300,7 +300,7 @@ describe('LDAPAuthDriver constructor', () => {
 	});
 });
 
-describe('LDAPAuthDriver.getUserID', () => {
+describe('LDAPAuthDriver.getIdentity', () => {
 	test('refuses a payload without identifier', async () => {
 		const ldapDriver = new LDAPAuthDriver(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
@@ -313,7 +313,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 			},
 		);
 
-		await expect(ldapDriver.getUserID({})).rejects.toStrictEqual(
+		await expect(ldapDriver.getIdentity(
+			{},
+			{ purpose: 'login', linkUser: null },
+		)).rejects.toStrictEqual(
 			new InvalidCredentialsError(),
 		);
 	});
@@ -337,7 +340,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenCalledWith(
@@ -365,7 +371,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new ServiceUnavailableError({
 					service: 'ldap',
 					reason: 'Service returned unexpected error: server busy',
@@ -390,7 +399,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 		});
 
@@ -412,7 +424,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 		});
 
@@ -430,7 +445,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 
 			replySearch(['end', { status: 32 }]);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new UnexpectedResponseError());
 
 			expect(mockedDeps.logger.warn).toHaveBeenCalledWith(
@@ -452,7 +470,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 
 			replySearch(['end', null]);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new UnexpectedResponseError());
 		});
 
@@ -471,7 +492,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 			replySearch(['end', { status: 0 }], ['searchEntry']);
 			replySearch(['end']);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenCalledTimes(2);
@@ -500,7 +524,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 
 			replySearch(['end']);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(mockedDeps.ldapClient.bind).toHaveBeenCalledWith(
@@ -531,7 +558,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 					bindCallback(new ldap.InvalidCredentialsError('bad bind')),
 			);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(
 					new InvalidProviderConfigError({ provider: 'ldap' }),
 				);
@@ -558,7 +588,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 					bindCallback(new ldap.UnavailableError('down')),
 			);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new ServiceUnavailableError({
 					service: 'ldap',
 					reason: 'Service returned unexpected error: down',
@@ -582,7 +615,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 			replySearch(['searchEntry']);
 			replySearch(['end']);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenLastCalledWith(
@@ -619,7 +655,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 			replySearch(['searchEntry']);
 			replySearch(['end']);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenLastCalledWith(
@@ -656,7 +695,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new ServiceUnavailableError({
 					service: 'ldap',
 					reason: 'Service returned unexpected error: server busy',
@@ -678,7 +720,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 			replySearch(['searchEntry']);
 			replySearch(['error', new Error('size limit')]);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new ServiceUnavailableError({
 					service: 'ldap',
 					reason: 'Service returned unexpected error: size limit',
@@ -715,8 +760,15 @@ describe('LDAPAuthDriver.getUserID', () => {
 				value: 'cn=jdoe,ou=users,dc=example',
 			});
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
-				.resolves.toBe('user-1');
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			)).resolves.toStrictEqual({
+				id: 'identity-1',
+				user: 'user-1',
+				kind: 'ldap',
+				value: 'cn=jdoe,ou=users,dc=example',
+			});
 
 			expect(vi.mocked(emitter.emitFilter).mock.calls).toStrictEqual([[
 				'auth.update',
@@ -792,7 +844,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 				user: 'user-1',
 			});
 
-			await ldapDriver.getUserID({ identifier: 'jdoe' });
+			await ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			);
 
 			expect(knexTracker.history.select[0]!.sql).toBe(
 				'select * from "directus_user_identities" '
@@ -839,8 +894,13 @@ describe('LDAPAuthDriver.getUserID', () => {
 				user: 'user-1',
 			});
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
-				.resolves.toBe('user-1');
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			)).resolves.toStrictEqual({
+				id: 'identity-1',
+				user: 'user-1',
+			});
 
 			expect(vi.mocked(emitter.emitFilter).mock.calls[0]![1]).toStrictEqual({
 				first_name: 'John',
@@ -917,7 +977,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 				title: 'Engineer',
 			});
 
-			await ldapDriver.getUserID({ identifier: 'jdoe' });
+			await ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			);
 
 			expect(mockedDeps.updateOne.mock.calls).toStrictEqual([[
 				'user-1',
@@ -962,8 +1025,13 @@ describe('LDAPAuthDriver.getUserID', () => {
 				user: 'user-1',
 			});
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
-				.resolves.toBe('user-1');
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			)).resolves.toStrictEqual({
+				id: 'identity-1',
+				user: 'user-1',
+			});
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenNthCalledWith(
 				3,
@@ -1028,7 +1096,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 				user: 'user-1',
 			});
 
-			await ldapDriver.getUserID({ identifier: 'jdoe' });
+			await ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			);
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenNthCalledWith(
 				3,
@@ -1072,7 +1143,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 				user: 'user-1',
 			});
 
-			await ldapDriver.getUserID({ identifier: 'jdoe' });
+			await ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			);
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenNthCalledWith(
 				3,
@@ -1116,7 +1190,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 				user: 'user-1',
 			});
 
-			await ldapDriver.getUserID({ identifier: 'jdoe' });
+			await ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			);
 
 			expect(knexTracker.history.select).toHaveLength(3);
 
@@ -1166,7 +1243,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 				user: 'user-1',
 			});
 
-			await ldapDriver.getUserID({ identifier: 'jdoe' });
+			await ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			);
 
 			expect(mockedDeps.updateOne.mock.calls).toStrictEqual([[
 				'user-1',
@@ -1199,7 +1279,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new ServiceUnavailableError({
 					service: 'ldap',
 					reason: 'Service returned unexpected error: server busy',
@@ -1229,7 +1312,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 
 			replySearch(['error', new Error('size limit')]);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new ServiceUnavailableError({
 					service: 'ldap',
 					reason: 'Service returned unexpected error: size limit',
@@ -1260,7 +1346,10 @@ describe('LDAPAuthDriver.getUserID', () => {
 
 			knexTracker.on.select('directus_user_identities').response(undefined);
 
-			await expect(ldapDriver.getUserID({ identifier: 'jdoe' }))
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'jdoe' },
+				{ purpose: 'login', linkUser: null },
+			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(

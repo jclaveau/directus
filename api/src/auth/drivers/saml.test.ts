@@ -108,7 +108,7 @@ afterEach(() => {
 	vi.resetAllMocks();
 });
 
-describe('SAMLAuthDriver getUserID', () => {
+describe('SAMLAuthDriver getIdentity', () => {
 	test('a first login of an unknown subject creates no user', async () => {
 		knexTracker.on.select('directus_user_identities').response(undefined);
 
@@ -124,7 +124,10 @@ describe('SAMLAuthDriver getUserID', () => {
 			},
 		);
 
-		await expect(samlDriver.getUserID({ uid: 'Ada', mail: 'ada@example.com' }))
+		await expect(samlDriver.getIdentity(
+			{ uid: 'Ada', mail: 'ada@example.com' },
+			{ purpose: 'login', linkUser: null },
+		))
 			.rejects.toThrow(new InvalidCredentialsError());
 
 		expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
@@ -161,9 +164,16 @@ describe('SAMLAuthDriver getUserID', () => {
 			},
 		);
 
-		const userId = await samlDriver.getUserID({ uid: 'Ada' });
+		await expect(samlDriver.getIdentity(
+			{ uid: 'Ada' },
+			{ purpose: 'login', linkUser: null },
+		)).resolves.toStrictEqual({
+			id: 'identity-1',
+			user: 'user-1',
+			kind: 'saml',
+			value: 'ada',
+		});
 
-		expect(userId).toBe('user-1');
 		expect(mockedDeps.createOne).not.toHaveBeenCalled();
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 

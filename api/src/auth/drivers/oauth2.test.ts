@@ -226,7 +226,7 @@ describe('OAuth2AuthDriver generateAuthUrl', () => {
 	});
 });
 
-describe('OAuth2AuthDriver getUserID with a verified email required', () => {
+describe('OAuth2AuthDriver getIdentity with a verified email required', () => {
 	test('a login of an unknown identity creates no user', async () => {
 		knexTracker.on.select('directus_user_identities').response(undefined);
 
@@ -243,7 +243,10 @@ describe('OAuth2AuthDriver getUserID with a verified email required', () => {
 				emailVerifiedKey: 'verified',
 				allowPublicRegistration: true,
 			},
-		).getUserID({ code: 'code', codeVerifier: 'verifier', state: 'state' }))
+		).getIdentity(
+			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
+			{ purpose: 'login', linkUser: null },
+		))
 			.rejects.toThrow(new InvalidCredentialsError());
 
 		expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
@@ -285,7 +288,10 @@ describe('OAuth2AuthDriver getUserID with a verified email required', () => {
 				emailVerifiedKey: 'verified',
 				syncUserInfo: true,
 			},
-		).getUserID({ code: 'code', codeVerifier: 'verifier', state: 'state' });
+		).getIdentity(
+			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
+			{ purpose: 'login', linkUser: null },
+		);
 
 		expect(userId).toBe('user-1');
 		expect(mockedDeps.updateOne).not.toHaveBeenCalled();
@@ -341,7 +347,10 @@ describe('OAuth2AuthDriver getUserID with a verified email required', () => {
 				emailVerifiedKey: 'verified',
 				syncUserInfo: true,
 			},
-		).getUserID({ code: 'code', codeVerifier: 'verifier', state: 'state' });
+		).getIdentity(
+			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
+			{ purpose: 'login', linkUser: null },
+		);
 
 		expect(userId).toBe('user-1');
 		expect(mockedDeps.updateOne).not.toHaveBeenCalled();
@@ -381,7 +390,10 @@ describe('OAuth2AuthDriver getUserID with a verified email required', () => {
 				emailVerifiedKey: 'verified',
 				syncUserInfo: true,
 			},
-		).getUserID({ code: 'code', codeVerifier: 'verifier', state: 'state' }))
+		).getIdentity(
+			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
+			{ purpose: 'login', linkUser: null },
+		))
 			.rejects.toThrow(new InvalidCredentialsError());
 
 		expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
