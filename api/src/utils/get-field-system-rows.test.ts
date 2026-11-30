@@ -1,3 +1,4 @@
+import { oneLine } from '@directus/utils';
 import { expect, test, vi } from 'vitest';
 import { getSystemFieldRowsWithAuthProviders } from './get-field-system-rows.js';
 
@@ -6,13 +7,15 @@ vi.mock('./get-auth-providers.js', () => {
 		getAuthProviders: () => {
 			return [
 				{ name: 'acme', driver: 'oauth2' },
-				{ name: 'staff', driver: 'local' },
+				{ name: 'staff', driver: 'password' },
 			];
 		},
 	};
 });
 
-test('the identity kind field offers password then each non-local provider', () => {
+test(oneLine`
+	the identity kind field offers password then each non-password provider
+`, () => {
 	const kindField = getSystemFieldRowsWithAuthProviders().find((field) => {
 		return field.collection === 'directus_user_identities'
 			&& field.field === 'kind';

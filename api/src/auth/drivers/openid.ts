@@ -40,7 +40,7 @@ import { getSecret } from '../../utils/get-secret.js';
 import { isLoginRedirectAllowed } from '../../utils/is-login-redirect-allowed.js';
 import { verifyJWT } from '../../utils/jwt.js';
 import { Url } from '../../utils/url.js';
-import { LocalAuthDriver } from './local.js';
+import { PasswordAuthDriver } from './password.js';
 import { readLinkSessionUser } from '../utils/link-user.js';
 import {
 	resolveSsoIdentity,
@@ -55,7 +55,7 @@ import { isEmailUnverified, isEmailVouched } from '../utils/verified-email.js';
 
 const DEFAULT_SCOPE = 'openid profile email';
 
-export class OpenIDAuthDriver extends LocalAuthDriver {
+export class OpenIDAuthDriver extends PasswordAuthDriver {
 	client: null | Client;
 	redirectUrl: string;
 	usersService: UsersService;

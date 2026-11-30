@@ -3,7 +3,7 @@ import knex from 'knex';
 import { MockClient } from 'knex-mock-client';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { fetchPasswordLoginIdentity } from '../utils/user-identities.js';
-import { LocalAuthDriver } from './local.js';
+import { PasswordAuthDriver } from './password.js';
 
 vi.mock('../../auth.js', () => ({ getAuthProvider: vi.fn() }));
 
@@ -26,7 +26,7 @@ afterEach(() => {
 	vi.clearAllMocks();
 });
 
-describe('LocalAuthDriver', () => {
+describe('PasswordAuthDriver', () => {
 	test('getIdentity answers the email identity', async () => {
 		vi.mocked(fetchPasswordLoginIdentity).mockResolvedValue({
 			id: 'identity-1',
@@ -35,9 +35,12 @@ describe('LocalAuthDriver', () => {
 			value: 'ada@example.com',
 		} as any);
 
-		const localDriver = new LocalAuthDriver({ knex: db, schema: {} as any }, {});
+		const passwordDriver = new PasswordAuthDriver(
+			{ knex: db, schema: {} as any },
+			{},
+		);
 
-		await expect(localDriver.getIdentity(
+		await expect(passwordDriver.getIdentity(
 			{ email: 'ada@example.com' },
 			{ purpose: 'login', linkUser: null },
 		)).resolves.toStrictEqual({
@@ -52,9 +55,12 @@ describe('LocalAuthDriver', () => {
 	});
 
 	test('refuses a payload without email before any lookup', async () => {
-		const localDriver = new LocalAuthDriver({ knex: db, schema: {} as any }, {});
+		const passwordDriver = new PasswordAuthDriver(
+			{ knex: db, schema: {} as any },
+			{},
+		);
 
-		await expect(localDriver.getIdentity({}, {
+		await expect(passwordDriver.getIdentity({}, {
 			purpose: 'login',
 			linkUser: null,
 		})).rejects.toStrictEqual(new InvalidCredentialsError());
@@ -63,16 +69,16 @@ describe('LocalAuthDriver', () => {
 	});
 
 	test('logs in with an email identity, whatever its name', () => {
-		const localDriver = new LocalAuthDriver(
+		const passwordDriver = new PasswordAuthDriver(
 			{ knex: db, schema: {} as any },
 			{ provider: 'staff' },
 		);
 
-		expect(localDriver.identityKind).toBe('email');
+		expect(passwordDriver.identityKind).toBe('email');
 	});
 
 	test('leaves a driver extending it the kind of its provider', () => {
-		class ExtendingDriver extends LocalAuthDriver {}
+		class ExtendingDriver extends PasswordAuthDriver {}
 
 		const extendingDriver = new ExtendingDriver(
 			{ knex: db, schema: {} as any },
@@ -85,9 +91,12 @@ describe('LocalAuthDriver', () => {
 	test('refuses an email no identity holds', async () => {
 		vi.mocked(fetchPasswordLoginIdentity).mockResolvedValue(undefined);
 
-		const localDriver = new LocalAuthDriver({ knex: db, schema: {} as any }, {});
+		const passwordDriver = new PasswordAuthDriver(
+			{ knex: db, schema: {} as any },
+			{},
+		);
 
-		await expect(localDriver.getIdentity(
+		await expect(passwordDriver.getIdentity(
 			{ email: 'nobody@example.com' },
 			{ purpose: 'login', linkUser: null },
 		)).rejects.toStrictEqual(new InvalidCredentialsError());

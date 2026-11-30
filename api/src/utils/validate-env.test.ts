@@ -562,10 +562,10 @@ describe('validateOutOfScopeFeaturesEnv', () => {
 		expect(process.exit).not.toHaveBeenCalled();
 	});
 
-	test('takes the local driver and an empty provider list', () => {
+	test('takes the password driver and an empty provider list', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['own'],
-			AUTH_OWN_DRIVER: 'local',
+			AUTH_OWN_DRIVER: 'password',
 		});
 
 		validateOutOfScopeFeaturesEnv();

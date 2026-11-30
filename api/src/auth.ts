@@ -3,7 +3,7 @@ import type { AuthDriver } from './auth/auth.js';
 import { describeUnverifiableEmail } from './auth/utils/verified-email.js';
 import {
 	LDAPAuthDriver,
-	LocalAuthDriver,
+	PasswordAuthDriver,
 	OAuth2AuthDriver,
 	OpenIDAuthDriver,
 	SAMLAuthDriver,
@@ -35,7 +35,7 @@ export function findAuthProvider(provider: string): AuthDriver | undefined {
 
 /**
  * The name of the provider that logs in with identities of that kind: the
- * first local provider registered for `email`, the SSO provider of that
+ * first password provider registered for `email`, the SSO provider of that
  * name else, undefined when no provider is registered for it.
  */
 export function findProviderNameByKind(identityKind: string): string | undefined {
@@ -72,10 +72,22 @@ export async function registerAuthProviders(): Promise<void> {
 			return;
 		}
 
-		if (name === EMAIL_AUTH_PROVIDER && driver !== 'local') {
+		// Upstream's `local` driver, renamed `password`
+		if (driver === 'local') {
+			logger.error(
+				`${JSON.stringify(`AUTH_${name.toUpperCase()}_DRIVER`)} is`
+				+ ` ${JSON.stringify(driver)}: the driver is now`
+				+ ` ${JSON.stringify('password')}, rename it.`,
+			);
+
+			process.exit(1);
+		}
+
+		if (name === EMAIL_AUTH_PROVIDER && driver !== 'password') {
 			logger.error(
 				`${JSON.stringify('AUTH_EMAIL_DRIVER')} is ${JSON.stringify(driver)},`
-				+ ' which is not "local": the "email" provider logs in with a password.',
+				+ ' which is not "password": the "email" provider logs in with a'
+				+ ' password.',
 			);
 
 			process.exit(1);
@@ -108,8 +120,8 @@ function getProviderInstance(
 	config: Record<string, any> = {},
 ): AuthDriver | undefined {
 	switch (driver) {
-		case 'local':
-			return new LocalAuthDriver(options, config);
+		case 'password':
+			return new PasswordAuthDriver(options, config);
 
 		case 'oauth2':
 			return new OAuth2AuthDriver(options, config);

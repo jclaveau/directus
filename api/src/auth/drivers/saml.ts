@@ -26,7 +26,7 @@ import asyncHandler from '../../utils/async-handler.js';
 import { getConfigFromEnv } from '../../utils/get-config-from-env.js';
 import { getSecret } from '../../utils/get-secret.js';
 import { verifyJWT } from '../../utils/jwt.js';
-import { LocalAuthDriver } from './local.js';
+import { PasswordAuthDriver } from './password.js';
 import { isLoginRedirectAllowed } from '../../utils/is-login-redirect-allowed.js';
 import { readLinkSessionUser } from '../utils/link-user.js';
 import { IDENTITY_PURPOSES, toFlowCookieName } from '../utils/sso-purpose.js';
@@ -36,7 +36,7 @@ import { isEmailUnverified } from '../utils/verified-email.js';
 // Register the samlify schema validator
 samlify.setSchemaValidator(validator);
 
-export class SAMLAuthDriver extends LocalAuthDriver {
+export class SAMLAuthDriver extends PasswordAuthDriver {
 	sp: samlify.ServiceProviderInstance;
 	idp: samlify.IdentityProviderInstance;
 	usersService: UsersService;

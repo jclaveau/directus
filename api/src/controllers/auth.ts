@@ -5,7 +5,7 @@ import type { Request } from 'express';
 import { Router } from 'express';
 import {
 	createLDAPAuthRouter,
-	createLocalAuthRouter,
+	createPasswordAuthRouter,
 	createOAuth2AuthRouter,
 	createOpenIDAuthRouter,
 	createSAMLAuthRouter,
@@ -38,8 +38,8 @@ for (const authProvider of authProviders) {
 	let authRouter: Router | undefined;
 
 	switch (authProvider.driver) {
-		case 'local':
-			authRouter = createLocalAuthRouter(authProvider.name);
+		case 'password':
+			authRouter = createPasswordAuthRouter(authProvider.name);
 			break;
 
 		case 'oauth2':

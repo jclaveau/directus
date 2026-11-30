@@ -234,7 +234,7 @@ describe('providerOptions', () => {
 				return Promise.resolve({
 					data: {
 						data: [
-							{ driver: 'local', name: 'email' },
+							{ driver: 'password', name: 'email' },
 							{ driver: 'oauth2', name: 'github' },
 						],
 					},
@@ -248,7 +248,7 @@ describe('providerOptions', () => {
 		await serverStore.hydrate();
 
 		expect(serverStore.providerOptions).toEqual([
-			{ text: 'Email', value: 'email', driver: 'local' },
+			{ text: 'Email', value: 'email', driver: 'password' },
 		]);
 	});
 });

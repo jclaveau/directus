@@ -1,3 +1,4 @@
+import { oneLine } from '@directus/utils';
 import knex from 'knex';
 import { createTracker, MockClient } from 'knex-mock-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -7,8 +8,10 @@ vi.mock('@directus/env', () => {
 	return {
 		useEnv: () => {
 			return {
-				AUTH_PROVIDERS: 'github',
+				AUTH_PROVIDERS: 'github,own,old',
 				AUTH_GITHUB_DRIVER: 'oauth2',
+				AUTH_OWN_DRIVER: 'password',
+				AUTH_OLD_DRIVER: 'local',
 			};
 		},
 	};
@@ -142,6 +145,55 @@ describe('up', () => {
 			null,
 			'bob',
 			'bob@x.test',
+			false,
+		]);
+	});
+
+	it(oneLine`
+		gives a user of a password or local driver provider its email identity
+	`, async () => {
+		vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
+
+		tracker.on.select('directus_users').response([
+			{
+				id: 'own',
+				email: 'own@x.test',
+				provider: 'own',
+				external_identifier: null,
+				auth_data: null,
+			},
+			{
+				id: 'old',
+				email: 'old@x.test',
+				provider: 'old',
+				external_identifier: null,
+				auth_data: null,
+			},
+		]);
+
+		tracker.on.insert('directus_user_identities').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
+			null,
+			new Date(1_764_460_800_000),
+			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
+			'email',
+			true,
+			null,
+			'own',
+			'own@x.test',
+			false,
+			null,
+			new Date(1_764_460_800_000),
+			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
+			'email',
+			true,
+			null,
+			'old',
+			'old@x.test',
 			false,
 		]);
 	});

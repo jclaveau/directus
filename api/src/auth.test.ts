@@ -7,7 +7,7 @@ import {
 	registerAuthProviders,
 } from './auth.js';
 import {
-	LocalAuthDriver,
+	PasswordAuthDriver,
 	OAuth2AuthDriver,
 	OpenIDAuthDriver,
 } from './auth/drivers/index.js';
@@ -30,8 +30,8 @@ vi.mock('./logger/index.js', () => ({ useLogger: () => mockedDeps.logger }));
 vi.mock('./auth/drivers/index.js', () => {
 	return {
 		LDAPAuthDriver: vi.fn(),
-		LocalAuthDriver: vi.fn(function () {
-			return { driver: 'local' };
+		PasswordAuthDriver: vi.fn(function () {
+			return { driver: 'password' };
 		}),
 		OAuth2AuthDriver: vi.fn(function () {
 			return { driver: 'oauth2' };
@@ -54,26 +54,26 @@ afterEach(() => {
 
 test('registers the email provider as AUTH_PROVIDERS lists it', async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
-	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'local' });
+	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'password' });
 
 	await registerAuthProviders();
 
-	expect(LocalAuthDriver).toHaveBeenCalledExactlyOnceWith(
+	expect(PasswordAuthDriver).toHaveBeenCalledExactlyOnceWith(
 		{ knex: undefined, schema: undefined },
 		{ provider: 'email' },
 	);
 
-	expect(getAuthProvider('email')).toEqual({ driver: 'local' });
+	expect(getAuthProvider('email')).toEqual({ driver: 'password' });
 	expect(() => getAuthProvider('github')).toThrow(/^Invalid config\.$/);
 });
 
 test('registers the email provider when AUTH_PROVIDERS is empty', async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: [] };
-	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'local' });
+	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'password' });
 
 	await registerAuthProviders();
 
-	expect(LocalAuthDriver).toHaveBeenCalledExactlyOnceWith(
+	expect(PasswordAuthDriver).toHaveBeenCalledExactlyOnceWith(
 		{ knex: undefined, schema: undefined },
 		{ provider: 'email' },
 	);
@@ -89,17 +89,19 @@ test('registers no email provider when AUTH_PROVIDERS leaves it out', async () =
 
 	await registerAuthProviders();
 
-	expect(LocalAuthDriver).not.toHaveBeenCalled();
+	expect(PasswordAuthDriver).not.toHaveBeenCalled();
 });
 
-test('an email provider of another driver than local fails the boot', async () => {
+test(oneLine`
+	an email provider of another driver than password fails the boot
+`, async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
 	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'openid' });
 
 	await expect(registerAuthProviders()).rejects.toThrow('process.exit');
 
 	expect(mockedDeps.logger.error).toHaveBeenCalledExactlyOnceWith(
-		'"AUTH_EMAIL_DRIVER" is "openid", which is not "local": the "email"'
+		'"AUTH_EMAIL_DRIVER" is "openid", which is not "password": the "email"'
 		+ ' provider logs in with a password.',
 	);
 
@@ -108,7 +110,7 @@ test('an email provider of another driver than local fails the boot', async () =
 
 test('AUTH_PROVIDERS listing default fails the boot', async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: ['email', 'default'] };
-	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'local' });
+	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'password' });
 
 	await expect(registerAuthProviders()).rejects.toThrow('process.exit');
 
@@ -118,6 +120,30 @@ test('AUTH_PROVIDERS listing default fails the boot', async () => {
 	);
 
 	expect(getConfigFromEnv).toHaveBeenCalledExactlyOnceWith('AUTH_EMAIL_');
+});
+
+test('the local driver fails the boot, renamed password', async () => {
+	mockedDeps.env = { AUTH_PROVIDERS: ['own'] };
+	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'local' });
+
+	await expect(registerAuthProviders()).rejects.toThrow('process.exit');
+
+	expect(mockedDeps.logger.error).toHaveBeenCalledExactlyOnceWith(
+		'"AUTH_OWN_DRIVER" is "local": the driver is now "password", rename it.',
+	);
+
+	expect(PasswordAuthDriver).not.toHaveBeenCalled();
+});
+
+test('the email provider on the local driver fails the boot, renamed', async () => {
+	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
+	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'local' });
+
+	await expect(registerAuthProviders()).rejects.toThrow('process.exit');
+
+	expect(mockedDeps.logger.error).toHaveBeenCalledExactlyOnceWith(
+		'"AUTH_EMAIL_DRIVER" is "local": the driver is now "password", rename it.',
+	);
 });
 
 test('registers each provider AUTH_PROVIDERS lists', async () => {
@@ -167,11 +193,11 @@ test('an openid provider boots, requiring a verified email', async () => {
 
 test('findAuthProvider answers undefined for an unknown provider', async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
-	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'local' });
+	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'password' });
 
 	await registerAuthProviders();
 
-	expect(findAuthProvider('email')).toEqual({ driver: 'local' });
+	expect(findAuthProvider('email')).toEqual({ driver: 'password' });
 	expect(findAuthProvider('gitlab')).toBe(undefined);
 });
 
@@ -180,10 +206,10 @@ test(oneLine`
 	a kind no provider logs in with
 `, async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
-	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'local' });
+	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'password' });
 
-	vi.mocked(LocalAuthDriver).mockImplementationOnce(function () {
-		return { driver: 'local', identityKind: 'email' } as any;
+	vi.mocked(PasswordAuthDriver).mockImplementationOnce(function () {
+		return { driver: 'password', identityKind: 'email' } as any;
 	});
 
 	await registerAuthProviders();

@@ -362,7 +362,7 @@ describe('a refresh calling the provider of the session identity', () => {
 	});
 
 	it(oneLine`
-		refreshes an email identity session through the local provider that
+		refreshes an email identity session through the password provider that
 		logs in with it
 	`, async () => {
 		tracker.on.select('directus_sessions').response({

@@ -25,13 +25,13 @@ import {
 	EMAIL_IDENTITY_KIND,
 } from '../utils/user-identities.js';
 
-export class LocalAuthDriver extends AuthDriver {
+export class PasswordAuthDriver extends AuthDriver {
 	constructor(options: AuthDriverOptions, config: Record<string, any>) {
 		super(options, config);
 
-		// Every local provider logs in with an `email` identity, whatever its
+		// Every password provider logs in with an `email` identity, whatever its
 		// name; an SSO driver extending this one keeps its provider's kind
-		if (new.target === LocalAuthDriver) {
+		if (new.target === PasswordAuthDriver) {
 			this.identityKind = EMAIL_IDENTITY_KIND;
 		}
 	}
@@ -64,7 +64,7 @@ export class LocalAuthDriver extends AuthDriver {
 	}
 }
 
-export function createLocalAuthRouter(provider: string): Router {
+export function createPasswordAuthRouter(provider: string): Router {
 	const env = useEnv();
 
 	const router = Router();

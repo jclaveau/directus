@@ -73,7 +73,7 @@ test('show login form and sso links when unauthenticated', () => {
 	appStore.authenticated = false;
 
 	const serverStore = useServerStore();
-	serverStore.auth.providers = [{ driver: 'local', name: 'email' }];
+	serverStore.auth.providers = [{ driver: 'password', name: 'email' }];
 
 	const wrapper = mount(LoginComponent, { global, shallow: true });
 
@@ -83,12 +83,12 @@ test('show login form and sso links when unauthenticated', () => {
 	expect(wrapper.findComponent(SsoLinks).exists()).toBe(true);
 });
 
-test('show login form when unauthenticated and driver is local', () => {
+test('show login form when unauthenticated and driver is password', () => {
 	const appStore = useAppStore();
 	appStore.authenticated = false;
 
 	const serverStore = useServerStore();
-	serverStore.auth.providers = [{ driver: 'local', name: 'localProvider' }];
+	serverStore.auth.providers = [{ driver: 'password', name: 'passwordProvider' }];
 
 	const wrapper = mount(LoginComponent, { global, shallow: true });
 
@@ -136,7 +136,7 @@ test('show the email login form first when listed after ldap', () => {
 
 	serverStore.auth.providers = [
 		{ driver: 'ldap', name: 'ldapProvider' },
-		{ driver: 'local', name: 'email' },
+		{ driver: 'password', name: 'email' },
 	];
 
 	const wrapper = mount(LoginComponent, { global, shallow: true });

@@ -64,7 +64,7 @@ useHead({
 
 		<ldap-form v-else-if="driver === 'ldap'" :provider="provider" />
 
-		<login-form v-else-if="driver === 'local'" :provider="provider" />
+		<login-form v-else-if="driver === 'password'" :provider="provider" />
 
 		<sso-links v-if="!authenticated" :providers="auth.providers" />
 

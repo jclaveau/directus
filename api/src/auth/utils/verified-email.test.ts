@@ -26,7 +26,7 @@ test.each([
 	[{ driver: 'oauth2', requireVerifiedEmail: false }],
 	[{ driver: 'saml', requireVerifiedEmail: false }],
 	[{ driver: 'ldap', requireVerifiedEmail: false }],
-	[{ driver: 'local' }],
+	[{ driver: 'password' }],
 ])('a provider configured %j boots', (providerConfig) => {
 	expect(describeUnverifiableEmail('sso', providerConfig)).toBe(null);
 });

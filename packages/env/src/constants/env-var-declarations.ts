@@ -377,7 +377,7 @@ export const ENV_VAR_DECLARATIONS = {
 
 	// `auth.ts` walks the list: the password login is the `email` provider.
 	AUTH_PROVIDERS: { type: 'string[]', default: ['email'] },
-	AUTH_EMAIL_DRIVER: { type: 'string', default: 'local' },
+	AUTH_EMAIL_DRIVER: { type: 'string', default: 'password' },
 	// Read straight off `process.env` before any casting runs.
 	CONFIG_PATH: { type: 'string', default: resolve(cwd(), '.env') },
 

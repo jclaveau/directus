@@ -44,9 +44,9 @@ const scenarios = [
 		name: 'when AUTH_PROVIDERS is empty, read as unset',
 		input: {
 			AUTH_PROVIDERS: [],
-			AUTH_EMAIL_DRIVER: 'local',
+			AUTH_EMAIL_DRIVER: 'password',
 		},
-		output: [{ name: 'email', driver: 'local' }],
+		output: [{ name: 'email', driver: 'password' }],
 	},
 
 	{
@@ -54,11 +54,11 @@ const scenarios = [
 		input: {
 			AUTH_PROVIDERS: ['saml', ' email '],
 			AUTH_SAML_DRIVER: 'saml',
-			AUTH_EMAIL_DRIVER: 'local',
+			AUTH_EMAIL_DRIVER: 'password',
 		},
 		output: [
 			{ name: 'saml', driver: 'saml' },
-			{ name: 'email', driver: 'local' },
+			{ name: 'email', driver: 'password' },
 		],
 	},
 
