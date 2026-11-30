@@ -10,7 +10,7 @@ export type DirectusUserIdentity<Schema = any> = MergeCoreCollection<
 	{
 		id: string; // uuid
 		user: DirectusUser<Schema> | string;
-		/** `password`, or the name of the SSO provider that vouches for `value` */
+		/** `email`, or the name of the SSO provider that vouches for `value` */
 		kind: string;
 		value: string;
 		verified: boolean;

@@ -14,7 +14,7 @@ Feature: Notifications are written one at a time or in batches
       |   id: <recipient>                        |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: recipient-<run>@example.com |           |
       |   email_notifications: false             |           |
     Then these requests get these responses:

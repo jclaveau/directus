@@ -59,7 +59,7 @@ Feature: A user holds one role and gets the policies of its whole parent chain
       | payload:                                  |           |
       |   password: user-password                 |           |
       |   identities:                             |           |
-      |     - kind: password                      |           |
+      |     - kind: email                         |           |
       |       value: child-<run>@example.com      |           |
       |   role: <child-role>                      |           |
       |   token: child-<run>                      |           |
@@ -124,7 +124,7 @@ Feature: A user holds one role and gets the policies of its whole parent chain
       |   id: <child-user>                   |           |
       |   password: user-password            |           |
       |   identities:                        |           |
-      |     - kind: password                 |           |
+      |     - kind: email                    |           |
       |       value: child-<run>@example.com |           |
       |   role: <child-role>                 |           |
       |   token: child-<run>                 |           |
@@ -213,7 +213,7 @@ Feature: A user holds one role and gets the policies of its whole parent chain
       | payload:                             |           |
       |   password: user-password            |           |
       |   identities:                        |           |
-      |     - kind: password                 |           |
+      |     - kind: email                    |           |
       |       value: blind-<run>@example.com |           |
       |   role: <child-role>                 |           |
       |   token: blind-<run>                 |           |
@@ -259,7 +259,7 @@ Feature: A user holds one role and gets the policies of its whole parent chain
       | payload:                               |           |
       |   password: user-password              |           |
       |   identities:                          |           |
-      |     - kind: password                   |           |
+      |     - kind: email                      |           |
       |       value: graphql-<run>@example.com |           |
       |   role: <child-role>                   |           |
       |   token: graphql-<run>                 |           |

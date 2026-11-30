@@ -942,7 +942,7 @@ describe('Services / Utils', () => {
 
 			tracker.on.select('directus_user_identities')
 				.response([
-					{ kind: 'password', value: 'ann@example.com', provider_email: null },
+					{ kind: 'email', value: 'ann@example.com', provider_email: null },
 				]);
 
 			await expect(service(admin).readAutoscaleConfig()).resolves.toMatchObject({
@@ -982,7 +982,7 @@ describe('Services / Utils', () => {
 
 			tracker.on.select('directus_user_identities')
 				.response([
-					{ kind: 'password', value: 'ann@example.com', provider_email: null },
+					{ kind: 'email', value: 'ann@example.com', provider_email: null },
 				]);
 
 			await service(admin).updateAutoscaleConfig({ maxWorkers: 8 }, 'mcp');
@@ -1063,7 +1063,7 @@ describe('Services / Utils', () => {
 
 			tracker.on.select('directus_user_identities')
 				.response([
-					{ kind: 'password', value: 'ann@example.com', provider_email: null },
+					{ kind: 'email', value: 'ann@example.com', provider_email: null },
 				]);
 
 			const answer = await service(admin).updateCacheSettings({
@@ -1112,7 +1112,7 @@ describe('Services / Utils', () => {
 
 			tracker.on.select('directus_user_identities')
 				.response([
-					{ kind: 'password', value: 'ann@example.com', provider_email: null },
+					{ kind: 'email', value: 'ann@example.com', provider_email: null },
 				]);
 
 			const answer = await service(admin)
@@ -1180,7 +1180,7 @@ describe('Services / Utils', () => {
 
 			tracker.on.select('directus_user_identities')
 				.response([
-					{ kind: 'password', value: 'ann@example.com', provider_email: null },
+					{ kind: 'email', value: 'ann@example.com', provider_email: null },
 				]);
 
 			await expect(service(admin).readCacheSettings()).resolves.toMatchObject({
@@ -1422,7 +1422,7 @@ describe('Services / Utils', () => {
 		it('stamps the surface the change came in through', async () => {
 			tracker.on.select('directus_user_identities')
 				.response([
-					{ kind: 'password', value: 'ann@example.com', provider_email: null },
+					{ kind: 'email', value: 'ann@example.com', provider_email: null },
 				]);
 
 			await expect(service(admin).updateSupervisorConfig(

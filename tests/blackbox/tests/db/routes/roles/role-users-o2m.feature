@@ -28,14 +28,14 @@ Feature: A role's users list moves users in and takes the others out
       |     first_name: first-<run>             |           |
       |     password: user-password             |           |
       |     identities:                         |           |
-      |       - kind: password                  |           |
+      |       - kind: email                     |           |
       |         value: first-<run>@example.com  |           |
       |     role: <first-role>                  |           |
       |   - id: <second-user>                   |           |
       |     first_name: second-<run>            |           |
       |     password: user-password             |           |
       |     identities:                         |           |
-      |       - kind: password                  |           |
+      |       - kind: email                     |           |
       |         value: second-<run>@example.com |           |
       |     role: <first-role>                  |           |
     Then these requests get these responses:
@@ -66,7 +66,7 @@ Feature: A role's users list moves users in and takes the others out
       |       password: user-password          |                                       |
       |       identities:                      |                                       |
       |       - value: third-<run>@example.com |                                       |
-      |         kind: password                 |                                       |
+      |         kind: email                    |                                       |
       | method: GET                            | code: 200                             |+
       | path: /users                           | body:                                 |
       | query:                                 |   data:                               |

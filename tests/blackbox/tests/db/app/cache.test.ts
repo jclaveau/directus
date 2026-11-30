@@ -1356,7 +1356,7 @@ describe('App Caching Tests', () => {
 					.send({
 						password: 'user-password',
 						identities: [{
-							kind: 'password',
+							kind: 'email',
 							value: `cache-case-scope-${suffix}@example.com`,
 						}],
 						password: randomUUID(),
@@ -1467,7 +1467,7 @@ describe('App Caching Tests', () => {
 					.send({
 						password: 'user-password',
 						identities: [{
-							kind: 'password',
+							kind: 'email',
 							value: `cache-case-token-${suffix}@example.com`,
 						}],
 						password: randomUUID(),
@@ -1580,7 +1580,7 @@ describe('App Caching Tests', () => {
 					.send({
 						password: 'user-password',
 						identities: [{
-							kind: 'password',
+							kind: 'email',
 							value: `cache-multicase-${suffix}@example.com`,
 						}],
 						password: randomUUID(),
@@ -1680,7 +1680,7 @@ describe('App Caching Tests', () => {
 					.send({
 						password: 'user-password',
 						identities: [{
-							kind: 'password',
+							kind: 'email',
 							value: `cache-nested-${suffix}@example.com`,
 						}],
 						password: randomUUID(),
@@ -1792,7 +1792,7 @@ describe('App Caching Tests', () => {
 					.send({
 						password: 'user-password',
 						identities: [{
-							kind: 'password',
+							kind: 'email',
 							value: `cache-union-${suffix}@example.com`,
 						}],
 						password: randomUUID(),
@@ -2160,7 +2160,7 @@ describe('App Caching Tests', () => {
 				.send({
 					password: 'user-password',
 					identities: [{
-						kind: 'password',
+						kind: 'email',
 						value: `cache-case-rel-${suffix}@example.com`,
 					}],
 					password: randomUUID(),
@@ -2267,7 +2267,7 @@ describe('App Caching Tests', () => {
 				.send({
 					password: 'user-password',
 					identities: [{
-						kind: 'password',
+						kind: 'email',
 						value: `cache-multifield-${suffix}@example.com`,
 					}],
 					password: randomUUID(),

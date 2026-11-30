@@ -103,7 +103,7 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
       | payload:                              |           |
       |   password: user-password             |           |
       |   identities:                         |           |
-      |     - kind: password                  |           |
+      |     - kind: email                     |           |
       |       value: active-<run>@example.com |           |
       |   role: <kept-role>                   |           |
     Then these requests get these responses:
@@ -211,7 +211,7 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: resetting-<run>@example.com |           |
       |       verified: true                     |           |
     Then these requests get these responses:

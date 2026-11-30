@@ -112,13 +112,13 @@ describe('Services / Comments', () => {
 				id: senderUuid,
 				first_name: 'Sam',
 				last_name: 'Sender',
-				identities: [{ kind: 'password', value: 'sam@x.com' }],
+				identities: [{ kind: 'email', value: 'sam@x.com' }],
 			}, { scopedCacheFingerprints: [] }))
 			.mockResolvedValueOnce(withMeta({
 				id: mentionUuid,
 				first_name: 'Jane',
 				last_name: 'Doe',
-				identities: [{ kind: 'password', value: 'jane@x.com' }],
+				identities: [{ kind: 'email', value: 'jane@x.com' }],
 				role: { id: null },
 			}, { scopedCacheFingerprints: [] }));
 
@@ -127,7 +127,7 @@ describe('Services / Comments', () => {
 				id: mentionUuid,
 				first_name: 'Jane',
 				last_name: 'Doe',
-				identities: [{ kind: 'password', value: 'jane@x.com' }],
+				identities: [{ kind: 'email', value: 'jane@x.com' }],
 			},
 		], { scopedCacheFingerprints: [] }));
 
@@ -187,13 +187,13 @@ describe('Services / Comments', () => {
 				id: senderUuid,
 				first_name: 'Sam',
 				last_name: 'Sender',
-				identities: [{ kind: 'password', value: 'sam@x.com' }],
+				identities: [{ kind: 'email', value: 'sam@x.com' }],
 			}, { scopedCacheFingerprints: [] }))
 			.mockResolvedValueOnce(withMeta({
 				id: mentionUuid,
 				first_name: 'Jane',
 				last_name: 'Doe',
-				identities: [{ kind: 'password', value: 'jane@x.com' }],
+				identities: [{ kind: 'email', value: 'jane@x.com' }],
 				role: { id: null },
 			}, { scopedCacheFingerprints: [] }));
 
@@ -280,13 +280,13 @@ Sam Sender has mentioned you in a comment:
 				id: senderUuid,
 				first_name: 'Sam',
 				last_name: 'Sender',
-				identities: [{ kind: 'password', value: 'sam@x.com' }],
+				identities: [{ kind: 'email', value: 'sam@x.com' }],
 			}, { scopedCacheFingerprints: [] }))
 			.mockResolvedValueOnce(withMeta({
 				id: mentionUuid,
 				first_name: 'Jane',
 				last_name: 'Doe',
-				identities: [{ kind: 'password', value: 'jane@x.com' }],
+				identities: [{ kind: 'email', value: 'jane@x.com' }],
 				role: { id: null },
 			}, { scopedCacheFingerprints: [] }));
 
@@ -380,13 +380,13 @@ Sam Sender has mentioned you in a comment:
 				id: senderUuid,
 				first_name: 'Sam',
 				last_name: 'Sender',
-				identities: [{ kind: 'password', value: 'sam@x.com' }],
+				identities: [{ kind: 'email', value: 'sam@x.com' }],
 			}, { scopedCacheFingerprints: [] }))
 			.mockResolvedValue(withMeta({
 				id: mentionUuid,
 				first_name: 'Jane',
 				last_name: 'Doe',
-				identities: [{ kind: 'password', value: 'jane@x.com' }],
+				identities: [{ kind: 'email', value: 'jane@x.com' }],
 				role: { id: null },
 			}, { scopedCacheFingerprints: [] }));
 
@@ -475,7 +475,7 @@ Sam Sender has mentioned you in a comment:
 					id: senderUuid,
 					first_name: 'Sam',
 					last_name: 'Sender',
-					identities: [{ kind: 'password', value: 'sam@x.com' }],
+					identities: [{ kind: 'email', value: 'sam@x.com' }],
 				}, { scopedCacheFingerprints: [] }));
 
 			vi.mocked(UsersService.prototype.readByQuery)
@@ -514,7 +514,7 @@ Sam Sender has mentioned you in a comment:
 					id: senderUuid,
 					first_name: 'Sam',
 					last_name: 'Sender',
-					identities: [{ kind: 'password', value: 'sam@x.com' }],
+					identities: [{ kind: 'email', value: 'sam@x.com' }],
 				}, { scopedCacheFingerprints: [] }));
 
 			vi.mocked(UsersService.prototype.readByQuery)
@@ -563,13 +563,13 @@ Sam Sender has mentioned you in a comment:
 					id: senderUuid,
 					first_name: 'Sam',
 					last_name: 'Sender',
-					identities: [{ kind: 'password', value: 'sam@x.com' }],
+					identities: [{ kind: 'email', value: 'sam@x.com' }],
 				}, { scopedCacheFingerprints: [] }))
 				.mockResolvedValueOnce(withMeta({
 					id: mentionUuid,
 					first_name: 'Jane',
 					last_name: 'Doe',
-					identities: [{ kind: 'password', value: 'jane@x.com' }],
+					identities: [{ kind: 'email', value: 'jane@x.com' }],
 					role: { id: null },
 				}, { scopedCacheFingerprints: [] }));
 
@@ -592,7 +592,7 @@ Sam Sender has mentioned you in a comment:
 						id: mentionUuid,
 						first_name: 'Jane',
 						last_name: 'Doe',
-						identities: [{ kind: 'password', value: 'jane@x.com' }],
+						identities: [{ kind: 'email', value: 'jane@x.com' }],
 					},
 				], { scopedCacheFingerprints: [] }));
 

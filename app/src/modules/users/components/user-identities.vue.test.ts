@@ -65,8 +65,8 @@ beforeEach(() => {
 			data: {
 				identities: [
 					{
-						id: 'password-identity',
-						kind: 'password',
+						id: 'email-identity',
+						kind: 'email',
 						value: 'ada@example.com',
 						verified: true,
 						primary: false,
@@ -111,7 +111,7 @@ describe('the identity list', () => {
 		const wrapper = mountIdentities([]);
 		await flushPromises();
 
-		const emailRow = wrapper.find('[data-identity="password-identity"]');
+		const emailRow = wrapper.find('[data-identity="email-identity"]');
 		const githubRow = wrapper.find('[data-identity="github-identity"]');
 
 		expect(emailRow.find('.kind').text()).toBe('Email');
@@ -132,8 +132,8 @@ describe('the identity list', () => {
 				data: {
 					identities: [
 						{
-							id: 'password-identity',
-							kind: 'password',
+							id: 'email-identity',
+							kind: 'email',
 							value: 'ada@example.com',
 							verified: true,
 							primary: false,
@@ -155,7 +155,7 @@ describe('the identity list', () => {
 		const wrapper = mountIdentities([]);
 		await flushPromises();
 
-		expect(wrapper.find('[data-identity="password-identity"] .primary').exists())
+		expect(wrapper.find('[data-identity="email-identity"] .primary').exists())
 			.toBe(false);
 
 		expect(wrapper.find('[data-identity="github-identity"] .primary').exists())
@@ -204,7 +204,7 @@ describe('removing an identity', () => {
 		const wrapper = mountIdentities([]);
 		await flushPromises();
 
-		await wrapper.find('[data-identity="password-identity"] .remove button')
+		await wrapper.find('[data-identity="email-identity"] .remove button')
 			.trigger('click');
 
 		await wrapper.find('.typed-address input').setValue('ada@example.co');
@@ -224,7 +224,7 @@ describe('removing an identity', () => {
 		const wrapper = mountIdentities([]);
 		await flushPromises();
 
-		await wrapper.find('[data-identity="password-identity"] .remove button')
+		await wrapper.find('[data-identity="email-identity"] .remove button')
 			.trigger('click');
 
 		await wrapper.find('.typed-address input').setValue('ada@example.com');
@@ -243,8 +243,8 @@ describe('removing an identity', () => {
 				data: {
 					identities: [
 						{
-							id: 'password-identity',
-							kind: 'password',
+							id: 'email-identity',
+							kind: 'email',
 							value: 'ada@example.com',
 							verified: true,
 							primary: false,
@@ -258,7 +258,7 @@ describe('removing an identity', () => {
 		const wrapper = mountIdentities([]);
 		await flushPromises();
 
-		expect(wrapper.find('[data-identity="password-identity"]').exists())
+		expect(wrapper.find('[data-identity="email-identity"]').exists())
 			.toBe(true);
 
 		expect(wrapper.find('.remove').exists()).toBe(false);
@@ -350,7 +350,7 @@ describe('adding an email (point 25.3 A)', () => {
 		await flushPromises();
 
 		expect(api.post).toHaveBeenCalledWith('/users/me/identities', {
-			kind: 'password',
+			kind: 'email',
 			value: 'ada2@example.com',
 		});
 
@@ -390,7 +390,7 @@ describe('adding an email (point 25.3 A)', () => {
 		await flushPromises();
 
 		expect(api.post).toHaveBeenCalledWith('/users/me/identities', {
-			kind: 'password',
+			kind: 'email',
 			value: 'ada@example.com',
 			password: 'p4ss',
 		});
@@ -417,7 +417,7 @@ describe('setting the primary identity (point 25.3 A)', () => {
 		const wrapper = mountIdentities([]);
 		await flushPromises();
 
-		expect(wrapper.find('[data-identity="password-identity"] .set-primary').exists())
+		expect(wrapper.find('[data-identity="email-identity"] .set-primary').exists())
 			.toBe(false);
 
 		await wrapper.find('[data-identity="github-identity"] .set-primary button')

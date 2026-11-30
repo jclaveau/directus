@@ -37,7 +37,7 @@ test(`Returns the first identity's address if first name doesn't exist`, () => {
 				{
 					id: '4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11',
 					user: '12345',
-					kind: 'password',
+					kind: 'email',
 					value: 'test@example.com',
 					verified: true,
 					primary: true,

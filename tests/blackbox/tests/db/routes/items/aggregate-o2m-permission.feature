@@ -51,7 +51,7 @@ Feature: A count under an o2m read permission counts each parent once
       | payload:                                      |           |
       |   password: user-password                     |           |
       |   identities:                                 |           |
-      |     - kind: password                          |           |
+      |     - kind: email                             |           |
       |       value: ag-<run>@example.com             |           |
       |   token: <reader-token>                       |           |
       |   policies:                                   |           |
@@ -106,7 +106,7 @@ Feature: A count under an o2m read permission counts each parent once
       | payload:                                      |           |
       |   password: user-password                     |           |
       |   identities:                                 |           |
-      |     - kind: password                          |           |
+      |     - kind: email                             |           |
       |       value: ag-<run>@example.com             |           |
       |   token: <reader-token>                       |           |
       |   policies:                                   |           |

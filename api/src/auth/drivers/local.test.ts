@@ -27,11 +27,11 @@ afterEach(() => {
 });
 
 describe('LocalAuthDriver', () => {
-	test('getIdentity answers the password identity', async () => {
+	test('getIdentity answers the email identity', async () => {
 		vi.mocked(fetchPasswordLoginIdentity).mockResolvedValue({
 			id: 'identity-1',
 			user: 'user-id-1',
-			kind: 'password',
+			kind: 'email',
 			value: 'ada@example.com',
 		} as any);
 
@@ -43,7 +43,7 @@ describe('LocalAuthDriver', () => {
 		)).resolves.toStrictEqual({
 			id: 'identity-1',
 			user: 'user-id-1',
-			kind: 'password',
+			kind: 'email',
 			value: 'ada@example.com',
 		});
 
@@ -62,13 +62,13 @@ describe('LocalAuthDriver', () => {
 		expect(fetchPasswordLoginIdentity).not.toHaveBeenCalled();
 	});
 
-	test('logs in with a password identity, whatever its name', () => {
+	test('logs in with an email identity, whatever its name', () => {
 		const localDriver = new LocalAuthDriver(
 			{ knex: db, schema: {} as any },
 			{ provider: 'staff' },
 		);
 
-		expect(localDriver.identityKind).toBe('password');
+		expect(localDriver.identityKind).toBe('email');
 	});
 
 	test('leaves a driver extending it the kind of its provider', () => {

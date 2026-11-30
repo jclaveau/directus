@@ -19,7 +19,7 @@ import {
 } from '../auth.js';
 import {
 	fetchIdentityById,
-	PASSWORD_IDENTITY_KIND,
+	EMAIL_IDENTITY_KIND,
 } from '../auth/utils/user-identities.js';
 import { DEFAULT_AUTH_PROVIDER } from '../constants.js';
 import getDatabase from '../database/index.js';
@@ -639,7 +639,7 @@ export class AuthenticationService {
 			.select<UserIdentity[]>('*')
 			.from('directus_user_identities')
 			.where('user', userID)
-			.andWhereNot('kind', PASSWORD_IDENTITY_KIND)
+			.andWhereNot('kind', EMAIL_IDENTITY_KIND)
 			.orderBy('id');
 
 		for (const ssoIdentity of ssoIdentities) {

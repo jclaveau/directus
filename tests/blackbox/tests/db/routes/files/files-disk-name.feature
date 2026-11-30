@@ -135,7 +135,7 @@ Feature: A file's disk name is held by one file, whichever way it is written
       | payload:                               |           |
       |   password: user-password              |           |
       |   identities:                          |           |
-      |     - kind: password                   |           |
+      |     - kind: email                      |           |
       |       value: creator-<run>@example.com |           |
       |   token: <creator-token>               |           |
       |   policies:                            |           |
@@ -253,7 +253,7 @@ Feature: A file's disk name is held by one file, whichever way it is written
       | payload:                              |           |
       |   password: user-password             |           |
       |   identities:                         |           |
-      |     - kind: password                  |           |
+      |     - kind: email                     |           |
       |       value: preset-<run>@example.com |           |
       |   token: <preset-token>               |           |
       |   policies:                           |           |

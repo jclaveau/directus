@@ -71,7 +71,7 @@ Feature: A share reads with its sender's role chain and its own
       | payload:                              |           |
       |   password: user-password             |           |
       |   identities:                         |           |
-      |     - kind: password                  |           |
+      |     - kind: email                     |           |
       |       value: sharer-<run>@example.com |           |
       |   role: <child-role>                  |           |
       |   token: sharer-<run>                 |           |

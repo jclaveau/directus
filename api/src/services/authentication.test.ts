@@ -10,12 +10,12 @@ const state = vi.hoisted(() => {
 		scoped: true,
 		purgeForMutatedRows: vi.fn(),
 		provider: {
-			identityKind: 'password',
+			identityKind: 'email',
 			getIdentity: vi.fn(async () => {
 				return {
 					id: 'identity-1',
 					user: 'u-1',
-					kind: 'password',
+					kind: 'email',
 					value: 'u-1@example.com',
 					verified: true,
 					auth_data: null,
@@ -360,7 +360,7 @@ describe('a refresh calling the provider of the session identity', () => {
 	});
 
 	it(oneLine`
-		refreshes a password identity session through the local provider that
+		refreshes an email identity session through the local provider that
 		logs in with it
 	`, async () => {
 		tracker.on.select('directus_sessions').response({
@@ -373,7 +373,7 @@ describe('a refresh calling the provider of the session identity', () => {
 			user_status: 'active',
 			user_role: 'role-1',
 			identity_id: 'identity-1',
-			identity_kind: 'password',
+			identity_kind: 'email',
 			identity_value: 'ada@example.com',
 			identity_verified: true,
 			identity_primary: true,
@@ -696,7 +696,7 @@ describe('a password check of an account', () => {
 		]]);
 
 		expect(tracker.history.select[1]!.bindings)
-			.toStrictEqual(['u-1', 'password']);
+			.toStrictEqual(['u-1', 'email']);
 	});
 
 	it('rethrows a provider failure that is not a refusal', async () => {

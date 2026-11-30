@@ -51,7 +51,7 @@ test('refuses an identity of another account', async () => {
 	tracker.on.select('directus_user_identities').response([
 		{
 			id: 'identity-email',
-			kind: 'password',
+			kind: 'email',
 			verified: true,
 		},
 	]);
@@ -66,7 +66,7 @@ test('refuses the account\'s last identity', async () => {
 	tracker.on.select('directus_user_identities').response([
 		{
 			id: 'identity-email',
-			kind: 'password',
+			kind: 'email',
 			verified: true,
 		},
 	]);

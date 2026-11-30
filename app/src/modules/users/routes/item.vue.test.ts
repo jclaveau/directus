@@ -19,8 +19,8 @@ vi.mock('@/composables/use-item', () => {
 					role: { id: 'role-1', name: 'Editor' },
 					identities: [
 						{
-							id: 'password-identity',
-							kind: 'password',
+							id: 'email-identity',
+							kind: 'email',
 							value: 'ada@example.com',
 							primary: true,
 							date_created: '2026-01-01T00:00:00.000Z',
@@ -141,7 +141,7 @@ describe('the user item page', () => {
 					first_name: 'Ada',
 					status: 'active',
 					role: 'role-1',
-					identities: ['password-identity'],
+					identities: ['email-identity'],
 				});
 		},
 	);

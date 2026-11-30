@@ -19,7 +19,7 @@ test('the identity kind field offers password then each non-local provider', () 
 	});
 
 	expect(kindField?.options?.['choices']).toEqual([
-		{ text: '$t:password', value: 'password' },
+		{ text: '$t:email', value: 'email' },
 		{ text: 'Acme', value: 'acme' },
 	]);
 });

@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 const updateOne = vi.fn();
 const readOne = vi.fn();
 const removeIdentity = vi.fn();
-const addPasswordIdentity = vi.fn();
+const addEmailIdentity = vi.fn();
 const updateIdentity = vi.fn();
 const requestIdentityVerification = vi.fn();
 const verifyIdentity = vi.fn();
@@ -22,7 +22,7 @@ vi.mock('../services/users.js', () => {
 				updateOne,
 				readOne,
 				removeIdentity,
-				addPasswordIdentity,
+				addEmailIdentity,
 				updateIdentity,
 				requestIdentityVerification,
 				verifyIdentity,
@@ -252,12 +252,12 @@ describe('users controller DELETE /me/identities/:identity', () => {
 describe('users controller POST /me/identities', () => {
 	beforeEach(() => vi.clearAllMocks());
 
-	test('adds a password identity to the session account', async () => {
-		addPasswordIdentity.mockResolvedValue('identity-3');
+	test('adds an email identity to the session account', async () => {
+		addEmailIdentity.mockResolvedValue('identity-3');
 
 		readIdentity.mockResolvedValueOnce({
 			id: 'identity-3',
-			kind: 'password',
+			kind: 'email',
 			value: 'ada@example.com',
 			verified: false,
 			primary: false,
@@ -276,7 +276,7 @@ describe('users controller POST /me/identities', () => {
 				accountability: { user: 'u-1' },
 				schema: {},
 				body: {
-					kind: 'password',
+					kind: 'email',
 					value: 'ada@example.com',
 					password: 'first-password',
 				},
@@ -285,7 +285,7 @@ describe('users controller POST /me/identities', () => {
 			next,
 		);
 
-		expect(addPasswordIdentity).toHaveBeenCalledWith(
+		expect(addEmailIdentity).toHaveBeenCalledWith(
 			'u-1',
 			'ada@example.com',
 			'first-password',
@@ -297,7 +297,7 @@ describe('users controller POST /me/identities', () => {
 			payload: {
 				data: {
 					id: 'identity-3',
-					kind: 'password',
+					kind: 'email',
 					value: 'ada@example.com',
 					verified: false,
 					primary: false,
@@ -309,7 +309,7 @@ describe('users controller POST /me/identities', () => {
 	});
 
 	test('answers the id of an identity the user may not read', async () => {
-		addPasswordIdentity.mockResolvedValue('identity-4');
+		addEmailIdentity.mockResolvedValue('identity-4');
 		readIdentity.mockRejectedValueOnce(new ForbiddenError());
 
 		const next = vi.fn();
@@ -325,7 +325,7 @@ describe('users controller POST /me/identities', () => {
 				accountability: { user: 'u-1' },
 				schema: {},
 				body: {
-					kind: 'password',
+					kind: 'email',
 					value: 'ada@example.com',
 					password: 'first-password',
 				},
@@ -353,7 +353,7 @@ describe('users controller POST /me/identities', () => {
 			{
 				accountability: { user: 'u-1' },
 				schema: {},
-				body: { kind: 'password', value: 'ada' },
+				body: { kind: 'email', value: 'ada' },
 			} as any,
 			{ locals: {} } as any,
 			next,
@@ -363,7 +363,7 @@ describe('users controller POST /me/identities', () => {
 			reason: '"value" must be a valid email',
 		}));
 
-		expect(addPasswordIdentity).not.toHaveBeenCalled();
+		expect(addEmailIdentity).not.toHaveBeenCalled();
 	});
 
 	test('refuses a request without a session user', async () => {
@@ -378,14 +378,14 @@ describe('users controller POST /me/identities', () => {
 			{
 				accountability: { user: null },
 				schema: {},
-				body: { kind: 'password', value: 'ada@example.com' },
+				body: { kind: 'email', value: 'ada@example.com' },
 			} as any,
 			{ locals: {} } as any,
 			next,
 		);
 
 		expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
-		expect(addPasswordIdentity).not.toHaveBeenCalled();
+		expect(addEmailIdentity).not.toHaveBeenCalled();
 	});
 });
 

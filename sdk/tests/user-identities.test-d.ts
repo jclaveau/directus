@@ -8,7 +8,7 @@ describe('a user reads its emails through identities', () => {
 				{
 					id: '4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11',
 					user: '0bc7b36a-9ba9-4ce0-83f0-0a526f354e07',
-					kind: 'password',
+					kind: 'email',
 					value: 'ada@example.com',
 					verified: true,
 					primary: true,
@@ -30,7 +30,7 @@ describe('a user reads its emails through identities', () => {
 
 	test('a create or update body writes its identities nested', () => {
 		assertType<DirectusUserPayload<any>>({
-			identities: [{ kind: 'password', value: 'ada@example.com' }],
+			identities: [{ kind: 'email', value: 'ada@example.com' }],
 		});
 
 		// @ts-expect-error the api refuses an email key on a users write

@@ -20,7 +20,7 @@ type ShownIdentity = Pick<
 	| 'date_created'
 >;
 
-const PASSWORD_IDENTITY_KIND = 'password';
+const EMAIL_IDENTITY_KIND = 'email';
 
 const LINKING_SSO_DRIVERS = ['oauth2', 'openid', 'saml'];
 
@@ -50,7 +50,7 @@ const hasRemovableIdentity = computed(() => userIdentities.value.length > 1);
 // Point 25.3 C under 1.4 A: an account with no password gets one with its address
 const hasPasswordIdentity = computed(() => {
 	return userIdentities.value.some((identity) => {
-		return identity.kind === PASSWORD_IDENTITY_KIND;
+		return identity.kind === EMAIL_IDENTITY_KIND;
 	});
 });
 
@@ -97,13 +97,13 @@ const removalAddress = computed(() => {
 onMounted(fetchIdentities);
 
 function identityIcon(identityKind: string) {
-	return identityKind === PASSWORD_IDENTITY_KIND
+	return identityKind === EMAIL_IDENTITY_KIND
 		? 'alternate_email'
 		: 'account_circle';
 }
 
 function identityKindName(identityKind: string) {
-	return identityKind === PASSWORD_IDENTITY_KIND
+	return identityKind === EMAIL_IDENTITY_KIND
 		? t('email')
 		: formatTitle(identityKind);
 }
@@ -210,7 +210,7 @@ async function addEmailIdentity() {
 
 	try {
 		await api.post('/users/me/identities', {
-			kind: PASSWORD_IDENTITY_KIND,
+			kind: EMAIL_IDENTITY_KIND,
 			value: addedEmail.value,
 			...passwordPayload,
 		});

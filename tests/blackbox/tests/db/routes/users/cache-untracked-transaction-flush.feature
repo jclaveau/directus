@@ -57,7 +57,7 @@ Feature: A role an extension writes in its own transaction flushes once it commi
       |   id: <mover>                           |           |
       |   password: user-password               |           |
       |   identities:                           |           |
-      |     - kind: password                    |           |
+      |     - kind: email                       |           |
       |       value: mover-<run>@example.com    |           |
       |   role: <reader-role>                   |           |
       |   token: mover-<run>                    |           |

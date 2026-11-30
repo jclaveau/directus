@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import ora from 'ora';
 import {
 	IDENTITIES_COLLECTION,
-	PASSWORD_IDENTITY_KIND,
+	EMAIL_IDENTITY_KIND,
 } from '../../../auth/utils/user-identities.js';
 import runMigrations from '../../../database/migrations/run.js';
 import runSeed from '../../../database/seeds/run.js';
@@ -121,7 +121,7 @@ export default async function init(): Promise<void> {
 	await db(IDENTITIES_COLLECTION).insert({
 		id: randomUUID(),
 		user: adminId,
-		kind: PASSWORD_IDENTITY_KIND,
+		kind: EMAIL_IDENTITY_KIND,
 		value: firstUser.email.trim(),
 		verified: false,
 		primary: true,

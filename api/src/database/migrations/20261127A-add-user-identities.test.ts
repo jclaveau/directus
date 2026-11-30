@@ -117,7 +117,7 @@ describe('up', () => {
 		]);
 	});
 
-	it('gives a password user its password identity', async () => {
+	it('gives a password user its email identity', async () => {
 		vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
 
 		tracker.on.select('directus_users').response([{
@@ -137,7 +137,7 @@ describe('up', () => {
 			null,
 			new Date(1_764_460_800_000),
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
-			'password',
+			'email',
 			true,
 			null,
 			'bob',
@@ -206,7 +206,7 @@ describe('down', () => {
 			},
 			{
 				user: 'bob',
-				kind: 'password',
+				kind: 'email',
 				value: 'ada@x.test',
 				provider_email: null,
 				auth_data: null,
@@ -226,7 +226,7 @@ describe('down', () => {
 
 		tracker.on.select('directus_user_identities').response([{
 			user: 'ann',
-			kind: 'password',
+			kind: 'email',
 			value: `${'a'.repeat(200)}@x.test`,
 			provider_email: null,
 			auth_data: null,

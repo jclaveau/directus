@@ -124,22 +124,22 @@ test(oneLine`
 	mockedDeps.env = { AUTH_PROVIDERS: [] };
 
 	vi.mocked(LocalAuthDriver).mockImplementationOnce(function () {
-		return { driver: 'local', identityKind: 'password' } as any;
+		return { driver: 'local', identityKind: 'email' } as any;
 	});
 
 	await registerAuthProviders();
 
-	expect(findProviderNameByKind('password')).toBe('default');
+	expect(findProviderNameByKind('email')).toBe('default');
 	expect(findProviderNameByKind('gitlab')).toBe(undefined);
 });
 
-test('a provider named password fails the boot', async () => {
-	mockedDeps.env = { AUTH_PROVIDERS: ['password'] };
+test('a provider named email fails the boot', async () => {
+	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
 
 	await expect(registerAuthProviders()).rejects.toThrow('process.exit');
 
 	expect(mockedDeps.logger.error).toHaveBeenCalledExactlyOnceWith(
-		'Cannot name an auth provider "password": it is the kind of the identities'
+		'Cannot name an auth provider "email": it is the kind of the identities'
 		+ ' the local providers log in with.',
 	);
 });

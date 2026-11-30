@@ -111,7 +111,7 @@
       - user:
           _eq: $CURRENT_USER
       - kind:
-          _eq: password
+          _eq: email
   fields:
     - id
     - user
@@ -128,7 +128,7 @@
       - user:
           _eq: $CURRENT_USER
       - kind:
-          _neq: password
+          _neq: email
   fields:
     - id
     - user

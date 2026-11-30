@@ -387,7 +387,7 @@ async function createReader(
 		.send({
 			password: `reader-${scenarioKeys.run}-password`,
 			identities: [{
-				kind: 'password',
+				kind: 'email',
 				value: `reader-${scenarioKeys.run}@example.com`,
 			}],
 			token: withKeys(tokenCell, scenarioKeys),

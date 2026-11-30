@@ -197,7 +197,7 @@ describe('resolveSsoIdentity for a login', () => {
 		expect(mockedDeps.updateIdentity).not.toHaveBeenCalled();
 	});
 
-	test('syncs the known identity and adds no password identity', async () => {
+	test('syncs the known identity and adds no email identity', async () => {
 		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
 			id: 'identity-1',
 			user: 'known-user',
@@ -654,7 +654,7 @@ describe('resolveSsoIdentity for a register', () => {
 		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
 			id: 'identity-1',
 			user: 'other-user',
-			kind: 'password',
+			kind: 'email',
 			value: 'ada@example.com',
 		} as any);
 
@@ -678,7 +678,7 @@ describe('resolveSsoIdentity for a register', () => {
 		)).rejects.toStrictEqual(new InvalidProviderError());
 
 		expect(vi.mocked(fetchIdentityByKindValue).mock.calls).toStrictEqual([
-			[mockedKnex, 'password', 'ada@example.com'],
+			[mockedKnex, 'email', 'ada@example.com'],
 		]);
 
 		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([[

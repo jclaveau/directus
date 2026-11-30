@@ -140,7 +140,7 @@ describe.each(vendors)('%s', (vendor) => {
 					.send({
 						password: 'user-password',
 						identities: [{
-							kind: 'password',
+							kind: 'email',
 							value: `${marker}-${token}@system-roots.example.com`,
 						}],
 						token,

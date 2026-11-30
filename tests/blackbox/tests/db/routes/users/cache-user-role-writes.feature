@@ -42,8 +42,8 @@ Feature: A user's role, status and deletion purge the cache as today
       | id      | role         | token       |
       | <mover> | <first-role> | mover-<run> |
     And the rows of directus_user_identities:
-      | id            | user    | kind     | value                   |
-      | <mover-email> | <mover> | password | mover-<run>@example.com |
+      | id            | user    | kind  | value                   |
+      | <mover-email> | <mover> | email | mover-<run>@example.com |
     And the rows of cache_user_rename_notes:
       | label |
       | v1    |
@@ -115,8 +115,8 @@ Feature: A user's role, status and deletion purge the cache as today
       | id        | role           | status  |
       | <invitee> | <invitee-role> | invited |
     And the rows of directus_user_identities:
-      | id              | user      | kind     | value                     |
-      | <invitee-email> | <invitee> | password | invitee-<run>@example.com |
+      | id              | user      | kind  | value                     |
+      | <invitee-email> | <invitee> | email | invitee-<run>@example.com |
     And the rows of cache_user_activate_notes:
       | label |
       | v1    |
@@ -163,9 +163,9 @@ Feature: A user's role, status and deletion purge the cache as today
       | <inviter> | <inviter-role> | active  |
       | <invitee> | <invitee-role> | invited |
     And the rows of directus_user_identities:
-      | id              | user      | kind     | value                     |
-      | <inviter-email> | <inviter> | password | inviter-<run>@example.com |
-      | <invitee-email> | <invitee> | password | invitee-<run>@example.com |
+      | id              | user      | kind  | value                     |
+      | <inviter-email> | <inviter> | email | inviter-<run>@example.com |
+      | <invitee-email> | <invitee> | email | invitee-<run>@example.com |
     And the rows of cache_user_delete_notes:
       | label |
       | v1    |
@@ -215,8 +215,8 @@ Feature: A user's role, status and deletion purge the cache as today
       | id        | role           | status  |
       | <invitee> | <invitee-role> | invited |
     And the rows of directus_user_identities:
-      | id              | user      | kind     | value                       |
-      | <invitee-email> | <invitee> | password | accepting-<run>@example.com |
+      | id              | user      | kind  | value                       |
+      | <invitee-email> | <invitee> | email | accepting-<run>@example.com |
     And the rows of cache_user_accept_notes:
       | label |
       | v1    |
@@ -256,8 +256,8 @@ Feature: A user's role, status and deletion purge the cache as today
       | id        | role        | status  |
       | <invitee> | <same-role> | invited |
     And the rows of directus_user_identities:
-      | id              | user      | kind     | value                  |
-      | <invitee-email> | <invitee> | password | same-<run>@example.com |
+      | id              | user      | kind  | value                  |
+      | <invitee-email> | <invitee> | email | same-<run>@example.com |
     And the rows of cache_user_reinvite_notes:
       | label |
       | v1    |
@@ -293,8 +293,8 @@ Feature: A user's role, status and deletion purge the cache as today
       | id        | role         | status  |
       | <invitee> | <first-role> | invited |
     And the rows of directus_user_identities:
-      | id              | user      | kind     | value                    |
-      | <invitee-email> | <invitee> | password | second-<run>@example.com |
+      | id              | user      | kind  | value                    |
+      | <invitee-email> | <invitee> | email | second-<run>@example.com |
     And the rows of cache_user_second_notes:
       | label |
       | v1    |

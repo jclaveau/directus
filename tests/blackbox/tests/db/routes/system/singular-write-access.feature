@@ -32,7 +32,7 @@ Feature: A single access row grants its policy from the next request on
       |   id: <reader>                         |           |
       |   password: user-password              |           |
       |   identities:                          |           |
-      |     - kind: password                   |           |
+      |     - kind: email                      |           |
       |       value: reader-<run>@example.com  |           |
       |   token: <reader-token>                |           |
     Then these requests get these responses:
@@ -131,7 +131,7 @@ Feature: A single access row grants its policy from the next request on
       |   id: <holder>                        |           |
       |   password: user-password             |           |
       |   identities:                         |           |
-      |     - kind: password                  |           |
+      |     - kind: email                     |           |
       |       value: holder-<run>@example.com |           |
       | method: POST                          | code: 200 |+
       | path: /access                         |           |
@@ -214,7 +214,7 @@ Feature: A single access row grants its policy from the next request on
       | payload:                               |           |
       |   password: user-password              |           |
       |   identities:                          |           |
-      |     - kind: password                   |           |
+      |     - kind: email                      |           |
       |       value: writer-<run>@example.com  |           |
       |   token: <writer-token>                |           |
       |   policies:                            |           |
@@ -304,7 +304,7 @@ Feature: A single access row grants its policy from the next request on
       | payload:                               |           |
       |   password: user-password              |           |
       |   identities:                          |           |
-      |     - kind: password                   |           |
+      |     - kind: email                      |           |
       |       value: deleter-<run>@example.com |           |
       |   token: <deleter-token>               |           |
       |   policies:                            |           |

@@ -46,7 +46,7 @@ Feature: A single share is created only for an item its sender may share
       | payload:                                |           |
       |   password: user-password               |           |
       |   identities:                           |           |
-      |     - kind: password                    |           |
+      |     - kind: email                       |           |
       |       value: sharer-<run>@example.com   |           |
       |   token: <sharer-token>                 |           |
       |   policies:                             |           |
@@ -56,7 +56,7 @@ Feature: A single share is created only for an item its sender may share
       | payload:                                |           |
       |   password: user-password               |           |
       |   identities:                           |           |
-      |     - kind: password                    |           |
+      |     - kind: email                       |           |
       |       value: stranger-<run>@example.com |           |
       |   token: <stranger-token>               |           |
     Then these requests get these responses:
@@ -250,7 +250,7 @@ Feature: A single share is created only for an item its sender may share
       | payload:                               |           |
       |   password: user-password              |           |
       |   identities:                          |           |
-      |     - kind: password                   |           |
+      |     - kind: email                      |           |
       |       value: sharer-<run>@example.com  |           |
       |   token: <sharer-token>                |           |
       |   policies:                            |           |
@@ -350,7 +350,7 @@ Feature: A single share is created only for an item its sender may share
       | payload:                               |           |
       |   password: user-password              |           |
       |   identities:                          |           |
-      |     - kind: password                   |           |
+      |     - kind: email                      |           |
       |       value: editor-<run>@example.com  |           |
       |   token: <editor-token>                |           |
       |   policies:                            |           |

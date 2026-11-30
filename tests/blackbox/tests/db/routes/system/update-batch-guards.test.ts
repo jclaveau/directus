@@ -185,7 +185,7 @@ describe.each(vendors)('%s', (vendor) => {
 						first_name: name,
 						password: 'user-password',
 						identities: [{
-							kind: 'password',
+							kind: 'email',
 							value: `${name}-${batch.run}@example.com`,
 						}],
 						token,

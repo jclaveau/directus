@@ -23,7 +23,7 @@ import { storedScopedCachePin } from './utils/printable-scoped-cache-pins.js';
 import { userName } from './utils/user-name.js';
 import {
 	IDENTITIES_COLLECTION,
-	PASSWORD_IDENTITY_KIND,
+	EMAIL_IDENTITY_KIND,
 } from './auth/utils/user-identities.js';
 
 // The timeseries wire types live in @directus/types so the app chart shares them.
@@ -3007,7 +3007,7 @@ function toCacheEntryUser(
 
 	return {
 		id: userId,
-		email: identityKind === PASSWORD_IDENTITY_KIND
+		email: identityKind === EMAIL_IDENTITY_KIND
 			? identityValue
 			: null,
 		name: userName({

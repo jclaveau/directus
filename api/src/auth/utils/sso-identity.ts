@@ -27,7 +27,7 @@ import {
 	fetchIdentityByKindValue,
 	fetchIdentityById,
 	IDENTITIES_COLLECTION,
-	PASSWORD_IDENTITY_KIND,
+	EMAIL_IDENTITY_KIND,
 } from './user-identities.js';
 
 /**
@@ -194,7 +194,7 @@ export async function linkSsoIdentity(
 
 /**
  * Point 31 B: the register callback creates the account and its first
- * identity, the provider's, and no password identity (2 A).
+ * identity, the provider's, and no email identity (2 A).
  *
  * @throws ForbiddenError when public registration is closed for the provider,
  * or the address fails `public_registration_email_filter`
@@ -255,7 +255,7 @@ export async function registerSsoAccount(
 	const isEmailHeld = accountEmail !== null
 		&& await fetchIdentityByKindValue(
 			context.knex,
-			PASSWORD_IDENTITY_KIND,
+			EMAIL_IDENTITY_KIND,
 			accountEmail,
 		);
 

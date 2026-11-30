@@ -46,11 +46,11 @@ Feature: A batch update of a system collection is checked as a single update is
       | payload:                              |   errors:                       |
       |   - id: <ann>                         |     - extensions:               |
       |     identities:                       |         code:                   |
-      |       - kind: password                |           RECORD_NOT_UNIQUE     |
+      |       - kind: email                   |           RECORD_NOT_UNIQUE     |
       |         value: same-<run>@example.com |                                 |
       |   - id: <bob>                         |                                 |
       |     identities:                       |                                 |
-      |       - kind: password                |                                 |
+      |       - kind: email                   |                                 |
       |         value: same-<run>@example.com |                                 |
       | method: GET                           | code: 200                       |+
       | path: /users/<ann>                    | body:                           |

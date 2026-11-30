@@ -388,7 +388,7 @@ Feature: A nested many-to-one or any-to-one object writes its related row
       |   assignee:                              |                                     |
       |     password: m2o-password               |                                     |
       |     identities:                          |                                     |
-      |       - kind: password                   |                                     |
+      |       - kind: email                      |                                     |
       |         value: m2o-user@example.com      |                                     |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |

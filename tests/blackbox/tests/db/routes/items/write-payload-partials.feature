@@ -61,7 +61,7 @@ Feature: A write takes the less travelled side of each payload rule
       |   id: <roleless-user>                   |           |
       |   password: user-password               |           |
       |   identities:                           |           |
-      |     - kind: password                    |           |
+      |     - kind: email                       |           |
       |       value: roleless-<run>@example.com |           |
       |   token: roleless-<run>                 |           |
       | method: POST                            | code: 200 |+

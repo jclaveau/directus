@@ -15,8 +15,8 @@ fields:
     interface: select-dropdown
     options:
       choices:
-        - text: $t:password
-          value: password
+        - text: $t:email
+          value: email
     readonly: true
   - field: value
     width: half

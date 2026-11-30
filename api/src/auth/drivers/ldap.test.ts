@@ -930,7 +930,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			]]);
 
-			// Point 2 A: an SSO login never adds a password identity
+			// Point 2 A: an SSO login never adds an email identity
 			expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 			expect(knexTracker.history.update).toStrictEqual([]);
 
@@ -1474,7 +1474,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 			]]);
 
 			expect(knexTracker.history.select[1]!.bindings).toEqual([
-				'password',
+				'email',
 				'john@example.com',
 				1,
 			]);
@@ -1878,7 +1878,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 			);
 
 			expect(knexTracker.history.select[0]!.bindings).toEqual([
-				'password',
+				'email',
 				'john@example.com',
 				1,
 			]);
@@ -2170,7 +2170,7 @@ describe('LDAPAuthDriver.verify', () => {
 		);
 
 		await expect(ldapDriver.verify({
-			identity: { kind: 'password', value: 'jdoe@example.com' },
+			identity: { kind: 'email', value: 'jdoe@example.com' },
 		} as any, 'pw')).rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(mockedDeps.ldapClient.bind).not.toHaveBeenCalled();

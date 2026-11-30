@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 import { addIdentity, updateIdentity } from '../src/rest/commands/utils/users.js';
 
-it('addIdentity posts a password identity', () => {
+it('addIdentity posts an email identity', () => {
 	expect(addIdentity('ada2@example.com')()).toEqual({
 		method: 'POST',
 		path: '/users/me/identities',
-		body: '{"kind":"password","value":"ada2@example.com"}',
+		body: '{"kind":"email","value":"ada2@example.com"}',
 	});
 });
 
@@ -13,7 +13,7 @@ it('addIdentity sends the password of an account that has none', () => {
 	expect(addIdentity('ada@example.com', 'p4ss')()).toEqual({
 		method: 'POST',
 		path: '/users/me/identities',
-		body: '{"kind":"password","value":"ada@example.com","password":"p4ss"}',
+		body: '{"kind":"email","value":"ada@example.com","password":"p4ss"}',
 	});
 });
 

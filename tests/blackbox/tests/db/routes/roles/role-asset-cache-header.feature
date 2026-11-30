@@ -43,14 +43,14 @@ Feature: An asset is cached publicly with no role, privately with one
       | payload:                                 |           |
       |   - password: user-password              |           |
       |     identities:                          |           |
-      |       - kind: password                   |           |
+      |       - kind: email                      |           |
       |         value: no-role-<run>@example.com |           |
       |     token: no-role-<run>                 |           |
       |     policies:                            |           |
       |       - policy: <file-reader-policy>     |           |
       |   - password: user-password              |           |
       |     identities:                          |           |
-      |       - kind: password                   |           |
+      |       - kind: email                      |           |
       |         value: in-role-<run>@example.com |           |
       |     token: in-role-<run>                 |           |
       |     role: <reader-role>                  |           |

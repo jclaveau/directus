@@ -88,7 +88,7 @@ describe('mutationBatching on a create or an update', () => {
 		assertType(
 			restClient.request(
 				createUsers([{
-					identities: [{ kind: 'password', value: 'ada@example.com' }],
+					identities: [{ kind: 'email', value: 'ada@example.com' }],
 				}], {
 					mutationBatching: 'preserveMutationOrder',
 				}),
@@ -108,7 +108,7 @@ describe('mutationBatching on a create or an update', () => {
 		assertType(
 			restClient.request(
 				createUsers([{
-					identities: [{ kind: 'password', value: 'ada@example.com' }],
+					identities: [{ kind: 'email', value: 'ada@example.com' }],
 				}], {
 					fields: ['id'],
 					// @ts-expect-error batchEverything is not a mutationBatching mode

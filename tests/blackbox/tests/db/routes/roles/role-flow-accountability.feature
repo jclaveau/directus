@@ -29,7 +29,7 @@ Feature: A flow run sees the role of the user who triggered it
       | payload:                                  |           |
       |   password: user-password                 |           |
       |   identities:                             |           |
-      |     - kind: password                      |           |
+      |     - kind: email                         |           |
       |       value: trigger-<run>@example.com    |           |
       |   role: <child-role>                      |           |
       |   token: trigger-<run>                    |           |

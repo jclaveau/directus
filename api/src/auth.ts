@@ -1,7 +1,7 @@
 import { useEnv } from '@directus/env';
 import { InvalidProviderConfigError } from '@directus/errors';
 import type { AuthDriver } from './auth/auth.js';
-import { PASSWORD_IDENTITY_KIND } from './auth/utils/user-identities.js';
+import { EMAIL_IDENTITY_KIND } from './auth/utils/user-identities.js';
 import { describeUnverifiableEmail } from './auth/utils/verified-email.js';
 import {
 	LDAPAuthDriver,
@@ -36,7 +36,7 @@ export function findAuthProvider(provider: string): AuthDriver | undefined {
 
 /**
  * The name of the provider that logs in with identities of that kind: the
- * first local provider registered for `password`, the SSO provider of that
+ * first local provider registered for `email`, the SSO provider of that
  * name else, undefined when no provider is registered for it.
  */
 export function findProviderNameByKind(identityKind: string): string | undefined {
@@ -69,9 +69,9 @@ export async function registerAuthProviders(): Promise<void> {
 			process.exit(1);
 		}
 
-		if (name === PASSWORD_IDENTITY_KIND) {
+		if (name === EMAIL_IDENTITY_KIND) {
 			logger.error(
-				`Cannot name an auth provider ${JSON.stringify(PASSWORD_IDENTITY_KIND)}:`
+				`Cannot name an auth provider ${JSON.stringify(EMAIL_IDENTITY_KIND)}:`
 				+ ' it is the kind of the identities the local providers log in with.',
 			);
 

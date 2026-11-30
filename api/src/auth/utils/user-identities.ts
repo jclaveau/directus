@@ -2,7 +2,7 @@ import type { Knex } from 'knex';
 import type { UserIdentity } from '../../types/index.js';
 
 export const IDENTITIES_COLLECTION = 'directus_user_identities';
-export const PASSWORD_IDENTITY_KIND = 'password';
+export const EMAIL_IDENTITY_KIND = 'email';
 
 /**
  * The identity of that kind and value, case aside: the unique index on
@@ -71,8 +71,8 @@ export function whereFirstIdentity(
 }
 
 /**
- * The password identity a password login is made with: the account's first
- * identity whatever its `verified`, or any verified password identity.
+ * The email identity a password login is made with: the account's first
+ * identity whatever its `verified`, or any verified email identity.
  */
 export async function fetchPasswordLoginIdentity(
 	knex: Knex,
@@ -81,7 +81,7 @@ export async function fetchPasswordLoginIdentity(
 	return await knex
 		.select<UserIdentity>('identity.*')
 		.from({ identity: IDENTITIES_COLLECTION })
-		.where('identity.kind', PASSWORD_IDENTITY_KIND)
+		.where('identity.kind', EMAIL_IDENTITY_KIND)
 		.andWhereRaw('LOWER(??) = ?', ['identity.value', emailAddress.toLowerCase()])
 		.andWhere((builder) => {
 			builder
@@ -95,7 +95,7 @@ export async function fetchPasswordLoginIdentity(
 
 /**
  * Point 8 A: the address an account is mailed at, from its identity flagged
- * `primary`, else the oldest holding one. A password identity's address is
+ * `primary`, else the oldest holding one. An email identity's address is
  * its value, an SSO one's the `email` its provider sent.
  */
 export async function fetchPasswordAddress(
@@ -115,7 +115,7 @@ export async function fetchPasswordAddress(
 		]);
 
 	for (const identityRow of identityRows) {
-		const identityAddress = identityRow.kind === PASSWORD_IDENTITY_KIND
+		const identityAddress = identityRow.kind === EMAIL_IDENTITY_KIND
 			? identityRow.value
 			: identityRow.provider_email;
 

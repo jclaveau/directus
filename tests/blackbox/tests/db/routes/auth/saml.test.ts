@@ -207,7 +207,7 @@ describe('/auth/login/saml', () => {
 			const createdUser = await request(getUrl(vendor))
 				.post('/users')
 				.send({
-					identities: [{ kind: 'password', value: linkEmail }],
+					identities: [{ kind: 'email', value: linkEmail }],
 					password: 'saml-link-pass',
 				})
 				.set('Authorization', `Bearer ${USER.ADMIN.TOKEN}`)

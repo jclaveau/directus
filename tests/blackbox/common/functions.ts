@@ -155,7 +155,7 @@ export async function CreateUser(vendor: Vendor, options: Partial<OptionsCreateU
 		.set('Authorization', `Bearer ${USER.TESTS_FLOW.TOKEN}`)
 		.send({
 			...userFields,
-			identities: [{ kind: 'password', value: emailAddress }],
+			identities: [{ kind: 'email', value: emailAddress }],
 		});
 
 	return dataOrThrow(response, `user "${emailAddress}"`);

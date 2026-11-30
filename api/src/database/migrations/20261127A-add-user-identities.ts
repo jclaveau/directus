@@ -10,7 +10,7 @@ const PRIMARY_INDEX_NAME = 'directus_user_identities_user_primary_unique';
 const SSO_EMAIL_INDEX_NAME = 'directus_user_identities_provider_email';
 const CONFLICTS_VIEW = 'directus_user_identity_conflicts';
 const DEFAULT_PROVIDER = 'default';
-const PASSWORD_KIND = 'password';
+const EMAIL_KIND = 'email';
 const INSERT_CHUNK_SIZE = 1000;
 const LEGACY_EMAIL_LENGTH = 128;
 
@@ -35,7 +35,7 @@ type IdentityRow = {
 };
 
 /**
- * Several identities per account: each password address and each SSO
+ * Several identities per account: each email address and each SSO
  * identifier is a row of `directus_user_identities`, the row flagged `primary`
  * is the one shown first, and a session names the identity that opened it.
  *
@@ -284,7 +284,7 @@ function toIdentityRows(
 			identityRows.push({
 				id: randomUUID(),
 				user: legacyRow.id,
-				kind: PASSWORD_KIND,
+				kind: EMAIL_KIND,
 				value: legacyRow.email,
 				verified: false,
 				primary: true,
@@ -380,7 +380,7 @@ async function setSessionIdentities(
 			knex.raw(`CASE WHEN ?? IN (${providerPlaceholders}) THEN ? ELSE ?? END`, [
 				'owner.provider',
 				...passwordProviders,
-				PASSWORD_KIND,
+				EMAIL_KIND,
 				'owner.provider',
 			]),
 		)
@@ -392,7 +392,7 @@ async function setSessionIdentities(
 }
 
 /**
- * `directus_users` held one password address and one SSO identifier, and one
+ * `directus_users` held one email address and one SSO identifier, and one
  * unique address of 128 characters at most: any other account can't be
  * reverted.
  */
@@ -403,21 +403,21 @@ async function refuseUnrevertibleUsers(
 	// knex types a `count` row with its count alone
 	const countRows = await knex(IDENTITIES_TABLE)
 		.select('user')
-		.select(knex.raw(`(?? = ?) AS ??`, ['kind', PASSWORD_KIND, 'is_password']))
+		.select(knex.raw(`(?? = ?) AS ??`, ['kind', EMAIL_KIND, 'is_email']))
 		.count({ total: '*' })
-		.groupBy('user', knex.raw(`(?? = ?)`, ['kind', PASSWORD_KIND]))
+		.groupBy('user', knex.raw(`(?? = ?)`, ['kind', EMAIL_KIND]))
 		.havingRaw('COUNT(*) > 1')
 		.orderBy('user') as {
 			user: string;
-			is_password: boolean;
+			is_email: boolean;
 			total: number | string;
 		}[];
 
 	const countRow = countRows[0];
 
 	if (countRow) {
-		const identityLabel = countRow.is_password
-			? 'password identities'
+		const identityLabel = countRow.is_email
+			? 'email identities'
 			: 'SSO identities';
 
 		throw new Error(
@@ -462,7 +462,7 @@ async function refuseUnrevertibleUsers(
 }
 
 /**
- * The legacy columns of each user: the password identity's address, else the
+ * The legacy columns of each user: the email identity's address, else the
  * address its SSO provider sent.
  */
 function toLegacyRows(
@@ -473,7 +473,7 @@ function toLegacyRows(
 	for (const identityRow of identityRows) {
 		const legacyRow = legacyByUser.get(identityRow.user) ?? {};
 
-		if (identityRow.kind === PASSWORD_KIND) {
+		if (identityRow.kind === EMAIL_KIND) {
 			legacyRow.email = identityRow.value;
 		}
 		else {
@@ -504,7 +504,7 @@ async function createConflictsView(knex: Knex): Promise<void> {
 		[SSO_EMAIL_INDEX_NAME, IDENTITIES_TABLE, 'provider_email'],
 	);
 
-	// A view takes no bound value: the password kind is written into its SQL
+	// A view takes no bound value: the email kind is written into its SQL
 	await knex.raw(
 		`CREATE VIEW ?? AS
 		SELECT
@@ -516,10 +516,10 @@ async function createConflictsView(knex: Knex): Promise<void> {
 			held."user" AS held_user
 		FROM ?? AS sso
 		INNER JOIN ?? AS held
-			ON held.kind = '${PASSWORD_KIND}'
+			ON held.kind = '${EMAIL_KIND}'
 			AND lower(held.value) = lower(sso.provider_email)
 			AND held."user" <> sso."user"
-		WHERE sso.kind <> '${PASSWORD_KIND}'`,
+		WHERE sso.kind <> '${EMAIL_KIND}'`,
 		[CONFLICTS_VIEW, IDENTITIES_TABLE, IDENTITIES_TABLE],
 	);
 }

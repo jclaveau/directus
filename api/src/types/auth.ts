@@ -9,7 +9,7 @@ export interface AuthDriverOptions {
 export interface UserIdentity {
 	id: string;
 	user: string;
-	/** `password`, or the name of the SSO provider that vouches for `value` */
+	/** `email`, or the name of the SSO provider that vouches for `value` */
 	kind: string;
 	value: string;
 	verified: boolean;

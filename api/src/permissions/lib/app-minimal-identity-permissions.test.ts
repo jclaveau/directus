@@ -13,7 +13,7 @@ test('the app reads the provider_email of its own SSO identities', () => {
 		permissions: {
 			_and: [
 				{ user: { _eq: '$CURRENT_USER' } },
-				{ kind: { _neq: 'password' } },
+				{ kind: { _neq: 'email' } },
 			],
 		},
 		fields: [

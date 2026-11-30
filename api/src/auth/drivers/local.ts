@@ -22,17 +22,17 @@ import { stall } from '../../utils/stall.js';
 import { AuthDriver } from '../auth.js';
 import {
 	fetchPasswordLoginIdentity,
-	PASSWORD_IDENTITY_KIND,
+	EMAIL_IDENTITY_KIND,
 } from '../utils/user-identities.js';
 
 export class LocalAuthDriver extends AuthDriver {
 	constructor(options: AuthDriverOptions, config: Record<string, any>) {
 		super(options, config);
 
-		// Every local provider logs in with a `password` identity, whatever its
+		// Every local provider logs in with an `email` identity, whatever its
 		// name; an SSO driver extending this one keeps its provider's kind
 		if (new.target === LocalAuthDriver) {
-			this.identityKind = PASSWORD_IDENTITY_KIND;
+			this.identityKind = EMAIL_IDENTITY_KIND;
 		}
 	}
 

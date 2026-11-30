@@ -47,7 +47,7 @@ import { ItemsService } from './items.js';
 import {
 	fetchIdentityByKindValue,
 	IDENTITIES_COLLECTION,
-	PASSWORD_IDENTITY_KIND,
+	EMAIL_IDENTITY_KIND,
 } from '../auth/utils/user-identities.js';
 import type { UserIdentity } from '../types/index.js';
 import { transaction } from '../utils/transaction.js';
@@ -189,11 +189,11 @@ function refuseUncreatableIdentityKeys(
 	}
 }
 
-function toPasswordIdentityValues(
+function toEmailIdentityValues(
 	identityRows: Partial<UserIdentity>[],
 ): string[] {
 	return identityRows
-		.filter((identityRow) => identityRow.kind === PASSWORD_IDENTITY_KIND)
+		.filter((identityRow) => identityRow.kind === EMAIL_IDENTITY_KIND)
 		.map((identityRow) => identityRow.value!);
 }
 
@@ -226,7 +226,7 @@ export class UsersService extends ItemsService {
 		const results = await this.knex
 			.select('value')
 			.from(IDENTITIES_COLLECTION)
-			.where('kind', PASSWORD_IDENTITY_KIND)
+			.where('kind', EMAIL_IDENTITY_KIND)
 			.whereRaw(`LOWER(??) IN (${emails.map(() => '?')})`, ['value', ...emails]);
 
 		if (results.length) {
@@ -303,7 +303,7 @@ export class UsersService extends ItemsService {
 	} | undefined> {
 		const emailIdentity = await fetchIdentityByKindValue(
 			this.knex,
-			PASSWORD_IDENTITY_KIND,
+			EMAIL_IDENTITY_KIND,
 			email,
 		);
 
@@ -342,13 +342,13 @@ export class UsersService extends ItemsService {
 	}
 
 	/**
-	 * The addresses of the password identities a payload adds: valid emails,
+	 * The addresses of the email identities a payload adds: valid emails,
 	 * held by no other account, case aside.
 	 */
-	private async checkPasswordIdentityValues(
+	private async checkEmailIdentityValues(
 		identityRows: Partial<UserIdentity>[],
 	): Promise<void> {
-		const passwordValues = toPasswordIdentityValues(identityRows);
+		const passwordValues = toEmailIdentityValues(identityRows);
 
 		if (passwordValues.length > 0) {
 			this.validateEmail(passwordValues);
@@ -507,7 +507,7 @@ export class UsersService extends ItemsService {
 				}
 
 				const hasPasswordIdentity = identityRows.some((identityRow) => {
-					return identityRow.kind === PASSWORD_IDENTITY_KIND;
+					return identityRow.kind === EMAIL_IDENTITY_KIND;
 				});
 
 				// Point 1.5 A: no reset sets a first password, an admin invites
@@ -523,7 +523,7 @@ export class UsersService extends ItemsService {
 				createdIdentities.push(...identityRows);
 			}
 
-			await this.checkPasswordIdentityValues(createdIdentities);
+			await this.checkEmailIdentityValues(createdIdentities);
 
 			if (passwords.length) {
 				await this.checkPasswordPolicy(passwords);
@@ -577,7 +577,7 @@ export class UsersService extends ItemsService {
 				await this.refuseIdentitylessUsers(keys, nestedIdentities);
 
 				// One address can belong to one user only, across every key.
-				const addedValues = toPasswordIdentityValues(nestedIdentities.created);
+				const addedValues = toEmailIdentityValues(nestedIdentities.created);
 
 				if (keys.length > 1 && addedValues.length > 0) {
 					throw new RecordNotUniqueError({
@@ -587,7 +587,7 @@ export class UsersService extends ItemsService {
 					});
 				}
 
-				await this.checkPasswordIdentityValues(nestedIdentities.created);
+				await this.checkEmailIdentityValues(nestedIdentities.created);
 
 				if (data['password']) {
 					await this.checkPasswordPolicy([data['password']]);
@@ -774,7 +774,7 @@ export class UsersService extends ItemsService {
 			if (isEmpty(user)) {
 				await this.createOne({
 					identities: [{
-						kind: PASSWORD_IDENTITY_KIND,
+						kind: EMAIL_IDENTITY_KIND,
 						value: email,
 						primary: true,
 					}],
@@ -884,7 +884,7 @@ export class UsersService extends ItemsService {
 		const partialUser: Partial<Item> = {
 			// Required fields
 			identities: [{
-				kind: PASSWORD_IDENTITY_KIND,
+				kind: EMAIL_IDENTITY_KIND,
 				value: input.email,
 				verified: false,
 				primary: true,
@@ -1126,7 +1126,7 @@ export class UsersService extends ItemsService {
 	}
 
 	/**
-	 * Point 6 C: adds a password identity to the account, unverified and not
+	 * Point 6 C: adds an email identity to the account, unverified and not
 	 * primary. Point 29.1 A: it mails the address a token verifying it only
 	 * when EMAIL_VERIFICATION_ON_IDENTITY_ADD is true. Point 1.4 A: an
 	 * account with no password takes its first one with it, an account with a
@@ -1135,13 +1135,13 @@ export class UsersService extends ItemsService {
 	 * @returns the id of the identity added
 	 * @throws InvalidPayloadError when the password is missing or not wanted
 	 */
-	async addPasswordIdentity(
+	async addEmailIdentity(
 		userId: string,
 		emailAddress: string,
 		firstPassword?: string,
 	): Promise<string> {
-		await this.checkPasswordIdentityValues([
-			{ kind: PASSWORD_IDENTITY_KIND, value: emailAddress },
+		await this.checkEmailIdentityValues([
+			{ kind: EMAIL_IDENTITY_KIND, value: emailAddress },
 		]);
 
 		const accountRow: { password: string | null } | undefined = await this.knex
@@ -1181,7 +1181,7 @@ export class UsersService extends ItemsService {
 				schema: this.schema,
 			}).createOne({
 				user: userId,
-				kind: PASSWORD_IDENTITY_KIND,
+				kind: EMAIL_IDENTITY_KIND,
 				value: emailAddress,
 				verified: false,
 				primary: false,
@@ -1210,10 +1210,10 @@ export class UsersService extends ItemsService {
 
 	/**
 	 * Point 20 A: mails the token verifying one of the account's unverified
-	 * password identities.
+	 * email identities.
 	 *
 	 * @throws ForbiddenError when the identity isn't the account's
-	 * @throws InvalidPayloadError when it is no password identity, or verified
+	 * @throws InvalidPayloadError when it is no email identity, or verified
 	 * @throws HitRateLimitError past the account's login attempts
 	 */
 	async requestIdentityVerification(
@@ -1231,7 +1231,7 @@ export class UsersService extends ItemsService {
 		const mailedIdentity = userIdentities
 			.find((userIdentity) => userIdentity.id === identityId)!;
 
-		if (mailedIdentity.kind !== PASSWORD_IDENTITY_KIND) {
+		if (mailedIdentity.kind !== EMAIL_IDENTITY_KIND) {
 			throw new InvalidPayloadError({
 				reason: `The identity ${JSON.stringify(identityId)} has no address`
 					+ ' to verify',
@@ -1272,7 +1272,7 @@ export class UsersService extends ItemsService {
 			const mailedIdentity: { id: string } | undefined = await trx
 				.select('id')
 				.from(IDENTITIES_COLLECTION)
-				.where({ id: identityId, kind: PASSWORD_IDENTITY_KIND })
+				.where({ id: identityId, kind: EMAIL_IDENTITY_KIND })
 				.first();
 
 			if (!mailedIdentity) {

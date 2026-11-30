@@ -68,7 +68,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
@@ -164,7 +164,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
@@ -259,7 +259,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
@@ -353,7 +353,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
@@ -457,7 +457,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
@@ -559,7 +559,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
@@ -649,7 +649,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
@@ -736,7 +736,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
@@ -844,7 +844,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
@@ -931,7 +931,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
@@ -1037,7 +1037,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
@@ -1115,7 +1115,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
@@ -1235,7 +1235,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
@@ -1356,7 +1356,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |
@@ -1440,7 +1440,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: agg-cache-<run>@example.com |           |
       |   token: <reader-token>                  |           |
       |   policies:                              |           |

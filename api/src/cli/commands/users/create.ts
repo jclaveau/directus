@@ -1,4 +1,4 @@
-import { PASSWORD_IDENTITY_KIND } from '../../../auth/utils/user-identities.js';
+import { EMAIL_IDENTITY_KIND } from '../../../auth/utils/user-identities.js';
 import getDatabase from '../../../database/index.js';
 import { useLogger } from '../../../logger/index.js';
 import { UsersService } from '../../../services/users.js';
@@ -27,7 +27,7 @@ export default async function usersCreate({
 
 		const id = await service.createOne({
 			identities: [{
-				kind: PASSWORD_IDENTITY_KIND,
+				kind: EMAIL_IDENTITY_KIND,
 				value: email,
 				primary: true,
 			}],

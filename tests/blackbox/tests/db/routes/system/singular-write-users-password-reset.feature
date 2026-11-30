@@ -18,7 +18,7 @@ Feature: A user requests a password reset and resets the password
       | path: /users                              |           |
       | payload:                                  |           |
       |   identities:                             |           |
-      |     - kind: password                      |           |
+      |     - kind: email                         |           |
       |       value: requesting-<run>@example.com |           |
       |       verified: true                      |           |
       |   password: requesting-password           |           |
@@ -51,15 +51,15 @@ Feature: A user requests a password reset and resets the password
 
   Scenario: a reset request mails its address
     Given these requests are sent:
-      | request                                | response  |
-      | method: POST                           | code: 200 |+
-      | path: /users                           |           |
-      | payload:                               |           |
-      |   identities:                          |           |
-      |     - kind: password                   |           |
-      |       value: mailed-<run>@example.com  |           |
-      |       verified: true                   |           |
-      |   password: mailed-password            |           |
+      | request                               | response  |
+      | method: POST                          | code: 200 |+
+      | path: /users                          |           |
+      | payload:                              |           |
+      |   identities:                         |           |
+      |     - kind: email                     |           |
+      |       value: mailed-<run>@example.com |           |
+      |       verified: true                  |           |
+      |   password: mailed-password           |           |
     Then these requests get these responses:
       | request                            | response  |
       | method: POST                       | code: 204 |+
@@ -78,7 +78,7 @@ Feature: A user requests a password reset and resets the password
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: suspended-<run>@example.com |           |
       |       verified: true                     |           |
       |   status: suspended                      |           |
@@ -112,8 +112,8 @@ Feature: A user requests a password reset and resets the password
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_identities:
-      | id           | user   | kind     | value                       | verified |
-      | <user-email> | <user> | password | resetting-<run>@example.com | true     |
+      | id           | user   | kind  | value                       | verified |
+      | <user-email> | <user> | email | resetting-<run>@example.com | true     |
     Then these requests get these responses:
       | request                                | response                            |
       | method: POST                           | code: 403                           |+
@@ -172,8 +172,8 @@ Feature: A user requests a password reset and resets the password
       | id     |
       | <user> |
     And the rows of directus_user_identities:
-      | id           | user   | kind     | value                        | verified |
-      | <user-email> | <user> | password | nopassword-<run>@example.com | true     |
+      | id           | user   | kind  | value                        | verified |
+      | <user-email> | <user> | email | nopassword-<run>@example.com | true     |
     Then these requests get these responses:
       | request                                 | response                      |
       | method: POST                            | code: 403                     |+
@@ -194,8 +194,8 @@ Feature: A user requests a password reset and resets the password
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_identities:
-      | id           | user   | kind     | value                        | verified |
-      | <user-email> | <user> | password | unverified-<run>@example.com | false    |
+      | id           | user   | kind  | value                        | verified |
+      | <user-email> | <user> | email | unverified-<run>@example.com | false    |
     Then these requests get these responses:
       | request                                 | response                 |
       | method: POST                            | code: 204                |+

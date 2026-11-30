@@ -59,7 +59,7 @@ Feature: A permission rule and a user read an o2m quantifier the same way
       | payload:                                       |           |
       |   password: user-password                      |           |
       |   identities:                                  |           |
-      |     - kind: password                           |           |
+      |     - kind: email                              |           |
       |       value: qp-<run>@example.com              |           |
       |   token: <reader-token>                        |           |
       |   policies:                                    |           |
@@ -126,7 +126,7 @@ Feature: A permission rule and a user read an o2m quantifier the same way
       | payload:                                       |           |
       |   password: user-password                      |           |
       |   identities:                                  |           |
-      |     - kind: password                           |           |
+      |     - kind: email                              |           |
       |       value: qp-<run>@example.com              |           |
       |   token: <reader-token>                        |           |
       |   policies:                                    |           |
@@ -176,7 +176,7 @@ Feature: A permission rule and a user read an o2m quantifier the same way
       | payload:                                       |           |
       |   password: user-password                      |           |
       |   identities:                                  |           |
-      |     - kind: password                           |           |
+      |     - kind: email                              |           |
       |       value: qp-<run>@example.com              |           |
       |   token: <reader-token>                        |           |
       |   policies:                                    |           |
@@ -232,7 +232,7 @@ Feature: A permission rule and a user read an o2m quantifier the same way
       | payload:                                       |           |
       |   password: user-password                      |           |
       |   identities:                                  |           |
-      |     - kind: password                           |           |
+      |     - kind: email                              |           |
       |       value: qp-<run>@example.com              |           |
       |   token: <reader-token>                        |           |
       |   policies:                                    |           |
@@ -294,7 +294,7 @@ Feature: A permission rule and a user read an o2m quantifier the same way
       | payload:                                       |           |
       |   password: user-password                      |           |
       |   identities:                                  |           |
-      |     - kind: password                           |           |
+      |     - kind: email                              |           |
       |       value: qp-<run>@example.com              |           |
       |   token: <reader-token>                        |           |
       |   policies:                                    |           |

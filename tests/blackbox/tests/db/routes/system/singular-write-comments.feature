@@ -105,7 +105,7 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       |   id: <reader>                           |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: reader-<run>@example.com    |           |
       |   email_notifications: false             |           |
       |   policies:                              |           |
@@ -174,7 +174,7 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       |   id: <reader>                           |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: reader-<run>@example.com    |           |
       |   email_notifications: false             |           |
       |   policies:                              |           |
@@ -252,7 +252,7 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: author-<run>@example.com    |           |
       |   token: <author-token>                  |           |
       |   policies:                              |           |
@@ -275,7 +275,7 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       |   id: <reader>                           |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: reader-<run>@example.com    |           |
       |   email_notifications: false             |           |
       |   policies:                              |           |
@@ -352,7 +352,7 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       | payload:                                 |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: author-<run>@example.com    |           |
       |   token: <author-token>                  |           |
       |   policies:                              |           |
@@ -375,7 +375,7 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       |   id: <reader>                           |           |
       |   password: user-password                |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: reader-<run>@example.com    |           |
       |   email_notifications: false             |           |
       |   policies:                              |           |
@@ -484,7 +484,7 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       |   id: <reader>                             |           |
       |   password: user-password                  |           |
       |   identities:                              |           |
-      |     - kind: password                       |           |
+      |     - kind: email                          |           |
       |       value: role-reader-<run>@example.com |           |
       |   email_notifications: false               |           |
       |   role: <child-role>                       |           |

@@ -20,13 +20,13 @@ test('fetchIdentityByKindValue matches the kind and the lowered value', async ()
 		value: 'Ann@Example.com',
 	});
 
-	expect(await fetchIdentityByKindValue(db, 'password', 'Ann@Example.com')).toEqual({
+	expect(await fetchIdentityByKindValue(db, 'email', 'Ann@Example.com')).toEqual({
 		id: '5b1f6c2a-7e3d-4c8b-a9f0-2d1e3c4b5a69',
 		value: 'Ann@Example.com',
 	});
 
 	expect(tracker.history.select[0]!.bindings).toEqual([
-		'password',
+		'email',
 		'ann@example.com',
 		1,
 	]);
@@ -53,7 +53,7 @@ test('fetchPasswordLoginIdentity takes a verified or first password', async () =
 	);
 
 	expect(tracker.history.select[0]!.bindings).toEqual([
-		'password',
+		'email',
 		'ann@example.com',
 		true,
 		true,
@@ -73,8 +73,8 @@ test('fetchPasswordAddress is null for an account without an email', async () =>
 
 test('fetchPasswordAddress returns the email shown first', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{ kind: 'password', value: 'ann@example.com', provider_email: null },
-		{ kind: 'password', value: 'ann.old@example.com', provider_email: null },
+		{ kind: 'email', value: 'ann@example.com', provider_email: null },
+		{ kind: 'email', value: 'ann.old@example.com', provider_email: null },
 	]);
 
 	expect(await fetchPasswordAddress(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f'))
@@ -84,7 +84,7 @@ test('fetchPasswordAddress returns the email shown first', async () => {
 test('fetchPasswordAddress takes an SSO row email (point 8 A)', async () => {
 	tracker.on.select('directus_user_identities').response([
 		{ kind: 'github', value: '12345', provider_email: 'bob@example.com' },
-		{ kind: 'password', value: 'bob.old@example.com', provider_email: null },
+		{ kind: 'email', value: 'bob.old@example.com', provider_email: null },
 	]);
 
 	expect(await fetchPasswordAddress(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f'))
@@ -94,7 +94,7 @@ test('fetchPasswordAddress takes an SSO row email (point 8 A)', async () => {
 test('fetchPasswordAddress skips an SSO row with no email (point 8 A)', async () => {
 	tracker.on.select('directus_user_identities').response([
 		{ kind: 'github', value: '12345', provider_email: null },
-		{ kind: 'password', value: 'bob@example.com', provider_email: null },
+		{ kind: 'email', value: 'bob@example.com', provider_email: null },
 	]);
 
 	expect(await fetchPasswordAddress(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f'))

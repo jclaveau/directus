@@ -314,7 +314,7 @@ router.delete(
 );
 
 const addIdentitySchema = Joi.object({
-	kind: Joi.string().valid('password')
+	kind: Joi.string().valid('email')
 		.required(),
 	value: Joi.string().email()
 		.required(),
@@ -322,7 +322,7 @@ const addIdentitySchema = Joi.object({
 });
 
 /**
- * Point 6 C: an identity is added, never rewritten. A password identity
+ * Point 6 C: an identity is added, never rewritten. An email identity
  * starts unverified, its address mailed a token only when
  * EMAIL_VERIFICATION_ON_IDENTITY_ADD is true (point 29.1 A).
  */
@@ -344,7 +344,7 @@ router.post(
 			schema: req.schema,
 		});
 
-		const identityId = await service.addPasswordIdentity(
+		const identityId = await service.addEmailIdentity(
 			req.accountability.user,
 			value.value,
 			value.password,
@@ -376,7 +376,7 @@ router.post(
 const verificationTokenSchema = Joi.string();
 
 /**
- * Point 20 A: mails a token verifying an unverified password identity, under
+ * Point 20 A: mails a token verifying an unverified email identity, under
  * the account's login attempts.
  */
 router.post(

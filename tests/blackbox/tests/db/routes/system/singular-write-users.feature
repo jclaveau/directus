@@ -12,7 +12,7 @@ Feature: A single user is checked as it is created
       |   first_name: sw-<run>              |     - message: >-            |
       |   password: user-password           |         Validation failed    |
       |   identities:                       |         for field "value".   |
-      |     - kind: password                |         Value has to be a    |
+      |     - kind: email                   |         Value has to be a    |
       |       value: not-an-email           |         valid email address. |
       | method: GET                         | code: 200                    |+
       | path: /users                        | body:                        |
@@ -32,7 +32,7 @@ Feature: A single user is checked as it is created
       |   first_name: first-<run>            |           |
       |   password: user-password            |           |
       |   identities:                        |           |
-      |     - kind: password                 |           |
+      |     - kind: email                    |           |
       |       value: taken-<run>@example.com |           |
     Then these requests get these responses:
       | request                                 | response                            |
@@ -42,7 +42,7 @@ Feature: A single user is checked as it is created
       |   first_name: second-<run>              |     - message: >-                   |
       |   password: user-password               |         Value                       |
       |   identities:                           |         "[taken-<run>@example.com]" |
-      |     - kind: password                    |         for field "value" in        |
+      |     - kind: email                       |         for field "value" in        |
       |       value: TAKEN-<run>@example.com    |         collection                  |
       |                                         |         "directus_user_identities"  |
       |                                         |         has to be unique.           |

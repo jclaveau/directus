@@ -15,10 +15,10 @@ test('should return "Test" when user first name is "Test" but does not have last
 	expect(userName({ first_name: 'Test' })).toBe('Test');
 });
 
-test('returns the first identity value when it is a password identity', () => {
+test('returns the first identity value when it is an email identity', () => {
 	expect(userName({
 		identities: [{
-			kind: 'password',
+			kind: 'email',
 			value: 'test@example.com',
 		}] as any,
 	})).toBe('test@example.com');
@@ -28,13 +28,13 @@ test('returns the identity flagged primary over an older one', () => {
 	expect(userName({
 		identities: [
 			{
-				kind: 'password',
+				kind: 'email',
 				value: 'old@example.com',
 				primary: false,
 				date_created: '2026-01-01T00:00:00.000Z',
 			},
 			{
-				kind: 'password',
+				kind: 'email',
 				value: 'flagged@example.com',
 				primary: true,
 				date_created: '2026-06-01T00:00:00.000Z',
@@ -47,13 +47,13 @@ test('returns the oldest identity when none is flagged primary', () => {
 	expect(userName({
 		identities: [
 			{
-				kind: 'password',
+				kind: 'email',
 				value: 'new@example.com',
 				primary: false,
 				date_created: '2026-06-01T00:00:00.000Z',
 			},
 			{
-				kind: 'password',
+				kind: 'email',
 				value: 'old@example.com',
 				primary: false,
 				date_created: '2026-01-01T00:00:00.000Z',
@@ -72,7 +72,7 @@ test('returns "Unknown User" when the first identity is an SSO identity', () => 
 				date_created: '2026-06-01T00:00:00.000Z',
 			},
 			{
-				kind: 'password',
+				kind: 'email',
 				value: 'old@example.com',
 				primary: false,
 				date_created: '2026-01-01T00:00:00.000Z',

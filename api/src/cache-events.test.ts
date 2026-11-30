@@ -2395,7 +2395,7 @@ describe('listCacheEntries', () => {
 				user_id: 'u1',
 				user_first_name: null,
 				user_last_name: null,
-				user_identity_kind: 'password',
+				user_identity_kind: 'email',
 				user_identity_value: 'alice@corp.io',
 				query: 'limit=5',
 				bytes: '42',

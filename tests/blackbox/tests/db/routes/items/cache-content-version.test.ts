@@ -188,7 +188,7 @@ describe.each(vendors)('%s', (vendor) => {
 				.send({
 					password: 'user-password',
 					identities: [{
-						kind: 'password',
+						kind: 'email',
 						value: `version-reader-${token}@content-version.example.com`,
 					}],
 					token,

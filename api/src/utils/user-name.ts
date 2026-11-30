@@ -16,7 +16,7 @@ export function userName(user: MaybeWithMeta<Partial<User>>): string {
 	const firstIdentity = findFirstIdentity(user.identities ?? []);
 
 	// An SSO identity's value is the provider's identifier, never shown
-	if (firstIdentity?.kind === 'password' && firstIdentity.value) {
+	if (firstIdentity?.kind === 'email' && firstIdentity.value) {
 		return firstIdentity.value;
 	}
 

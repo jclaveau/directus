@@ -17,7 +17,7 @@ describe('retrieves items with filters', async () => {
 				first_name: `${collection} user`,
 				token: userToken,
 				password: 'user-password',
-				identities: [{ kind: 'password', value: `${userToken}@example.com` }],
+				identities: [{ kind: 'email', value: `${userToken}@example.com` }],
 				policies: {
 					create: [
 						{

@@ -16,7 +16,7 @@ export type Avatar = {
 export type UserIdentity = {
 	id: string;
 	user: string | User;
-	/** `password`, or the name of the SSO provider that vouches for `value` */
+	/** `email`, or the name of the SSO provider that vouches for `value` */
 	kind: string;
 	value: string;
 	verified: boolean;

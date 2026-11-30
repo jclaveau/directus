@@ -195,7 +195,7 @@ describe(oneLine`
 					first_name: 'nested paths user',
 					token: userToken,
 					password: 'user-password',
-					identities: [{ kind: 'password', value: `${userToken}@example.com` }],
+					identities: [{ kind: 'email', value: `${userToken}@example.com` }],
 					policies: {
 						create: [{
 							policy: {

@@ -51,7 +51,7 @@ Feature: A deleted permission refuses the next read at once
       | payload:                              |           |
       |   password: user-password             |           |
       |   identities:                         |           |
-      |     - kind: password                  |           |
+      |     - kind: email                     |           |
       |       value: reader-<run>@example.com |           |
       |   role: <reader-role>                 |           |
       |   token: reader-<run>                 |           |

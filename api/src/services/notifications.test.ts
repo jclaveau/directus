@@ -111,7 +111,7 @@ describe('notification emails', () => {
 
 		tracker.on.select('directus_user_identities')
 			.response([
-				{ kind: 'password', value: 'user-a@example.com', provider_email: null },
+				{ kind: 'email', value: 'user-a@example.com', provider_email: null },
 			]);
 
 		await new NotificationsService({ knex: database, schema })
@@ -160,7 +160,7 @@ describe('notification emails', () => {
 
 		tracker.on.select('directus_user_identities')
 			.response([
-				{ kind: 'password', value: 'user-a@example.com', provider_email: null },
+				{ kind: 'email', value: 'user-a@example.com', provider_email: null },
 			]);
 
 		await transaction(database, async (trx) => {
@@ -185,7 +185,7 @@ describe('notification emails', () => {
 
 		tracker.on.select('directus_user_identities')
 			.response([
-				{ kind: 'password', value: 'user-b@example.com', provider_email: null },
+				{ kind: 'email', value: 'user-b@example.com', provider_email: null },
 			]);
 
 		const reshapeRows = () => {
@@ -241,7 +241,7 @@ describe('notification emails', () => {
 
 		tracker.on.select('directus_user_identities')
 			.response([
-				{ kind: 'password', value: 'user-b@example.com', provider_email: null },
+				{ kind: 'email', value: 'user-b@example.com', provider_email: null },
 			]);
 
 		const readError = new Error('user-a deleted');
@@ -284,7 +284,7 @@ describe('notification emails', () => {
 
 		tracker.on.select('directus_user_identities')
 			.response([
-				{ kind: 'password', value: 'user-a@example.com', provider_email: null },
+				{ kind: 'email', value: 'user-a@example.com', provider_email: null },
 			]);
 
 		await new NotificationsService({ knex: database, schema })
@@ -320,7 +320,7 @@ describe('notification emails', () => {
 	`, async () => {
 		tracker.on.select('directus_user_identities')
 			.response([
-				{ kind: 'password', value: 'user-a@example.com', provider_email: null },
+				{ kind: 'email', value: 'user-a@example.com', provider_email: null },
 			]);
 
 		await emitter.emitWrittenFilter(

@@ -1,5 +1,5 @@
 import {
-	PASSWORD_IDENTITY_KIND,
+	EMAIL_IDENTITY_KIND,
 	fetchIdentityByKindValue,
 } from '../../../auth/utils/user-identities.js';
 import getDatabase from '../../../database/index.js';
@@ -24,7 +24,7 @@ export default async function usersPasswd({ email, password }: { email?: string;
 
 		const emailIdentity = await fetchIdentityByKindValue(
 			database,
-			PASSWORD_IDENTITY_KIND,
+			EMAIL_IDENTITY_KIND,
 			email,
 		);
 

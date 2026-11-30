@@ -19,7 +19,7 @@ Feature: A single user's password is checked against the password policy
       | payload:                                   |   errors:                        |
       |   first_name: short-<run>                  |     - message: >-                |
       |   identities:                              |         Validation failed for    |
-      |     - kind: password                       |         field "password". Value  |
+      |     - kind: email                          |         field "password". Value  |
       |       value: short-<run>@example.com       |         doesn't have the correct |
       |   password: too-short                      |         format.                  |
       | method: GET                                | code: 200                        |+
@@ -32,7 +32,7 @@ Feature: A single user's password is checked against the password policy
       | payload:                                   |   data:                          |
       |   first_name: long-<run>                   |     first_name: long-<run>       |
       |   identities:                              |                                  |
-      |     - kind: password                       |                                  |
+      |     - kind: email                          |                                  |
       |       value: long-<run>@example.com        |                                  |
       |   password: long-enough-to-pass-the-policy |                                  |
     And on postgres the requests ran these statements:
@@ -61,7 +61,7 @@ Feature: A single user's password is checked against the password policy
       | payload:                               |   errors:                        |
       |   - first_name: empty-<run>            |     - message: >-                |
       |     identities:                        |         Validation failed for    |
-      |       - kind: password                 |         field "password". Value  |
+      |       - kind: email                    |         field "password". Value  |
       |         value: empty-<run>@example.com |         doesn't have the correct |
       |     password: ''                       |         format.                  |
       | method: GET                            | code: 200                        |+
@@ -86,8 +86,8 @@ Feature: A single user's password is checked against the password policy
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_identities:
-      | id           | user   | kind     | value                   | verified |
-      | <user-email> | <user> | password | reset-<run>@example.com | true     |
+      | id           | user   | kind  | value                   | verified |
+      | <user-email> | <user> | email | reset-<run>@example.com | true     |
     Then these requests get these responses:
       | request                                    | response                         |
       | method: POST                               | code: 400                        |+

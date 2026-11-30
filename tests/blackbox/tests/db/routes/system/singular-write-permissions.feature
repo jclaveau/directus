@@ -24,7 +24,7 @@ Feature: A single permission reaches its policy's users from the next request on
       | payload:                               |           |
       |   password: user-password              |           |
       |   identities:                          |           |
-      |     - kind: password                   |           |
+      |     - kind: email                      |           |
       |       value: reader-<run>@example.com  |           |
       |   token: <reader-token>                |           |
       |   policies:                            |           |

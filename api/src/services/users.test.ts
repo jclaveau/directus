@@ -177,7 +177,7 @@ describe('Integration Tests', () => {
 
 			it('should checkUniqueEmails once', async () => {
 				await service.createMany([{
-					identities: [{ kind: 'password', value: 'test@example.com' }],
+					identities: [{ kind: 'email', value: 'test@example.com' }],
 					password: 'testpassword',
 				}]);
 
@@ -186,7 +186,7 @@ describe('Integration Tests', () => {
 
 				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
 					[{
-						identities: [{ kind: 'password', value: 'test@example.com' }],
+						identities: [{ kind: 'email', value: 'test@example.com' }],
 						password: 'testpassword',
 					}],
 					{ userIntegrityCheckFlags: UserIntegrityCheckFlag.UserLimits },
@@ -197,7 +197,7 @@ describe('Integration Tests', () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([
-					{ identities: [{ kind: 'password', value: 'ann@example.com' }] },
+					{ identities: [{ kind: 'email', value: 'ann@example.com' }] },
 				], opts);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
@@ -209,7 +209,7 @@ describe('Integration Tests', () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
-					identities: [{ kind: 'password', value: 'ann@example.com' }],
+					identities: [{ kind: 'email', value: 'ann@example.com' }],
 					password: 'random-invite-password',
 					status: 'invited',
 				}], opts);
@@ -223,7 +223,7 @@ describe('Integration Tests', () => {
 
 				await service.createMany([{
 					identities: {
-						create: [{ kind: 'password', value: 'ada@example.com' }],
+						create: [{ kind: 'email', value: 'ada@example.com' }],
 					},
 					password: 'testpassword',
 				}], opts);
@@ -242,7 +242,7 @@ describe('Integration Tests', () => {
 
 			it('should checkPasswordPolicy once', async () => {
 				await service.createMany([{
-					identities: [{ kind: 'password', value: 'test@example.com' }],
+					identities: [{ kind: 'email', value: 'test@example.com' }],
 					password: 'testpassword',
 				}]);
 
@@ -251,7 +251,7 @@ describe('Integration Tests', () => {
 
 			it('checks an empty password against the policy', async () => {
 				await service.createMany([{
-					identities: [{ kind: 'password', value: 'test@example.com' }],
+					identities: [{ kind: 'email', value: 'test@example.com' }],
 					password: '',
 				}]);
 
@@ -265,7 +265,7 @@ describe('Integration Tests', () => {
 						password: null,
 					},
 					{
-						identities: [{ kind: 'password', value: 'second@example.com' }],
+						identities: [{ kind: 'email', value: 'second@example.com' }],
 						password: 'testpassword',
 					},
 				]);
@@ -290,7 +290,7 @@ describe('Integration Tests', () => {
 					accountability: { role: 'admin', admin: true } as Accountability,
 				}).createMany(
 					[{
-						identities: [{ kind: 'password', value: 'ada@example.com' }],
+						identities: [{ kind: 'email', value: 'ada@example.com' }],
 						[identityKey]: identityValue,
 					}],
 					opts,
@@ -319,7 +319,7 @@ describe('Integration Tests', () => {
 
 				await service.createMany(
 					[{
-						identities: [{ kind: 'password', value: '' }],
+						identities: [{ kind: 'email', value: '' }],
 						password: 'testpassword',
 					}],
 					opts,
@@ -334,7 +334,7 @@ describe('Integration Tests', () => {
 
 			it.each([
 				[['identity-id-4']],
-				[[{ id: 'identity-id-4', kind: 'password', value: 'ada@example.com' }]],
+				[[{ id: 'identity-id-4', kind: 'email', value: 'ada@example.com' }]],
 			])('refuses a nested identity named by id, as %j (point 28 A)', async (
 				nestedIdentities,
 			) => {
@@ -556,7 +556,7 @@ describe('Integration Tests', () => {
 					['8e2b4c10-5d3a-4f6e-9a7b-000000000009'],
 					{
 						identities: {
-							create: [{ kind: 'password', value: 'test@example.com' }],
+							create: [{ kind: 'email', value: 'test@example.com' }],
 						},
 					},
 				);
@@ -568,7 +568,7 @@ describe('Integration Tests', () => {
 					[{
 						data: {
 							identities: {
-								create: [{ kind: 'password', value: 'test@example.com' }],
+								create: [{ kind: 'email', value: 'test@example.com' }],
 							},
 						},
 						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000009'],
@@ -778,7 +778,7 @@ describe('Integration Tests', () => {
 					['user-id-10', 'user-id-11'],
 					{
 						identities: {
-							create: [{ kind: 'password', value: 'test@example.com' }],
+							create: [{ kind: 'email', value: 'test@example.com' }],
 						},
 					},
 					opts,
@@ -929,13 +929,13 @@ describe('Integration Tests', () => {
 					{
 						id: 'user-id-23',
 						identities: {
-							create: [{ kind: 'password', value: 'first@example.com' }],
+							create: [{ kind: 'email', value: 'first@example.com' }],
 						},
 					},
 					{
 						id: 'user-id-24',
 						identities: {
-							create: [{ kind: 'password', value: 'second@example.com' }],
+							create: [{ kind: 'email', value: 'second@example.com' }],
 						},
 					},
 				]);
@@ -960,7 +960,7 @@ describe('Integration Tests', () => {
 					{
 						id: 'user-id-28',
 						identities: {
-							create: [{ kind: 'password', value: 'not-an-email' }],
+							create: [{ kind: 'email', value: 'not-an-email' }],
 						},
 					},
 				], opts)).rejects.toStrictEqual(new InvalidPayloadError({
@@ -1181,7 +1181,7 @@ describe('Integration Tests', () => {
 				expect(superCreateOneSpy.mock.lastCall![0]).toEqual(
 					expect.objectContaining({
 						identities: [{
-							kind: 'password',
+							kind: 'email',
 							value: 'user@example.com',
 							primary: true,
 						}],
@@ -1547,11 +1547,11 @@ describe('Integration Tests', () => {
 
 				await expect(service.createMany([
 					{
-						identities: [{ kind: 'password', value: 'Ada@example.com' }],
+						identities: [{ kind: 'email', value: 'Ada@example.com' }],
 						password: 'first-password',
 					},
 					{
-						identities: [{ kind: 'password', value: 'ada@example.com' }],
+						identities: [{ kind: 'email', value: 'ada@example.com' }],
 						password: 'second-password',
 					},
 				], opts)).rejects.toStrictEqual(new RecordNotUniqueError({
@@ -1585,7 +1585,7 @@ describe('Integration Tests', () => {
 
 				await expect(service.createMany(
 					[{
-						identities: [{ kind: 'password', value: 'Ada@Example.com' }],
+						identities: [{ kind: 'email', value: 'Ada@Example.com' }],
 						password: 'new-password',
 					}],
 					opts,
@@ -1607,7 +1607,7 @@ describe('Integration Tests', () => {
 				`);
 
 				expect(tracker.history.select[0]?.bindings)
-					.toStrictEqual(['password', 'ada@example.com']);
+					.toStrictEqual(['email', 'ada@example.com']);
 			});
 
 			it('looks up a holder of the address an update adds', async () => {
@@ -1619,7 +1619,7 @@ describe('Integration Tests', () => {
 					[{
 						id: 'user-id-40',
 						identities: {
-							create: [{ kind: 'password', value: 'New@example.com' }],
+							create: [{ kind: 'email', value: 'New@example.com' }],
 						},
 					}],
 					opts,
@@ -1633,7 +1633,7 @@ describe('Integration Tests', () => {
 				`);
 
 				expect(tracker.history.select[0]?.bindings)
-					.toStrictEqual(['password', 'new@example.com']);
+					.toStrictEqual(['email', 'new@example.com']);
 			});
 		});
 
@@ -1650,7 +1650,7 @@ describe('Integration Tests', () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
-					identities: [{ kind: 'password', value: 'ada@example.com' }],
+					identities: [{ kind: 'email', value: 'ada@example.com' }],
 					password: 'x',
 				}], opts);
 
@@ -1672,7 +1672,7 @@ describe('Integration Tests', () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
-					identities: [{ kind: 'password', value: 'ada@example.com' }],
+					identities: [{ kind: 'email', value: 'ada@example.com' }],
 					password: 'short',
 				}], opts);
 
@@ -1698,7 +1698,7 @@ describe('Integration Tests', () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
-					identities: [{ kind: 'password', value: 'ada@example.com' }],
+					identities: [{ kind: 'email', value: 'ada@example.com' }],
 					password: 'long-enough',
 				}], opts);
 
@@ -1717,7 +1717,7 @@ describe('Integration Tests', () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
-					identities: [{ kind: 'password', value: 'ada@example.com' }],
+					identities: [{ kind: 'email', value: 'ada@example.com' }],
 					password: 'long-enough',
 				}], opts);
 
@@ -1864,7 +1864,7 @@ describe('Integration Tests', () => {
 				tracker.on.select('directus_user_identities').response({
 					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000061',
 					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000060',
-					kind: 'password',
+					kind: 'email',
 					value: 'gone@example.com',
 					verified: true,
 				});
@@ -1889,7 +1889,7 @@ describe('Integration Tests', () => {
 				tracker.on.select('directus_user_identities').response({
 					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000043',
 					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000042',
-					kind: 'password',
+					kind: 'email',
 					value: 'ada@example.com',
 				});
 
@@ -1902,7 +1902,7 @@ describe('Integration Tests', () => {
 					.resolves.toBe('8e2b4c10-5d3a-4f6e-9a7b-000000000042');
 
 				expect(tracker.history.select[0]?.bindings)
-					.toStrictEqual(['password', 'ada@example.com', 1]);
+					.toStrictEqual(['email', 'ada@example.com', 1]);
 
 				expect(tracker.history.select[1]?.bindings)
 					.toStrictEqual(['8e2b4c10-5d3a-4f6e-9a7b-000000000042', 1]);
@@ -1937,7 +1937,7 @@ describe('Integration Tests', () => {
 				tracker.on.select('directus_user_identities').response({
 					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000045',
 					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000044',
-					kind: 'password',
+					kind: 'email',
 					value: 'ada@example.com',
 				});
 
@@ -2095,7 +2095,7 @@ describe('Integration Tests', () => {
 				expect(superCreateOneSpy).toHaveBeenCalledWith(
 					{
 						identities: [{
-							kind: 'password',
+							kind: 'email',
 							value: 'ada@example.com',
 							verified: false,
 							primary: true,
@@ -2325,7 +2325,7 @@ describe('Integration Tests', () => {
 				tracker.on.select('directus_user_identities').response({
 					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000081',
 					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000080',
-					kind: 'password',
+					kind: 'email',
 					value: 'ada@example.com',
 					verified: false,
 				});
@@ -2394,11 +2394,11 @@ describe('Integration Tests', () => {
 			});
 		});
 
-		describe('addPasswordIdentity (point 6 C)', () => {
+		describe('addEmailIdentity (point 6 C)', () => {
 			it('refuses no password on a passwordless account (point 1.4 A)', async () => {
 				tracker.on.select('directus_users').response({ password: null });
 
-				await expect(service.addPasswordIdentity(
+				await expect(service.addEmailIdentity(
 					'8e2b4c10-5d3a-4f6e-9a7b-000000000093',
 					'ada@example.com',
 				)).rejects.toStrictEqual(new InvalidPayloadError({
@@ -2412,7 +2412,7 @@ describe('Integration Tests', () => {
 			it('refuses a password for an account holding one (point 1.4 A)', async () => {
 				tracker.on.select('directus_users').response({ password: 'hashed' });
 
-				await expect(service.addPasswordIdentity(
+				await expect(service.addEmailIdentity(
 					'8e2b4c10-5d3a-4f6e-9a7b-000000000094',
 					'ada@example.com',
 					'second-password',
@@ -2427,7 +2427,7 @@ describe('Integration Tests', () => {
 			it('sets the first password with the identity (point 1.4 A)', async () => {
 				tracker.on.select('directus_users').response({ password: null });
 
-				await service.addPasswordIdentity(
+				await service.addEmailIdentity(
 					'8e2b4c10-5d3a-4f6e-9a7b-000000000095',
 					'ada@example.com',
 					'first-password',
@@ -2447,7 +2447,7 @@ describe('Integration Tests', () => {
 			it('adds an unverified identity, mailing nothing (point 29.1 A)', async () => {
 				tracker.on.select('directus_users').response({ password: 'hashed' });
 
-				await expect(service.addPasswordIdentity(
+				await expect(service.addEmailIdentity(
 					'8e2b4c10-5d3a-4f6e-9a7b-000000000090',
 					'ada@example.com',
 				)).resolves.toBe('user-id-1');
@@ -2456,7 +2456,7 @@ describe('Integration Tests', () => {
 
 				expect(superCreateOneSpy).toHaveBeenCalledWith({
 					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000090',
-					kind: 'password',
+					kind: 'email',
 					value: 'ada@example.com',
 					verified: false,
 					primary: false,
@@ -2483,7 +2483,7 @@ describe('Integration Tests', () => {
 				const signToken = vi.spyOn(jwt, 'sign')
 					.mockReturnValueOnce('verify-token' as any);
 
-				await service.addPasswordIdentity(
+				await service.addEmailIdentity(
 					'8e2b4c10-5d3a-4f6e-9a7b-0000000000c4',
 					'ada@example.com',
 				);
@@ -2528,7 +2528,7 @@ describe('Integration Tests', () => {
 				const logError = vi.spyOn(useLogger(), 'error').mockReturnValue();
 				onTestFinished(() => logError.mockRestore());
 
-				await service.addPasswordIdentity(
+				await service.addEmailIdentity(
 					'8e2b4c10-5d3a-4f6e-9a7b-000000000091',
 					'ada@example.com',
 				);
@@ -2542,7 +2542,7 @@ describe('Integration Tests', () => {
 			});
 
 			it('refuses an address that is no email', async () => {
-				await expect(service.addPasswordIdentity(
+				await expect(service.addEmailIdentity(
 					'8e2b4c10-5d3a-4f6e-9a7b-000000000092',
 					'not-an-email',
 				)).rejects.toStrictEqual(new FailedValidationError({
@@ -2561,7 +2561,7 @@ describe('Integration Tests', () => {
 				tracker.on.select('directus_user_identities').response([
 					{
 						id: 'identity-pw',
-						kind: 'password',
+						kind: 'email',
 						value: 'ada@x.test',
 						verified: false,
 					},
@@ -2591,7 +2591,7 @@ describe('Integration Tests', () => {
 				tracker.on.select('directus_user_identities').response([
 					{
 						id: 'identity-pw',
-						kind: 'password',
+						kind: 'email',
 						value: 'ada@x.test',
 						verified: false,
 					},
@@ -2631,7 +2631,7 @@ describe('Integration Tests', () => {
 				tracker.on.select('directus_user_identities').response([
 					{
 						id: 'identity-pw',
-						kind: 'password',
+						kind: 'email',
 						value: 'ada@x.test',
 						verified: true,
 					},
@@ -2658,7 +2658,7 @@ describe('Integration Tests', () => {
 				tracker.on.select('directus_user_identities').response([
 					{
 						id: 'identity-pw',
-						kind: 'password',
+						kind: 'email',
 						value: 'ada@x.test',
 						verified: false,
 					},

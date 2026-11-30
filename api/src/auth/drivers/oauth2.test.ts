@@ -596,7 +596,7 @@ describe('OAuth2AuthDriver getIdentity to register', () => {
 		});
 
 		expect(knexTracker.history.select[0]!.bindings).toEqual([
-			'password',
+			'email',
 			'ada@example.com',
 			1,
 		]);

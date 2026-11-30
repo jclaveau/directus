@@ -156,7 +156,7 @@ export const deleteMyIdentity = <Schema>(
 };
 
 /**
- * Adds a password identity to the authenticated user. Its address starts
+ * Adds an email identity to the authenticated user. Its address starts
  * unverified; an account with no password sets one with it.
  *
  * @param value The address of the identity.
@@ -179,7 +179,7 @@ export const addIdentity = <Schema>(
 		return {
 			path: `/users/me/identities`,
 			method: 'POST',
-			body: JSON.stringify({ kind: 'password', value, ...passwordBody }),
+			body: JSON.stringify({ kind: 'email', value, ...passwordBody }),
 		};
 	};
 };

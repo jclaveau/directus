@@ -20,7 +20,7 @@ Feature: A user is deleted through a nested write on a related item
       |   id: <member>                        |           |
       |   password: user-password             |           |
       |   identities:                         |           |
-      |     - kind: password                  |           |
+      |     - kind: email                     |           |
       |       value: member-<run>@example.com |           |
       |   sw_user_team: <team>                |           |
     Then these requests get these responses:

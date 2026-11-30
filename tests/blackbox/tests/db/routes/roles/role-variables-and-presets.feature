@@ -97,7 +97,7 @@ Feature: A user's one role resolves the role variables and orders the presets
       | payload:                              |           |
       |   password: user-password             |           |
       |   identities:                         |           |
-      |     - kind: password                  |           |
+      |     - kind: email                     |           |
       |       value: preset-<run>@example.com |           |
       |   role: <child-role>                  |           |
       |   token: preset-<run>                 |           |
@@ -197,7 +197,7 @@ Feature: A user's one role resolves the role variables and orders the presets
       | payload:                                |           |
       |   password: user-password               |           |
       |   identities:                           |           |
-      |     - kind: password                    |           |
+      |     - kind: email                       |           |
       |       value: variable-<run>@example.com |           |
       |   role: <child-role>                    |           |
       |   token: variable-<run>                 |           |
@@ -288,7 +288,7 @@ Feature: A user's one role resolves the role variables and orders the presets
       | payload:                           |           |
       |   password: user-password          |           |
       |   identities:                      |           |
-      |     - kind: password               |           |
+      |     - kind: email                  |           |
       |       value: app-<run>@example.com |           |
       |   role: <child-role>               |           |
       |   token: app-<run>                 |           |

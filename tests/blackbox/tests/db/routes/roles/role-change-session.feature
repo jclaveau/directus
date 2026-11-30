@@ -55,7 +55,7 @@ Feature: A role change reaches a static token at once, a session at its next log
       | payload:                             |           |
       |   id: <mover>                        |           |
       |   identities:                        |           |
-      |     - kind: password                 |           |
+      |     - kind: email                    |           |
       |       value: mover-<run>@example.com |           |
       |   password: mover-password           |           |
       |   role: <reader-role>                |           |
@@ -193,7 +193,7 @@ Feature: A role change reaches a static token at once, a session at its next log
       | payload:                                 |           |
       |   id: <mover>                            |           |
       |   identities:                            |           |
-      |     - kind: password                     |           |
+      |     - kind: email                        |           |
       |       value: refresher-<run>@example.com |           |
       |   password: mover-password               |           |
       |   role: <reader-role>                    |           |

@@ -22,7 +22,7 @@ Feature: A refused user delete leaves the user's references as they were
       |   id: <deleter>                        |           |
       |   password: user-password              |           |
       |   identities:                          |           |
-      |     - kind: password                   |           |
+      |     - kind: email                      |           |
       |       value: deleter-<run>@example.com |           |
       |   token: <deleter-token>               |           |
       |   policies:                            |           |
@@ -33,7 +33,7 @@ Feature: A refused user delete leaves the user's references as they were
       |   id: <sender>                         |           |
       |   password: user-password              |           |
       |   identities:                          |           |
-      |     - kind: password                   |           |
+      |     - kind: email                      |           |
       |       value: sender-<run>@example.com  |           |
       |   email_notifications: false           |           |
       | method: POST                           | code: 200 |+

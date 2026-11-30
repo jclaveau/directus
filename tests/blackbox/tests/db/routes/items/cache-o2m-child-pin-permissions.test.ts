@@ -65,7 +65,7 @@ describe(oneLine`
 					first_name: 'perm o2m user',
 					token: userToken,
 					password: 'user-password',
-					identities: [{ kind: 'password', value: `${userToken}@example.com` }],
+					identities: [{ kind: 'email', value: `${userToken}@example.com` }],
 					policies: {
 						create: [{
 							policy: {

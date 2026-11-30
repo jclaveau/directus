@@ -136,7 +136,7 @@ describe('a comment mention in its caller\'s transaction', () => {
 
 		queryTracker.on.select('directus_user_identities')
 			.response([{
-				kind: 'password',
+				kind: 'email',
 				value: 'jane@example.com',
 				provider_email: null,
 			}]);
@@ -158,7 +158,7 @@ describe('a comment mention in its caller\'s transaction', () => {
 				id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
 				first_name: 'Jane',
 				last_name: 'Doe',
-				identities: [{ kind: 'password', value: 'jane@example.com' }],
+				identities: [{ kind: 'email', value: 'jane@example.com' }],
 				email_notifications: true,
 				role: null,
 			}, { scopedCacheFingerprints: [] }));
