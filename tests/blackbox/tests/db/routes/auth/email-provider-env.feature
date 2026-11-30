@@ -48,7 +48,7 @@ Feature: The password login is the email provider, listed like any other
       | method: POST                | code: 403                                 |+
       | path: /users/register/email | body:                                     |
       | payload:                    |   errors:                                 |
-      |   email: a@b.test           |     - message: >-                         |
+      |   email: a@example.com      |     - message: >-                         |
       |   password: any-password    |         Public registration is disabled   |
 
   Scenario: an instance whose email provider is not local refuses to start
