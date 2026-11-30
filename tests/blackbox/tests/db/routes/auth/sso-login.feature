@@ -299,3 +299,33 @@ Feature: An SSO register creates the user, a later login updates it
       |     identities:                  |                                          |
       |       email:                     |                                          |
       |         _eq: eve@sso.example.com |                                          |
+
+  Scenario: a register outside the email filter creates no user (point 2 A)
+    Then these requests get these responses:
+      | request                                   | response               |
+      | method: PATCH                             | code: 200              |+
+      | path: /settings                           |                        |
+      | payload:                                  |                        |
+      |   public_registration_email_filter:       |                        |
+      |     email:                                |                        |
+      |       _ends_with: '@corp.sso.example.com' |                        |
+      | register: mockoauth                       | code: 403              |+
+      | profile:                                  | body:                  |
+      |   sub: eve-filtered-oauth                 |   errors:              |
+      |   email: eve-filtered@sso.example.com     |     - message: >-      |
+      |                                           |         You don't have |
+      |                                           |         permission to  |
+      |                                           |         access this.   |
+      | method: GET                               | code: 200              |+
+      | path: /users                              | body:                  |
+      | query:                                    |   data: []             |
+      |   fields:                                 |                        |
+      |     - id                                  |                        |
+      |   filter:                                 |                        |
+      |     identities:                           |                        |
+      |       value:                              |                        |
+      |         _eq: eve-filtered-oauth           |                        |
+      | method: PATCH                             | code: 200              |+
+      | path: /settings                           |                        |
+      | payload:                                  |                        |
+      |   public_registration_email_filter: null  |                        |

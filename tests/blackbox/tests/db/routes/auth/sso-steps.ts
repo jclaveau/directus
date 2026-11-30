@@ -70,7 +70,10 @@ const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
 
 export const SSO_CLIENT_ID = 'sso-blackbox-client';
 
-const REGISTRATION_FIELDS = ['public_registration'];
+const REGISTRATION_FIELDS = [
+	'public_registration',
+	'public_registration_email_filter',
+];
 
 /**
  * Binds a feature whose scenarios each hold `Then these requests get these

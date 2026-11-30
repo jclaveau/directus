@@ -1,6 +1,7 @@
 import { useEnv } from '@directus/env';
 import {
 	ErrorCode,
+	HitRateLimitError,
 	InvalidCredentialsError,
 	InvalidPayloadError,
 	InvalidProviderConfigError,
@@ -17,8 +18,13 @@ import { REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../../constants.
 import { useLogger } from '../../logger/index.js';
 import { respond } from '../../middleware/respond.js';
 import { createDefaultAccountability } from '../../permissions/utils/create-default-accountability.js';
+import { createRateLimiter, RateLimiterRes } from '../../rate-limiter.js';
 import { AuthenticationService } from '../../services/authentication.js';
-import { UsersService } from '../../services/users.js';
+import { SettingsService } from '../../services/settings.js';
+import {
+	readOpenPublicRegistration,
+	UsersService,
+} from '../../services/users.js';
 import type {
 	AuthDriverOptions,
 	AuthenticationMode,
@@ -29,6 +35,7 @@ import type {
 } from '../../types/index.js';
 import asyncHandler from '../../utils/async-handler.js';
 import { getIPFromReq } from '../../utils/get-ip-from-req.js';
+import { stall } from '../../utils/stall.js';
 import { AuthDriver } from '../auth.js';
 import { getAuthProvider } from '../../auth.js';
 import { getLinkUser } from '../utils/link-user.js';
@@ -50,6 +57,14 @@ type SearchScope = 'base' | 'one' | 'sub';
 // 0x10: LOCKOUT
 // 0x800000: PASSWORD_EXPIRED
 const INVALID_ACCOUNT_FLAGS = 0x800012;
+
+/**
+ * Point 1 A: a link or register bind spends the DN's login attempts. The window
+ * is `RATE_LIMITER_DURATION`: no account to suspend holds a DN not yet linked.
+ */
+const bindAttemptsLimiter = createRateLimiter('RATE_LIMITER', {
+	keyPrefix: 'ldap-bind',
+});
 
 export class LDAPAuthDriver extends AuthDriver {
 	bindClient: Client;
@@ -309,7 +324,19 @@ export class LDAPAuthDriver extends AuthDriver {
 		// A link or a register writes before the login binds: the bind proves the
 		// DN is the user's first
 		if (options.purpose !== 'login') {
-			await this.bindAs(userInfo.dn, payload['password']);
+			if (!payload['password']) {
+				throw new InvalidCredentialsError();
+			}
+
+			// Point 1 A: a closed registration answers before any bind
+			if (options.purpose === 'register') {
+				await readOpenPublicRegistration(
+					{ knex: this.knex, schema: this.schema },
+					this.config['allowPublicRegistration'],
+				);
+			}
+
+			await this.bindAsLimited(userInfo.dn, payload['password']);
 		}
 
 		return await resolveSsoIdentity({ knex: this.knex, schema: this.schema }, {
@@ -345,6 +372,39 @@ export class LDAPAuthDriver extends AuthDriver {
 		}
 
 		await this.bindAs(user.identity.value, password);
+	}
+
+	private async bindAsLimited(userDn: string, password: string): Promise<void> { // bb-out-of-scope: #619 LDAP login
+		const { auth_login_attempts: allowedAttempts } = await new SettingsService({
+			knex: this.knex,
+			schema: this.schema,
+		}).readSingleton({ fields: ['auth_login_attempts'] });
+
+		// No attempts setting limits no login, so no bind either
+		if (allowedAttempts === null || allowedAttempts === undefined) {
+			return await this.bindAs(userDn, password);
+		}
+
+		const limiterKey = `${this.config['provider']}:${userDn}`;
+
+		bindAttemptsLimiter.points = allowedAttempts;
+
+		try {
+			await bindAttemptsLimiter.consume(limiterKey);
+		}
+		catch (error) {
+			if (error instanceof RateLimiterRes) {
+				throw new HitRateLimitError({
+					limit: allowedAttempts,
+					reset: new Date(Date.now() + error.msBeforeNext),
+				});
+			}
+
+			throw error;
+		}
+
+		await this.bindAs(userDn, password);
+		await bindAttemptsLimiter.delete(limiterKey);
 	}
 
 	private async bindAs(userDn: string, password: string | undefined): Promise<void> { // bb-out-of-scope: #619 LDAP login
@@ -468,11 +528,21 @@ export function createLDAPAuthRouter(
 
 			// A link adds the identity to the session's account, and opens no session
 			if (identityPurpose === 'link') {
-				const linkedIdentity = await getAuthProvider(provider)
-					.getIdentity(req.body, {
-						purpose: 'link',
-						linkUser: getLinkUser(req),
-					});
+				const timeStart = performance.now();
+				let linkedIdentity: UserIdentity;
+
+				// Point 1 A: a refused link stalls like a refused login
+				try {
+					linkedIdentity = await getAuthProvider(provider)
+						.getIdentity(req.body, {
+							purpose: 'link',
+							linkUser: getLinkUser(req),
+						});
+				}
+				catch (error) {
+					await stall(env['LOGIN_STALL_TIME'], timeStart);
+					throw error;
+				}
 
 				res.locals['payload'] = { data: { id: linkedIdentity.id } };
 

@@ -2344,6 +2344,30 @@ describe('Integration Tests', () => {
 			});
 		});
 
+		describe('removeIdentity (point 3 A)', () => {
+			it('flushes the filter contexts once the identity is gone', async () => {
+				tracker.on.select('directus_user_identities').response([
+					{ id: 'identity-pw' },
+					{ id: 'identity-gh' },
+				]);
+
+				const deleteIdentity = vi.spyOn(ItemsService.prototype, 'deleteOne')
+					.mockResolvedValueOnce('identity-pw');
+
+				const flushContexts = vi
+					.spyOn(UsersService.prototype as any, 'flushIdentityContexts')
+					.mockResolvedValueOnce(undefined);
+
+				await service.removeIdentity(
+					'8e2b4c10-5d3a-4f6e-9a7b-000000000096',
+					'identity-pw',
+				);
+
+				expect(deleteIdentity.mock.calls).toStrictEqual([['identity-pw']]);
+				expect(flushContexts.mock.calls).toStrictEqual([[]]);
+			});
+		});
+
 		describe('readOpenPublicRegistration (point 32 B)', () => {
 			it.each([undefined, true])('opens with the setting on and the flag %s', async (
 				providerFlag,

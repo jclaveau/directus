@@ -1,5 +1,6 @@
 import {
 	ForbiddenError,
+	HitRateLimitError,
 	InvalidCredentialsError,
 	InvalidPayloadError,
 	InvalidProviderConfigError,
@@ -42,6 +43,7 @@ const mockedDeps = vi.hoisted(() => {
 		updateOne: vi.fn(),
 		createOne: vi.fn(),
 		readOpenPublicRegistration: vi.fn(),
+		readSettings: vi.fn(),
 		createIdentity: vi.fn(),
 		updateIdentity: vi.fn(),
 		login: vi.fn(),
@@ -85,6 +87,16 @@ vi.mock('../../services/users.js', () => {
 		readOpenPublicRegistration: mockedDeps.readOpenPublicRegistration,
 	};
 });
+
+vi.mock('../../services/settings.js', () => {
+	return {
+		SettingsService: vi.fn(function () {
+			return { readSingleton: mockedDeps.readSettings };
+		}),
+	};
+});
+
+vi.mock('../../utils/stall.js', () => ({ stall: vi.fn() }));
 
 vi.mock('../../services/items.js', () => {
 	return {
@@ -144,6 +156,8 @@ beforeEach(() => {
 	vi.mocked(emitter.emitFilter).mockImplementation(
 		async (_eventName: any, eventPayload: any) => eventPayload,
 	);
+
+	mockedDeps.readSettings.mockResolvedValue({ auth_login_attempts: null });
 });
 
 afterEach(() => {
@@ -1301,7 +1315,7 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -1328,10 +1342,15 @@ describe('LDAPAuthDriver.getUserID', () => {
 				expect.any(Function),
 			);
 
-			expect(mockedDeps.readOpenPublicRegistration.mock.calls).toStrictEqual([[
-				{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
-				undefined,
-			]]);
+			const registrationContext = {
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+			};
+
+			expect(mockedDeps.readOpenPublicRegistration.mock.calls).toStrictEqual([
+				[registrationContext, undefined],
+				[registrationContext, undefined],
+			]);
 
 			expect(vi.mocked(emitter.emitFilter).mock.calls).toStrictEqual([[
 				'auth.create',
@@ -1473,6 +1492,7 @@ describe('LDAPAuthDriver.getUserID', () => {
 				false,
 			]]);
 
+			expect(mockedDeps.ldapClient.bind).not.toHaveBeenCalled();
 			expect(emitter.emitFilter).not.toHaveBeenCalled();
 			expect(mockedDeps.createOne).not.toHaveBeenCalled();
 		});
@@ -1501,7 +1521,7 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -1546,7 +1566,7 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -1618,7 +1638,7 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -1671,7 +1691,7 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -1746,7 +1766,7 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -1801,7 +1821,7 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -1851,7 +1871,7 @@ describe('LDAPAuthDriver.getUserID', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValueOnce({
+			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -1942,6 +1962,52 @@ describe('LDAPAuthDriver.getUserID', () => {
 
 			expect(mockedDeps.createOne).not.toHaveBeenCalled();
 			expect(mockedDeps.readOpenPublicRegistration).not.toHaveBeenCalled();
+		});
+
+		test('refuses a bind past the login attempts (point 1 A)', async () => {
+			vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
+
+			const ldapDriver = new LDAPAuthDriver(
+				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+				{
+					bindDn: 'cn=admin',
+					bindPassword: 'secret',
+					userDn: 'ou=users,dc=example',
+					provider: 'ldap',
+					clientUrl: 'ldap://ldap.example',
+				},
+			);
+
+			mockedDeps.readSettings.mockResolvedValue({ auth_login_attempts: 1 });
+
+			for (let attempt = 0; attempt < 2; attempt++) {
+				replySearch(['searchEntry']);
+
+				replySearch(['searchEntry', {
+					pojo: { objectName: 'cn=ada,ou=users,dc=example', attributes: [] },
+				}]);
+			}
+
+			mockedDeps.ldapClient.bind.mockImplementationOnce(
+				(_bindDn: string, _bindPassword: string, bindCallback: any) => {
+					bindCallback(new ldap.InvalidCredentialsError());
+				},
+			);
+
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'ada', password: 'guess-1' },
+				{ purpose: 'link', linkUser: 'bob' },
+			)).rejects.toStrictEqual(new InvalidCredentialsError());
+
+			await expect(ldapDriver.getIdentity(
+				{ identifier: 'ada', password: 'guess-2' },
+				{ purpose: 'link', linkUser: 'bob' },
+			)).rejects.toStrictEqual(new HitRateLimitError({
+				limit: 1,
+				reset: new Date(1_764_460_801_000),
+			}));
+
+			expect(mockedDeps.ldapClient.bind.mock.calls.length).toBe(1);
 		});
 
 		test('refuses a link without password before any identity lookup', async () => {

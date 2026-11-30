@@ -20,7 +20,10 @@ import jwt from 'jsonwebtoken';
 import type { StringValue } from 'ms';
 import { randomBytes } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { clearCachesAfterCommit } from '../utils/clear-caches-after-commit.js';
+import {
+	clearCachesAfterCommit,
+	flushResponseCacheAfterCommit,
+} from '../utils/clear-caches-after-commit.js';
 import getDatabase from '../database/index.js';
 import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';
@@ -684,6 +687,9 @@ export class UsersService extends ItemsService {
 			await identitiesService({ knex: trx, schema: this.schema })
 				.updateOne(user.emailIdentity, { verified: true });
 		});
+
+		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+		await this.flushIdentityContexts();
 	}
 
 	async registerUser(input: RegisterUserInput) {
@@ -827,6 +833,9 @@ export class UsersService extends ItemsService {
 				.updateOne(user.emailIdentity, { verified: true });
 		});
 
+		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+		await this.flushIdentityContexts();
+
 		return user.id;
 	}
 
@@ -953,6 +962,9 @@ export class UsersService extends ItemsService {
 			await identitiesService({ knex: trx, schema: this.schema })
 				.updateOne(user.emailIdentity, { verified: true });
 		});
+
+		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+		await this.flushIdentityContexts();
 	}
 
 	/**
@@ -1020,6 +1032,9 @@ export class UsersService extends ItemsService {
 			return createdId;
 		});
 
+		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+		await this.flushIdentityContexts();
+
 		const token = jwt.sign(
 			{ identity: identityId, scope: 'identity-verification' },
 			getSecret(),
@@ -1085,6 +1100,9 @@ export class UsersService extends ItemsService {
 
 			await service.updateOne(identityId, { primary: Boolean(data.primary) });
 		});
+
+		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+		await this.flushIdentityContexts();
 	}
 
 	/**
@@ -1115,6 +1133,13 @@ export class UsersService extends ItemsService {
 			await identitiesService({ knex: trx, schema: this.schema })
 				.deleteOne(identityId);
 		});
+
+		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+		await this.flushIdentityContexts();
+	}
+
+	private async flushIdentityContexts() {
+		await flushResponseCacheAfterCommit(this.knex, this.cache);
 	}
 
 	private async clearCaches(opts?: MutationOptions) {

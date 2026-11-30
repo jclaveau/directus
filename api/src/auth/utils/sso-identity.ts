@@ -1,12 +1,15 @@
 import {
 	ErrorCode,
+	ForbiddenError,
 	InvalidCredentialsError,
 	InvalidProviderError,
 	isDirectusError,
 	RecordNotUniqueError,
 } from '@directus/errors';
 import type { SchemaOverview } from '@directus/types';
+import { validatePayload } from '@directus/utils';
 import type { Knex } from 'knex';
+import { getCache } from '../../cache.js';
 import emitter from '../../emitter.js';
 import { useLogger } from '../../logger/index.js';
 import { ItemsService } from '../../services/items.js';
@@ -16,6 +19,9 @@ import {
 } from '../../services/users.js';
 import type { IdentityLookupOptions, UserIdentity } from '../../types/index.js';
 import { omit } from '../../utils/lodash-es-used.js';
+import {
+	flushResponseCacheAfterCommit,
+} from '../../utils/clear-caches-after-commit.js';
 import { transaction } from '../../utils/transaction.js';
 import {
 	fetchIdentity,
@@ -159,7 +165,7 @@ export async function linkSsoIdentity(
 
 	const updatedPayload = await emitAuthUpdate(context, ssoLogin);
 
-	return await transaction(context.knex, async (trx) => {
+	const linkedIdentity = await transaction(context.knex, async (trx) => {
 		const trxContext = { knex: trx, schema: context.schema };
 
 		const identityId = await identitiesService(trxContext).createOne({
@@ -179,13 +185,19 @@ export async function linkSsoIdentity(
 
 		return (await fetchIdentityById(trx, identityId as string))!;
 	});
+
+	// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+	await flushResponseCacheAfterCommit(context.knex, getCache().cache);
+
+	return linkedIdentity;
 }
 
 /**
  * Point 31 B: the register callback creates the account and its first
  * identity, the provider's, and no password identity (2 A).
  *
- * @throws ForbiddenError when public registration is closed for the provider
+ * @throws ForbiddenError when public registration is closed for the provider,
+ * or the address fails `public_registration_email_filter`
  * @throws InvalidCredentialsError when the provider's email is unverified
  * @throws InvalidProviderError when the identity or the provider's email is
  * held by another account
@@ -229,6 +241,15 @@ export async function registerSsoAccount(
 	const accountEmail = typeof createdEmail === 'string' && createdEmail !== ''
 		? createdEmail
 		: null;
+
+	const emailFilter = settings.public_registration_email_filter;
+
+	// Point 2 A: the filter the password register applies, on the address that
+	// lands on the account
+	if (emailFilter
+		&& validatePayload(emailFilter, { email: accountEmail }).length !== 0) {
+		throw new ForbiddenError({ reason: 'Invalid payload' });
+	}
 
 	// Never added to the account holding the email, by email match alone
 	const isEmailHeld = accountEmail !== null
@@ -356,6 +377,12 @@ async function updateSsoIdentity(
 	}
 
 	await identitiesService(context).updateOne(knownIdentity.id, identityFields);
+
+	// Point 3 A: only a changed address can change what a filter context read;
+	// a login rewrites its tokens every time
+	if (knownIdentity.email !== identityFields.email) {
+		await flushResponseCacheAfterCommit(context.knex, getCache().cache);
+	}
 
 	return (await fetchIdentityById(context.knex, knownIdentity.id))!;
 }
