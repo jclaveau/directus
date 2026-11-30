@@ -6,6 +6,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import SsoLinks from '@/routes/login/components/sso-links.vue';
 import RegisterForm from './register-form.vue';
+import RegisterLdapForm from './register-ldap-form.vue';
 
 withDefaults(
 	defineProps<{
@@ -22,6 +23,12 @@ const serverStore = useServerStore();
 const authenticated = computed(() => appStore.authenticated);
 const wasSuccessful = ref(false);
 const requiresEmailVerification = computed(() => serverStore.info.project?.public_registration_verify_email);
+
+const registeringLdapProviders = computed(() => {
+	return serverStore.auth.providers.filter((provider) => {
+		return provider.driver === 'ldap' && provider.allowPublicRegistration === true;
+	});
+});
 
 useHead({
 	title: t('register'),
@@ -50,6 +57,15 @@ useHead({
 			:providers="serverStore.auth.providers"
 			link-purpose="register"
 		/>
+
+		<template v-if="wasSuccessful === false && authenticated === false">
+			<register-ldap-form
+				v-for="provider in registeringLdapProviders"
+				:key="provider.name"
+				:provider="provider.name"
+				:label="provider.label || provider.name"
+			/>
+		</template>
 
 		<div v-if="wasSuccessful == false" class="login-wrapper">
 			{{ t('already_have_an_account') }}

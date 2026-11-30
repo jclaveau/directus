@@ -880,6 +880,9 @@ empty_item: Empty Item
 log_in_with: 'Log In with {provider}'
 register_with: 'Register with {provider}'
 link_identity_with: 'Link {provider}'
+add_email_identity: Add an Email
+set_primary_identity: Make Primary
+remove_identity_confirm: 'Type {address} to remove this identity. Sessions it opened are logged out.'
 conditional_styles: Conditional Styles
 advanced_settings: Advanced Settings
 advanced_filter: Advanced Filter

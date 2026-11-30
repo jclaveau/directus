@@ -6,7 +6,7 @@ import { i18n } from '@/lang';
 
 vi.mock('@/api', () => {
 	return {
-		default: { get: vi.fn(), delete: vi.fn() },
+		default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 	};
 });
 
@@ -18,6 +18,7 @@ import api from '@/api';
 import VButton from '@/components/v-button.vue';
 import VChip from '@/components/v-chip.vue';
 import VIcon from '@/components/v-icon/v-icon.vue';
+import VInput from '@/components/v-input.vue';
 import { unexpectedError } from '@/utils/unexpected-error';
 import UserIdentities from './user-identities.vue';
 
@@ -46,13 +47,15 @@ function mountIdentities(providers: Record<string, unknown>[]) {
 					},
 				},
 			},
-			components: { VButton, VChip, VIcon },
+			components: { VButton, VChip, VIcon, VInput },
 		},
 	});
 }
 
 beforeEach(() => {
 	vi.mocked(api.get).mockReset();
+	vi.mocked(api.post).mockReset();
+	vi.mocked(api.patch).mockReset();
 	vi.mocked(api.delete).mockReset();
 	vi.mocked(unexpectedError).mockReset();
 	window.history.replaceState({}, '', '/admin/users/me');
@@ -73,6 +76,7 @@ beforeEach(() => {
 						id: 'github-identity',
 						kind: 'github',
 						value: null,
+						email: 'ada@github.example',
 						verified: false,
 						primary: false,
 						date_created: '2026-02-01T00:00:00.000Z',
@@ -94,6 +98,7 @@ describe('the identity list', () => {
 					'identities.id',
 					'identities.kind',
 					'identities.value',
+					'identities.email',
 					'identities.verified',
 					'identities.primary',
 					'identities.date_created',
@@ -170,7 +175,7 @@ describe('the identity list', () => {
 });
 
 describe('removing an identity', () => {
-	test('deletes it and reads the list again', async () => {
+	test('deletes it once its address is typed (point 17.2 A)', async () => {
 		vi.mocked(api.delete).mockResolvedValue({});
 		const wrapper = mountIdentities([]);
 		await flushPromises();
@@ -178,13 +183,38 @@ describe('removing an identity', () => {
 		await wrapper.find('[data-identity="github-identity"] .remove button')
 			.trigger('click');
 
+		expect(wrapper.find('.remove-confirm p').text()).toBe(
+			'Type ada@github.example to remove this identity.'
+			+ ' Sessions it opened are logged out.',
+		);
+
+		await wrapper.find('.typed-address input').setValue('ada@github.example');
+		await wrapper.find('.confirm-remove button').trigger('click');
 		await flushPromises();
 
 		expect(api.delete)
 			.toHaveBeenCalledWith('/users/me/identities/github-identity');
 
 		expect(api.get).toHaveBeenCalledTimes(2);
+		expect(wrapper.find('.remove-confirm').exists()).toBe(false);
 		expect(unexpectedError).not.toHaveBeenCalled();
+	});
+
+	test('sends no removal before the address is typed', async () => {
+		const wrapper = mountIdentities([]);
+		await flushPromises();
+
+		await wrapper.find('[data-identity="password-identity"] .remove button')
+			.trigger('click');
+
+		await wrapper.find('.typed-address input').setValue('ada@example.co');
+		await wrapper.find('.confirm-remove button').trigger('click');
+		await flushPromises();
+
+		expect(wrapper.find('.confirm-remove button').attributes('disabled'))
+			.toBe('');
+
+		expect(api.delete).not.toHaveBeenCalled();
 	});
 
 	test('a refused removal shows the api error', async () => {
@@ -197,6 +227,8 @@ describe('removing an identity', () => {
 		await wrapper.find('[data-identity="password-identity"] .remove button')
 			.trigger('click');
 
+		await wrapper.find('.typed-address input').setValue('ada@example.com');
+		await wrapper.find('.confirm-remove button').trigger('click');
 		await flushPromises();
 
 		expect(unexpectedError).toHaveBeenCalledWith(removalError);
@@ -234,7 +266,7 @@ describe('removing an identity', () => {
 });
 
 describe('linking a provider', () => {
-	test('links each oauth2 and openid provider, never a saml one', async () => {
+	test('links each oauth2, openid and saml provider', async () => {
 		const wrapper = mountIdentities([
 			{ name: 'github', driver: 'oauth2', label: 'GitHub', icon: 'github' },
 			{ name: 'keycloak', driver: 'openid' },
@@ -244,29 +276,174 @@ describe('linking a provider', () => {
 
 		await flushPromises();
 
-		const linkButtons = wrapper.findAll('.link-provider');
+		expect(wrapper.findAll('.link-provider a')
+			.map((linkButton) => linkButton.attributes('href')))
+			.toEqual([
+				'http://localhost:3000/users/me/identities/github'
+				+ '?redirect=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Fusers%2Fme',
+				'http://localhost:3000/users/me/identities/keycloak'
+				+ '?redirect=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Fusers%2Fme',
+				'http://localhost:3000/users/me/identities/okta'
+				+ '?redirect=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Fusers%2Fme',
+			]);
 
-		expect(linkButtons.length).toBe(2);
-
-		expect(linkButtons[0]!.find('a').attributes('href')).toBe(
-			'http://localhost:3000/users/me/identities/github'
-			+ '?redirect=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Fusers%2Fme',
-		);
-
-		expect(linkButtons[0]!.find('.content').text()).toContain('Link GitHub');
-
-		expect(linkButtons[1]!.find('a').attributes('href')).toBe(
-			'http://localhost:3000/users/me/identities/keycloak'
-			+ '?redirect=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Fusers%2Fme',
-		);
-
-		expect(linkButtons[1]!.find('.content').text()).toContain('Link Keycloak');
+		expect(wrapper.find('.link-provider .content').text()).toContain('Link GitHub');
 	});
 
 	test('shows no link button without a linking provider', async () => {
-		const wrapper = mountIdentities([{ name: 'okta', driver: 'saml' }]);
+		const wrapper = mountIdentities([]);
 		await flushPromises();
 
-		expect(wrapper.find('.linking-providers').exists()).toBe(false);
+		expect(wrapper.find('.link-provider').exists()).toBe(false);
+		expect(wrapper.find('.link-ldap').exists()).toBe(false);
+	});
+
+	test('links an LDAP identity through its form (point 17.1 A)', async () => {
+		vi.mocked(api.post)
+			.mockResolvedValue({ data: { data: { id: 'ldap-identity' } } });
+
+		const wrapper = mountIdentities([{ name: 'ldap', driver: 'ldap' }]);
+		await flushPromises();
+
+		await wrapper.find('.link-ldap button').trigger('click');
+		await wrapper.find('.ldap-identifier input').setValue('ada');
+		await wrapper.find('.ldap-password input').setValue('p4ss');
+		await wrapper.find('.ldap-link').trigger('submit');
+		await flushPromises();
+
+		expect(api.post).toHaveBeenCalledWith('/users/me/identities/ldap', {
+			identifier: 'ada',
+			password: 'p4ss',
+		});
+
+		expect(api.get).toHaveBeenCalledTimes(2);
+		expect(wrapper.find('.ldap-link').exists()).toBe(false);
+	});
+
+	test('a refused LDAP link shows the api error', async () => {
+		const linkError = new Error('Network Error');
+		vi.mocked(api.post).mockRejectedValue(linkError);
+		const wrapper = mountIdentities([{ name: 'ldap', driver: 'ldap' }]);
+		await flushPromises();
+
+		await wrapper.find('.link-ldap button').trigger('click');
+		await wrapper.find('.ldap-link').trigger('submit');
+		await flushPromises();
+
+		expect(unexpectedError).toHaveBeenCalledWith(linkError);
+		expect(wrapper.find('.ldap-link').exists()).toBe(true);
+	});
+});
+
+describe('adding an email (point 25.3 A)', () => {
+	test('adds an address to an account that has a password', async () => {
+		vi.mocked(api.post).mockResolvedValue({ data: { data: { id: 'added' } } });
+		const wrapper = mountIdentities([]);
+		await flushPromises();
+
+		await wrapper.find('.add-email button').trigger('click');
+
+		expect(wrapper.find('.added-password').exists()).toBe(false);
+
+		await wrapper.find('.added-email input').setValue('ada2@example.com');
+		await wrapper.find('.email-add').trigger('submit');
+		await flushPromises();
+
+		expect(api.post).toHaveBeenCalledWith('/users/me/identities', {
+			kind: 'password',
+			value: 'ada2@example.com',
+		});
+
+		expect(api.get).toHaveBeenCalledTimes(2);
+		expect(wrapper.find('.email-add').exists()).toBe(false);
+	});
+
+	test('asks a password from an account that has none', async () => {
+		vi.mocked(api.get).mockReset();
+
+		vi.mocked(api.get).mockResolvedValue({
+			data: {
+				data: {
+					identities: [
+						{
+							id: 'github-identity',
+							kind: 'github',
+							value: null,
+							email: 'ada@github.example',
+							verified: false,
+							primary: false,
+							date_created: '2026-02-01T00:00:00.000Z',
+						},
+					],
+				},
+			},
+		});
+
+		vi.mocked(api.post).mockResolvedValue({ data: { data: { id: 'added' } } });
+		const wrapper = mountIdentities([]);
+		await flushPromises();
+
+		await wrapper.find('.add-email button').trigger('click');
+		await wrapper.find('.added-email input').setValue('ada@example.com');
+		await wrapper.find('.added-password input').setValue('p4ss');
+		await wrapper.find('.email-add').trigger('submit');
+		await flushPromises();
+
+		expect(api.post).toHaveBeenCalledWith('/users/me/identities', {
+			kind: 'password',
+			value: 'ada@example.com',
+			password: 'p4ss',
+		});
+	});
+
+	test('a refused add shows the api error', async () => {
+		const addError = new Error('Network Error');
+		vi.mocked(api.post).mockRejectedValue(addError);
+		const wrapper = mountIdentities([]);
+		await flushPromises();
+
+		await wrapper.find('.add-email button').trigger('click');
+		await wrapper.find('.email-add').trigger('submit');
+		await flushPromises();
+
+		expect(unexpectedError).toHaveBeenCalledWith(addError);
+		expect(wrapper.find('.email-add').exists()).toBe(true);
+	});
+});
+
+describe('setting the primary identity (point 25.3 A)', () => {
+	test('flags a non-primary identity primary', async () => {
+		vi.mocked(api.patch).mockResolvedValue({});
+		const wrapper = mountIdentities([]);
+		await flushPromises();
+
+		expect(wrapper.find('[data-identity="password-identity"] .set-primary').exists())
+			.toBe(false);
+
+		await wrapper.find('[data-identity="github-identity"] .set-primary button')
+			.trigger('click');
+
+		await flushPromises();
+
+		expect(api.patch).toHaveBeenCalledWith(
+			'/users/me/identities/github-identity',
+			{ primary: true },
+		);
+
+		expect(api.get).toHaveBeenCalledTimes(2);
+	});
+
+	test('a refused flag shows the api error', async () => {
+		const patchError = new Error('Network Error');
+		vi.mocked(api.patch).mockRejectedValue(patchError);
+		const wrapper = mountIdentities([]);
+		await flushPromises();
+
+		await wrapper.find('[data-identity="github-identity"] .set-primary button')
+			.trigger('click');
+
+		await flushPromises();
+
+		expect(unexpectedError).toHaveBeenCalledWith(patchError);
 	});
 });

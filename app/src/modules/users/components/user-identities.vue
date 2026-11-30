@@ -11,13 +11,12 @@ import { useI18n } from 'vue-i18n';
 
 type ShownIdentity = Pick<
 	UserIdentity,
-	'id' | 'kind' | 'value' | 'verified' | 'primary' | 'date_created'
+	'id' | 'kind' | 'value' | 'email' | 'verified' | 'primary' | 'date_created'
 >;
 
 const PASSWORD_KIND = 'password';
 
-// SAML cannot link an identity to a logged-in account
-const LINKING_SSO_DRIVERS = ['oauth2', 'openid'];
+const LINKING_SSO_DRIVERS = ['oauth2', 'openid', 'saml'];
 
 const { t } = useI18n();
 
@@ -25,6 +24,15 @@ const serverStore = useServerStore();
 
 const userIdentities = ref<ShownIdentity[]>([]);
 const removingIdentity = ref<string | null>(null);
+const pendingRemoval = ref<ShownIdentity | null>(null);
+const typedConfirmation = ref<string | null>(null);
+const ldapLinkProvider = ref<string | null>(null);
+const ldapIdentifier = ref<string | null>(null);
+const ldapPassword = ref<string | null>(null);
+const addingEmail = ref(false);
+const addedEmail = ref<string | null>(null);
+const addedPassword = ref<string | null>(null);
+const savingIdentity = ref(false);
 
 const firstIdentityId = computed(() => {
 	return findFirstIdentity(userIdentities.value)?.id ?? null;
@@ -32,6 +40,11 @@ const firstIdentityId = computed(() => {
 
 // The account's last identity can't be removed
 const removableIdentity = computed(() => userIdentities.value.length > 1);
+
+// Point 25.3 C under 1.4 A: an account with no password gets one with its address
+const hasPasswordIdentity = computed(() => {
+	return userIdentities.value.some((identity) => identity.kind === PASSWORD_KIND);
+});
 
 const linkingProviders = computed(() => {
 	return serverStore.auth.providers
@@ -48,6 +61,29 @@ const linkingProviders = computed(() => {
 				link: linkUrl.toString(),
 			};
 		});
+});
+
+// Point 17.1 A: an LDAP identity links through a form, not a redirect
+const ldapProviders = computed(() => {
+	return serverStore.auth.providers
+		.filter((provider) => provider.driver === 'ldap')
+		.map((provider) => {
+			return {
+				name: provider.name,
+				label: provider.label || formatTitle(provider.name),
+				icon: provider.icon ?? 'account_circle',
+			};
+		});
+});
+
+const removalAddress = computed(() => {
+	if (pendingRemoval.value === null) {
+		return null;
+	}
+
+	return pendingRemoval.value.email
+		?? pendingRemoval.value.value
+		?? identityKindName(pendingRemoval.value.kind);
 });
 
 onMounted(fetchIdentities);
@@ -72,6 +108,7 @@ async function fetchIdentities() {
 					'identities.id',
 					'identities.kind',
 					'identities.value',
+					'identities.email',
 					'identities.verified',
 					'identities.primary',
 					'identities.date_created',
@@ -86,11 +123,24 @@ async function fetchIdentities() {
 	}
 }
 
-async function removeIdentity(identityId: string) {
+// Point 17.2 A: a removal logs out the sessions the identity opened, so the
+// user types its address first
+function askRemoval(userIdentity: ShownIdentity) {
+	pendingRemoval.value = userIdentity;
+	typedConfirmation.value = null;
+}
+
+async function removeIdentity() {
+	if (pendingRemoval.value === null) {
+		return;
+	}
+
+	const identityId = pendingRemoval.value.id;
 	removingIdentity.value = identityId;
 
 	try {
 		await api.delete(`/users/me/identities/${identityId}`);
+		pendingRemoval.value = null;
 		await fetchIdentities();
 	}
 	catch (error) {
@@ -98,6 +148,73 @@ async function removeIdentity(identityId: string) {
 	}
 	finally {
 		removingIdentity.value = null;
+	}
+}
+
+async function setPrimaryIdentity(identityId: string) {
+	try {
+		await api.patch(`/users/me/identities/${identityId}`, { primary: true });
+		await fetchIdentities();
+	}
+	catch (error) {
+		unexpectedError(error);
+	}
+}
+
+function openLdapLink(providerName: string) {
+	ldapLinkProvider.value = providerName;
+	ldapIdentifier.value = null;
+	ldapPassword.value = null;
+}
+
+async function linkLdapIdentity() {
+	savingIdentity.value = true;
+
+	try {
+		await api.post(`/users/me/identities/${ldapLinkProvider.value}`, {
+			identifier: ldapIdentifier.value,
+			password: ldapPassword.value,
+		});
+
+		ldapLinkProvider.value = null;
+		await fetchIdentities();
+	}
+	catch (error) {
+		unexpectedError(error);
+	}
+	finally {
+		savingIdentity.value = false;
+	}
+}
+
+function openEmailAdd() {
+	addingEmail.value = true;
+	addedEmail.value = null;
+	addedPassword.value = null;
+}
+
+async function addEmailIdentity() {
+	savingIdentity.value = true;
+
+	const passwordPayload = hasPasswordIdentity.value
+		? {}
+		: { password: addedPassword.value };
+
+	try {
+		await api.post('/users/me/identities', {
+			kind: PASSWORD_KIND,
+			value: addedEmail.value,
+			...passwordPayload,
+		});
+
+		addingEmail.value = false;
+		await fetchIdentities();
+	}
+	catch (error) {
+		unexpectedError(error);
+	}
+	finally {
+		savingIdentity.value = false;
 	}
 }
 </script>
@@ -127,6 +244,17 @@ async function removeIdentity(identityId: string) {
 				{{ t('verified') }}
 			</v-chip>
 			<v-button
+				v-if="userIdentity.id !== firstIdentityId"
+				v-tooltip="t('set_primary_identity')"
+				class="set-primary"
+				icon
+				x-small
+				secondary
+				@click="setPrimaryIdentity(userIdentity.id)"
+			>
+				<v-icon name="star" small />
+			</v-button>
+			<v-button
 				v-if="removableIdentity"
 				v-tooltip="t('remove')"
 				class="remove"
@@ -134,13 +262,81 @@ async function removeIdentity(identityId: string) {
 				x-small
 				secondary
 				:loading="removingIdentity === userIdentity.id"
-				@click="removeIdentity(userIdentity.id)"
+				@click="askRemoval(userIdentity)"
 			>
 				<v-icon name="close" small />
 			</v-button>
 		</div>
 
-		<div v-if="linkingProviders.length > 0" class="linking-providers">
+		<div v-if="pendingRemoval" class="remove-confirm">
+			<p>{{ t('remove_identity_confirm', { address: removalAddress }) }}</p>
+			<v-input v-model="typedConfirmation" class="typed-address" autofocus />
+			<v-button secondary small @click="pendingRemoval = null">
+				{{ t('cancel') }}
+			</v-button>
+			<v-button
+				class="confirm-remove"
+				kind="danger"
+				small
+				:disabled="typedConfirmation !== removalAddress"
+				:loading="removingIdentity !== null"
+				@click="removeIdentity"
+			>
+				{{ t('remove') }}
+			</v-button>
+		</div>
+
+		<form
+			v-if="ldapLinkProvider"
+			class="ldap-link"
+			@submit.prevent="linkLdapIdentity"
+		>
+			<v-input
+				v-model="ldapIdentifier"
+				class="ldap-identifier"
+				:placeholder="t('identifier')"
+			/>
+			<v-input
+				v-model="ldapPassword"
+				class="ldap-password"
+				type="password"
+				:placeholder="t('password')"
+			/>
+			<v-button secondary small @click="ldapLinkProvider = null">
+				{{ t('cancel') }}
+			</v-button>
+			<v-button class="submit-ldap" type="submit" small :loading="savingIdentity">
+				{{ t('submit') }}
+			</v-button>
+		</form>
+
+		<form v-if="addingEmail" class="email-add" @submit.prevent="addEmailIdentity">
+			<v-input
+				v-model="addedEmail"
+				class="added-email"
+				type="email"
+				:placeholder="t('email')"
+			/>
+			<v-input
+				v-if="hasPasswordIdentity === false"
+				v-model="addedPassword"
+				class="added-password"
+				type="password"
+				:placeholder="t('password')"
+			/>
+			<v-button secondary small @click="addingEmail = false">
+				{{ t('cancel') }}
+			</v-button>
+			<v-button class="submit-email" type="submit" small :loading="savingIdentity">
+				{{ t('save') }}
+			</v-button>
+		</form>
+
+		<div class="linking-providers">
+			<v-button class="add-email" secondary small @click="openEmailAdd">
+				<v-icon name="alternate_email" left small />
+				{{ t('add_email_identity') }}
+			</v-button>
 			<v-button
 				v-for="provider in linkingProviders"
 				:key="provider.name"
@@ -148,6 +344,17 @@ async function removeIdentity(identityId: string) {
 				:href="provider.link"
 				secondary
 				small
+			>
+				<v-icon :name="provider.icon" left small />
+				{{ t('link_identity_with', { provider: provider.label }) }}
+			</v-button>
+			<v-button
+				v-for="provider in ldapProviders"
+				:key="provider.name"
+				class="link-ldap"
+				secondary
+				small
+				@click="openLdapLink(provider.name)"
 			>
 				<v-icon :name="provider.icon" left small />
 				{{ t('link_identity_with', { provider: provider.label }) }}
@@ -183,6 +390,20 @@ async function removeIdentity(identityId: string) {
 
 	.remove {
 		margin-inline-start: auto;
+	}
+}
+
+.remove-confirm,
+.ldap-link,
+.email-add {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+	margin-block: 8px;
+
+	p {
+		inline-size: 100%;
 	}
 }
 
