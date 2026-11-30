@@ -1,4 +1,10 @@
-import { ForbiddenError, InvalidPayloadError, RecordNotUniqueError } from '@directus/errors';
+import { useEnv } from '@directus/env';
+import {
+	ForbiddenError,
+	HitRateLimitError,
+	InvalidPayloadError,
+	RecordNotUniqueError,
+} from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
 import type { Accountability, MutationOptions } from '@directus/types';
 import { UserIntegrityCheckFlag } from '@directus/types';
@@ -2419,7 +2425,6 @@ describe('Integration Tests', () => {
 
 			it('sets the first password with the identity (point 1.4 A)', async () => {
 				tracker.on.select('directus_users').response({ password: null });
-				vi.spyOn(jwt, 'sign').mockReturnValueOnce('verify-token' as any);
 
 				await service.addPasswordIdentity(
 					'8e2b4c10-5d3a-4f6e-9a7b-000000000095',
@@ -2438,11 +2443,8 @@ describe('Integration Tests', () => {
 				);
 			});
 
-			it('adds an unverified identity and mails its token', async () => {
+			it('adds an unverified identity, mailing nothing (point 29.1 A)', async () => {
 				tracker.on.select('directus_users').response({ password: 'hashed' });
-
-				const signToken = vi.spyOn(jwt, 'sign')
-					.mockReturnValueOnce('verify-token' as any);
 
 				await expect(service.addPasswordIdentity(
 					'8e2b4c10-5d3a-4f6e-9a7b-000000000090',
@@ -2459,6 +2461,29 @@ describe('Integration Tests', () => {
 					primary: false,
 				});
 
+				expect(MailService.prototype.send).not.toHaveBeenCalled();
+			});
+
+			it('mails the token at the add when set to (point 29.1 A)', async () => {
+				vi.mocked(useEnv)()['EMAIL_VERIFICATION_ON_IDENTITY_ADD'] = true;
+
+				onTestFinished(() => {
+					delete vi.mocked(useEnv)()['EMAIL_VERIFICATION_ON_IDENTITY_ADD'];
+				});
+
+				tracker.on.select('directus_users').response({ password: 'hashed' });
+
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce({ auth_login_attempts: null });
+
+				const signToken = vi.spyOn(jwt, 'sign')
+					.mockReturnValueOnce('verify-token' as any);
+
+				await service.addPasswordIdentity(
+					'8e2b4c10-5d3a-4f6e-9a7b-0000000000c4',
+					'ada@example.com',
+				);
+
 				expect(signToken).toHaveBeenCalledWith(
 					{ identity: 'user-id-1', scope: 'identity-verification' },
 					expect.any(String),
@@ -2468,12 +2493,25 @@ describe('Integration Tests', () => {
 				expect(MailService.prototype.send).toHaveBeenCalledWith({
 					to: 'ada@example.com',
 					subject: 'Verify your email address',
-					text: 'Verify this address: verify-token',
+					text: oneLine`
+						Verify this address:
+						http://localhost:8055/users/identities/verify-email?token=verify-token
+					`,
 				});
 			});
 
 			it('logs a verification mail that fails', async () => {
+				vi.mocked(useEnv)()['EMAIL_VERIFICATION_ON_IDENTITY_ADD'] = true;
+
+				onTestFinished(() => {
+					delete vi.mocked(useEnv)()['EMAIL_VERIFICATION_ON_IDENTITY_ADD'];
+				});
+
 				tracker.on.select('directus_users').response({ password: 'hashed' });
+
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce({ auth_login_attempts: null });
+
 				vi.spyOn(jwt, 'sign').mockReturnValueOnce('verify-token' as any);
 				const mailError = new Error('SMTP down');
 
@@ -2508,6 +2546,191 @@ describe('Integration Tests', () => {
 
 				expect(superCreateOneSpy).not.toHaveBeenCalled();
 				expect(MailService.prototype.send).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('requestIdentityVerification (point 20 A)', () => {
+			it('mails the token of an own unverified identity', async () => {
+				tracker.on.select('directus_user_identities').response([
+					{
+						id: 'identity-pw',
+						kind: 'password',
+						value: 'ada@x.test',
+						verified: false,
+					},
+				]);
+
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce({ auth_login_attempts: null });
+
+				vi.spyOn(jwt, 'sign').mockReturnValueOnce('verify-token' as any);
+
+				await service.requestIdentityVerification(
+					'8e2b4c10-5d3a-4f6e-9a7b-0000000000c5',
+					'identity-pw',
+				);
+
+				expect(MailService.prototype.send).toHaveBeenCalledWith({
+					to: 'ada@x.test',
+					subject: 'Verify your email address',
+					text: oneLine`
+						Verify this address:
+						http://localhost:8055/users/identities/verify-email?token=verify-token
+					`,
+				});
+			});
+
+			it('refuses an identity of another account', async () => {
+				tracker.on.select('directus_user_identities').response([
+					{
+						id: 'identity-pw',
+						kind: 'password',
+						value: 'ada@x.test',
+						verified: false,
+					},
+				]);
+
+				await expect(service.requestIdentityVerification(
+					'8e2b4c10-5d3a-4f6e-9a7b-0000000000c6',
+					'identity-other',
+				)).rejects.toStrictEqual(new ForbiddenError({
+					reason: `The identity "identity-other" isn't one of the account's`,
+				}));
+
+				expect(MailService.prototype.send).not.toHaveBeenCalled();
+			});
+
+			it('refuses an SSO identity', async () => {
+				tracker.on.select('directus_user_identities').response([
+					{
+						id: 'identity-gh',
+						kind: 'github',
+						value: '1234',
+						verified: false,
+					},
+				]);
+
+				await expect(service.requestIdentityVerification(
+					'8e2b4c10-5d3a-4f6e-9a7b-0000000000c7',
+					'identity-gh',
+				)).rejects.toStrictEqual(new InvalidPayloadError({
+					reason: 'The identity "identity-gh" has no address to verify',
+				}));
+
+				expect(MailService.prototype.send).not.toHaveBeenCalled();
+			});
+
+			it('refuses a verified identity', async () => {
+				tracker.on.select('directus_user_identities').response([
+					{
+						id: 'identity-pw',
+						kind: 'password',
+						value: 'ada@x.test',
+						verified: true,
+					},
+				]);
+
+				await expect(service.requestIdentityVerification(
+					'8e2b4c10-5d3a-4f6e-9a7b-0000000000c8',
+					'identity-pw',
+				)).rejects.toStrictEqual(new InvalidPayloadError({
+					reason: 'The identity "identity-pw" is verified already',
+				}));
+
+				expect(MailService.prototype.send).not.toHaveBeenCalled();
+			});
+
+			it('refuses a mail past the login attempts', async () => {
+				const fixedNow = vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
+				onTestFinished(() => fixedNow.mockRestore());
+
+				tracker.on.select('directus_user_identities').response([
+					{
+						id: 'identity-pw',
+						kind: 'password',
+						value: 'ada@x.test',
+						verified: false,
+					},
+				]);
+
+				const readSettings = vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValue({ auth_login_attempts: 1 });
+
+				onTestFinished(() => readSettings.mockRestore());
+
+				await service.requestIdentityVerification(
+					'8e2b4c10-5d3a-4f6e-9a7b-0000000000c9',
+					'identity-pw',
+				);
+
+				await expect(service.requestIdentityVerification(
+					'8e2b4c10-5d3a-4f6e-9a7b-0000000000c9',
+					'identity-pw',
+				)).rejects.toStrictEqual(new HitRateLimitError({
+					limit: 1,
+					reset: new Date(1_764_460_801_000),
+				}));
+
+				expect(vi.mocked(MailService.prototype.send).mock.calls.length)
+					.toBe(1);
+			});
+		});
+
+		describe('verifyIdentity (point 20 A)', () => {
+			it('verifies the identity the token names', async () => {
+				vi.mocked(verifyJWT).mockReturnValueOnce({
+					identity: '8e2b4c10-5d3a-4f6e-9a7b-0000000000d1',
+					scope: 'identity-verification',
+				} as any);
+
+				tracker.on.select('directus_user_identities')
+					.response({ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000d1' });
+
+				const flushContexts = vi
+					.spyOn(UsersService.prototype as any, 'flushIdentityContexts')
+					.mockResolvedValueOnce(undefined);
+
+				await service.verifyIdentity('verify-token');
+
+				expect(superUpdateGroupsSpy).toHaveBeenCalledWith(
+					[{
+						data: { verified: true },
+						keys: ['8e2b4c10-5d3a-4f6e-9a7b-0000000000d1'],
+					}],
+					expect.anything(),
+				);
+
+				expect(flushContexts.mock.calls).toStrictEqual([[]]);
+			});
+
+			it('refuses a token of another scope', async () => {
+				vi.mocked(verifyJWT).mockReturnValueOnce({
+					email: 'ada@x.test',
+					scope: 'password-reset',
+				} as any);
+
+				await expect(service.verifyIdentity('reset-token'))
+					.rejects.toStrictEqual(new ForbiddenError({
+						reason: 'Not an identity verification token',
+					}));
+
+				expect(superUpdateGroupsSpy).not.toHaveBeenCalled();
+			});
+
+			it('refuses the token of a removed identity', async () => {
+				vi.mocked(verifyJWT).mockReturnValueOnce({
+					identity: '8e2b4c10-5d3a-4f6e-9a7b-0000000000d2',
+					scope: 'identity-verification',
+				} as any);
+
+				tracker.on.select('directus_user_identities').response(undefined);
+
+				await expect(service.verifyIdentity('verify-token'))
+					.rejects.toStrictEqual(new InvalidPayloadError({
+						reason: 'Invalid verification code',
+					}));
+
+				expect(superUpdateGroupsSpy).not.toHaveBeenCalled();
 			});
 		});
 

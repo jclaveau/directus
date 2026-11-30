@@ -371,6 +371,50 @@ router.post(
 	respond,
 );
 
+const verificationTokenSchema = Joi.string();
+
+/**
+ * Point 20 A: mails a token verifying an unverified password identity, under
+ * the account's login attempts.
+ */
+router.post(
+	'/me/identities/:identity/verify',
+	asyncHandler(async (req, _res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
+		}
+
+		await new UsersService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).requestIdentityVerification(
+			req.accountability.user,
+			req.params['identity']!,
+		);
+
+		return next();
+	}),
+	respond,
+);
+
+/** Point 20 A: the mailed token comes back, verifying its address */
+router.get(
+	'/identities/verify-email',
+	asyncHandler(async (req, _res, next) => {
+		const { error, value } = verificationTokenSchema.validate(req.query['token']);
+
+		if (error) {
+			throw new InvalidTokenError();
+		}
+
+		await new UsersService({ accountability: null, schema: req.schema })
+			.verifyIdentity(value);
+
+		return next();
+	}),
+	respond,
+);
+
 router.patch(
 	'/me/identities/:identity',
 	asyncHandler(async (req, _res, next) => {
@@ -606,12 +650,10 @@ router.post(
 	respond,
 );
 
-const verifyRegistrationSchema = Joi.string();
-
 router.get(
 	'/register/verify-email',
 	asyncHandler(async (req, res, _next) => {
-		const { error, value } = verifyRegistrationSchema.validate(req.query['token']);
+		const { error, value } = verificationTokenSchema.validate(req.query['token']);
 
 		if (error) {
 			throw new InvalidTokenError();

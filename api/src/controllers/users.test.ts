@@ -12,6 +12,8 @@ const readOne = vi.fn();
 const removeIdentity = vi.fn();
 const addPasswordIdentity = vi.fn();
 const updateIdentity = vi.fn();
+const requestIdentityVerification = vi.fn();
+const verifyIdentity = vi.fn();
 
 vi.mock('../services/users.js', () => {
 	return {
@@ -22,6 +24,8 @@ vi.mock('../services/users.js', () => {
 				removeIdentity,
 				addPasswordIdentity,
 				updateIdentity,
+				requestIdentityVerification,
+				verifyIdentity,
 			};
 		}),
 	};
@@ -472,5 +476,73 @@ describe('users controller provider identity routers', () => {
 		expect(error).toEqual(new InvalidPayloadError({
 			reason: 'The provider "saml" can\'t link an identity',
 		}));
+	});
+});
+
+describe('users controller identity verification (point 20 A)', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	test('mails the token of a session account identity', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/identities/:identity/verify'
+				&& l.route.methods.post === true;
+		});
+
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: {},
+				params: { identity: 'identity-3' },
+			} as any,
+			{} as any,
+			next,
+		);
+
+		expect(requestIdentityVerification)
+			.toHaveBeenCalledWith('u-1', 'identity-3');
+
+		expect(next).toHaveBeenCalledWith();
+	});
+
+	test('refuses a mail without a session', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/identities/:identity/verify'
+				&& l.route.methods.post === true;
+		});
+
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: null,
+				schema: {},
+				params: { identity: 'identity-3' },
+			} as any,
+			{} as any,
+			next,
+		);
+
+		expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
+		expect(requestIdentityVerification).not.toHaveBeenCalled();
+	});
+
+	test('verifies the identity of the token sent back', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/identities/verify-email'
+				&& l.route.methods.get === true;
+		});
+
+		await layer!.route!.stack[0]!.handle(
+			{ schema: {}, query: { token: 'verify-token' } } as any,
+			{} as any,
+			next,
+		);
+
+		expect(verifyIdentity).toHaveBeenCalledWith('verify-token');
+		expect(next).toHaveBeenCalledWith();
 	});
 });

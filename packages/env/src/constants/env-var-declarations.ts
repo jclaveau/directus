@@ -248,6 +248,7 @@ export const ENV_VAR_DECLARATIONS = {
 	ACCESS_TOKEN_TTL: { type: 'string', default: '15m' },
 
 	EMAIL_VERIFICATION_TOKEN_TTL: { type: 'string', default: '7d' },
+	EMAIL_VERIFICATION_ON_IDENTITY_ADD: { type: 'boolean', default: false },
 	EMAIL_FROM: { type: 'string', default: 'no-reply@example.com' },
 	EMAIL_VERIFY_SETUP: { type: 'boolean', default: true },
 	EMAIL_TRANSPORT: { type: 'string', default: 'sendmail' },
