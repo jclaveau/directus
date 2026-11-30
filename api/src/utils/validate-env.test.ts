@@ -310,7 +310,7 @@ test('refuses EXTENSIONS_PATH, which this build does not read', () => {
 
 test('refuses AUTH_DISABLE_DEFAULT, which this build does not read', () => {
 	vi.mocked(useEnv, { partial: true })
-		.mockReturnValueOnce({ AUTH_DISABLE_DEFAULT: true });
+		.mockReturnValueOnce({ AUTH_DISABLE_DEFAULT: true } as never);
 
 	validateUnreadEnv();
 
