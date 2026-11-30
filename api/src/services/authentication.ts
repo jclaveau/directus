@@ -398,13 +398,10 @@ export class AuthenticationService {
 			this.knex,
 		);
 
-		const sessionProvider = toSessionProviderName(
-			record.user_id,
-			record.identity_kind,
-		);
-
 		if (record.user_id) {
-			const provider = getAuthProvider(sessionProvider!);
+			const provider = getAuthProvider(
+				toSessionProviderName(record.identity_kind),
+			);
 
 			await provider.refresh({
 				id: record.user_id,
@@ -412,21 +409,19 @@ export class AuthenticationService {
 				last_name: record.user_last_name,
 				password: record.user_password,
 				status: record.user_status,
-				identity: record.identity_id
-					? {
-						id: record.identity_id,
-						user: record.user_id,
-						kind: record.identity_kind,
-						value: record.identity_value,
-						verified: record.identity_verified,
-						primary: record.identity_primary,
-						date_created: record.identity_date_created,
-						provider_email: record.identity_provider_email,
-						auth_data: record.identity_auth_data,
-						user_info: record.identity_user_info,
-						scope: record.identity_scope,
-					}
-					: null,
+				identity: {
+					id: record.identity_id,
+					user: record.user_id,
+					kind: record.identity_kind,
+					value: record.identity_value,
+					verified: record.identity_verified,
+					primary: record.identity_primary,
+					date_created: record.identity_date_created,
+					provider_email: record.identity_provider_email,
+					auth_data: record.identity_auth_data,
+					user_info: record.identity_user_info,
+					scope: record.identity_scope,
+				},
 				role: record.user_role,
 				app_access: globalAccess.app,
 				admin_access: globalAccess.admin,
@@ -573,7 +568,7 @@ export class AuthenticationService {
 	async logout(refreshToken: string): Promise<void> {
 		const record = await this.knex
 			.select<
-				Omit<User, 'identity'> & Session & { identity_id: string | null }
+				Omit<User, 'identity'> & Session & { identity_id: string }
 			>(
 				'u.id',
 				'u.first_name',
@@ -591,14 +586,11 @@ export class AuthenticationService {
 		if (record) {
 			const { identity_id: identityId, ...userRow } = record;
 
-			const sessionIdentity = identityId
-				? await fetchIdentityById(this.knex, identityId) ?? null
-				: null;
+			const sessionIdentity = await fetchIdentityById(this.knex, identityId);
 
 			// Rule 4 A: a provider no longer listed still ends its sessions
-			const provider = findAuthProvider(
-				toSessionProviderName(userRow.id, sessionIdentity?.kind ?? null)!,
-			);
+			const provider = sessionIdentity
+				&& findAuthProvider(toSessionProviderName(sessionIdentity.kind));
 
 			if (provider) {
 				await provider.logout(clone({ ...userRow, identity: sessionIdentity }));
@@ -672,18 +664,9 @@ export class AuthenticationService {
 }
 
 /**
- * A session opened before identities existed, or by a token, names none: the
- * email provider refreshes and ends it, as a no-op.
+ * The provider that opened a session, from its identity's kind: every user
+ * session names its identity (`directus_sessions.identity` is NOT NULL).
  */
-function toSessionProviderName(
-	userId: string | null,
-	identityKind: string | null,
-): string | null {
-	if (identityKind) {
-		return findProviderNameByKind(identityKind) ?? identityKind;
-	}
-
-	return userId
-? EMAIL_AUTH_PROVIDER
-: null;
+function toSessionProviderName(identityKind: string): string {
+	return findProviderNameByKind(identityKind) ?? identityKind;
 }

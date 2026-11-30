@@ -38,7 +38,9 @@ type IdentityRow = {
 /**
  * Several identities per account: each email address and each SSO
  * identifier is a row of `directus_user_identities`, the row flagged `primary`
- * is the one shown first, and a session names the identity that opened it.
+ * is the one shown first, and a session names the identity that opened it: a
+ * session naming none, a share's or one of a user without an identity, is
+ * dropped.
  *
  * An instance holding one address or one identifier twice, case aside, is
  * refused rather than merged: which account keeps it is its owner's call.
@@ -110,6 +112,15 @@ export async function up(knex: Knex): Promise<void> {
 	}
 
 	await setSessionIdentities(knex, passwordProviders);
+
+	// A share session, or one of a user left without an identity, names none
+	await knex('directus_sessions').delete()
+		.whereNull('identity');
+
+	await knex.schema.alterTable('directus_sessions', (table) => {
+		table.dropNullable('identity');
+	});
+
 	await migratePermissionFields(knex);
 
 	await knex.schema.alterTable('directus_users', (table) => {

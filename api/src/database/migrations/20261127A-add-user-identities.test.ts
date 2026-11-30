@@ -197,6 +197,24 @@ describe('up', () => {
 			false,
 		]);
 	});
+
+	it(oneLine`
+		drops each session naming no identity, then makes the session identity
+		NOT NULL (rule 7)
+	`, async () => {
+		tracker.on.select('directus_users').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.delete.map((query) => query.sql)).toStrictEqual([
+			'delete from "directus_sessions" where "identity" is null',
+		]);
+
+		expect(tracker.history.any.map((query) => query.sql)).toContain(
+			'alter table "directus_sessions" alter column "identity" set not null',
+		);
+	});
 });
 
 describe('down', () => {

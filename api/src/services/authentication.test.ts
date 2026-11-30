@@ -396,52 +396,6 @@ describe('a refresh calling the provider of the session identity', () => {
 		expect(state.providerNames).toStrictEqual(['email']);
 	});
 
-	it(oneLine`
-		refreshes a session that names no identity through the email provider
-	`, async () => {
-		tracker.on.select('directus_sessions').response({
-			session_expires: null,
-			session_next_token: null,
-			user_id: 'u-1',
-			user_first_name: 'Ada',
-			user_last_name: 'Lovelace',
-			user_password: 'hashed-password',
-			user_status: 'active',
-			user_role: 'role-1',
-			identity_id: null,
-			identity_kind: null,
-			identity_value: null,
-			identity_verified: null,
-			identity_primary: null,
-			identity_date_created: null,
-			identity_provider_email: null,
-			identity_auth_data: null,
-			identity_user_info: null,
-			identity_scope: null,
-			share_id: null,
-			share_start: null,
-			share_end: null,
-		});
-
-		const service = new AuthenticationService({ knex: db, schema });
-
-		await service.refresh('refresh-token');
-
-		expect(state.providerNames).toStrictEqual(['email']);
-
-		expect(state.provider.refresh.mock.calls).toStrictEqual([[{
-			id: 'u-1',
-			first_name: 'Ada',
-			last_name: 'Lovelace',
-			password: 'hashed-password',
-			status: 'active',
-			identity: null,
-			role: 'role-1',
-			app_access: true,
-			admin_access: false,
-		}]]);
-	});
-
 	it('refreshes a share session without any provider', async () => {
 		tracker.on.select('directus_sessions').response({
 			session_expires: null,
@@ -525,39 +479,8 @@ describe('a logout calling the provider of the session identity', () => {
 	});
 
 	it(oneLine`
-		logs out a session that names no identity through the email provider
-	`, async () => {
-		tracker.on.select('directus_sessions').response({
-			id: 'u-1',
-			first_name: 'Ada',
-			last_name: 'Lovelace',
-			password: 'hashed-password',
-			status: 'active',
-			role: 'role-1',
-			identity_id: null,
-		});
-
-		const service = new AuthenticationService({ knex: db, schema });
-
-		await service.logout('refresh-token');
-
-		expect(state.providerNames).toStrictEqual(['email']);
-
-		expect(state.provider.logout.mock.calls).toStrictEqual([[{
-			id: 'u-1',
-			first_name: 'Ada',
-			last_name: 'Lovelace',
-			password: 'hashed-password',
-			status: 'active',
-			role: 'role-1',
-			identity: null,
-		}]]);
-
-		expect(tracker.history.select).toHaveLength(1);
-	});
-
-	it(oneLine`
-		logs out through the email provider when the session identity is gone
+		deletes the session, calling no provider, when the session identity is
+		gone
 	`, async () => {
 		tracker.on.select('directus_sessions').response({
 			id: 'u-1',
@@ -575,17 +498,11 @@ describe('a logout calling the provider of the session identity', () => {
 
 		await service.logout('refresh-token');
 
-		expect(state.providerNames).toStrictEqual(['email']);
+		expect(state.providerNames).toStrictEqual([]);
+		expect(state.provider.logout).not.toHaveBeenCalled();
 
-		expect(state.provider.logout.mock.calls).toStrictEqual([[{
-			id: 'u-1',
-			first_name: 'Ada',
-			last_name: 'Lovelace',
-			password: null,
-			status: 'active',
-			role: 'role-1',
-			identity: null,
-		}]]);
+		expect(tracker.history.delete[0]!.bindings)
+			.toStrictEqual(['refresh-token']);
 	});
 
 	it(oneLine`
