@@ -40,6 +40,8 @@ fields:
     interface: input
     readonly: true
   - field: auth_data
+    special:
+      - conceal
     hidden: true
   - field: user_info
     special:
