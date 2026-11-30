@@ -347,11 +347,11 @@ export class UsersService extends ItemsService {
 	private async checkEmailIdentityValues(
 		identityRows: Partial<UserIdentity>[],
 	): Promise<void> {
-		const passwordValues = toEmailIdentityValues(identityRows);
+		const emailIdentityValues = toEmailIdentityValues(identityRows);
 
-		if (passwordValues.length > 0) {
-			this.validateEmail(passwordValues);
-			await this.checkUniqueEmails(passwordValues);
+		if (emailIdentityValues.length > 0) {
+			this.validateEmail(emailIdentityValues);
+			await this.checkUniqueEmails(emailIdentityValues);
 		}
 	}
 
