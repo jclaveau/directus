@@ -335,9 +335,8 @@ Feature: Users are updated by query, by themselves and in their sessions
       | payload:                              |   errors:                            |
       |   email: added-<run>@example.com      |     - message: >-                    |
       |   password: added-password            |         Invalid user credentials.    |
-      | as: <own-token>                       | code: 200                            |+
-      | method: PATCH                         |                                      |
-      | path: /users/me                       |                                      |
+      | method: PATCH                         | code: 200                            |+
+      | path: /users/<own-user>               |                                      |
       | payload:                              |                                      |
       |   password: added-password            |                                      |
       | method: POST                          | code: 200                            |+
