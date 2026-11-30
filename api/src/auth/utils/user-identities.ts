@@ -85,7 +85,7 @@ export async function fetchPasswordLoginIdentity(
 		.andWhereRaw('LOWER(??) = ?', ['identity.value', emailAddress.toLowerCase()])
 		.andWhere((builder) => {
 			builder
-				.where('identity.verified', true)
+				.whereNotNull('identity.verified')
 				.orWhere((firstBuilder) => {
 					whereFirstIdentity(knex, firstBuilder, 'identity');
 				});

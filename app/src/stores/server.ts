@@ -93,7 +93,7 @@ export const useServerStore = defineStore('serverStore', () => {
 
 	const providerOptions = computed(() => {
 		return auth.providers
-			.filter((provider) => !AUTH_SSO_DRIVERS.includes(provider.driver))
+			.filter((provider) => AUTH_SSO_DRIVERS.includes(provider.driver))
 			.map((provider) => ({ text: formatTitle(provider.name), value: provider.name, driver: provider.driver }));
 	});
 
