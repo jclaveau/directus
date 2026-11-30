@@ -492,3 +492,12 @@ logout call the provider that opened the session.
   at boot; `AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION`; app shows email forms only when
   listed. This settles autoreview Rules 1-2 as A. Open: stale-flag boot refusal,
   GraphQL/websocket login error when email unlisted, non-en locales `default_provider`.
+- 2026-11-30, round 10: 1 A — the stale `AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION` sits in
+  `UNREAD_VARIABLE_ADVICE` (an undeclared `AUTH_*` var is NOT refused generically: `AUTH_`
+  is left out of `CORE_ENV_VAR_PREFIXES` on purpose; a generic `AUTH_<NAME>_` refusal was
+  rejected as it would block a configured-but-unlisted provider); 2 A — error code
+  `INVALID_AUTH_PROVIDER_CONFIG` / `InvalidAuthProviderConfigError`; GraphQL/websocket
+  email login with email unlisted keeps throwing it ("now is fine"). jean: rename every
+  "Default" provider label in every locale ("email" is straightforward): the 64
+  `default_provider` keys are gone, the label is `formatTitle('email')`. Built
+  47b1c0b394, a5dc5f5bc9, 581b2585dc.
