@@ -108,6 +108,16 @@ Feature: The password login is the email provider, listed like any other
       |   "AUTH_EMAIL_DRIVER" is "saml", which is not "local": the   |
       |   "email" provider logs in with a password.                  |
 
+  Scenario: an instance whose AUTH_PROVIDERS lists default refuses to start
+    When an instance starts with these variables:
+      | variable       | value         |
+      | AUTH_PROVIDERS | email,default |
+    Then it exits with code 1, logging these errors:
+      | errors                                                          |
+      | - >-                                                            |+
+      |   "AUTH_PROVIDERS" lists "default", which this build does not   |
+      |   read: the password login is "email".                          |
+
   Scenario: an instance that sets AUTH_DISABLE_DEFAULT refuses to start
     When an instance starts with these variables:
       | variable             | value |

@@ -106,6 +106,20 @@ test('an email provider of another driver than local fails the boot', async () =
 	expect(OpenIDAuthDriver).not.toHaveBeenCalled();
 });
 
+test('AUTH_PROVIDERS listing default fails the boot', async () => {
+	mockedDeps.env = { AUTH_PROVIDERS: ['email', 'default'] };
+	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'local' });
+
+	await expect(registerAuthProviders()).rejects.toThrow('process.exit');
+
+	expect(mockedDeps.logger.error).toHaveBeenCalledExactlyOnceWith(
+		'"AUTH_PROVIDERS" lists "default", which this build does not read: the'
+		+ ' password login is "email".',
+	);
+
+	expect(getConfigFromEnv).toHaveBeenCalledExactlyOnceWith('AUTH_EMAIL_');
+});
+
 test('registers each provider AUTH_PROVIDERS lists', async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: ['github'] };
 

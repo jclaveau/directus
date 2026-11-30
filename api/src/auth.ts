@@ -54,6 +54,17 @@ export async function registerAuthProviders(): Promise<void> {
 
 	// Register configured providers
 	listAuthProviderNames().forEach((name) => {
+		// Upstream's password login, renamed `email`
+		if (name === 'default') {
+			logger.error(
+				`${JSON.stringify('AUTH_PROVIDERS')} lists ${JSON.stringify(name)},`
+				+ ' which this build does not read: the password login is'
+				+ ` ${JSON.stringify(EMAIL_AUTH_PROVIDER)}.`,
+			);
+
+			process.exit(1);
+		}
+
 		const { driver, ...config } = getConfigFromEnv(`AUTH_${name.toUpperCase()}_`);
 
 		if (!driver) {
