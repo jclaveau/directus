@@ -41,13 +41,15 @@ Feature: An asset is cached publicly with no role, privately with one
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
-      |   - identities:                          |           |
+      |   - password: user-password              |           |
+      |     identities:                          |           |
       |       - kind: password                   |           |
       |         value: no-role-<run>@example.com |           |
       |     token: no-role-<run>                 |           |
       |     policies:                            |           |
       |       - policy: <file-reader-policy>     |           |
-      |   - identities:                          |           |
+      |   - password: user-password              |           |
+      |     identities:                          |           |
       |       - kind: password                   |           |
       |         value: in-role-<run>@example.com |           |
       |     token: in-role-<run>                 |           |

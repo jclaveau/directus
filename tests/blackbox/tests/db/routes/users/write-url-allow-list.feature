@@ -101,6 +101,7 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
       | method: POST                          | code: 200 |+
       | path: /users                          |           |
       | payload:                              |           |
+      |   password: user-password             |           |
       |   identities:                         |           |
       |     - kind: password                  |           |
       |       value: active-<run>@example.com |           |
@@ -208,6 +209,7 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: resetting-<run>@example.com |           |

@@ -178,6 +178,7 @@ describe.each(vendors)('%s', (vendor) => {
 					.query({ fields: 'id' })
 					.send({
 						first_name: name,
+						password: 'user-password',
 						identities: [{
 							kind: 'password',
 							value: `${name}-${batch.run}@example.com`,

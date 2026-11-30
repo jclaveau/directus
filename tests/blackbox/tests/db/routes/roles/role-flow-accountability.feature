@@ -27,6 +27,7 @@ Feature: A flow run sees the role of the user who triggered it
       | method: POST                              | code: 200 |+
       | path: /users                              |           |
       | payload:                                  |           |
+      |   password: user-password                 |           |
       |   identities:                             |           |
       |     - kind: password                      |           |
       |       value: trigger-<run>@example.com    |           |

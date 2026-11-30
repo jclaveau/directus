@@ -48,6 +48,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | path: /users                                      |                    |
       | payload:                                          |                    |
       |   id: 5e1f0000-0000-4000-8000-000000000012        |                    |
+      |   password: user-password                         |                    |
       |   identities:                                     |                    |
       |     - kind: password                              |                    |
       |       value: a2o-update@write.email               |                    |
@@ -90,6 +91,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | path: /users                                              |            |
       | payload:                                                  |            |
       |   id: 5e1f0000-0000-4000-8000-000000000013                |            |
+      |   password: user-password                                 |            |
       |   identities:                                             |            |
       |     - kind: password                                      |            |
       |       value: policies-emptied@write.email                 |            |
@@ -146,6 +148,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | path: /users                                              |            |
       | payload:                                                  |            |
       |   id: 5e1f0000-0000-4000-8000-000000000014                |            |
+      |   password: user-password                                 |            |
       |   identities:                                             |            |
       |     - kind: password                                      |            |
       |       value: policies-deleted@write.email                 |            |
@@ -202,6 +205,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | path: /users                                      |                  |
       | payload:                                          |                  |
       |   id: 5e1f0000-0000-4000-8000-000000000015        |                  |
+      |   password: user-password                         |                  |
       |   identities:                                     |                  |
       |     - kind: password                              |                  |
       |       value: role-emptied@write.email             |                  |
@@ -273,6 +277,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | path: /users                                      |                         |
       | payload:                                          |                         |
       |   id: 5e1f0000-0000-4000-8000-000000000017        |                         |
+      |   password: user-password                         |                         |
       |   identities:                                     |                         |
       |     - kind: password                              |                         |
       |       value: role-updated@write.email             |                         |
@@ -315,6 +320,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | path: /users                                      |                  |
       | payload:                                          |                  |
       |   id: 5e1f0000-0000-4000-8000-000000000018        |                  |
+      |   password: user-password                         |                  |
       |   identities:                                     |                  |
       |     - kind: password                              |                  |
       |       value: role-deleted@write.email             |                  |

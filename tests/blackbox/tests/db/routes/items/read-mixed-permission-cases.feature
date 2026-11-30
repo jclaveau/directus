@@ -65,6 +65,7 @@ Feature: A read joins the relation a permission case filters on
       | method: POST                               | code: 200 |+
       | path: /users                               |           |
       | payload:                                   |           |
+      |   password: user-password                  |           |
       |   identities:                              |           |
       |     - kind: password                       |           |
       |       value: mc-<run>@example.com          |           |

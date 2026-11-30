@@ -69,6 +69,7 @@ Feature: A share reads with its sender's role chain and its own
       | method: POST                          | code: 200 |+
       | path: /users                          |           |
       | payload:                              |           |
+      |   password: user-password             |           |
       |   identities:                         |           |
       |     - kind: password                  |           |
       |       value: sharer-<run>@example.com |           |

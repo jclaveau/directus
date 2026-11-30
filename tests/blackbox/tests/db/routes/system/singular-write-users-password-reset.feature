@@ -3,11 +3,11 @@ Feature: A user requests a password reset and resets the password
   - The reset mail is sent without being awaited, so a scenario reads the
     user it writes, never the mail.
   - `!jwt` signs its claims with the instance's secret, as Directus signs the
-    token it mails. A user created without a password holds a reset token
-    whose `hash` is `33c587`, the hash Directus takes of a null password,
-    and is refused: a reset needs a password set. The Given of a reset that
-    succeeds writes the argon2 hash of `first-password`, whose `hash` is
-    `570182ad`.
+    token it mails. A legacy account with no password, which a create now
+    refuses, holds a reset token whose `hash` is `33c587`, the hash Directus
+    takes of a null password, and is refused: a reset needs a password set.
+    The Given of a reset that succeeds writes the argon2 hash of
+    `first-password`, whose `hash` is `570182ad`.
   - A request authenticates as the admin. `<run>` stands for a value unique to
     the scenario. A response cell states the keys it checks.
 
@@ -55,6 +55,7 @@ Feature: A user requests a password reset and resets the password
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: suspended-<run>@example.com |           |
@@ -145,16 +146,13 @@ Feature: A user requests a password reset and resets the password
       | 4       | directus_user_identities | 1      | 0      | 0      | 0      |
       | 4       | directus_users           | 2      | 0      | 1      | 0      |
 
-  Scenario: a reset is refused on an account with no password
-    Given these requests are sent:
-      | request                                   | response  |
-      | method: POST                              | code: 200 |+
-      | path: /users                              |           |
-      | payload:                                  |           |
-      |   identities:                             |           |
-      |     - kind: password                      |           |
-      |       value: nopassword-<run>@example.com |           |
-      |       verified: true                      |           |
+  Scenario: a reset is refused on a legacy account with no password
+    Given the rows of directus_users:
+      | id     |
+      | <user> |
+    And the rows of directus_user_identities:
+      | id           | user   | kind     | value                        | verified |
+      | <user-email> | <user> | password | nopassword-<run>@example.com | true     |
     Then these requests get these responses:
       | request                                 | response                      |
       | method: POST                            | code: 403                     |+

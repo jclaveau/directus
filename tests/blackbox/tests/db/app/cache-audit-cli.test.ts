@@ -317,6 +317,7 @@ describe('`directus cache audit` and the scheduled audit', () => {
 			const gone = await CreateUser(vendor, {
 				token,
 				email: `cache-audit-cli-gone-${vendor}@example.com`,
+				password: `cache-audit-cli-gone-${vendor}-password`,
 				roleName: ROLE.ADMIN.NAME,
 			});
 

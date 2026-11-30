@@ -95,6 +95,7 @@ Feature: A user's one role resolves the role variables and orders the presets
       | method: POST                          | code: 200 |+
       | path: /users                          |           |
       | payload:                              |           |
+      |   password: user-password             |           |
       |   identities:                         |           |
       |     - kind: password                  |           |
       |       value: preset-<run>@example.com |           |
@@ -194,6 +195,7 @@ Feature: A user's one role resolves the role variables and orders the presets
       | method: POST                            | code: 200 |+
       | path: /users                            |           |
       | payload:                                |           |
+      |   password: user-password               |           |
       |   identities:                           |           |
       |     - kind: password                    |           |
       |       value: variable-<run>@example.com |           |
@@ -284,6 +286,7 @@ Feature: A user's one role resolves the role variables and orders the presets
       | method: POST                       | code: 200 |+
       | path: /users                       |           |
       | payload:                           |           |
+      |   password: user-password          |           |
       |   identities:                      |           |
       |     - kind: password               |           |
       |       value: app-<run>@example.com |           |

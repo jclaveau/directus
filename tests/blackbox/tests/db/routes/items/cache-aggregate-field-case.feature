@@ -66,6 +66,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: agg-cache-<run>@example.com |           |
@@ -161,6 +162,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: agg-cache-<run>@example.com |           |
@@ -255,6 +257,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: agg-cache-<run>@example.com |           |
@@ -348,6 +351,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: agg-cache-<run>@example.com |           |
@@ -451,6 +455,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: agg-cache-<run>@example.com |           |
@@ -552,6 +557,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: agg-cache-<run>@example.com |           |
@@ -641,6 +647,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: agg-cache-<run>@example.com |           |
@@ -727,6 +734,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: agg-cache-<run>@example.com |           |
@@ -834,6 +842,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: agg-cache-<run>@example.com |           |
@@ -920,6 +929,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: agg-cache-<run>@example.com |           |
@@ -1025,6 +1035,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: agg-cache-<run>@example.com |           |
@@ -1102,6 +1113,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: agg-cache-<run>@example.com |           |
@@ -1221,6 +1233,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: agg-cache-<run>@example.com |           |
@@ -1341,6 +1354,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: agg-cache-<run>@example.com |           |
@@ -1424,6 +1438,7 @@ Feature: A cached aggregate follows the rule that decides what it reads
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: agg-cache-<run>@example.com |           |

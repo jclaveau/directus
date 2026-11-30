@@ -14,12 +14,14 @@ Feature: Users are updated by query, by themselves and in their sessions
       | method: POST                            | code: 200 |+
       | path: /users                            |           |
       | payload:                                |           |
-      |   - identities:                         |           |
+      |   - password: user-password             |           |
+      |     identities:                         |           |
       |       - kind: password                  |           |
       |         value: first-<run>@example.com  |           |
       |     first_name: queried-<run>           |           |
       |     status: draft                       |           |
-      |   - identities:                         |           |
+      |   - password: user-password             |           |
+      |     identities:                         |           |
       |       - kind: password                  |           |
       |         value: second-<run>@example.com |           |
       |     first_name: queried-<run>           |           |
@@ -49,13 +51,14 @@ Feature: Users are updated by query, by themselves and in their sessions
       | method: POST                           | code: 400                           |+
       | path: /users                           | body:                               |
       | payload:                               |   errors:                           |
-      |   - identities:                        |     - message: >-                   |
-      |       - kind: password                 |         Value                       |
-      |         value: Twice-<run>@example.com |         "[twice-<run>@example.com]" |
-      |   - identities:                        |         for field "value" in        |
-      |       - kind: password                 |         collection                  |
-      |         value: twice-<run>@example.com |         "directus_user_identities"  |
-      |                                        |         has to be unique.           |
+      |   - password: user-password            |     - message: >-                   |
+      |     identities:                        |         Value                       |
+      |       - kind: password                 |         "[twice-<run>@example.com]" |
+      |         value: Twice-<run>@example.com |         for field "value" in        |
+      |   - password: user-password            |         collection                  |
+      |     identities:                        |         "directus_user_identities"  |
+      |       - kind: password                 |         has to be unique.           |
+      |         value: twice-<run>@example.com |                                     |
     And on postgres the requests ran these statements:
       | request | table          | select | insert | update | delete |
       | 1       | directus_users | 1      | 0      | 0      | 0      |
@@ -74,6 +77,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | path: /users                        |           |
       | payload:                            |           |
       |   id: <self-user>                   |           |
+      |   password: user-password           |           |
       |   identities:                       |           |
       |     - kind: password                |           |
       |       value: self-<run>@example.com |           |
@@ -155,6 +159,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | path: /users                           |           |
       | payload:                               |           |
       |   id: <limited-user>                   |           |
+      |   password: user-password              |           |
       |   identities:                          |           |
       |     - kind: password                   |           |
       |       value: limited-<run>@example.com |           |
@@ -303,6 +308,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | path: /users                       |           |
       | payload:                           |           |
       |   id: <own-user>                   |           |
+      |   password: user-password          |           |
       |   identities:                      |           |
       |     - id: <own-identity>           |           |
       |       kind: password               |           |

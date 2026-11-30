@@ -251,13 +251,22 @@ describe('users controller POST /me/identities', () => {
 			{
 				accountability: { user: 'u-1' },
 				schema: {},
-				body: { kind: 'password', value: 'ada@example.com' },
+				body: {
+					kind: 'password',
+					value: 'ada@example.com',
+					password: 'first-password',
+				},
 			} as any,
 			res as any,
 			next,
 		);
 
-		expect(addPasswordIdentity).toHaveBeenCalledWith('u-1', 'ada@example.com');
+		expect(addPasswordIdentity).toHaveBeenCalledWith(
+			'u-1',
+			'ada@example.com',
+			'first-password',
+		);
+
 		expect(res.locals).toEqual({ payload: { data: { id: 'identity-3' } } });
 		expect(next).toHaveBeenCalledWith();
 	});

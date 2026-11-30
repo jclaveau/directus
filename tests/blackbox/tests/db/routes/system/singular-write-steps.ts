@@ -370,6 +370,7 @@ async function createReader(
 	const response = await request(instanceUrl())
 		.post('/users')
 		.send({
+			password: `reader-${scenarioKeys.run}-password`,
 			identities: [{
 				kind: 'password',
 				value: `reader-${scenarioKeys.run}@example.com`,

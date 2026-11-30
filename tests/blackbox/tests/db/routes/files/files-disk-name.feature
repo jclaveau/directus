@@ -133,6 +133,7 @@ Feature: A file's disk name is held by one file, whichever way it is written
       | method: POST                           | code: 200 |+
       | path: /users                           |           |
       | payload:                               |           |
+      |   password: user-password              |           |
       |   identities:                          |           |
       |     - kind: password                   |           |
       |       value: creator-<run>@example.com |           |
@@ -250,6 +251,7 @@ Feature: A file's disk name is held by one file, whichever way it is written
       | method: POST                          | code: 200 |+
       | path: /users                          |           |
       | payload:                              |           |
+      |   password: user-password             |           |
       |   identities:                         |           |
       |     - kind: password                  |           |
       |       value: preset-<run>@example.com |           |

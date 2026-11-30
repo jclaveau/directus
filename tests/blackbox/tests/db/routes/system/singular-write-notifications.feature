@@ -12,6 +12,7 @@ Feature: Notifications are written one at a time or in batches
       | path: /users                             |           |
       | payload:                                 |           |
       |   id: <recipient>                        |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: recipient-<run>@example.com |           |

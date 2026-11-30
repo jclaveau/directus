@@ -94,7 +94,7 @@ export async function CreateRole(vendor: Vendor, options: OptionsCreateRole) {
 export type OptionsCreateUser = {
 	token: string;
 	email: string;
-	password?: string;
+	password: string;
 	name?: string;
 	role?: string;
 	// Automatically removed params
@@ -109,6 +109,11 @@ export async function CreateUser(vendor: Vendor, options: Partial<OptionsCreateU
 
 	if (!options.email) {
 		throw new Error('Missing required field: email');
+	}
+
+	// A password identity is created with its password (#772 point 1.5 A)
+	if (!options.password) {
+		throw new Error('Missing required field: password');
 	}
 
 	// Read the existing one back, as CreateRole and CreateField do: a re-seed onto

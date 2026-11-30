@@ -49,6 +49,7 @@ Feature: A deleted permission refuses the next read at once
       | method: POST                          | code: 200 |+
       | path: /users                          |           |
       | payload:                              |           |
+      |   password: user-password             |           |
       |   identities:                         |           |
       |     - kind: password                  |           |
       |       value: reader-<run>@example.com |           |

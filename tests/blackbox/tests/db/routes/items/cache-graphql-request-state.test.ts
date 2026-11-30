@@ -126,6 +126,7 @@ describe.each(vendors)('%s', (vendor) => {
 		const response = await request(getUrl(vendor, env))
 			.post('/users')
 			.send({
+				password: 'user-password',
 				identities: [{
 					kind: 'password',
 					value: `reader-${token}@request-state.example.com`,

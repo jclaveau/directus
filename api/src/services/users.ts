@@ -18,6 +18,7 @@ import Joi from 'joi';
 import type { Knex } from 'knex';
 import jwt from 'jsonwebtoken';
 import type { StringValue } from 'ms';
+import { randomBytes } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { clearCachesAfterCommit } from '../utils/clear-caches-after-commit.js';
 import getDatabase from '../database/index.js';
@@ -332,8 +333,11 @@ export class UsersService extends ItemsService {
 	 * Create multiple new users
 	 */
 	override async createMany(data: Partial<Item>[], opts: MutationOptions = {}): Promise<PrimaryKey[]> {
+		// Point 1.6 A: an invited user's password is random, accepting the
+		// invite sets the one the policy checks
 		const passwords = data
 			.filter((payload) => 'password' in payload && payload['password'] !== null)
+			.filter((payload) => payload['status'] !== 'invited')
 			.map((payload) => payload['password']);
 
 		const someActive = data.some((payload) => !('status' in payload) || payload['status'] === 'active');
@@ -355,6 +359,17 @@ export class UsersService extends ItemsService {
 
 				if (identityRows.length === 0) {
 					throw new InvalidPayloadError({ reason: 'A user needs an identity' });
+				}
+
+				const hasPasswordIdentity = identityRows.some((identityRow) => {
+					return identityRow.kind === PASSWORD_IDENTITY_KIND;
+				});
+
+				// Point 1.5 A: no reset sets a first password, an admin invites
+				if (hasPasswordIdentity && !payload['password']) {
+					throw new InvalidPayloadError({
+						reason: 'A password identity needs a password',
+					});
 				}
 
 				createdIdentities.push(...identityRows);
@@ -602,6 +617,8 @@ export class UsersService extends ItemsService {
 						value: email,
 						primary: true,
 					}],
+					// Point 1.6 A: a password nobody knows, replaced on accept
+					password: randomBytes(32).toString('base64url'),
 					role,
 					status: 'invited',
 				}, opts);
@@ -654,13 +671,19 @@ export class UsersService extends ItemsService {
 			throw new InvalidPayloadError({ reason: `Email address ${email} hasn't been invited` });
 		}
 
-		// Allow unauthenticated update
-		const service = new UsersService({
-			knex: this.knex,
-			schema: this.schema,
-		});
+		// One transaction: the mailed token proved the invited address
+		await transaction(this.knex, async (trx) => {
+			// Allow unauthenticated update
+			const service = new UsersService({
+				knex: trx,
+				schema: this.schema,
+			});
 
-		await service.updateOne(user.id, { password, status: 'active' });
+			await service.updateOne(user.id, { password, status: 'active' });
+
+			await identitiesService({ knex: trx, schema: this.schema })
+				.updateOne(user.emailIdentity, { verified: true });
+		});
 	}
 
 	async registerUser(input: RegisterUserInput) {
@@ -932,25 +955,68 @@ export class UsersService extends ItemsService {
 
 	/**
 	 * Point 6 C: adds a password identity to the account, unverified and not
-	 * primary, and mails the address a token verifying it.
+	 * primary, and mails the address a token verifying it. Point 1.4 A: an
+	 * account with no password takes its first one with it, an account with a
+	 * password takes none.
 	 *
 	 * @returns the id of the identity added
+	 * @throws InvalidPayloadError when the password is missing or not wanted
 	 */
-	async addPasswordIdentity(userId: string, emailAddress: string): Promise<string> {
+	async addPasswordIdentity(
+		userId: string,
+		emailAddress: string,
+		firstPassword?: string,
+	): Promise<string> {
 		await this.checkPasswordIdentityValues([
 			{ kind: PASSWORD_IDENTITY_KIND, value: emailAddress },
 		]);
 
-		const identityId = await identitiesService({
-			knex: this.knex,
-			schema: this.schema,
-		}).createOne({
-			user: userId,
-			kind: PASSWORD_IDENTITY_KIND,
-			value: emailAddress,
-			verified: false,
-			primary: false,
-		}) as string;
+		const accountRow: { password: string | null } | undefined = await this.knex
+			.select('password')
+			.from('directus_users')
+			.where('id', userId)
+			.first();
+
+		if (!accountRow?.password && firstPassword === undefined) {
+			throw new InvalidPayloadError({
+				reason: 'An account with no password needs one with its first'
+					+ ' password identity',
+			});
+		}
+
+		if (accountRow?.password && firstPassword !== undefined) {
+			throw new InvalidPayloadError({
+				reason: 'An account with a password takes none with a password'
+					+ ' identity',
+			});
+		}
+
+		if (firstPassword !== undefined) {
+			await this.checkPasswordPolicy([firstPassword]);
+		}
+
+		const identityId = await transaction(this.knex, async (trx) => {
+			const createdId = await identitiesService({
+				knex: trx,
+				schema: this.schema,
+			}).createOne({
+				user: userId,
+				kind: PASSWORD_IDENTITY_KIND,
+				value: emailAddress,
+				verified: false,
+				primary: false,
+			}) as string;
+
+			if (firstPassword !== undefined) {
+				await new ItemsService('directus_users', {
+					knex: trx,
+					schema: this.schema,
+					accountability: null,
+				}).updateOne(userId, { password: firstPassword });
+			}
+
+			return createdId;
+		});
 
 		const token = jwt.sign(
 			{ identity: identityId, scope: 'identity-verification' },

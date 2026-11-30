@@ -57,6 +57,7 @@ Feature: A user holds one role and gets the policies of its whole parent chain
       | method: POST                              | code: 200 |+
       | path: /users                              |           |
       | payload:                                  |           |
+      |   password: user-password                 |           |
       |   identities:                             |           |
       |     - kind: password                      |           |
       |       value: child-<run>@example.com      |           |
@@ -121,6 +122,7 @@ Feature: A user holds one role and gets the policies of its whole parent chain
       | path: /users                         |           |
       | payload:                             |           |
       |   id: <child-user>                   |           |
+      |   password: user-password            |           |
       |   identities:                        |           |
       |     - kind: password                 |           |
       |       value: child-<run>@example.com |           |
@@ -209,6 +211,7 @@ Feature: A user holds one role and gets the policies of its whole parent chain
       | method: POST                         | code: 200 |+
       | path: /users                         |           |
       | payload:                             |           |
+      |   password: user-password            |           |
       |   identities:                        |           |
       |     - kind: password                 |           |
       |       value: blind-<run>@example.com |           |
@@ -254,6 +257,7 @@ Feature: A user holds one role and gets the policies of its whole parent chain
       | method: POST                           | code: 200 |+
       | path: /users                           |           |
       | payload:                               |           |
+      |   password: user-password              |           |
       |   identities:                          |           |
       |     - kind: password                   |           |
       |       value: graphql-<run>@example.com |           |

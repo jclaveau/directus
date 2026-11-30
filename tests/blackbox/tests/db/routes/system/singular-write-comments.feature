@@ -103,6 +103,7 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       | path: /users                             |           |
       | payload:                                 |           |
       |   id: <reader>                           |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: reader-<run>@example.com    |           |
@@ -171,6 +172,7 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       | path: /users                             |           |
       | payload:                                 |           |
       |   id: <reader>                           |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: reader-<run>@example.com    |           |
@@ -248,6 +250,7 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: author-<run>@example.com    |           |
@@ -270,6 +273,7 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       | path: /users                             |           |
       | payload:                                 |           |
       |   id: <reader>                           |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: reader-<run>@example.com    |           |
@@ -346,6 +350,7 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       | method: POST                             | code: 200 |+
       | path: /users                             |           |
       | payload:                                 |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: author-<run>@example.com    |           |
@@ -368,6 +373,7 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       | path: /users                             |           |
       | payload:                                 |           |
       |   id: <reader>                           |           |
+      |   password: user-password                |           |
       |   identities:                            |           |
       |     - kind: password                     |           |
       |       value: reader-<run>@example.com    |           |
@@ -477,6 +483,7 @@ Feature: Comments are written one at a time or in batches, and notify who they m
       | path: /users                               |           |
       | payload:                                   |           |
       |   id: <reader>                             |           |
+      |   password: user-password                  |           |
       |   identities:                              |           |
       |     - kind: password                       |           |
       |       value: role-reader-<run>@example.com |           |

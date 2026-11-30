@@ -26,12 +26,14 @@ Feature: A role's users list moves users in and takes the others out
       | payload:                                |           |
       |   - id: <first-user>                    |           |
       |     first_name: first-<run>             |           |
+      |     password: user-password             |           |
       |     identities:                         |           |
       |       - kind: password                  |           |
       |         value: first-<run>@example.com  |           |
       |     role: <first-role>                  |           |
       |   - id: <second-user>                   |           |
       |     first_name: second-<run>            |           |
+      |     password: user-password             |           |
       |     identities:                         |           |
       |       - kind: password                  |           |
       |         value: second-<run>@example.com |           |

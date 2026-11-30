@@ -30,6 +30,7 @@ Feature: A single access row grants its policy from the next request on
       | path: /users                           |           |
       | payload:                               |           |
       |   id: <reader>                         |           |
+      |   password: user-password              |           |
       |   identities:                          |           |
       |     - kind: password                   |           |
       |       value: reader-<run>@example.com  |           |
@@ -128,6 +129,7 @@ Feature: A single access row grants its policy from the next request on
       | path: /users                          |           |
       | payload:                              |           |
       |   id: <holder>                        |           |
+      |   password: user-password             |           |
       |   identities:                         |           |
       |     - kind: password                  |           |
       |       value: holder-<run>@example.com |           |
@@ -210,6 +212,7 @@ Feature: A single access row grants its policy from the next request on
       | method: POST                           | code: 200 |+
       | path: /users                           |           |
       | payload:                               |           |
+      |   password: user-password              |           |
       |   identities:                          |           |
       |     - kind: password                   |           |
       |       value: writer-<run>@example.com  |           |
@@ -299,6 +302,7 @@ Feature: A single access row grants its policy from the next request on
       | method: POST                           | code: 200 |+
       | path: /users                           |           |
       | payload:                               |           |
+      |   password: user-password              |           |
       |   identities:                          |           |
       |     - kind: password                   |           |
       |       value: deleter-<run>@example.com |           |

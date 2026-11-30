@@ -57,6 +57,7 @@ Feature: A permission rule and a user read an o2m quantifier the same way
       | method: POST                                   | code: 200 |+
       | path: /users                                   |           |
       | payload:                                       |           |
+      |   password: user-password                      |           |
       |   identities:                                  |           |
       |     - kind: password                           |           |
       |       value: qp-<run>@example.com              |           |
@@ -123,6 +124,7 @@ Feature: A permission rule and a user read an o2m quantifier the same way
       | method: POST                                   | code: 200 |+
       | path: /users                                   |           |
       | payload:                                       |           |
+      |   password: user-password                      |           |
       |   identities:                                  |           |
       |     - kind: password                           |           |
       |       value: qp-<run>@example.com              |           |
@@ -172,6 +174,7 @@ Feature: A permission rule and a user read an o2m quantifier the same way
       | method: POST                                   | code: 200 |+
       | path: /users                                   |           |
       | payload:                                       |           |
+      |   password: user-password                      |           |
       |   identities:                                  |           |
       |     - kind: password                           |           |
       |       value: qp-<run>@example.com              |           |
@@ -227,6 +230,7 @@ Feature: A permission rule and a user read an o2m quantifier the same way
       | method: POST                                   | code: 200 |+
       | path: /users                                   |           |
       | payload:                                       |           |
+      |   password: user-password                      |           |
       |   identities:                                  |           |
       |     - kind: password                           |           |
       |       value: qp-<run>@example.com              |           |
@@ -288,6 +292,7 @@ Feature: A permission rule and a user read an o2m quantifier the same way
       | method: POST                                   | code: 200 |+
       | path: /users                                   |           |
       | payload:                                       |           |
+      |   password: user-password                      |           |
       |   identities:                                  |           |
       |     - kind: password                           |           |
       |       value: qp-<run>@example.com              |           |

@@ -44,6 +44,7 @@ Feature: A single share is created only for an item its sender may share
       | method: POST                            | code: 200 |+
       | path: /users                            |           |
       | payload:                                |           |
+      |   password: user-password               |           |
       |   identities:                           |           |
       |     - kind: password                    |           |
       |       value: sharer-<run>@example.com   |           |
@@ -53,6 +54,7 @@ Feature: A single share is created only for an item its sender may share
       | method: POST                            | code: 200 |+
       | path: /users                            |           |
       | payload:                                |           |
+      |   password: user-password               |           |
       |   identities:                           |           |
       |     - kind: password                    |           |
       |       value: stranger-<run>@example.com |           |
@@ -246,6 +248,7 @@ Feature: A single share is created only for an item its sender may share
       | method: POST                           | code: 200 |+
       | path: /users                           |           |
       | payload:                               |           |
+      |   password: user-password              |           |
       |   identities:                          |           |
       |     - kind: password                   |           |
       |       value: sharer-<run>@example.com  |           |
@@ -345,6 +348,7 @@ Feature: A single share is created only for an item its sender may share
       | method: POST                           | code: 200 |+
       | path: /users                           |           |
       | payload:                               |           |
+      |   password: user-password              |           |
       |   identities:                          |           |
       |     - kind: password                   |           |
       |       value: editor-<run>@example.com  |           |

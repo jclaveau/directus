@@ -316,6 +316,7 @@ const addIdentitySchema = Joi.object({
 		.required(),
 	value: Joi.string().email()
 		.required(),
+	password: Joi.string(),
 });
 
 /**
@@ -343,6 +344,7 @@ router.post(
 		const identityId = await service.addPasswordIdentity(
 			req.accountability.user,
 			value.value,
+			value.password,
 		);
 
 		res.locals['payload'] = { data: { id: identityId } };

@@ -25,6 +25,7 @@ Feature: A deleted role suspends its users and drops its presets
       | path: /users                                |           |
       | payload:                                    |           |
       |   id: <member>                              |           |
+      |   password: user-password                   |           |
       |   identities:                               |           |
       |     - kind: password                        |           |
       |       value: member-<run>@example.com       |           |
@@ -33,6 +34,7 @@ Feature: A deleted role suspends its users and drops its presets
       | path: /users                                |           |
       | payload:                                    |           |
       |   id: <child-member>                        |           |
+      |   password: user-password                   |           |
       |   identities:                               |           |
       |     - kind: password                        |           |
       |       value: child-member-<run>@example.com |           |

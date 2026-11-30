@@ -26,9 +26,10 @@ Feature: A user is invited, re-invited and accepts the invitation
       | method: GET                          | code: 200                 |+
       | path: /users                         | body:                     |
       | query:                               |   data:                   |
-      |   fields: status,role                |     - status: invited     |
+      |   fields: status,role,password       |     - status: invited     |
       |   filter[identities][value][_eq]: >- |       role: <first-role>  |
-      |     invited-<run>@example.com        |                           |
+      |     invited-<run>@example.com        |       password: >-        |
+      |                                      |         **********        |
       | method: POST                         | code: 204                 |+
       | path: /users/invite                  |                           |
       | payload:                             |                           |
@@ -56,7 +57,7 @@ Feature: A user is invited, re-invited and accepts the invitation
       | <accepting> | <invitee-role> | invited |
     And the rows of directus_user_identities:
       | id         | user        | kind     | value                       | verified |
-      | <identity> | <accepting> | password | accepting-<run>@example.com | true     |
+      | <identity> | <accepting> | password | accepting-<run>@example.com | false    |
     Then these requests get these responses:
       | request                                | response                     |
       | method: POST                           | code: 204                    |+
@@ -69,8 +70,11 @@ Feature: A user is invited, re-invited and accepts the invitation
       | method: GET                            | code: 200                    |+
       | path: /users                           | body:                        |
       | query:                                 |   data:                      |
-      |   fields: status,password              |     - status: active         |
-      |   filter[identities][value][_eq]: >-   |       password: '**********' |
+      |   fields:                              |     - status: active         |
+      |     - status                           |       password: '**********' |
+      |     - password                         |       identities:            |
+      |     - identities.verified              |       - verified: true       |
+      |   filter[identities][value][_eq]: >-   |                              |
       |     accepting-<run>@example.com        |                              |
       | method: POST                           | code: 200                    |+
       | path: /auth/login                      |                              |
@@ -81,7 +85,7 @@ Feature: A user is invited, re-invited and accepts the invitation
       | request | table                    | select | insert | update | delete |
       | 1       | directus_sessions        | 0      | 0      | 0      | 1      |
       | 1       | directus_settings        | 1      | 0      | 0      | 0      |
-      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 1      | 0      | 1      | 0      |
       | 1       | directus_users           | 2      | 0      | 1      | 0      |
       | 3       | directus_access          | 2      | 0      | 0      | 0      |
       | 3       | directus_activity        | 0      | 1      | 0      | 0      |

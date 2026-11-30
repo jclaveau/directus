@@ -1354,6 +1354,7 @@ describe('App Caching Tests', () => {
 			const me = (
 				await request(url).post('/users')
 					.send({
+						password: 'user-password',
 						identities: [{
 							kind: 'password',
 							value: `cache-case-scope-${suffix}@example.com`,
@@ -1464,6 +1465,7 @@ describe('App Caching Tests', () => {
 			const me = (
 				await request(url).post('/users')
 					.send({
+						password: 'user-password',
 						identities: [{
 							kind: 'password',
 							value: `cache-case-token-${suffix}@example.com`,
@@ -1576,6 +1578,7 @@ describe('App Caching Tests', () => {
 			const me = (
 				await request(url).post('/users')
 					.send({
+						password: 'user-password',
 						identities: [{
 							kind: 'password',
 							value: `cache-multicase-${suffix}@example.com`,
@@ -1675,6 +1678,7 @@ describe('App Caching Tests', () => {
 			const me = (
 				await request(url).post('/users')
 					.send({
+						password: 'user-password',
 						identities: [{
 							kind: 'password',
 							value: `cache-nested-${suffix}@example.com`,
@@ -1786,6 +1790,7 @@ describe('App Caching Tests', () => {
 			const me = (
 				await request(url).post('/users')
 					.send({
+						password: 'user-password',
 						identities: [{
 							kind: 'password',
 							value: `cache-union-${suffix}@example.com`,
@@ -2153,6 +2158,7 @@ describe('App Caching Tests', () => {
 
 			await request(url).post('/users')
 				.send({
+					password: 'user-password',
 					identities: [{
 						kind: 'password',
 						value: `cache-case-rel-${suffix}@example.com`,
@@ -2259,6 +2265,7 @@ describe('App Caching Tests', () => {
 
 			await request(url).post('/users')
 				.send({
+					password: 'user-password',
 					identities: [{
 						kind: 'password',
 						value: `cache-multifield-${suffix}@example.com`,

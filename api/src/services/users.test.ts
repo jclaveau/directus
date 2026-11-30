@@ -169,17 +169,46 @@ describe('Integration Tests', () => {
 			});
 
 			it('should checkUniqueEmails once', async () => {
-				await service.createMany([
-					{ identities: [{ kind: 'password', value: 'test@example.com' }] },
-				]);
+				await service.createMany([{
+					identities: [{ kind: 'password', value: 'test@example.com' }],
+					password: 'testpassword',
+				}]);
 
 				expect(checkUniqueEmailsSpy).toBeCalledTimes(1);
 				expect(checkUniqueEmailsSpy).toHaveBeenCalledWith(['test@example.com']);
 
 				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
-					[{ identities: [{ kind: 'password', value: 'test@example.com' }] }],
+					[{
+						identities: [{ kind: 'password', value: 'test@example.com' }],
+						password: 'testpassword',
+					}],
 					{ userIntegrityCheckFlags: UserIntegrityCheckFlag.UserLimits },
 				);
+			});
+
+			it('refuses a password identity with no password (point 1.5 A)', async () => {
+				const opts: MutationOptions = {};
+
+				await service.createMany([
+					{ identities: [{ kind: 'password', value: 'ann@example.com' }] },
+				], opts);
+
+				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
+					reason: 'A password identity needs a password',
+				}));
+			});
+
+			it('skips the policy for an invited user (point 1.6 A)', async () => {
+				const opts: MutationOptions = {};
+
+				await service.createMany([{
+					identities: [{ kind: 'password', value: 'ann@example.com' }],
+					password: 'random-invite-password',
+					status: 'invited',
+				}], opts);
+
+				expect(opts.preMutationError).toBe(undefined);
+				expect(checkPasswordPolicySpy).not.toBeCalled();
 			});
 
 			it('checks the addresses of a create-shaped identities payload', async () => {
@@ -189,6 +218,7 @@ describe('Integration Tests', () => {
 					identities: {
 						create: [{ kind: 'password', value: 'ada@example.com' }],
 					},
+					password: 'testpassword',
 				}], opts);
 
 				expect(opts.preMutationError).toBe(undefined);
@@ -197,7 +227,7 @@ describe('Integration Tests', () => {
 
 			it('should not checkPasswordPolicy', async () => {
 				await service.createMany([
-					{ identities: [{ kind: 'password', value: 'test@example.com' }] },
+					{ identities: [{ kind: 'github', value: 'octocat' }] },
 				]);
 
 				expect(checkPasswordPolicySpy).not.toBeCalled();
@@ -224,7 +254,7 @@ describe('Integration Tests', () => {
 			it('skips a null password, as an update does', async () => {
 				await service.createMany([
 					{
-						identities: [{ kind: 'password', value: 'first@example.com' }],
+						identities: [{ kind: 'github', value: 'octocat' }],
 						password: null,
 					},
 					{
@@ -287,6 +317,7 @@ describe('Integration Tests', () => {
 							kind: 'password',
 							value: 'ada@example.com',
 						}],
+						password: 'testpassword',
 					}],
 					opts,
 				);
@@ -301,7 +332,10 @@ describe('Integration Tests', () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany(
-					[{ identities: [{ kind: 'password', value: '' }] }],
+					[{
+						identities: [{ kind: 'password', value: '' }],
+						password: 'testpassword',
+					}],
 					opts,
 				);
 
@@ -1001,6 +1035,19 @@ describe('Integration Tests', () => {
 				expect(mailService.send).toBeCalledTimes(1);
 			});
 
+			it('stores a random password nobody knows (point 1.6 A)', async () => {
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce(undefined);
+
+				await service.inviteUser('ann@example.com', 'invite-role', null);
+
+				expect(superCreateOneSpy.mock.lastCall![0]).toEqual(
+					expect.objectContaining({
+						password: expect.stringMatching(/^[\w-]{43}$/),
+					}),
+				);
+			});
+
 			it('should re-send invites for invited users', async () => {
 				const service = new UsersService({
 					knex: db,
@@ -1120,6 +1167,41 @@ describe('Integration Tests', () => {
 				await expect(promise).rejects.toThrowError('Not an invite token');
 
 				expect(getUserByEmailSpy).not.toBeCalled();
+			});
+
+			it('verifies the invited address (point 1.7 A)', async () => {
+				vi.mocked(verifyJWT).mockReturnValue({
+					email: 'ann@example.com',
+					scope: 'invite',
+				} as any);
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b0',
+						status: 'invited',
+						emailIdentity: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b1',
+					});
+
+				const writtenInTransaction: boolean[] = [];
+
+				superUpdateGroupsSpy.mockImplementation(async function (this: any) {
+					writtenInTransaction.push(this.knex.isTransaction === true);
+
+					return ['8e2b4c10-5d3a-4f6e-9a7b-0000000000b0'];
+				});
+
+				await service.acceptInvite('invite-token', 'new-password');
+
+				expect(superUpdateGroupsSpy).toHaveBeenNthCalledWith(
+					2,
+					[{
+						data: { verified: true },
+						keys: ['8e2b4c10-5d3a-4f6e-9a7b-0000000000b1'],
+					}],
+					expect.anything(),
+				);
+
+				expect(writtenInTransaction).toStrictEqual([true, true]);
 			});
 		});
 
@@ -2139,7 +2221,59 @@ describe('Integration Tests', () => {
 		});
 
 		describe('addPasswordIdentity (point 6 C)', () => {
+			it('refuses no password on a passwordless account (point 1.4 A)', async () => {
+				tracker.on.select('directus_users').response({ password: null });
+
+				await expect(service.addPasswordIdentity(
+					'8e2b4c10-5d3a-4f6e-9a7b-000000000093',
+					'ada@example.com',
+				)).rejects.toStrictEqual(new InvalidPayloadError({
+					reason: 'An account with no password needs one with its first'
+						+ ' password identity',
+				}));
+
+				expect(superCreateOneSpy).not.toHaveBeenCalled();
+			});
+
+			it('refuses a password for an account holding one (point 1.4 A)', async () => {
+				tracker.on.select('directus_users').response({ password: 'hashed' });
+
+				await expect(service.addPasswordIdentity(
+					'8e2b4c10-5d3a-4f6e-9a7b-000000000094',
+					'ada@example.com',
+					'second-password',
+				)).rejects.toStrictEqual(new InvalidPayloadError({
+					reason: 'An account with a password takes none with a password'
+						+ ' identity',
+				}));
+
+				expect(superCreateOneSpy).not.toHaveBeenCalled();
+			});
+
+			it('sets the first password with the identity (point 1.4 A)', async () => {
+				tracker.on.select('directus_users').response({ password: null });
+				vi.spyOn(jwt, 'sign').mockReturnValueOnce('verify-token' as any);
+
+				await service.addPasswordIdentity(
+					'8e2b4c10-5d3a-4f6e-9a7b-000000000095',
+					'ada@example.com',
+					'first-password',
+				);
+
+				expect(checkPasswordPolicySpy).toHaveBeenCalledWith(['first-password']);
+
+				expect(superUpdateGroupsSpy).toHaveBeenCalledWith(
+					[{
+						data: { password: 'first-password' },
+						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000095'],
+					}],
+					expect.anything(),
+				);
+			});
+
 			it('adds an unverified identity and mails its token', async () => {
+				tracker.on.select('directus_users').response({ password: 'hashed' });
+
 				const signToken = vi.spyOn(jwt, 'sign')
 					.mockReturnValueOnce('verify-token' as any);
 
@@ -2172,6 +2306,7 @@ describe('Integration Tests', () => {
 			});
 
 			it('logs a verification mail that fails', async () => {
+				tracker.on.select('directus_users').response({ password: 'hashed' });
 				vi.spyOn(jwt, 'sign').mockReturnValueOnce('verify-token' as any);
 				const mailError = new Error('SMTP down');
 

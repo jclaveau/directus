@@ -55,6 +55,7 @@ Feature: A role an extension writes in its own transaction flushes once it commi
       | path: /users                            |           |
       | payload:                                |           |
       |   id: <mover>                           |           |
+      |   password: user-password               |           |
       |   identities:                           |           |
       |     - kind: password                    |           |
       |       value: mover-<run>@example.com    |           |

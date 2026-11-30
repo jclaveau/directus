@@ -18,6 +18,7 @@ Feature: A user is deleted through a nested write on a related item
       | path: /users                          |           |
       | payload:                              |           |
       |   id: <member>                        |           |
+      |   password: user-password             |           |
       |   identities:                         |           |
       |     - kind: password                  |           |
       |       value: member-<run>@example.com |           |

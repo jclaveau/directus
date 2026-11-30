@@ -20,6 +20,7 @@ Feature: A refused user delete leaves the user's references as they were
       | path: /users                           |           |
       | payload:                               |           |
       |   id: <deleter>                        |           |
+      |   password: user-password              |           |
       |   identities:                          |           |
       |     - kind: password                   |           |
       |       value: deleter-<run>@example.com |           |
@@ -30,6 +31,7 @@ Feature: A refused user delete leaves the user's references as they were
       | path: /users                           |           |
       | payload:                               |           |
       |   id: <sender>                         |           |
+      |   password: user-password              |           |
       |   identities:                          |           |
       |     - kind: password                   |           |
       |       value: sender-<run>@example.com  |           |

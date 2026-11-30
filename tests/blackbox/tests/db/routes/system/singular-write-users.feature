@@ -10,10 +10,10 @@ Feature: A single user is checked as it is created
       | path: /users                        | body:                        |
       | payload:                            |   errors:                    |
       |   first_name: sw-<run>              |     - message: >-            |
-      |   identities:                       |         Validation failed    |
-      |     - kind: password                |         for field "email".   |
-      |       value: not-an-email           |         Value has to be a    |
-      |                                     |         valid email address. |
+      |   password: user-password           |         Validation failed    |
+      |   identities:                       |         for field "email".   |
+      |     - kind: password                |         Value has to be a    |
+      |       value: not-an-email           |         valid email address. |
       | method: GET                         | code: 200                    |+
       | path: /users                        | body:                        |
       | query:                              |   data: []                   |
@@ -30,6 +30,7 @@ Feature: A single user is checked as it is created
       | path: /users                         |           |
       | payload:                             |           |
       |   first_name: first-<run>            |           |
+      |   password: user-password            |           |
       |   identities:                        |           |
       |     - kind: password                 |           |
       |       value: taken-<run>@example.com |           |
@@ -39,10 +40,10 @@ Feature: A single user is checked as it is created
       | path: /users                            | body:                               |
       | payload:                                |   errors:                           |
       |   first_name: second-<run>              |     - message: >-                   |
-      |   identities:                           |         Value                       |
-      |     - kind: password                    |         "[taken-<run>@example.com]" |
-      |       value: TAKEN-<run>@example.com    |         for field "value" in        |
-      |                                         |         collection                  |
+      |   password: user-password               |         Value                       |
+      |   identities:                           |         "[taken-<run>@example.com]" |
+      |     - kind: password                    |         for field "value" in        |
+      |       value: TAKEN-<run>@example.com    |         collection                  |
       |                                         |         "directus_user_identities"  |
       |                                         |         has to be unique.           |
       | method: GET                             | code: 200                           |+

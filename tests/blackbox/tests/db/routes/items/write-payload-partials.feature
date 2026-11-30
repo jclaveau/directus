@@ -59,6 +59,7 @@ Feature: A write takes the less travelled side of each payload rule
       | path: /users                            |           |
       | payload:                                |           |
       |   id: <roleless-user>                   |           |
+      |   password: user-password               |           |
       |   identities:                           |           |
       |     - kind: password                    |           |
       |       value: roleless-<run>@example.com |           |

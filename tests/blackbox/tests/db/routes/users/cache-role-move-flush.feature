@@ -53,6 +53,7 @@ Feature: A user moved to another role through the role drops the cached reads
       | path: /users                            |           |
       | payload:                                |           |
       |   id: <mover>                           |           |
+      |   password: user-password               |           |
       |   identities:                           |           |
       |     - kind: password                    |           |
       |       value: mover-<run>@example.com    |           |
