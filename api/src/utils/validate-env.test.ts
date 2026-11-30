@@ -322,6 +322,22 @@ test('refuses AUTH_DISABLE_DEFAULT, which this build does not read', () => {
 	expect(process.exit).toHaveBeenCalledWith(1);
 });
 
+test('refuses AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION, renamed', () => {
+	vi.mocked(useEnv, { partial: true }).mockReturnValueOnce(
+		{ AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION: false } as never,
+	);
+
+	validateUnreadEnv();
+
+	expect(mockLogger.error).toHaveBeenCalledWith(
+		'"AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION" Environment Variable is false,'
+			+ ' which this build does not read: rename it'
+			+ ' AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION.',
+	);
+
+	expect(process.exit).toHaveBeenCalledWith(1);
+});
+
 test('passes an environment without EXTENSIONS_PATH', () => {
 	vi.mocked(useEnv, { partial: true })
 		.mockReturnValueOnce({ PACKAGE_FILE_LOCATION: '.' });

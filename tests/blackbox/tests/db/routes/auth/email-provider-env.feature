@@ -71,3 +71,14 @@ Feature: The password login is the email provider, listed like any other
       |   "AUTH_DISABLE_DEFAULT" Environment Variable is true, which |
       |   this build does not read: leave "email" out of             |
       |   AUTH_PROVIDERS. Unset it.                                  |
+
+  Scenario: an instance that sets AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION refuses to start
+    When an instance starts with these variables:
+      | variable                               | value |
+      | AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION | false |
+    Then it exits with code 1, logging these errors:
+      | errors                                                          |
+      | - >-                                                            |+
+      |   "AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION" Environment Variable |
+      |   is false, which this build does not read: rename it           |
+      |   AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION.                         |

@@ -214,6 +214,8 @@ const UNREAD_VARIABLE_ADVICE: Record<string, string> = {
 	EXTENSIONS_PATH: 'extensions load only as the dependencies of the'
 		+ ' package.json in PACKAGE_FILE_LOCATION. Unset it.',
 	AUTH_DISABLE_DEFAULT: 'leave "email" out of AUTH_PROVIDERS. Unset it.',
+	AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION:
+		'rename it AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION.',
 };
 
 /**
