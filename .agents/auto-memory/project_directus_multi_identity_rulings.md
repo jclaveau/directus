@@ -258,6 +258,18 @@ logout call the provider that opened the session.
   Red ones: R1 LDAP register/link binds with no limiter, R2 SSO register skips
   `public_registration_email_filter`, R3 removed identity grants access until the
   CURRENT_USER cache TTL. Rule 30 is separate from the file renames below.
+- **Point 1 D REVERSED, jean 2026-11-30 (no build go):** a reset on an address held
+  unverified mails the reset token to it, as upstream did (1 A): ada added bob's
+  address, so she answers for bob changing her password. A successful reset marks the
+  identity verified. Drop the release (verifyReleaseToken, mailUnverifiedHold,
+  `release-unverified-identity`, register `token` param + SDK 72a2a8476a); round-2
+  Rules 4, 5, 22 moot. Shared account (ada's github still logs in) out of scope, 1.1 A:
+  bob may remove ada's identity. **1.2 (jean): an account holding a password identity
+  MUST have a password; null is a bug.** Asked back (round 3, Rules 1.3-1.6): migration
+  of SSO users with an email (A: email to the SSO row, no password identity; reverses
+  13 A's "drop the copy" for them), add route takes a password when the account has
+  none, admin users create with no password refused (invite instead), `invited`
+  status exempt.
 - **Autoreview Rules ruled, jean 2026-11-30 (no build go):** 1 A (LDAP register
   refused before the bind, link bind limited as a login), 2 A (SSO register applies
   `public_registration_email_filter`), 3 A (identity write purges the CURRENT_USER
