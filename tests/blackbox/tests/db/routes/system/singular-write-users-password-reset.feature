@@ -3,9 +3,9 @@ Feature: A user requests a password reset and resets the password
   - The reset mail is sent without being awaited: `these mails were sent`
     polls the mailpit service the instances mail to.
   - `!jwt` signs its claims with the instance's secret, as Directus signs the
-    token it mails. A legacy account with no password, which a create now
-    refuses, holds a reset token whose `hash` is `33c587`, the hash Directus
-    takes of a null password, and is refused: a reset needs a password set.
+    token it mails. An account with no password holds a reset token whose
+    `hash` is `33c587`, the hash Directus takes of a null password, and is
+    refused: a reset needs a password set.
     The Given of a reset that succeeds writes the argon2 hash of
     `first-password`, whose `hash` is `570182ad`.
   - A request authenticates as the admin. `<run>` stands for a value unique to
