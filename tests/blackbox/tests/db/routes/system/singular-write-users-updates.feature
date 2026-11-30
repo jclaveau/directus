@@ -172,7 +172,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | method: PATCH                    | body:                               |
       | path: /users/me                  |   errors:                           |
       | payload:                         |     - message: >-                   |
-      |   provider: default              |         You don't have permission   |
+      |   provider: email                |         You don't have permission   |
       |                                  |         to access field "provider"  |
       |                                  |         in collection               |
       |                                  |         "directus_users" or it does |
@@ -355,12 +355,19 @@ Feature: Users are updated by query, by themselves and in their sessions
       | payload:                              |                                      |
       |   email: own-<run>@example.com        |                                      |
       |   password: added-password            |                                      |
+      | method: POST                          | code: 401                            |+
+      | path: /auth/login/email               | body:                                |
+      | payload:                              |   errors:                            |
+      |   email: added-<run>@example.com      |     - message: >-                    |
+      |   password: added-password            |         Invalid user credentials.    |
       | method: GET                           | code: 200                            |+
       | path: /users/<own-user>               | body:                                |
       | query:                                |   data:                              |
       |   fields:                             |     identities:                      |
-      |     - identities.value                |     - value: added-<run>@example.com |
-      |     - identities.verified             |       verified: false                |
-      |   deep:                               |     - value: own-<run>@example.com   |
+      |     - identities.id                   |     - value: added-<run>@example.com |
+      |     - identities.value                |       verified: false                |
+      |     - identities.verified             |       primary: false                 |
+      |     - identities.primary              |     - id: <own-identity>             |
+      |   deep:                               |       value: own-<run>@example.com   |
       |     identities:                       |       verified: false                |
-      |       _sort: value                    |                                      |
+      |       _sort: value                    |       primary: true                  |
