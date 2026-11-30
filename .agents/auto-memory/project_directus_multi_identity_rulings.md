@@ -371,6 +371,16 @@ logout call the provider that opened the session.
 - **Dropped by that review (reviewer's call, not jean's):** `verifyPassword` skipping
   an unconfigured provider (ends in `InvalidCredentialsError`); misleading log text on
   concurrent email syncs; concurrent first logins of one subject → 403 (predates #772).
+- **Build + review choices (Rules 1-14), jean 2026-11-30, no build go:** 7 A (app
+  Verify button on an unverified row), 8 A (`these mails were sent` matches the whole
+  text, whitespace collapsed). SAML and LDAP declared out of scope: their choices
+  (3, 4, 5's ldap row, 6, 10, 12) go to oos issues #777 (SAML) and #619 (LDAP), and
+  both providers are to be "disabled" (how: asked back). 11: the app and the API must
+  agree (which way: asked back). Asked back: 1 (the scenarios must run the same chain),
+  2 (what an "extension driver" is: none exists, the driver list is closed), 9 (why
+  A), 13 (the migration should also translate `provider`/`external_identifier`
+  field permissions), 14 (jean: setting a password and adding an email identity are
+  two steps; kind `password` back to `email`?, overturning 24 B).
 
 **Why:** today one provider per user (`authentication.ts:142`), one email, one auth_data.
 **How to apply:** do not re-raise linking or S3 placement; see [[project_directus_pr749_c_rulings]].
