@@ -98,11 +98,20 @@ const loadUsers = throttle(async (name: string): Promise<any> => {
 					_starts_with: name,
 				},
 			},
+			// Point 25.2 A: an address is a password row's value or an SSO row's email
 			{
 				identities: {
-					value: {
+					email: {
 						_starts_with: name,
 					},
+				},
+			},
+			{
+				identities: {
+					_and: [
+						{ kind: { _eq: 'password' } },
+						{ value: { _starts_with: name } },
+					],
 				},
 			},
 		],
