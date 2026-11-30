@@ -369,7 +369,10 @@ export class UsersService extends ItemsService {
 				});
 
 				// Point 1.5 A: no reset sets a first password, an admin invites
-				if (hasPasswordIdentity && !payload['password']) {
+				const passwordMissing = payload['password'] === undefined
+					|| payload['password'] === null;
+
+				if (hasPasswordIdentity && passwordMissing) {
 					throw new InvalidPayloadError({
 						reason: 'A password identity needs a password',
 					});

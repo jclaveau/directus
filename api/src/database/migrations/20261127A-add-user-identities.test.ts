@@ -43,6 +43,7 @@ describe('up', () => {
 			auth_data: null,
 		}]);
 
+		tracker.on.insert('directus_user_identities').response([]);
 		tracker.on.any(() => true).response([]);
 
 		await up(db);
@@ -71,6 +72,7 @@ describe('up', () => {
 			auth_data: null,
 		}]);
 
+		tracker.on.insert('directus_user_identities').response([]);
 		tracker.on.any(() => true).response([]);
 
 		await up(db);
@@ -101,6 +103,7 @@ describe('down', () => {
 			auth_data: null,
 		}]);
 
+		tracker.on.update('directus_users').response([]);
 		tracker.on.any(() => true).response([]);
 
 		await down(db);

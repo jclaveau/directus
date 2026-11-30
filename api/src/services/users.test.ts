@@ -1383,8 +1383,14 @@ describe('Integration Tests', () => {
 					}));
 
 				await expect(service.createMany([
-					{ identities: [{ kind: 'password', value: 'Ada@example.com' }] },
-					{ identities: [{ kind: 'password', value: 'ada@example.com' }] },
+					{
+						identities: [{ kind: 'password', value: 'Ada@example.com' }],
+						password: 'first-password',
+					},
+					{
+						identities: [{ kind: 'password', value: 'ada@example.com' }],
+						password: 'second-password',
+					},
 				], opts)).rejects.toStrictEqual(new RecordNotUniqueError({
 					collection: 'directus_user_identities',
 					field: 'value',
@@ -1415,7 +1421,10 @@ describe('Integration Tests', () => {
 					}));
 
 				await expect(service.createMany(
-					[{ identities: [{ kind: 'password', value: 'Ada@Example.com' }] }],
+					[{
+						identities: [{ kind: 'password', value: 'Ada@Example.com' }],
+						password: 'new-password',
+					}],
 					opts,
 				)).rejects.toStrictEqual(new RecordNotUniqueError({
 					collection: 'directus_user_identities',
