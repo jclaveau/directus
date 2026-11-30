@@ -855,7 +855,7 @@ export class UsersService extends ItemsService {
 		const settings = await readPublicRegistrationOrRefuse(
 			{ knex: this.knex, schema: this.schema },
 			getAuthProviders().some(
-				(authProvider) => authProvider.name === EMAIL_AUTH_PROVIDER || authProvider.name !== '',
+				(authProvider) => authProvider.name === EMAIL_AUTH_PROVIDER,
 			)
 				? env['AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION']
 				: false,
