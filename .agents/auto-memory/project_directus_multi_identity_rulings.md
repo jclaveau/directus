@@ -277,9 +277,13 @@ logout call the provider that opened the session.
   jean's round-2 view on Rule 13), and refuseUnrevertibleUsers names the users whose
   address another account also holds, before writing: "The users ["ada","bob"] hold
   the same address: give one of them another address, then revert." Plus the
-  >128-char refusal of round-2 13 A. Still open: 1.4 (add takes a password when the
-  account has none), 1.5 (admin create without password refused), 1.6 (`invited`
-  exempt).
+  >128-char refusal of round-2 13 A. **1.4 A** (jean 2026-11-30): `POST /users/me/identities`
+  kind password takes a `password`, required when the account has none, refused when
+  it has one. **1.5 A**: an admin's users create with a password identity and no
+  password is refused ("Invalid payload. A password identity needs a password."), the
+  admin invites instead. **1.6 (jean): an invite should be created WITH a password**,
+  no `invited` exemption; asked back: A random unknown password hashed vs B admin-typed.
+  1.7 asked: acceptInvite also marks the identity verified.
 - **Autoreview Rules ruled, jean 2026-11-30 (no build go):** 1 A (LDAP register
   refused before the bind, link bind limited as a login), 2 A (SSO register applies
   `public_registration_email_filter`), 3 A (identity write purges the CURRENT_USER
