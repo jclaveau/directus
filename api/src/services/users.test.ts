@@ -2745,6 +2745,24 @@ describe('Integration Tests', () => {
 			});
 		});
 
+		describe('a nested identity write (point 3 A)', () => {
+			it('flushes the $CURRENT_USER contexts', async () => {
+				const flushContexts = vi
+					.spyOn(UsersService.prototype as any, 'flushIdentityContexts')
+					.mockResolvedValueOnce(undefined);
+
+				await (service as any).applyUpdateSideEffects(
+					[{
+						data: { identities: { delete: ['identity-id-9'] } },
+						keys: ['user-id-64'],
+					}],
+					{},
+				);
+
+				expect(flushContexts.mock.calls).toStrictEqual([[]]);
+			});
+		});
+
 		describe('readPublicRegistrationOrRefuse (point 32 B)', () => {
 			it.each([undefined, true])('opens with the setting on and the flag %s', async (
 				providerFlag,
