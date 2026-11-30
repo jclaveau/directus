@@ -191,8 +191,9 @@ Feature: An SSO register creates the user, a later login updates it
       |           kay@sso.example.com |                                            |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete | with |
-      | 1       | directus_access          | 1      | 0      | 0      | 0      | 0    |
+      | 1       | directus_access          | 2      | 0      | 0      | 0      | 0    |
       | 1       | directus_activity        | 0      | 1      | 0      | 0      | 0    |
+      | 1       | directus_roles           | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_sessions        | 0      | 1      | 0      | 1      | 0    |
       | 1       | directus_settings        | 2      | 0      | 0      | 0      | 0    |
       | 1       | directus_user_identities | 3      | 1      | 1      | 0      | 0    |
@@ -313,9 +314,8 @@ Feature: An SSO register creates the user, a later login updates it
       | profile:                                  | body:                  |
       |   sub: eve-filtered-oauth                 |   errors:              |
       |   email: eve-filtered@sso.example.com     |     - message: >-      |
-      |                                           |         You don't have |
-      |                                           |         permission to  |
-      |                                           |         access this.   |
+      |                                           |         Invalid        |
+      |                                           |         payload        |
       | method: GET                               | code: 200              |+
       | path: /users                              | body:                  |
       | query:                                    |   data: []             |

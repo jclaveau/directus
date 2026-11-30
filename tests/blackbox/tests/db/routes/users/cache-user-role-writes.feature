@@ -245,6 +245,7 @@ Feature: A user's role, status and deletion purge the cache as today
       | 1       | directus_settings        | 1      | 0      | 0      | 0      |
       | 1       | directus_user_identities | 1      | 0      | 1      | 0      |
       | 1       | directus_users           | 2      | 0      | 1      | 0      |
+      | 2       | cache_user_accept_notes  | 1      | 0      | 0      | 0      |
       | 2       | directus_users           | 1      | 0      | 0      | 0      |
 
   Scenario: a user invited again into the same role keeps the cached read

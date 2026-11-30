@@ -2488,7 +2488,7 @@ describe('Integration Tests', () => {
 				expect(signToken).toHaveBeenCalledWith(
 					{ identity: 'user-id-1', scope: 'identity-verification' },
 					expect.any(String),
-					{ expiresIn: undefined, issuer: 'directus' },
+					{ expiresIn: '7d', issuer: 'directus' },
 				);
 
 				expect(MailService.prototype.send).toHaveBeenCalledWith({
@@ -2642,8 +2642,9 @@ describe('Integration Tests', () => {
 			});
 
 			it('refuses a mail past the login attempts', async () => {
-				const fixedNow = vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
-				onTestFinished(() => fixedNow.mockRestore());
+				// The limiter reads `new Date()` as well as `Date.now()`
+				vi.useFakeTimers({ now: 1_764_460_800_000, toFake: ['Date'] });
+				onTestFinished(() => vi.useRealTimers());
 
 				tracker.on.select('directus_user_identities').response([
 					{
