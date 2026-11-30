@@ -152,7 +152,7 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
       |     direct-<run>@example.com         |       first_name: >- |
       |                                      |         direct-<run> |
       | method: POST                         | code: 200            |+
-      | path: /auth/login                    |                      |
+      | path: /auth/login/email              |                      |
       | payload:                             |                      |
       |   email: direct-<run>@example.com    |                      |
       |   password: registered-password      |                      |

@@ -58,7 +58,8 @@ const serverLogConfig: Record<string, string> = process.env['TEST_SAVE_LOGS']
 	: {};
 
 const directusAuthConfig = {
-	AUTH_PROVIDERS: 'saml',
+	AUTH_PROVIDERS: 'email,saml',
+	AUTH_EMAIL_DRIVER: 'local',
 	AUTH_SAML_DRIVER: 'saml',
 	AUTH_SAML_REQUIRE_VERIFIED_EMAIL: 'false',
 	AUTH_SAML_ALLOW_PUBLIC_REGISTRATION: 'true',

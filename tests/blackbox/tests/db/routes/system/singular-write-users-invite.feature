@@ -76,7 +76,7 @@ Feature: A user is invited, re-invited and accepts the invitation
       |   filter[identities][value][_eq]: >-   |                              |
       |     accepting-<run>@example.com        |                              |
       | method: POST                           | code: 200                    |+
-      | path: /auth/login                      |                              |
+      | path: /auth/login/email                |                              |
       | payload:                               |                              |
       |   email: accepting-<run>@example.com   |                              |
       |   password: accepted-password          |                              |

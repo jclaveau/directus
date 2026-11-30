@@ -369,7 +369,7 @@ jobs:
           docker exec "$PG" psql -U directus -d directus -c \
             "UPDATE directus_policies SET db_connections='premium' WHERE admin_access = true;"
 
-          # Auto-login endpoint: relays a server-side session /auth/login to the browser,
+          # Auto-login endpoint: relays a server-side session /auth/login/email to the browser,
           # so opening <url>/auto-login lands in the Data Studio with no password typing.
           # Extensions load as the dependencies of the PACKAGE_FILE_LOCATION package.
           AUTO_LOGIN=preview-extensions/node_modules/directus-extension-auto-login
@@ -402,7 +402,7 @@ jobs:
               router.get('/', async (req, res) => {
                 try {
                   const port = env.PORT ?? 8055;
-                  const upstream = await fetch(`http://127.0.0.1:${port}/auth/login`, {
+                  const upstream = await fetch(`http://127.0.0.1:${port}/auth/login/email`, {
                     method: 'POST',
                     headers: { 'content-type': 'application/json' },
                     body: JSON.stringify({
@@ -412,7 +412,7 @@ jobs:
                     }),
                   });
                   if (!upstream.ok) {
-                    logger.error(`auto-login: /auth/login returned ${upstream.status}`);
+                    logger.error(`auto-login: /auth/login/email returned ${upstream.status}`);
                     res.status(502).send('auto-login failed');
                     return;
                   }
@@ -494,7 +494,7 @@ jobs:
           cat > /tmp/seed.mjs <<'JS'
           const BASE = 'http://localhost:8055';
 
-          const login = await fetch(`${BASE}/auth/login`, {
+          const login = await fetch(`${BASE}/auth/login/email`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ email: 'admin@example.com', password: process.env.ADMIN_PASSWORD }),
@@ -610,7 +610,7 @@ jobs:
           import { writeFileSync } from 'node:fs';
           const BASE = 'http://localhost:8055';
 
-          const login = await fetch(`${BASE}/auth/login`, {
+          const login = await fetch(`${BASE}/auth/login/email`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ email: 'admin@example.com', password: process.env.ADMIN_PASSWORD }),

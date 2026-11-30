@@ -57,7 +57,7 @@ describe(oneLine`
 
 		async function login() {
 			const response = await request(getUrl(vendor, env))
-				.post('/auth/login')
+				.post('/auth/login/email')
 				.send(credentials);
 
 			expect(response.statusCode).toBe(200);

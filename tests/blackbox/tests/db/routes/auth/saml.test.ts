@@ -214,7 +214,7 @@ describe('/auth/login/saml', () => {
 				.expect(200);
 
 			const sessionLogin = await request(getUrl(vendor))
-				.post('/auth/login')
+				.post('/auth/login/email')
 				.send({ email: linkEmail, password: 'saml-link-pass', mode: 'session' })
 				.expect(200);
 

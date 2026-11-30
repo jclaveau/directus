@@ -184,7 +184,7 @@ Feature: A read runs the statements its query needs, and no more
     When these requests get these responses:
       | request                                    | response         |
       | method: POST                               | code: 200        |+
-      | path: /auth/login                          |                  |
+      | path: /auth/login/email                    |                  |
       | payload:                                   |                  |
       |   email: read-statement-counts@default.com |                  |
       |   password: read-statement-counts-password |                  |
@@ -211,7 +211,7 @@ Feature: A read runs the statements its query needs, and no more
     When these requests get these responses:
       | request                                    | response         |
       | method: POST                               | code: 200        |+
-      | path: /auth/login                          |                  |
+      | path: /auth/login/email                    |                  |
       | payload:                                   |                  |
       |   email: read-statement-counts@default.com |                  |
       |   password: read-statement-counts-password |                  |

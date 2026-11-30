@@ -141,7 +141,7 @@ Feature: A user requests a password reset and resets the password
       |     hash: 570182ad                     |                                     |
       |   password: second-password            |                                     |
       | method: POST                           | code: 200                           |+
-      | path: /auth/login                      |                                     |
+      | path: /auth/login/email                |                                     |
       | payload:                               |                                     |
       |   email: resetting-<run>@example.com   |                                     |
       |   password: reset-password             |                                     |
@@ -197,7 +197,7 @@ Feature: A user requests a password reset and resets the password
       |     hash: 33c587                        |                               |
       |   password: second-password             |                               |
       | method: POST                            | code: 200                     |+
-      | path: /auth/login                       |                               |
+      | path: /auth/login/email                 |                               |
       | payload:                                |                               |
       |   email: nopassword-<run>@example.com   |                               |
       |   password: reset-password              |                               |

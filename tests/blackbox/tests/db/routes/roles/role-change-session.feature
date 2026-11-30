@@ -61,7 +61,7 @@ Feature: A role change reaches a static token at once, a session at its next log
       |   role: <reader-role>                |           |
       |   token: mover-<run>                 |           |
       | method: POST                         | code: 200 |+
-      | path: /auth/login                    |           |
+      | path: /auth/login/email              |           |
       | payload:                             |           |
       |   email: mover-<run>@example.com     |           |
       |   password: mover-password           |           |
@@ -93,7 +93,7 @@ Feature: A role change reaches a static token at once, a session at its next log
       | query:                           |     - label: v1                    |
       |   fields: label                  |                                    |
       | method: POST                     | code: 200                          |+
-      | path: /auth/login                |                                    |
+      | path: /auth/login/email          |                                    |
       | payload:                         |                                    |
       |   email: mover-<run>@example.com |                                    |
       |   password: mover-password       |                                    |
@@ -198,7 +198,7 @@ Feature: A role change reaches a static token at once, a session at its next log
       |   password: mover-password               |           |
       |   role: <reader-role>                    |           |
       | method: POST                             | code: 200 |+
-      | path: /auth/login                        |           |
+      | path: /auth/login/email                  |           |
       | payload:                                 |           |
       |   email: refresher-<run>@example.com     |           |
       |   password: mover-password               |           |

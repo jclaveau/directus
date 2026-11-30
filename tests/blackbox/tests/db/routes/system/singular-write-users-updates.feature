@@ -236,14 +236,14 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   policies:                            |           |
       |     - policy: <session-policy>         |           |
       | method: POST                           | code: 200 |+
-      | path: /auth/login                      |           |
+      | path: /auth/login/email                |           |
       | payload:                               |           |
       |   email: session-<run>@example.com     |           |
       |   password: first-password             |           |
       |   mode: session                        |           |
       | remember_session: kept-session         |           |
       | method: POST                           | code: 200 |+
-      | path: /auth/login                      |           |
+      | path: /auth/login/email                |           |
       | payload:                               |           |
       |   email: session-<run>@example.com     |           |
       |   password: first-password             |           |
@@ -331,7 +331,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   kind: email                         |                                      |
       |   value: added-<run>@example.com      |                                      |
       | method: POST                          | code: 401                            |+
-      | path: /auth/login                     | body:                                |
+      | path: /auth/login/email               | body:                                |
       | payload:                              |   errors:                            |
       |   email: added-<run>@example.com      |     - message: >-                    |
       |   password: added-password            |         Invalid user credentials.    |
@@ -341,7 +341,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | payload:                              |                                      |
       |   password: added-password            |                                      |
       | method: POST                          | code: 200                            |+
-      | path: /auth/login                     |                                      |
+      | path: /auth/login/email               |                                      |
       | payload:                              |                                      |
       |   email: added-<run>@example.com      |                                      |
       |   password: added-password            |                                      |

@@ -12,7 +12,7 @@ defineSsoFeature(
 		const oauthUrl = issuerUrlByProvider['mockoauth'];
 
 		return {
-			AUTH_PROVIDERS: 'mockoauth,mockopenid',
+			AUTH_PROVIDERS: 'email,mockoauth,mockopenid',
 
 			AUTH_MOCKOAUTH_DRIVER: 'oauth2',
 			AUTH_MOCKOAUTH_MODE: 'json',

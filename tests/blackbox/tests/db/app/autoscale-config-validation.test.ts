@@ -428,7 +428,7 @@ describe('The autoscale configuration is checked before it is stored', () => {
 
 				// Non-vacuous: a spec that came back empty would pass every line
 				// above it.
-				expect(other.paths).toContain('/auth/login');
+				expect(other.paths).toContain('/auth/login/email');
 			}
 		});
 	});
