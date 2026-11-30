@@ -483,3 +483,12 @@ logout call the provider that opened the session.
   `AUTH_EMAIL_ENABLED=false`); autoreview Rules 1-2; jean asked whether providers could
   be core extensions like `packages/core-extensions/subscriptions` (#680) — this
   reopens round-6 Rule 2 ("driver list closed"), answered as a separate issue.
+- 2026-11-30, Rule 4 A + login route: jean "align the email provider with the others in
+  terms of env var / config"; "/auth/login/email should be preferred above /auth/login
+  even if it requires patching the sdk"; one consumer only, no upstream compat. Built
+  be5e1c2d7a..d12d6a2e72: provider `email` (`EMAIL_AUTH_PROVIDER`) on only when listed
+  in `AUTH_PROVIDERS` with `AUTH_EMAIL_DRIVER=local` (env defaults `['email']`/`local`);
+  `/auth/login` removed, SDK default `/auth/login/email`; `AUTH_DISABLE_DEFAULT` refused
+  at boot; `AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION`; app shows email forms only when
+  listed. This settles autoreview Rules 1-2 as A. Open: stale-flag boot refusal,
+  GraphQL/websocket login error when email unlisted, non-en locales `default_provider`.
