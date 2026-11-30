@@ -270,6 +270,16 @@ logout call the provider that opened the session.
   13 A's "drop the copy" for them), add route takes a password when the account has
   none, admin users create with no password refused (invite instead), `invited`
   status exempt.
+- **1.3 A + 13 A, jean 2026-11-30 (no build go):** up() writes an SSO user's legacy
+  address on the SSO row's `email` column only, NO password identity (upstream an SSO
+  provider user never logged in with a password; the build's password row had no
+  ruling behind it). So down() KEEPS the copy from the SSO row's email (reverses
+  jean's round-2 view on Rule 13), and refuseUnrevertibleUsers names the users whose
+  address another account also holds, before writing: "The users ["ada","bob"] hold
+  the same address: give one of them another address, then revert." Plus the
+  >128-char refusal of round-2 13 A. Still open: 1.4 (add takes a password when the
+  account has none), 1.5 (admin create without password refused), 1.6 (`invited`
+  exempt).
 - **Autoreview Rules ruled, jean 2026-11-30 (no build go):** 1 A (LDAP register
   refused before the bind, link bind limited as a login), 2 A (SSO register applies
   `public_registration_email_filter`), 3 A (identity write purges the CURRENT_USER
