@@ -1544,10 +1544,12 @@ describe('Integration Tests', () => {
 					= testEnv['AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION'];
 
 				testEnv['AUTH_PROVIDERS'] = ['github'];
+				testEnv['AUTH_GITHUB_DRIVER'] = 'oauth2';
 				testEnv['AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION'] = true;
 
 				onTestFinished(() => {
 					testEnv['AUTH_PROVIDERS'] = ['email'];
+					delete testEnv['AUTH_GITHUB_DRIVER'];
 
 					testEnv['AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION']
 						= foundAllowRegistration;
