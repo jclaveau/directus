@@ -275,7 +275,7 @@ describe('OAuth2AuthDriver getIdentity with a verified email required', () => {
 
 		knexTracker.on.select('directus_user_identities').response(undefined);
 
-		const userId = await new OAuth2AuthDriver(
+		const knownIdentity = await new OAuth2AuthDriver(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'github',
@@ -293,7 +293,13 @@ describe('OAuth2AuthDriver getIdentity with a verified email required', () => {
 			{ purpose: 'login', linkUser: null },
 		);
 
-		expect(userId).toBe('user-1');
+		expect(knownIdentity).toEqual({
+			id: 'identity-1',
+			user: 'user-1',
+			kind: 'github',
+			value: 'Ada',
+		});
+
 		expect(mockedDeps.updateOne).not.toHaveBeenCalled();
 
 		expect(mockedDeps.updateIdentity.mock.calls).toEqual([[
@@ -334,7 +340,7 @@ describe('OAuth2AuthDriver getIdentity with a verified email required', () => {
 		knexTracker.on.select('directus_user_identities').response(undefined);
 		mockedDeps.emailVerified = false;
 
-		const userId = await new OAuth2AuthDriver(
+		const knownIdentity = await new OAuth2AuthDriver(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'github',
@@ -352,7 +358,13 @@ describe('OAuth2AuthDriver getIdentity with a verified email required', () => {
 			{ purpose: 'login', linkUser: null },
 		);
 
-		expect(userId).toBe('user-1');
+		expect(knownIdentity).toEqual({
+			id: 'identity-1',
+			user: 'user-1',
+			kind: 'github',
+			value: 'Ada',
+		});
+
 		expect(mockedDeps.updateOne).not.toHaveBeenCalled();
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 

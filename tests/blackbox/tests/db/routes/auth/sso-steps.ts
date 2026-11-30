@@ -35,7 +35,7 @@ type LoginCell = {
 };
 
 type RequestCell = {
-	method: 'GET' | 'POST';
+	method: 'GET' | 'POST' | 'PATCH';
 	path: string;
 	query?: Record<string, string>;
 	payload?: unknown;
@@ -273,9 +273,17 @@ function sendRequest(
 	const { method, path, query = {}, payload } = requestCell;
 	const instanceUrl = getUrl(vendor, ssoInstance.vendorEnv);
 
-	const pendingRequest = method === 'GET'
-		? request(instanceUrl).get(path)
-		: request(instanceUrl).post(path);
+	const sendByMethod = {
+		GET: () => request(instanceUrl).get(path),
+		POST: () => request(instanceUrl).post(path),
+		PATCH: () => request(instanceUrl).patch(path),
+	}[method];
+
+	if (sendByMethod === undefined) {
+		throw new Error(`sso-steps.ts sends no method ${JSON.stringify(method)}`);
+	}
+
+	const pendingRequest = sendByMethod();
 
 	pendingRequest.query(query).set('Authorization', AUTH);
 

@@ -22,6 +22,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       |   target_collection: directus_users          |                      |
       |   target:                                    |                      |
       |     id: 5e1f0000-0000-4000-8000-000000000011 |                      |
+      |     password: user-password                  |                      |
       |     identities:                              |                      |
       |       - kind: password                       |                      |
       |         value: a2o-create@write.email        |                      |
@@ -37,6 +38,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | request | table                    | select | insert | update | delete |
       | 1       | directus_activity        | 0      | 3      | 0      | 0      |
       | 1       | directus_revisions       | 0      | 3      | 2      | 0      |
+      | 1       | directus_settings        | 1      | 0      | 0      | 0      |
       | 1       | directus_user_identities | 2      | 1      | 0      | 0      |
       | 1       | directus_users           | 2      | 1      | 0      | 0      |
       | 1       | test_write_user_link     | 1      | 1      | 0      | 0      |
@@ -70,6 +72,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | 1       | directus_access          | 1      | 0      | 0      | 0      |
       | 1       | directus_activity        | 0      | 2      | 0      | 0      |
       | 1       | directus_revisions       | 0      | 2      | 1      | 0      |
+      | 1       | directus_settings        | 1      | 0      | 0      | 0      |
       | 1       | directus_user_identities | 3      | 1      | 0      | 0      |
       | 1       | directus_users           | 2      | 1      | 0      | 0      |
       | 2       | directus_access          | 1      | 0      | 0      | 0      |
@@ -121,6 +124,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | 2       | directus_activity        | 0      | 2      | 0      | 0      | 0    |
       | 2       | directus_revisions       | 0      | 2      | 1      | 0      | 0    |
       | 2       | directus_roles           | 1      | 0      | 0      | 0      | 0    |
+      | 2       | directus_settings        | 1      | 0      | 0      | 0      | 0    |
       | 2       | directus_user_identities | 3      | 1      | 0      | 0      | 0    |
       | 2       | directus_users           | 2      | 1      | 0      | 0      | 0    |
       | 3       | directus_access          | 1      | 1      | 0      | 0      | 0    |
@@ -173,6 +177,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | 1       | directus_access          | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_activity        | 0      | 2      | 0      | 0      | 0    |
       | 1       | directus_revisions       | 0      | 2      | 1      | 0      | 0    |
+      | 1       | directus_settings        | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_user_identities | 3      | 1      | 0      | 0      | 0    |
       | 1       | directus_users           | 2      | 1      | 0      | 0      | 0    |
       | 2       | directus_access          | 1      | 1      | 0      | 0      | 0    |
@@ -232,6 +237,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | 2       | directus_access          | 1      | 0      | 0      | 0      |
       | 2       | directus_activity        | 0      | 2      | 0      | 0      |
       | 2       | directus_revisions       | 0      | 2      | 1      | 0      |
+      | 2       | directus_settings        | 1      | 0      | 0      | 0      |
       | 2       | directus_user_identities | 3      | 1      | 0      | 0      |
       | 2       | directus_users           | 2      | 1      | 0      | 0      |
       | 3       | directus_access          | 4      | 0      | 0      | 0      |
@@ -250,6 +256,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       |   users:                                          |                         |
       |     create:                                       |                         |
       |       - id: 5e1f0000-0000-4000-8000-000000000016  |                         |
+      |         password: user-password                   |                         |
       |         identities:                               |                         |
       |           - kind: password                        |                         |
       |             value: role-created@write.email       |                         |
@@ -267,6 +274,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | 1       | directus_activity        | 0      | 3      | 0      | 0      |
       | 1       | directus_revisions       | 0      | 2      | 1      | 0      |
       | 1       | directus_roles           | 5      | 0      | 0      | 0      |
+      | 1       | directus_settings        | 1      | 0      | 0      | 0      |
       | 1       | directus_user_identities | 2      | 1      | 0      | 0      |
       | 1       | directus_users           | 3      | 1      | 0      | 0      |
 
@@ -304,6 +312,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | 1       | directus_access          | 1      | 0      | 0      | 0      |
       | 1       | directus_activity        | 0      | 2      | 0      | 0      |
       | 1       | directus_revisions       | 0      | 2      | 1      | 0      |
+      | 1       | directus_settings        | 1      | 0      | 0      | 0      |
       | 1       | directus_user_identities | 3      | 1      | 0      | 0      |
       | 1       | directus_users           | 2      | 1      | 0      | 0      |
       | 2       | directus_access          | 4      | 0      | 0      | 0      |
@@ -344,6 +353,7 @@ Feature: A nested write to users, roles or policies hands its user checks up
       | 1       | directus_access          | 1      | 0      | 0      | 0      |
       | 1       | directus_activity        | 0      | 2      | 0      | 0      |
       | 1       | directus_revisions       | 0      | 2      | 1      | 0      |
+      | 1       | directus_settings        | 1      | 0      | 0      | 0      |
       | 1       | directus_user_identities | 3      | 1      | 0      | 0      |
       | 1       | directus_users           | 2      | 1      | 0      | 0      |
       | 2       | directus_access          | 4      | 0      | 0      | 0      |

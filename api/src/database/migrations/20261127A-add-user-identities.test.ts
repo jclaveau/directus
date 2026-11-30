@@ -51,10 +51,10 @@ describe('up', () => {
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
 			null,
 			new Date(1_764_460_800_000),
-			'ada@x.test',
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			'github',
 			true,
+			'ada@x.test',
 			'ada',
 			'12345',
 			true,
@@ -136,10 +136,10 @@ describe('up', () => {
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
 			null,
 			new Date(1_764_460_800_000),
-			null,
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			'password',
 			true,
+			null,
 			'bob',
 			'bob@x.test',
 			false,

@@ -33,7 +33,7 @@ Feature: Without a role mapping, an SSO login keeps the default role
       |     - role                      |     role: >-                               |
       |   filter:                       |       d70c0943-5b55-4c5d-a613-f539a27a57f5 |
       |     identities:                 |                                            |
-      |       email:                    |                                            |
+      |       provider_email:           |                                            |
       |         _eq: >-                 |                                            |
       |           noa@nomap.example.com |                                            |
       | login: mockoauth                | code: 302                                  |+
@@ -64,7 +64,7 @@ Feature: Without a role mapping, an SSO login keeps the default role
       |     - role                      |     role: >-                               |
       |   filter:                       |       d70c0943-5b55-4c5d-a613-f539a27a57f5 |
       |     identities:                 |                                            |
-      |       email:                    |                                            |
+      |       provider_email:           |                                            |
       |         _eq: >-                 |                                            |
       |           ida@nomap.example.com |                                            |
       | login: mockopenid               | code: 302                                  |+

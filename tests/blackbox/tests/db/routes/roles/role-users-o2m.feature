@@ -63,6 +63,7 @@ Feature: A role's users list moves users in and takes the others out
       |   users:                               |                                       |
       |     - id: <second-user>                |                                       |
       |     - first_name: third-<run>          |                                       |
+      |       password: user-password          |                                       |
       |       identities:                      |                                       |
       |       - value: third-<run>@example.com |                                       |
       |         kind: password                 |                                       |
@@ -105,6 +106,7 @@ Feature: A role's users list moves users in and takes the others out
       | 3       | directus_activity        | 0      | 5      | 0      | 0      | 0    |
       | 3       | directus_revisions       | 0      | 4      | 1      | 0      | 0    |
       | 3       | directus_roles           | 6      | 0      | 0      | 0      | 0    |
+      | 3       | directus_settings        | 1      | 0      | 0      | 0      | 0    |
       | 3       | directus_user_identities | 4      | 1      | 0      | 0      | 0    |
       | 3       | directus_users           | 9      | 1      | 2      | 0      | 0    |
       | 4       | directus_access          | 2      | 0      | 0      | 0      | 0    |

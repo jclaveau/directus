@@ -133,10 +133,15 @@ describe.each(vendors)('%s', (vendor) => {
 					}))],
 				);
 
+				// A password identity needs its password
+				const payload = path === '/users'
+					? { ...rowToCreate, password: 'user-password' }
+					: rowToCreate;
+
 				const response = await request(getUrl(vendor))
 					.post(path)
 					.query({ fields: 'id' })
-					.send(rowToCreate)
+					.send(payload)
 					.set('Authorization', AUTH);
 
 				expect(response.statusCode).toEqual(200);

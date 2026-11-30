@@ -135,7 +135,11 @@ describe('a comment mention in its caller\'s transaction', () => {
 		queryTracker.on.insert('directus_notifications').response([7]);
 
 		queryTracker.on.select('directus_user_identities')
-			.response([{ value: 'jane@example.com' }]);
+			.response([{
+				kind: 'password',
+				value: 'jane@example.com',
+				provider_email: null,
+			}]);
 
 		vi.mocked(UsersService.prototype.readByQuery).mockResolvedValue(withMeta([{
 			id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',

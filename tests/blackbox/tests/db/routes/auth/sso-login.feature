@@ -12,7 +12,8 @@ Feature: An SSO register creates the user, a later login updates it
     and puts it back as it found it once its scenarios ran.
   - The providers hand `<sub>-refresh-<n>` out as refresh tokens, n counting
     the ones that subject got. Directus stores the one a login brings, then
-    trades it at once, and again on every refresh: it keeps the last one.
+    trades it at once, and again on every refresh: it keeps the last one, in
+    `auth_data`, which a read conceals.
   - Both give the group "staff" the role 5b3e8f0a-... (sso_staff), the
     group "auditors" the role 0c6f2a9d-... (sso_auditors), anyone else the
     default role d70c0943-... A user in several mapped groups gets one role:
@@ -36,8 +37,8 @@ Feature: An SSO register creates the user, a later login updates it
       |     - identities.kind           |     - kind: mockoauth                      |
       |     - identities.value          |       value: ada-oauth                     |
       |     - identities.provider_email |       provider_email: ada@sso.example.com  |
-      |     - identities.auth_data      |       auth_data:                           |
-      |     - first_name                |         refreshToken: ada-oauth-refresh-2  |
+      |     - identities.auth_data      |       auth_data: '**********'              |
+      |     - first_name                |                                            |
       |     - last_name                 |     first_name: Ada                        |
       |     - role                      |     last_name: Lovelace                    |
       |   filter:                       |     role: >-                               |
@@ -60,8 +61,8 @@ Feature: An SSO register creates the user, a later login updates it
       |     - identities.kind           |     - kind: mockoauth                      |
       |     - identities.value          |       value: ada-oauth                     |
       |     - identities.provider_email |       provider_email: ada@sso.example.com  |
-      |     - identities.auth_data      |       auth_data:                           |
-      |     - first_name                |         refreshToken: ada-oauth-refresh-4  |
+      |     - identities.auth_data      |       auth_data: '**********'              |
+      |     - first_name                |                                            |
       |     - last_name                 |     first_name: Augusta                    |
       |     - role                      |     last_name: King                        |
       |   filter:                       |     role: >-                               |
@@ -79,8 +80,8 @@ Feature: An SSO register creates the user, a later login updates it
       | query:                          |   data:                                    |
       |   fields:                       |   - identities:                            |
       |     - identities.kind           |     - kind: mockoauth                      |
-      |     - identities.auth_data      |       auth_data:                           |
-      |   filter:                       |         refreshToken: ada-oauth-refresh-5  |
+      |     - identities.auth_data      |       auth_data: '**********'              |
+      |   filter:                       |                                            |
       |     identities:                 |                                            |
       |       provider_email:           |                                            |
       |         _eq: >-                 |                                            |
@@ -102,8 +103,8 @@ Feature: An SSO register creates the user, a later login updates it
       |     - identities.kind            |     - kind: mockopenid                       |
       |     - identities.value           |       value: grace-openid                    |
       |     - identities.provider_email  |       provider_email: grace@sso.example.com  |
-      |     - identities.auth_data       |       auth_data:                             |
-      |     - first_name                 |         refreshToken: grace-openid-refresh-2 |
+      |     - identities.auth_data       |       auth_data: '**********'                |
+      |     - first_name                 |                                              |
       |     - last_name                  |     first_name: Grace                        |
       |     - role                       |     last_name: Hopper                        |
       |   filter:                        |     role: >-                                 |
@@ -125,8 +126,8 @@ Feature: An SSO register creates the user, a later login updates it
       |     - identities.kind            |     - kind: mockopenid                       |
       |     - identities.value           |       value: grace-openid                    |
       |     - identities.provider_email  |       provider_email: grace@sso.example.com  |
-      |     - identities.auth_data       |       auth_data:                             |
-      |     - first_name                 |         refreshToken: grace-openid-refresh-4 |
+      |     - identities.auth_data       |       auth_data: '**********'                |
+      |     - first_name                 |                                              |
       |     - last_name                  |     first_name: Amazing                      |
       |     - role                       |     last_name: Grace                         |
       |   filter:                        |     role: >-                                 |
@@ -144,8 +145,8 @@ Feature: An SSO register creates the user, a later login updates it
       | query:                           |   data:                                      |
       |   fields:                        |   - identities:                              |
       |     - identities.kind            |     - kind: mockopenid                       |
-      |     - identities.auth_data       |       auth_data:                             |
-      |   filter:                        |         refreshToken: grace-openid-refresh-5 |
+      |     - identities.auth_data       |       auth_data: '**********'                |
+      |   filter:                        |                                              |
       |     identities:                  |                                              |
       |       provider_email:            |                                              |
       |         _eq: >-                  |                                              |
@@ -190,9 +191,8 @@ Feature: An SSO register creates the user, a later login updates it
       |           kay@sso.example.com |                                            |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete | with |
-      | 1       | directus_access          | 2      | 0      | 0      | 0      | 0    |
+      | 1       | directus_access          | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_activity        | 0      | 1      | 0      | 0      | 0    |
-      | 1       | directus_roles           | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_sessions        | 0      | 1      | 0      | 1      | 0    |
       | 1       | directus_settings        | 2      | 0      | 0      | 0      | 0    |
       | 1       | directus_user_identities | 3      | 1      | 1      | 0      | 0    |

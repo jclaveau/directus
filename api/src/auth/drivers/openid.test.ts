@@ -276,7 +276,7 @@ describe('OpenIDAuthDriver getIdentity with a verified email required', () => {
 		knexTracker.on.select('directus_user_identities').response(undefined);
 		mockedDeps.emailVerified = false;
 
-		const userId = await new OpenIDAuthDriver(
+		const knownIdentity = await new OpenIDAuthDriver(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'oidc',
@@ -290,7 +290,13 @@ describe('OpenIDAuthDriver getIdentity with a verified email required', () => {
 			{ purpose: 'login', linkUser: null },
 		);
 
-		expect(userId).toBe('user-1');
+		expect(knownIdentity).toEqual({
+			id: 'identity-1',
+			user: 'user-1',
+			kind: 'oidc',
+			value: 'Ada',
+		});
+
 		expect(mockedDeps.updateOne).not.toHaveBeenCalled();
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 
@@ -329,7 +335,7 @@ describe('OpenIDAuthDriver getIdentity with a verified email required', () => {
 
 		knexTracker.on.select('directus_user_identities').response(undefined);
 
-		const userId = await new OpenIDAuthDriver(
+		const knownIdentity = await new OpenIDAuthDriver(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'oidc',
@@ -343,7 +349,13 @@ describe('OpenIDAuthDriver getIdentity with a verified email required', () => {
 			{ purpose: 'login', linkUser: null },
 		);
 
-		expect(userId).toBe('user-1');
+		expect(knownIdentity).toEqual({
+			id: 'identity-1',
+			user: 'user-1',
+			kind: 'oidc',
+			value: 'Ada',
+		});
+
 		expect(mockedDeps.updateOne).not.toHaveBeenCalled();
 
 		expect(mockedDeps.updateIdentity.mock.calls).toEqual([[
