@@ -595,11 +595,14 @@ export class AuthenticationService {
 				? await fetchIdentityById(this.knex, identityId) ?? null
 				: null;
 
-			const provider = getAuthProvider(
+			// Rule 4 A: a provider no longer listed still ends its sessions
+			const provider = findAuthProvider(
 				toSessionProviderName(userRow.id, sessionIdentity?.kind ?? null)!,
 			);
 
-			await provider.logout(clone({ ...userRow, identity: sessionIdentity }));
+			if (provider) {
+				await provider.logout(clone({ ...userRow, identity: sessionIdentity }));
+			}
 
 			await this.knex.delete().from('directus_sessions').where('token', refreshToken);
 		}

@@ -31,7 +31,7 @@ const state = vi.hoisted(() => {
 		},
 		providerNames: [] as string[],
 		providerNameByKind: { email: 'email' } as Record<string, string>,
-		foundProviders: {} as Record<string, { verify: (...args: any[]) => any }>,
+		foundProviders: {} as Record<string, object>,
 		passwordMatches: false,
 	};
 });
@@ -68,6 +68,8 @@ vi.mock('../auth.js', () => {
 			return state.provider;
 		},
 		findAuthProvider: (providerName: string) => {
+			state.providerNames.push(providerName);
+
 			return state.foundProviders[providerName];
 		},
 		findProviderNameByKind: (identityKind: string) => {
@@ -471,6 +473,7 @@ describe('a logout calling the provider of the session identity', () => {
 		tracker = createTracker(db);
 		tracker.on.delete('directus_sessions').response(1);
 		state.providerNames = [];
+		state.foundProviders = { email: state.provider, github: state.provider };
 		state.provider.logout.mockClear();
 	});
 
@@ -583,6 +586,40 @@ describe('a logout calling the provider of the session identity', () => {
 			role: 'role-1',
 			identity: null,
 		}]]);
+	});
+
+	it(oneLine`
+		deletes the session, calling no provider, when no listed provider logs in
+		with its identity
+	`, async () => {
+		state.foundProviders = {};
+
+		tracker.on.select('directus_sessions').response({
+			id: 'u-1',
+			first_name: 'Ada',
+			last_name: 'Lovelace',
+			password: 'hashed-password',
+			status: 'active',
+			role: 'role-1',
+			identity_id: 'identity-1',
+		});
+
+		tracker.on.select('directus_user_identities').response({
+			id: 'identity-1',
+			user: 'u-1',
+			kind: 'email',
+			value: 'ada@example.com',
+		});
+
+		const service = new AuthenticationService({ knex: db, schema });
+
+		await service.logout('refresh-token');
+
+		expect(state.providerNames).toStrictEqual(['email']);
+		expect(state.provider.logout).not.toHaveBeenCalled();
+
+		expect(tracker.history.delete[0]!.bindings)
+			.toStrictEqual(['refresh-token']);
 	});
 });
 
