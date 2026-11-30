@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { EMAIL_AUTH_PROVIDER } from '@/constants';
 import { useServerStore } from '@/stores/server';
 import { useAppStore } from '@directus/stores';
 import { useHead } from '@unhead/vue';
@@ -23,6 +24,13 @@ const serverStore = useServerStore();
 const authenticated = computed(() => appStore.authenticated);
 const wasSuccessful = ref(false);
 const requiresEmailVerification = computed(() => serverStore.info.project?.public_registration_verify_email);
+
+const isEmailRegistrationOpen = computed(() => {
+	return serverStore.auth.providers.some((provider) => {
+		return provider.name === EMAIL_AUTH_PROVIDER
+			&& provider.allowPublicRegistration === true;
+	});
+});
 
 const registeringLdapProviders = computed(() => {
 	return serverStore.auth.providers.filter((provider) => {
@@ -50,7 +58,10 @@ useHead({
 			<v-button large to="/login">{{ t('sign_in') }}</v-button>
 		</div>
 
-		<register-form v-else @was-successful="wasSuccessful = $event" />
+		<register-form
+			v-else-if="isEmailRegistrationOpen"
+			@was-successful="wasSuccessful = $event"
+		/>
 
 		<sso-links
 			v-if="wasSuccessful === false && authenticated === false"

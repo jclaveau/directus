@@ -40,7 +40,7 @@ function mountIdentities(providers: Record<string, unknown>[]) {
 					createSpy: vi.fn,
 					initialState: {
 						serverStore: {
-							auth: { providers, disableDefault: false },
+							auth: { providers },
 						},
 					},
 				}),

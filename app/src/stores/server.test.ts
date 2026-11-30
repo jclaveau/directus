@@ -91,7 +91,6 @@ describe('hydrate action', async () => {
 				return Promise.resolve({
 					data: {
 						data: mockAuthProviders,
-						disableDefault: true,
 					},
 				});
 			}
@@ -103,12 +102,10 @@ describe('hydrate action', async () => {
 
 		// test initial values
 		expect(serverStore.auth.providers).toEqual([]);
-		expect(serverStore.auth.disableDefault).toEqual(false);
 
 		await serverStore.hydrate();
 
 		expect(serverStore.auth.providers).toEqual(mockAuthProviders);
-		expect(serverStore.auth.disableDefault).toEqual(true);
 	});
 
 	test('should not call replaceQueue when there is no rateLimit', async () => {
@@ -210,7 +207,6 @@ describe('dehydrate action', () => {
 				return Promise.resolve({
 					data: {
 						data: mockAuthProviders,
-						disableDefault: true,
 					},
 				});
 			}
@@ -224,6 +220,5 @@ describe('dehydrate action', () => {
 
 		expect(serverStore.info.project).toEqual(null);
 		expect(serverStore.auth.providers).toEqual([]);
-		expect(serverStore.auth.disableDefault).toEqual(false);
 	});
 });

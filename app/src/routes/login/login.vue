@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DEFAULT_AUTH_DRIVER, DEFAULT_AUTH_PROVIDER } from '@/constants';
+import { EMAIL_AUTH_PROVIDER } from '@/constants';
 import { useServerStore } from '@/stores/server';
 import { useAppStore } from '@directus/stores';
 import { useHead } from '@unhead/vue';
@@ -25,8 +25,12 @@ const appStore = useAppStore();
 const serverStore = useServerStore();
 const { auth, providerOptions } = storeToRefs(serverStore);
 
-const driver = ref(unref(auth).disableDefault ? unref(providerOptions)?.[0]?.driver : DEFAULT_AUTH_DRIVER);
-const provider = ref(unref(auth).disableDefault ? unref(providerOptions)?.[0]?.value : DEFAULT_AUTH_PROVIDER);
+const initialOption = unref(providerOptions)
+	.find((option) => option.value === EMAIL_AUTH_PROVIDER)
+	?? unref(providerOptions)[0];
+
+const driver = ref(initialOption?.driver);
+const provider = ref(initialOption?.value);
 
 const providerSelect = computed({
 	get() {
@@ -34,7 +38,9 @@ const providerSelect = computed({
 	},
 	set(value: string) {
 		provider.value = value;
-		driver.value = unref(auth).providers.find((provider) => provider.name === value)?.driver ?? DEFAULT_AUTH_DRIVER;
+
+		driver.value = unref(auth).providers
+			.find((provider) => provider.name === value)?.driver;
 	},
 });
 
@@ -58,7 +64,7 @@ useHead({
 
 		<ldap-form v-else-if="driver === 'ldap'" :provider="provider" />
 
-		<login-form v-else-if="driver === DEFAULT_AUTH_DRIVER || driver === 'local'" :provider="provider" />
+		<login-form v-else-if="driver === 'local'" :provider="provider" />
 
 		<sso-links v-if="!authenticated" :providers="auth.providers" />
 

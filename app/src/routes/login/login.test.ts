@@ -72,6 +72,9 @@ test('show login form and sso links when unauthenticated', () => {
 	const appStore = useAppStore();
 	appStore.authenticated = false;
 
+	const serverStore = useServerStore();
+	serverStore.auth.providers = [{ driver: 'local', name: 'email' }];
+
 	const wrapper = mount(LoginComponent, { global, shallow: true });
 
 	expect(wrapper.findComponent(ContinueAs).exists()).toBe(false);
@@ -85,7 +88,6 @@ test('show login form when unauthenticated and driver is local', () => {
 	appStore.authenticated = false;
 
 	const serverStore = useServerStore();
-	serverStore.auth.disableDefault = true;
 	serverStore.auth.providers = [{ driver: 'local', name: 'localProvider' }];
 
 	const wrapper = mount(LoginComponent, { global, shallow: true });
@@ -101,7 +103,6 @@ test('show ldap form when unauthenticated and driver is ldap', () => {
 	appStore.authenticated = false;
 
 	const serverStore = useServerStore();
-	serverStore.auth.disableDefault = true;
 	serverStore.auth.providers = [{ driver: 'ldap', name: 'ldapProvider' }];
 
 	const wrapper = mount(LoginComponent, { global, shallow: true });
@@ -110,4 +111,36 @@ test('show ldap form when unauthenticated and driver is ldap', () => {
 	expect(wrapper.findComponent(LdapForm).exists()).toBe(true);
 	expect(wrapper.findComponent(LoginForm).exists()).toBe(false);
 	expect(wrapper.findComponent(SsoLinks).exists()).toBe(true);
+});
+
+test('show no login form when the email provider is not listed', () => {
+	const appStore = useAppStore();
+	appStore.authenticated = false;
+
+	const serverStore = useServerStore();
+	serverStore.auth.providers = [{ driver: 'oauth2', name: 'github' }];
+
+	const wrapper = mount(LoginComponent, { global, shallow: true });
+
+	expect(wrapper.findComponent(ContinueAs).exists()).toBe(false);
+	expect(wrapper.findComponent(LdapForm).exists()).toBe(false);
+	expect(wrapper.findComponent(LoginForm).exists()).toBe(false);
+	expect(wrapper.findComponent(SsoLinks).exists()).toBe(true);
+});
+
+test('show the email login form first when listed after ldap', () => {
+	const appStore = useAppStore();
+	appStore.authenticated = false;
+
+	const serverStore = useServerStore();
+
+	serverStore.auth.providers = [
+		{ driver: 'ldap', name: 'ldapProvider' },
+		{ driver: 'local', name: 'email' },
+	];
+
+	const wrapper = mount(LoginComponent, { global, shallow: true });
+
+	expect(wrapper.findComponent(LdapForm).exists()).toBe(false);
+	expect(wrapper.findComponent(LoginForm).props('provider')).toBe('email');
 });

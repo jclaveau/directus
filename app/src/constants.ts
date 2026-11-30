@@ -158,8 +158,7 @@ export const APP_NUMERIC_TYPES = ['integer', 'float'];
 /** Treat `bigInteger` and `decimal` as strings to avoid rounding errors. */
 export const APP_NUMERIC_STRING_TYPES = ['bigInteger', 'decimal'];
 
-export const DEFAULT_AUTH_PROVIDER = 'local';
-export const DEFAULT_AUTH_DRIVER = 'default';
+export const EMAIL_AUTH_PROVIDER = 'email';
 
 export const AUTH_SSO_DRIVERS = ['oauth2', 'openid', 'saml'];
 
