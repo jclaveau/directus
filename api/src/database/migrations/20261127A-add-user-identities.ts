@@ -109,6 +109,7 @@ export async function up(knex: Knex): Promise<void> {
 	}
 
 	await setSessionIdentities(knex, passwordProviders);
+	await migratePermissionFields(knex);
 
 	await knex.schema.alterTable('directus_users', (table) => {
 		table.dropColumn('email');
@@ -150,7 +151,101 @@ export async function down(knex: Knex): Promise<void> {
 		table.dropColumn('identity');
 	});
 
+	await revertPermissionFields(knex);
 	await knex.schema.dropTable(IDENTITIES_TABLE);
+}
+
+type PermissionRow = {
+	id: number;
+	policy: string;
+	action: string;
+	permissions: string | Record<string, unknown> | null;
+	fields: string | null;
+};
+
+/**
+ * Point 11 A: a permission listing `email` on directus_users lists the
+ * `identities` alias instead, and each policy reading users' addresses reads
+ * the identities of the users it may read, by kind and value.
+ */
+async function migratePermissionFields(knex: Knex): Promise<void> {
+	const userPermissions: PermissionRow[] = await knex
+		.select('id', 'policy', 'action', 'permissions', 'fields')
+		.from('directus_permissions')
+		.where('collection', 'directus_users');
+
+	const identityReadPolicies = new Set<string>();
+
+	for (const permissionRow of userPermissions) {
+		const permissionFields = (permissionRow.fields ?? '').split(',');
+		const readsEmail = permissionFields.includes('email');
+
+		if (readsEmail) {
+			const migratedFields = permissionFields.map((permissionField) => {
+				return permissionField === 'email'
+					? 'identities'
+					: permissionField;
+			});
+
+			await knex('directus_permissions')
+				.update({ fields: migratedFields.join(',') })
+				.where('id', permissionRow.id);
+		}
+
+		const readsAllFields = permissionFields.includes('*');
+
+		if (permissionRow.action !== 'read' || (!readsEmail && !readsAllFields)) {
+			continue;
+		}
+
+		if (identityReadPolicies.has(permissionRow.policy)) {
+			continue;
+		}
+
+		identityReadPolicies.add(permissionRow.policy);
+
+		const userFilter = typeof permissionRow.permissions === 'string'
+			? JSON.parse(permissionRow.permissions)
+			: permissionRow.permissions;
+
+		await knex('directus_permissions').insert({
+			policy: permissionRow.policy,
+			collection: IDENTITIES_TABLE,
+			action: 'read',
+			permissions: userFilter
+				? JSON.stringify({ user: userFilter })
+				: null,
+			fields: 'kind,value',
+		});
+	}
+}
+
+async function revertPermissionFields(knex: Knex): Promise<void> {
+	await knex('directus_permissions').delete()
+		.where('collection', IDENTITIES_TABLE);
+
+	const userPermissions: PermissionRow[] = await knex
+		.select('id', 'fields')
+		.from('directus_permissions')
+		.where('collection', 'directus_users');
+
+	for (const permissionRow of userPermissions) {
+		const permissionFields = (permissionRow.fields ?? '').split(',');
+
+		if (!permissionFields.includes('identities')) {
+			continue;
+		}
+
+		const revertedFields = permissionFields.map((permissionField) => {
+			return permissionField === 'identities'
+				? 'email'
+				: permissionField;
+		});
+
+		await knex('directus_permissions')
+			.update({ fields: revertedFields.join(',') })
+			.where('id', permissionRow.id);
+	}
 }
 
 /**

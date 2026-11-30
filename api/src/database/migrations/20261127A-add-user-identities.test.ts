@@ -61,6 +61,62 @@ describe('up', () => {
 		]);
 	});
 
+	it('rewrites the users permissions naming email (point 11 A)', async () => {
+		tracker.on.select('directus_permissions').response([
+			{
+				id: 1,
+				policy: 'editor',
+				action: 'read',
+				permissions: { id: { _eq: '$CURRENT_USER' } },
+				fields: 'first_name,email',
+			},
+			{
+				id: 2,
+				policy: 'editor',
+				action: 'update',
+				permissions: null,
+				fields: 'email',
+			},
+			{
+				id: 3,
+				policy: 'viewer',
+				action: 'read',
+				permissions: null,
+				fields: '*',
+			},
+			{
+				id: 4,
+				policy: 'guest',
+				action: 'read',
+				permissions: null,
+				fields: 'first_name',
+			},
+		]);
+
+		tracker.on.select('directus_users').response([]);
+		tracker.on.update('directus_permissions').response([]);
+		tracker.on.insert('directus_permissions').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
+			['first_name,identities', 1],
+			['identities', 2],
+		]);
+
+		expect(tracker.history.insert.map((query) => query.bindings)).toStrictEqual([
+			[
+				'read',
+				'directus_user_identities',
+				'kind,value',
+				'{"user":{"id":{"_eq":"$CURRENT_USER"}}}',
+				'editor',
+			],
+			['read', 'directus_user_identities', 'kind,value', null, 'viewer'],
+		]);
+	});
+
 	it('gives a password user its password identity', async () => {
 		vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
 
@@ -92,6 +148,30 @@ describe('up', () => {
 });
 
 describe('down', () => {
+	it('reverts the users permissions to email (point 11 A)', async () => {
+		tracker.on.select(/count\(/i).response([]);
+		tracker.on.select('directus_user_identities').response([]);
+
+		tracker.on.select('directus_permissions').response([
+			{ id: 1, fields: 'first_name,identities' },
+			{ id: 3, fields: '*' },
+		]);
+
+		tracker.on.update('directus_permissions').response([]);
+		tracker.on.delete('directus_permissions').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await down(db);
+
+		expect(tracker.history.delete.map((query) => query.bindings)).toStrictEqual([
+			['directus_user_identities'],
+		]);
+
+		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
+			['first_name,email', 1],
+		]);
+	});
+
 	it('copies the address back from the SSO row (point 13 A)', async () => {
 		tracker.on.select(/count\(/i).response([]);
 
