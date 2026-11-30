@@ -386,6 +386,7 @@ Feature: A nested many-to-one or any-to-one object writes its related row
       |     - assignee.status                    |       - value: m2o-user@example.com |
       | payload:                                 |       status: active                |
       |   assignee:                              |                                     |
+      |     password: m2o-password               |                                     |
       |     identities:                          |                                     |
       |       - kind: password                   |                                     |
       |         value: m2o-user@example.com      |                                     |
