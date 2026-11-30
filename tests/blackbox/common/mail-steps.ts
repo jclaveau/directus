@@ -1,0 +1,76 @@
+import { expect } from 'vitest';
+
+/** The mailpit service of docker-compose.yml, which the instances mail to */
+export const MAILPIT_API_URL = 'http://127.0.0.1:8883/api/v1';
+
+export type SentMailCell = {
+	subject: string;
+	/** A part of the mail's text, its whitespace runs read as one space */
+	text?: string;
+};
+
+type MailpitSearch = {
+	messages: { ID: string; Subject: string }[];
+};
+
+type MailpitMessage = {
+	Subject: string;
+	Text: string;
+};
+
+/**
+ * The mails mailpit holds for an address, oldest first. A mail is sent
+ * without being awaited, so a step polls for it.
+ */
+export async function readMailsTo(address: string): Promise<SentMailCell[]> {
+	const searchResponse = await fetch(
+		`${MAILPIT_API_URL}/search?query=${encodeURIComponent(`to:"${address}"`)}`,
+	);
+
+	if (!searchResponse.ok) {
+		throw new Error(
+			`mailpit answered the search for ${JSON.stringify(address)} with `
+			+ `${JSON.stringify(searchResponse.status)}`,
+		);
+	}
+
+	const { messages } = await searchResponse.json() as MailpitSearch;
+
+	const readMails = await Promise.all(messages.map(async ({ ID }) => {
+		const messageResponse = await fetch(`${MAILPIT_API_URL}/message/${ID}`);
+
+		if (!messageResponse.ok) {
+			throw new Error(
+				`mailpit answered the read of mail ${JSON.stringify(ID)} with `
+				+ `${JSON.stringify(messageResponse.status)}`,
+			);
+		}
+
+		const mailMessage = await messageResponse.json() as MailpitMessage;
+
+		return {
+			subject: mailMessage.Subject,
+			text: mailMessage.Text.replaceAll(/\s+/g, ' ').trim(),
+		};
+	}));
+
+	return readMails.reverse();
+}
+
+/**
+ * `And these mails were sent:` — each row's address got a mail with the
+ * row's subject, its text holding the row's `text` when the row gives one.
+ */
+export async function expectMailsSent(
+	sentMails: { to: string; mail: SentMailCell }[],
+) {
+	for (const { to, mail } of sentMails) {
+		await expect.poll(() => readMailsTo(to), { timeout: 10_000, interval: 250 })
+			.toContainEqual(mail.text === undefined
+				? expect.objectContaining({ subject: mail.subject })
+				: {
+					subject: mail.subject,
+					text: expect.stringContaining(mail.text),
+				});
+	}
+}

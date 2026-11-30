@@ -1,7 +1,7 @@
 Feature: A user requests a password reset and resets the password
 
-  - The reset mail is sent without being awaited, so a scenario reads the
-    user it writes, never the mail.
+  - The reset mail is sent without being awaited: `these mails were sent`
+    polls the mailpit service the instances mail to.
   - `!jwt` signs its claims with the instance's secret, as Directus signs the
     token it mails. A legacy account with no password, which a create now
     refuses, holds a reset token whose `hash` is `33c587`, the hash Directus
@@ -48,6 +48,27 @@ Feature: A user requests a password reset and resets the password
       | 3       | directus_settings        | 1      | 0      | 0      | 0      |
       | 3       | directus_user_identities | 1      | 0      | 0      | 0      |
       | 3       | directus_users           | 2      | 0      | 0      | 0      |
+
+  Scenario: a reset request mails its address
+    Given these requests are sent:
+      | request                                | response  |
+      | method: POST                           | code: 200 |+
+      | path: /users                           |           |
+      | payload:                               |           |
+      |   identities:                          |           |
+      |     - kind: password                   |           |
+      |       value: mailed-<run>@example.com  |           |
+      |       verified: true                   |           |
+      |   password: mailed-password            |           |
+    Then these requests get these responses:
+      | request                            | response  |
+      | method: POST                       | code: 204 |+
+      | path: /auth/password/request       |           |
+      | payload:                           |           |
+      |   email: mailed-<run>@example.com  |           |
+    And these mails were sent:
+      | to                       | mail                            |
+      | mailed-<run>@example.com | subject: Password Reset Request |
 
   Scenario: a reset token is refused for another scope or an inactive user
     Given these requests are sent:

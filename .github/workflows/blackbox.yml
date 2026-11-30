@@ -122,7 +122,7 @@ jobs:
 
       - name: Start services
         run:
-          docker compose -f tests/blackbox/docker-compose.yml up auth-saml redis minio -d --quiet-pull --wait
+          docker compose -f tests/blackbox/docker-compose.yml up auth-saml redis minio mailpit -d --quiet-pull --wait
 
       # What the runner itself did while the suite ran, to tell a slow file
       # from a starved one. The job's end reaps both samplers.
@@ -267,7 +267,7 @@ jobs:
 
       - name: Start services
         run:
-          docker compose -f tests/blackbox/docker-compose.yml up auth-saml redis minio -d --quiet-pull --wait
+          docker compose -f tests/blackbox/docker-compose.yml up auth-saml redis minio mailpit -d --quiet-pull --wait
 
       # What the runner itself did while the suite ran, to tell a slow file
       # from a starved one. The job's end reaps both samplers.

@@ -94,6 +94,11 @@ const directusConfig = {
 	// Every suite boots in a namespace no build recorded, which a deploy's fill
 	// pause would serve uncached for its whole run.
 	CACHE_SCOPED_DEPLOY_FILL_PAUSE_MAX: '0',
+	// The mailpit service of docker-compose.yml (point 21 A)
+	EMAIL_TRANSPORT: 'smtp',
+	EMAIL_SMTP_HOST: '127.0.0.1',
+	EMAIL_SMTP_PORT: '8884',
+	EMAIL_SMTP_IGNORE_TLS: 'true',
 	RATE_LIMITER_ENABLED: 'false',
 	PRESSURE_LIMITER_ENABLED: 'false',
 	LOG_LEVEL: logLevel,
