@@ -2,6 +2,7 @@
 
 Full hooks for this area. The routing keys live in `../MEMORY.md`.
 
+- [Memory limiter reads new Date()](../reference_directus_memory_limiter_fake_date.md) — mocking only `Date.now` resets a limiter's count; fake `Date`
 - [knex-mock trx test traps](../reference_directus_knex_mock_trx_test_traps.md) — live history.transactions array always reads committed; microtask order makes timing tests vacuous; waitFor hides late runs; red evidence via throwaway branch
 
 - [Worktree vitest barrel/stream-json fail](../reference_directus_worktree_vitest_barrel.md) — symlinked-node_modules worktree can't resolve stream-json subpath via services barrel; mock the barrel-reaching import or import concrete module

@@ -4,7 +4,14 @@ description: PR #769 settled rulings (2026-11-26) — out-of-scope features are 
 metadata:
   author: Jean Claveau
   type: project
+  repeated_on: [2026-11-30]
 ---
+
+**"Disable an out-of-scope feature" is already built** (repeated 2026-11-30, #772: I
+offered a new boot refusal and a route removal for SAML/LDAP; jean: there is already a
+dedicated mechanism). `validateOutOfScopeFeaturesEnv` refuses to boot on an
+`AUTH_<P>_DRIVER` of ldap/saml/oauth2/openid unless `OUT_OF_SCOPE_FEATURES_ALLOWED`
+names it. Read it before proposing any switch.
 
 Settled by jean, do not reopen:
 
