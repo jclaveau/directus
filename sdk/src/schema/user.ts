@@ -46,5 +46,21 @@ export type DirectusUser<Schema = any> = MergeCoreCollection<
 export type DirectusUserPayload<Schema = any> = Partial<
 	Omit<DirectusUser<Schema>, 'identities'>
 > & {
-	identities?: Partial<DirectusUserIdentity<Schema>>[] | string[];
+	identities?:
+		| Partial<DirectusUserIdentity<Schema>>[]
+		| string[]
+		| DirectusUserIdentitiesChanges<Schema>;
+};
+
+/**
+ * Point 16 A: the nested changes of a user's identities, as the api's
+ * `{ create, update, delete }` alias payload takes them
+ */
+export type DirectusUserIdentitiesChanges<Schema = any> = {
+	create?: Partial<DirectusUserIdentity<Schema>>[];
+	update?: (
+		Partial<DirectusUserIdentity<Schema>>
+		& Pick<DirectusUserIdentity<Schema>, 'id'>
+	)[];
+	delete?: DirectusUserIdentity<Schema>['id'][];
 };

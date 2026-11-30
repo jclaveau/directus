@@ -154,3 +154,57 @@ export const removeIdentity = <Schema>(
 		};
 	};
 };
+
+/**
+ * Adds a password identity to the authenticated user. Its address starts
+ * unverified; an account with no password sets one with it.
+ *
+ * @param value The address of the identity.
+ * @param password The account's password, when it has none yet.
+ *
+ * @returns The added identity, as the user may read it
+ * @throws Will throw if value is empty
+ */
+export const addIdentity = <Schema>(
+	value: DirectusUserIdentity<Schema>['value'],
+	password?: string,
+): RestCommand<DirectusUserIdentity<Schema>, Schema> => {
+	return () => {
+		throwIfEmpty(value, 'Value cannot be empty');
+
+		const passwordBody = password === undefined
+			? {}
+			: { password };
+
+		return {
+			path: `/users/me/identities`,
+			method: 'POST',
+			body: JSON.stringify({ kind: 'password', value, ...passwordBody }),
+		};
+	};
+};
+
+/**
+ * Updates one of the authenticated user's identities: only `primary` is
+ * patchable, the api refuses every other key.
+ *
+ * @param identity The primary key of the identity.
+ * @param item The identity's changed keys.
+ *
+ * @returns Nothing
+ * @throws Will throw if identity is empty
+ */
+export const updateIdentity = <Schema>(
+	identity: DirectusUserIdentity<Schema>['id'],
+	item: Pick<Partial<DirectusUserIdentity<Schema>>, 'primary'>,
+): RestCommand<void, Schema> => {
+	return () => {
+		throwIfEmpty(identity, 'Identity cannot be empty');
+
+		return {
+			path: `/users/me/identities/${identity}`,
+			method: 'PATCH',
+			body: JSON.stringify(item),
+		};
+	};
+};
