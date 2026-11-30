@@ -15,6 +15,7 @@ import useCollection from '../middleware/use-collection.js';
 import { validateBatch } from '../middleware/validate-batch.js';
 import { scopedCachePurgeEnabled } from '../scoped-cache/index.js';
 import { AuthenticationService } from '../services/authentication.js';
+import { ItemsService } from '../services/items.js';
 import { MetaService } from '../services/meta.js';
 import { TFAService } from '../services/tfa.js';
 import { UsersService } from '../services/users.js';
@@ -347,7 +348,23 @@ router.post(
 			value.password,
 		);
 
-		res.locals['payload'] = { data: { id: identityId } };
+		const identitiesService = new ItemsService('directus_user_identities', {
+			accountability: req.accountability,
+			schema: req.schema,
+		});
+
+		// Point 23 A: the row, as the user may read it
+		try {
+			const identityRow = await identitiesService.readOne(identityId);
+			res.locals['payload'] = { data: identityRow };
+		}
+		catch (error: any) {
+			if (!isDirectusError(error, ErrorCode.Forbidden)) {
+				throw error;
+			}
+
+			res.locals['payload'] = { data: { id: identityId } };
+		}
 
 		return next();
 	}),

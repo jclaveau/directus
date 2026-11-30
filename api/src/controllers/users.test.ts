@@ -1,4 +1,5 @@
 import {
+	ForbiddenError,
 	InvalidCredentialsError,
 	InvalidPayloadError,
 	InvalidQueryError,
@@ -52,6 +53,16 @@ vi.mock('../auth/drivers/index.js', () => {
 		createOAuth2AuthRouter: identityRouter('oauth2'),
 		createOpenIDAuthRouter: identityRouter('openid'),
 		createLDAPAuthRouter: identityRouter('ldap'),
+	};
+});
+
+const readIdentity = vi.fn();
+
+vi.mock('../services/items.js', () => {
+	return {
+		ItemsService: vi.fn(function () {
+			return { readOne: readIdentity };
+		}),
 	};
 });
 
@@ -239,6 +250,14 @@ describe('users controller POST /me/identities', () => {
 	test('adds a password identity to the session account', async () => {
 		addPasswordIdentity.mockResolvedValue('identity-3');
 
+		readIdentity.mockResolvedValueOnce({
+			id: 'identity-3',
+			kind: 'password',
+			value: 'ada@example.com',
+			verified: false,
+			primary: false,
+		});
+
 		const next = vi.fn();
 		const res = { locals: {} as Record<string, unknown> };
 
@@ -267,7 +286,53 @@ describe('users controller POST /me/identities', () => {
 			'first-password',
 		);
 
-		expect(res.locals).toEqual({ payload: { data: { id: 'identity-3' } } });
+		expect(readIdentity).toHaveBeenCalledWith('identity-3');
+
+		expect(res.locals).toStrictEqual({
+			payload: {
+				data: {
+					id: 'identity-3',
+					kind: 'password',
+					value: 'ada@example.com',
+					verified: false,
+					primary: false,
+				},
+			},
+		});
+
+		expect(next).toHaveBeenCalledWith();
+	});
+
+	test('answers the id of an identity the user may not read', async () => {
+		addPasswordIdentity.mockResolvedValue('identity-4');
+		readIdentity.mockRejectedValueOnce(new ForbiddenError());
+
+		const next = vi.fn();
+		const res = { locals: {} as Record<string, unknown> };
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/identities'
+				&& l.route.methods.post === true;
+		});
+
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: {},
+				body: {
+					kind: 'password',
+					value: 'ada@example.com',
+					password: 'first-password',
+				},
+			} as any,
+			res as any,
+			next,
+		);
+
+		expect(res.locals).toStrictEqual({
+			payload: { data: { id: 'identity-4' } },
+		});
+
 		expect(next).toHaveBeenCalledWith();
 	});
 

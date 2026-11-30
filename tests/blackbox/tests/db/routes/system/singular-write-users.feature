@@ -11,7 +11,7 @@ Feature: A single user is checked as it is created
       | payload:                            |   errors:                    |
       |   first_name: sw-<run>              |     - message: >-            |
       |   password: user-password           |         Validation failed    |
-      |   identities:                       |         for field "email".   |
+      |   identities:                       |         for field "value".   |
       |     - kind: password                |         Value has to be a    |
       |       value: not-an-email           |         valid email address. |
       | method: GET                         | code: 200                    |+

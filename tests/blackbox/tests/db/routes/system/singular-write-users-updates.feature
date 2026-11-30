@@ -302,43 +302,37 @@ Feature: Users are updated by query, by themselves and in their sessions
       | 5       | directus_users           | 3      | 0      | 1      | 0      |
 
   Scenario: now — an identity is added beside the user's, never rewritten
-    Given these requests are sent:
-      | request                            | response  |
-      | method: POST                       | code: 200 |+
-      | path: /users                       |           |
-      | payload:                           |           |
-      |   id: <own-user>                   |           |
-      |   password: user-password          |           |
-      |   identities:                      |           |
-      |     - id: <own-identity>           |           |
-      |       kind: password               |           |
-      |       value: own-<run>@example.com |           |
-      |   token: <own-token>               |           |
+    Given the rows of directus_users:
+      | id         | token       |
+      | <own-user> | <own-token> |
+    And the rows of directus_user_identities:
+      | id             | user       | kind     | value                 | primary |
+      | <own-identity> | <own-user> | password | own-<run>@example.com | true    |
     Then these requests get these responses:
-      | request                               | response                               |
-      | as: <own-token>                       | code: 400                              |+
-      | method: PATCH                         | body:                                  |
-      | path: >-                              |   errors:                              |
-      |   /users/me/identities/<own-identity> |     - message: >-                      |
-      | payload:                              |         Invalid payload. An identity's |
-      |   value: renamed-<run>@example.com    |         "value" is never rewritten:    |
-      |                                       |         add the new one, delete the    |
-      |                                       |         old.                           |
-      | as: <own-token>                       | code: 200                              |+
-      | method: POST                          |                                        |
-      | path: /users/me/identities            |                                        |
-      | payload:                              |                                        |
-      |   kind: password                      |                                        |
-      |   value: added-<run>@example.com      |                                        |
-      | method: GET                           | code: 200                              |+
-      | path: /users/<own-user>               | body:                                  |
-      | query:                                |   data:                                |
-      |   fields:                             |     identities:                        |
-      |     - identities.value                |     - value: added-<run>@example.com   |
-      |     - identities.verified             |       verified: false                  |
-      |   deep:                               |     - value: own-<run>@example.com     |
-      |     identities:                       |       verified: false                  |
-      |       _sort: value                    |                                        |
+      | request                               | response                             |
+      | as: <own-token>                       | code: 400                            |+
+      | method: PATCH                         | body:                                |
+      | path: >-                              |   errors:                            |
+      |   /users/me/identities/<own-identity> |     - message: >-                    |
+      | payload:                              |         Invalid payload. You can't   |
+      |   value: renamed-<run>@example.com    |         change the "value" value     |
+      |                                       |         manually.                    |
+      | as: <own-token>                       | code: 200                            |+
+      | method: POST                          |                                      |
+      | path: /users/me/identities            |                                      |
+      | payload:                              |                                      |
+      |   kind: password                      |                                      |
+      |   value: added-<run>@example.com      |                                      |
+      |   password: added-password            |                                      |
+      | method: GET                           | code: 200                            |+
+      | path: /users/<own-user>               | body:                                |
+      | query:                                |   data:                              |
+      |   fields:                             |     identities:                      |
+      |     - identities.value                |     - value: added-<run>@example.com |
+      |     - identities.verified             |       verified: false                |
+      |   deep:                               |     - value: own-<run>@example.com   |
+      |     identities:                       |       verified: false                |
+      |       _sort: value                    |                                      |
 
   Scenario: now — a SAML provider can't link an identity
     Then these requests get these responses:

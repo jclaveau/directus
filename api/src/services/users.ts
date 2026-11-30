@@ -65,9 +65,20 @@ const IDENTITY_PAYLOAD_KEYS = [
 /** The only key of an identity its owner writes after it is added */
 const PATCHABLE_IDENTITY_KEYS = ['primary'];
 
+/** Point 28 A: the keys a users payload may send for an identity it creates */
+const CREATABLE_IDENTITY_KEYS = ['kind', 'value', 'primary', 'verified'];
+
+const UNCREATABLE_IDENTITY_REASON = 'A new identity takes "kind", "value",'
+	+ ' "primary" and "verified" only';
+
 type NestedIdentities = {
 	created: Partial<UserIdentity>[];
 	updated: Partial<UserIdentity>[];
+	deleted: PrimaryKey[];
+	/** The existing rows the payload names, by id: each is linked to the user */
+	namedIds: PrimaryKey[];
+	/** An empty array deselects, so deletes, every identity of the user */
+	emptied: boolean;
 };
 
 /**
@@ -82,29 +93,36 @@ function toNestedIdentities(data: Partial<Item>): NestedIdentities {
 			return identityRow !== null && typeof identityRow === 'object';
 		});
 
+		const updatedRows = identityRows.filter((identityRow) => 'id' in identityRow);
+
+		const keptIds = nestedPayload.filter((identityRow) => {
+			return typeof identityRow === 'string' || typeof identityRow === 'number';
+		});
+
 		return {
 			created: identityRows.filter((identityRow) => !('id' in identityRow)),
-			updated: identityRows.filter((identityRow) => 'id' in identityRow),
+			updated: updatedRows,
+			deleted: [],
+			namedIds: [...keptIds, ...updatedRows.map((identityRow) => identityRow.id!)],
+			emptied: nestedPayload.length === 0,
 		};
 	}
 
 	if (nestedPayload !== null && typeof nestedPayload === 'object') {
+		const updatedRows: Partial<UserIdentity>[] = toArray(
+			nestedPayload['update'] ?? [],
+		);
+
 		return {
 			created: toArray(nestedPayload['create'] ?? []),
-			updated: toArray(nestedPayload['update'] ?? []),
+			updated: updatedRows,
+			deleted: toArray(nestedPayload['delete'] ?? []),
+			namedIds: updatedRows.map((identityRow) => identityRow.id!),
+			emptied: false,
 		};
 	}
 
-	return { created: [], updated: [] };
-}
-
-function refuseIdentityRewrite(identityRows: Partial<UserIdentity>[]): void {
-	if (identityRows.some((identityRow) => 'value' in identityRow)) {
-		throw new InvalidPayloadError({
-			reason: `An identity's "value" is never rewritten: add the new one,`
-				+ ' delete the old',
-		});
-	}
+	return { created: [], updated: [], deleted: [], namedIds: [], emptied: false };
 }
 
 /** Point 6 C: a nested or direct identity update writes `primary` only */
@@ -122,6 +140,38 @@ function refuseUnpatchableIdentityKeys(
 				reason: `You can't change the ${JSON.stringify(refusedKey)} value manually`,
 			});
 		}
+	}
+
+	refuseNonBooleanPrimary(identityRows);
+}
+
+/** Point 18 A: Directus casts no type on write, a string "false" is truthy */
+function refuseNonBooleanPrimary(identityRows: Partial<UserIdentity>[]): void {
+	const castedRow = identityRows.find((identityRow) => {
+		return identityRow.primary !== undefined
+			&& typeof identityRow.primary !== 'boolean';
+	});
+
+	if (castedRow !== undefined) {
+		throw new InvalidPayloadError({ reason: '"primary" must be a boolean' });
+	}
+}
+
+/**
+ * Point 28 A: a nested create takes the keys a new identity starts with; an
+ * `id` would turn it into an update moving that row to the new user.
+ */
+function refuseUncreatableIdentityKeys(
+	identityRows: Partial<UserIdentity>[],
+): void {
+	const refusedRow = identityRows.find((identityRow) => {
+		return Object.keys(identityRow).some((identityKey) => {
+			return !CREATABLE_IDENTITY_KEYS.includes(identityKey);
+		});
+	});
+
+	if (refusedRow !== undefined) {
+		throw new InvalidPayloadError({ reason: UNCREATABLE_IDENTITY_REASON });
 	}
 }
 
@@ -294,6 +344,76 @@ export class UsersService extends ItemsService {
 	}
 
 	/**
+	 * Point 28 A: a row a users payload names by id is linked to that user, so
+	 * a row of another account would move to it.
+	 *
+	 * @throws ForbiddenError naming the first row the users don't hold
+	 */
+	private async refuseForeignNestedIdentities(
+		keys: PrimaryKey[],
+		nestedIdentities: NestedIdentities,
+	): Promise<void> {
+		if (nestedIdentities.namedIds.length === 0) {
+			return;
+		}
+
+		const namedRows: { id: string; user: string }[] = await this.knex
+			.select('id', 'user')
+			.from(IDENTITIES_COLLECTION)
+			.whereIn('id', nestedIdentities.namedIds);
+
+		// One row named for several users would end up on the last of them
+		const ownedIds = keys.length === 1
+			? namedRows
+				.filter((namedRow) => namedRow.user === String(keys[0]))
+				.map((namedRow) => namedRow.id)
+			: [];
+
+		const foreignId = nestedIdentities.namedIds
+			.find((namedId) => !ownedIds.includes(String(namedId)));
+
+		if (foreignId !== undefined) {
+			throw new ForbiddenError({
+				reason: `The identity ${JSON.stringify(foreignId)} isn't one of the`
+					+ ' account\'s',
+			});
+		}
+	}
+
+	/**
+	 * Point 6 A: `identities: []` or `{ delete: [...] }` deletes rows bypassing
+	 * removeIdentity, which keeps the account's last identity.
+	 *
+	 * @throws InvalidPayloadError when a user would hold no identity
+	 */
+	private async refuseIdentitylessUsers(
+		keys: PrimaryKey[],
+		nestedIdentities: NestedIdentities,
+	): Promise<void> {
+		if (nestedIdentities.created.length > 0) {
+			return;
+		}
+
+		let emptiedUser = nestedIdentities.emptied;
+
+		if (!emptiedUser && nestedIdentities.deleted.length > 0) {
+			const keptUsers: { user: string }[] = await this.knex
+				.distinct('user')
+				.from(IDENTITIES_COLLECTION)
+				.whereIn('user', keys)
+				.whereNotIn('id', nestedIdentities.deleted);
+
+			emptiedUser = keptUsers.length < keys.length;
+		}
+
+		if (emptiedUser) {
+			throw new InvalidPayloadError({
+				reason: 'A user keeps at least one identity',
+			});
+		}
+	}
+
+	/**
 	 * Create URL for inviting users
 	 */
 	private inviteUrl(email: string, url: string | null): string {
@@ -323,8 +443,9 @@ export class UsersService extends ItemsService {
 			const { error } = schema.validate(email);
 
 			if (error) {
+				// Point 19 A: the address is the identity's `value`
 				throw new FailedValidationError({
-					field: 'email',
+					field: 'value',
 					type: 'email',
 					path: [],
 				});
@@ -353,12 +474,20 @@ export class UsersService extends ItemsService {
 
 				const nestedIdentities = toNestedIdentities(payload);
 
-				// A user not written yet holds no identity: a row naming its own id is
-				// created with it, as a nested create writes a key no row holds
-				const identityRows = [
-					...nestedIdentities.created,
-					...nestedIdentities.updated,
-				];
+				// A row named by id is linked to the new user, whoever holds it
+				if (nestedIdentities.namedIds.length > 0) {
+					throw new InvalidPayloadError({ reason: UNCREATABLE_IDENTITY_REASON });
+				}
+
+				// The api's own logic writes with no accountability and stores the
+				// SSO fields of a registered identity
+				if (this.accountability !== null) {
+					refuseUncreatableIdentityKeys(nestedIdentities.created);
+				}
+
+				refuseNonBooleanPrimary(nestedIdentities.created);
+
+				const identityRows = nestedIdentities.created;
 
 				if (identityRows.length === 0) {
 					throw new InvalidPayloadError({ reason: 'A user needs an identity' });
@@ -423,8 +552,16 @@ export class UsersService extends ItemsService {
 
 				const nestedIdentities = toNestedIdentities(data);
 
-				refuseIdentityRewrite(nestedIdentities.updated);
 				refuseUnpatchableIdentityKeys(nestedIdentities.updated);
+
+				if (this.accountability !== null) {
+					refuseUncreatableIdentityKeys(nestedIdentities.created);
+				}
+
+				refuseNonBooleanPrimary(nestedIdentities.created);
+
+				await this.refuseForeignNestedIdentities(keys, nestedIdentities);
+				await this.refuseIdentitylessUsers(keys, nestedIdentities);
 
 				// One address can belong to one user only, across every key.
 				const addedValues = toPasswordIdentityValues(nestedIdentities.created);
@@ -1073,7 +1210,6 @@ export class UsersService extends ItemsService {
 		identityId: string,
 		data: Partial<UserIdentity>,
 	): Promise<void> {
-		refuseIdentityRewrite([data]);
 		refuseUnpatchableIdentityKeys([data]);
 
 		await transaction(this.knex, async (trx) => {
@@ -1101,7 +1237,7 @@ export class UsersService extends ItemsService {
 				await service.updateMany(flaggedIds, { primary: false });
 			}
 
-			await service.updateOne(identityId, { primary: Boolean(data.primary) });
+			await service.updateOne(identityId, { primary: data.primary });
 		});
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged

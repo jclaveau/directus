@@ -340,9 +340,46 @@ describe('Integration Tests', () => {
 				);
 
 				expect(opts.preMutationError).toStrictEqual(new FailedValidationError({
-					field: 'email',
+					field: 'value',
 					type: 'email',
 					path: [],
+				}));
+			});
+
+			it.each([
+				[['identity-id-4']],
+				[[{ id: 'identity-id-4', kind: 'password', value: 'ada@example.com' }]],
+			])('refuses a nested identity named by id, as %j (point 28 A)', async (
+				nestedIdentities,
+			) => {
+				const opts: MutationOptions = {};
+
+				await service.createMany(
+					[{ identities: nestedIdentities, password: 'testpassword' }],
+					opts,
+				);
+
+				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
+					reason: 'A new identity takes "kind", "value", "primary" and'
+						+ ' "verified" only',
+				}));
+			});
+
+			it('refuses an unknown key on a created identity (point 28 A)', async () => {
+				const opts: MutationOptions = {};
+
+				await new UsersService({
+					knex: db,
+					schema,
+					accountability: { admin: true } as Accountability,
+				}).createMany(
+					[{ identities: [{ kind: 'github', value: '12345', scope: 'openid' }] }],
+					opts,
+				);
+
+				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
+					reason: 'A new identity takes "kind", "value", "primary" and'
+						+ ' "verified" only',
 				}));
 			});
 
@@ -555,29 +592,8 @@ describe('Integration Tests', () => {
 			});
 
 			it.each([
-				[{ update: [{ id: 'identity-id-1', value: 'new@example.com' }] }],
-				[[{ id: 'identity-id-1', value: 'new@example.com' }]],
-			])('refuses rewriting an identity value, nested as %j', async (
-				nestedIdentities,
-			) => {
-				const opts: MutationOptions = {};
-
-				await service.updateMany(
-					['user-id-50'],
-					{ identities: nestedIdentities },
-					opts,
-				);
-
-				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
-					'user-id-50',
-					new InvalidPayloadError({
-						reason: `An identity's "value" is never rewritten: add the new`
-							+ ' one, delete the old',
-					}),
-				]]));
-			});
-
-			it.each([
+				[{ update: [{ id: 'identity-id-1', value: 'new@example.com' }] }, `"value"`],
+				[[{ id: 'identity-id-1', value: 'new@example.com' }], `"value"`],
 				[{ update: [{ id: 'identity-id-1', kind: 'github' }] }, `"kind"`],
 				[[{ id: 'identity-id-1', user: 'user-id-53' }], `"user"`],
 			])('refuses a nested identity update of %j, naming %s', async (
@@ -601,6 +617,10 @@ describe('Integration Tests', () => {
 			});
 
 			it('passes a nested identity update of its primary flag', async () => {
+				tracker.on.select('directus_user_identities').response([
+					{ id: 'identity-id-2', user: 'user-id-51' },
+				]);
+
 				const opts: MutationOptions = {};
 
 				await service.updateMany(
@@ -611,6 +631,158 @@ describe('Integration Tests', () => {
 
 				expect(opts.preMutationErrorsByKey).toBe(undefined);
 				expect(checkUniqueEmailsSpy).not.toBeCalled();
+			});
+
+			it.each([
+				[[{ id: 'identity-id-3', primary: 'false' }]],
+				[{ create: [{ kind: 'github', value: '12345', primary: 'false' }] }],
+			])('refuses a string primary flag, nested as %j (point 18 A)', async (
+				nestedIdentities,
+			) => {
+				const opts: MutationOptions = {};
+
+				await service.updateMany(
+					['user-id-54'],
+					{ identities: nestedIdentities },
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+					'user-id-54',
+					new InvalidPayloadError({ reason: '"primary" must be a boolean' }),
+				]]));
+			});
+
+			it.each([
+				[['identity-id-5']],
+				[[{ id: 'identity-id-5', primary: true }]],
+				[{ update: [{ id: 'identity-id-5', primary: true }] }],
+			])('refuses naming an identity of another user, as %j (point 28 A)', async (
+				nestedIdentities,
+			) => {
+				tracker.on.select('directus_user_identities').response([
+					{ id: 'identity-id-5', user: 'user-id-56' },
+				]);
+
+				const opts: MutationOptions = {};
+
+				await service.updateMany(
+					['user-id-55'],
+					{ identities: nestedIdentities },
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+					'user-id-55',
+					new ForbiddenError({
+						reason: `The identity "identity-id-5" isn't one of the account's`,
+					}),
+				]]));
+			});
+
+			it('refuses naming one identity for several users (point 28 A)', async () => {
+				tracker.on.select('directus_user_identities').response([
+					{ id: 'identity-id-6', user: 'user-id-57' },
+				]);
+
+				const opts: MutationOptions = {};
+
+				await service.updateMany(
+					['user-id-57', 'user-id-58'],
+					{ identities: ['identity-id-6'] },
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([
+					[
+						'user-id-57',
+						new ForbiddenError({
+							reason: `The identity "identity-id-6" isn't one of the account's`,
+						}),
+					],
+					[
+						'user-id-58',
+						new ForbiddenError({
+							reason: `The identity "identity-id-6" isn't one of the account's`,
+						}),
+					],
+				]));
+			});
+
+			it('refuses emptying the identities of a user (point 6 A)', async () => {
+				const opts: MutationOptions = {};
+
+				await service.updateMany(['user-id-59'], { identities: [] }, opts);
+
+				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+					'user-id-59',
+					new InvalidPayloadError({
+						reason: 'A user keeps at least one identity',
+					}),
+				]]));
+
+				expect(tracker.history.select).toStrictEqual([]);
+			});
+
+			it('refuses deleting the last identity of a user (point 6 A)', async () => {
+				tracker.on.select('directus_user_identities').response([]);
+
+				const opts: MutationOptions = {};
+
+				await service.updateMany(
+					['user-id-60'],
+					{ identities: { delete: ['identity-id-7'] } },
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+					'user-id-60',
+					new InvalidPayloadError({
+						reason: 'A user keeps at least one identity',
+					}),
+				]]));
+			});
+
+			it('passes deleting an identity beside a kept one (point 6 A)', async () => {
+				tracker.on.select('directus_user_identities').response([
+					{ user: 'user-id-61' },
+				]);
+
+				const opts: MutationOptions = {};
+
+				await service.updateMany(
+					['user-id-61'],
+					{ identities: { delete: ['identity-id-8'] } },
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toBe(undefined);
+			});
+
+			it('refuses a nested create with an unknown key (point 28 A)', async () => {
+				const opts: MutationOptions = {};
+
+				await new UsersService({
+					knex: db,
+					schema,
+					accountability: { admin: true } as Accountability,
+				}).updateMany(
+					['user-id-62'],
+					{
+						identities: {
+							create: [{ kind: 'github', value: '12345', user: 'user-id-63' }],
+						},
+					},
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+					'user-id-62',
+					new InvalidPayloadError({
+						reason: 'A new identity takes "kind", "value", "primary" and'
+							+ ' "verified" only',
+					}),
+				]]));
 			});
 
 			it('should disallow updating multiple items to same email', async () => {
@@ -819,7 +991,7 @@ describe('Integration Tests', () => {
 					[
 						'user-id-28',
 						new FailedValidationError({
-							field: 'email',
+							field: 'value',
 							type: 'email',
 							path: [],
 						}),
@@ -1056,7 +1228,8 @@ describe('Integration Tests', () => {
 				});
 
 				// mock an invited user
-				vi.spyOn(UsersService.prototype as any, 'getUserByEmail').mockResolvedValueOnce({
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
 					status: 'invited',
 					role: 'invite-role',
 				});
@@ -1271,11 +1444,12 @@ describe('Integration Tests', () => {
 				vi.spyOn(UsersService.prototype as any, 'checkPasswordPolicy')
 					.mockResolvedValue(undefined);
 
-				vi.spyOn(UsersService.prototype as any, 'getUserByEmail').mockResolvedValueOnce({
-					id: 'user-id-reset-2',
-					status: 'active',
-					password: 'hashed',
-				});
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-id-reset-2',
+						status: 'active',
+						password: 'hashed',
+					});
 
 				const promise = service.resetPassword('reset-token', 'new-password');
 
@@ -2343,7 +2517,7 @@ describe('Integration Tests', () => {
 					'8e2b4c10-5d3a-4f6e-9a7b-000000000092',
 					'not-an-email',
 				)).rejects.toStrictEqual(new FailedValidationError({
-					field: 'email',
+					field: 'value',
 					type: 'email',
 					path: [],
 				}));

@@ -54,8 +54,7 @@ test('refuses rewriting the value of an identity', async () => {
 		'identity-id-1',
 		{ value: 'new@example.com' },
 	)).rejects.toStrictEqual(new InvalidPayloadError({
-		reason: `An identity's "value" is never rewritten: add the new one,`
-			+ ' delete the old',
+		reason: `You can't change the "value" value manually`,
 	}));
 
 	expect(tracker.history.select).toStrictEqual([]);
@@ -68,6 +67,18 @@ test('refuses any key but primary (point 6 C)', async () => {
 		{ verified: true },
 	)).rejects.toStrictEqual(new InvalidPayloadError({
 		reason: `You can't change the "verified" value manually`,
+	}));
+
+	expect(tracker.history.select).toStrictEqual([]);
+});
+
+test('refuses a primary flag sent as a string (point 18 A)', async () => {
+	await expect(service.updateIdentity(
+		'user-id-1',
+		'identity-id-1',
+		{ primary: 'false' as any },
+	)).rejects.toStrictEqual(new InvalidPayloadError({
+		reason: '"primary" must be a boolean',
 	}));
 
 	expect(tracker.history.select).toStrictEqual([]);
