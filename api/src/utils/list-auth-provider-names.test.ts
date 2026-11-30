@@ -27,3 +27,35 @@ test('reads a list still in its raw comma-separated form', () => {
 
 	expect(listAuthProviderNames()).toStrictEqual(['saml', 'email']);
 });
+
+test('reads an empty AUTH_PROVIDERS as unset, the email provider alone', () => {
+	vi.mocked(useEnv, { partial: true }).mockReturnValue({
+		AUTH_PROVIDERS: [],
+	});
+
+	expect(listAuthProviderNames()).toStrictEqual(['email']);
+});
+
+test('reads an AUTH_PROVIDERS of blank names as unset', () => {
+	vi.mocked(useEnv, { partial: true }).mockReturnValue({
+		AUTH_PROVIDERS: [' ', ''],
+	});
+
+	expect(listAuthProviderNames()).toStrictEqual(['email']);
+});
+
+test('reads an empty AUTH_PROVIDERS as unset, the email provider alone', () => {
+	vi.mocked(useEnv, { partial: true }).mockReturnValue({
+		AUTH_PROVIDERS: [],
+	});
+
+	expect(listAuthProviderNames()).toStrictEqual(['email']);
+});
+
+test('reads an AUTH_PROVIDERS of blank names as unset', () => {
+	vi.mocked(useEnv, { partial: true }).mockReturnValue({
+		AUTH_PROVIDERS: [' ', ''],
+	});
+
+	expect(listAuthProviderNames()).toStrictEqual(['email']);
+});

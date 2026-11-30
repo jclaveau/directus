@@ -41,6 +41,15 @@ const scenarios = [
 	},
 
 	{
+		name: 'when AUTH_PROVIDERS is empty, read as unset',
+		input: {
+			AUTH_PROVIDERS: [],
+			AUTH_EMAIL_DRIVER: 'local',
+		},
+		output: [{ name: 'email', driver: 'local' }],
+	},
+
+	{
 		name: 'when the names listed carry spaces',
 		input: {
 			AUTH_PROVIDERS: ['saml', ' email '],

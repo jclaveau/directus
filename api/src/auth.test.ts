@@ -67,6 +67,18 @@ test('registers the email provider as AUTH_PROVIDERS lists it', async () => {
 	expect(() => getAuthProvider('github')).toThrow(/^Invalid config\.$/);
 });
 
+test('registers the email provider when AUTH_PROVIDERS is empty', async () => {
+	mockedDeps.env = { AUTH_PROVIDERS: [] };
+	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'local' });
+
+	await registerAuthProviders();
+
+	expect(LocalAuthDriver).toHaveBeenCalledExactlyOnceWith(
+		{ knex: undefined, schema: undefined },
+		{ provider: 'email' },
+	);
+});
+
 test('registers no email provider when AUTH_PROVIDERS leaves it out', async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: ['github'] };
 
