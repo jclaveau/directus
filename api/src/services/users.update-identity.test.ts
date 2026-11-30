@@ -175,7 +175,7 @@ test('writes nothing for an empty payload on an own identity', async () => {
 	expect(updateOne).not.toHaveBeenCalled();
 });
 
-test('flushes the filter contexts once the identity is gone (point 3 A)', async () => {
+test('flushes the filter contexts on a removal (point 3 A)', async () => {
 	tracker.on.select('directus_user_identities').response([
 		{ id: 'identity-pw' },
 		{ id: 'identity-gh' },

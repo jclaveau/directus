@@ -1413,7 +1413,10 @@ describe('Integration Tests', () => {
 				await expect(promise).rejects.toThrowError('Inactive user');
 			});
 
-			it('should reject when the token hash does not match the user (users.ts L646)', async () => {
+			it(oneLine`
+				should reject when the token hash does not match the user (users.ts
+				L646)
+			`, async () => {
 				vi.mocked(verifyJWT).mockReturnValue({
 					email: 'user@example.com',
 					scope: 'password-reset',
