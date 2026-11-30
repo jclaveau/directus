@@ -835,7 +835,9 @@ export class UsersService extends ItemsService {
 		const timeStart = performance.now();
 
 		if (url && isUrlAllowed(url, env['PASSWORD_RESET_URL_ALLOW_LIST']) === false) {
-			throw new InvalidPayloadError({ reason: `URL "${url}" can't be used to reset passwords` });
+			throw new InvalidPayloadError({
+				reason: `URL "${url}" can't be used to reset passwords`,
+			});
 		}
 
 		const mailService = new MailService({
