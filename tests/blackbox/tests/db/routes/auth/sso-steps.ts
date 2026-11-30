@@ -238,11 +238,10 @@ async function logIn(
 
 	expect(loginStart.statusCode).toBe(302);
 
-	// `oauth2.<provider>` or `openid.<provider>`, after the driver, and
-	// `.register` after it for a register.
+	// `<driver>.<provider>.<purpose>`, the driver `oauth2` or `openid`
 	const cookieSuffix = loginCell.login === undefined
 		? `.${providerName}.register=`
-		: `.${providerName}=`;
+		: `.${providerName}.login=`;
 
 	const flowCookie = ([] as string[])
 		.concat(loginStart.headers['set-cookie'] ?? [])

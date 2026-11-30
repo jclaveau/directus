@@ -27,15 +27,13 @@ export function toCallbackUrl(
 
 /**
  * The signed cookie a flow keeps between its start and its callback, one per
- * purpose: `toFlowCookieName('oauth2', 'github', 'link')` →
- * `oauth2.github.link`, the login's stays `oauth2.github`.
+ * purpose (point 24 A): `toFlowCookieName('oauth2', 'github', 'link')` →
+ * `oauth2.github.link`.
  */
 export function toFlowCookieName(
 	driverPrefix: string,
 	providerName: string,
 	identityPurpose: IdentityPurpose,
 ): string {
-	return identityPurpose === 'login'
-		? `${driverPrefix}.${providerName}`
-		: `${driverPrefix}.${providerName}.${identityPurpose}`;
+	return `${driverPrefix}.${providerName}.${identityPurpose}`;
 }

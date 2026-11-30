@@ -30,9 +30,9 @@ describe('toCallbackUrl', () => {
 });
 
 describe('toFlowCookieName', () => {
-	test('a login keeps the cookie name it had', () => {
+	test('a login names its purpose too (point 24 A)', () => {
 		expect(toFlowCookieName('oauth2', 'github', 'login'))
-			.toBe('oauth2.github');
+			.toBe('oauth2.github.login');
 	});
 
 	test('a link gets its own cookie', () => {
