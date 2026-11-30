@@ -200,6 +200,30 @@ describe('OAuth2AuthDriver generateAuthUrl', () => {
 			state: 'challenge',
 		});
 	});
+
+	test.each([
+		{ purpose: 'login', prompt: 'none' },
+		{ purpose: 'link', prompt: 'login' },
+	] as const)('a $purpose flow under a params prompt asks $prompt (point 14 A)', ({
+		purpose,
+		prompt,
+	}) => {
+		new OAuth2AuthDriver(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				provider: 'github',
+				authorizeUrl: 'https://idp.example.com/authorize',
+				accessUrl: 'https://idp.example.com/token',
+				profileUrl: 'https://idp.example.com/profile',
+				clientId: 'client-id',
+				clientSecret: 'client-secret',
+				params: { prompt: 'none' },
+			},
+		).generateAuthUrl('verifier', false, purpose);
+
+		expect(mockedDeps.authorizationUrl.mock.calls[0]![0].prompt)
+			.toBe(prompt);
+	});
 });
 
 describe('OAuth2AuthDriver getUserID with a verified email required', () => {

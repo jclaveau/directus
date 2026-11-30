@@ -206,6 +206,28 @@ describe('OpenIDAuthDriver generateAuthUrl', () => {
 			nonce: 'challenge',
 		});
 	});
+
+	test.each([
+		{ purpose: 'login', prompt: 'none' },
+		{ purpose: 'link', prompt: 'login' },
+	] as const)('a $purpose flow under params asks $prompt (point 14 A)', async ({
+		purpose,
+		prompt,
+	}) => {
+		await new OpenIDAuthDriver(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				provider: 'oidc',
+				issuerUrl: 'https://idp.example.com',
+				clientId: 'client-id',
+				clientSecret: 'client-secret',
+				params: { prompt: 'none' },
+			},
+		).generateAuthUrl('verifier', false, purpose);
+
+		expect(mockedDeps.authorizationUrl.mock.calls[0]![0].prompt)
+			.toBe(prompt);
+	});
 });
 
 describe('OpenIDAuthDriver getUserID with a verified email required', () => {

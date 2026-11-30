@@ -139,8 +139,11 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 			return this.client.authorizationUrl({
 				scope: this.config['scope'] ?? DEFAULT_SCOPE,
 				access_type: 'offline',
-				prompt: toPromptParam(prompt, identityPurpose),
+				prompt: prompt ? 'consent' : undefined,
 				...paramsConfig,
+				// Point 22 A: a link asks the provider for a fresh login, so the
+				// identity it adds is the one logged in now; 14 A: over the params
+				...(identityPurpose === 'link' && { prompt: 'login' }),
 				redirect_uri: toCallbackUrl(this.config['provider'], identityPurpose),
 				code_challenge: codeChallenge,
 				code_challenge_method: plainCodeChallenge ? 'plain' : 'S256',
@@ -325,23 +328,6 @@ export class OAuth2AuthDriver extends LocalAuthDriver {
 			}
 		}
 	}
-}
-
-/**
- * Point 22 A: a link asks the provider for a fresh login, so the identity it
- * adds is the one the user logs in with now, not the one already open there.
- */
-function toPromptParam(
-	prompt: boolean,
-	identityPurpose: IdentityPurpose,
-): string | undefined {
-	if (identityPurpose === 'link') {
-		return 'login';
-	}
-
-	return prompt
-		? 'consent'
-		: undefined;
 }
 
 const handleError = (e: any) => {
