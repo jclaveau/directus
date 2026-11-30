@@ -15,10 +15,14 @@ import { useLogger } from '../logger/index.js';
 import { respond } from '../middleware/respond.js';
 import { createDefaultAccountability } from '../permissions/utils/create-default-accountability.js';
 import { AuthenticationService } from '../services/authentication.js';
+import { SettingsService } from '../services/settings.js';
 import { UsersService } from '../services/users.js';
 import type { AuthenticationMode } from '../types/auth.js';
 import asyncHandler from '../utils/async-handler.js';
-import { getAuthProviders } from '../utils/get-auth-providers.js';
+import {
+	addPublicRegistration,
+	getAuthProviders,
+} from '../utils/get-auth-providers.js';
 import { getIPFromReq } from '../utils/get-ip-from-req.js';
 import { getSecret } from '../utils/get-secret.js';
 import isDirectusJWT from '../utils/is-directus-jwt.js';
@@ -260,8 +264,16 @@ router.get(
 		const sessionOnly =
 			'sessionOnly' in req.query && (req.query['sessionOnly'] === '' || Boolean(req.query['sessionOnly']));
 
+		const { public_registration: publicRegistrationSetting } =
+			await new SettingsService({ schema: req.schema }).readSingleton({
+				fields: ['public_registration'],
+			});
+
 		res.locals['payload'] = {
-			data: getAuthProviders({ sessionOnly }),
+			data: addPublicRegistration(
+				getAuthProviders({ sessionOnly }),
+				publicRegistrationSetting,
+			),
 			disableDefault: env['AUTH_DISABLE_DEFAULT'],
 		};
 

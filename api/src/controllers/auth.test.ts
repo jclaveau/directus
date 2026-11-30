@@ -13,9 +13,20 @@ vi.mock('../auth/drivers/index.js', () => {
 	};
 });
 
-vi.mock('../utils/get-auth-providers.js', () => {
+vi.mock('../utils/get-auth-providers.js', async (importOriginal) => {
 	return {
+		...(await importOriginal<object>()),
 		getAuthProviders: vi.fn(() => []),
+	};
+});
+
+const readSingleton = vi.fn();
+
+vi.mock('../services/settings.js', () => {
+	return {
+		SettingsService: vi.fn(function () {
+			return { readSingleton };
+		}),
 	};
 });
 
@@ -30,6 +41,7 @@ vi.mock('../services/authentication.js', () => {
 vi.mock('../middleware/respond.js', () => ({ respond: vi.fn() }));
 
 const { default: router } = await import('./auth.js');
+const { getAuthProviders } = await import('../utils/get-auth-providers.js');
 
 const {
 	REFRESH_COOKIE_OPTIONS,
@@ -65,4 +77,34 @@ test('logout clears the refresh and session cookies it was sent', async () => {
 		['directus_refresh_token', REFRESH_COOKIE_OPTIONS],
 		['directus_session_token', SESSION_COOKIE_OPTIONS],
 	]);
+});
+
+test('an unset provider flag follows public_registration (11 A)', async () => {
+	vi.mocked(getAuthProviders).mockReturnValueOnce([
+		{ name: 'github', driver: 'oauth2' },
+	]);
+
+	readSingleton.mockResolvedValueOnce({ public_registration: true });
+	const response = { locals: {} };
+	const next = vi.fn();
+
+	// as any: request and response stubs carry only what the handler reads
+	await router.stack.find(
+		(l: any) => l.route?.path === '/' && l.route.methods['get'],
+	)!.route!.stack[0]!.handle(
+		{ query: {}, schema: {} } as any,
+		response as any,
+		next,
+	);
+
+	expect(next).toHaveBeenCalledWith();
+
+	expect(response.locals).toEqual({
+		payload: {
+			data: [
+				{ name: 'github', driver: 'oauth2', allowPublicRegistration: true },
+			],
+			disableDefault: false,
+		},
+	});
 });

@@ -35,6 +35,7 @@ import { useLogger } from '../logger/index.js';
 import { validateRemainingAdminUsers } from '../permissions/modules/validate-remaining-admin/validate-remaining-admin-users.js';
 import { createDefaultAccountability } from '../permissions/utils/create-default-accountability.js';
 import { createRateLimiter, RateLimiterRes } from '../rate-limiter.js';
+import { isPublicRegistrationOpen } from '../utils/get-auth-providers.js';
 import { getSecret } from '../utils/get-secret.js';
 import isUrlAllowed from '../utils/is-url-allowed.js';
 import { verifyJWT } from '../utils/jwt.js';
@@ -1469,9 +1470,7 @@ export type PublicRegistrationSettings = {
 };
 
 /**
- * Point 32 B: `public_registration` opens registration, a provider's
- * `AUTH_<P>_ALLOW_PUBLIC_REGISTRATION=false` closes it for that provider only,
- * and `true` never opens what the setting closed.
+ * Point 32 B, see isPublicRegistrationOpen.
  *
  * @throws ForbiddenError when registration is closed for that provider
  */
@@ -1491,7 +1490,7 @@ export async function readPublicRegistrationOrRefuse(
 		],
 	});
 
-	if (settings?.['public_registration'] != true || providerFlag === false) {
+	if (!isPublicRegistrationOpen(settings?.['public_registration'], providerFlag)) {
 		throw new ForbiddenError({
 			reason: 'Public registration is disabled',
 		});

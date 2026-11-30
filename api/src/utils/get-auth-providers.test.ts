@@ -1,6 +1,10 @@
 import { useEnv } from '@directus/env';
 import { describe, expect, test, vi } from 'vitest';
-import { getAuthProviders } from './get-auth-providers.js';
+import {
+	addPublicRegistration,
+	getAuthProviders,
+	isPublicRegistrationOpen,
+} from './get-auth-providers.js';
 
 vi.mock('@directus/env');
 
@@ -32,7 +36,6 @@ const scenarios = [
 				driver: 'openid',
 				label: 'Directus',
 				icon: 'hare',
-				allowPublicRegistration: false,
 			},
 		],
 	},
@@ -53,13 +56,11 @@ const scenarios = [
 				driver: 'openid',
 				label: 'Directus',
 				icon: 'hare',
-				allowPublicRegistration: false,
 			},
 			{
 				name: 'custom',
 				driver: 'openid',
 				icon: 'lock',
-				allowPublicRegistration: false,
 			},
 		],
 	},
@@ -86,36 +87,85 @@ describe('get auth providers', () => {
 		});
 
 		expect(getAuthProviders({ sessionOnly: true })).toEqual([
-			{ name: 'github', driver: 'oauth2', allowPublicRegistration: false },
-			{ name: 'okta', driver: 'saml', allowPublicRegistration: false },
-			{ name: 'ldap', driver: 'ldap', allowPublicRegistration: false },
+			{ name: 'github', driver: 'oauth2' },
+			{ name: 'okta', driver: 'saml' },
+			{ name: 'ldap', driver: 'ldap' },
 		]);
 	});
 
-	test('names whether each provider registers (point 12 A)', () => {
+	test('names whether the API starts each register (11 A, 32 B)', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
-			AUTH_PROVIDERS: ['github', 'okta'],
-			AUTH_GITHUB_DRIVER: 'oauth2',
 			AUTH_GITHUB_ALLOW_PUBLIC_REGISTRATION: true,
-			AUTH_OKTA_DRIVER: 'openid',
 			AUTH_OKTA_ALLOW_PUBLIC_REGISTRATION: false,
 		});
 
-		expect(getAuthProviders()).toStrictEqual([
-			{
-				name: 'github',
-				label: undefined,
-				driver: 'oauth2',
-				icon: undefined,
-				allowPublicRegistration: true,
-			},
-			{
-				name: 'okta',
-				label: undefined,
-				driver: 'openid',
-				icon: undefined,
-				allowPublicRegistration: false,
-			},
+		expect(
+			addPublicRegistration(
+				[
+					{ name: 'github', driver: 'oauth2' },
+					{ name: 'okta', driver: 'openid' },
+					{ name: 'corp', driver: 'saml' },
+				],
+				true,
+			),
+		).toStrictEqual([
+			{ name: 'github', driver: 'oauth2', allowPublicRegistration: true },
+			{ name: 'okta', driver: 'openid', allowPublicRegistration: false },
+			{ name: 'corp', driver: 'saml', allowPublicRegistration: true },
 		]);
 	});
+
+	test('names no register open when public_registration is off (32 B)', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_GITHUB_ALLOW_PUBLIC_REGISTRATION: true,
+		});
+
+		expect(
+			addPublicRegistration(
+				[
+					{ name: 'github', driver: 'oauth2' },
+					{ name: 'corp', driver: 'saml' },
+				],
+				false,
+			),
+		).toStrictEqual([
+			{ name: 'github', driver: 'oauth2', allowPublicRegistration: false },
+			{ name: 'corp', driver: 'saml', allowPublicRegistration: false },
+		]);
+	});
+
+	test.each([
+		{
+			publicRegistrationSetting: true,
+			providerFlag: undefined,
+			registrationOpen: true,
+		},
+		{
+			publicRegistrationSetting: true,
+			providerFlag: true,
+			registrationOpen: true,
+		},
+		{
+			publicRegistrationSetting: true,
+			providerFlag: false,
+			registrationOpen: false,
+		},
+		{
+			publicRegistrationSetting: false,
+			providerFlag: true,
+			registrationOpen: false,
+		},
+		{
+			publicRegistrationSetting: null,
+			providerFlag: undefined,
+			registrationOpen: false,
+		},
+	])(
+		'opens a register on $publicRegistrationSetting and $providerFlag',
+		({ publicRegistrationSetting, providerFlag, registrationOpen }) => {
+			expect(
+				isPublicRegistrationOpen(publicRegistrationSetting, providerFlag),
+			).toBe(registrationOpen);
+		},
+	);
 });

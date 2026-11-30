@@ -5,8 +5,48 @@ interface AuthProvider {
 	driver: string;
 	icon?: string | undefined;
 	label?: string | undefined;
+}
+
+interface RegisteringAuthProvider extends AuthProvider {
 	/** Point 12 A: the register page offers only the providers that register */
 	allowPublicRegistration: boolean;
+}
+
+/**
+ * Point 32 B: `public_registration` opens registration, a provider's
+ * `AUTH_<P>_ALLOW_PUBLIC_REGISTRATION=false` closes it for that provider only,
+ * and `true` never opens what the setting closed.
+ */
+export function isPublicRegistrationOpen(
+	publicRegistrationSetting: unknown,
+	providerFlag: unknown,
+): boolean {
+	return publicRegistrationSetting == true && providerFlag !== false;
+}
+
+/**
+ * Point 11 A: each provider names whether the API would start its register,
+ * so the app offers the register button exactly when the API allows it.
+ */
+export function addPublicRegistration(
+	authProviders: AuthProvider[],
+	publicRegistrationSetting: unknown,
+): RegisteringAuthProvider[] {
+	const env = useEnv();
+
+	return authProviders.map((authProvider) => {
+		const providerFlag = env[
+			`AUTH_${authProvider.name.toUpperCase()}_ALLOW_PUBLIC_REGISTRATION` as const
+		];
+
+		return {
+			...authProvider,
+			allowPublicRegistration: isPublicRegistrationOpen(
+				publicRegistrationSetting,
+				providerFlag,
+			),
+		};
+	});
 }
 
 export function getAuthProviders({ sessionOnly } = { sessionOnly: false }): AuthProvider[] {
@@ -37,8 +77,5 @@ export function getAuthProviders({ sessionOnly } = { sessionOnly: false }): Auth
 		label: env[`AUTH_${provider.toUpperCase()}_LABEL` as const],
 		driver: env[`AUTH_${provider.toUpperCase()}_DRIVER` as const] as string,
 		icon: env[`AUTH_${provider.toUpperCase()}_ICON` as const],
-		allowPublicRegistration: env[
-			`AUTH_${provider.toUpperCase()}_ALLOW_PUBLIC_REGISTRATION` as const
-		] === true,
 	}));
 }
