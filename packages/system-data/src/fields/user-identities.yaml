@@ -9,6 +9,7 @@ fields:
     special:
       - m2o
     width: half
+    readonly: true
   - field: kind
     width: half
     interface: select-dropdown
@@ -16,14 +17,17 @@ fields:
       choices:
         - text: $t:password
           value: password
+    readonly: true
   - field: value
     width: half
     interface: input
+    readonly: true
   - field: verified
     width: half
     special:
       - cast-boolean
     interface: boolean
+    readonly: true
   - field: primary
     width: half
     special:
