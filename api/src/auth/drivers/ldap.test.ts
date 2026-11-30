@@ -2057,7 +2057,10 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		test('refuses a bind past the login attempts (point 1 A)', async () => {
 			// The limiter reads `new Date()` as well as `Date.now()`
 			vi.useFakeTimers({ now: 1_764_460_800_000, toFake: ['Date'] });
-			onTestFinished(() => vi.useRealTimers());
+
+			onTestFinished(() => {
+				vi.useRealTimers();
+			});
 
 			const ldapDriver = new LDAPAuthDriver(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,

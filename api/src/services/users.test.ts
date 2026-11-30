@@ -2469,13 +2469,16 @@ describe('Integration Tests', () => {
 				vi.mocked(useEnv)()['EMAIL_VERIFICATION_ON_IDENTITY_ADD'] = true;
 
 				onTestFinished(() => {
-					delete vi.mocked(useEnv)()['EMAIL_VERIFICATION_ON_IDENTITY_ADD'];
+					Reflect.deleteProperty(
+						vi.mocked(useEnv)(),
+						'EMAIL_VERIFICATION_ON_IDENTITY_ADD',
+					);
 				});
 
 				tracker.on.select('directus_users').response({ password: 'hashed' });
 
 				vi.spyOn(SettingsService.prototype, 'readSingleton')
-					.mockResolvedValueOnce({ auth_login_attempts: null });
+					.mockResolvedValueOnce({ auth_login_attempts: null } as any);
 
 				const signToken = vi.spyOn(jwt, 'sign')
 					.mockReturnValueOnce('verify-token' as any);
@@ -2505,13 +2508,16 @@ describe('Integration Tests', () => {
 				vi.mocked(useEnv)()['EMAIL_VERIFICATION_ON_IDENTITY_ADD'] = true;
 
 				onTestFinished(() => {
-					delete vi.mocked(useEnv)()['EMAIL_VERIFICATION_ON_IDENTITY_ADD'];
+					Reflect.deleteProperty(
+						vi.mocked(useEnv)(),
+						'EMAIL_VERIFICATION_ON_IDENTITY_ADD',
+					);
 				});
 
 				tracker.on.select('directus_users').response({ password: 'hashed' });
 
 				vi.spyOn(SettingsService.prototype, 'readSingleton')
-					.mockResolvedValueOnce({ auth_login_attempts: null });
+					.mockResolvedValueOnce({ auth_login_attempts: null } as any);
 
 				vi.spyOn(jwt, 'sign').mockReturnValueOnce('verify-token' as any);
 				const mailError = new Error('SMTP down');
@@ -2562,7 +2568,7 @@ describe('Integration Tests', () => {
 				]);
 
 				vi.spyOn(SettingsService.prototype, 'readSingleton')
-					.mockResolvedValueOnce({ auth_login_attempts: null });
+					.mockResolvedValueOnce({ auth_login_attempts: null } as any);
 
 				vi.spyOn(jwt, 'sign').mockReturnValueOnce('verify-token' as any);
 
@@ -2644,7 +2650,10 @@ describe('Integration Tests', () => {
 			it('refuses a mail past the login attempts', async () => {
 				// The limiter reads `new Date()` as well as `Date.now()`
 				vi.useFakeTimers({ now: 1_764_460_800_000, toFake: ['Date'] });
-				onTestFinished(() => vi.useRealTimers());
+
+				onTestFinished(() => {
+					vi.useRealTimers();
+				});
 
 				tracker.on.select('directus_user_identities').response([
 					{
@@ -2656,7 +2665,7 @@ describe('Integration Tests', () => {
 				]);
 
 				const readSettings = vi.spyOn(SettingsService.prototype, 'readSingleton')
-					.mockResolvedValue({ auth_login_attempts: 1 });
+					.mockResolvedValue({ auth_login_attempts: 1 } as any);
 
 				onTestFinished(() => readSettings.mockRestore());
 
