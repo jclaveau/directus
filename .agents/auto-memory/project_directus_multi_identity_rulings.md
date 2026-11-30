@@ -1,12 +1,19 @@
 ---
 name: project_directus_multi_identity_rulings
-description: Multi-identity design (#772) — jean's rulings 2026-11-26/29, all choices ruled, later rounds overturn earlier ones; email dropped, primary flag, password kind, login / link / register as separate routes
+description: Multi-identity design (#772) — jean's rulings 2026-11-26/29, all choices ruled, later rounds overturn earlier ones; email dropped, primary flag, identity kind `email` (14 B 2026-11-30, NOT `password`), login / link / register as separate routes
 metadata:
   type: project
 ---
 
 Read bottom-up: rounds 2026-11-28/29 below overturn parts of the first round
 (`primary_identity` → `primary` flag, kind `email` → `password`, S3 A → 2 A).
+
+**Kind name, read first: the identity kind is `email`, NEVER `password`.** Ruling
+24 B (2026-11-28) renamed `email` → `password`; 14 B (jean 2026-11-30) renamed it
+back, once adding an email identity and setting the account's password became two
+requests (the add takes no password, `PATCH /users/me` sets it). Every `password`
+kind below is history: do not rename `email` back to `password`, and do not read
+24 B as current.
 
 First design round 2026-11-25/27. Build go (jean 2026-11-27: "go, open the pr and
 /pr-autoreview it once done"): #772 exists as a draft, so update its body, mark it
@@ -381,6 +388,17 @@ logout call the provider that opened the session.
   A), 13 (the migration should also translate `provider`/`external_identifier`
   field permissions), 14 (jean: setting a password and adding an email identity are
   two steps; kind `password` back to `email`?, overturning 24 B).
+- **Round 6, jean 2026-11-30, no build go:** 11 = A (unset
+  `AUTH_<P>_ALLOW_PUBLIC_REGISTRATION` follows `public_registration`, as 32 B;
+  `/server/info` reports it so the app shows the button). 14 = B (two requests,
+  kind `email`, overturns 24 B). 15 = A: SAML and LDAP stay refused at boot by the
+  existing out-of-scope switch (`validateOutOfScopeFeaturesEnv`,
+  `OUT_OF_SCOPE_FEATURES_ALLOWED`, [[project_directus_pr769_oos_refusal_rulings]]);
+  nothing removed. 13: no kind filter on the identities read ("overengineered, the
+  env vars are enough": every user may use every allowed provider); asked whether
+  `provider`/`external_identifier` move to `identities` like `email` (13 C). 1:
+  jean asked about counting only failures (1 B: a mail request never fails, so
+  nothing bounds the mails); asked back.
 
 **Why:** today one provider per user (`authentication.ts:142`), one email, one auth_data.
 **How to apply:** do not re-raise linking or S3 placement; see [[project_directus_pr749_c_rulings]].
