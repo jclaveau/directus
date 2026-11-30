@@ -15,7 +15,7 @@ import { Url } from '../utils/url.js';
 import { ItemsService } from './items.js';
 import { MailService } from './mail/index.js';
 import { UsersService } from './users.js';
-import { fetchUserEmail } from '../auth/utils/user-identities.js';
+import { fetchPasswordAddress } from '../auth/utils/user-identities.js';
 
 const env = useEnv();
 const logger = useLogger();
@@ -35,7 +35,7 @@ export class NotificationsService extends ItemsService<Notification> {
 				{ fields: ['id', 'email_notifications', 'role'] },
 			);
 
-			const recipientEmail = await fetchUserEmail(this.knex, user['id']);
+			const recipientEmail = await fetchPasswordAddress(this.knex, user['id']);
 
 			if (recipientEmail && user['email_notifications'] === true) {
 				const manageUserAccountUrl = new Url(env['PUBLIC_URL'])

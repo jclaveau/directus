@@ -14,7 +14,7 @@ import emitter from '../../emitter.js';
 import { useLogger } from '../../logger/index.js';
 import { ItemsService } from '../../services/items.js';
 import {
-	readOpenPublicRegistration,
+	readPublicRegistrationOrRefuse,
 	UsersService,
 } from '../../services/users.js';
 import type { IdentityLookupOptions, UserIdentity } from '../../types/index.js';
@@ -24,7 +24,7 @@ import {
 } from '../../utils/clear-caches-after-commit.js';
 import { transaction } from '../../utils/transaction.js';
 import {
-	fetchIdentity,
+	fetchIdentityByKindValue,
 	fetchIdentityById,
 	IDENTITIES_COLLECTION,
 	PASSWORD_IDENTITY_KIND,
@@ -51,7 +51,7 @@ const TOKEN_CLAIM_KEYS = [
 	'refreshToken',
 ];
 
-export type SsoLogin = {
+export type SsoProfile = {
 	/** The log prefix of the driver, `[OpenID]` */
 	logPrefix: string;
 	provider: string;
@@ -89,11 +89,11 @@ type SsoContext = {
  */
 export async function resolveSsoIdentity(
 	context: SsoContext,
-	ssoLogin: SsoLogin,
+	ssoProfile: SsoProfile,
 	options: IdentityLookupOptions,
 ): Promise<UserIdentity> {
 	if (options.purpose === 'register') {
-		return await registerSsoAccount(context, ssoLogin);
+		return await registerSsoAccount(context, ssoProfile);
 	}
 
 	if (options.purpose === 'link') {
@@ -101,10 +101,10 @@ export async function resolveSsoIdentity(
 			throw new Error('A link names the account it adds the identity to');
 		}
 
-		return await linkSsoIdentity(context, ssoLogin, options.linkUser);
+		return await linkSsoIdentity(context, ssoProfile, options.linkUser);
 	}
 
-	return await loginSsoIdentity(context, ssoLogin);
+	return await loginSsoIdentity(context, ssoProfile);
 }
 
 /**
@@ -114,24 +114,24 @@ export async function resolveSsoIdentity(
  */
 export async function loginSsoIdentity(
 	context: SsoContext,
-	ssoLogin: SsoLogin,
+	ssoProfile: SsoProfile,
 ): Promise<UserIdentity> {
-	const knownIdentity = await fetchIdentity(
+	const knownIdentity = await fetchIdentityByKindValue(
 		context.knex,
-		ssoLogin.provider,
-		ssoLogin.identifier,
+		ssoProfile.provider,
+		ssoProfile.identifier,
 	);
 
 	if (!knownIdentity) {
 		useLogger().warn(
-			`${ssoLogin.logPrefix} No user holds this identity of provider`
-			+ ` ${JSON.stringify(ssoLogin.provider)}`,
+			`${ssoProfile.logPrefix} No user holds this identity of provider`
+			+ ` ${JSON.stringify(ssoProfile.provider)}`,
 		);
 
 		throw new InvalidCredentialsError();
 	}
 
-	return await updateSsoIdentity(context, ssoLogin, knownIdentity);
+	return await updateSsoIdentity(context, ssoProfile, knownIdentity);
 }
 
 /**
@@ -142,13 +142,13 @@ export async function loginSsoIdentity(
  */
 export async function linkSsoIdentity(
 	context: SsoContext,
-	ssoLogin: SsoLogin,
+	ssoProfile: SsoProfile,
 	linkUser: string,
 ): Promise<UserIdentity> {
-	const knownIdentity = await fetchIdentity(
+	const knownIdentity = await fetchIdentityByKindValue(
 		context.knex,
-		ssoLogin.provider,
-		ssoLogin.identifier,
+		ssoProfile.provider,
+		ssoProfile.identifier,
 	);
 
 	if (knownIdentity && knownIdentity.user !== linkUser) {
@@ -160,25 +160,25 @@ export async function linkSsoIdentity(
 	}
 
 	if (knownIdentity) {
-		return await updateSsoIdentity(context, ssoLogin, knownIdentity);
+		return await updateSsoIdentity(context, ssoProfile, knownIdentity);
 	}
 
-	const updatedPayload = await emitAuthUpdate(context, ssoLogin);
+	const updatedPayload = await emitAuthUpdate(context, ssoProfile);
 
 	const linkedIdentity = await transaction(context.knex, async (trx) => {
 		const trxContext = { knex: trx, schema: context.schema };
 
 		const identityId = await identitiesService(trxContext).createOne({
 			user: linkUser,
-			kind: ssoLogin.provider,
-			value: ssoLogin.identifier,
+			kind: ssoProfile.provider,
+			value: ssoProfile.identifier,
 			verified: true,
 			primary: false,
-			email: ssoLogin.email ?? null,
+			provider_email: ssoProfile.email ?? null,
 			auth_data: (updatedPayload['auth_data'] ?? null) as
 				UserIdentity['auth_data'],
-			user_info: toStoredUserInfo(ssoLogin.userInfo),
-			scope: ssoLogin.scope,
+			user_info: toStoredUserInfo(ssoProfile.userInfo),
+			scope: ssoProfile.scope,
 		});
 
 		await updateUserFields(trxContext, linkUser, updatedPayload, false);
@@ -204,19 +204,19 @@ export async function linkSsoIdentity(
  */
 export async function registerSsoAccount(
 	context: SsoContext,
-	ssoLogin: SsoLogin,
+	ssoProfile: SsoProfile,
 ): Promise<UserIdentity> {
 	const logger = useLogger();
 
-	const settings = await readOpenPublicRegistration(
+	const settings = await readPublicRegistrationOrRefuse(
 		context,
-		ssoLogin.allowPublicRegistration,
+		ssoProfile.allowPublicRegistration,
 	);
 
-	if (ssoLogin.emailUnverified) {
+	if (ssoProfile.emailUnverified) {
 		logger.warn(
-			`${ssoLogin.logPrefix} Unverified email can't create a user for provider`
-			+ ` ${JSON.stringify(ssoLogin.provider)}`,
+			`${ssoProfile.logPrefix} Unverified email can't create a user for provider`
+			+ ` ${JSON.stringify(ssoProfile.provider)}`,
 		);
 
 		throw new InvalidCredentialsError();
@@ -225,14 +225,14 @@ export async function registerSsoAccount(
 	// Point 33 A: the role mapping, then the provider's default role, then the
 	// public registration role
 	const createPayload = {
-		...ssoLogin.createPayload,
-		role: ssoLogin.createPayload['role'] ?? settings.public_registration_role,
+		...ssoProfile.createPayload,
+		role: ssoProfile.createPayload['role'] ?? settings.public_registration_role,
 	};
 
 	const createdPayload: Record<string, unknown> = await emitter.emitFilter(
 		'auth.create',
 		createPayload,
-		ssoLogin.hookMeta,
+		ssoProfile.hookMeta,
 		{ database: context.knex, schema: context.schema, accountability: null },
 	);
 
@@ -253,12 +253,16 @@ export async function registerSsoAccount(
 
 	// Never added to the account holding the email, by email match alone
 	const isEmailHeld = accountEmail !== null
-		&& await fetchIdentity(context.knex, PASSWORD_IDENTITY_KIND, accountEmail);
+		&& await fetchIdentityByKindValue(
+			context.knex,
+			PASSWORD_IDENTITY_KIND,
+			accountEmail,
+		);
 
 	if (isEmailHeld) {
 		logger.warn(
-			`${ssoLogin.logPrefix} Failed to register user. Email held by another user`
-			+ ` for provider ${JSON.stringify(ssoLogin.provider)}`,
+			`${ssoProfile.logPrefix} Failed to register user. Email held by another user`
+			+ ` for provider ${JSON.stringify(ssoProfile.provider)}`,
 		);
 
 		throw new InvalidProviderError();
@@ -266,7 +270,7 @@ export async function registerSsoAccount(
 
 	const identityValue = typeof createdPayload['external_identifier'] === 'string'
 		? createdPayload['external_identifier']
-		: ssoLogin.identifier;
+		: ssoProfile.identifier;
 
 	try {
 		return await transaction(context.knex, async (trx) => {
@@ -274,21 +278,21 @@ export async function registerSsoAccount(
 				.createOne({
 					...omit(createdPayload, IDENTITY_PAYLOAD_KEYS),
 					identities: [{
-						kind: ssoLogin.provider,
+						kind: ssoProfile.provider,
 						value: identityValue,
 						verified: true,
 						primary: true,
-						email: accountEmail,
+						provider_email: accountEmail,
 						auth_data: (createdPayload['auth_data'] ?? null) as
 							UserIdentity['auth_data'],
-						user_info: toStoredUserInfo(ssoLogin.userInfo),
-						scope: ssoLogin.scope,
+						user_info: toStoredUserInfo(ssoProfile.userInfo),
+						scope: ssoProfile.scope,
 					}],
 				});
 
-			const createdIdentity = await fetchIdentity(
+			const createdIdentity = await fetchIdentityByKindValue(
 				trx,
-				ssoLogin.provider,
+				ssoProfile.provider,
 				identityValue,
 			);
 
@@ -305,7 +309,7 @@ export async function registerSsoAccount(
 		if (isDirectusError(error, ErrorCode.RecordNotUnique)) {
 			logger.warn(
 				error,
-				`${ssoLogin.logPrefix} Failed to register user. User not unique`,
+				`${ssoProfile.logPrefix} Failed to register user. User not unique`,
 			);
 
 			throw new InvalidProviderError();
@@ -348,10 +352,10 @@ function withoutTokenClaims(claimValue: unknown): unknown {
 
 async function updateSsoIdentity(
 	context: SsoContext,
-	ssoLogin: SsoLogin,
+	ssoProfile: SsoProfile,
 	knownIdentity: UserIdentity,
 ): Promise<UserIdentity> {
-	const updatedPayload = await emitAuthUpdate(context, ssoLogin);
+	const updatedPayload = await emitAuthUpdate(context, ssoProfile);
 
 	// Point 21 A: the provider that created the account holds its oldest
 	// identity, and only it rewrites the role
@@ -366,9 +370,9 @@ async function updateSsoIdentity(
 
 	// Point 14 A: the address the provider sent is kept on its row, never a login
 	const identityFields: Partial<UserIdentity> = {
-		email: ssoLogin.email ?? null,
-		user_info: toStoredUserInfo(ssoLogin.userInfo),
-		scope: ssoLogin.scope,
+		provider_email: ssoProfile.email ?? null,
+		user_info: toStoredUserInfo(ssoProfile.userInfo),
+		scope: ssoProfile.scope,
 	};
 
 	if (updatedPayload['auth_data'] !== undefined) {
@@ -380,7 +384,7 @@ async function updateSsoIdentity(
 
 	// Point 3 A: only a changed address can change what a filter context read;
 	// a login rewrites its tokens every time
-	if (knownIdentity.email !== identityFields.email) {
+	if (knownIdentity.provider_email !== identityFields.provider_email) {
 		await flushResponseCacheAfterCommit(context.knex, getCache().cache);
 	}
 
@@ -389,12 +393,12 @@ async function updateSsoIdentity(
 
 async function emitAuthUpdate(
 	context: SsoContext,
-	ssoLogin: SsoLogin,
+	ssoProfile: SsoProfile,
 ): Promise<Record<string, unknown>> {
 	return await emitter.emitFilter(
 		'auth.update',
-		ssoLogin.updatePayload,
-		ssoLogin.hookMeta,
+		ssoProfile.updatePayload,
+		ssoProfile.hookMeta,
 		{ database: context.knex, schema: context.schema, accountability: null },
 	);
 }

@@ -8,7 +8,7 @@ import type { Request } from 'express';
  *
  * @throws ForbiddenError without a logged-in session
  */
-export function getLinkUser(req: Request): string {
+export function readLinkSessionUser(req: Request): string {
 	const sessionUser = req.accountability?.user;
 	const sessionToken = req.cookies?.[useEnv()['SESSION_COOKIE_NAME'] as string];
 

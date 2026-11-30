@@ -42,7 +42,7 @@ const mockedDeps = vi.hoisted(() => {
 		logger: { warn: vi.fn(), error: vi.fn() },
 		updateOne: vi.fn(),
 		createOne: vi.fn(),
-		readOpenPublicRegistration: vi.fn(),
+		readPublicRegistrationOrRefuse: vi.fn(),
 		readSettings: vi.fn(),
 		createIdentity: vi.fn(),
 		updateIdentity: vi.fn(),
@@ -84,7 +84,7 @@ vi.mock('../../services/users.js', () => {
 		UsersService: vi.fn(function () {
 			return { updateOne: mockedDeps.updateOne, createOne: mockedDeps.createOne };
 		}),
-		readOpenPublicRegistration: mockedDeps.readOpenPublicRegistration,
+		readPublicRegistrationOrRefuse: mockedDeps.readPublicRegistrationOrRefuse,
 	};
 });
 
@@ -803,7 +803,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 			expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
 				'identity-1',
 				{
-					email: null,
+					provider_email: null,
 					user_info: {
 						dn: 'cn=jdoe,ou=users,dc=example',
 						userAccountControl: 0,
@@ -916,7 +916,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 			expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
 				'identity-1',
 				{
-					email: 'john@example.com',
+					provider_email: 'john@example.com',
 					user_info: {
 						dn: 'cn=jdoe,ou=users,dc=example',
 						userAccountControl: 512,
@@ -1356,7 +1356,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				'[LDAP] No user holds this identity of provider "ldap"',
 			);
 
-			expect(mockedDeps.readOpenPublicRegistration).not.toHaveBeenCalled();
+			expect(mockedDeps.readPublicRegistrationOrRefuse).not.toHaveBeenCalled();
 			expect(emitter.emitFilter).not.toHaveBeenCalled();
 			expect(mockedDeps.createOne).not.toHaveBeenCalled();
 			expect(mockedDeps.ldapClient.bind).not.toHaveBeenCalled();
@@ -1404,7 +1404,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+			mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -1436,7 +1436,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				schema: { collections: {}, relations: [] },
 			};
 
-			expect(mockedDeps.readOpenPublicRegistration.mock.calls).toStrictEqual([
+			expect(mockedDeps.readPublicRegistrationOrRefuse.mock.calls).toStrictEqual([
 				[registrationContext, undefined],
 				[registrationContext, undefined],
 			]);
@@ -1487,7 +1487,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 					value: 'cn=jdoe,ou=users,dc=example',
 					verified: true,
 					primary: true,
-					email: 'john@example.com',
+					provider_email: 'john@example.com',
 					auth_data: null,
 					user_info: {
 						dn: 'cn=jdoe,ou=users,dc=example',
@@ -1535,7 +1535,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(knexTracker.history.select).toStrictEqual([]);
-			expect(mockedDeps.readOpenPublicRegistration).not.toHaveBeenCalled();
+			expect(mockedDeps.readPublicRegistrationOrRefuse).not.toHaveBeenCalled();
 			expect(mockedDeps.createOne).not.toHaveBeenCalled();
 		});
 
@@ -1565,7 +1565,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockRejectedValueOnce(
+			mockedDeps.readPublicRegistrationOrRefuse.mockRejectedValueOnce(
 				new ForbiddenError({ reason: 'Public registration is disabled' }),
 			);
 
@@ -1576,7 +1576,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				new ForbiddenError({ reason: 'Public registration is disabled' }),
 			);
 
-			expect(mockedDeps.readOpenPublicRegistration.mock.calls).toStrictEqual([[
+			expect(mockedDeps.readPublicRegistrationOrRefuse.mock.calls).toStrictEqual([[
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
 				false,
 			]]);
@@ -1610,7 +1610,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+			mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -1655,7 +1655,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+			mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -1691,7 +1691,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 					value: 'cn=jdoe,ou=users,dc=example',
 					verified: true,
 					primary: true,
-					email: null,
+					provider_email: null,
 					auth_data: null,
 					user_info: {
 						dn: 'cn=jdoe,ou=users,dc=example',
@@ -1727,7 +1727,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+			mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -1780,7 +1780,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+			mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -1810,7 +1810,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 					value: 'cn=john,ou=users,dc=example',
 					verified: true,
 					primary: true,
-					email: null,
+					provider_email: null,
 					auth_data: null,
 					user_info: {
 						dn: 'cn=jdoe,ou=users,dc=example',
@@ -1855,7 +1855,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+			mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -1910,7 +1910,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+			mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -1960,7 +1960,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+			mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 				public_registration_role: 'role-public',
 				public_registration_verify_email: false,
 				public_registration_email_filter: null,
@@ -2040,7 +2040,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				value: 'cn=jdoe,ou=users,dc=example',
 				verified: true,
 				primary: false,
-				email: null,
+				provider_email: null,
 				auth_data: null,
 				user_info: {
 					dn: 'cn=jdoe,ou=users,dc=example',
@@ -2050,7 +2050,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 			}]]);
 
 			expect(mockedDeps.createOne).not.toHaveBeenCalled();
-			expect(mockedDeps.readOpenPublicRegistration).not.toHaveBeenCalled();
+			expect(mockedDeps.readPublicRegistrationOrRefuse).not.toHaveBeenCalled();
 		});
 
 		test('refuses a bind past the login attempts (point 1 A)', async () => {

@@ -28,7 +28,7 @@ import { getSecret } from '../../utils/get-secret.js';
 import { verifyJWT } from '../../utils/jwt.js';
 import { LocalAuthDriver } from './local.js';
 import { isLoginRedirectAllowed } from '../../utils/is-login-redirect-allowed.js';
-import { getLinkUser } from '../utils/link-user.js';
+import { readLinkSessionUser } from '../utils/link-user.js';
 import { IDENTITY_PURPOSES, toFlowCookieName } from '../utils/sso-purpose.js';
 import { resolveSsoIdentity } from '../utils/sso-identity.js';
 import { isEmailUnverified } from '../utils/verified-email.js';
@@ -204,7 +204,7 @@ export function createSAMLAuthRouter(
 			}
 
 			const linkUser = identityPurpose === 'link'
-				? getLinkUser(req)
+				? readLinkSessionUser(req)
 				: null;
 
 			const { sp, idp } = getAuthProvider(providerName) as SAMLAuthDriver;

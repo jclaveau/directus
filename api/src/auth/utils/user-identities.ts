@@ -8,7 +8,7 @@ export const PASSWORD_IDENTITY_KIND = 'password';
  * The identity of that kind and value, case aside: the unique index on
  * `(kind, lower(value))` holds at most one.
  */
-export async function fetchIdentity(
+export async function fetchIdentityByKindValue(
 	knex: Knex,
 	identityKind: string,
 	identityValue: string,
@@ -98,12 +98,14 @@ export async function fetchPasswordLoginIdentity(
  * `primary`, else the oldest holding one. A password identity's address is
  * its value, an SSO one's the `email` its provider sent.
  */
-export async function fetchUserEmail(
+export async function fetchPasswordAddress(
 	knex: Knex,
 	userId: string,
 ): Promise<string | null> {
-	const identityRows: Pick<UserIdentity, 'kind' | 'value' | 'email'>[] = await knex
-		.select('kind', 'value', 'email')
+	type AddressRow = Pick<UserIdentity, 'kind' | 'value' | 'provider_email'>;
+
+	const identityRows: AddressRow[] = await knex
+		.select('kind', 'value', 'provider_email')
 		.from(IDENTITIES_COLLECTION)
 		.where('user', userId)
 		.orderBy([
@@ -115,7 +117,7 @@ export async function fetchUserEmail(
 	for (const identityRow of identityRows) {
 		const identityAddress = identityRow.kind === PASSWORD_IDENTITY_KIND
 			? identityRow.value
-			: identityRow.email;
+			: identityRow.provider_email;
 
 		if (identityAddress) {
 			return identityAddress;

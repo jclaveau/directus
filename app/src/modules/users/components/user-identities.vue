@@ -11,10 +11,16 @@ import { useI18n } from 'vue-i18n';
 
 type ShownIdentity = Pick<
 	UserIdentity,
-	'id' | 'kind' | 'value' | 'email' | 'verified' | 'primary' | 'date_created'
+	| 'id'
+	| 'kind'
+	| 'value'
+	| 'provider_email'
+	| 'verified'
+	| 'primary'
+	| 'date_created'
 >;
 
-const PASSWORD_KIND = 'password';
+const PASSWORD_IDENTITY_KIND = 'password';
 
 const LINKING_SSO_DRIVERS = ['oauth2', 'openid', 'saml'];
 
@@ -23,7 +29,7 @@ const { t } = useI18n();
 const serverStore = useServerStore();
 
 const userIdentities = ref<ShownIdentity[]>([]);
-const removingIdentity = ref<string | null>(null);
+const removingIdentityId = ref<string | null>(null);
 const pendingRemoval = ref<ShownIdentity | null>(null);
 const typedConfirmation = ref<string | null>(null);
 const ldapLinkProvider = ref<string | null>(null);
@@ -39,11 +45,13 @@ const firstIdentityId = computed(() => {
 });
 
 // The account's last identity can't be removed
-const removableIdentity = computed(() => userIdentities.value.length > 1);
+const hasRemovableIdentity = computed(() => userIdentities.value.length > 1);
 
 // Point 25.3 C under 1.4 A: an account with no password gets one with its address
 const hasPasswordIdentity = computed(() => {
-	return userIdentities.value.some((identity) => identity.kind === PASSWORD_KIND);
+	return userIdentities.value.some((identity) => {
+		return identity.kind === PASSWORD_IDENTITY_KIND;
+	});
 });
 
 const linkingProviders = computed(() => {
@@ -81,7 +89,7 @@ const removalAddress = computed(() => {
 		return null;
 	}
 
-	return pendingRemoval.value.email
+	return pendingRemoval.value.provider_email
 		?? pendingRemoval.value.value
 		?? identityKindName(pendingRemoval.value.kind);
 });
@@ -89,13 +97,13 @@ const removalAddress = computed(() => {
 onMounted(fetchIdentities);
 
 function identityIcon(identityKind: string) {
-	return identityKind === PASSWORD_KIND
+	return identityKind === PASSWORD_IDENTITY_KIND
 		? 'alternate_email'
 		: 'account_circle';
 }
 
 function identityKindName(identityKind: string) {
-	return identityKind === PASSWORD_KIND
+	return identityKind === PASSWORD_IDENTITY_KIND
 		? t('email')
 		: formatTitle(identityKind);
 }
@@ -108,7 +116,7 @@ async function fetchIdentities() {
 					'identities.id',
 					'identities.kind',
 					'identities.value',
-					'identities.email',
+					'identities.provider_email',
 					'identities.verified',
 					'identities.primary',
 					'identities.date_created',
@@ -136,7 +144,7 @@ async function removeIdentity() {
 	}
 
 	const identityId = pendingRemoval.value.id;
-	removingIdentity.value = identityId;
+	removingIdentityId.value = identityId;
 
 	try {
 		await api.delete(`/users/me/identities/${identityId}`);
@@ -147,7 +155,7 @@ async function removeIdentity() {
 		unexpectedError(error);
 	}
 	finally {
-		removingIdentity.value = null;
+		removingIdentityId.value = null;
 	}
 }
 
@@ -202,7 +210,7 @@ async function addEmailIdentity() {
 
 	try {
 		await api.post('/users/me/identities', {
-			kind: PASSWORD_KIND,
+			kind: PASSWORD_IDENTITY_KIND,
 			value: addedEmail.value,
 			...passwordPayload,
 		});
@@ -255,13 +263,13 @@ async function addEmailIdentity() {
 				<v-icon name="star" small />
 			</v-button>
 			<v-button
-				v-if="removableIdentity"
+				v-if="hasRemovableIdentity"
 				v-tooltip="t('remove')"
 				class="remove"
 				icon
 				x-small
 				secondary
-				:loading="removingIdentity === userIdentity.id"
+				:loading="removingIdentityId === userIdentity.id"
 				@click="askRemoval(userIdentity)"
 			>
 				<v-icon name="close" small />
@@ -279,7 +287,7 @@ async function addEmailIdentity() {
 				kind="danger"
 				small
 				:disabled="typedConfirmation !== removalAddress"
-				:loading="removingIdentity !== null"
+				:loading="removingIdentityId !== null"
 				@click="removeIdentity"
 			>
 				{{ t('remove') }}

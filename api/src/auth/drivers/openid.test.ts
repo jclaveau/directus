@@ -20,7 +20,7 @@ const mockedDeps = vi.hoisted(() => {
 		createIdentity: vi.fn(),
 		updateIdentity: vi.fn(),
 		updateOne: vi.fn(),
-		readOpenPublicRegistration: vi.fn(),
+		readPublicRegistrationOrRefuse: vi.fn(),
 		authorizationUrl: vi.fn(),
 		profileGroups: [] as string[],
 		emailVerified: true as unknown,
@@ -104,7 +104,7 @@ vi.mock('../../services/users.js', () => {
 				updateOne: mockedDeps.updateOne,
 			};
 		}),
-		readOpenPublicRegistration: mockedDeps.readOpenPublicRegistration,
+		readPublicRegistrationOrRefuse: mockedDeps.readPublicRegistrationOrRefuse,
 	};
 });
 
@@ -253,7 +253,7 @@ describe('OpenIDAuthDriver getIdentity with a verified email required', () => {
 			'[OpenID] No user holds this identity of provider "oidc"',
 		);
 
-		expect(mockedDeps.readOpenPublicRegistration).not.toHaveBeenCalled();
+		expect(mockedDeps.readPublicRegistrationOrRefuse).not.toHaveBeenCalled();
 		expect(mockedDeps.createOne).not.toHaveBeenCalled();
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 	});
@@ -297,7 +297,7 @@ describe('OpenIDAuthDriver getIdentity with a verified email required', () => {
 		expect(mockedDeps.updateIdentity.mock.calls).toEqual([[
 			'identity-1',
 			{
-				email: 'ada@example.com',
+				provider_email: 'ada@example.com',
 				user_info: {
 					sub: 'Ada',
 					email: 'ada@example.com',
@@ -349,7 +349,7 @@ describe('OpenIDAuthDriver getIdentity with a verified email required', () => {
 		expect(mockedDeps.updateIdentity.mock.calls).toEqual([[
 			'identity-1',
 			{
-				email: 'ada@example.com',
+				provider_email: 'ada@example.com',
 				user_info: {
 					sub: 'Ada',
 					email: 'ada@example.com',
@@ -399,7 +399,7 @@ describe('OpenIDAuthDriver getIdentity to register', () => {
 	test.each([false, 'false', undefined])(
 		'a register with email_verified %j creates no user',
 		async (emailVerified) => {
-			mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+			mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 				public_registration_role: null,
 			});
 
@@ -437,7 +437,7 @@ describe('OpenIDAuthDriver getIdentity to register', () => {
 			value: 'Ada',
 		});
 
-		mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+		mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 			public_registration_role: 'role-public',
 		});
 
@@ -465,7 +465,7 @@ describe('OpenIDAuthDriver getIdentity to register', () => {
 			value: 'Ada',
 		});
 
-		expect(mockedDeps.readOpenPublicRegistration).toHaveBeenCalledWith(
+		expect(mockedDeps.readPublicRegistrationOrRefuse).toHaveBeenCalledWith(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
 			true,
 		);
@@ -479,7 +479,7 @@ describe('OpenIDAuthDriver getIdentity to register', () => {
 				value: 'Ada',
 				verified: true,
 				primary: true,
-				email: 'ada@example.com',
+				provider_email: 'ada@example.com',
 				auth_data: '{"refreshToken":"refresh"}',
 				user_info: {
 					sub: 'Ada',
@@ -500,7 +500,7 @@ describe('OpenIDAuthDriver getIdentity to register', () => {
 			value: 'Ada',
 		});
 
-		mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+		mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 			public_registration_role: 'role-public',
 		});
 
@@ -531,7 +531,7 @@ describe('OpenIDAuthDriver getIdentity to register', () => {
 				value: 'Ada',
 				verified: true,
 				primary: true,
-				email: null,
+				provider_email: null,
 				auth_data: '{"refreshToken":"refresh"}',
 				user_info: {
 					sub: 'Ada',
@@ -552,7 +552,7 @@ describe('OpenIDAuthDriver getIdentity to register', () => {
 			value: 'Ada',
 		});
 
-		mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+		mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 			public_registration_role: 'role-public',
 		});
 
@@ -584,7 +584,7 @@ describe('OpenIDAuthDriver getIdentity to register', () => {
 				value: 'Ada',
 				verified: true,
 				primary: true,
-				email: 'ada@example.com',
+				provider_email: 'ada@example.com',
 				auth_data: '{"refreshToken":"refresh"}',
 				user_info: {
 					sub: 'Ada',

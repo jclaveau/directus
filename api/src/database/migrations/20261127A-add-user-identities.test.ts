@@ -179,7 +179,7 @@ describe('down', () => {
 			user: 'ada',
 			kind: 'github',
 			value: '12345',
-			email: 'ada@x.test',
+			provider_email: 'ada@x.test',
 			auth_data: null,
 		}]);
 
@@ -201,14 +201,14 @@ describe('down', () => {
 				user: 'ada',
 				kind: 'github',
 				value: '12345',
-				email: 'ada@x.test',
+				provider_email: 'ada@x.test',
 				auth_data: null,
 			},
 			{
 				user: 'bob',
 				kind: 'password',
 				value: 'ada@x.test',
-				email: null,
+				provider_email: null,
 				auth_data: null,
 			},
 		]);
@@ -228,7 +228,7 @@ describe('down', () => {
 			user: 'ann',
 			kind: 'password',
 			value: `${'a'.repeat(200)}@x.test`,
-			email: null,
+			provider_email: null,
 			auth_data: null,
 		}]);
 

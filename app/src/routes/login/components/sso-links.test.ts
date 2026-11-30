@@ -23,7 +23,7 @@ test('a register link starts each provider that registers (point 12 A)', () => {
 				{ name: 'okta', driver: 'openid', allowPublicRegistration: false },
 				{ name: 'ldap', driver: 'ldap', allowPublicRegistration: true },
 			],
-			linkPurpose: 'register',
+			ssoPurpose: 'register',
 		},
 		global: { plugins: [i18n] },
 		shallow: true,

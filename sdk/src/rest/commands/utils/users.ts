@@ -142,7 +142,7 @@ export const disableTwoFactor =
  * @returns Nothing
  * @throws Will throw if identity is empty
  */
-export const removeIdentity = <Schema>(
+export const deleteMyIdentity = <Schema>(
 	identity: DirectusUserIdentity<Schema>['id'],
 ): RestCommand<void, Schema> => {
 	return () => {

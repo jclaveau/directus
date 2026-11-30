@@ -2,9 +2,9 @@ import knex from 'knex';
 import { createTracker, MockClient } from 'knex-mock-client';
 import { afterEach, expect, test } from 'vitest';
 import {
-	fetchIdentity,
+	fetchIdentityByKindValue,
 	fetchPasswordLoginIdentity,
-	fetchUserEmail,
+	fetchPasswordAddress,
 } from './user-identities.js';
 
 const db = knex.default({ client: MockClient });
@@ -14,13 +14,13 @@ afterEach(() => {
 	tracker.reset();
 });
 
-test('fetchIdentity matches the kind and the lowered value', async () => {
+test('fetchIdentityByKindValue matches the kind and the lowered value', async () => {
 	tracker.on.select('directus_user_identities').response({
 		id: '5b1f6c2a-7e3d-4c8b-a9f0-2d1e3c4b5a69',
 		value: 'Ann@Example.com',
 	});
 
-	expect(await fetchIdentity(db, 'password', 'Ann@Example.com')).toEqual({
+	expect(await fetchIdentityByKindValue(db, 'password', 'Ann@Example.com')).toEqual({
 		id: '5b1f6c2a-7e3d-4c8b-a9f0-2d1e3c4b5a69',
 		value: 'Ann@Example.com',
 	});
@@ -62,52 +62,52 @@ test('fetchPasswordLoginIdentity takes a verified or first password', async () =
 	]);
 });
 
-test('fetchUserEmail returns null for an account without an email', async () => {
+test('fetchPasswordAddress is null for an account without an email', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{ kind: 'github', value: '12345', email: null },
+		{ kind: 'github', value: '12345', provider_email: null },
 	]);
 
-	expect(await fetchUserEmail(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f'))
+	expect(await fetchPasswordAddress(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f'))
 		.toBe(null);
 });
 
-test('fetchUserEmail returns the email shown first', async () => {
+test('fetchPasswordAddress returns the email shown first', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{ kind: 'password', value: 'ann@example.com', email: null },
-		{ kind: 'password', value: 'ann.old@example.com', email: null },
+		{ kind: 'password', value: 'ann@example.com', provider_email: null },
+		{ kind: 'password', value: 'ann.old@example.com', provider_email: null },
 	]);
 
-	expect(await fetchUserEmail(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f'))
+	expect(await fetchPasswordAddress(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f'))
 		.toBe('ann@example.com');
 });
 
-test('fetchUserEmail mails an SSO identity at its email (point 8 A)', async () => {
+test('fetchPasswordAddress takes an SSO row email (point 8 A)', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{ kind: 'github', value: '12345', email: 'bob@example.com' },
-		{ kind: 'password', value: 'bob.old@example.com', email: null },
+		{ kind: 'github', value: '12345', provider_email: 'bob@example.com' },
+		{ kind: 'password', value: 'bob.old@example.com', provider_email: null },
 	]);
 
-	expect(await fetchUserEmail(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f'))
+	expect(await fetchPasswordAddress(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f'))
 		.toBe('bob@example.com');
 });
 
-test('fetchUserEmail skips an SSO identity with no email (point 8 A)', async () => {
+test('fetchPasswordAddress skips an SSO row with no email (point 8 A)', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{ kind: 'github', value: '12345', email: null },
-		{ kind: 'password', value: 'bob@example.com', email: null },
+		{ kind: 'github', value: '12345', provider_email: null },
+		{ kind: 'password', value: 'bob@example.com', provider_email: null },
 	]);
 
-	expect(await fetchUserEmail(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f'))
+	expect(await fetchPasswordAddress(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f'))
 		.toBe('bob@example.com');
 });
 
-test('fetchUserEmail orders the flagged identity first, then oldest', async () => {
+test('fetchPasswordAddress orders the flagged row, then the oldest', async () => {
 	tracker.on.select('directus_user_identities').response([]);
 
-	await fetchUserEmail(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f');
+	await fetchPasswordAddress(db, '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f');
 
 	expect(tracker.history.select[0]!.sql).toBe(
-		'select "kind", "value", "email" from "directus_user_identities"'
+		'select "kind", "value", "provider_email" from "directus_user_identities"'
 		+ ' where "user" = ?'
 		+ ' order by "primary" desc, "date_created" asc, "id" asc',
 	);

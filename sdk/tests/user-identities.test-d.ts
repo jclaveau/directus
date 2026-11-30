@@ -13,7 +13,7 @@ describe('a user reads its emails through identities', () => {
 					verified: true,
 					primary: true,
 					date_created: 'datetime',
-					email: null,
+					provider_email: null,
 					auth_data: null,
 					user_info: null,
 					scope: null,

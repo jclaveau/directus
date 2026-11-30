@@ -27,7 +27,7 @@ import { transaction } from '../utils/transaction.js';
 import { withMeta } from '../utils/read-meta.js';
 import { ItemsService, MailService, UsersService } from './index.js';
 import { SettingsService } from './settings.js';
-import { readOpenPublicRegistration } from './users.js';
+import { readPublicRegistrationOrRefuse } from './users.js';
 
 vi.mock('../../src/database/index', () => ({
 	default: vi.fn(),
@@ -2734,7 +2734,7 @@ describe('Integration Tests', () => {
 			});
 		});
 
-		describe('readOpenPublicRegistration (point 32 B)', () => {
+		describe('readPublicRegistrationOrRefuse (point 32 B)', () => {
 			it.each([undefined, true])('opens with the setting on and the flag %s', async (
 				providerFlag,
 			) => {
@@ -2744,7 +2744,7 @@ describe('Integration Tests', () => {
 						public_registration_role: 'role-id-1',
 					}, { scopedCacheFingerprints: [] }));
 
-				await expect(readOpenPublicRegistration(
+				await expect(readPublicRegistrationOrRefuse(
 					{ knex: db, schema },
 					providerFlag,
 				)).resolves.toStrictEqual({
@@ -2769,7 +2769,7 @@ describe('Integration Tests', () => {
 						{ scopedCacheFingerprints: [] },
 					));
 
-				await expect(readOpenPublicRegistration(
+				await expect(readPublicRegistrationOrRefuse(
 					{ knex: db, schema },
 					providerFlag,
 				)).rejects.toStrictEqual(new ForbiddenError({

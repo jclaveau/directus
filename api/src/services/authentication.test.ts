@@ -70,7 +70,7 @@ vi.mock('../auth.js', () => {
 		findAuthProvider: (providerName: string) => {
 			return state.foundProviders[providerName];
 		},
-		findAuthProviderName: (identityKind: string) => {
+		findProviderNameByKind: (identityKind: string) => {
 			return state.providerNameByKind[identityKind];
 		},
 	};
@@ -318,7 +318,7 @@ describe('a refresh calling the provider of the session identity', () => {
 			identity_verified: true,
 			identity_primary: false,
 			identity_date_created: '2026-11-29T10:00:00.000Z',
-			identity_email: 'ada@example.com',
+			identity_provider_email: 'ada@example.com',
 			identity_auth_data: '{"refreshToken":"refresh-1"}',
 			identity_user_info: { login: 'ada' },
 			identity_scope: 'read:user',
@@ -348,7 +348,7 @@ describe('a refresh calling the provider of the session identity', () => {
 				verified: true,
 				primary: false,
 				date_created: '2026-11-29T10:00:00.000Z',
-				email: 'ada@example.com',
+				provider_email: 'ada@example.com',
 				auth_data: '{"refreshToken":"refresh-1"}',
 				user_info: { login: 'ada' },
 				scope: 'read:user',
@@ -378,7 +378,7 @@ describe('a refresh calling the provider of the session identity', () => {
 			identity_verified: true,
 			identity_primary: true,
 			identity_date_created: '2026-11-29T10:00:00.000Z',
-			identity_email: null,
+			identity_provider_email: null,
 			identity_auth_data: null,
 			identity_user_info: null,
 			identity_scope: null,
@@ -412,7 +412,7 @@ describe('a refresh calling the provider of the session identity', () => {
 			identity_verified: null,
 			identity_primary: null,
 			identity_date_created: null,
-			identity_email: null,
+			identity_provider_email: null,
 			identity_auth_data: null,
 			identity_user_info: null,
 			identity_scope: null,

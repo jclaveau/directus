@@ -24,7 +24,7 @@ export type UserIdentity = {
 	primary: boolean;
 	date_created: string;
 	/** The address an SSO provider sent, never a login */
-	email: string | null;
+	provider_email: string | null;
 	auth_data: Record<string, any> | null;
 	user_info: Record<string, unknown> | null;
 	scope: string | null;

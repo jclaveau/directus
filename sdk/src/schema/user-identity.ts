@@ -16,7 +16,7 @@ export type DirectusUserIdentity<Schema = any> = MergeCoreCollection<
 		verified: boolean;
 		primary: boolean;
 		date_created: 'datetime';
-		email: string | null;
+		provider_email: string | null;
 		auth_data: Record<string, any> | null;
 		user_info: Record<string, unknown> | null;
 		scope: string | null;

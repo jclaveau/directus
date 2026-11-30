@@ -39,7 +39,7 @@ import { getSecret } from '../../utils/get-secret.js';
 import { isLoginRedirectAllowed } from '../../utils/is-login-redirect-allowed.js';
 import { verifyJWT } from '../../utils/jwt.js';
 import { LocalAuthDriver } from './local.js';
-import { getLinkUser } from '../utils/link-user.js';
+import { readLinkSessionUser } from '../utils/link-user.js';
 import {
 	resolveSsoIdentity,
 	updateIdentityAuthData,
@@ -390,7 +390,7 @@ export function createOAuth2AuthRouter(
 			const redirect = req.query['redirect'];
 
 			const linkUser = identityPurpose === 'link'
-				? getLinkUser(req)
+				? readLinkSessionUser(req)
 				: null;
 
 			if (isLoginRedirectAllowed(redirect, providerName) === false) {

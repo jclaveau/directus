@@ -17,7 +17,7 @@ export interface UserIdentity {
 	primary: boolean;
 	date_created: string | Date;
 	/** On an SSO identity, the address its provider sent last */
-	email: string | null;
+	provider_email: string | null;
 	auth_data: string | Record<string, unknown> | null;
 	user_info: string | Record<string, unknown> | null;
 	scope: string | null;

@@ -2,7 +2,7 @@ import { oneLine } from '@directus/utils';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
 	findAuthProvider,
-	findAuthProviderName,
+	findProviderNameByKind,
 	getAuthProvider,
 	registerAuthProviders,
 } from './auth.js';
@@ -118,7 +118,7 @@ test('findAuthProvider answers undefined for an unknown provider', async () => {
 });
 
 test(oneLine`
-	findAuthProviderName answers the provider of an identity kind, undefined for
+	findProviderNameByKind answers the provider of an identity kind, undefined for
 	a kind no provider logs in with
 `, async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: [] };
@@ -129,8 +129,8 @@ test(oneLine`
 
 	await registerAuthProviders();
 
-	expect(findAuthProviderName('password')).toBe('default');
-	expect(findAuthProviderName('gitlab')).toBe(undefined);
+	expect(findProviderNameByKind('password')).toBe('default');
+	expect(findProviderNameByKind('gitlab')).toBe(undefined);
 });
 
 test('a provider named password fails the boot', async () => {

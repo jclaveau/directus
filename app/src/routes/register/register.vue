@@ -55,7 +55,7 @@ useHead({
 		<sso-links
 			v-if="wasSuccessful === false && authenticated === false"
 			:providers="serverStore.auth.providers"
-			link-purpose="register"
+			sso-purpose="register"
 		/>
 
 		<template v-if="wasSuccessful === false && authenticated === false">

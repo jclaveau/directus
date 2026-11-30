@@ -19,7 +19,7 @@ const mockedDeps = vi.hoisted(() => {
 	return {
 		logger: { warn: vi.fn(), error: vi.fn() },
 		createOne: vi.fn(),
-		readOpenPublicRegistration: vi.fn(),
+		readPublicRegistrationOrRefuse: vi.fn(),
 		createIdentity: vi.fn(),
 		updateIdentity: vi.fn(),
 	};
@@ -72,7 +72,7 @@ vi.mock('../../services/users.js', () => {
 		UsersService: vi.fn(function () {
 			return { createOne: mockedDeps.createOne };
 		}),
-		readOpenPublicRegistration: mockedDeps.readOpenPublicRegistration,
+		readPublicRegistrationOrRefuse: mockedDeps.readPublicRegistrationOrRefuse,
 	};
 });
 
@@ -144,7 +144,7 @@ describe('SAMLAuthDriver getIdentity', () => {
 			'[SAML] No user holds this identity of provider "saml"',
 		);
 
-		expect(mockedDeps.readOpenPublicRegistration).not.toHaveBeenCalled();
+		expect(mockedDeps.readPublicRegistrationOrRefuse).not.toHaveBeenCalled();
 		expect(mockedDeps.createOne).not.toHaveBeenCalled();
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 	});
@@ -189,14 +189,14 @@ describe('SAMLAuthDriver getIdentity', () => {
 
 		expect(mockedDeps.updateIdentity.mock.calls).toEqual([[
 			'identity-1',
-			{ email: null, user_info: { uid: 'Ada' }, scope: null },
+			{ provider_email: null, user_info: { uid: 'Ada' }, scope: null },
 		]]);
 	});
 });
 
 describe('SAMLAuthDriver getIdentity to register', () => {
 	test('creates the user with its SAML identity and the default role', async () => {
-		mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+		mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 			public_registration_role: 'role-public',
 			public_registration_verify_email: false,
 			public_registration_email_filter: null,
@@ -246,7 +246,7 @@ describe('SAMLAuthDriver getIdentity to register', () => {
 				value: 'ada',
 				verified: true,
 				primary: true,
-				email: 'ada@example.com',
+				provider_email: 'ada@example.com',
 				auth_data: null,
 				user_info: {
 					uid: 'Ada',
@@ -262,7 +262,7 @@ describe('SAMLAuthDriver getIdentity to register', () => {
 	});
 
 	test('a verified email required registers no user', async () => {
-		mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+		mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 			public_registration_role: 'role-public',
 			public_registration_verify_email: false,
 			public_registration_email_filter: null,

@@ -7,7 +7,7 @@ import { getDatabaseClient } from '../index.js';
 const IDENTITIES_TABLE = 'directus_user_identities';
 const UNIQUE_INDEX_NAME = 'directus_user_identities_kind_value_unique';
 const PRIMARY_INDEX_NAME = 'directus_user_identities_user_primary_unique';
-const EMAIL_INDEX_NAME = 'directus_user_identities_email';
+const SSO_EMAIL_INDEX_NAME = 'directus_user_identities_provider_email';
 const CONFLICTS_VIEW = 'directus_user_identity_conflicts';
 const DEFAULT_PROVIDER = 'default';
 const PASSWORD_KIND = 'password';
@@ -30,7 +30,7 @@ type IdentityRow = {
 	verified: boolean;
 	primary: boolean;
 	date_created: Date;
-	email: string | null;
+	provider_email: string | null;
 	auth_data: unknown;
 };
 
@@ -76,7 +76,7 @@ export async function up(knex: Knex): Promise<void> {
 			.notNullable()
 			.defaultTo(knex.fn.now());
 
-		table.string('email', 255);
+		table.string('provider_email', 255);
 		table.json('auth_data');
 		table.jsonb('user_info');
 		table.text('scope');
@@ -289,7 +289,7 @@ function toIdentityRows(
 				verified: false,
 				primary: true,
 				date_created: new Date(migratedAt),
-				email: null,
+				provider_email: null,
 				auth_data: null,
 			});
 		}
@@ -307,7 +307,7 @@ function toIdentityRows(
 				verified: true,
 				primary: true,
 				date_created: new Date(migratedAt),
-				email: legacyRow.email,
+				provider_email: legacyRow.email,
 				auth_data: legacyRow.auth_data ?? null,
 			});
 		}
@@ -328,8 +328,9 @@ function refuseUsersWithoutIdentity(
 
 	if (userIds.length > 0) {
 		throw new Error(
-			`The users ${JSON.stringify(userIds)} hold no email and no external`
-			+ ` identifier: give each one, then run the migrations again.`,
+			`The users ${JSON.stringify(userIds)} hold no email, and no external`
+			+ ` identifier of an SSO provider: give each one, then run the`
+			+ ` migrations again.`,
 		);
 	}
 }
@@ -479,7 +480,7 @@ function toLegacyRows(
 			legacyRow.provider = identityRow.kind;
 			legacyRow.external_identifier = identityRow.value;
 			legacyRow.auth_data = identityRow.auth_data;
-			legacyRow.email = legacyRow.email ?? identityRow.email;
+			legacyRow.email = legacyRow.email ?? identityRow.provider_email;
 		}
 
 		legacyByUser.set(identityRow.user, legacyRow);
@@ -500,7 +501,7 @@ async function createConflictsView(knex: Knex): Promise<void> {
 
 	await knex.raw(
 		`CREATE INDEX ?? ON ?? ((lower(??)))`,
-		[EMAIL_INDEX_NAME, IDENTITIES_TABLE, 'email'],
+		[SSO_EMAIL_INDEX_NAME, IDENTITIES_TABLE, 'provider_email'],
 	);
 
 	// A view takes no bound value: the password kind is written into its SQL
@@ -510,13 +511,13 @@ async function createConflictsView(knex: Knex): Promise<void> {
 			sso.id AS identity,
 			sso."user" AS "user",
 			sso.kind AS kind,
-			sso.email AS email,
+			sso.provider_email AS provider_email,
 			held.id AS held_identity,
 			held."user" AS held_user
 		FROM ?? AS sso
 		INNER JOIN ?? AS held
 			ON held.kind = '${PASSWORD_KIND}'
-			AND lower(held.value) = lower(sso.email)
+			AND lower(held.value) = lower(sso.provider_email)
 			AND held."user" <> sso."user"
 		WHERE sso.kind <> '${PASSWORD_KIND}'`,
 		[CONFLICTS_VIEW, IDENTITIES_TABLE, IDENTITIES_TABLE],
@@ -529,5 +530,5 @@ async function dropConflictsView(knex: Knex): Promise<void> {
 	}
 
 	await knex.raw(`DROP VIEW IF EXISTS ??`, [CONFLICTS_VIEW]);
-	await knex.raw(`DROP INDEX IF EXISTS ??`, [EMAIL_INDEX_NAME]);
+	await knex.raw(`DROP INDEX IF EXISTS ??`, [SSO_EMAIL_INDEX_NAME]);
 }

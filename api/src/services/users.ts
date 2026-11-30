@@ -44,7 +44,7 @@ import { transactionHoldingActions } from '../utils/transaction-holding-actions.
 import { Url } from '../utils/url.js';
 import { ItemsService } from './items.js';
 import {
-	fetchIdentity,
+	fetchIdentityByKindValue,
 	fetchPasswordLoginIdentity,
 	IDENTITIES_COLLECTION,
 	PASSWORD_IDENTITY_KIND,
@@ -305,7 +305,7 @@ export class UsersService extends ItemsService {
 		emailIdentity: string;
 	} | undefined> {
 		const emailIdentity = identityLookup === 'any'
-			? await fetchIdentity(this.knex, PASSWORD_IDENTITY_KIND, email)
+			? await fetchIdentityByKindValue(this.knex, PASSWORD_IDENTITY_KIND, email)
 			: await fetchPasswordLoginIdentity(this.knex, email);
 
 		if (!emailIdentity) {
@@ -864,7 +864,7 @@ export class UsersService extends ItemsService {
 		const serviceOptions: AbstractServiceOptions = { accountability: this.accountability, schema: this.schema };
 
 		// Point 32 B: the password provider is named `default`
-		const settings = await readOpenPublicRegistration(
+		const settings = await readPublicRegistrationOrRefuse(
 			{ knex: this.knex, schema: this.schema },
 			env['AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION'],
 		);
@@ -1467,7 +1467,7 @@ export type PublicRegistrationSettings = {
  *
  * @throws ForbiddenError when registration is closed for that provider
  */
-export async function readOpenPublicRegistration(
+export async function readPublicRegistrationOrRefuse(
 	context: { knex: Knex; schema: AbstractServiceOptions['schema'] },
 	providerFlag: unknown,
 ): Promise<PublicRegistrationSettings> {

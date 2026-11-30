@@ -20,7 +20,7 @@ const mockedDeps = vi.hoisted(() => {
 		createIdentity: vi.fn(),
 		updateIdentity: vi.fn(),
 		updateOne: vi.fn(),
-		readOpenPublicRegistration: vi.fn(),
+		readPublicRegistrationOrRefuse: vi.fn(),
 		authorizationUrl: vi.fn(),
 		oauthCallback: vi.fn(async () => {
 			return { access_token: 'access', refresh_token: 'refresh' };
@@ -97,7 +97,7 @@ vi.mock('../../services/users.js', () => {
 				updateOne: mockedDeps.updateOne,
 			};
 		}),
-		readOpenPublicRegistration: mockedDeps.readOpenPublicRegistration,
+		readPublicRegistrationOrRefuse: mockedDeps.readPublicRegistrationOrRefuse,
 	};
 });
 
@@ -253,7 +253,7 @@ describe('OAuth2AuthDriver getIdentity with a verified email required', () => {
 			'[OAuth2] No user holds this identity of provider "github"',
 		);
 
-		expect(mockedDeps.readOpenPublicRegistration).not.toHaveBeenCalled();
+		expect(mockedDeps.readPublicRegistrationOrRefuse).not.toHaveBeenCalled();
 		expect(mockedDeps.createOne).not.toHaveBeenCalled();
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 	});
@@ -299,7 +299,7 @@ describe('OAuth2AuthDriver getIdentity with a verified email required', () => {
 		expect(mockedDeps.updateIdentity.mock.calls).toEqual([[
 			'identity-1',
 			{
-				email: 'ada@example.com',
+				provider_email: 'ada@example.com',
 				user_info: {
 					login: 'Ada',
 					email: 'ada@example.com',
@@ -359,7 +359,7 @@ describe('OAuth2AuthDriver getIdentity with a verified email required', () => {
 		expect(mockedDeps.updateIdentity.mock.calls).toEqual([[
 			'identity-1',
 			{
-				email: 'ada@example.com',
+				provider_email: 'ada@example.com',
 				user_info: {
 					login: 'Ada',
 					email: 'ada@example.com',
@@ -408,7 +408,7 @@ describe('OAuth2AuthDriver getIdentity with a verified email required', () => {
 
 describe('OAuth2AuthDriver getIdentity to register', () => {
 	test('a register with an unverified email creates no user', async () => {
-		mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+		mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 			public_registration_role: null,
 		});
 
@@ -440,7 +440,7 @@ describe('OAuth2AuthDriver getIdentity to register', () => {
 	});
 
 	test('a register without the key creates no user', async () => {
-		mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+		mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 			public_registration_role: null,
 		});
 
@@ -476,7 +476,7 @@ describe('OAuth2AuthDriver getIdentity to register', () => {
 			value: 'Ada',
 		});
 
-		mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+		mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 			public_registration_role: 'role-public',
 		});
 
@@ -515,7 +515,7 @@ describe('OAuth2AuthDriver getIdentity to register', () => {
 			{ code_verifier: 'verifier', state: 'challenge' },
 		);
 
-		expect(mockedDeps.readOpenPublicRegistration).toHaveBeenCalledWith(
+		expect(mockedDeps.readPublicRegistrationOrRefuse).toHaveBeenCalledWith(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
 			true,
 		);
@@ -529,7 +529,7 @@ describe('OAuth2AuthDriver getIdentity to register', () => {
 				value: 'Ada',
 				verified: true,
 				primary: true,
-				email: null,
+				provider_email: null,
 				auth_data: '{"refreshToken":"refresh"}',
 				user_info: {
 					login: 'Ada',
@@ -550,7 +550,7 @@ describe('OAuth2AuthDriver getIdentity to register', () => {
 			value: 'Ada',
 		});
 
-		mockedDeps.readOpenPublicRegistration.mockResolvedValue({
+		mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 			public_registration_role: 'role-public',
 		});
 
@@ -598,7 +598,7 @@ describe('OAuth2AuthDriver getIdentity to register', () => {
 				value: 'Ada',
 				verified: true,
 				primary: true,
-				email: 'ada@example.com',
+				provider_email: 'ada@example.com',
 				auth_data: '{"refreshToken":"refresh"}',
 				user_info: {
 					login: 'Ada',

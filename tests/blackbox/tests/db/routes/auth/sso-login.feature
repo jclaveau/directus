@@ -21,70 +21,70 @@ Feature: An SSO register creates the user, a later login updates it
 
   Scenario: an OAuth2 register creates the user, a later login updates it
     Then these requests get these responses:
-      | request                        | response                                   |
-      | register: mockoauth            | code: 200                                  |+
-      | profile:                       |                                            |
-      |   sub: ada-oauth               |                                            |
-      |   email: ada@sso.example.com   |                                            |
-      |   given_name: Ada              |                                            |
-      |   family_name: Lovelace        |                                            |
-      |   groups: [staff]              |                                            |
-      | method: GET                    | code: 200                                  |+
-      | path: /users                   | body:                                      |
-      | query:                         |   data:                                    |
-      |   fields:                      |   - identities:                            |
-      |     - identities.kind          |     - kind: mockoauth                      |
-      |     - identities.value         |       value: ada-oauth                     |
-      |     - identities.email         |       email: ada@sso.example.com           |
-      |     - identities.auth_data     |       auth_data:                           |
-      |     - first_name               |         refreshToken: ada-oauth-refresh-2  |
-      |     - last_name                |     first_name: Ada                        |
-      |     - role                     |     last_name: Lovelace                    |
-      |   filter:                      |     role: >-                               |
-      |     identities:                |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
-      |       email:                   |                                            |
-      |         _eq: >-                |                                            |
-      |           ada@sso.example.com  |                                            |
-      | login: mockoauth               | code: 200                                  |+
-      | profile:                       |                                            |
-      |   sub: ada-oauth               |                                            |
-      |   email: ada@sso.example.com   |                                            |
-      |   given_name: Augusta          |                                            |
-      |   family_name: King            |                                            |
-      |   groups: []                   |                                            |
-      | remember_session: ada_session  |                                            |
-      | method: GET                    | code: 200                                  |+
-      | path: /users                   | body:                                      |
-      | query:                         |   data:                                    |
-      |   fields:                      |   - identities:                            |
-      |     - identities.kind          |     - kind: mockoauth                      |
-      |     - identities.value         |       value: ada-oauth                     |
-      |     - identities.email         |       email: ada@sso.example.com           |
-      |     - identities.auth_data     |       auth_data:                           |
-      |     - first_name               |         refreshToken: ada-oauth-refresh-4  |
-      |     - last_name                |     first_name: Augusta                    |
-      |     - role                     |     last_name: King                        |
-      |   filter:                      |     role: >-                               |
-      |     identities:                |       d70c0943-5b55-4c5d-a613-f539a27a57f5 |
-      |       email:                   |                                            |
-      |         _eq: >-                |                                            |
-      |           ada@sso.example.com  |                                            |
-      | method: POST                   | code: 200                                  |+
-      | path: /auth/refresh            |                                            |
-      | payload:                       |                                            |
-      |   refresh_token: <ada_session> |                                            |
-      |   mode: json                   |                                            |
-      | method: GET                    | code: 200                                  |+
-      | path: /users                   | body:                                      |
-      | query:                         |   data:                                    |
-      |   fields:                      |   - identities:                            |
-      |     - identities.kind          |     - kind: mockoauth                      |
-      |     - identities.auth_data     |       auth_data:                           |
-      |   filter:                      |         refreshToken: ada-oauth-refresh-5  |
-      |     identities:                |                                            |
-      |       email:                   |                                            |
-      |         _eq: >-                |                                            |
-      |           ada@sso.example.com  |                                            |
+      | request                         | response                                   |
+      | register: mockoauth             | code: 200                                  |+
+      | profile:                        |                                            |
+      |   sub: ada-oauth                |                                            |
+      |   email: ada@sso.example.com    |                                            |
+      |   given_name: Ada               |                                            |
+      |   family_name: Lovelace         |                                            |
+      |   groups: [staff]               |                                            |
+      | method: GET                     | code: 200                                  |+
+      | path: /users                    | body:                                      |
+      | query:                          |   data:                                    |
+      |   fields:                       |   - identities:                            |
+      |     - identities.kind           |     - kind: mockoauth                      |
+      |     - identities.value          |       value: ada-oauth                     |
+      |     - identities.provider_email |       provider_email: ada@sso.example.com  |
+      |     - identities.auth_data      |       auth_data:                           |
+      |     - first_name                |         refreshToken: ada-oauth-refresh-2  |
+      |     - last_name                 |     first_name: Ada                        |
+      |     - role                      |     last_name: Lovelace                    |
+      |   filter:                       |     role: >-                               |
+      |     identities:                 |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
+      |       provider_email:           |                                            |
+      |         _eq: >-                 |                                            |
+      |           ada@sso.example.com   |                                            |
+      | login: mockoauth                | code: 200                                  |+
+      | profile:                        |                                            |
+      |   sub: ada-oauth                |                                            |
+      |   email: ada@sso.example.com    |                                            |
+      |   given_name: Augusta           |                                            |
+      |   family_name: King             |                                            |
+      |   groups: []                    |                                            |
+      | remember_session: ada_session   |                                            |
+      | method: GET                     | code: 200                                  |+
+      | path: /users                    | body:                                      |
+      | query:                          |   data:                                    |
+      |   fields:                       |   - identities:                            |
+      |     - identities.kind           |     - kind: mockoauth                      |
+      |     - identities.value          |       value: ada-oauth                     |
+      |     - identities.provider_email |       provider_email: ada@sso.example.com  |
+      |     - identities.auth_data      |       auth_data:                           |
+      |     - first_name                |         refreshToken: ada-oauth-refresh-4  |
+      |     - last_name                 |     first_name: Augusta                    |
+      |     - role                      |     last_name: King                        |
+      |   filter:                       |     role: >-                               |
+      |     identities:                 |       d70c0943-5b55-4c5d-a613-f539a27a57f5 |
+      |       provider_email:           |                                            |
+      |         _eq: >-                 |                                            |
+      |           ada@sso.example.com   |                                            |
+      | method: POST                    | code: 200                                  |+
+      | path: /auth/refresh             |                                            |
+      | payload:                        |                                            |
+      |   refresh_token: <ada_session>  |                                            |
+      |   mode: json                    |                                            |
+      | method: GET                     | code: 200                                  |+
+      | path: /users                    | body:                                      |
+      | query:                          |   data:                                    |
+      |   fields:                       |   - identities:                            |
+      |     - identities.kind           |     - kind: mockoauth                      |
+      |     - identities.auth_data      |       auth_data:                           |
+      |   filter:                       |         refreshToken: ada-oauth-refresh-5  |
+      |     identities:                 |                                            |
+      |       provider_email:           |                                            |
+      |         _eq: >-                 |                                            |
+      |           ada@sso.example.com   |                                            |
 
   Scenario: an OpenID register creates the user, a later login updates it
     Then these requests get these responses:
@@ -101,14 +101,14 @@ Feature: An SSO register creates the user, a later login updates it
       |   fields:                        |   - identities:                              |
       |     - identities.kind            |     - kind: mockopenid                       |
       |     - identities.value           |       value: grace-openid                    |
-      |     - identities.email           |       email: grace@sso.example.com           |
+      |     - identities.provider_email  |       provider_email: grace@sso.example.com  |
       |     - identities.auth_data       |       auth_data:                             |
       |     - first_name                 |         refreshToken: grace-openid-refresh-2 |
       |     - last_name                  |     first_name: Grace                        |
       |     - role                       |     last_name: Hopper                        |
       |   filter:                        |     role: >-                                 |
       |     identities:                  |       d70c0943-5b55-4c5d-a613-f539a27a57f5   |
-      |       email:                     |                                              |
+      |       provider_email:            |                                              |
       |         _eq: >-                  |                                              |
       |           grace@sso.example.com  |                                              |
       | login: mockopenid                | code: 200                                    |+
@@ -124,14 +124,14 @@ Feature: An SSO register creates the user, a later login updates it
       |   fields:                        |   - identities:                              |
       |     - identities.kind            |     - kind: mockopenid                       |
       |     - identities.value           |       value: grace-openid                    |
-      |     - identities.email           |       email: grace@sso.example.com           |
+      |     - identities.provider_email  |       provider_email: grace@sso.example.com  |
       |     - identities.auth_data       |       auth_data:                             |
       |     - first_name                 |         refreshToken: grace-openid-refresh-4 |
       |     - last_name                  |     first_name: Amazing                      |
       |     - role                       |     last_name: Grace                         |
       |   filter:                        |     role: >-                                 |
       |     identities:                  |       d70c0943-5b55-4c5d-a613-f539a27a57f5   |
-      |       email:                     |                                              |
+      |       provider_email:            |                                              |
       |         _eq: >-                  |                                              |
       |           grace@sso.example.com  |                                              |
       | method: POST                     | code: 200                                    |+
@@ -147,7 +147,7 @@ Feature: An SSO register creates the user, a later login updates it
       |     - identities.auth_data       |       auth_data:                             |
       |   filter:                        |         refreshToken: grace-openid-refresh-5 |
       |     identities:                  |                                              |
-      |       email:                     |                                              |
+      |       provider_email:            |                                              |
       |         _eq: >-                  |                                              |
       |           grace@sso.example.com  |                                              |
 
@@ -168,7 +168,7 @@ Feature: An SSO register creates the user, a later login updates it
       |     - role                    |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
       |   filter:                     |                                            |
       |     identities:               |                                            |
-      |       email:                  |                                            |
+      |       provider_email:         |                                            |
       |         _eq: >-               |                                            |
       |           kay@sso.example.com |                                            |
       | login: mockoauth              | code: 200                                  |+
@@ -185,7 +185,7 @@ Feature: An SSO register creates the user, a later login updates it
       |     - role                    |       0c6f2a9d-3e18-4b57-9d40-7a1e5c8b2f63 |
       |   filter:                     |                                            |
       |     identities:               |                                            |
-      |       email:                  |                                            |
+      |       provider_email:         |                                            |
       |         _eq: >-               |                                            |
       |           kay@sso.example.com |                                            |
     And on postgres the requests ran these statements:
@@ -234,7 +234,7 @@ Feature: An SSO register creates the user, a later login updates it
       |     - role                    |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
       |   filter:                     |                                            |
       |     identities:               |                                            |
-      |       email:                  |                                            |
+      |       provider_email:         |                                            |
       |         _eq: >-               |                                            |
       |           lin@sso.example.com |                                            |
       | login: mockopenid             | code: 200                                  |+
@@ -251,7 +251,7 @@ Feature: An SSO register creates the user, a later login updates it
       |     - role                    |       0c6f2a9d-3e18-4b57-9d40-7a1e5c8b2f63 |
       |   filter:                     |                                            |
       |     identities:               |                                            |
-      |       email:                  |                                            |
+      |       provider_email:         |                                            |
       |         _eq: >-               |                                            |
       |           lin@sso.example.com |                                            |
     And on postgres the requests ran these statements:
@@ -297,7 +297,7 @@ Feature: An SSO register creates the user, a later login updates it
       |     - id                         |                                          |
       |   filter:                        |                                          |
       |     identities:                  |                                          |
-      |       email:                     |                                          |
+      |       provider_email:            |                                          |
       |         _eq: eve@sso.example.com |                                          |
 
   Scenario: a register outside the email filter creates no user (point 2 A)

@@ -39,7 +39,7 @@ export function findAuthProvider(provider: string): AuthDriver | undefined {
  * first local provider registered for `password`, the SSO provider of that
  * name else, undefined when no provider is registered for it.
  */
-export function findAuthProviderName(identityKind: string): string | undefined {
+export function findProviderNameByKind(identityKind: string): string | undefined {
 	for (const [providerName, provider] of providers) {
 		if (provider.identityKind === identityKind) {
 			return providerName;

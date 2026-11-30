@@ -22,7 +22,7 @@ import { createRateLimiter, RateLimiterRes } from '../../rate-limiter.js';
 import { AuthenticationService } from '../../services/authentication.js';
 import { SettingsService } from '../../services/settings.js';
 import {
-	readOpenPublicRegistration,
+	readPublicRegistrationOrRefuse,
 	UsersService,
 } from '../../services/users.js';
 import type {
@@ -38,7 +38,7 @@ import { getIPFromReq } from '../../utils/get-ip-from-req.js';
 import { stall } from '../../utils/stall.js';
 import { AuthDriver } from '../auth.js';
 import { getAuthProvider } from '../../auth.js';
-import { getLinkUser } from '../utils/link-user.js';
+import { readLinkSessionUser } from '../utils/link-user.js';
 import { resolveSsoIdentity } from '../utils/sso-identity.js';
 import { isEmailUnverified } from '../utils/verified-email.js';
 
@@ -321,7 +321,7 @@ export class LDAPAuthDriver extends AuthDriver {
 
 			// Point 1 A: a closed registration answers before any bind
 			if (options.purpose === 'register') {
-				await readOpenPublicRegistration(
+				await readPublicRegistrationOrRefuse(
 					{ knex: this.knex, schema: this.schema },
 					this.config['allowPublicRegistration'],
 				);
@@ -527,7 +527,7 @@ export function createLDAPAuthRouter(
 					linkedIdentity = await getAuthProvider(provider)
 						.getIdentity(req.body, {
 							purpose: 'link',
-							linkUser: getLinkUser(req),
+							linkUser: readLinkSessionUser(req),
 						});
 				}
 				catch (error) {

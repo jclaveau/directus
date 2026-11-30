@@ -16,7 +16,7 @@ import {
 	vi,
 } from 'vitest';
 import emitter from '../../emitter.js';
-import { readOpenPublicRegistration } from '../../services/users.js';
+import { readPublicRegistrationOrRefuse } from '../../services/users.js';
 import {
 	flushResponseCacheAfterCommit,
 } from '../../utils/clear-caches-after-commit.js';
@@ -25,7 +25,7 @@ import {
 	toStoredUserInfo,
 	updateIdentityAuthData,
 } from './sso-identity.js';
-import { fetchIdentity, fetchIdentityById } from './user-identities.js';
+import { fetchIdentityByKindValue, fetchIdentityById } from './user-identities.js';
 
 const mockedDeps = vi.hoisted(() => {
 	return {
@@ -57,7 +57,7 @@ vi.mock('../../services/users.js', () => {
 				updateOne: mockedDeps.updateUser,
 			};
 		}),
-		readOpenPublicRegistration: vi.fn(),
+		readPublicRegistrationOrRefuse: vi.fn(),
 	};
 });
 
@@ -93,7 +93,7 @@ vi.mock('../../utils/transaction.js', () => {
 vi.mock('./user-identities.js', async (importOriginal) => {
 	return {
 		...await importOriginal<object>(),
-		fetchIdentity: vi.fn(),
+		fetchIdentityByKindValue: vi.fn(),
 		fetchIdentityById: vi.fn(),
 	};
 });
@@ -166,7 +166,7 @@ describe('updateIdentityAuthData', () => {
 
 describe('resolveSsoIdentity for a login', () => {
 	test('never creates an account for an unknown subject', async () => {
-		vi.mocked(fetchIdentity).mockResolvedValueOnce(undefined);
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
 
 		await expect(resolveSsoIdentity(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
@@ -191,14 +191,14 @@ describe('resolveSsoIdentity for a login', () => {
 			'[OAuth2] No user holds this identity of provider "github"',
 		]]);
 
-		expect(readOpenPublicRegistration).not.toHaveBeenCalled();
+		expect(readPublicRegistrationOrRefuse).not.toHaveBeenCalled();
 		expect(mockedDeps.createUser).not.toHaveBeenCalled();
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 		expect(mockedDeps.updateIdentity).not.toHaveBeenCalled();
 	});
 
 	test('syncs the known identity and adds no password identity', async () => {
-		vi.mocked(fetchIdentity).mockResolvedValueOnce({
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
 			id: 'identity-1',
 			user: 'known-user',
 			kind: 'github',
@@ -243,7 +243,7 @@ describe('resolveSsoIdentity for a login', () => {
 		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
 			'identity-1',
 			{
-				email: 'ada@example.com',
+				provider_email: 'ada@example.com',
 				user_info: { sub: 'ada-sub' },
 				scope: 'read:user',
 				auth_data: '{"refreshToken":"next"}',
@@ -258,12 +258,12 @@ describe('resolveSsoIdentity for a login', () => {
 	});
 
 	test('flushes nothing when the address did not change (point 3 A)', async () => {
-		vi.mocked(fetchIdentity).mockResolvedValueOnce({
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
 			id: 'identity-1',
 			user: 'known-user',
 			kind: 'github',
 			value: 'ada-sub',
-			email: 'ada@example.com',
+			provider_email: 'ada@example.com',
 		} as any);
 
 		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
@@ -297,7 +297,7 @@ describe('resolveSsoIdentity for a login', () => {
 	});
 
 	test('keeps the role of an account another provider created', async () => {
-		vi.mocked(fetchIdentity).mockResolvedValueOnce({
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
 			id: 'identity-2',
 			user: 'known-user',
 			kind: 'github',
@@ -337,7 +337,7 @@ describe('resolveSsoIdentity for a login', () => {
 
 		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
 			'identity-2',
-			{ email: null, user_info: null, scope: null },
+			{ provider_email: null, user_info: null, scope: null },
 		]]);
 	});
 });
@@ -365,11 +365,11 @@ describe('resolveSsoIdentity for a link', () => {
 			new Error('A link names the account it adds the identity to'),
 		);
 
-		expect(fetchIdentity).not.toHaveBeenCalled();
+		expect(fetchIdentityByKindValue).not.toHaveBeenCalled();
 	});
 
 	test('refuses an identity another account holds', async () => {
-		vi.mocked(fetchIdentity).mockResolvedValueOnce({
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
 			id: 'identity-1',
 			user: 'other-user',
 			kind: 'github',
@@ -404,7 +404,7 @@ describe('resolveSsoIdentity for a link', () => {
 	});
 
 	test('adds only its own identity to the session account', async () => {
-		vi.mocked(fetchIdentity).mockResolvedValueOnce(undefined);
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
 		mockedDeps.createIdentity.mockResolvedValueOnce('identity-2');
 
 		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
@@ -449,7 +449,7 @@ describe('resolveSsoIdentity for a link', () => {
 			value: 'ada-sub',
 			verified: true,
 			primary: false,
-			email: 'ada@example.com',
+			provider_email: 'ada@example.com',
 			auth_data: '{"refreshToken":"first"}',
 			user_info: { sub: 'ada-sub' },
 			scope: 'read:user',
@@ -467,7 +467,7 @@ describe('resolveSsoIdentity for a link', () => {
 	});
 
 	test('syncs an identity the session account already holds', async () => {
-		vi.mocked(fetchIdentity).mockResolvedValueOnce({
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
 			id: 'identity-2',
 			user: 'session-user',
 			kind: 'github',
@@ -503,7 +503,7 @@ describe('resolveSsoIdentity for a link', () => {
 
 		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
 			'identity-2',
-			{ email: null, user_info: null, scope: null },
+			{ provider_email: null, user_info: null, scope: null },
 		]]);
 
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
@@ -512,7 +512,7 @@ describe('resolveSsoIdentity for a link', () => {
 
 describe('resolveSsoIdentity for a register', () => {
 	test('refuses when public registration is closed', async () => {
-		vi.mocked(readOpenPublicRegistration).mockRejectedValueOnce(
+		vi.mocked(readPublicRegistrationOrRefuse).mockRejectedValueOnce(
 			new ForbiddenError({ reason: 'Public registration is disabled' }),
 		);
 
@@ -537,7 +537,7 @@ describe('resolveSsoIdentity for a register', () => {
 			new ForbiddenError({ reason: 'Public registration is disabled' }),
 		);
 
-		expect(vi.mocked(readOpenPublicRegistration).mock.calls).toStrictEqual([[
+		expect(vi.mocked(readPublicRegistrationOrRefuse).mock.calls).toStrictEqual([[
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
 			false,
 		]]);
@@ -546,7 +546,7 @@ describe('resolveSsoIdentity for a register', () => {
 	});
 
 	test('refuses an unverified email', async () => {
-		vi.mocked(readOpenPublicRegistration).mockResolvedValueOnce({
+		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
 			public_registration_role: 'public-role',
 			public_registration_verify_email: false,
 			public_registration_email_filter: null,
@@ -579,7 +579,7 @@ describe('resolveSsoIdentity for a register', () => {
 	});
 
 	test('refuses an address the email filter rejects (point 2 A)', async () => {
-		vi.mocked(readOpenPublicRegistration).mockResolvedValueOnce({
+		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
 			public_registration_role: 'public-role',
 			public_registration_verify_email: false,
 			public_registration_email_filter: {
@@ -610,7 +610,7 @@ describe('resolveSsoIdentity for a register', () => {
 	});
 
 	test('registers an address the email filter accepts (point 2 A)', async () => {
-		vi.mocked(readOpenPublicRegistration).mockResolvedValueOnce({
+		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
 			public_registration_role: 'public-role',
 			public_registration_verify_email: false,
 			public_registration_email_filter: {
@@ -620,7 +620,7 @@ describe('resolveSsoIdentity for a register', () => {
 
 		mockedDeps.createUser.mockResolvedValueOnce('ada');
 
-		vi.mocked(fetchIdentity)
+		vi.mocked(fetchIdentityByKindValue)
 			.mockResolvedValueOnce(undefined)
 			.mockResolvedValueOnce({ id: 'identity-1', user: 'ada' } as any);
 
@@ -645,13 +645,13 @@ describe('resolveSsoIdentity for a register', () => {
 	});
 
 	test('refuses an email another account logs in with', async () => {
-		vi.mocked(readOpenPublicRegistration).mockResolvedValueOnce({
+		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
 			public_registration_role: 'public-role',
 			public_registration_verify_email: false,
 			public_registration_email_filter: null,
 		});
 
-		vi.mocked(fetchIdentity).mockResolvedValueOnce({
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
 			id: 'identity-1',
 			user: 'other-user',
 			kind: 'password',
@@ -677,7 +677,7 @@ describe('resolveSsoIdentity for a register', () => {
 			{ purpose: 'register', linkUser: null },
 		)).rejects.toStrictEqual(new InvalidProviderError());
 
-		expect(vi.mocked(fetchIdentity).mock.calls).toStrictEqual([
+		expect(vi.mocked(fetchIdentityByKindValue).mock.calls).toStrictEqual([
 			[mockedKnex, 'password', 'ada@example.com'],
 		]);
 
@@ -690,13 +690,13 @@ describe('resolveSsoIdentity for a register', () => {
 	});
 
 	test('creates the account with only the provider identity', async () => {
-		vi.mocked(readOpenPublicRegistration).mockResolvedValueOnce({
+		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
 			public_registration_role: 'public-role',
 			public_registration_verify_email: true,
 			public_registration_email_filter: null,
 		});
 
-		vi.mocked(fetchIdentity)
+		vi.mocked(fetchIdentityByKindValue)
 			.mockResolvedValueOnce(undefined)
 			.mockResolvedValueOnce({
 				id: 'identity-1',
@@ -745,7 +745,7 @@ describe('resolveSsoIdentity for a register', () => {
 				value: 'ada-sub',
 				verified: true,
 				primary: true,
-				email: 'ada@example.com',
+				provider_email: 'ada@example.com',
 				auth_data: '{"refreshToken":"first"}',
 				user_info: { sub: 'ada-sub' },
 				scope: 'read:user',
@@ -756,13 +756,13 @@ describe('resolveSsoIdentity for a register', () => {
 	});
 
 	test('keeps the mapped role over the public registration role', async () => {
-		vi.mocked(readOpenPublicRegistration).mockResolvedValueOnce({
+		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
 			public_registration_role: 'public-role',
 			public_registration_verify_email: false,
 			public_registration_email_filter: null,
 		});
 
-		vi.mocked(fetchIdentity).mockResolvedValueOnce({
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
 			id: 'identity-1',
 			user: 'new-user',
 		} as any);
@@ -795,7 +795,7 @@ describe('resolveSsoIdentity for a register', () => {
 				value: 'ada-sub',
 				verified: true,
 				primary: true,
-				email: null,
+				provider_email: null,
 				auth_data: null,
 				user_info: null,
 				scope: null,
@@ -804,7 +804,7 @@ describe('resolveSsoIdentity for a register', () => {
 	});
 
 	test('refuses an identity another account took first', async () => {
-		vi.mocked(readOpenPublicRegistration).mockResolvedValueOnce({
+		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
 			public_registration_role: null,
 			public_registration_verify_email: false,
 			public_registration_email_filter: null,
@@ -837,13 +837,13 @@ describe('resolveSsoIdentity for a register', () => {
 	});
 
 	test('fails on an account created without its identity', async () => {
-		vi.mocked(readOpenPublicRegistration).mockResolvedValueOnce({
+		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
 			public_registration_role: null,
 			public_registration_verify_email: false,
 			public_registration_email_filter: null,
 		});
 
-		vi.mocked(fetchIdentity).mockResolvedValueOnce(undefined);
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
 		mockedDeps.createUser.mockResolvedValueOnce('new-user');
 
 		await expect(resolveSsoIdentity(

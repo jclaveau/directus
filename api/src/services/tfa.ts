@@ -4,7 +4,7 @@ import type { Knex } from 'knex';
 import { authenticator } from 'otplib';
 import getDatabase from '../database/index.js';
 import { ItemsService } from './items.js';
-import { fetchUserEmail } from '../auth/utils/user-identities.js';
+import { fetchPasswordAddress } from '../auth/utils/user-identities.js';
 
 export class TFAService {
 	knex: Knex;
@@ -36,7 +36,7 @@ export class TFAService {
 			.where({ id: key })
 			.first();
 
-		const userEmail = await fetchUserEmail(this.knex, String(key));
+		const userEmail = await fetchPasswordAddress(this.knex, String(key));
 
 		if (user?.tfa_secret !== null) {
 			throw new InvalidPayloadError({ reason: 'TFA Secret is already set for this user' });

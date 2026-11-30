@@ -12,7 +12,11 @@ import type { Knex } from 'knex';
 import type { StringValue } from 'ms';
 import { performance } from 'node:perf_hooks';
 import argon2 from 'argon2';
-import { findAuthProvider, findAuthProviderName, getAuthProvider } from '../auth.js';
+import {
+	findAuthProvider,
+	findProviderNameByKind,
+	getAuthProvider,
+} from '../auth.js';
 import {
 	fetchIdentityById,
 	PASSWORD_IDENTITY_KIND,
@@ -349,7 +353,7 @@ export class AuthenticationService {
 				identity_verified: 'i.verified',
 				identity_primary: 'i.primary',
 				identity_date_created: 'i.date_created',
-				identity_email: 'i.email',
+				identity_provider_email: 'i.provider_email',
 				identity_auth_data: 'i.auth_data',
 				identity_user_info: 'i.user_info',
 				identity_scope: 'i.scope',
@@ -394,7 +398,10 @@ export class AuthenticationService {
 			this.knex,
 		);
 
-		const sessionProvider = toSessionProvider(record.user_id, record.identity_kind);
+		const sessionProvider = toSessionProviderName(
+			record.user_id,
+			record.identity_kind,
+		);
 
 		if (record.user_id) {
 			const provider = getAuthProvider(sessionProvider!);
@@ -414,7 +421,7 @@ export class AuthenticationService {
 						verified: record.identity_verified,
 						primary: record.identity_primary,
 						date_created: record.identity_date_created,
-						email: record.identity_email,
+						provider_email: record.identity_provider_email,
 						auth_data: record.identity_auth_data,
 						user_info: record.identity_user_info,
 						scope: record.identity_scope,
@@ -589,7 +596,7 @@ export class AuthenticationService {
 				: null;
 
 			const provider = getAuthProvider(
-				toSessionProvider(userRow.id, sessionIdentity?.kind ?? null)!,
+				toSessionProviderName(userRow.id, sessionIdentity?.kind ?? null)!,
 			);
 
 			await provider.logout(clone({ ...userRow, identity: sessionIdentity }));
@@ -665,12 +672,12 @@ export class AuthenticationService {
  * A session opened before identities existed, or by a token, names none: the
  * default provider refreshes and ends it, as a no-op.
  */
-function toSessionProvider(
+function toSessionProviderName(
 	userId: string | null,
 	identityKind: string | null,
 ): string | null {
 	if (identityKind) {
-		return findAuthProviderName(identityKind) ?? identityKind;
+		return findProviderNameByKind(identityKind) ?? identityKind;
 	}
 
 	return userId
