@@ -377,7 +377,7 @@ describe('users controller POST /me/identities', () => {
 		);
 
 		expect(next).toHaveBeenCalledWith(new InvalidPayloadError({
-			reason: '"password" is not allowed',
+			reason: 'An identity takes no password: PATCH /users/me sets it',
 		}));
 
 		expect(addEmailIdentity).not.toHaveBeenCalled();

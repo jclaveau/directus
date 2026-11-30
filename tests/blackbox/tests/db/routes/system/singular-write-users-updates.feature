@@ -321,9 +321,9 @@ Feature: Users are updated by query, by themselves and in their sessions
       | method: POST                          | body:                                |
       | path: /users/me/identities            |   errors:                            |
       | payload:                              |     - message: >-                    |
-      |   kind: email                         |         Invalid payload. "password"  |
-      |   value: added-<run>@example.com      |         is not allowed.              |
-      |   password: added-password            |                                      |
+      |   kind: email                         |         Invalid payload. An identity |
+      |   value: added-<run>@example.com      |         takes no password: PATCH     |
+      |   password: added-password            |         /users/me sets it.           |
       | as: <own-token>                       | code: 200                            |+
       | method: POST                          |                                      |
       | path: /users/me/identities            |                                      |

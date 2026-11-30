@@ -318,6 +318,10 @@ const addIdentitySchema = Joi.object({
 		.required(),
 	value: Joi.string().email()
 		.required(),
+	password: Joi.any().forbidden()
+		.messages({
+			'any.unknown': 'An identity takes no password: PATCH /users/me sets it',
+		}),
 });
 
 /**
