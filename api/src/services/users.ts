@@ -28,13 +28,17 @@ import {
 	clearCachesAfterCommit,
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
+import { EMAIL_AUTH_PROVIDER } from '../constants.js';
 import getDatabase from '../database/index.js';
 import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';
 import { validateRemainingAdminUsers } from '../permissions/modules/validate-remaining-admin/validate-remaining-admin-users.js';
 import { createDefaultAccountability } from '../permissions/utils/create-default-accountability.js';
 import { createRateLimiter, RateLimiterRes } from '../rate-limiter.js';
-import { isPublicRegistrationOpen } from '../utils/get-auth-providers.js';
+import {
+	getAuthProviders,
+	isPublicRegistrationOpen,
+} from '../utils/get-auth-providers.js';
 import { getSecret } from '../utils/get-secret.js';
 import isUrlAllowed from '../utils/is-url-allowed.js';
 import { verifyJWT } from '../utils/jwt.js';
@@ -847,10 +851,14 @@ export class UsersService extends ItemsService {
 		const timeStart = performance.now();
 		const serviceOptions: AbstractServiceOptions = { accountability: this.accountability, schema: this.schema };
 
-		// Point 32 B: the password provider is named `default`
+		// An unlisted `email` provider closes its registration
 		const settings = await readPublicRegistrationOrRefuse(
 			{ knex: this.knex, schema: this.schema },
-			env['AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION'],
+			getAuthProviders().some(
+				(authProvider) => authProvider.name === EMAIL_AUTH_PROVIDER,
+			)
+				? env['AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION']
+				: false,
 		);
 
 		const publicRegistrationRole = settings.public_registration_role;

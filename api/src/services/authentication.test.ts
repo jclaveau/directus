@@ -30,7 +30,7 @@ const state = vi.hoisted(() => {
 			logout: vi.fn(),
 		},
 		providerNames: [] as string[],
-		providerNameByKind: { password: 'default' } as Record<string, string>,
+		providerNameByKind: { email: 'email' } as Record<string, string>,
 		foundProviders: {} as Record<string, { verify: (...args: any[]) => any }>,
 		passwordMatches: false,
 	};
@@ -220,7 +220,7 @@ describe('a login spending the last attempt', () => {
 
 		const service = new AuthenticationService({ knex: db, schema });
 
-		await expect(service.login('default', { password: 'nope' }))
+		await expect(service.login('email', { password: 'nope' }))
 			.rejects.toEqual(new Error('wrong password'));
 
 		expect(suspendCalls).toEqual([
@@ -252,14 +252,14 @@ describe('a login whose identity has no account', () => {
 	it('refuses the credentials', async () => {
 		const service = new AuthenticationService({ knex: db, schema });
 
-		await expect(service.login('default', { password: 'nope' }))
+		await expect(service.login('email', { password: 'nope' }))
 			.rejects.toStrictEqual(new InvalidCredentialsError());
 	});
 
 	it('asks the provider for a login identity by default', async () => {
 		const service = new AuthenticationService({ knex: db, schema });
 
-		await expect(service.login('default', { password: 'nope' }))
+		await expect(service.login('email', { password: 'nope' }))
 			.rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(state.provider.getIdentity.mock.calls).toStrictEqual([[
@@ -272,7 +272,7 @@ describe('a login whose identity has no account', () => {
 		const service = new AuthenticationService({ knex: db, schema });
 
 		await expect(service.login(
-			'default',
+			'email',
 			{ password: 'nope' },
 			{ purpose: 'register' },
 		)).rejects.toStrictEqual(new InvalidCredentialsError());
@@ -391,11 +391,11 @@ describe('a refresh calling the provider of the session identity', () => {
 
 		await service.refresh('refresh-token');
 
-		expect(state.providerNames).toStrictEqual(['default']);
+		expect(state.providerNames).toStrictEqual(['email']);
 	});
 
 	it(oneLine`
-		refreshes a session that names no identity through the default provider
+		refreshes a session that names no identity through the email provider
 	`, async () => {
 		tracker.on.select('directus_sessions').response({
 			session_expires: null,
@@ -425,7 +425,7 @@ describe('a refresh calling the provider of the session identity', () => {
 
 		await service.refresh('refresh-token');
 
-		expect(state.providerNames).toStrictEqual(['default']);
+		expect(state.providerNames).toStrictEqual(['email']);
 
 		expect(state.provider.refresh.mock.calls).toStrictEqual([[{
 			id: 'u-1',
@@ -522,7 +522,7 @@ describe('a logout calling the provider of the session identity', () => {
 	});
 
 	it(oneLine`
-		logs out a session that names no identity through the default provider
+		logs out a session that names no identity through the email provider
 	`, async () => {
 		tracker.on.select('directus_sessions').response({
 			id: 'u-1',
@@ -538,7 +538,7 @@ describe('a logout calling the provider of the session identity', () => {
 
 		await service.logout('refresh-token');
 
-		expect(state.providerNames).toStrictEqual(['default']);
+		expect(state.providerNames).toStrictEqual(['email']);
 
 		expect(state.provider.logout.mock.calls).toStrictEqual([[{
 			id: 'u-1',
@@ -554,7 +554,7 @@ describe('a logout calling the provider of the session identity', () => {
 	});
 
 	it(oneLine`
-		logs out through the default provider when the session identity is gone
+		logs out through the email provider when the session identity is gone
 	`, async () => {
 		tracker.on.select('directus_sessions').response({
 			id: 'u-1',
@@ -572,7 +572,7 @@ describe('a logout calling the provider of the session identity', () => {
 
 		await service.logout('refresh-token');
 
-		expect(state.providerNames).toStrictEqual(['default']);
+		expect(state.providerNames).toStrictEqual(['email']);
 
 		expect(state.provider.logout.mock.calls).toStrictEqual([[{
 			id: 'u-1',

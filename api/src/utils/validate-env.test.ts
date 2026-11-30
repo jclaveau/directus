@@ -308,6 +308,20 @@ test('refuses EXTENSIONS_PATH, which this build does not read', () => {
 	expect(process.exit).toHaveBeenCalledWith(1);
 });
 
+test('refuses AUTH_DISABLE_DEFAULT, which this build does not read', () => {
+	vi.mocked(useEnv, { partial: true })
+		.mockReturnValueOnce({ AUTH_DISABLE_DEFAULT: true });
+
+	validateUnreadEnv();
+
+	expect(mockLogger.error).toHaveBeenCalledWith(
+		'"AUTH_DISABLE_DEFAULT" Environment Variable is true, which this build'
+			+ ' does not read: leave "email" out of AUTH_PROVIDERS. Unset it.',
+	);
+
+	expect(process.exit).toHaveBeenCalledWith(1);
+});
+
 test('passes an environment without EXTENSIONS_PATH', () => {
 	vi.mocked(useEnv, { partial: true })
 		.mockReturnValueOnce({ PACKAGE_FILE_LOCATION: '.' });

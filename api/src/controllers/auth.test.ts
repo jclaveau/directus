@@ -104,7 +104,35 @@ test('an unset provider flag follows public_registration (11 A)', async () => {
 			data: [
 				{ name: 'github', driver: 'oauth2', allowPublicRegistration: true },
 			],
-			disableDefault: false,
+		},
+	});
+});
+
+test('lists the email provider like the others', async () => {
+	vi.mocked(getAuthProviders).mockReturnValueOnce([
+		{ name: 'email', driver: 'local' },
+	]);
+
+	readSingleton.mockResolvedValueOnce({ public_registration: true });
+	const response = { locals: {} };
+	const next = vi.fn();
+
+	// as any: request and response stubs carry only what the handler reads
+	await router.stack.find(
+		(l: any) => l.route?.path === '/' && l.route.methods['get'],
+	)!.route!.stack[0]!.handle(
+		{ query: {}, schema: {} } as any,
+		response as any,
+		next,
+	);
+
+	expect(next).toHaveBeenCalledWith();
+
+	expect(response.locals).toEqual({
+		payload: {
+			data: [
+				{ name: 'email', driver: 'local', allowPublicRegistration: true },
+			],
 		},
 	});
 });

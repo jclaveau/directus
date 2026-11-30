@@ -21,7 +21,7 @@ import {
 	fetchIdentityById,
 	EMAIL_IDENTITY_KIND,
 } from '../auth/utils/user-identities.js';
-import { DEFAULT_AUTH_PROVIDER } from '../constants.js';
+import { EMAIL_AUTH_PROVIDER } from '../constants.js';
 import getDatabase from '../database/index.js';
 import emitter from '../emitter.js';
 import {
@@ -90,7 +90,7 @@ export class AuthenticationService {
 	 * to handle password existence checks elsewhere
 	 */
 	async login(
-		providerName: string = DEFAULT_AUTH_PROVIDER,
+		providerName: string = EMAIL_AUTH_PROVIDER,
 		payload: Record<string, any>,
 		options?: Partial<{
 			otp: string;
@@ -670,7 +670,7 @@ export class AuthenticationService {
 
 /**
  * A session opened before identities existed, or by a token, names none: the
- * default provider refreshes and ends it, as a no-op.
+ * email provider refreshes and ends it, as a no-op.
  */
 function toSessionProviderName(
 	userId: string | null,
@@ -681,6 +681,6 @@ function toSessionProviderName(
 	}
 
 	return userId
-? DEFAULT_AUTH_PROVIDER
+? EMAIL_AUTH_PROVIDER
 : null;
 }

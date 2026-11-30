@@ -45,7 +45,8 @@ vi.mock('./mail', () => {
 vi.mock('@directus/env', () => ({
 	useEnv: vi.fn().mockReturnValue({
 		// `useEnv` merges defaults.ts, so the real one always carries this.
-		AUTH_PROVIDERS: [],
+		AUTH_PROVIDERS: ['email'],
+		AUTH_EMAIL_DRIVER: 'local',
 		EMAIL_TEMPLATES_PATH: './templates',
 		USERS_ADMIN_ACCESS_LIMIT: 3,
 		USERS_APP_ACCESS_LIMIT: 3,
@@ -1534,6 +1535,25 @@ describe('Integration Tests', () => {
 
 				await expect(promise).rejects.toThrowError(ForbiddenError);
 				await expect(promise).rejects.toThrowError('Public registration is disabled');
+			});
+
+			it('refuses when AUTH_PROVIDERS leaves email out', async () => {
+				vi.mocked(useEnv)()['AUTH_PROVIDERS'] = ['github'];
+
+				onTestFinished(() => {
+					vi.mocked(useEnv)()['AUTH_PROVIDERS'] = ['email'];
+				});
+
+				vi.spyOn(SettingsService.prototype, 'readSingleton').mockResolvedValueOnce(
+					withMeta({ public_registration: true }, { scopedCacheFingerprints: [] }),
+				);
+
+				await expect(service.registerUser({
+					email: 'user@example.com',
+					password: 'new-password',
+				})).rejects.toStrictEqual(new ForbiddenError({
+					reason: 'Public registration is disabled',
+				}));
 			});
 
 			it('should reject when the email fails the configured email filter (users.ts L489)', async () => {

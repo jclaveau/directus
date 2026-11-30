@@ -52,15 +52,46 @@ afterEach(() => {
 	vi.clearAllMocks();
 });
 
-test(oneLine`
-	registers the default provider alone when AUTH_PROVIDERS is empty
-`, async () => {
-	mockedDeps.env = { AUTH_PROVIDERS: [] };
+test('registers the email provider as AUTH_PROVIDERS lists it', async () => {
+	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
+	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'local' });
 
 	await registerAuthProviders();
 
-	expect(getAuthProvider('default')).toEqual({ driver: 'local' });
+	expect(LocalAuthDriver).toHaveBeenCalledExactlyOnceWith(
+		{ knex: undefined, schema: undefined },
+		{ provider: 'email' },
+	);
+
+	expect(getAuthProvider('email')).toEqual({ driver: 'local' });
 	expect(() => getAuthProvider('github')).toThrow(/^Invalid config\.$/);
+});
+
+test('registers no email provider when AUTH_PROVIDERS leaves it out', async () => {
+	mockedDeps.env = { AUTH_PROVIDERS: ['github'] };
+
+	vi.mocked(getConfigFromEnv).mockReturnValue({
+		driver: 'oauth2',
+		requireVerifiedEmail: false,
+	});
+
+	await registerAuthProviders();
+
+	expect(LocalAuthDriver).not.toHaveBeenCalled();
+});
+
+test('an email provider of another driver than local fails the boot', async () => {
+	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
+	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'openid' });
+
+	await expect(registerAuthProviders()).rejects.toThrow('process.exit');
+
+	expect(mockedDeps.logger.error).toHaveBeenCalledExactlyOnceWith(
+		'"AUTH_EMAIL_DRIVER" is "openid", which is not "local": the "email"'
+		+ ' provider logs in with a password.',
+	);
+
+	expect(OpenIDAuthDriver).not.toHaveBeenCalled();
 });
 
 test('registers each provider AUTH_PROVIDERS lists', async () => {
@@ -77,7 +108,7 @@ test('registers each provider AUTH_PROVIDERS lists', async () => {
 });
 
 test('an oauth2 provider without the key fails the boot', async () => {
-	mockedDeps.env = { AUTH_PROVIDERS: ['sso'], AUTH_DISABLE_DEFAULT: true };
+	mockedDeps.env = { AUTH_PROVIDERS: ['sso'] };
 	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'oauth2' });
 
 	await expect(registerAuthProviders()).rejects.toThrow('process.exit');
@@ -93,7 +124,7 @@ test('an oauth2 provider without the key fails the boot', async () => {
 });
 
 test('an openid provider boots, requiring a verified email', async () => {
-	mockedDeps.env = { AUTH_PROVIDERS: ['sso'], AUTH_DISABLE_DEFAULT: true };
+	mockedDeps.env = { AUTH_PROVIDERS: ['sso'] };
 	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'openid' });
 
 	await registerAuthProviders();
@@ -109,11 +140,12 @@ test('an openid provider boots, requiring a verified email', async () => {
 });
 
 test('findAuthProvider answers undefined for an unknown provider', async () => {
-	mockedDeps.env = { AUTH_PROVIDERS: [] };
+	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
+	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'local' });
 
 	await registerAuthProviders();
 
-	expect(findAuthProvider('default')).toEqual({ driver: 'local' });
+	expect(findAuthProvider('email')).toEqual({ driver: 'local' });
 	expect(findAuthProvider('gitlab')).toBe(undefined);
 });
 
@@ -121,7 +153,8 @@ test(oneLine`
 	findProviderNameByKind answers the provider of an identity kind, undefined for
 	a kind no provider logs in with
 `, async () => {
-	mockedDeps.env = { AUTH_PROVIDERS: [] };
+	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
+	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'local' });
 
 	vi.mocked(LocalAuthDriver).mockImplementationOnce(function () {
 		return { driver: 'local', identityKind: 'email' } as any;
@@ -129,17 +162,6 @@ test(oneLine`
 
 	await registerAuthProviders();
 
-	expect(findProviderNameByKind('email')).toBe('default');
+	expect(findProviderNameByKind('email')).toBe('email');
 	expect(findProviderNameByKind('gitlab')).toBe(undefined);
-});
-
-test('a provider named email fails the boot', async () => {
-	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
-
-	await expect(registerAuthProviders()).rejects.toThrow('process.exit');
-
-	expect(mockedDeps.logger.error).toHaveBeenCalledExactlyOnceWith(
-		'Cannot name an auth provider "email": it is the kind of the identities'
-		+ ' the local providers log in with.',
-	);
 });

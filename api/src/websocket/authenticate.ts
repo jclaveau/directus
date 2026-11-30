@@ -1,5 +1,5 @@
 import type { Accountability } from '@directus/types';
-import { DEFAULT_AUTH_PROVIDER } from '../constants.js';
+import { EMAIL_AUTH_PROVIDER } from '../constants.js';
 import getDatabase from '../database/index.js';
 import emitter from '../emitter.js';
 import { createDefaultAccountability } from '../permissions/utils/create-default-accountability.js';
@@ -21,7 +21,12 @@ export async function authenticateConnection(
 	try {
 		if ('email' in message && 'password' in message) {
 			const authenticationService = new AuthenticationService({ schema: await getSchema() });
-			const { accessToken, refreshToken } = await authenticationService.login(DEFAULT_AUTH_PROVIDER, message);
+
+			const { accessToken, refreshToken } = await authenticationService.login(
+				EMAIL_AUTH_PROVIDER,
+				message,
+			);
+
 			access_token = accessToken;
 			refresh_token = refreshToken;
 		}

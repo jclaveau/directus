@@ -283,8 +283,6 @@ export const ENV_VAR_DECLARATIONS = {
 	CORS_CREDENTIALS: { type: 'boolean', default: true },
 	CORS_MAX_AGE: { type: 'number', default: 18000 },
 
-	AUTH_DISABLE_DEFAULT: { type: 'boolean', default: false },
-
 	PACKAGE_FILE_LOCATION: { type: 'string', default: '.' },
 
 	EXTENSIONS_MUST_LOAD: { type: 'boolean', default: false },
@@ -377,8 +375,9 @@ export const ENV_VAR_DECLARATIONS = {
 	EMAIL_SMTP_PASSWORD: { type: 'string' },
 	REDIS_PASSWORD: { type: 'string' },
 
-	// `auth.ts` walks the list, so the empty default casts to `[]`: none.
-	AUTH_PROVIDERS: { type: 'string[]', default: [] },
+	// `auth.ts` walks the list: the password login is the `email` provider.
+	AUTH_PROVIDERS: { type: 'string[]', default: ['email'] },
+	AUTH_EMAIL_DRIVER: { type: 'string', default: 'local' },
 	// Read straight off `process.env` before any casting runs.
 	CONFIG_PATH: { type: 'string', default: resolve(cwd(), '.env') },
 

@@ -10,7 +10,7 @@ import {
 	createOpenIDAuthRouter,
 	createSAMLAuthRouter,
 } from '../auth/drivers/index.js';
-import { DEFAULT_AUTH_PROVIDER, REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../constants.js';
+import { REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../constants.js';
 import { useLogger } from '../logger/index.js';
 import { respond } from '../middleware/respond.js';
 import { createDefaultAccountability } from '../permissions/utils/create-default-accountability.js';
@@ -65,10 +65,6 @@ for (const authProvider of authProviders) {
 	}
 
 	router.use(`/login/${authProvider.name}`, authRouter);
-}
-
-if (!env['AUTH_DISABLE_DEFAULT']) {
-	router.use('/login', createLocalAuthRouter(DEFAULT_AUTH_PROVIDER));
 }
 
 function getCurrentMode(req: Request): AuthenticationMode {
@@ -274,7 +270,6 @@ router.get(
 				getAuthProviders({ sessionOnly }),
 				publicRegistrationSetting,
 			),
-			disableDefault: env['AUTH_DISABLE_DEFAULT'],
 		};
 
 		return next();

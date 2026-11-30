@@ -9,7 +9,7 @@ const UNIQUE_INDEX_NAME = 'directus_user_identities_kind_value_unique';
 const PRIMARY_INDEX_NAME = 'directus_user_identities_user_primary_unique';
 const SSO_EMAIL_INDEX_NAME = 'directus_user_identities_provider_email';
 const CONFLICTS_VIEW = 'directus_user_identity_conflicts';
-const DEFAULT_PROVIDER = 'default';
+const UPSTREAM_DEFAULT_PROVIDER = 'default';
 const EMAIL_KIND = 'email';
 const INSERT_CHUNK_SIZE = 1000;
 const LEGACY_EMAIL_LENGTH = 128;
@@ -135,7 +135,7 @@ export async function down(knex: Knex): Promise<void> {
 		table.string('email', LEGACY_EMAIL_LENGTH).unique();
 
 		table.string('provider', 128).notNullable()
-			.defaultTo(DEFAULT_PROVIDER);
+			.defaultTo(UPSTREAM_DEFAULT_PROVIDER);
 
 		table.string('external_identifier').unique();
 		table.json('auth_data');
@@ -249,8 +249,8 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
 }
 
 /**
- * The providers whose users log in with a password: `default`, and every
- * provider configured with the `local` driver, whatever its name.
+ * The providers whose users log in with a password: upstream's `default`, and
+ * every provider configured with the `local` driver, whatever its name.
  */
 function listPasswordProviders(): string[] {
 	const env = useEnv();
@@ -262,7 +262,7 @@ function listPasswordProviders(): string[] {
 			return providerName && env[driverKey as keyof typeof env] === 'local';
 		});
 
-	return [DEFAULT_PROVIDER, ...configuredProviders];
+	return [UPSTREAM_DEFAULT_PROVIDER, ...configuredProviders];
 }
 
 function toIdentityRows(

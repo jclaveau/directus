@@ -1,7 +1,6 @@
 import { useEnv } from '@directus/env';
 import { InvalidProviderConfigError } from '@directus/errors';
 import type { AuthDriver } from './auth/auth.js';
-import { EMAIL_IDENTITY_KIND } from './auth/utils/user-identities.js';
 import { describeUnverifiableEmail } from './auth/utils/verified-email.js';
 import {
 	LDAPAuthDriver,
@@ -10,7 +9,7 @@ import {
 	OpenIDAuthDriver,
 	SAMLAuthDriver,
 } from './auth/drivers/index.js';
-import { DEFAULT_AUTH_PROVIDER } from './constants.js';
+import { EMAIL_AUTH_PROVIDER } from './constants.js';
 import getDatabase from './database/index.js';
 import { useLogger } from './logger/index.js';
 import type { AuthDriverOptions } from './types/index.js';
@@ -54,35 +53,24 @@ export async function registerAuthProviders(): Promise<void> {
 	const logger = useLogger();
 	const options = { knex: getDatabase(), schema: await getSchema() };
 
-	// Register default provider if not disabled
-	if (!env['AUTH_DISABLE_DEFAULT']) {
-		const defaultProvider = getProviderInstance('local', options)!;
-		providers.set(DEFAULT_AUTH_PROVIDER, defaultProvider);
-	}
-
 	// Register configured providers
 	env['AUTH_PROVIDERS'].forEach((name: string) => {
 		name = name.trim();
-
-		if (name === DEFAULT_AUTH_PROVIDER) {
-			logger.error(`Cannot override "${DEFAULT_AUTH_PROVIDER}" auth provider.`);
-			process.exit(1);
-		}
-
-		if (name === EMAIL_IDENTITY_KIND) {
-			logger.error(
-				`Cannot name an auth provider ${JSON.stringify(EMAIL_IDENTITY_KIND)}:`
-				+ ' it is the kind of the identities the local providers log in with.',
-			);
-
-			process.exit(1);
-		}
 
 		const { driver, ...config } = getConfigFromEnv(`AUTH_${name.toUpperCase()}_`);
 
 		if (!driver) {
 			logger.warn(`Missing driver definition for "${name}" auth provider.`);
 			return;
+		}
+
+		if (name === EMAIL_AUTH_PROVIDER && driver !== 'local') {
+			logger.error(
+				`${JSON.stringify('AUTH_EMAIL_DRIVER')} is ${JSON.stringify(driver)},`
+				+ ' which is not "local": the "email" provider logs in with a password.',
+			);
+
+			process.exit(1);
 		}
 
 		const unverifiableEmail = describeUnverifiableEmail(name, {

@@ -573,9 +573,13 @@ CORS_MAX_AGE=18000
 ####################################################################################################
 ### Auth Providers
 
-# A comma-separated list of auth providers []
-AUTH_PROVIDERS=""
-# AUTH_PROVIDERS="github"
+# A comma-separated list of auth providers [email]
+AUTH_PROVIDERS="email"
+# AUTH_PROVIDERS="email,github"
+
+# The password login: leave "email" out of AUTH_PROVIDERS to turn it off
+AUTH_EMAIL_DRIVER="local"
+# AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION=false
 
 # AUTH_GITHUB_DRIVER="oauth2"
 # AUTH_GITHUB_CLIENT_ID="73e...4b"
