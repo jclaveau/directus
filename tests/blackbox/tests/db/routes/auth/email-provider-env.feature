@@ -47,7 +47,7 @@ Feature: The password login is the email provider, listed like any other
       | method: POST            | code: 401                                |+
       | path: /auth/login/email | body:                                    |
       | payload:                |   errors:                                |
-      |   email: a@b.test       |     - message: Invalid user credentials. |
+      |   email: a@example.com  |     - message: Invalid user credentials. |
       |   password: any         |       extensions:                        |
       |                         |         code: INVALID_CREDENTIALS        |
 
@@ -67,7 +67,7 @@ Feature: The password login is the email provider, listed like any other
       | method: POST            | code: 401                                |+
       | path: /auth/login/email | body:                                    |
       | payload:                |   errors:                                |
-      |   email: a@b.test       |     - message: Invalid user credentials. |
+      |   email: a@example.com  |     - message: Invalid user credentials. |
       |   password: any         |       extensions:                        |
       |                         |         code: INVALID_CREDENTIALS        |
 

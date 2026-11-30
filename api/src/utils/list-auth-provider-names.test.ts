@@ -22,7 +22,7 @@ test('drops a name left blank between two commas', () => {
 
 test('reads a list still in its raw comma-separated form', () => {
 	vi.mocked(useEnv, { partial: true }).mockReturnValue({
-		AUTH_PROVIDERS: 'saml, email',
+		AUTH_PROVIDERS: 'saml, email' as unknown as string[],
 	});
 
 	expect(listAuthProviderNames()).toStrictEqual(['saml', 'email']);
