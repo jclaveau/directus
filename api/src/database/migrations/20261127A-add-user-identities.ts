@@ -12,6 +12,7 @@ const CONFLICTS_VIEW = 'directus_user_identity_conflicts';
 const DEFAULT_PROVIDER = 'default';
 const PASSWORD_KIND = 'password';
 const INSERT_CHUNK_SIZE = 1000;
+const LEGACY_EMAIL_LENGTH = 128;
 
 type LegacyUserRow = {
 	id: string;
@@ -120,11 +121,17 @@ export async function up(knex: Knex): Promise<void> {
 }
 
 export async function down(knex: Knex): Promise<void> {
-	await refuseUnrevertibleUsers(knex);
+	const identityRows: IdentityRow[] = await knex(IDENTITIES_TABLE)
+		.select('*')
+		.orderBy('user');
+
+	const legacyByUser = toLegacyRows(identityRows);
+
+	await refuseUnrevertibleUsers(knex, legacyByUser);
 	await dropConflictsView(knex);
 
 	await knex.schema.alterTable('directus_users', (table) => {
-		table.string('email', 128).unique();
+		table.string('email', LEGACY_EMAIL_LENGTH).unique();
 
 		table.string('provider', 128).notNullable()
 			.defaultTo(DEFAULT_PROVIDER);
@@ -133,7 +140,10 @@ export async function down(knex: Knex): Promise<void> {
 		table.json('auth_data');
 	});
 
-	await restoreLegacyColumns(knex);
+	for (const [userId, legacyRow] of legacyByUser) {
+		await knex('directus_users').update(legacyRow)
+			.where('id', userId);
+	}
 
 	await knex.schema.alterTable('directus_sessions', (table) => {
 		table.dropForeign(['identity']);
@@ -173,7 +183,9 @@ function toIdentityRows(
 			? legacyRow.provider
 			: null;
 
-		if (legacyRow.email) {
+		// An SSO user never logged in with a password: its address stays on
+		// its SSO row, which down() copies back
+		if (legacyRow.email && !ssoProvider) {
 			identityRows.push({
 				id: randomUUID(),
 				user: legacyRow.id,
@@ -181,10 +193,7 @@ function toIdentityRows(
 				value: legacyRow.email,
 				verified: false,
 				primary: true,
-				// The provider an account was created by holds its oldest identity
-				date_created: new Date(ssoProvider
-					? migratedAt + 1
-					: migratedAt),
+				date_created: new Date(migratedAt),
 				email: null,
 				auth_data: null,
 			});
@@ -201,7 +210,7 @@ function toIdentityRows(
 				kind: ssoProvider,
 				value: ssoValue,
 				verified: true,
-				primary: !legacyRow.email,
+				primary: true,
 				date_created: new Date(migratedAt),
 				email: legacyRow.email,
 				auth_data: legacyRow.auth_data ?? null,
@@ -287,10 +296,14 @@ async function setSessionIdentities(
 }
 
 /**
- * `directus_users` held one password address and one SSO identifier: an
- * account holding two of either can't be reverted.
+ * `directus_users` held one password address and one SSO identifier, and one
+ * unique address of 128 characters at most: any other account can't be
+ * reverted.
  */
-async function refuseUnrevertibleUsers(knex: Knex): Promise<void> {
+async function refuseUnrevertibleUsers(
+	knex: Knex,
+	legacyByUser: Map<string, Partial<LegacyUserRow>>,
+): Promise<void> {
 	// knex types a `count` row with its count alone
 	const countRows = await knex(IDENTITIES_TABLE)
 		.select('user')
@@ -316,13 +329,49 @@ async function refuseUnrevertibleUsers(knex: Knex): Promise<void> {
 			+ ` ${identityLabel}: keep one, then revert`,
 		);
 	}
+
+	const tooLongUsers = [...legacyByUser]
+		.filter(([, legacyRow]) => (legacyRow.email?.length ?? 0) > LEGACY_EMAIL_LENGTH)
+		.map(([userId]) => userId);
+
+	if (tooLongUsers.length > 0) {
+		throw new Error(
+			`The users ${JSON.stringify(tooLongUsers)} hold an address over`
+			+ ` ${LEGACY_EMAIL_LENGTH} characters: shorten it, then revert.`,
+		);
+	}
+
+	const usersByAddress = new Map<string, string[]>();
+
+	for (const [userId, legacyRow] of legacyByUser) {
+		if (legacyRow.email) {
+			const addressKey = legacyRow.email.toLowerCase();
+
+			usersByAddress.set(addressKey, [
+				...usersByAddress.get(addressKey) ?? [],
+				userId,
+			]);
+		}
+	}
+
+	const sharingUsers = [...usersByAddress.values()]
+		.find((userIds) => userIds.length > 1);
+
+	if (sharingUsers) {
+		throw new Error(
+			`The users ${JSON.stringify(sharingUsers)} hold the same address: give`
+			+ ` one of them another address, then revert.`,
+		);
+	}
 }
 
-async function restoreLegacyColumns(knex: Knex): Promise<void> {
-	const identityRows: IdentityRow[] = await knex(IDENTITIES_TABLE)
-		.select('*')
-		.orderBy('user');
-
+/**
+ * The legacy columns of each user: the password identity's address, else the
+ * address its SSO provider sent.
+ */
+function toLegacyRows(
+	identityRows: IdentityRow[],
+): Map<string, Partial<LegacyUserRow>> {
 	const legacyByUser = new Map<string, Partial<LegacyUserRow>>();
 
 	for (const identityRow of identityRows) {
@@ -341,10 +390,7 @@ async function restoreLegacyColumns(knex: Knex): Promise<void> {
 		legacyByUser.set(identityRow.user, legacyRow);
 	}
 
-	for (const [userId, legacyRow] of legacyByUser) {
-		await knex('directus_users').update(legacyRow)
-			.where('id', userId);
-	}
+	return legacyByUser;
 }
 
 /**
