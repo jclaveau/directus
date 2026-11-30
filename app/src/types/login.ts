@@ -3,4 +3,5 @@ export interface AuthProvider {
 	name: string;
 	icon?: string;
 	label?: string;
+	allowPublicRegistration?: boolean;
 }

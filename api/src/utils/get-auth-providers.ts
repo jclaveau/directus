@@ -5,6 +5,8 @@ interface AuthProvider {
 	driver: string;
 	icon?: string | undefined;
 	label?: string | undefined;
+	/** Point 12 A: the register page offers only the providers that register */
+	allowPublicRegistration: boolean;
 }
 
 export function getAuthProviders({ sessionOnly } = { sessionOnly: false }): AuthProvider[] {
@@ -35,5 +37,8 @@ export function getAuthProviders({ sessionOnly } = { sessionOnly: false }): Auth
 		label: env[`AUTH_${provider.toUpperCase()}_LABEL` as const],
 		driver: env[`AUTH_${provider.toUpperCase()}_DRIVER` as const] as string,
 		icon: env[`AUTH_${provider.toUpperCase()}_ICON` as const],
+		allowPublicRegistration: env[
+			`AUTH_${provider.toUpperCase()}_ALLOW_PUBLIC_REGISTRATION` as const
+		] === true,
 	}));
 }

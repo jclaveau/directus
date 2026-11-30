@@ -32,6 +32,7 @@ const scenarios = [
 				driver: 'openid',
 				label: 'Directus',
 				icon: 'hare',
+				allowPublicRegistration: false,
 			},
 		],
 	},
@@ -52,11 +53,13 @@ const scenarios = [
 				driver: 'openid',
 				label: 'Directus',
 				icon: 'hare',
+				allowPublicRegistration: false,
 			},
 			{
 				name: 'custom',
 				driver: 'openid',
 				icon: 'lock',
+				allowPublicRegistration: false,
 			},
 		],
 	},
@@ -83,9 +86,36 @@ describe('get auth providers', () => {
 		});
 
 		expect(getAuthProviders({ sessionOnly: true })).toEqual([
-			{ name: 'github', driver: 'oauth2' },
-			{ name: 'okta', driver: 'saml' },
-			{ name: 'ldap', driver: 'ldap' },
+			{ name: 'github', driver: 'oauth2', allowPublicRegistration: false },
+			{ name: 'okta', driver: 'saml', allowPublicRegistration: false },
+			{ name: 'ldap', driver: 'ldap', allowPublicRegistration: false },
+		]);
+	});
+
+	test('names whether each provider registers (point 12 A)', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['github', 'okta'],
+			AUTH_GITHUB_DRIVER: 'oauth2',
+			AUTH_GITHUB_ALLOW_PUBLIC_REGISTRATION: true,
+			AUTH_OKTA_DRIVER: 'openid',
+			AUTH_OKTA_ALLOW_PUBLIC_REGISTRATION: false,
+		});
+
+		expect(getAuthProviders()).toStrictEqual([
+			{
+				name: 'github',
+				label: undefined,
+				driver: 'oauth2',
+				icon: undefined,
+				allowPublicRegistration: true,
+			},
+			{
+				name: 'okta',
+				label: undefined,
+				driver: 'openid',
+				icon: undefined,
+				allowPublicRegistration: false,
+			},
 		]);
 	});
 });

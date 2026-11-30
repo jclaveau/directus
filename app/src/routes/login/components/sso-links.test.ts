@@ -14,12 +14,14 @@ beforeEach(() => {
 	(window as any).happyDOM.setURL('http://localhost:8080/admin/register');
 });
 
-test('a register link starts the oauth2 and openid registers only', () => {
+test('a register link starts each provider that registers (point 12 A)', () => {
 	const wrapper = mount(SsoLinks, {
 		props: {
 			providers: [
-				{ name: 'acme', driver: 'oauth2' },
-				{ name: 'corp', driver: 'saml' },
+				{ name: 'acme', driver: 'oauth2', allowPublicRegistration: true },
+				{ name: 'corp', driver: 'saml', allowPublicRegistration: true },
+				{ name: 'okta', driver: 'openid', allowPublicRegistration: false },
+				{ name: 'ldap', driver: 'ldap', allowPublicRegistration: true },
 			],
 			linkPurpose: 'register',
 		},
@@ -30,6 +32,8 @@ test('a register link starts the oauth2 and openid registers only', () => {
 	expect(wrapper.findAll('a.sso-link').map((link) => link.attributes('href')))
 		.toEqual([
 			'http://localhost:8080/users/register/acme'
+			+ '?redirect=http%3A%2F%2Flocalhost%3A8080%2Fadmin%2Flogin%3Fcontinue%3D',
+			'http://localhost:8080/users/register/corp'
 			+ '?redirect=http%3A%2F%2Flocalhost%3A8080%2Fadmin%2Flogin%3Fcontinue%3D',
 		]);
 });

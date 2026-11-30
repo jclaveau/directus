@@ -18,8 +18,7 @@ const props = withDefaults(
 	},
 );
 
-// SAML can't register an account
-const REGISTERING_SSO_DRIVERS = ['oauth2', 'openid'];
+const REGISTERING_SSO_DRIVERS = ['oauth2', 'openid', 'saml'];
 
 const { t } = useI18n();
 
@@ -37,6 +36,11 @@ watch(
 
 		ssoProviders.value = providers.value
 			.filter((provider) => linkDrivers.includes(provider.driver))
+			// Point 12 A: a provider that refuses a register gets no register button
+			.filter((provider) => {
+				return props.linkPurpose !== 'register'
+					|| provider.allowPublicRegistration === true;
+			})
 			.map((provider) => {
 				const ssoLoginLink = new URL(window.location.origin);
 
