@@ -474,3 +474,12 @@ logout call the provider that opened the session.
   invite or a reset: confirmed (`local.ts:57` refuses a null password, a register on a
   held address is refused by 9 A); other ways in: an SSO identity then `PATCH
   /users/me`, an admin setting `password`, the CLI `users passwd`, a static `token`.
+- **Ruled 2026-11-30 (jean):** 3 A: the env flag is `AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION`.
+  jean: no reference to a provider named `default` may remain ("it has no meaning"), so
+  the built-in local provider is renamed `email` (`DEFAULT_AUTH_PROVIDER` api `'default'`,
+  app `'local'`, migration `DEFAULT_PROVIDER`, `AUTH_DISABLE_DEFAULT`, `disableDefault`).
+  Not built: awaiting a go. Open: Rule 4 (how `email` is switched on: now
+  `AUTH_DISABLE_DEFAULT`, A listed in `AUTH_PROVIDERS`, B on unless
+  `AUTH_EMAIL_ENABLED=false`); autoreview Rules 1-2; jean asked whether providers could
+  be core extensions like `packages/core-extensions/subscriptions` (#680) — this
+  reopens round-6 Rule 2 ("driver list closed"), answered as a separate issue.
