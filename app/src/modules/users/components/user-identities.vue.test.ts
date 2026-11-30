@@ -14,11 +14,16 @@ vi.mock('@/utils/unexpected-error', () => {
 	return { unexpectedError: vi.fn() };
 });
 
+vi.mock('@/utils/notify', () => {
+	return { notify: vi.fn() };
+});
+
 import api from '@/api';
 import VButton from '@/components/v-button.vue';
 import VChip from '@/components/v-chip.vue';
 import VIcon from '@/components/v-icon/v-icon.vue';
 import VInput from '@/components/v-input.vue';
+import { notify } from '@/utils/notify';
 import { unexpectedError } from '@/utils/unexpected-error';
 import UserIdentities from './user-identities.vue';
 
@@ -58,6 +63,7 @@ beforeEach(() => {
 	vi.mocked(api.patch).mockReset();
 	vi.mocked(api.delete).mockReset();
 	vi.mocked(unexpectedError).mockReset();
+	vi.mocked(notify).mockReset();
 	window.history.replaceState({}, '', '/admin/users/me');
 
 	vi.mocked(api.get).mockResolvedValue({
@@ -332,6 +338,87 @@ describe('linking a provider', () => {
 
 		expect(unexpectedError).toHaveBeenCalledWith(linkError);
 		expect(wrapper.find('.ldap-link').exists()).toBe(true);
+	});
+});
+
+describe('verifying an email (ruling 7 A)', () => {
+	test('no Verify button on a verified or an SSO identity', async () => {
+		const wrapper = mountIdentities([]);
+		await flushPromises();
+
+		expect(wrapper.find('.verify').exists()).toBe(false);
+	});
+
+	test('a Verify button mails an unverified address', async () => {
+		vi.mocked(api.get).mockReset();
+
+		vi.mocked(api.get).mockResolvedValue({
+			data: {
+				data: {
+					identities: [
+						{
+							id: 'email-identity',
+							kind: 'email',
+							value: 'ada@example.com',
+							verified: false,
+							primary: false,
+							date_created: '2026-01-01T00:00:00.000Z',
+						},
+					],
+				},
+			},
+		});
+
+		vi.mocked(api.post).mockResolvedValue({});
+		const wrapper = mountIdentities([]);
+		await flushPromises();
+
+		await wrapper.find('[data-identity="email-identity"] .verify button')
+			.trigger('click');
+
+		await flushPromises();
+
+		expect(api.post).toHaveBeenCalledWith(
+			'/users/me/identities/email-identity/verify',
+		);
+
+		expect(notify).toHaveBeenCalledWith({
+			title: 'A verification mail was sent to ada@example.com',
+		});
+	});
+
+	test('a refused verification shows the api error', async () => {
+		vi.mocked(api.get).mockReset();
+
+		vi.mocked(api.get).mockResolvedValue({
+			data: {
+				data: {
+					identities: [
+						{
+							id: 'email-identity',
+							kind: 'email',
+							value: 'ada@example.com',
+							verified: false,
+							primary: false,
+							date_created: '2026-01-01T00:00:00.000Z',
+						},
+					],
+				},
+			},
+		});
+
+		const verifyError = new Error('Too many requests');
+		vi.mocked(api.post).mockRejectedValue(verifyError);
+		const wrapper = mountIdentities([]);
+		await flushPromises();
+
+		await wrapper.find('[data-identity="email-identity"] .verify button')
+			.trigger('click');
+
+		await flushPromises();
+
+		expect(unexpectedError).toHaveBeenCalledWith(verifyError);
+		expect(notify).not.toHaveBeenCalled();
 	});
 });
 

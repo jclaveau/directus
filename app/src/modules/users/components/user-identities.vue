@@ -2,6 +2,7 @@
 import api from '@/api';
 import { useServerStore } from '@/stores/server';
 import { getRootPath } from '@/utils/get-root-path';
+import { notify } from '@/utils/notify';
 import { unexpectedError } from '@/utils/unexpected-error';
 import { findFirstIdentity } from '@/utils/user-email';
 import formatTitle from '@directus/format-title';
@@ -30,6 +31,7 @@ const serverStore = useServerStore();
 
 const userIdentities = ref<ShownIdentity[]>([]);
 const removingIdentityId = ref<string | null>(null);
+const verifyingIdentityId = ref<string | null>(null);
 const pendingRemoval = ref<ShownIdentity | null>(null);
 const typedConfirmation = ref<string | null>(null);
 const ldapLinkProvider = ref<string | null>(null);
@@ -161,6 +163,25 @@ async function setPrimaryIdentity(identityId: string) {
 	}
 }
 
+// Ruling 7 A: an unverified address is mailed the token verifying it
+async function requestVerification(userIdentity: ShownIdentity) {
+	verifyingIdentityId.value = userIdentity.id;
+
+	try {
+		await api.post(`/users/me/identities/${userIdentity.id}/verify`);
+
+		notify({
+			title: t('verification_mail_sent', { address: userIdentity.value }),
+		});
+	}
+	catch (error) {
+		unexpectedError(error);
+	}
+	finally {
+		verifyingIdentityId.value = null;
+	}
+}
+
 function openLdapLink(providerName: string) {
 	ldapLinkProvider.value = providerName;
 	ldapIdentifier.value = null;
@@ -237,6 +258,16 @@ async function addEmailIdentity() {
 			<v-chip v-if="userIdentity.verified" class="verified" small>
 				{{ t('verified') }}
 			</v-chip>
+			<v-button
+				v-else-if="userIdentity.kind === EMAIL_IDENTITY_KIND"
+				class="verify"
+				x-small
+				secondary
+				:loading="verifyingIdentityId === userIdentity.id"
+				@click="requestVerification(userIdentity)"
+			>
+				{{ t('verify_identity') }}
+			</v-button>
 			<v-button
 				v-if="userIdentity.id !== firstIdentityId"
 				v-tooltip="t('set_primary_identity')"
