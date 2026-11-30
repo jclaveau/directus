@@ -506,20 +506,6 @@ export class UsersService extends ItemsService {
 					throw new InvalidPayloadError({ reason: 'A user needs an identity' });
 				}
 
-				const hasPasswordIdentity = identityRows.some((identityRow) => {
-					return identityRow.kind === EMAIL_IDENTITY_KIND;
-				});
-
-				// Point 1.5 A: no reset sets a first password, an admin invites
-				const passwordMissing = payload['password'] === undefined
-					|| payload['password'] === null;
-
-				if (hasPasswordIdentity && passwordMissing) {
-					throw new InvalidPayloadError({
-						reason: 'A password identity needs a password',
-					});
-				}
-
 				createdIdentities.push(...identityRows);
 			}
 
@@ -1128,45 +1114,18 @@ export class UsersService extends ItemsService {
 	/**
 	 * Point 6 C: adds an email identity to the account, unverified and not
 	 * primary. Point 29.1 A: it mails the address a token verifying it only
-	 * when EMAIL_VERIFICATION_ON_IDENTITY_ADD is true. Point 1.4 A: an
-	 * account with no password takes its first one with it, an account with a
-	 * password takes none.
+	 * when EMAIL_VERIFICATION_ON_IDENTITY_ADD is true. Point 14 B: it takes
+	 * no password, `PATCH /users/me` sets one.
 	 *
 	 * @returns the id of the identity added
-	 * @throws InvalidPayloadError when the password is missing or not wanted
 	 */
 	async addEmailIdentity(
 		userId: string,
 		emailAddress: string,
-		firstPassword?: string,
 	): Promise<string> {
 		await this.checkEmailIdentityValues([
 			{ kind: EMAIL_IDENTITY_KIND, value: emailAddress },
 		]);
-
-		const accountRow: { password: string | null } | undefined = await this.knex
-			.select('password')
-			.from('directus_users')
-			.where('id', userId)
-			.first();
-
-		if (!accountRow?.password && firstPassword === undefined) {
-			throw new InvalidPayloadError({
-				reason: 'An account with no password needs one with its first'
-					+ ' password identity',
-			});
-		}
-
-		if (accountRow?.password && firstPassword !== undefined) {
-			throw new InvalidPayloadError({
-				reason: 'An account with a password takes none with a password'
-					+ ' identity',
-			});
-		}
-
-		if (firstPassword !== undefined) {
-			await this.checkPasswordPolicy([firstPassword]);
-		}
 
 		// Point 29.1 A: the add mails the token only when set to
 		const mailsVerification = env['EMAIL_VERIFICATION_ON_IDENTITY_ADD'] === true;
@@ -1186,14 +1145,6 @@ export class UsersService extends ItemsService {
 				verified: false,
 				primary: false,
 			}) as string;
-
-			if (firstPassword !== undefined) {
-				await new ItemsService('directus_users', {
-					knex: trx,
-					schema: this.schema,
-					accountability: null,
-				}).updateOne(userId, { password: firstPassword });
-			}
 
 			return createdId;
 		});

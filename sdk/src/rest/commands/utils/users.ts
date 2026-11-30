@@ -157,29 +157,23 @@ export const deleteMyIdentity = <Schema>(
 
 /**
  * Adds an email identity to the authenticated user. Its address starts
- * unverified; an account with no password sets one with it.
+ * unverified; `updateMe` sets the account's password.
  *
  * @param value The address of the identity.
- * @param password The account's password, when it has none yet.
  *
  * @returns The added identity, as the user may read it
  * @throws Will throw if value is empty
  */
 export const addIdentity = <Schema>(
 	value: DirectusUserIdentity<Schema>['value'],
-	password?: string,
 ): RestCommand<DirectusUserIdentity<Schema>, Schema> => {
 	return () => {
 		throwIfEmpty(value, 'Value cannot be empty');
 
-		const passwordBody = password === undefined
-			? {}
-			: { password };
-
 		return {
 			path: `/users/me/identities`,
 			method: 'POST',
-			body: JSON.stringify({ kind: 'email', value, ...passwordBody }),
+			body: JSON.stringify({ kind: 'email', value }),
 		};
 	};
 };

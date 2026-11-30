@@ -9,14 +9,6 @@ it('addIdentity posts an email identity', () => {
 	});
 });
 
-it('addIdentity sends the password of an account that has none', () => {
-	expect(addIdentity('ada@example.com', 'p4ss')()).toEqual({
-		method: 'POST',
-		path: '/users/me/identities',
-		body: '{"kind":"email","value":"ada@example.com","password":"p4ss"}',
-	});
-});
-
 it('addIdentity refuses an empty value', () => {
 	expect(() => addIdentity('')()).toThrow(new Error('Value cannot be empty'));
 });

@@ -193,16 +193,19 @@ describe('Integration Tests', () => {
 				);
 			});
 
-			it('refuses a password identity with no password (point 1.5 A)', async () => {
+			it('creates an email identity with no password (point 14 B)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([
 					{ identities: [{ kind: 'email', value: 'ann@example.com' }] },
 				], opts);
 
-				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'A password identity needs a password',
-				}));
+				expect(opts.preMutationError).toBe(undefined);
+
+				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
+					[{ identities: [{ kind: 'email', value: 'ann@example.com' }] }],
+					{ userIntegrityCheckFlags: UserIntegrityCheckFlag.UserLimits },
+				);
 			});
 
 			it('skips the policy for an invited user (point 1.6 A)', async () => {
@@ -2395,53 +2398,24 @@ describe('Integration Tests', () => {
 		});
 
 		describe('addEmailIdentity (point 6 C)', () => {
-			it('refuses no password on a passwordless account (point 1.4 A)', async () => {
+			it('adds to a passwordless account, setting none (point 14 B)', async () => {
 				tracker.on.select('directus_users').response({ password: null });
 
 				await expect(service.addEmailIdentity(
 					'8e2b4c10-5d3a-4f6e-9a7b-000000000093',
 					'ada@example.com',
-				)).rejects.toStrictEqual(new InvalidPayloadError({
-					reason: 'An account with no password needs one with its first'
-						+ ' password identity',
-				}));
+				)).resolves.toBe('user-id-1');
 
-				expect(superCreateOneSpy).not.toHaveBeenCalled();
-			});
+				expect(superCreateOneSpy).toHaveBeenCalledWith({
+					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000093',
+					kind: 'email',
+					value: 'ada@example.com',
+					verified: false,
+					primary: false,
+				});
 
-			it('refuses a password for an account holding one (point 1.4 A)', async () => {
-				tracker.on.select('directus_users').response({ password: 'hashed' });
-
-				await expect(service.addEmailIdentity(
-					'8e2b4c10-5d3a-4f6e-9a7b-000000000094',
-					'ada@example.com',
-					'second-password',
-				)).rejects.toStrictEqual(new InvalidPayloadError({
-					reason: 'An account with a password takes none with a password'
-						+ ' identity',
-				}));
-
-				expect(superCreateOneSpy).not.toHaveBeenCalled();
-			});
-
-			it('sets the first password with the identity (point 1.4 A)', async () => {
-				tracker.on.select('directus_users').response({ password: null });
-
-				await service.addEmailIdentity(
-					'8e2b4c10-5d3a-4f6e-9a7b-000000000095',
-					'ada@example.com',
-					'first-password',
-				);
-
-				expect(checkPasswordPolicySpy).toHaveBeenCalledWith(['first-password']);
-
-				expect(superUpdateGroupsSpy).toHaveBeenCalledWith(
-					[{
-						data: { password: 'first-password' },
-						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000095'],
-					}],
-					expect.anything(),
-				);
+				expect(checkPasswordPolicySpy).not.toHaveBeenCalled();
+				expect(superUpdateGroupsSpy).not.toHaveBeenCalled();
 			});
 
 			it('adds an unverified identity, mailing nothing (point 29.1 A)', async () => {

@@ -5,8 +5,7 @@ Feature: A batch update of a system collection is checked as a single update is
     every row of the batch.
   - A row created in a `Given` is named by its `as` cell, and `<name>` in a
     later cell stands for its primary key; `<run>` for a value unique to this
-    run. The `as` cell is not sent. A row of `/users` is sent with the
-    password `user-password`, which its password identity needs.
+    run. The `as` cell is not sent.
   - A request authenticates as the admin, or as the user its `as` cell names.
     A response cell states the keys it checks.
 

@@ -275,21 +275,13 @@ describe('users controller POST /me/identities', () => {
 			{
 				accountability: { user: 'u-1' },
 				schema: {},
-				body: {
-					kind: 'email',
-					value: 'ada@example.com',
-					password: 'first-password',
-				},
+				body: { kind: 'email', value: 'ada@example.com' },
 			} as any,
 			res as any,
 			next,
 		);
 
-		expect(addEmailIdentity).toHaveBeenCalledWith(
-			'u-1',
-			'ada@example.com',
-			'first-password',
-		);
+		expect(addEmailIdentity).toHaveBeenCalledWith('u-1', 'ada@example.com');
 
 		expect(readIdentity).toHaveBeenCalledWith('identity-3');
 
@@ -324,11 +316,7 @@ describe('users controller POST /me/identities', () => {
 			{
 				accountability: { user: 'u-1' },
 				schema: {},
-				body: {
-					kind: 'email',
-					value: 'ada@example.com',
-					password: 'first-password',
-				},
+				body: { kind: 'email', value: 'ada@example.com' },
 			} as any,
 			res as any,
 			next,
@@ -361,6 +349,35 @@ describe('users controller POST /me/identities', () => {
 
 		expect(next).toHaveBeenCalledWith(new InvalidPayloadError({
 			reason: '"value" must be a valid email',
+		}));
+
+		expect(addEmailIdentity).not.toHaveBeenCalled();
+	});
+
+	test('refuses a password, which PATCH /users/me sets (point 14 B)', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/identities'
+				&& l.route.methods.post === true;
+		});
+
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: {},
+				body: {
+					kind: 'email',
+					value: 'ada@example.com',
+					password: 'first-password',
+				},
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next).toHaveBeenCalledWith(new InvalidPayloadError({
+			reason: '"password" is not allowed',
 		}));
 
 		expect(addEmailIdentity).not.toHaveBeenCalled();

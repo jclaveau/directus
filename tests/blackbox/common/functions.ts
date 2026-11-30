@@ -111,7 +111,7 @@ export async function CreateUser(vendor: Vendor, options: Partial<OptionsCreateU
 		throw new Error('Missing required field: email');
 	}
 
-	// A password identity is created with its password (#772 point 1.5 A)
+	// The seeded users log in with it
 	if (!options.password) {
 		throw new Error('Missing required field: password');
 	}

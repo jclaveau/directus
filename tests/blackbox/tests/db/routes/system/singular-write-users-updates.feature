@@ -317,12 +317,33 @@ Feature: Users are updated by query, by themselves and in their sessions
       | payload:                              |         Invalid payload. You can't   |
       |   value: renamed-<run>@example.com    |         change the "value" value     |
       |                                       |         manually.                    |
+      | as: <own-token>                       | code: 400                            |+
+      | method: POST                          | body:                                |
+      | path: /users/me/identities            |   errors:                            |
+      | payload:                              |     - message: >-                    |
+      |   kind: email                         |         Invalid payload. "password"  |
+      |   value: added-<run>@example.com      |         is not allowed.              |
+      |   password: added-password            |                                      |
       | as: <own-token>                       | code: 200                            |+
       | method: POST                          |                                      |
       | path: /users/me/identities            |                                      |
       | payload:                              |                                      |
       |   kind: email                         |                                      |
       |   value: added-<run>@example.com      |                                      |
+      | method: POST                          | code: 401                            |+
+      | path: /auth/login                     | body:                                |
+      | payload:                              |   errors:                            |
+      |   email: added-<run>@example.com      |     - message: >-                    |
+      |   password: added-password            |         Invalid user credentials.    |
+      | as: <own-token>                       | code: 200                            |+
+      | method: PATCH                         |                                      |
+      | path: /users/me                       |                                      |
+      | payload:                              |                                      |
+      |   password: added-password            |                                      |
+      | method: POST                          | code: 200                            |+
+      | path: /auth/login                     |                                      |
+      | payload:                              |                                      |
+      |   email: added-<run>@example.com      |                                      |
       |   password: added-password            |                                      |
       | method: GET                           | code: 200                            |+
       | path: /users/<own-user>               | body:                                |

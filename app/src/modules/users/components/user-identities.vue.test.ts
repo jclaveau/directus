@@ -107,7 +107,7 @@ describe('the identity list', () => {
 		});
 	});
 
-	test('shows a password value and hides an SSO value', async () => {
+	test('shows an email value and hides an SSO value', async () => {
 		const wrapper = mountIdentities([]);
 		await flushPromises();
 
@@ -336,14 +336,12 @@ describe('linking a provider', () => {
 });
 
 describe('adding an email (point 25.3 A)', () => {
-	test('adds an address to an account that has a password', async () => {
+	test('adds an address to an account holding an email identity', async () => {
 		vi.mocked(api.post).mockResolvedValue({ data: { data: { id: 'added' } } });
 		const wrapper = mountIdentities([]);
 		await flushPromises();
 
 		await wrapper.find('.add-email button').trigger('click');
-
-		expect(wrapper.find('.added-password').exists()).toBe(false);
 
 		await wrapper.find('.added-email input').setValue('ada2@example.com');
 		await wrapper.find('.email-add').trigger('submit');
@@ -358,7 +356,7 @@ describe('adding an email (point 25.3 A)', () => {
 		expect(wrapper.find('.email-add').exists()).toBe(false);
 	});
 
-	test('asks a password from an account that has none', async () => {
+	test('asks no password from an account that has none (point 14 B)', async () => {
 		vi.mocked(api.get).mockReset();
 
 		vi.mocked(api.get).mockResolvedValue({
@@ -385,15 +383,15 @@ describe('adding an email (point 25.3 A)', () => {
 
 		await wrapper.find('.add-email button').trigger('click');
 		await wrapper.find('.added-email input').setValue('ada@example.com');
-		await wrapper.find('.added-password input').setValue('p4ss');
 		await wrapper.find('.email-add').trigger('submit');
 		await flushPromises();
 
 		expect(api.post).toHaveBeenCalledWith('/users/me/identities', {
 			kind: 'email',
 			value: 'ada@example.com',
-			password: 'p4ss',
 		});
+
+		expect(wrapper.find('.added-password').exists()).toBe(false);
 	});
 
 	test('a refused add shows the api error', async () => {

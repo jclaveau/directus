@@ -318,7 +318,6 @@ const addIdentitySchema = Joi.object({
 		.required(),
 	value: Joi.string().email()
 		.required(),
-	password: Joi.string(),
 });
 
 /**
@@ -347,7 +346,6 @@ router.post(
 		const identityId = await service.addEmailIdentity(
 			req.accountability.user,
 			value.value,
-			value.password,
 		);
 
 		const identitiesService = new ItemsService('directus_user_identities', {

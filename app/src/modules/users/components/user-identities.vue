@@ -37,7 +37,6 @@ const ldapIdentifier = ref<string | null>(null);
 const ldapPassword = ref<string | null>(null);
 const addingEmail = ref(false);
 const addedEmail = ref<string | null>(null);
-const addedPassword = ref<string | null>(null);
 const savingIdentity = ref(false);
 
 const firstIdentityId = computed(() => {
@@ -46,13 +45,6 @@ const firstIdentityId = computed(() => {
 
 // The account's last identity can't be removed
 const hasRemovableIdentity = computed(() => userIdentities.value.length > 1);
-
-// Point 25.3 C under 1.4 A: an account with no password gets one with its address
-const hasPasswordIdentity = computed(() => {
-	return userIdentities.value.some((identity) => {
-		return identity.kind === EMAIL_IDENTITY_KIND;
-	});
-});
 
 const linkingProviders = computed(() => {
 	return serverStore.auth.providers
@@ -198,21 +190,15 @@ async function linkLdapIdentity() {
 function openEmailAdd() {
 	addingEmail.value = true;
 	addedEmail.value = null;
-	addedPassword.value = null;
 }
 
 async function addEmailIdentity() {
 	savingIdentity.value = true;
 
-	const passwordPayload = hasPasswordIdentity.value
-		? {}
-		: { password: addedPassword.value };
-
 	try {
 		await api.post('/users/me/identities', {
 			kind: EMAIL_IDENTITY_KIND,
 			value: addedEmail.value,
-			...passwordPayload,
 		});
 
 		addingEmail.value = false;
@@ -324,13 +310,6 @@ async function addEmailIdentity() {
 				class="added-email"
 				type="email"
 				:placeholder="t('email')"
-			/>
-			<v-input
-				v-if="hasPasswordIdentity === false"
-				v-model="addedPassword"
-				class="added-password"
-				type="password"
-				:placeholder="t('password')"
 			/>
 			<v-button secondary small @click="addingEmail = false">
 				{{ t('cancel') }}
