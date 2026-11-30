@@ -398,7 +398,10 @@ logout call the provider that opened the session.
   env vars are enough": every user may use every allowed provider); asked whether
   `provider`/`external_identifier` move to `identities` like `email` (13 C). 1:
   jean asked about counting only failures (1 B: a mail request never fails, so
-  nothing bounds the mails); asked back.
+  nothing bounds the mails); then 1 = now (jean: "follow your reco": the mails keep
+  their own counter with the login budget, never suspending). 13: jean asked whether
+  the consumer has such policies: its schema-sync has none listing `provider` or
+  `external_identifier`, only `*` own-row reads, which the migration already covers.
 
 **Why:** today one provider per user (`authentication.ts:142`), one email, one auth_data.
 **How to apply:** do not re-raise linking or S3 placement; see [[project_directus_pr749_c_rulings]].
