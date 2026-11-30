@@ -63,7 +63,7 @@ Feature: An instance starts on a feature out of the tested scope only when allow
       | errors                                                         |
       | - >-                                                           |+
       |   "AUTH_SAML_DRIVER" Environment Variable is "saml", a feature |
-      |   out of the tested scope (#622): add "saml" to                |
+      |   out of the tested scope (#777): add "saml" to                |
       |   OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.            |
 
   Scenario: an instance with the GraphQL websocket it did not allow refuses to start
@@ -116,7 +116,7 @@ Feature: An instance starts on a feature out of the tested scope only when allow
       |   comments.                                                    |
       | - >-                                                           |+
       |   "AUTH_SAML_DRIVER" Environment Variable is "saml", a feature |
-      |   out of the tested scope (#622): add "saml" to                |
+      |   out of the tested scope (#777): add "saml" to                |
       |   OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.            |
       | - >-                                                           |+
       |   "WEBSOCKETS_GRAPHQL_ENABLED" Environment Variable is true, a |

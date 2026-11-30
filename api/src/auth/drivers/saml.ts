@@ -55,7 +55,7 @@ export class SAMLAuthDriver extends LocalAuthDriver {
 	override async getIdentity(
 		payload: Record<string, any>,
 		options: IdentityLookupOptions,
-	): Promise<UserIdentity> { // bb-out-of-scope: #622 SAML login
+	): Promise<UserIdentity> { // bb-out-of-scope: #777 SAML login
 		const logger = useLogger();
 
 		const { provider, emailKey, identifierKey, givenNameKey, familyNameKey, allowPublicRegistration } = this.config;
@@ -188,7 +188,7 @@ function toUnsolicitedRedirect(
 export function createSAMLAuthRouter(
 	providerName: string,
 	identityPurpose: IdentityPurpose = 'login',
-) { // bb-out-of-scope: #622 SAML login
+) { // bb-out-of-scope: #777 SAML login
 	const router = Router();
 	const env = useEnv();
 
