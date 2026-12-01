@@ -40,8 +40,15 @@ vi.mock('../services/authentication.js', () => {
 
 vi.mock('../middleware/respond.js', () => ({ respond: vi.fn() }));
 
-const { default: router } = await import('./auth.js');
+const { default: router, mountLoginRouters } = await import('./auth.js');
 const { getAuthProviders } = await import('../utils/get-auth-providers.js');
+
+const {
+	createOAuth2AuthRouter,
+	createOpenIDAuthRouter,
+	createPasswordAuthRouter,
+	createSAMLAuthRouter,
+} = await import('../auth/protocols/index.js');
 
 const {
 	REFRESH_COOKIE_OPTIONS,
@@ -135,4 +142,40 @@ test('lists the email provider like the others', async () => {
 			],
 		},
 	});
+});
+
+test('mountLoginRouters mounts each provider router, skipping one not built', () => {
+	const passwordRouter = Router();
+	const oauth2Router = Router();
+	const openidRouter = Router();
+	const samlRouter = Router();
+
+	vi.mocked(createPasswordAuthRouter).mockReturnValueOnce(passwordRouter);
+	vi.mocked(createOAuth2AuthRouter).mockReturnValueOnce(oauth2Router);
+	vi.mocked(createOpenIDAuthRouter).mockReturnValueOnce(openidRouter);
+	vi.mocked(createSAMLAuthRouter).mockReturnValueOnce(samlRouter);
+
+	vi.mocked(getAuthProviders).mockReturnValueOnce([
+		{ name: 'email', protocol: 'password' },
+		{ name: 'github', protocol: 'oauth2' },
+		{ name: 'google', protocol: 'openid' },
+		{ name: 'ldap', protocol: 'ldap' },
+		{ name: 'okta', protocol: 'saml' },
+	]);
+
+	mountLoginRouters();
+
+	expect(router.stack.find((l: any) => l.match('/login/email'))?.handle)
+		.toBe(passwordRouter);
+
+	expect(router.stack.find((l: any) => l.match('/login/github'))?.handle)
+		.toBe(oauth2Router);
+
+	expect(router.stack.find((l: any) => l.match('/login/google'))?.handle)
+		.toBe(openidRouter);
+
+	expect(router.stack.find((l: any) => l.match('/login/okta'))?.handle)
+		.toBe(samlRouter);
+
+	expect(router.stack.find((l: any) => l.match('/login/ldap'))).toBeUndefined();
 });
