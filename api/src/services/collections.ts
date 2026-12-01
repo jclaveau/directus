@@ -154,20 +154,6 @@ export class CollectionsService {
 
 					const fieldsService = new FieldsService({ knex: trx, schema: this.schema });
 
-					for (const inlineField of payload.fields!) {
-						const createsColumn = Boolean(inlineField.type)
-							&& ALIAS_TYPES.includes(inlineField.type!) === false;
-
-						if (createsColumn === false) {
-							await fieldsService.refuseUnnamedRelationalAlias(
-								trx,
-								payload.collection,
-								inlineField.field,
-								inlineField.meta?.special,
-							);
-						}
-					}
-
 					await trx.schema.createTable(payload.collection, (table) => {
 						for (const field of payload.fields!) {
 							if (field.type && ALIAS_TYPES.includes(field.type) === false) {

@@ -906,7 +906,7 @@ export class FieldsService {
 	 * A relational alias no relation names is read as a column, and the read
 	 * then fails on a column the table does not hold.
 	 */
-	public async refuseUnnamedRelationalAlias(
+	private async refuseUnnamedRelationalAlias(
 		knex: Knex,
 		collection: string,
 		fieldName: string,

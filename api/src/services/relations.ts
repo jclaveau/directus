@@ -217,10 +217,6 @@ export class RelationsService {
 			});
 		}
 
-		if (relation.meta?.one_field === '') {
-			throw new InvalidPayloadError({ reason: 'one_field cannot be empty' });
-		}
-
 		if (!relation.collection) {
 			throw new InvalidPayloadError({ reason: '"collection" is required' });
 		}
@@ -358,10 +354,6 @@ export class RelationsService {
 			});
 		}
 
-		if (relationPayload.meta?.one_field === '') {
-			throw new InvalidPayloadError({ reason: 'one_field cannot be empty' });
-		}
-
 		const collectionSchema = this.schema.collections[collection];
 
 		if (!collectionSchema) {
@@ -381,15 +373,6 @@ export class RelationsService {
 		if (!existingRelation) {
 			throw new InvalidPayloadError({
 				reason: `Field "${field}" in collection "${collection}" doesn't have a relationship.`,
-			});
-		}
-
-		const payloadOneCollection = relationPayload.meta?.one_collection;
-
-		if (payloadOneCollection !== undefined
-			&& payloadOneCollection !== existingRelation.related_collection) {
-			throw new InvalidPayloadError({
-				reason: 'meta.one_collection cannot change on an update',
 			});
 		}
 
