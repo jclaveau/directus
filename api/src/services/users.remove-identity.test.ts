@@ -1,4 +1,4 @@
-import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
+import { ForbiddenError } from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
 import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
@@ -62,14 +62,9 @@ test('refuses an identity of another account', async () => {
 		}));
 });
 
-test('hands deleteMany the last identity\'s refusal (point 2 A)', async () => {
-	tracker.on.select('select distinct "user"').response([]);
-
+test('hands deleteMany the last identity to refuse (rule 14 A)', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{
-			id: '6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c',
-			user: 'user-id-1',
-		},
+		{ id: '6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c' },
 	]);
 
 	const deleteMany = vi.spyOn(ItemsService.prototype, 'deleteMany')
@@ -84,15 +79,10 @@ test('hands deleteMany the last identity\'s refusal (point 2 A)', async () => {
 		'6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c',
 	);
 
-	// As ItemsService.deleteMany throws a stored refusal
+	// Its validateKeysToDelete refuses the last one, in the delete's transaction
 	expect(deleteMany).toHaveBeenCalledWith(
 		['6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c'],
-		{
-			preMutationError: new InvalidPayloadError({
-				reason: 'The identity "6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c" is the'
-					+ ' account\'s last identity',
-			}),
-		},
+		{},
 	);
 });
 

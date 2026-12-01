@@ -925,12 +925,7 @@ describe('Integration Tests', () => {
 
 				await expect(service.updateBatch([
 					{ id: 'user-id-27', tfa_secret: 'secret' },
-					{
-						id: 'user-id-28',
-						identities: {
-							create: [{ kind: 'email', value: 'not-an-email' }],
-						},
-					},
+					{ id: 'user-id-28', email: 'second@example.com' },
 				], opts)).rejects.toStrictEqual(new InvalidPayloadError({
 					reason: `You can't change the "tfa_secret" value manually`,
 				}));
@@ -944,10 +939,8 @@ describe('Integration Tests', () => {
 					],
 					[
 						'user-id-28',
-						new FailedValidationError({
-							field: 'value',
-							type: 'email',
-							path: [],
+						new InvalidPayloadError({
+							reason: 'Users have no "email" field: write the identity itself',
 						}),
 					],
 				]));
