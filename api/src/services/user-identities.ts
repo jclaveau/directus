@@ -7,6 +7,7 @@ import type {
 } from '@directus/types';
 import { FailedValidationError } from '@directus/validation';
 import Joi from 'joi';
+import type { Knex } from 'knex';
 import {
 	EMAIL_IDENTITY_KIND,
 	IDENTITIES_COLLECTION,
@@ -265,14 +266,12 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 		const writtenKeys = await super.updateGroups(groups, opts);
 
-		const isFlushingWrite = groups.some(({ data }) => {
+		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+		if (groups.some(({ data }) => {
 			return Object.keys(data).some((identityKey) => {
 				return FLUSHING_IDENTITY_KEYS.includes(identityKey);
 			});
-		});
-
-		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
-		if (isFlushingWrite) {
+		})) {
 			await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
 		}
 
@@ -280,21 +279,50 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	}
 
 	/**
-	 * Point 6 A: an account keeps at least one identity.
-	 *
-	 * @throws InvalidPayloadError naming the account's last identity
+	 * Rule 17 A: an identity flagged primary unflags the account's other ones,
+	 * in the update's transaction, whoever writes it: the partial unique index
+	 * holds one primary per account.
 	 */
+	protected override async validateGroupsToUpdate(
+		groups: UpdateGroup<UserIdentity>[],
+		trx: Knex,
+	): Promise<void> {
+		const flaggedKeys = groups
+			.filter(({ data }) => data.primary === true)
+			.flatMap(({ keys }) => keys);
+
+		if (flaggedKeys.length === 0) {
+			return;
+		}
+
+		const otherPrimaryRows: { id: string }[] = await trx
+			.select('id')
+			.from(IDENTITIES_COLLECTION)
+			.where('primary', true)
+			.whereNotIn('id', flaggedKeys)
+			.whereIn(
+				'user',
+				trx.select('user').from(IDENTITIES_COLLECTION)
+					.whereIn('id', flaggedKeys),
+			);
+
+		if (otherPrimaryRows.length === 0) {
+			return;
+		}
+
+		// Through the service: a flow on the identities' update sees each row
+		// that loses its flag
+		await new UserIdentitiesService({
+			knex: trx,
+			schema: this.schema,
+			accountability: null,
+		}).updateMany(otherPrimaryRows.map(({ id }) => id), { primary: false });
+	}
+
 	override async deleteMany(
 		keys: PrimaryKey[],
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
-		try {
-			await this.refuseLastIdentities(keys);
-		}
-		catch (error: any) {
-			opts.preMutationError ??= error;
-		}
-
 		const writtenKeys = await super.deleteMany(keys, opts);
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
@@ -303,26 +331,38 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		return writtenKeys;
 	}
 
-	private async refuseLastIdentities(keys: PrimaryKey[]): Promise<void> {
-		const deletedRows: { id: string; user: string }[] = await this.knex
+	/**
+	 * Point 6 A: an account keeps at least one identity. Rule 14 A: its rows
+	 * are locked in the delete's transaction, so of two deletes of an account's
+	 * last two identities, the one committing second is refused.
+	 *
+	 * @throws InvalidPayloadError naming the account's last identity
+	 */
+	protected override async validateKeysToDelete(
+		keys: PrimaryKey[],
+		_opts: MutationOptions,
+		trx: Knex,
+	): Promise<void> {
+		// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent deletes of one
+		// account's identities both read the rows before either deletes
+		const accountRows: { id: string; user: string }[] = await trx
 			.select('id', 'user')
 			.from(IDENTITIES_COLLECTION)
-			.whereIn('id', keys);
+			.whereIn(
+				'user',
+				trx.select('user').from(IDENTITIES_COLLECTION)
+					.whereIn('id', keys),
+			)
+			.forUpdate();
 
-		const userIds = [...new Set(deletedRows.map((deletedRow) => deletedRow.user))];
+		const deletedIds = keys.map((key) => String(key));
 
-		if (userIds.length === 0) {
-			return;
-		}
-
-		const keptRows: { user: string }[] = await this.knex
-			.distinct('user')
-			.from(IDENTITIES_COLLECTION)
-			.whereIn('user', userIds)
-			.whereNotIn('id', keys);
-
-		const lastRow = deletedRows.find((deletedRow) => {
-			return !keptRows.some((keptRow) => keptRow.user === deletedRow.user);
+		const lastRow = accountRows.find((accountRow) => {
+			return deletedIds.includes(accountRow.id)
+				&& accountRows.every((keptRow) => {
+					return keptRow.user !== accountRow.user
+						|| deletedIds.includes(keptRow.id);
+				});
 		});
 
 		if (lastRow !== undefined) {

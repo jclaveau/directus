@@ -90,11 +90,8 @@ const UNCREATABLE_IDENTITY_REASON = 'A new identity takes "kind", "value",'
 type NestedIdentities = {
 	created: Partial<UserIdentity>[];
 	updated: Partial<UserIdentity>[];
-	deleted: PrimaryKey[];
 	/** The existing rows the payload names, by id: each is linked to the user */
 	namedIds: PrimaryKey[];
-	/** An empty array deselects, so deletes, every identity of the user */
-	emptied: boolean;
 };
 
 /**
@@ -118,9 +115,7 @@ function toNestedIdentities(data: Partial<Item>): NestedIdentities {
 		return {
 			created: identityRows.filter((identityRow) => !('id' in identityRow)),
 			updated: updatedRows,
-			deleted: [],
 			namedIds: [...keptIds, ...updatedRows.map((identityRow) => identityRow.id!)],
-			emptied: nestedPayload.length === 0,
 		};
 	}
 
@@ -132,13 +127,11 @@ function toNestedIdentities(data: Partial<Item>): NestedIdentities {
 		return {
 			created: toArray(nestedPayload['create'] ?? []),
 			updated: updatedRows,
-			deleted: toArray(nestedPayload['delete'] ?? []),
 			namedIds: updatedRows.map((identityRow) => identityRow.id!),
-			emptied: false,
 		};
 	}
 
-	return { created: [], updated: [], deleted: [], namedIds: [], emptied: false };
+	return { created: [], updated: [], namedIds: [] };
 }
 
 /**
@@ -338,39 +331,6 @@ export class UsersService extends ItemsService {
 	}
 
 	/**
-	 * Point 6 A: `identities: []` or `{ delete: [...] }` deletes rows bypassing
-	 * removeIdentity, which keeps the account's last identity.
-	 *
-	 * @throws InvalidPayloadError when a user would hold no identity
-	 */
-	private async refuseIdentitylessUsers(
-		keys: PrimaryKey[],
-		nestedIdentities: NestedIdentities,
-	): Promise<void> {
-		if (nestedIdentities.created.length > 0) {
-			return;
-		}
-
-		let emptiedUser = nestedIdentities.emptied;
-
-		if (!emptiedUser && nestedIdentities.deleted.length > 0) {
-			const keptUsers: { user: string }[] = await this.knex
-				.distinct('user')
-				.from(IDENTITIES_COLLECTION)
-				.whereIn('user', keys)
-				.whereNotIn('id', nestedIdentities.deleted);
-
-			emptiedUser = keptUsers.length < keys.length;
-		}
-
-		if (emptiedUser) {
-			throw new InvalidPayloadError({
-				reason: 'A user keeps at least one identity',
-			});
-		}
-	}
-
-	/**
 	 * Create URL for inviting users
 	 */
 	private inviteUrl(email: string, url: string | null): string {
@@ -476,10 +436,9 @@ export class UsersService extends ItemsService {
 					refuseUncreatableIdentityKeys(nestedIdentities.created);
 				}
 
-				refuseNonBooleanPrimary(nestedIdentities.created);
-
+				// Rule 16 A: the nested UserIdentitiesService refuses a non-boolean
+				// primary, an address held or invalid, and the last identity's delete
 				await this.refuseForeignNestedIdentities(keys, nestedIdentities);
-				await this.refuseIdentitylessUsers(keys, nestedIdentities);
 
 				// One address can belong to one user only, across every key.
 				const addedValues = toEmailIdentityValues(nestedIdentities.created);
@@ -491,8 +450,6 @@ export class UsersService extends ItemsService {
 						value: null,
 					});
 				}
-
-				await this.checkEmailIdentityValues(nestedIdentities.created);
 
 				if (data['password']) {
 					await this.checkPasswordPolicy([data['password']]);
@@ -1199,8 +1156,8 @@ export class UsersService extends ItemsService {
 		await transaction(this.knex, async (trx) => {
 			// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent writes of one
 			// account's identities both read the rows before either writes
-			const userIdentities: { id: string; primary: boolean }[] = await trx
-				.select('id', 'primary')
+			const userIdentities: { id: string }[] = await trx
+				.select('id')
 				.from(IDENTITIES_COLLECTION)
 				.where('user', userId)
 				.forUpdate();
@@ -1211,19 +1168,9 @@ export class UsersService extends ItemsService {
 				return;
 			}
 
-			const service = identitiesService({ knex: trx, schema: this.schema });
-
-			const flaggedIds = userIdentities
-				.filter((userIdentity) => {
-					return userIdentity.primary && userIdentity.id !== identityId;
-				})
-				.map((userIdentity) => userIdentity.id);
-
-			if (data.primary && flaggedIds.length > 0) {
-				await service.updateMany(flaggedIds, { primary: false });
-			}
-
-			await service.updateOne(identityId, { primary: data.primary });
+			// Rule 17 A: the service unflags the account's other identities
+			await identitiesService({ knex: trx, schema: this.schema })
+				.updateOne(identityId, { primary: data.primary });
 		});
 	}
 

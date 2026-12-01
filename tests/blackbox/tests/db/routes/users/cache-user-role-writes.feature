@@ -4,8 +4,9 @@ Feature: A user's role, status and deletion purge the cache as today
     the role column: what a user write purges, and the statements it runs.
     A role change, or an invite into another role, sends no purged tags and
     the next read misses; a re-invite into the same role writes nothing. An
-    accepted invitation verifies its address, an identity write that flushes
-    the cache (point 3 A).
+    accepted invitation verifies its address, an identity write that purges
+    its pins and flushes nothing: no kind, value, primary or user changes
+    (rule 15 B).
   - The feature runs against an instance of its own with the response cache
     on, in Redis, and `CACHE_AUTO_PURGE` scoped: a write names the pins it
     purged in `x-scoped-cache-purged-tags`, and a cached read tells a flush by
@@ -207,7 +208,7 @@ Feature: A user's role, status and deletion purge the cache as today
       | 1       | directus_users           | 3      | 0      | 0      | 1      |
       | 1       | directus_versions        | 2      | 0      | 0      | 0      |
 
-  Scenario: an invitation accepted with its token drops the cached read
+  Scenario: an invitation accepted with its token keeps the cached read
     Given the rows of directus_roles:
       | id             | name          |
       | <invitee-role> | invitee-<run> |
@@ -215,8 +216,8 @@ Feature: A user's role, status and deletion purge the cache as today
       | id        | role           | status  |
       | <invitee> | <invitee-role> | invited |
     And the rows of directus_user_identities:
-      | id              | user      | kind  | value                       |
-      | <invitee-email> | <invitee> | email | accepting-<run>@example.com |
+      | id      | user      | kind  | value                    |
+      | <email> | <invitee> | email | accept-<run>@example.com |
     And the rows of cache_user_accept_notes:
       | label |
       | v1    |
@@ -227,18 +228,18 @@ Feature: A user's role, status and deletion purge the cache as today
       | query:                               |   x-cache-status: HIT |
       |   fields: label                      |                       |
     Then these requests get these responses:
-      | request                                | response                         |
-      | method: POST                           | code: 204                        |+
-      | path: /users/invite/accept             | headers:                         |
-      | payload:                               |   x-scoped-cache-purged-tags:    |
-      |   token: !jwt                          |     null                         |
-      |     email: accepting-<run>@example.com |                                  |
-      |     scope: invite                      |                                  |
-      |   password: accepted-password          |                                  |
-      | method: GET                            | code: 200                        |+
-      | path: /items/cache_user_accept_notes   | headers:                         |
-      | query:                                 |   x-cache-status: MISS           |
-      |   fields: label                        |                                  |
+      | request                              | response                                |
+      | method: POST                         | code: 204                               |+
+      | path: /users/invite/accept           | headers:                                |
+      | payload:                             |   x-scoped-cache-purged-tags: >-        |
+      |   token: !jwt                        |     directus_users,                     |
+      |     email: accept-<run>@example.com  |     directus_users:id=<invitee>,        |
+      |     scope: invite                    |     directus_user_identities,           |
+      |   password: accepted-password        |     directus_user_identities:id=<email> |
+      | method: GET                          | code: 200                               |+
+      | path: /items/cache_user_accept_notes | headers:                                |
+      | query:                               |   x-cache-status: HIT                   |
+      |   fields: label                      |                                         |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
       | 1       | directus_sessions        | 0      | 0      | 0      | 1      |
