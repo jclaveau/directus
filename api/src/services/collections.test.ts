@@ -354,6 +354,10 @@ describe('Services / Collections / createOne payload checks', () => {
 		tracker.on.select('directus_collections').response([]);
 		tracker.on.select('directus_relations').response(undefined);
 
+		vi.mocked(getHelpers).mockReturnValueOnce({
+			date: { fieldFlagForField: vi.fn(() => '') },
+		} as any);
+
 		const service = new CollectionsService({
 			knex: db,
 			schema,
