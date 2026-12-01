@@ -97,6 +97,6 @@ export function unnamedAliasCommitError(commitError: unknown): unknown {
 	return new InvalidPayloadError({
 		reason: `Field ${JSON.stringify(aliasField)}`
 			+ ` of ${JSON.stringify(aliasCollection)}`
-			+ ' is an o2m alias no relation names in one_field',
+			+ ' is a relational alias no relation names in one_field',
 	});
 }

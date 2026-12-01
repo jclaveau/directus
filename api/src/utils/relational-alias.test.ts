@@ -40,8 +40,8 @@ describe('unnamedAliasCommitError', () => {
 				+ ' is not present in table "directus_relations".',
 		})).toMatchObject({
 			status: 400,
-			message: 'Invalid payload. Field "owned_items" of "inline_owner" is an'
-				+ ' o2m alias no relation names in one_field.',
+			message: 'Invalid payload. Field "owned_items" of "inline_owner" is a'
+				+ ' relational alias no relation names in one_field.',
 		});
 	});
 

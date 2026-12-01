@@ -480,10 +480,10 @@ Feature: A relational alias is created once a relation names it
       |   collection: inline_owner       |     - message: >-                |
       |   schema: {}                     |         Invalid payload.         |
       |   meta: {}                       |         Field "owned_items" of   |
-      |   fields:                        |         "inline_owner" is an o2m |
-      |     - field: id                  |         alias no relation names  |
-      |       type: integer              |         in one_field.            |
-      |       schema:                    |                                  |
+      |   fields:                        |         "inline_owner" is a      |
+      |     - field: id                  |         relational alias no      |
+      |       type: integer              |         relation names in        |
+      |       schema:                    |         one_field.               |
       |         is_primary_key: true     |                                  |
       |         has_auto_increment: true |                                  |
       |     - field: owned_items         |                                  |

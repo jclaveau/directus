@@ -376,9 +376,9 @@ Feature: An applied schema diff updates and deletes a relation
       |   hash: <unnamed_hash>                         |         Invalid payload.     |
       |   diff:                                        |         Field "items" of     |
       |     collections:                               |         "diff_unnamed_owner" |
-      |       - collection: diff_unnamed_owner         |         is an o2m alias no   |
-      |         diff:                                  |         relation names in    |
-      |           - kind: N                            |         one_field.           |
+      |       - collection: diff_unnamed_owner         |         is a relational      |
+      |         diff:                                  |         alias no relation    |
+      |           - kind: N                            |         names in one_field.  |
       |             rhs:                               |                              |
       |               collection: diff_unnamed_owner   |                              |
       |               meta: {}                         |                              |
