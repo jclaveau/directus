@@ -15,6 +15,7 @@ import { freezeSchema } from '../utils/freeze-schema.js';
 import { cloneDeep } from '../utils/lodash-es-used.js';
 import { readMeta, withMeta } from '../utils/read-meta.js';
 import { transaction } from '../utils/transaction.js';
+import { FieldsService } from './fields.js';
 import { ItemsService } from './items.js';
 import { RelationsService } from './relations.js';
 
@@ -289,6 +290,38 @@ describe('Services / Relations', () => {
 			await expect(service.deleteOne('test', 'related')).rejects.toThrowError(
 				`'test-user' is not allowed to delete a relation`,
 			);
+		});
+
+		it(oneLine`
+			leaves the field of a relation whose one_field names that field
+		`, async () => {
+			const deleteFieldSpy = vi
+				.spyOn(FieldsService.prototype, 'deleteField')
+				.mockResolvedValue(undefined);
+
+			vi.spyOn(RelationsService.prototype, 'foreignKeys').mockResolvedValue([]);
+			tracker.on.delete('directus_relations').response(1);
+
+			const service = new RelationsService({
+				knex: db,
+				schema: {
+					...schema,
+					relations: [
+						{
+							collection: 'test',
+							field: 'related',
+							related_collection: 'test',
+							schema: null,
+							meta: { one_field: 'related' },
+						} as Relation,
+					],
+				},
+				accountability: admin,
+			});
+
+			await service.deleteOne('test', 'related', { autoPurgeSystemCache: false });
+
+			expect(deleteFieldSpy).not.toHaveBeenCalled();
 		});
 	});
 

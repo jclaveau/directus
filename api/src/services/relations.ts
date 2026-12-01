@@ -565,7 +565,14 @@ export class RelationsService {
 
 				const namedAlias = existingRelation.meta?.one_field ?? null;
 
-				if (existingRelation.related_collection && namedAlias !== null) {
+				const namesItself = existingRelation.related_collection === collection
+					&& namedAlias === field;
+
+				if (
+					existingRelation.related_collection
+					&& namedAlias !== null
+					&& !namesItself
+				) {
 					await this.deleteNamedAlias(
 						trx,
 						existingRelation.related_collection,
