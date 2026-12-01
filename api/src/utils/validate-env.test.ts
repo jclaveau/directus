@@ -715,7 +715,7 @@ describe('validateAuthProtocolsEnv', () => {
 		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
 			[
 				'"AUTH_GOOGLE_PROTOCOL" is "OpenID", which no protocol is: use one of'
-					+ ' "password", "oauth2", "openid", "ldap", "saml", "kerberos".',
+					+ ' "kerberos", "ldap", "oauth2", "openid", "password", "saml".',
 			],
 		]);
 

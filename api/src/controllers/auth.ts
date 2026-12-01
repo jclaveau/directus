@@ -3,13 +3,7 @@ import { ErrorCode, InvalidPayloadError, isDirectusError } from '@directus/error
 import type { Accountability } from '@directus/types';
 import type { Request } from 'express';
 import { Router } from 'express';
-import {
-	createLDAPAuthRouter,
-	createPasswordAuthRouter,
-	createOAuth2AuthRouter,
-	createOpenIDAuthRouter,
-	createSAMLAuthRouter,
-} from '../auth/protocols/index.js';
+import { findAuthProtocol } from '../auth/protocol-registry.js';
 import { REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../constants.js';
 import { useLogger } from '../logger/index.js';
 import { respond } from '../middleware/respond.js';
@@ -38,29 +32,8 @@ const logger = useLogger();
  */
 export function mountLoginRouters(): void {
 	for (const authProvider of getAuthProviders()) {
-		let authRouter: Router | undefined;
-
-		switch (authProvider.protocol) {
-			case 'password':
-				authRouter = createPasswordAuthRouter(authProvider.name);
-				break;
-
-			case 'oauth2':
-				authRouter = createOAuth2AuthRouter(authProvider.name);
-				break;
-
-			case 'openid':
-				authRouter = createOpenIDAuthRouter(authProvider.name);
-				break;
-
-			case 'ldap':
-				authRouter = createLDAPAuthRouter(authProvider.name);
-				break;
-
-			case 'saml':
-				authRouter = createSAMLAuthRouter(authProvider.name);
-				break;
-		}
+		const authRouter = findAuthProtocol(authProvider.protocol)
+			?.createRouter(authProvider.name, 'login');
 
 		if (!authRouter) {
 			logger.warn(

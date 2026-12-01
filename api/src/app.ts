@@ -68,6 +68,7 @@ import {
 	validateDurationEnv,
 	validateHeaderNameEnv,
 	validateUnreadEnv,
+	validateAuthProtocolsEnv,
 	validateAuthProvidersEnv,
 	validateAutoMigrateEnv,
 	validateMarketplaceEnabledEnv,
@@ -143,6 +144,7 @@ export default async function createApp(): Promise<express.Application> {
 	validateAutoMigrateEnv();
 	validateMarketplaceEnabledEnv();
 	validateOutOfScopeFeaturesEnv();
+	validateAuthProvidersEnv();
 
 	await validateDatabaseConnection();
 
@@ -180,8 +182,10 @@ export default async function createApp(): Promise<express.Application> {
 
 	await extensionManager.initialize();
 
-	// After the extensions, whose bundles register the presets (rule 7 A)
-	validateAuthProvidersEnv();
+	// After the extensions, whose bundles register the presets (rule 7 A) and
+	// the protocols (point 50 A); point 52 A: a preset's protocol is checked too
+	validateAuthProtocolsEnv();
+	validateOutOfScopeFeaturesEnv();
 	await registerAuthProviders();
 	mountLoginRouters();
 	mountIdentityRouters();

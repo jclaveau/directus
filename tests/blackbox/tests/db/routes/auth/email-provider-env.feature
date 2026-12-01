@@ -180,7 +180,7 @@ Feature: The password login is the email provider, listed like any other
       | errors                                                          |
       | - >-                                                            |+
       |   "AUTH_GOOGLE_PROTOCOL" is "OpenID", which no protocol is: use |
-      |   one of "password", "ldap", "oauth2", "openid", "saml".        |
+      |   one of "ldap", "oauth2", "openid", "password", "saml".        |
 
   Scenario: an instance listing a provider with no AUTH_<P>_PROTOCOL refuses to start
     When an instance starts with these variables:

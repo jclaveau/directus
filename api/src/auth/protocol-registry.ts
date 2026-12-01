@@ -1,37 +1,39 @@
-import type { AuthProtocolOptions } from '../types/index.js';
-import type { AuthProtocol } from './auth.js';
+import type { AuthProtocolConfig } from '@directus/extensions/scalabus';
 
-export type AuthProtocolClass = new (
-	options: AuthProtocolOptions,
-	config: Record<string, any>,
-) => AuthProtocol;
+export type { AuthProtocolClass } from '@directus/extensions/scalabus';
 
 /**
- * The protocols an `AUTH_<P>_PROTOCOL` names, by name: `auth.ts` registers
- * core's, the boot refuses any other name (rule 30 A). Kept free of runtime
- * imports, as validate-env reads it before the protocols' modules load.
+ * The protocols an `AUTH_<P>_PROTOCOL` names, by name: core registers
+ * password, an `auth-protocol` entry any other (point 50 A), the boot refuses
+ * a name none registered (rule 30 A). Kept free of runtime imports, as
+ * validate-env reads it.
  */
-const protocolClasses = new Map<string, AuthProtocolClass>();
+const protocolConfigs = new Map<string, AuthProtocolConfig>();
 
+/** @returns the unregister of the protocol, for its extension's unload */
 export function registerAuthProtocol(
 	protocolName: string,
-	protocolClass: AuthProtocolClass,
-): void {
-	if (protocolClasses.has(protocolName)) {
+	protocolConfig: AuthProtocolConfig,
+): () => void {
+	if (protocolConfigs.has(protocolName)) {
 		throw new Error(
 			`The protocol ${JSON.stringify(protocolName)} is already registered.`,
 		);
 	}
 
-	protocolClasses.set(protocolName, protocolClass);
+	protocolConfigs.set(protocolName, protocolConfig);
+
+	return () => {
+		protocolConfigs.delete(protocolName);
+	};
 }
 
-export function findAuthProtocolClass(
+export function findAuthProtocol(
 	protocolName: string,
-): AuthProtocolClass | undefined {
-	return protocolClasses.get(protocolName);
+): AuthProtocolConfig | undefined {
+	return protocolConfigs.get(protocolName);
 }
 
 export function listAuthProtocolNames(): string[] {
-	return [...protocolClasses.keys()];
+	return [...protocolConfigs.keys()];
 }

@@ -306,12 +306,14 @@ export function validateMarketplaceEnabledEnv(): void {
 
 /**
  * Refuse the auth variables of a deployment configured for upstream's names, at
- * boot like {@link validateDurationEnv}: `default` in `AUTH_PROVIDERS`, a
- * `local` protocol, and an `email` provider on another protocol than `password`.
- * `email` is spelled out: `constants.ts` reads the env as it loads.
+ * boot like {@link validateDurationEnv}: `default` in `AUTH_PROVIDERS`, an
+ * `AUTH_<P>_DRIVER`, a `local` protocol, and an `email` provider on another
+ * protocol than `password`. `email` is spelled out: `constants.ts` reads the
+ * env as it loads.
  *
- * Sets first the variables of each `AUTH_<P>_PRESET` the env leaves unset (rule
- * 7 A), so it runs once the extensions registered their presets.
+ * Point 51 A: reads the env as set, so it runs before the database check; the
+ * refusals a preset or a protocol extension decides wait for
+ * {@link validateAuthProtocolsEnv}.
  */
 export function validateAuthProvidersEnv(): void {
 	const env: Record<string, unknown> = useEnv(); // per-provider protocol names
@@ -330,16 +332,50 @@ export function validateAuthProvidersEnv(): void {
 		}
 
 		const oldEnvVarName = `AUTH_${providerName.toUpperCase()}_DRIVER`;
+		const protocolEnvVarName = `AUTH_${providerName.toUpperCase()}_PROTOCOL`;
 
 		// Upstream's `AUTH_<P>_DRIVER`, renamed `AUTH_<P>_PROTOCOL`
 		if (env[oldEnvVarName] !== undefined) {
 			refusalMessages.push(
 				`${JSON.stringify(oldEnvVarName)} is now`
-					+ ` ${JSON.stringify(`AUTH_${providerName.toUpperCase()}_PROTOCOL`)},`
+					+ ` ${JSON.stringify(protocolEnvVarName)},`
 					+ ' rename it.',
 			);
 		}
 
+		const emailRefusal = describeEmailProtocolRefusal(
+			providerName,
+			env[protocolEnvVarName],
+		);
+
+		// Upstream's `local` protocol, renamed `password`
+		if (env[protocolEnvVarName] === 'local') {
+			refusalMessages.push(
+				`${JSON.stringify(protocolEnvVarName)} is`
+					+ ` ${JSON.stringify('local')}: the protocol is now`
+					+ ` ${JSON.stringify('password')}, rename it.`,
+			);
+		}
+		else if (emailRefusal !== null) {
+			refusalMessages.push(emailRefusal);
+		}
+	}
+
+	exitOnRefusals(refusalMessages);
+}
+
+/**
+ * Sets first the variables of each `AUTH_<P>_PRESET` the env leaves unset
+ * (rule 7 A), then refuses a preset no extension registered, a provider with
+ * no protocol, and a protocol no extension registered (rule 30 A).
+ *
+ * Point 51 A: runs once the extensions registered their presets and protocols.
+ */
+export function validateAuthProtocolsEnv(): void {
+	const env: Record<string, unknown> = useEnv(); // per-provider protocol names
+	const refusalMessages: string[] = [];
+
+	for (const providerName of listAuthProviderNames()) {
 		const presetRefusal = applyAuthProviderPreset(env, providerName);
 
 		if (presetRefusal !== null) {
@@ -352,54 +388,63 @@ export function validateAuthProvidersEnv(): void {
 		const protocolName = env[protocolEnvVarName];
 		const presetName = env[`AUTH_${providerName.toUpperCase()}_PRESET`];
 
-		if (!protocolName) {
-			// The `AUTH_<P>_DRIVER` refusal above names the variable to set
-			if (env[oldEnvVarName] !== undefined) {
-				continue;
-			}
-
-			// Rule 7 A: the preset may set it too
-			if (presetName === undefined) {
-				refusalMessages.push(
-					`AUTH_PROVIDERS lists ${JSON.stringify(providerName)}, but`
-						+ ` ${JSON.stringify(protocolEnvVarName)} is not set.`,
-				);
-			}
-			else {
-				refusalMessages.push(
-					`AUTH_PROVIDERS lists ${JSON.stringify(providerName)}, but neither`
-						+ ` ${JSON.stringify(protocolEnvVarName)} nor its preset`
-						+ ` ${JSON.stringify(presetName)} is set to a protocol.`,
-				);
-			}
-
-			continue;
-		}
-
-		// Upstream's `local` protocol, renamed `password`
-		if (protocolName === 'local') {
+		// Rule 7 A: the preset may set it too
+		if (!protocolName && presetName === undefined) {
 			refusalMessages.push(
-				`${JSON.stringify(protocolEnvVarName)} is`
-					+ ` ${JSON.stringify(protocolName)}: the protocol is now`
-					+ ` ${JSON.stringify('password')}, rename it.`,
+				`AUTH_PROVIDERS lists ${JSON.stringify(providerName)}, but`
+					+ ` ${JSON.stringify(protocolEnvVarName)} is not set.`,
+			);
+		}
+		else if (!protocolName) {
+			refusalMessages.push(
+				`AUTH_PROVIDERS lists ${JSON.stringify(providerName)}, but neither`
+					+ ` ${JSON.stringify(protocolEnvVarName)} nor its preset`
+					+ ` ${JSON.stringify(presetName)} is set to a protocol.`,
 			);
 		}
 		else if (!listAuthProtocolNames().includes(String(protocolName))) {
 			refusalMessages.push(
 				`${JSON.stringify(protocolEnvVarName)} is ${JSON.stringify(protocolName)},`
 					+ ' which no protocol is: use one of'
-					+ ` ${quoteNames(listAuthProtocolNames())}.`,
+					+ ` ${quoteNames([...listAuthProtocolNames()].sort())}.`,
 			);
 		}
-		else if (providerName === 'email' && protocolName !== 'password') {
-			refusalMessages.push(
-				`${JSON.stringify(protocolEnvVarName)} is ${JSON.stringify(protocolName)},`
-					+ ' which is not "password": the "email" provider logs in with a'
-					+ ' password.',
+		else {
+			// A preset's protocol, the env's one passed validateAuthProvidersEnv
+			const emailRefusal = describeEmailProtocolRefusal(
+				providerName,
+				protocolName,
 			);
+
+			if (emailRefusal !== null) {
+				refusalMessages.push(emailRefusal);
+			}
 		}
 	}
 
+	exitOnRefusals(refusalMessages);
+}
+
+/** The refusal of an `email` provider on another protocol than `password` */
+function describeEmailProtocolRefusal(
+	providerName: string,
+	protocolName: unknown,
+): string | null {
+	if (
+		providerName !== 'email'
+		|| protocolName === undefined
+		|| protocolName === 'password'
+	) {
+		return null;
+	}
+
+	return `${JSON.stringify('AUTH_EMAIL_PROTOCOL')}`
+		+ ` is ${JSON.stringify(protocolName)},`
+		+ ' which is not "password": the "email" provider logs in with a'
+		+ ' password.';
+}
+
+function exitOnRefusals(refusalMessages: string[]): void {
 	if (refusalMessages.length === 0) {
 		return;
 	}

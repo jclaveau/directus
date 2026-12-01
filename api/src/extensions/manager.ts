@@ -34,12 +34,15 @@ import { fileURLToPath } from 'node:url';
 import type { ReadStream } from 'node:fs';
 import { rolldown } from 'rolldown';
 import { rollup } from 'rollup';
+import { authProtocolKit } from '../auth/protocol-kit.js';
+import { registerAuthProtocol } from '../auth/protocol-registry.js';
 import { registerAuthProviderPreset } from '../auth/provider-presets.js';
 import { useBus } from '../bus/index.js';
 import getDatabase, { outstandingMigrations } from '../database/index.js';
 import runMigrations from '../database/migrations/run.js';
 import type { ExtensionMigration } from '../database/migrations/list.js';
 import {
+	type AuthProtocolFactory,
 	type ExtensionEnvVars,
 	readBundleEntries,
 } from '@directus/extensions/scalabus';
@@ -1089,6 +1092,15 @@ export class ExtensionManager {
 					continue;
 				}
 
+				// Point 50 A: a protocol, like a preset, is its bundle's to enable
+				if (entry.type === 'auth-protocol') {
+					unregisterFunctions.push(
+						this.registerAuthProtocolEntry(entry.config, entry.name),
+					);
+
+					continue;
+				}
+
 				if (entry.type === 'migration' || !extensionEnabled(entry.name)) {
 					continue;
 				}
@@ -1259,6 +1271,27 @@ export class ExtensionManager {
 		};
 
 		return unregisterFunction;
+	}
+
+	/**
+	 * Register a protocol `AUTH_<P>_PROTOCOL` names, built from the extension
+	 * context and core's protocol kit (point 50 A)
+	 */
+	private registerAuthProtocolEntry(
+		protocolFactory: AuthProtocolFactory,
+		name: string,
+	): PromiseCallback {
+		const protocolConfig = protocolFactory({
+			services,
+			env,
+			database: getDatabase(),
+			logger: useLogger(),
+			getSchema,
+			scopedCache: createScopedCacheExtensionHandle(getSchema),
+			auth: authProtocolKit,
+		});
+
+		return registerAuthProtocol(name, protocolConfig);
 	}
 
 	/**

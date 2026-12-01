@@ -2,27 +2,28 @@ import { InvalidAuthProviderConfigError } from '@directus/errors';
 import type { AuthProtocol } from './auth/auth.js';
 import { describeUnverifiableEmail } from './auth/utils/verified-email.js';
 import {
-	findAuthProtocolClass,
+	findAuthProtocol,
 	registerAuthProtocol,
 } from './auth/protocol-registry.js';
 import {
-	LDAPAuthProtocol,
+	createPasswordAuthRouter,
 	PasswordAuthProtocol,
-	OAuth2AuthProtocol,
-	OpenIDAuthProtocol,
-	SAMLAuthProtocol,
-} from './auth/protocols/index.js';
+} from './auth/protocols/password.js';
 import getDatabase from './database/index.js';
 import { useLogger } from './logger/index.js';
 import { getConfigFromEnv } from './utils/get-config-from-env.js';
 import { getSchema } from './utils/get-schema.js';
 import { listAuthProviderNames } from './utils/list-auth-provider-names.js';
 
-registerAuthProtocol('password', PasswordAuthProtocol);
-registerAuthProtocol('oauth2', OAuth2AuthProtocol);
-registerAuthProtocol('openid', OpenIDAuthProtocol);
-registerAuthProtocol('ldap', LDAPAuthProtocol);
-registerAuthProtocol('saml', SAMLAuthProtocol);
+// Point 50 A: core keeps password, the other protocols are extensions
+registerAuthProtocol('password', {
+	protocolClass: PasswordAuthProtocol,
+	createRouter: (providerName, flowPurpose) => {
+		return flowPurpose === 'login'
+			? createPasswordAuthRouter(providerName)
+			: undefined;
+	},
+});
 
 const providers: Map<string, AuthProtocol> = new Map();
 
@@ -74,19 +75,19 @@ export async function registerAuthProviders(): Promise<void> {
 			process.exit(1);
 		}
 
-		const ProtocolClass = findAuthProtocolClass(protocol);
+		const protocolConfig = findAuthProtocol(protocol);
 
-		if (ProtocolClass === undefined) {
+		if (protocolConfig === undefined) {
 			throw new Error(
 				`Provider ${JSON.stringify(name)} logs in with the protocol`
 					+ ` ${JSON.stringify(protocol)}, which no protocol is:`
-					+ ' validateAuthProvidersEnv refuses it first.',
+					+ ' validateAuthProtocolsEnv refuses it first.',
 			);
 		}
 
 		providers.set(
 			name,
-			new ProtocolClass(options, { provider: name, ...config }),
+			new protocolConfig.protocolClass(options, { provider: name, ...config }),
 		);
 	});
 }

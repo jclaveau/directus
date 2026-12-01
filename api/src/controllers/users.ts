@@ -19,14 +19,8 @@ import { MetaService } from '../services/meta.js';
 import { TFAService } from '../services/tfa.js';
 import { UserIdentitiesService } from '../services/user-identities.js';
 import { UsersService } from '../services/users.js';
-import {
-	createLDAPAuthRouter,
-	createOAuth2AuthRouter,
-	createOpenIDAuthRouter,
-	createSAMLAuthRouter,
-} from '../auth/protocols/index.js';
+import { findAuthProtocol } from '../auth/protocol-registry.js';
 import { EMAIL_IDENTITY_KIND } from '../auth/utils/user-identities.js';
-import type { FlowPurpose } from '../types/index.js';
 import asyncHandler from '../utils/async-handler.js';
 import { getAuthProviders } from '../utils/get-auth-providers.js';
 import { mutationBatchingFromQuery } from '../utils/mutation-batching-from-query.js';
@@ -671,46 +665,18 @@ router.get(
 );
 
 /**
- * The router a provider's link or register flow starts at: point 4 A, a link
- * starts at `/users/me/identities/<provider>`; point 31 B, a register at
- * `/users/register/<provider>`.
- */
-function createIdentityRouter(
-	providerName: string,
-	providerProtocol: string,
-	flowPurpose: FlowPurpose,
-): Router | undefined {
-	switch (providerProtocol) {
-		case 'oauth2':
-			return createOAuth2AuthRouter(providerName, flowPurpose);
-
-		case 'openid':
-			return createOpenIDAuthRouter(providerName, flowPurpose);
-
-		case 'ldap':
-			return createLDAPAuthRouter(providerName, flowPurpose);
-
-		// Point 29.2 A: the start alone, the IdP answers at the login's ACS
-		case 'saml':
-			return createSAMLAuthRouter(providerName, flowPurpose);
-	}
-
-	return undefined;
-}
-
-/**
  * Mounts each provider's link and register routers, once the providers are
  * registered: a provider whose protocol its AUTH_<P>_PRESET sets has none at
- * module load.
+ * module load. Point 4 A, a link starts at `/users/me/identities/<provider>`;
+ * point 31 B, a register at `/users/register/<provider>`.
  */
 export function mountIdentityRouters(): void {
 	for (const authProvider of getAuthProviders()) {
 		for (const flowPurpose of ['link', 'register'] as const) {
-			const identityRouter = createIdentityRouter(
-				authProvider.name,
-				authProvider.protocol,
-				flowPurpose,
-			);
+			// Point 29.2 A: saml's is the start alone, the IdP answers at the
+			// login's ACS; a protocol with no such flow gives none
+			const identityRouter = findAuthProtocol(authProvider.protocol)
+				?.createRouter(authProvider.name, flowPurpose);
 
 			if (identityRouter === undefined) {
 				continue;

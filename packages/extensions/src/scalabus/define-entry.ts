@@ -11,6 +11,7 @@ import type {
 	Theme,
 } from '@directus/types';
 import type { Knex } from 'knex';
+import type { AuthProtocolFactory } from './auth-protocol.js';
 import type { ExtensionEnvVars } from './define-env.js';
 import {
 	refuseInvalidExtensionEnvVars,
@@ -64,6 +65,12 @@ export type AuthProviderPresetEntry = DeclaringEntry & {
 	config: AuthProviderPresetVars;
 };
 
+export type AuthProtocolEntry = DeclaringEntry & {
+	type: 'auth-protocol';
+	name: string;
+	config: AuthProtocolFactory;
+};
+
 export type InterfaceEntry = {
 	type: 'interface';
 	name: string;
@@ -85,7 +92,8 @@ export type BundleApiEntry =
 	| EndpointEntry
 	| OperationApiEntry
 	| MigrationEntry
-	| AuthProviderPresetEntry;
+	| AuthProviderPresetEntry
+	| AuthProtocolEntry;
 
 export type BundleAppEntry =
 	| InterfaceEntry
@@ -171,6 +179,24 @@ export function defineAuthProviderPreset(
 	}
 
 	return { type: 'auth-provider-preset', name, config: presetVars };
+}
+
+/**
+ * A protocol `AUTH_<P>_PROTOCOL` names (point 50 A): its factory gets the
+ * extension context, with core's protocol kit as `auth`.
+ */
+export function defineAuthProtocol(
+	name: string,
+	protocolFactory: AuthProtocolFactory,
+): AuthProtocolEntry {
+	if (typeof protocolFactory !== 'function') {
+		throw new Error(
+			`Auth protocol entry ${JSON.stringify(name)} gives`
+				+ ` ${JSON.stringify(typeof protocolFactory)} instead of a factory`,
+		);
+	}
+
+	return { type: 'auth-protocol', name, config: protocolFactory };
 }
 
 export function defineInterface(

@@ -1,6 +1,7 @@
 import {
 	BUNDLE_ENTRIES_FORMAT,
 	type BundleApiEntry,
+	defineAuthProtocol,
 	defineAuthProviderPreset,
 	defineBundleApi,
 	defineMigration,
@@ -12,6 +13,7 @@ const API_ENTRY_TYPES = [
 	'operation',
 	'migration',
 	'auth-provider-preset',
+	'auth-protocol',
 ];
 
 function readDeclaredEntries(declaredEntries: unknown): BundleApiEntry[] {
@@ -27,7 +29,8 @@ function readDeclaredEntries(declaredEntries: unknown): BundleApiEntry[] {
 			throw new Error(
 				`Bundle entry ${index} declares an unknown type`
 					+ ` ${JSON.stringify(entry?.type)}; expected "hook",`
-					+ ' "endpoint", "operation", "migration" or "auth-provider-preset"',
+					+ ' "endpoint", "operation", "migration", "auth-provider-preset"'
+					+ ' or "auth-protocol"',
 			);
 		}
 
@@ -37,6 +40,10 @@ function readDeclaredEntries(declaredEntries: unknown): BundleApiEntry[] {
 
 		if (entry.type === 'auth-provider-preset') {
 			defineAuthProviderPreset(entry.name, entry.config);
+		}
+
+		if (entry.type === 'auth-protocol') {
+			defineAuthProtocol(entry.name, entry.config);
 		}
 	}
 
