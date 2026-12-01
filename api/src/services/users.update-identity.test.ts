@@ -3,6 +3,9 @@ import { SchemaBuilder } from '@directus/schema-builder';
 import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
 import { afterEach, expect, test, vi } from 'vitest';
+import {
+	flushResponseCacheAfterCommit,
+} from '../utils/clear-caches-after-commit.js';
 import { ItemsService, UsersService } from './index.js';
 
 vi.mock('../../src/database/index', () => {
@@ -10,6 +13,13 @@ vi.mock('../../src/database/index', () => {
 		default: vi.fn(),
 		getDatabaseForAccountability: vi.fn(),
 		getDatabaseClient: vi.fn().mockReturnValue('postgres'),
+	};
+});
+
+vi.mock('../utils/clear-caches-after-commit.js', async (importOriginal) => {
+	return {
+		...await importOriginal<object>(),
+		flushResponseCacheAfterCommit: vi.fn(),
 	};
 });
 
@@ -46,6 +56,7 @@ const service = new UsersService({ knex: pgDatabase, schema });
 afterEach(() => {
 	tracker.reset();
 	vi.restoreAllMocks();
+	vi.mocked(flushResponseCacheAfterCommit).mockClear();
 });
 
 test('refuses rewriting the value of an identity', async () => {
@@ -175,21 +186,31 @@ test('writes nothing for an empty payload on an own identity', async () => {
 	expect(updateOne).not.toHaveBeenCalled();
 });
 
-test('flushes the filter contexts on a removal (point 3 A)', async () => {
+test('flushes the response cache once on a removal (point 3 A)', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{ id: 'identity-pw' },
-		{ id: 'identity-gh' },
+		{ id: 'identity-pw', user: 'user-id-1' },
+		{ id: 'identity-gh', user: 'user-id-1' },
 	]);
 
-	const deleteIdentity = vi.spyOn(ItemsService.prototype, 'deleteOne')
-		.mockResolvedValueOnce('identity-pw');
-
-	const flushContexts = vi
-		.spyOn(UsersService.prototype as any, 'flushIdentityContexts')
-		.mockResolvedValueOnce(undefined);
+	vi.spyOn(ItemsService.prototype, 'deleteMany')
+		.mockResolvedValueOnce(['identity-pw']);
 
 	await service.removeIdentity('user-id-1', 'identity-pw');
 
-	expect(deleteIdentity.mock.calls).toStrictEqual([['identity-pw']]);
-	expect(flushContexts.mock.calls).toStrictEqual([[]]);
+	expect(flushResponseCacheAfterCommit).toHaveBeenCalledTimes(1);
+});
+
+test('flushes the response cache once per identity write (point 3 A)', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ id: 'identity-pw', primary: true },
+		{ id: 'identity-gh', primary: false },
+	]);
+
+	vi.spyOn(ItemsService.prototype, 'updateGroups')
+		.mockResolvedValue([]);
+
+	await service.updateIdentity('user-id-1', 'identity-gh', { primary: true });
+
+	// One per write: the unflag of identity-pw, the flag of identity-gh
+	expect(flushResponseCacheAfterCommit).toHaveBeenCalledTimes(2);
 });
