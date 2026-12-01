@@ -44,6 +44,7 @@ vi.mock('../../services/authentication.js', () => {
 });
 
 vi.mock('../../services/users.js', () => ({ UsersService: vi.fn() }));
+vi.mock('../../services/mail/index.js', () => ({ MailService: vi.fn() }));
 
 // The real respond imports the services index, which loads app.ts and the
 // controllers back into respond: a cycle the callback route never needs.
