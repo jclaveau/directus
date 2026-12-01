@@ -150,7 +150,7 @@ Feature: A user is invited, re-invited and accepts the invitation
       |     refused-<run>@example.com        |                                         |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
-      | 1       | directus_user_identities | 2      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
       | 1       | directus_users           | 1      | 0      | 0      | 0      |
 
   Scenario: a user invited again to a URL off the allow list is refused

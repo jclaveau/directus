@@ -38,7 +38,6 @@ Feature: A single user's password is checked against the password policy
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
       | 1       | directus_settings        | 1      | 0      | 0      | 0      |
-      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
       | 1       | directus_users           | 1      | 0      | 0      | 0      |
       | 3       | directus_access          | 1      | 0      | 0      | 0      |
       | 3       | directus_activity        | 0      | 2      | 0      | 0      |
@@ -88,10 +87,9 @@ Feature: A single user's password is checked against the password policy
       |   fields: id                           |                                  |
       |   filter[first_name][_eq]: empty-<run> |                                  |
     And on postgres the requests ran these statements:
-      | request | table                    | select | insert | update | delete |
-      | 1       | directus_settings        | 1      | 0      | 0      | 0      |
-      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
-      | 1       | directus_users           | 1      | 0      | 0      | 0      |
+      | request | table             | select | insert | update | delete |
+      | 1       | directus_settings | 1      | 0      | 0      | 0      |
+      | 1       | directus_users    | 1      | 0      | 0      | 0      |
 
   Scenario: a reset to a password the policy refuses leaves the token usable
     Given these requests are sent:

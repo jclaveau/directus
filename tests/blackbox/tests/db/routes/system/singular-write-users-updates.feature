@@ -60,8 +60,9 @@ Feature: Users are updated by query, by themselves and in their sessions
       |       - kind: email                    |         has to be unique.           |
       |         value: twice-<run>@example.com |                                     |
     And on postgres the requests ran these statements:
-      | request | table          | select | insert | update | delete |
-      | 1       | directus_users | 1      | 0      | 0      | 0      |
+      | request | table             | select | insert | update | delete |
+      | 1       | directus_settings | 1      | 0      | 0      | 0      |
+      | 1       | directus_users    | 1      | 1      | 0      | 0      |
 
   Scenario: an admin updates their own name and two-factor secret
     Given these requests are sent:
