@@ -2,6 +2,7 @@ import type { Snapshot, SnapshotDiff } from '@directus/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FieldsService } from '../services/fields.js';
 import { applyDiff } from './apply-diff.js';
+import { getSchema } from './get-schema.js';
 
 const savedOrder = vi.hoisted(() => [] as string[]);
 
@@ -143,6 +144,7 @@ const currentSnapshot = {
 
 afterEach(() => {
 	savedOrder.length = 0;
+	vi.mocked(getSchema).mockClear();
 });
 
 describe('applyDiff of a relational alias', () => {
@@ -167,5 +169,15 @@ describe('applyDiff of a relational alias', () => {
 
 		await expect(applyDiff(currentSnapshot, snapshotDiff, { database: {} as any }))
 			.rejects.toEqual(new Error('field refused'));
+	});
+
+	it('reads no schema for the aliases of a diff naming none', async () => {
+		await applyDiff(
+			currentSnapshot,
+			{ collections: [], fields: [], relations: [] } as unknown as SnapshotDiff,
+			{ database: {} as any, schema: { collections: {}, relations: [] } as any },
+		);
+
+		expect(getSchema).toHaveBeenCalledTimes(2);
 	});
 });
