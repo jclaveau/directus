@@ -390,6 +390,45 @@ describe('Services / Relations', () => {
 
 			expect(deleteFieldSpy).not.toHaveBeenCalled();
 		});
+
+		it('hands emitEvents to the delete of the alias one_field names', async () => {
+			const deleteFieldSpy = vi
+				.spyOn(FieldsService.prototype, 'deleteField')
+				.mockResolvedValue(undefined);
+
+			vi.spyOn(RelationsService.prototype, 'foreignKeys').mockResolvedValue([]);
+			tracker.on.delete('directus_relations').response(1);
+
+			const service = new RelationsService({
+				knex: db,
+				schema: {
+					...schema,
+					relations: [
+						{
+							collection: 'test',
+							field: 'related',
+							related_collection: 'test',
+							schema: null,
+							meta: { one_field: 'owner' },
+						} as Relation,
+					],
+				},
+				accountability: admin,
+			});
+
+			await service.deleteOne(
+				'test',
+				'related',
+				{ autoPurgeSystemCache: false, emitEvents: false },
+			);
+
+			expect(deleteFieldSpy).toHaveBeenCalledWith('test', 'owner', {
+				autoPurgeCache: false,
+				autoPurgeSystemCache: false,
+				emitEvents: false,
+				bypassEmitAction: expect.any(Function),
+			});
+		});
 	});
 
 	describe('a change that rolled back fires no action', () => {

@@ -649,6 +649,7 @@ export class RelationsService {
 		await fieldsService.deleteField(aliasCollection, aliasField, {
 			autoPurgeCache: false,
 			autoPurgeSystemCache: false,
+			emitEvents: opts?.emitEvents,
 			bypassEmitAction: (params) => {
 				if (opts?.bypassEmitAction) {
 					opts.bypassEmitAction(params);
