@@ -66,6 +66,7 @@ export function mountLoginRouters(): void {
 			logger.warn(
 				`Couldn't create login router for auth provider "${authProvider.name}"`,
 			);
+
 			continue;
 		}
 
