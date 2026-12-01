@@ -321,7 +321,7 @@ export function createOpenIDAuthConfig(
 				userGroups = [groupClaim];
 			}
 
-			if (userGroups.length > 0) { // bb-out-of-scope: #753 provider roles
+			if (userGroups.length > 0) {
 				const mappedGroup = Object.keys(this.roleMap)
 					.find((groupName) => {
 						return userGroups.includes(groupName);

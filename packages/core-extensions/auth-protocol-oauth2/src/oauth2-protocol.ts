@@ -233,7 +233,7 @@ export function createOAuth2AuthProtocol(
 					: [groupClaim].flat();
 			}
 
-			if (groupNames.length > 0) { // bb-out-of-scope: #753 provider roles
+			if (groupNames.length > 0) {
 				for (const groupName in this.roleMap) {
 					if (groupNames.includes(groupName)) {
 						// A mapped group overrides the default role
