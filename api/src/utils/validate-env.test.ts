@@ -9,6 +9,9 @@ import {
 	test,
 	vi,
 } from 'vitest';
+import type { AuthProtocol } from '../auth/auth.js';
+import { registerAuthProtocol } from '../auth/protocol-registry.js';
+import { registerAuthProviderPreset } from '../auth/provider-presets.js';
 import { useLogger } from '../logger/index.js';
 import {
 	validateAuthProvidersEnv,
@@ -532,6 +535,23 @@ describe('validateMarketplaceEnabledEnv', () => {
 });
 
 describe('validateAuthProvidersEnv', () => {
+	beforeAll(() => {
+		// The names the protocol registry holds, one no core protocol has
+		for (const protocolName of [
+			'password',
+			'oauth2',
+			'openid',
+			'ldap',
+			'saml',
+			'kerberos',
+		]) {
+			registerAuthProtocol(
+				protocolName,
+				vi.fn() as unknown as new () => AuthProtocol,
+			);
+		}
+	});
+
 	test('refuses AUTH_PROVIDERS listing default', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['email', 'default'],
@@ -679,11 +699,150 @@ describe('validateAuthProvidersEnv', () => {
 		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
 			[
 				'"AUTH_GOOGLE_PROTOCOL" is "OpenID", which no protocol is: use one of'
-					+ ' "password", "oauth2", "openid", "ldap", "saml".',
+					+ ' "password", "oauth2", "openid", "ldap", "saml", "kerberos".',
 			],
 		]);
 
 		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('refuses a preset no extension brings (rule 7 A)', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['google'],
+			AUTH_GOOGLE_PRESET: 'google',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_GOOGLE_PRESET" is "google", which no preset is: no extension'
+					+ ' brings one.',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	describe('with the presets of extensions', () => {
+		const unregisterFunctions: (() => void)[] = [];
+
+		beforeEach(() => {
+			unregisterFunctions.push(
+				registerAuthProviderPreset('google', {
+					PROTOCOL: 'openid',
+					ISSUER_URL: 'https://accounts.google.com',
+					LABEL: 'Google',
+				}),
+				registerAuthProviderPreset('branded', { LABEL: 'Branded' }),
+			);
+		});
+
+		afterEach(() => {
+			for (const unregisterPreset of unregisterFunctions.splice(0)) {
+				unregisterPreset();
+			}
+		});
+
+		test('takes the protocol of the preset alone (rule 7 A)', () => {
+			const env = {
+				AUTH_PROVIDERS: ['google'],
+				AUTH_GOOGLE_PRESET: 'google',
+			};
+
+			vi.mocked(useEnv, { partial: true }).mockReturnValue(env);
+
+			validateAuthProvidersEnv();
+
+			expect(mockLogger.error).not.toHaveBeenCalled();
+			expect(process.exit).not.toHaveBeenCalled();
+
+			expect(env).toEqual({
+				AUTH_PROVIDERS: ['google'],
+				AUTH_GOOGLE_PRESET: 'google',
+				AUTH_GOOGLE_PROTOCOL: 'openid',
+				AUTH_GOOGLE_ISSUER_URL: 'https://accounts.google.com',
+				AUTH_GOOGLE_LABEL: 'Google',
+			});
+		});
+
+		test('keeps each variable the env sets over the preset (rule 7 A)', () => {
+			const env = {
+				AUTH_PROVIDERS: ['google'],
+				AUTH_GOOGLE_PRESET: 'google',
+				AUTH_GOOGLE_PROTOCOL: 'oauth2',
+				AUTH_GOOGLE_LABEL: 'Work account',
+			};
+
+			vi.mocked(useEnv, { partial: true }).mockReturnValue(env);
+
+			validateAuthProvidersEnv();
+
+			expect(mockLogger.error).not.toHaveBeenCalled();
+			expect(process.exit).not.toHaveBeenCalled();
+
+			expect(env).toEqual({
+				AUTH_PROVIDERS: ['google'],
+				AUTH_GOOGLE_PRESET: 'google',
+				AUTH_GOOGLE_PROTOCOL: 'oauth2',
+				AUTH_GOOGLE_ISSUER_URL: 'https://accounts.google.com',
+				AUTH_GOOGLE_LABEL: 'Work account',
+			});
+		});
+
+		test('refuses a preset name no extension brings (rule 7 A)', () => {
+			vi.mocked(useEnv, { partial: true }).mockReturnValue({
+				AUTH_PROVIDERS: ['google'],
+				AUTH_GOOGLE_PRESET: 'gogle',
+			});
+
+			validateAuthProvidersEnv();
+
+			expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+				[
+					'"AUTH_GOOGLE_PRESET" is "gogle", which no preset is: use one of'
+						+ ' "google", "branded".',
+				],
+			]);
+
+			expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+		});
+
+		test('refuses a provider neither the env nor its preset gives a protocol', () => {
+			vi.mocked(useEnv, { partial: true }).mockReturnValue({
+				AUTH_PROVIDERS: ['shop'],
+				AUTH_SHOP_PRESET: 'branded',
+			});
+
+			validateAuthProvidersEnv();
+
+			expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+				[
+					'AUTH_PROVIDERS lists "shop", but neither "AUTH_SHOP_PROTOCOL"'
+						+ ' nor its preset "branded" is set to a protocol.',
+				],
+			]);
+
+			expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+		});
+
+		test('refuses the email provider a preset gives another protocol', () => {
+			vi.mocked(useEnv, { partial: true }).mockReturnValue({
+				AUTH_PROVIDERS: ['email'],
+				AUTH_EMAIL_PRESET: 'google',
+			});
+
+			validateAuthProvidersEnv();
+
+			expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+				[
+					'"AUTH_EMAIL_PROTOCOL" is "openid", which is not "password": the'
+						+ ' "email" provider logs in with a password.',
+				],
+			]);
+
+			expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+		});
 	});
 });
 

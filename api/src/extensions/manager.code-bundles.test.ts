@@ -163,6 +163,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 });
 
 const { ExtensionManager } = await import('./manager.js');
+const { findAuthProviderPreset } = await import('../auth/provider-presets.js');
 
 afterEach(() => {
 	vi.resetAllMocks();
@@ -1037,4 +1038,81 @@ test('gives core its guess back on a reload without the bundle', async () => {
 		EXTENSIONS_SANDBOX_TIMEOUT: 10000,
 		SUBSCRIPTIONS_CODE: 123,
 	});
+});
+
+test('registers the presets of a code bundle until a reload drops it', async () => {
+	mocks.extensions = {
+		module: new Map([
+			[
+				'auth-provider-presets',
+				{
+					type: 'bundle',
+					name: 'auth-provider-presets',
+					path: '/extensions/auth-provider-presets',
+					entrypoint: { app: 'app.js', api: 'api.js' },
+					entriesFrom: 'code',
+					entries: [],
+				},
+			],
+		]),
+		registry: new Map(),
+	};
+
+	mocks.settings = [
+		{
+			id: 'presets-id',
+			source: 'module',
+			folder: 'auth-provider-presets',
+			bundle: null,
+			enabled: true,
+		},
+	];
+
+	mocks.importCodeBundles.mockResolvedValue({
+		codeBundles: [
+			{
+				source: 'module',
+				folder: 'auth-provider-presets',
+				name: 'auth-provider-presets',
+				apiPath: '/extensions/auth-provider-presets/api.js',
+				entries: [
+					{
+						type: 'auth-provider-preset',
+						name: 'google',
+						config: { PROTOCOL: 'openid' },
+					},
+				],
+			},
+		],
+		failures: [],
+	});
+
+	mocks.pathExists.mockResolvedValue(false);
+
+	const manager = new ExtensionManager();
+
+	await manager.initialize({ schedule: false, watch: false });
+
+	expect(findAuthProviderPreset('google')).toEqual({ PROTOCOL: 'openid' });
+
+	expect(manager.getExtension('module', 'auth-provider-presets')).toEqual({
+		type: 'bundle',
+		name: 'auth-provider-presets',
+		path: '/extensions/auth-provider-presets',
+		entrypoint: { app: 'app.js', api: 'api.js' },
+		entriesFrom: 'code',
+		entries: [],
+	});
+
+	mocks.extensions = { module: new Map(), registry: new Map() };
+	mocks.settings = [];
+
+	mocks.importCodeBundles.mockResolvedValue({
+		codeBundles: [],
+		failures: [],
+	});
+
+	await manager.reload();
+
+	expect(findAuthProviderPreset('google')).toBe(undefined);
 });

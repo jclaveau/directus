@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+	defineAuthProviderPreset,
 	defineBundleApi,
 	defineBundleApp,
 	defineDisplay,
@@ -39,6 +40,24 @@ describe('define<Type>Entry', () => {
 			type: 'operation',
 			name: 'notify',
 			config: { id: 'notify', handler },
+		});
+	});
+});
+
+describe('defineAuthProviderPreset', () => {
+	test('wraps the variables of a preset with its type and name', () => {
+		expect(
+			defineAuthProviderPreset('google', {
+				PROTOCOL: 'openid',
+				ISSUER_URL: 'https://accounts.google.com',
+			}),
+		).toEqual({
+			type: 'auth-provider-preset',
+			name: 'google',
+			config: {
+				PROTOCOL: 'openid',
+				ISSUER_URL: 'https://accounts.google.com',
+			},
 		});
 	});
 });

@@ -12,6 +12,10 @@ Feature: The password login is the email provider, listed like any other
   - A Given request goes to the shared instance as the admin. Public
     registration is a setting every instance shares: the feature puts it back
     as it found it once its scenarios ran.
+  - An instance with the presets bundle installed loads
+    @scalabus/auth-provider-presets, which brings the preset "google":
+    PROTOCOL "openid", ISSUER_URL "https://accounts.google.com", LABEL
+    "Google", ICON "google". A variable the env sets wins over the preset's.
 
   Scenario: the email provider is listed like the others, and /auth/login is gone
     When an instance starts with these variables:
@@ -181,3 +185,60 @@ Feature: The password login is the email provider, listed like any other
       | - >-                                                        |+
       |   AUTH_PROVIDERS lists "google", but "AUTH_GOOGLE_PROTOCOL" |
       |   is not set.                                               |
+
+  Scenario: an instance takes the protocol of the preset AUTH_<P>_PRESET names
+    Given the presets bundle is installed
+    When an instance starts with these variables:
+      | variable                                  | value              |
+      | AUTH_PROVIDERS                            | email,google       |
+      | AUTH_GOOGLE_PRESET                        | google             |
+      | AUTH_GOOGLE_ISSUER_URL                    | http://127.0.0.1:1 |
+      | AUTH_GOOGLE_CLIENT_ID                     | google-client      |
+      | AUTH_GOOGLE_CLIENT_SECRET                 | google-secret      |
+      | AUTH_GOOGLE_ISSUER_DISCOVERY_MUST_SUCCEED | false              |
+    Then these requests get these responses:
+      | request     | response                 |
+      | method: GET | code: 200                |+
+      | path: /auth | body:                    |
+      |             |   data:                  |
+      |             |     - name: email        |
+      |             |       protocol: password |
+      |             |     - name: google       |
+      |             |       protocol: openid   |
+      |             |       label: Google      |
+      |             |       icon: google       |
+
+  Scenario: an instance keeps a variable the env sets over its preset's
+    Given the presets bundle is installed
+    When an instance starts with these variables:
+      | variable                                  | value              |
+      | AUTH_PROVIDERS                            | email,google       |
+      | AUTH_GOOGLE_PRESET                        | google             |
+      | AUTH_GOOGLE_LABEL                         | Work account       |
+      | AUTH_GOOGLE_ISSUER_URL                    | http://127.0.0.1:1 |
+      | AUTH_GOOGLE_CLIENT_ID                     | google-client      |
+      | AUTH_GOOGLE_CLIENT_SECRET                 | google-secret      |
+      | AUTH_GOOGLE_ISSUER_DISCOVERY_MUST_SUCCEED | false              |
+    Then these requests get these responses:
+      | request     | response                  |
+      | method: GET | code: 200                 |+
+      | path: /auth | body:                     |
+      |             |   data:                   |
+      |             |     - name: email         |
+      |             |       protocol: password  |
+      |             |     - name: google        |
+      |             |       protocol: openid    |
+      |             |       label: Work account |
+      |             |       icon: google        |
+
+  Scenario: an instance whose AUTH_<P>_PRESET names no preset refuses to start
+    Given the presets bundle is installed
+    When an instance starts with these variables:
+      | variable           | value        |
+      | AUTH_PROVIDERS     | email,google |
+      | AUTH_GOOGLE_PRESET | gogle        |
+    Then it exits with code 1, logging these errors:
+      | errors                                                      |
+      | - >-                                                        |+
+      |   "AUTH_GOOGLE_PRESET" is "gogle", which no preset is: use  |
+      |   one of "google".                                          |

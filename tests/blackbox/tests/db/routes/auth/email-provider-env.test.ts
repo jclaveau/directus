@@ -10,7 +10,11 @@ import { freePortOfWorker } from '@utils/free-port-of-worker';
 import { sleep } from '@utils/sleep';
 import { stopSpawnedInstance } from '@utils/stop-spawned-instance';
 import { USER } from '@common/variables';
+import { writeExtensionPackage } from '@utils/write-extension-package';
 import { type ChildProcess, spawn } from 'child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { load as loadYaml } from 'js-yaml';
 import { cloneDeep } from 'lodash-es';
 import request from 'supertest';
@@ -40,6 +44,15 @@ const ERROR_LEVEL = 50;
 // step after, which fails on it.
 const START_DEADLINE_MS = 30_000;
 
+const PRESETS_BUNDLE_DIRECTORY = join(
+	paths.cwd,
+	'..',
+	'..',
+	'packages',
+	'core-extensions',
+	'auth-provider-presets',
+);
+
 type StartedInstance = {
 	process: ChildProcess;
 	url: string;
@@ -51,6 +64,7 @@ type StartedInstance = {
 describe.each(vendors)('%s', (vendor) => {
 	let startedInstance: StartedInstance | undefined;
 	let foundPublicRegistration: unknown;
+	let packageDirectory: string | undefined;
 
 	beforeAll(async () => {
 		const response = await request(getUrl(vendor))
@@ -75,6 +89,11 @@ describe.each(vendors)('%s', (vendor) => {
 	afterEach(async () => {
 		await stopSpawnedInstance(startedInstance?.process);
 		startedInstance = undefined;
+
+		if (packageDirectory !== undefined) {
+			await rm(packageDirectory, { recursive: true, force: true });
+			packageDirectory = undefined;
+		}
 	}, 60_000);
 
 	async function startInstance(variables: VariableRow[]) {
@@ -85,6 +104,10 @@ describe.each(vendors)('%s', (vendor) => {
 		env[vendor].PORT = String(port);
 		env[vendor]['PUBLIC_URL'] = spawnedUrl;
 		env[vendor]['LOG_STYLE'] = 'raw';
+
+		if (packageDirectory !== undefined) {
+			env[vendor]['PACKAGE_FILE_LOCATION'] = packageDirectory;
+		}
 
 		for (const { variable, value } of variables) {
 			env[vendor][variable] = value;
@@ -176,6 +199,16 @@ describe.each(vendors)('%s', (vendor) => {
 						}
 					},
 				);
+
+				given.optional('the presets bundle is installed', async () => {
+					packageDirectory = await mkdtemp(
+						join(tmpdir(), 'email-provider-env-'),
+					);
+
+					await writeExtensionPackage(packageDirectory, {
+						'@scalabus/auth-provider-presets': PRESETS_BUNDLE_DIRECTORY,
+					});
+				});
 
 				when(
 					'an instance starts with these variables:',

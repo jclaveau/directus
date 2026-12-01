@@ -66,9 +66,30 @@ describe('readBundleEntries', () => {
 		}).toThrow(
 			new Error(
 				'Bundle entry 0 declares an unknown type "hok"; expected "hook",'
-					+ ' "endpoint", "operation" or "migration"',
+					+ ' "endpoint", "operation", "migration" or "auth-provider-preset"',
 			),
 		);
+	});
+
+	test('reads an auth provider preset entry', () => {
+		expect(
+			readBundleEntries({
+				format: 'scalabus/1',
+				entries: [
+					{
+						type: 'auth-provider-preset',
+						name: 'google',
+						config: { PROTOCOL: 'openid' },
+					},
+				],
+			}),
+		).toEqual([
+			{
+				type: 'auth-provider-preset',
+				name: 'google',
+				config: { PROTOCOL: 'openid' },
+			},
+		]);
 	});
 
 	test('refuses a migration entry without a date', () => {
