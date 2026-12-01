@@ -5,6 +5,7 @@ import {
 	InvalidProviderError,
 	isDirectusError,
 	RecordNotUniqueError,
+	UserSuspendedError,
 } from '@directus/errors';
 import type { SchemaOverview } from '@directus/types';
 import { validatePayload } from '@directus/utils';
@@ -136,6 +137,7 @@ export async function loginSsoIdentity(
  * Point 5 A: a link adds its own identity to the session's account, and only
  * it. Point 25 A: `auth.update` runs, the role aside (21 A).
  *
+ * @throws UserSuspendedError when the account is not active (point 38 A)
  * @throws RecordNotUniqueError when another account holds the identity
  */
 export async function linkSsoIdentity(
@@ -143,6 +145,17 @@ export async function linkSsoIdentity(
 	ssoProfile: SsoProfile,
 	linkUserId: string,
 ): Promise<UserIdentity> {
+	const linkUser: { status: string } | undefined = await context.knex
+		.select('status')
+		.from('directus_users')
+		.where('id', linkUserId)
+		.first();
+
+	// The session's access token outlives a suspension, as the link cookie does
+	if (linkUser?.status !== 'active') {
+		throw new UserSuspendedError();
+	}
+
 	const knownIdentity = await fetchIdentityByKindValue(
 		context.knex,
 		ssoProfile.provider,

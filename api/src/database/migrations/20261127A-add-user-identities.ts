@@ -178,7 +178,8 @@ type PermissionRow = {
 /**
  * Point 11 A: a permission listing `email` on directus_users lists the
  * `identities` alias instead, and each policy reading users' addresses reads
- * the identities of the users it may read, by kind and value.
+ * the identities of the users it may read. Point 37 B: an email row by its
+ * value, any other by its `provider_email`, the SSO subject staying hidden.
  */
 async function migratePermissionFields(knex: Knex): Promise<void> {
 	const userPermissions: PermissionRow[] = await knex
@@ -220,15 +221,28 @@ async function migratePermissionFields(knex: Knex): Promise<void> {
 			? JSON.parse(permissionRow.permissions)
 			: permissionRow.permissions;
 
-		await knex('directus_permissions').insert({
-			policy: permissionRow.policy,
-			collection: IDENTITIES_TABLE,
-			action: 'read',
-			permissions: userFilter
-				? JSON.stringify({ user: userFilter })
-				: null,
-			fields: 'kind,value',
-		});
+		const toIdentityFilter = (kindFilter: Record<string, unknown>) => {
+			return JSON.stringify(userFilter
+				? { _and: [{ user: userFilter }, { kind: kindFilter }] }
+				: { kind: kindFilter });
+		};
+
+		await knex('directus_permissions').insert([
+			{
+				policy: permissionRow.policy,
+				collection: IDENTITIES_TABLE,
+				action: 'read',
+				permissions: toIdentityFilter({ _eq: EMAIL_KIND }),
+				fields: 'kind,value',
+			},
+			{
+				policy: permissionRow.policy,
+				collection: IDENTITIES_TABLE,
+				action: 'read',
+				permissions: toIdentityFilter({ _neq: EMAIL_KIND }),
+				fields: 'kind,provider_email',
+			},
+		]);
 	}
 }
 
