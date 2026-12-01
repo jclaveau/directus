@@ -1,5 +1,6 @@
 export * from './activity.js';
 export * from './autoscale.js';
+export * from './core-env-var-prefixes.js';
 export * from './extensions.js';
 export * from './fields.js';
 export * from './files.js';

@@ -50,19 +50,20 @@ flag_management:
         target: 80%
         informational: true # Scalabus: report-only ramp; flip to blocking once baseline + dialect tests land
   individual_flags:
-    # Blackbox is label-gated (runs only with the "Run Blackbox" label), so carryforward keeps
-    # its integration coverage alive on PRs that don't re-run it. Report-only: the suite is slow
-    # and containerised, so it must never block. NOTE: a controller/auth-protocol diff on a PR that
-    # does NOT run blackbox is covered only for unchanged lines via carryforward — the changed
-    # lines stay uncovered and can red the (blocking) aggregate patch. Open question on the PR:
-    # run blackbox unconditionally, or keep these paths ignored until it is non-gated.
+    # Blackbox runs on every PR (blackbox-pr.yml), so its patch status gates new code: the
+    # lines a PR adds must be reached by the integration suite as often as the base's code
+    # is (target auto = the base's blackbox project coverage). Unit coverage keeps its own
+    # aggregate gate above. Carryforward keeps unchanged lines covered on a PR labelled
+    # "Skip Blackbox"; that PR's added lines read uncovered and fail this status. A shard
+    # that fails before uploading under-counts too: rerun it before reading the number.
     - name: blackbox
       carryforward: true
       statuses:
         - type: project
           informational: true
         - type: patch
-          informational: true
+          target: auto
+          informational: false
 
 comment:
   layout: 'header, diff, flags'
