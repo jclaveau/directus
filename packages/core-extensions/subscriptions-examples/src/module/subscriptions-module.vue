@@ -3,16 +3,22 @@ import { useApi } from '@directus/extensions-sdk';
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import {
 	composeInvoiceLine,
+	composePickLine,
 	composePlanLine,
 	composeSubscriptionLines,
 	type ExamplesPlan,
 	isLiveSubscription,
 	isManaged,
+	isUnlockedPlan,
 	type MineSubscription,
 	NO_INVOICE_LINE,
 	NO_SUBSCRIPTION_LINE,
 	normalizeCustomAmount,
+	pickAmountPlan,
 	PROVIDER_ADVICE_LINE,
+	readAmountCents,
+	readPlanCents,
+	readSliderEndAmount,
 	type SubscriptionInvoice,
 } from './compose-module-lines.js';
 
@@ -125,6 +131,14 @@ const MODULE_STYLES = {
 		gap: '4px',
 	},
 	checkoutForm: { minHeight: '200px' },
+	unlockedCard: { borderColor: 'var(--theme--primary)' },
+	clickableCard: { cursor: 'pointer' },
+	amountRow: {
+		display: 'flex',
+		alignItems: 'center',
+		gap: '20px',
+	},
+	amountInput: { flex: '0 0 140px' },
 } as const;
 
 type ProvidersMode = 'fake' | 'real';
@@ -138,7 +152,12 @@ const directusApi = useApi();
 
 const examplesPlans = ref<ExamplesPlan[]>([]);
 const mineSubscriptions = ref<MineSubscription[]>([]);
-const customAmounts = ref<Record<string, string>>({});
+
+/** What the user typed or slid to, any amount, cents included. */
+const amountText = ref('');
+
+/** The price of the hovered plan card, which the slider shows meanwhile. */
+const hoveredPlanAmount = ref<number | null>(null);
 const beneficiaryEmails = ref<Record<number, string>>({});
 
 /** The invoices of each subscription whose list is open. */
@@ -165,6 +184,37 @@ const providersTooltip = computed(() => {
 		: 'This preview has no real Stripe and Mollie test keys: only a run the'
 		+ ' repository\'s owner starts on one of its own branches gets them.';
 });
+
+const amountCents = computed(() => readAmountCents(amountText.value));
+
+const amountPick = computed(() => {
+	return pickAmountPlan(examplesPlans.value, amountCents.value);
+});
+
+const sliderEndAmount = computed(() => {
+	return readSliderEndAmount(examplesPlans.value);
+});
+
+const sliderNeedleAmount = computed(() => {
+	return hoveredPlanAmount.value
+		?? Math.min((amountCents.value ?? 0) / 100, sliderEndAmount.value);
+});
+
+const amountCurrency = computed(() => {
+	return examplesPlans.value[0]?.currency ?? '';
+});
+
+function slideAmount(slidAmount: number): void {
+	amountText.value = String(slidAmount);
+}
+
+function clickPlanCard(examplesPlan: ExamplesPlan): void {
+	amountText.value = formatPlanAmount(examplesPlan);
+}
+
+function formatPlanAmount(examplesPlan: ExamplesPlan): string {
+	return String(readPlanCents(examplesPlan) / 100);
+}
 
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -209,6 +259,12 @@ async function loadSubscriptions(): Promise<void> {
 	]);
 
 	examplesPlans.value = plansResponse.data.data;
+
+	// The amount starts at the cheapest plan, the first one sorted by amount.
+	if (!isLoaded.value && examplesPlans.value[0] !== undefined) {
+		amountText.value = formatPlanAmount(examplesPlans.value[0]);
+	}
+
 	mineSubscriptions.value = mineResponse.data.data;
 	isLoaded.value = true;
 }
@@ -251,18 +307,21 @@ async function runAction(moduleAction: () => Promise<unknown>): Promise<void> {
 	}
 }
 
-function subscribePlan(planCode: string, providerName: string): Promise<void> {
+function subscribePickedPlan(providerName: string): Promise<void> {
 	return runAction(async () => {
-		const customAmount = normalizeCustomAmount(
-			customAmounts.value[planCode] ?? '',
-		);
+		if (amountPick.value === null) {
+			throw new Error(
+				`No plan is unlocked at ${JSON.stringify(amountText.value)}`,
+			);
+		}
 
+		// The plan's price plus the extra, charged as one subscription amount.
 		const checkoutAnswer = await postCheckout({
-			plan: planCode,
+			plan: amountPick.value.pickedPlan.code,
 			provider: providerName,
-			...customAmount === ''
-? {}
-: { custom_amount: customAmount },
+			...amountPick.value.extraCents === 0
+				? {}
+				: { custom_amount: normalizeCustomAmount(amountText.value) },
 			redirect_url: window.location.href,
 		});
 
@@ -570,8 +629,18 @@ onUnmounted(() => {
             v-for="examplesPlan in examplesPlans"
             :key="examplesPlan.code"
             class="examples-plan"
-            :style="MODULE_STYLES.cardBox"
+            :style="[
+              MODULE_STYLES.cardBox,
+              MODULE_STYLES.clickableCard,
+              isUnlockedPlan(examplesPlan, amountCents)
+                ? MODULE_STYLES.unlockedCard
+                : {},
+            ]"
             :data-plan="examplesPlan.code"
+            :data-unlocked="isUnlockedPlan(examplesPlan, amountCents)"
+            @mouseenter="hoveredPlanAmount = readPlanCents(examplesPlan) / 100"
+            @mouseleave="hoveredPlanAmount = null"
+            @click="clickPlanCard(examplesPlan)"
           >
             <p
               class="examples-line"
@@ -579,32 +648,58 @@ onUnmounted(() => {
             >
               {{ composePlanLine(examplesPlan) }}
             </p>
-            <v-input
-              v-model="customAmounts[examplesPlan.code]"
-              :aria-label="`Amount for ${examplesPlan.name}`"
-              placeholder="Amount (optional)"
-              inputmode="decimal"
-              small
+          </div>
+        </div>
+        <div
+          class="examples-amount"
+          :style="MODULE_STYLES.cardBox"
+        >
+          <div :style="MODULE_STYLES.amountRow">
+            <v-slider
+              class="examples-slider"
+              :style="MODULE_STYLES.growingCell"
+              :model-value="sliderNeedleAmount"
+              :min="0"
+              :max="sliderEndAmount"
+              :step="1"
+              @update:model-value="slideAmount"
             />
-            <div :style="MODULE_STYLES.actionRow">
-              <v-button
+            <div :style="MODULE_STYLES.amountInput">
+              <v-input
+                v-model="amountText"
+                aria-label="Amount"
+                inputmode="decimal"
                 small
-                :disabled="inPageProvider !== null
-                  || unavailableProviders['mollie'] !== undefined"
-                @click="subscribePlan(examplesPlan.code, 'mollie')"
               >
-                Subscribe with Mollie
-              </v-button>
-              <v-button
-                small
-                secondary
-                :disabled="inPageProvider !== null
-                  || unavailableProviders['stripe'] !== undefined"
-                @click="subscribePlan(examplesPlan.code, 'stripe')"
-              >
-                Subscribe with Stripe
-              </v-button>
+                <template #append>
+                  {{ amountCurrency }}
+                </template>
+              </v-input>
             </div>
+          </div>
+          <p class="examples-pick">
+            {{ composePickLine(amountPick) }}
+          </p>
+          <div :style="MODULE_STYLES.actionRow">
+            <v-button
+              small
+              :disabled="amountPick === null
+                || inPageProvider !== null
+                || unavailableProviders['mollie'] !== undefined"
+              @click="subscribePickedPlan('mollie')"
+            >
+              Subscribe with Mollie
+            </v-button>
+            <v-button
+              small
+              secondary
+              :disabled="amountPick === null
+                || inPageProvider !== null
+                || unavailableProviders['stripe'] !== undefined"
+              @click="subscribePickedPlan('stripe')"
+            >
+              Subscribe with Stripe
+            </v-button>
           </div>
         </div>
         <div

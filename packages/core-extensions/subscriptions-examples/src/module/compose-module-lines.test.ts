@@ -6,7 +6,12 @@ import {
 	composeSubscriptionLines,
 	formatInterval,
 	isLiveSubscription,
+	composePickLine,
+	isUnlockedPlan,
 	normalizeCustomAmount,
+	pickAmountPlan,
+	readAmountCents,
+	readSliderEndAmount,
 } from './compose-module-lines.js';
 
 describe('formatInterval', () => {
@@ -237,5 +242,147 @@ describe('composeInvoiceLine', () => {
 			hosted_url: null,
 			pdf_url: null,
 		})).toBe(invoiceLine);
+	});
+});
+
+describe('readAmountCents', () => {
+	test.each([
+		['30', 3000],
+		['30.5', 3050],
+		['30,05', 3005],
+		['80', 8000],
+		['', null],
+		['-5', null],
+		['12.505', null],
+		['thirty', null],
+	])('reads %j as %j', (amountText, amountCents) => {
+		expect(readAmountCents(amountText)).toBe(amountCents);
+	});
+});
+
+describe('readSliderEndAmount', () => {
+	test('ends at the top price plus 20 %, up to the next ten', () => {
+		expect(readSliderEndAmount([
+			{
+				code: 'basic',
+				name: 'Basic',
+				amount: '10.00',
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 1,
+			},
+			{
+				code: 'team',
+				name: 'Team',
+				amount: 50,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 3,
+			},
+		])).toBe(60);
+	});
+
+	test('ends at 0 without plans', () => {
+		expect(readSliderEndAmount([])).toBe(0);
+	});
+});
+
+describe('isUnlockedPlan', () => {
+	test.each([
+		[2500, true],
+		[2499, false],
+		[null, false],
+	])('unlocks a 25.00 plan at %j cents: %j', (amountCents, isUnlocked) => {
+		expect(isUnlockedPlan({
+			code: 'pro',
+			name: 'Pro',
+			amount: '25.00',
+			currency: 'EUR',
+			interval: '{"months":1}',
+			beneficiaries_max: 1,
+		}, amountCents)).toBe(isUnlocked);
+	});
+});
+
+describe('pickAmountPlan', () => {
+	test.each([
+		[3000, { code: 'pro', extraCents: 500 }],
+		[5000, { code: 'team', extraCents: 0 }],
+		[3500, { code: 'pro', extraCents: 1000 }],
+		[8000, { code: 'team', extraCents: 3000 }],
+		[1050, { code: 'basic', extraCents: 50 }],
+		[500, null],
+		[null, null],
+	])('picks at %j cents: %j', (amountCents, expectedPick) => {
+		const amountPick = pickAmountPlan([
+			{
+				code: 'team',
+				name: 'Team',
+				amount: '50.00',
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 5,
+			},
+			{
+				code: 'basic',
+				name: 'Basic',
+				amount: '10.00',
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 1,
+			},
+			{
+				code: 'pro',
+				name: 'Pro',
+				amount: 25,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 3,
+			},
+		], amountCents);
+
+		if (expectedPick === null) {
+			expect(amountPick).toBeNull();
+		}
+		else {
+			expect(amountPick).toMatchObject({
+				pickedPlan: { code: expectedPick.code },
+				extraCents: expectedPick.extraCents,
+			});
+		}
+	});
+});
+
+describe('composePickLine', () => {
+	test('names the plan with its extra', () => {
+		expect(composePickLine({
+			pickedPlan: {
+				code: 'team',
+				name: 'Team',
+				amount: '50.00',
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 5,
+			},
+			extraCents: 3000,
+		})).toBe('Team, with 30.00 EUR extra');
+	});
+
+	test('names the plan alone at its price', () => {
+		expect(composePickLine({
+			pickedPlan: {
+				code: 'team',
+				name: 'Team',
+				amount: '50.00',
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 5,
+			},
+			extraCents: 0,
+		})).toBe('Team');
+	});
+
+	test('says no plan is unlocked', () => {
+		expect(composePickLine(null)).toBe('No plan unlocked at this amount');
 	});
 });

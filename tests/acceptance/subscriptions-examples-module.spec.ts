@@ -119,24 +119,38 @@ async function openModule(page: Page) {
 	await page.goto('/admin/subscriptions-examples', { waitUntil: 'networkidle' });
 }
 
+function findPlanCard(page: Page, planName: string) {
+	return page.locator('.examples-plan', {
+		has: page.locator('.examples-line', { hasText: `${planName} ` }),
+	});
+}
+
+function findAmountSlider(page: Page) {
+	return page.locator('.examples-slider input[type="range"]');
+}
+
+/** Clicks the plan's card, or types the amount when one is given. */
 async function subscribe(
 	page: Page,
 	planName: string,
 	providerName: string,
-	customAmount?: string,
+	typedAmount?: string,
 ) {
 	await openModule(page);
 
-	const planBlock = page.locator('.examples-plan', {
-		has: page.locator('.examples-line', { hasText: `${planName} ` }),
-	});
-
-	if (customAmount !== undefined) {
-		await planBlock.getByLabel(`Amount for ${planName}`)
-			.fill(customAmount);
+	if (typedAmount === undefined) {
+		await findPlanCard(page, planName)
+			.click();
+	}
+	else {
+		await page.getByLabel('Amount', { exact: true })
+			.fill(typedAmount);
 	}
 
-	await planBlock.getByRole('button', { name: `Subscribe with ${providerName}` })
+	await expect(page.locator('.examples-pick'))
+		.toHaveText(new RegExp(`^${planName}(,|$)`), LINE_TIMEOUT);
+
+	await page.getByRole('button', { name: `Subscribe with ${providerName}` })
 		.click();
 }
 
@@ -277,20 +291,100 @@ test(
 	},
 );
 
-test(
-	'an amount under the plan\'s price is refused before any page'
-		+ ' opens',
-	async ({ page }) => {
-		await subscribe(page, 'Team', 'Stripe', '20.00');
+// The price slider's scenarios, on the sample plans Basic 10, Team 25 and
+// Yearly 100: the slider ends at 120.
+test.describe('the price slider', () => {
+	test.beforeEach(async ({ page }) => {
+		await openModule(page);
 
-		await expect(page.locator('.examples-error')).toHaveText(
-			'Invalid payload. "custom_amount" must be at least "25.00", got "20.00".',
-			LINE_TIMEOUT,
-		);
+		await page.getByLabel('Amount', { exact: true })
+			.fill('30');
 
-		await expect(page).toHaveURL(/\/admin\/subscriptions-examples$/);
-	},
-);
+		await expect(findAmountSlider(page)).toHaveValue('30', LINE_TIMEOUT);
+	});
+
+	test('hovering a plan moves the needle to its price only', async ({ page }) => {
+		await findPlanCard(page, 'Team')
+			.hover();
+
+		await expect(findAmountSlider(page)).toHaveValue('25');
+		await expect(page.getByLabel('Amount', { exact: true })).toHaveValue('30');
+
+		await expect(page.locator('.examples-pick'))
+			.toHaveText('Team, with 5.00 EUR extra');
+	});
+
+	test('leaving the hovered plan puts the needle back', async ({ page }) => {
+		await findPlanCard(page, 'Team')
+			.hover();
+
+		await page.locator('.examples-pick')
+			.hover();
+
+		await expect(findAmountSlider(page)).toHaveValue('30');
+		await expect(page.getByLabel('Amount', { exact: true })).toHaveValue('30');
+
+		await expect(page.locator('.examples-pick'))
+			.toHaveText('Team, with 5.00 EUR extra');
+	});
+
+	test('clicking a plan sets the amount to its price', async ({ page }) => {
+		await findPlanCard(page, 'Yearly')
+			.click();
+
+		await page.locator('.examples-pick')
+			.hover();
+
+		await expect(findAmountSlider(page)).toHaveValue('100');
+		await expect(page.getByLabel('Amount', { exact: true })).toHaveValue('100');
+		await expect(page.locator('.examples-pick')).toHaveText('Yearly');
+
+		await expect(page.locator('.examples-plan[data-unlocked="true"]'))
+			.toHaveCount(3);
+	});
+
+	test('dragging to 35 picks Team with 10 extra', async ({ page }) => {
+		await findAmountSlider(page)
+			.fill('35');
+
+		await expect(page.getByLabel('Amount', { exact: true })).toHaveValue('35');
+
+		await expect(page.locator('.examples-pick'))
+			.toHaveText('Team, with 10.00 EUR extra');
+
+		await expect(page.locator('.examples-plan[data-unlocked="true"]'))
+			.toHaveCount(2);
+	});
+
+	test('typing past the end pins the needle there', async ({ page }) => {
+		await page.getByLabel('Amount', { exact: true })
+			.fill('130');
+
+		await expect(findAmountSlider(page)).toHaveValue('120');
+
+		await expect(page.locator('.examples-pick'))
+			.toHaveText('Yearly, with 30.00 EUR extra');
+	});
+
+	test('typing under the cheapest plan disables checkout', async ({ page }) => {
+		await page.getByLabel('Amount', { exact: true })
+			.fill('5');
+
+		await expect(findAmountSlider(page)).toHaveValue('5');
+
+		await expect(page.locator('.examples-pick'))
+			.toHaveText('No plan unlocked at this amount');
+
+		await expect(page.locator('.examples-plan[data-unlocked="true"]'))
+			.toHaveCount(0);
+
+		await expect(page.getByRole('button', { name: 'Subscribe with Mollie' }))
+			.toBeDisabled();
+
+		await expect(page.getByRole('button', { name: 'Subscribe with Stripe' }))
+			.toBeDisabled();
+	});
+});
 
 test(
 	'a payment canceled on the fake page leaves no subscription',
