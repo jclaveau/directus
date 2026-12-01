@@ -36,6 +36,7 @@ type RequestCell = {
 	body?: string;
 	remember?: string;
 	remember_headers?: Record<string, string>;
+	eventually?: boolean;
 };
 
 type ResponseCell = {
@@ -56,6 +57,7 @@ const REQUEST_CELL_KEYS = [
 	'body',
 	'remember',
 	'remember_headers',
+	'eventually',
 ] as const satisfies readonly (keyof RequestCell)[];
 
 const RESPONSE_CELL_KEYS = [
@@ -342,12 +344,27 @@ async function sendRows(
 			'spawned-write-steps.ts',
 		);
 
-		const response = await sendRequest(instanceUrl, requestCell);
-		responses.push(response);
+		let response!: Response;
 
-		expect(receivedPart(response, expectedResponse)).toMatchObject(
-			lowercaseHeaders(expectedResponse),
-		);
+		// An `eventually` row polls, for what lands after the response does.
+		if (requestCell.eventually) {
+			await expect.poll(async () => {
+				response = await sendRequest(instanceUrl, requestCell);
+
+				return receivedPart(response, expectedResponse);
+			}, { timeout: 10_000, interval: 250 }).toMatchObject(
+				lowercaseHeaders(expectedResponse),
+			);
+		}
+		else {
+			response = await sendRequest(instanceUrl, requestCell);
+
+			expect(receivedPart(response, expectedResponse)).toMatchObject(
+				lowercaseHeaders(expectedResponse),
+			);
+		}
+
+		responses.push(response);
 
 		if (requestCell.remember !== undefined) {
 			scenarioKeys.keysByName[requestCell.remember] = rememberedText(
