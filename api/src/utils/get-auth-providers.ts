@@ -3,7 +3,7 @@ import { listAuthProviderNames } from './list-auth-provider-names.js';
 
 interface AuthProvider {
 	name: string;
-	driver: string;
+	protocol: string;
 	icon?: string | undefined;
 	label?: string | undefined;
 }
@@ -54,15 +54,17 @@ export function getAuthProviders({ sessionOnly } = { sessionOnly: false }): Auth
 	const env = useEnv();
 
 	let providers = listAuthProviderNames().filter(
-		(provider) => env[`AUTH_${provider.toUpperCase()}_DRIVER` as const],
+		(provider) => env[`AUTH_${provider.toUpperCase()}_PROTOCOL` as const],
 	);
 
 	if (sessionOnly) {
 		providers = providers.filter((provider) => {
-			const driver = env[`AUTH_${provider.toUpperCase()}_DRIVER` as const] as string;
+			const protocol = env[
+				`AUTH_${provider.toUpperCase()}_PROTOCOL` as const
+			] as string;
 
-			// only the following 3 drivers require a mode selection
-			if (['oauth2', 'openid', 'saml'].includes(driver)) {
+			// only the following 3 protocols require a mode selection
+			if (['oauth2', 'openid', 'saml'].includes(protocol)) {
 				const authModeEnvVarName = `AUTH_${provider.toUpperCase()}_MODE` as const;
 				const mode = env[authModeEnvVarName];
 				// if mode is not defined it defaults to session
@@ -76,7 +78,7 @@ export function getAuthProviders({ sessionOnly } = { sessionOnly: false }): Auth
 	return providers.map((provider) => ({
 		name: provider,
 		label: env[`AUTH_${provider.toUpperCase()}_LABEL` as const],
-		driver: env[`AUTH_${provider.toUpperCase()}_DRIVER` as const] as string,
+		protocol: env[`AUTH_${provider.toUpperCase()}_PROTOCOL` as const] as string,
 		icon: env[`AUTH_${provider.toUpperCase()}_ICON` as const],
 	}));
 }

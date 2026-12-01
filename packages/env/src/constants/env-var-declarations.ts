@@ -377,7 +377,7 @@ export const ENV_VAR_DECLARATIONS = {
 
 	// `auth.ts` walks the list: the password login is the `email` provider.
 	AUTH_PROVIDERS: { type: 'string[]', default: ['email'] },
-	AUTH_EMAIL_DRIVER: { type: 'string', default: 'password' },
+	AUTH_EMAIL_PROTOCOL: { type: 'string', default: 'password' },
 	// Read straight off `process.env` before any casting runs.
 	CONFIG_PATH: { type: 'string', default: resolve(cwd(), '.env') },
 
@@ -596,7 +596,7 @@ export const ENV_VAR_PATTERN_DECLARATIONS = {
 	'STORAGE_*_FORCE_PATH_STYLE': { type: 'boolean' },
 	'STORAGE_*_HEALTHCHECK_THRESHOLD': { type: 'number' },
 
-	'AUTH_*_DRIVER': { type: 'string' },
+	'AUTH_*_PROTOCOL': { type: 'string' },
 	'AUTH_*_MODE': { type: 'string' },
 	// jwt.sign reads a number as seconds, a string as a duration.
 	'AUTH_*_LOGIN_TIMEOUT': { type: 'number | string' },

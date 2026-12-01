@@ -52,7 +52,7 @@ const TOKEN_CLAIM_KEYS = [
 ];
 
 export type SsoProfile = {
-	/** The log prefix of the driver, `[OpenID]` */
+	/** The log prefix of the protocol, `[OpenID]` */
 	logPrefix: string;
 	provider: string;
 	identifier: string;

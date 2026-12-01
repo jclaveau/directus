@@ -7,10 +7,10 @@ import {
 	registerAuthProviders,
 } from './auth.js';
 import {
-	PasswordAuthDriver,
-	OAuth2AuthDriver,
-	OpenIDAuthDriver,
-} from './auth/drivers/index.js';
+	PasswordAuthProtocol,
+	OAuth2AuthProtocol,
+	OpenIDAuthProtocol,
+} from './auth/protocols/index.js';
 import { getConfigFromEnv } from './utils/get-config-from-env.js';
 
 // Hoisted: `constants.ts` reads the env as `auth.ts` imports it.
@@ -27,17 +27,17 @@ vi.mock('./utils/get-schema.js', () => ({ getSchema: vi.fn() }));
 vi.mock('./utils/get-config-from-env.js', () => ({ getConfigFromEnv: vi.fn() }));
 vi.mock('./logger/index.js', () => ({ useLogger: () => mockedDeps.logger }));
 
-vi.mock('./auth/drivers/index.js', () => {
+vi.mock('./auth/protocols/index.js', () => {
 	return {
-		LDAPAuthDriver: vi.fn(),
-		PasswordAuthDriver: vi.fn(function () {
-			return { driver: 'password' };
+		LDAPAuthProtocol: vi.fn(),
+		PasswordAuthProtocol: vi.fn(function () {
+			return { protocol: 'password' };
 		}),
-		OAuth2AuthDriver: vi.fn(function () {
-			return { driver: 'oauth2' };
+		OAuth2AuthProtocol: vi.fn(function () {
+			return { protocol: 'oauth2' };
 		}),
-		OpenIDAuthDriver: vi.fn(),
-		SAMLAuthDriver: vi.fn(),
+		OpenIDAuthProtocol: vi.fn(),
+		SAMLAuthProtocol: vi.fn(),
 	};
 });
 
@@ -54,26 +54,26 @@ afterEach(() => {
 
 test('registers the email provider as AUTH_PROVIDERS lists it', async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
-	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'password' });
+	vi.mocked(getConfigFromEnv).mockReturnValue({ protocol: 'password' });
 
 	await registerAuthProviders();
 
-	expect(PasswordAuthDriver).toHaveBeenCalledExactlyOnceWith(
+	expect(PasswordAuthProtocol).toHaveBeenCalledExactlyOnceWith(
 		{ knex: undefined, schema: undefined },
 		{ provider: 'email' },
 	);
 
-	expect(getAuthProvider('email')).toEqual({ driver: 'password' });
+	expect(getAuthProvider('email')).toEqual({ protocol: 'password' });
 	expect(() => getAuthProvider('github')).toThrow(/^Invalid config\.$/);
 });
 
 test('registers the email provider when AUTH_PROVIDERS is empty', async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: [] };
-	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'password' });
+	vi.mocked(getConfigFromEnv).mockReturnValue({ protocol: 'password' });
 
 	await registerAuthProviders();
 
-	expect(PasswordAuthDriver).toHaveBeenCalledExactlyOnceWith(
+	expect(PasswordAuthProtocol).toHaveBeenCalledExactlyOnceWith(
 		{ knex: undefined, schema: undefined },
 		{ provider: 'email' },
 	);
@@ -83,31 +83,31 @@ test('registers no email provider when AUTH_PROVIDERS leaves it out', async () =
 	mockedDeps.env = { AUTH_PROVIDERS: ['github'] };
 
 	vi.mocked(getConfigFromEnv).mockReturnValue({
-		driver: 'oauth2',
+		protocol: 'oauth2',
 		requireVerifiedEmail: false,
 	});
 
 	await registerAuthProviders();
 
-	expect(PasswordAuthDriver).not.toHaveBeenCalled();
+	expect(PasswordAuthProtocol).not.toHaveBeenCalled();
 });
 
 test('registers each provider AUTH_PROVIDERS lists', async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: ['github'] };
 
 	vi.mocked(getConfigFromEnv).mockReturnValue({
-		driver: 'oauth2',
+		protocol: 'oauth2',
 		requireVerifiedEmail: false,
 	});
 
 	await registerAuthProviders();
 
-	expect(getAuthProvider('github')).toEqual({ driver: 'oauth2' });
+	expect(getAuthProvider('github')).toEqual({ protocol: 'oauth2' });
 });
 
 test('an oauth2 provider without the key fails the boot', async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: ['sso'] };
-	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'oauth2' });
+	vi.mocked(getConfigFromEnv).mockReturnValue({ protocol: 'oauth2' });
 
 	await expect(registerAuthProviders()).rejects.toThrow('process.exit');
 
@@ -118,32 +118,32 @@ test('an oauth2 provider without the key fails the boot', async () => {
 		+ ' or set "AUTH_SSO_REQUIRE_VERIFIED_EMAIL" to false',
 	);
 
-	expect(OAuth2AuthDriver).not.toHaveBeenCalled();
+	expect(OAuth2AuthProtocol).not.toHaveBeenCalled();
 });
 
 test('an openid provider boots, requiring a verified email', async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: ['sso'] };
-	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'openid' });
+	vi.mocked(getConfigFromEnv).mockReturnValue({ protocol: 'openid' });
 
 	await registerAuthProviders();
 
 	expect(mockedDeps.logger.error).not.toHaveBeenCalled();
 
-	expect(OpenIDAuthDriver).toHaveBeenCalledExactlyOnceWith(
+	expect(OpenIDAuthProtocol).toHaveBeenCalledExactlyOnceWith(
 		{ knex: undefined, schema: undefined },
 		{ provider: 'sso' },
 	);
 
-	expect(getAuthProvider('sso')).toBeInstanceOf(OpenIDAuthDriver);
+	expect(getAuthProvider('sso')).toBeInstanceOf(OpenIDAuthProtocol);
 });
 
 test('findAuthProvider answers undefined for an unknown provider', async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
-	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'password' });
+	vi.mocked(getConfigFromEnv).mockReturnValue({ protocol: 'password' });
 
 	await registerAuthProviders();
 
-	expect(findAuthProvider('email')).toEqual({ driver: 'password' });
+	expect(findAuthProvider('email')).toEqual({ protocol: 'password' });
 	expect(findAuthProvider('gitlab')).toBe(undefined);
 });
 
@@ -152,10 +152,10 @@ test(oneLine`
 	a kind no provider logs in with
 `, async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
-	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'password' });
+	vi.mocked(getConfigFromEnv).mockReturnValue({ protocol: 'password' });
 
-	vi.mocked(PasswordAuthDriver).mockImplementationOnce(function () {
-		return { driver: 'password', identityKind: 'email' } as any;
+	vi.mocked(PasswordAuthProtocol).mockImplementationOnce(function () {
+		return { protocol: 'password', identityKind: 'email' } as any;
 	});
 
 	await registerAuthProviders();

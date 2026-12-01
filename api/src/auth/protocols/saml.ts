@@ -16,7 +16,7 @@ import { respond } from '../../middleware/respond.js';
 import { AuthenticationService } from '../../services/authentication.js';
 import { UsersService } from '../../services/users.js';
 import type {
-	AuthDriverOptions,
+	AuthProtocolOptions,
 	IdentityLookupOptions,
 	FlowPurpose,
 	User,
@@ -26,7 +26,7 @@ import asyncHandler from '../../utils/async-handler.js';
 import { getConfigFromEnv } from '../../utils/get-config-from-env.js';
 import { getSecret } from '../../utils/get-secret.js';
 import { verifyJWT } from '../../utils/jwt.js';
-import { PasswordAuthDriver } from './password.js';
+import { PasswordAuthProtocol } from './password.js';
 import { isLoginRedirectAllowed } from '../../utils/is-login-redirect-allowed.js';
 import { readLinkSessionUser } from '../utils/link-user.js';
 import { IDENTITY_PURPOSES, toFlowCookieName } from '../utils/sso-purpose.js';
@@ -36,13 +36,13 @@ import { isEmailUnverified } from '../utils/verified-email.js';
 // Register the samlify schema validator
 samlify.setSchemaValidator(validator);
 
-export class SAMLAuthDriver extends PasswordAuthDriver {
+export class SAMLAuthProtocol extends PasswordAuthProtocol {
 	sp: samlify.ServiceProviderInstance;
 	idp: samlify.IdentityProviderInstance;
 	usersService: UsersService;
 	config: Record<string, any>;
 
-	constructor(options: AuthDriverOptions, config: Record<string, any>) {
+	constructor(options: AuthProtocolOptions, config: Record<string, any>) {
 		super(options, config);
 
 		this.config = config;
@@ -207,7 +207,7 @@ export function createSAMLAuthRouter(
 				? readLinkSessionUser(req)
 				: null;
 
-			const { sp, idp } = getAuthProvider(providerName) as SAMLAuthDriver;
+			const { sp, idp } = getAuthProvider(providerName) as SAMLAuthProtocol;
 			const { id: requestId, context: url } = sp.createLoginRequest(idp, 'redirect');
 			const nonce = randomBytes(32).toString('base64url');
 
@@ -241,7 +241,7 @@ export function createSAMLAuthRouter(
 	router.get(
 		'/metadata',
 		asyncHandler(async (_req, res) => {
-			const { sp } = getAuthProvider(providerName) as SAMLAuthDriver;
+			const { sp } = getAuthProvider(providerName) as SAMLAuthProtocol;
 			return res.header('Content-Type', 'text/xml').send(sp.getMetadata());
 		}),
 	);
@@ -249,7 +249,7 @@ export function createSAMLAuthRouter(
 	router.post(
 		'/logout',
 		asyncHandler(async (req, res) => {
-			const { sp, idp } = getAuthProvider(providerName) as SAMLAuthDriver;
+			const { sp, idp } = getAuthProvider(providerName) as SAMLAuthProtocol;
 			const { context } = sp.createLogoutRequest(idp, 'redirect', req.body);
 
 			const authService = new AuthenticationService({ accountability: req.accountability, schema: req.schema });
@@ -288,7 +288,7 @@ export function createSAMLAuthRouter(
 					);
 				}
 
-				const { sp, idp } = getAuthProvider(providerName) as SAMLAuthDriver;
+				const { sp, idp } = getAuthProvider(providerName) as SAMLAuthProtocol;
 				const { extract } = await sp.parseLoginResponse(idp, 'post', req);
 
 				// An answer made for another request than the flow's own is refused

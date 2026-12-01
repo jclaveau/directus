@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AUTH_SSO_DRIVERS } from '@/constants';
+import { AUTH_SSO_PROTOCOLS } from '@/constants';
 import { translateAPIError } from '@/lang';
 import { AuthProvider } from '@/types/login';
 import { getRootPath } from '@/utils/get-root-path';
@@ -18,7 +18,7 @@ const props = withDefaults(
 	},
 );
 
-const REGISTERING_SSO_DRIVERS = ['oauth2', 'openid', 'saml'];
+const REGISTERING_SSO_PROTOCOLS = ['oauth2', 'openid', 'saml'];
 
 const { t } = useI18n();
 
@@ -30,12 +30,12 @@ const ssoProviders = ref<{ name: string; label: string; link: string; icon: stri
 watch(
 	providers,
 	() => {
-		const linkDrivers = props.ssoPurpose === 'register'
-			? REGISTERING_SSO_DRIVERS
-			: AUTH_SSO_DRIVERS;
+		const linkProtocols = props.ssoPurpose === 'register'
+			? REGISTERING_SSO_PROTOCOLS
+			: AUTH_SSO_PROTOCOLS;
 
 		ssoProviders.value = providers.value
-			.filter((provider) => linkDrivers.includes(provider.driver))
+			.filter((provider) => linkProtocols.includes(provider.protocol))
 			// Point 12 A: a provider that refuses a register gets no register button
 			.filter((provider) => {
 				return props.ssoPurpose !== 'register'

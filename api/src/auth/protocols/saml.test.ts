@@ -13,7 +13,7 @@ import {
 } from 'vitest';
 import emitter from '../../emitter.js';
 import { verifyJWT } from '../../utils/jwt.js';
-import { SAMLAuthDriver } from './saml.js';
+import { SAMLAuthProtocol } from './saml.js';
 
 const mockedDeps = vi.hoisted(() => {
 	return {
@@ -118,11 +118,11 @@ afterEach(() => {
 	vi.resetAllMocks();
 });
 
-describe('SAMLAuthDriver getIdentity', () => {
+describe('SAMLAuthProtocol getIdentity', () => {
 	test('a first login of an unknown subject creates no user', async () => {
 		knexTracker.on.select('directus_user_identities').response(undefined);
 
-		const samlDriver = new SAMLAuthDriver(
+		const samlProtocol = new SAMLAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'saml',
@@ -134,7 +134,7 @@ describe('SAMLAuthDriver getIdentity', () => {
 			},
 		);
 
-		await expect(samlDriver.getIdentity(
+		await expect(samlProtocol.getIdentity(
 			{ uid: 'Ada', mail: 'ada@example.com' },
 			{ purpose: 'login', linkUser: null },
 		))
@@ -164,7 +164,7 @@ describe('SAMLAuthDriver getIdentity', () => {
 			value: 'ada',
 		});
 
-		const samlDriver = new SAMLAuthDriver(
+		const samlProtocol = new SAMLAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'saml',
@@ -174,7 +174,7 @@ describe('SAMLAuthDriver getIdentity', () => {
 			},
 		);
 
-		await expect(samlDriver.getIdentity(
+		await expect(samlProtocol.getIdentity(
 			{ uid: 'Ada' },
 			{ purpose: 'login', linkUser: null },
 		)).resolves.toStrictEqual({
@@ -194,7 +194,7 @@ describe('SAMLAuthDriver getIdentity', () => {
 	});
 });
 
-describe('SAMLAuthDriver getIdentity to register', () => {
+describe('SAMLAuthProtocol getIdentity to register', () => {
 	test('creates the user with its SAML identity and the default role', async () => {
 		mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 			public_registration_role: 'role-public',
@@ -213,7 +213,7 @@ describe('SAMLAuthDriver getIdentity to register', () => {
 
 		mockedDeps.createOne.mockResolvedValue('user-1');
 
-		const samlDriver = new SAMLAuthDriver(
+		const samlProtocol = new SAMLAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'saml',
@@ -227,7 +227,7 @@ describe('SAMLAuthDriver getIdentity to register', () => {
 			},
 		);
 
-		await expect(samlDriver.getIdentity(
+		await expect(samlProtocol.getIdentity(
 			{ uid: 'Ada', mail: 'ada@example.com', givenName: 'Ada', sn: 'Lovelace' },
 			{ purpose: 'register', linkUser: null },
 		)).resolves.toEqual({
@@ -268,7 +268,7 @@ describe('SAMLAuthDriver getIdentity to register', () => {
 			public_registration_email_filter: null,
 		});
 
-		await expect(new SAMLAuthDriver(
+		await expect(new SAMLAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'saml',

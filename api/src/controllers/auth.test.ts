@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest';
 
 const logout = vi.fn();
 
-vi.mock('../auth/drivers/index.js', () => {
+vi.mock('../auth/protocols/index.js', () => {
 	return {
 		createLDAPAuthRouter: vi.fn(),
 		createPasswordAuthRouter: vi.fn(() => Router()),
@@ -81,7 +81,7 @@ test('logout clears the refresh and session cookies it was sent', async () => {
 
 test('an unset provider flag follows public_registration (11 A)', async () => {
 	vi.mocked(getAuthProviders).mockReturnValueOnce([
-		{ name: 'github', driver: 'oauth2' },
+		{ name: 'github', protocol: 'oauth2' },
 	]);
 
 	readSingleton.mockResolvedValueOnce({ public_registration: true });
@@ -102,7 +102,7 @@ test('an unset provider flag follows public_registration (11 A)', async () => {
 	expect(response.locals).toEqual({
 		payload: {
 			data: [
-				{ name: 'github', driver: 'oauth2', allowPublicRegistration: true },
+				{ name: 'github', protocol: 'oauth2', allowPublicRegistration: true },
 			],
 		},
 	});
@@ -110,7 +110,7 @@ test('an unset provider flag follows public_registration (11 A)', async () => {
 
 test('lists the email provider like the others', async () => {
 	vi.mocked(getAuthProviders).mockReturnValueOnce([
-		{ name: 'email', driver: 'password' },
+		{ name: 'email', protocol: 'password' },
 	]);
 
 	readSingleton.mockResolvedValueOnce({ public_registration: true });
@@ -131,7 +131,7 @@ test('lists the email provider like the others', async () => {
 	expect(response.locals).toEqual({
 		payload: {
 			data: [
-				{ name: 'email', driver: 'password', allowPublicRegistration: true },
+				{ name: 'email', protocol: 'password', allowPublicRegistration: true },
 			],
 		},
 	});

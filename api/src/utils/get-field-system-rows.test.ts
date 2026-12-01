@@ -6,8 +6,8 @@ vi.mock('./get-auth-providers.js', () => {
 	return {
 		getAuthProviders: () => {
 			return [
-				{ name: 'acme', driver: 'oauth2' },
-				{ name: 'staff', driver: 'password' },
+				{ name: 'acme', protocol: 'oauth2' },
+				{ name: 'staff', protocol: 'password' },
 			];
 		},
 	};

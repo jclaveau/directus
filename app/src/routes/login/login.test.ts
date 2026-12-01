@@ -73,7 +73,7 @@ test('show login form and sso links when unauthenticated', () => {
 	appStore.authenticated = false;
 
 	const serverStore = useServerStore();
-	serverStore.auth.providers = [{ driver: 'password', name: 'email' }];
+	serverStore.auth.providers = [{ protocol: 'password', name: 'email' }];
 
 	const wrapper = mount(LoginComponent, { global, shallow: true });
 
@@ -83,12 +83,12 @@ test('show login form and sso links when unauthenticated', () => {
 	expect(wrapper.findComponent(SsoLinks).exists()).toBe(true);
 });
 
-test('show login form when unauthenticated and driver is password', () => {
+test('show login form when unauthenticated and protocol is password', () => {
 	const appStore = useAppStore();
 	appStore.authenticated = false;
 
 	const serverStore = useServerStore();
-	serverStore.auth.providers = [{ driver: 'password', name: 'passwordProvider' }];
+	serverStore.auth.providers = [{ protocol: 'password', name: 'passwordProvider' }];
 
 	const wrapper = mount(LoginComponent, { global, shallow: true });
 
@@ -98,12 +98,12 @@ test('show login form when unauthenticated and driver is password', () => {
 	expect(wrapper.findComponent(SsoLinks).exists()).toBe(true);
 });
 
-test('show ldap form when unauthenticated and driver is ldap', () => {
+test('show ldap form when unauthenticated and protocol is ldap', () => {
 	const appStore = useAppStore();
 	appStore.authenticated = false;
 
 	const serverStore = useServerStore();
-	serverStore.auth.providers = [{ driver: 'ldap', name: 'ldapProvider' }];
+	serverStore.auth.providers = [{ protocol: 'ldap', name: 'ldapProvider' }];
 
 	const wrapper = mount(LoginComponent, { global, shallow: true });
 
@@ -118,7 +118,7 @@ test('show no login form when the email provider is not listed', () => {
 	appStore.authenticated = false;
 
 	const serverStore = useServerStore();
-	serverStore.auth.providers = [{ driver: 'oauth2', name: 'github' }];
+	serverStore.auth.providers = [{ protocol: 'oauth2', name: 'github' }];
 
 	const wrapper = mount(LoginComponent, { global, shallow: true });
 
@@ -135,8 +135,8 @@ test('show the email login form first when listed after ldap', () => {
 	const serverStore = useServerStore();
 
 	serverStore.auth.providers = [
-		{ driver: 'ldap', name: 'ldapProvider' },
-		{ driver: 'password', name: 'email' },
+		{ protocol: 'ldap', name: 'ldapProvider' },
+		{ protocol: 'password', name: 'email' },
 	];
 
 	const wrapper = mount(LoginComponent, { global, shallow: true });
@@ -146,13 +146,13 @@ test('show the email login form first when listed after ldap', () => {
 });
 
 test.each([
-	{ driver: 'password', name: 'email' },
-	{ driver: 'ldap', name: 'ldapProvider' },
+	{ protocol: 'password', name: 'email' },
+	{ protocol: 'ldap', name: 'ldapProvider' },
 ])('link /register when the $name provider registers', (authProvider) => {
 	useAppStore().authenticated = false;
 
 	useServerStore().auth.providers = [
-		{ driver: 'oauth2', name: 'github', allowPublicRegistration: true },
+		{ protocol: 'oauth2', name: 'github', allowPublicRegistration: true },
 		{ ...authProvider, allowPublicRegistration: true },
 	];
 
@@ -165,9 +165,9 @@ test('link no /register when only an SSO provider registers', () => {
 	useAppStore().authenticated = false;
 
 	useServerStore().auth.providers = [
-		{ driver: 'password', name: 'email', allowPublicRegistration: false },
-		{ driver: 'oauth2', name: 'github', allowPublicRegistration: true },
-		{ driver: 'openid', name: 'google', allowPublicRegistration: true },
+		{ protocol: 'password', name: 'email', allowPublicRegistration: false },
+		{ protocol: 'oauth2', name: 'github', allowPublicRegistration: true },
+		{ protocol: 'openid', name: 'google', allowPublicRegistration: true },
 	];
 
 	const wrapper = mount(LoginComponent, { global, shallow: true });

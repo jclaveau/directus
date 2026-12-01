@@ -11,7 +11,7 @@ import {
 	vi,
 } from 'vitest';
 import emitter from '../../emitter.js';
-import { OpenIDAuthDriver } from './openid.js';
+import { OpenIDAuthProtocol } from './openid.js';
 
 const mockedDeps = vi.hoisted(() => {
 	return {
@@ -153,7 +153,7 @@ afterEach(() => {
 	mockedDeps.email = 'ada@example.com';
 });
 
-describe('OpenIDAuthDriver generateAuthUrl', () => {
+describe('OpenIDAuthProtocol generateAuthUrl', () => {
 	test.each([
 		{
 			purpose: 'login',
@@ -185,7 +185,7 @@ describe('OpenIDAuthDriver generateAuthUrl', () => {
 		prompt,
 		redirectUri,
 	}) => {
-		await new OpenIDAuthDriver(
+		await new OpenIDAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'oidc',
@@ -214,7 +214,7 @@ describe('OpenIDAuthDriver generateAuthUrl', () => {
 		purpose,
 		prompt,
 	}) => {
-		await new OpenIDAuthDriver(
+		await new OpenIDAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'oidc',
@@ -230,11 +230,11 @@ describe('OpenIDAuthDriver generateAuthUrl', () => {
 	});
 });
 
-describe('OpenIDAuthDriver getIdentity with a verified email required', () => {
+describe('OpenIDAuthProtocol getIdentity with a verified email required', () => {
 	test('a login of an unknown identity creates no user', async () => {
 		knexTracker.on.select('directus_user_identities').response(undefined);
 
-		await expect(new OpenIDAuthDriver(
+		await expect(new OpenIDAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'oidc',
@@ -276,7 +276,7 @@ describe('OpenIDAuthDriver getIdentity with a verified email required', () => {
 		knexTracker.on.select('directus_user_identities').response(undefined);
 		mockedDeps.emailVerified = false;
 
-		const knownIdentity = await new OpenIDAuthDriver(
+		const knownIdentity = await new OpenIDAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'oidc',
@@ -335,7 +335,7 @@ describe('OpenIDAuthDriver getIdentity with a verified email required', () => {
 
 		knexTracker.on.select('directus_user_identities').response(undefined);
 
-		const knownIdentity = await new OpenIDAuthDriver(
+		const knownIdentity = await new OpenIDAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'oidc',
@@ -381,7 +381,7 @@ describe('OpenIDAuthDriver getIdentity with a verified email required', () => {
 	test('an unverified email identifier logs no one in', async () => {
 		mockedDeps.emailVerified = false;
 
-		await expect(new OpenIDAuthDriver(
+		await expect(new OpenIDAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'oidc',
@@ -407,7 +407,7 @@ describe('OpenIDAuthDriver getIdentity with a verified email required', () => {
 	});
 });
 
-describe('OpenIDAuthDriver getIdentity to register', () => {
+describe('OpenIDAuthProtocol getIdentity to register', () => {
 	test.each([false, 'false', undefined])(
 		'a register with email_verified %j creates no user',
 		async (emailVerified) => {
@@ -417,7 +417,7 @@ describe('OpenIDAuthDriver getIdentity to register', () => {
 
 			mockedDeps.emailVerified = emailVerified;
 
-			await expect(new OpenIDAuthDriver(
+			await expect(new OpenIDAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					provider: 'oidc',
@@ -456,7 +456,7 @@ describe('OpenIDAuthDriver getIdentity to register', () => {
 		mockedDeps.createOne.mockResolvedValue('user-1');
 		mockedDeps.emailVerified = 'true';
 
-		const identity = await new OpenIDAuthDriver(
+		const identity = await new OpenIDAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'oidc',
@@ -520,7 +520,7 @@ describe('OpenIDAuthDriver getIdentity to register', () => {
 		mockedDeps.email = undefined;
 		mockedDeps.emailVerified = undefined;
 
-		await new OpenIDAuthDriver(
+		await new OpenIDAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'oidc',
@@ -571,7 +571,7 @@ describe('OpenIDAuthDriver getIdentity to register', () => {
 		mockedDeps.createOne.mockResolvedValue('user-1');
 		mockedDeps.emailVerified = false;
 
-		await new OpenIDAuthDriver(
+		await new OpenIDAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'oidc',

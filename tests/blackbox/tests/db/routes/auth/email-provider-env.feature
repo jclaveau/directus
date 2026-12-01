@@ -1,7 +1,7 @@
 Feature: The password login is the email provider, listed like any other
 
   - The password login is the provider "email": an instance offers it only
-    when AUTH_PROVIDERS lists it with AUTH_EMAIL_DRIVER "password", and logs
+    when AUTH_PROVIDERS lists it with AUTH_EMAIL_PROTOCOL "password", and logs
     in through it at /auth/login/email.
   - An instance starts from the shared environment, which lists
     AUTH_PROVIDERS "email,saml". The variables a scenario lists override it.
@@ -23,9 +23,9 @@ Feature: The password login is the email provider, listed like any other
       | path: /auth       | body:                                           |
       |                   |   data:                                         |
       |                   |     - name: email                               |
-      |                   |       driver: password                          |
+      |                   |       protocol: password                        |
       |                   |     - name: saml                                |
-      |                   |       driver: saml                              |
+      |                   |       protocol: saml                            |
       | method: POST      | code: 404                                       |+
       | path: /auth/login | body:                                           |
       | payload:          |   errors:                                       |
@@ -43,7 +43,7 @@ Feature: The password login is the email provider, listed like any other
       | path: /auth             | body:                                    |
       |                         |   data:                                  |
       |                         |     - name: email                        |
-      |                         |       driver: password                   |
+      |                         |       protocol: password                 |
       | method: POST            | code: 401                                |+
       | path: /auth/login/email | body:                                    |
       | payload:                |   errors:                                |
@@ -61,9 +61,9 @@ Feature: The password login is the email provider, listed like any other
       | path: /auth             | body:                                    |
       |                         |   data:                                  |
       |                         |     - name: saml                         |
-      |                         |       driver: saml                       |
+      |                         |       protocol: saml                     |
       |                         |     - name: email                        |
-      |                         |       driver: password                   |
+      |                         |       protocol: password                 |
       | method: POST            | code: 401                                |+
       | path: /auth/login/email | body:                                    |
       | payload:                |   errors:                                |
@@ -83,50 +83,50 @@ Feature: The password login is the email provider, listed like any other
       | AUTH_PROVIDERS                       | saml  |
       | AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION | true  |
     Then these requests get these responses:
-      | request                     | response                                  |
-      | method: POST                | code: 404                                 |+
-      | path: /auth/login/email     | body:                                     |
-      | payload:                    |   errors:                                 |
-      |   email: a@b.test           |     - message: >-                         |
-      |   password: any             |         Route /auth/login/email doesn't   |
-      |                             |         exist.                            |
-      |                             |       extensions:                         |
-      |                             |         code: ROUTE_NOT_FOUND             |
-      | method: POST                | code: 403                                 |+
-      | path: /users/register/email | body:                                     |
-      | payload:                    |   errors:                                 |
-      |   email: a@example.com      |     - message: >-                         |
-      |   password: any-password    |         Public registration is disabled   |
+      | request                     | response                                |
+      | method: POST                | code: 404                               |+
+      | path: /auth/login/email     | body:                                   |
+      | payload:                    |   errors:                               |
+      |   email: a@b.test           |     - message: >-                       |
+      |   password: any             |         Route /auth/login/email doesn't |
+      |                             |         exist.                          |
+      |                             |       extensions:                       |
+      |                             |         code: ROUTE_NOT_FOUND           |
+      | method: POST                | code: 403                               |+
+      | path: /users/register/email | body:                                   |
+      | payload:                    |   errors:                               |
+      |   email: a@example.com      |     - message: >-                       |
+      |   password: any-password    |         Public registration is disabled |
 
   Scenario: an instance whose email provider is not password refuses to start
     When an instance starts with these variables:
-      | variable          | value |
-      | AUTH_EMAIL_DRIVER | saml  |
+      | variable            | value |
+      | AUTH_EMAIL_PROTOCOL | saml  |
     Then it exits with code 1, logging these errors:
-      | errors                                                       |
-      | - >-                                                         |+
-      |   "AUTH_EMAIL_DRIVER" is "saml", which is not "password":    |
-      |   the "email" provider logs in with a password.              |
+      | errors                                                      |
+      | - >-                                                        |+
+      |   "AUTH_EMAIL_PROTOCOL" is "saml", which is not "password": |
+      |   the "email" provider logs in with a password.             |
 
-  Scenario: an instance whose email provider keeps the local driver refuses to start
+  Scenario: an instance whose email provider keeps the local protocol refuses to start
     When an instance starts with these variables:
-      | variable          | value |
-      | AUTH_EMAIL_DRIVER | local |
+      | variable            | value |
+      | AUTH_EMAIL_PROTOCOL | local |
     Then it exits with code 1, logging these errors:
-      | errors                                                       |
-      | - >-                                                         |+
-      |   "AUTH_EMAIL_DRIVER" is "local": the driver is now          |
-      |   "password", rename it.                                     |
+      | errors                                                  |
+      | - >-                                                    |+
+      |   "AUTH_EMAIL_PROTOCOL" is "local": the protocol is now |
+      |   "password", rename it.                                |
 
   Scenario: an instance whose AUTH_PROVIDERS lists default refuses to start
     When an instance starts with these variables:
       | variable       | value         |
       | AUTH_PROVIDERS | email,default |
     Then it exits with code 1, logging these errors:
-      | errors                                                          |
-      | - >-                                                            |+
-      |   "AUTH_PROVIDERS" lists "default", which this build does not   |
-      |   read: the password login is "email".                          |
+      | errors                                                        |
+      | - >-                                                          |+
+      |   "AUTH_PROVIDERS" lists "default", which this build does not |
+      |   read: the password login is "email".                        |
 
   Scenario: an instance that sets AUTH_DISABLE_DEFAULT refuses to start
     When an instance starts with these variables:

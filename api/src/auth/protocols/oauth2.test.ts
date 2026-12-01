@@ -11,7 +11,7 @@ import {
 	vi,
 } from 'vitest';
 import emitter from '../../emitter.js';
-import { OAuth2AuthDriver } from './oauth2.js';
+import { OAuth2AuthProtocol } from './oauth2.js';
 
 const mockedDeps = vi.hoisted(() => {
 	return {
@@ -146,7 +146,7 @@ afterEach(() => {
 	mockedDeps.email = 'ada@example.com';
 });
 
-describe('OAuth2AuthDriver generateAuthUrl', () => {
+describe('OAuth2AuthProtocol generateAuthUrl', () => {
 	test.each([
 		{
 			purpose: 'login',
@@ -178,7 +178,7 @@ describe('OAuth2AuthDriver generateAuthUrl', () => {
 		prompt,
 		redirectUri,
 	}) => {
-		new OAuth2AuthDriver(
+		new OAuth2AuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'github',
@@ -208,7 +208,7 @@ describe('OAuth2AuthDriver generateAuthUrl', () => {
 		purpose,
 		prompt,
 	}) => {
-		new OAuth2AuthDriver(
+		new OAuth2AuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'github',
@@ -226,11 +226,11 @@ describe('OAuth2AuthDriver generateAuthUrl', () => {
 	});
 });
 
-describe('OAuth2AuthDriver getIdentity with a verified email required', () => {
+describe('OAuth2AuthProtocol getIdentity with a verified email required', () => {
 	test('a login of an unknown identity creates no user', async () => {
 		knexTracker.on.select('directus_user_identities').response(undefined);
 
-		await expect(new OAuth2AuthDriver(
+		await expect(new OAuth2AuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'github',
@@ -275,7 +275,7 @@ describe('OAuth2AuthDriver getIdentity with a verified email required', () => {
 
 		knexTracker.on.select('directus_user_identities').response(undefined);
 
-		const knownIdentity = await new OAuth2AuthDriver(
+		const knownIdentity = await new OAuth2AuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'github',
@@ -340,7 +340,7 @@ describe('OAuth2AuthDriver getIdentity with a verified email required', () => {
 		knexTracker.on.select('directus_user_identities').response(undefined);
 		mockedDeps.emailVerified = false;
 
-		const knownIdentity = await new OAuth2AuthDriver(
+		const knownIdentity = await new OAuth2AuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'github',
@@ -389,7 +389,7 @@ describe('OAuth2AuthDriver getIdentity with a verified email required', () => {
 	test('an unverified email identifier logs no one in', async () => {
 		mockedDeps.emailVerified = false;
 
-		await expect(new OAuth2AuthDriver(
+		await expect(new OAuth2AuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'github',
@@ -418,7 +418,7 @@ describe('OAuth2AuthDriver getIdentity with a verified email required', () => {
 	});
 });
 
-describe('OAuth2AuthDriver getIdentity to register', () => {
+describe('OAuth2AuthProtocol getIdentity to register', () => {
 	test('a register with an unverified email creates no user', async () => {
 		mockedDeps.readPublicRegistrationOrRefuse.mockResolvedValue({
 			public_registration_role: null,
@@ -426,7 +426,7 @@ describe('OAuth2AuthDriver getIdentity to register', () => {
 
 		mockedDeps.emailVerified = false;
 
-		await expect(new OAuth2AuthDriver(
+		await expect(new OAuth2AuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'github',
@@ -456,7 +456,7 @@ describe('OAuth2AuthDriver getIdentity to register', () => {
 			public_registration_role: null,
 		});
 
-		await expect(new OAuth2AuthDriver(
+		await expect(new OAuth2AuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'github',
@@ -496,7 +496,7 @@ describe('OAuth2AuthDriver getIdentity to register', () => {
 		mockedDeps.email = undefined;
 		mockedDeps.emailVerified = undefined;
 
-		const identity = await new OAuth2AuthDriver(
+		const identity = await new OAuth2AuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'github',
@@ -569,7 +569,7 @@ describe('OAuth2AuthDriver getIdentity to register', () => {
 		mockedDeps.createOne.mockResolvedValue('user-1');
 		mockedDeps.emailVerified = false;
 
-		const identity = await new OAuth2AuthDriver(
+		const identity = await new OAuth2AuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				provider: 'github',

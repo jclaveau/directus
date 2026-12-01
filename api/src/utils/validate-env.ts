@@ -302,11 +302,11 @@ export function validateMarketplaceEnabledEnv(): void {
 /**
  * Refuse the auth variables of a deployment configured for upstream's names, at
  * boot like {@link validateDurationEnv}: `default` in `AUTH_PROVIDERS`, a
- * `local` driver, and an `email` provider on another driver than `password`.
+ * `local` protocol, and an `email` provider on another protocol than `password`.
  * `email` is spelled out: `constants.ts` reads the env as it loads.
  */
 export function validateAuthProvidersEnv(): void {
-	const env: Record<string, unknown> = useEnv(); // per-provider driver names
+	const env: Record<string, unknown> = useEnv(); // per-provider protocol names
 	const refusalMessages: string[] = [];
 
 	for (const providerName of listAuthProviderNames()) {
@@ -321,24 +321,24 @@ export function validateAuthProvidersEnv(): void {
 			continue;
 		}
 
-		const driverEnvVarName = `AUTH_${providerName.toUpperCase()}_DRIVER`;
-		const driverName = env[driverEnvVarName];
+		const protocolEnvVarName = `AUTH_${providerName.toUpperCase()}_PROTOCOL`;
+		const protocolName = env[protocolEnvVarName];
 
-		if (!driverName) {
+		if (!protocolName) {
 			continue;
 		}
 
-		// Upstream's `local` driver, renamed `password`
-		if (driverName === 'local') {
+		// Upstream's `local` protocol, renamed `password`
+		if (protocolName === 'local') {
 			refusalMessages.push(
-				`${JSON.stringify(driverEnvVarName)} is`
-					+ ` ${JSON.stringify(driverName)}: the driver is now`
+				`${JSON.stringify(protocolEnvVarName)} is`
+					+ ` ${JSON.stringify(protocolName)}: the protocol is now`
 					+ ` ${JSON.stringify('password')}, rename it.`,
 			);
 		}
-		else if (providerName === 'email' && driverName !== 'password') {
+		else if (providerName === 'email' && protocolName !== 'password') {
 			refusalMessages.push(
-				`${JSON.stringify(driverEnvVarName)} is ${JSON.stringify(driverName)},`
+				`${JSON.stringify(protocolEnvVarName)} is ${JSON.stringify(protocolName)},`
 					+ ' which is not "password": the "email" provider logs in with a'
 					+ ' password.',
 			);
@@ -356,8 +356,8 @@ export function validateAuthProvidersEnv(): void {
 	process.exit(1);
 }
 
-/** The out-of-scope features an `AUTH_<NAME>_DRIVER` turns on, by its value. */
-const OUT_OF_SCOPE_AUTH_DRIVERS = ['ldap', 'saml'];
+/** The out-of-scope features an `AUTH_<NAME>_PROTOCOL` turns on, by its value. */
+const OUT_OF_SCOPE_AUTH_PROTOCOLS = ['ldap', 'saml'];
 
 /**
  * Refuse a deployment turning on an out-of-scope feature it did not name in
@@ -367,7 +367,7 @@ const OUT_OF_SCOPE_AUTH_DRIVERS = ['ldap', 'saml'];
  * half done, and keeps the refusal in one place blackbox can test.
  */
 export function validateOutOfScopeFeaturesEnv(): void {
-	const env: Record<string, unknown> = useEnv(); // per-provider driver names
+	const env: Record<string, unknown> = useEnv(); // per-provider protocol names
 	const knownFeatureNames = Object.keys(OUT_OF_SCOPE_FEATURE_ISSUES);
 
 	const allowedFeatureNames = allowedOutOfScopeFeatures();
@@ -387,15 +387,15 @@ export function validateOutOfScopeFeaturesEnv(): void {
 	}[] = [];
 
 	for (const providerName of listAuthProviderNames()) {
-		const driverEnvVarName = `AUTH_${providerName.toUpperCase()}_DRIVER`;
+		const protocolEnvVarName = `AUTH_${providerName.toUpperCase()}_PROTOCOL`;
 
-		const driverName = String(env[driverEnvVarName]);
+		const protocolName = String(env[protocolEnvVarName]);
 
-		if (OUT_OF_SCOPE_AUTH_DRIVERS.includes(driverName)) {
+		if (OUT_OF_SCOPE_AUTH_PROTOCOLS.includes(protocolName)) {
 			usedFeatures.push({
-				envVarName: driverEnvVarName,
-				envVarValue: driverName,
-				featureName: driverName,
+				envVarName: protocolEnvVarName,
+				envVarValue: protocolName,
+				featureName: protocolName,
 			});
 		}
 	}

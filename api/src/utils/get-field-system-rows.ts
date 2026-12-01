@@ -17,7 +17,7 @@ export function getSystemFieldRowsWithAuthProviders(): FieldMeta[] {
 				{ text: '$t:email', value: EMAIL_IDENTITY_KIND },
 				// A password provider's identities are of kind `email` (14 B)
 				...getAuthProviders()
-					.filter(({ driver }) => driver !== 'password')
+					.filter(({ protocol }) => protocol !== 'password')
 					.map(({ name }) => ({ text: formatTitle(name), value: name })),
 			];
 		}

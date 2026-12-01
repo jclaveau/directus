@@ -51,7 +51,7 @@ vi.mock('@directus/env', () => ({
 	useEnv: vi.fn().mockReturnValue({
 		// `useEnv` merges defaults.ts, so the real one always carries this.
 		AUTH_PROVIDERS: ['email'],
-		AUTH_EMAIL_DRIVER: 'password',
+		AUTH_EMAIL_PROTOCOL: 'password',
 		EMAIL_TEMPLATES_PATH: './templates',
 		USERS_ADMIN_ACCESS_LIMIT: 3,
 		USERS_APP_ACCESS_LIMIT: 3,
@@ -1543,12 +1543,12 @@ describe('Integration Tests', () => {
 					= testEnv['AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION'];
 
 				testEnv['AUTH_PROVIDERS'] = ['github'];
-				testEnv['AUTH_GITHUB_DRIVER'] = 'oauth2';
+				testEnv['AUTH_GITHUB_PROTOCOL'] = 'oauth2';
 				testEnv['AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION'] = true;
 
 				onTestFinished(() => {
 					testEnv['AUTH_PROVIDERS'] = ['email'];
-					delete testEnv['AUTH_GITHUB_DRIVER'];
+					delete testEnv['AUTH_GITHUB_PROTOCOL'];
 
 					testEnv['AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION']
 						= foundAllowRegistration;

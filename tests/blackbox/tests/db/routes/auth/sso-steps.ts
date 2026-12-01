@@ -266,7 +266,7 @@ async function logIn(
 
 		expect(loginStart.statusCode).toBe(302);
 
-		// `<driver>.<provider>.<purpose>`, the driver `oauth2` or `openid`
+		// `<protocol>.<provider>.<purpose>`, the protocol `oauth2` or `openid`
 		const cookieSuffix = loginCell.login === undefined
 			? `.${providerName}.register=`
 			: `.${providerName}.login=`;

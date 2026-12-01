@@ -11,7 +11,7 @@ const SSO_EMAIL_INDEX_NAME = 'directus_user_identities_provider_email';
 const CONFLICTS_VIEW = 'directus_user_identity_conflicts';
 const UPSTREAM_DEFAULT_PROVIDER = 'default';
 const EMAIL_KIND = 'email';
-const PASSWORD_DRIVERS = ['password', 'local'];
+const PASSWORD_PROTOCOLS = ['password', 'local'];
 const INSERT_CHUNK_SIZE = 1000;
 const LEGACY_EMAIL_LENGTH = 128;
 
@@ -262,7 +262,7 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
 
 /**
  * The providers whose users log in with a password: upstream's `default`, and
- * every provider configured with the `password` driver, or upstream's `local`
+ * every provider configured with the `password` protocol, or upstream's `local`
  * as an instance not yet configured for this build names it, whatever its name.
  */
 function listPasswordProviders(): string[] {
@@ -270,10 +270,10 @@ function listPasswordProviders(): string[] {
 
 	const configuredProviders = listAuthProviderNames()
 		.filter((providerName) => {
-			const driverKey = `AUTH_${providerName.toUpperCase()}_DRIVER`;
+			const protocolKey = `AUTH_${providerName.toUpperCase()}_PROTOCOL`;
 
-			return PASSWORD_DRIVERS.includes(
-				String(env[driverKey as keyof typeof env]),
+			return PASSWORD_PROTOCOLS.includes(
+				String(env[protocolKey as keyof typeof env]),
 			);
 		});
 

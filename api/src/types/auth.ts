@@ -1,7 +1,7 @@
 import type { SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
 
-export interface AuthDriverOptions {
+export interface AuthProtocolOptions {
 	knex: Knex;
 	schema: SchemaOverview;
 }

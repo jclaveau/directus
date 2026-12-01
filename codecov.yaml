@@ -12,7 +12,7 @@ coverage:
       default:
         informational: true
 
-# Controllers (and auth drivers) used to be ignored — thin HTTP guards exercised only by the
+# Controllers (and auth protocols) used to be ignored — thin HTTP guards exercised only by the
 # blackbox suite, which fed no codecov flag, so they could not lift patch coverage. The
 # `blackbox` flag (instrumented build → __coverage__ dump → merged lcov, see blackbox.yml)
 # now carries their integration coverage, so the ignore is dropped.
@@ -52,7 +52,7 @@ flag_management:
   individual_flags:
     # Blackbox is label-gated (runs only with the "Run Blackbox" label), so carryforward keeps
     # its integration coverage alive on PRs that don't re-run it. Report-only: the suite is slow
-    # and containerised, so it must never block. NOTE: a controller/auth-driver diff on a PR that
+    # and containerised, so it must never block. NOTE: a controller/auth-protocol diff on a PR that
     # does NOT run blackbox is covered only for unchanged lines via carryforward — the changed
     # lines stay uncovered and can red the (blocking) aggregate patch. Open question on the PR:
     # run blackbox unconditionally, or keep these paths ignored until it is non-gated.

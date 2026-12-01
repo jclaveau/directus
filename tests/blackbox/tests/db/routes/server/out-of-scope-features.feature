@@ -4,7 +4,7 @@ Feature: An instance starts on a feature out of the tested scope only when allow
     on starts only when OUT_OF_SCOPE_FEATURES_ALLOWED names it, and logs every
     refusal before it exits.
   - An instance starts from the shared environment, which turns on the SAML
-    login (AUTH_SAML_DRIVER "saml") and the GraphQL websocket, and allows
+    login (AUTH_SAML_PROTOCOL "saml") and the GraphQL websocket, and allows
     saml,websockets-graphql,shares,comments. The variables a scenario lists
     override it.
   - An instance logs JSON lines (LOG_STYLE raw): an errors cell lists every
@@ -17,54 +17,54 @@ Feature: An instance starts on a feature out of the tested scope only when allow
   - A request authenticates as nobody. A response cell states the keys it
     checks.
 
-  Scenario: an instance with an ldap auth driver it did not allow refuses to start
+  Scenario: an instance with an ldap auth protocol it did not allow refuses to start
     When an instance starts with these variables:
-      | variable         | value |
-      | AUTH_PROVIDERS   | corp  |
-      | AUTH_CORP_DRIVER | ldap  |
+      | variable           | value |
+      | AUTH_PROVIDERS     | corp  |
+      | AUTH_CORP_PROTOCOL | ldap  |
     Then it exits with code 1, logging these errors:
-      | errors                                                         |
-      | - >-                                                           |+
-      |   "AUTH_CORP_DRIVER" Environment Variable is "ldap", a feature |
-      |   out of the tested scope (#619): add "ldap" to                |
-      |   OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.            |
+      | errors                                                           |
+      | - >-                                                             |+
+      |   "AUTH_CORP_PROTOCOL" Environment Variable is "ldap", a feature |
+      |   out of the tested scope (#619): add "ldap" to                  |
+      |   OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.              |
 
-  Scenario: an instance runs the oauth2 and openid auth drivers without allowing them
+  Scenario: an instance runs the oauth2 and openid auth protocols without allowing them
     When an instance starts with these variables:
       | variable                                | value                        |
       | AUTH_PROVIDERS                          | hub,corp                     |
-      | AUTH_HUB_DRIVER                         | oauth2                       |
+      | AUTH_HUB_PROTOCOL                       | oauth2                       |
       | AUTH_HUB_AUTHORIZE_URL                  | http://127.0.0.1:1/authorize |
       | AUTH_HUB_ACCESS_URL                     | http://127.0.0.1:1/token     |
       | AUTH_HUB_PROFILE_URL                    | http://127.0.0.1:1/userinfo  |
       | AUTH_HUB_CLIENT_ID                      | hub-client                   |
       | AUTH_HUB_CLIENT_SECRET                  | hub-secret                   |
       | AUTH_HUB_REQUIRE_VERIFIED_EMAIL         | false                        |
-      | AUTH_CORP_DRIVER                        | openid                       |
+      | AUTH_CORP_PROTOCOL                      | openid                       |
       | AUTH_CORP_ISSUER_URL                    | http://127.0.0.1:1           |
       | AUTH_CORP_CLIENT_ID                     | corp-client                  |
       | AUTH_CORP_CLIENT_SECRET                 | corp-secret                  |
       | AUTH_CORP_ISSUER_DISCOVERY_MUST_SUCCEED | false                        |
     Then these requests get these responses:
-      | request     | response             |
-      | method: GET | code: 200            |+
-      | path: /auth | body:                |
-      |             |   data:              |
-      |             |     - name: hub      |
-      |             |       driver: oauth2 |
-      |             |     - name: corp     |
-      |             |       driver: openid |
+      | request     | response               |
+      | method: GET | code: 200              |+
+      | path: /auth | body:                  |
+      |             |   data:                |
+      |             |     - name: hub        |
+      |             |       protocol: oauth2 |
+      |             |     - name: corp       |
+      |             |       protocol: openid |
 
-  Scenario: an instance with the saml auth driver it did not allow refuses to start
+  Scenario: an instance with the saml auth protocol it did not allow refuses to start
     When an instance starts with these variables:
       | variable                      | value              |
       | OUT_OF_SCOPE_FEATURES_ALLOWED | websockets-graphql |
     Then it exits with code 1, logging these errors:
-      | errors                                                         |
-      | - >-                                                           |+
-      |   "AUTH_SAML_DRIVER" Environment Variable is "saml", a feature |
-      |   out of the tested scope (#777): add "saml" to                |
-      |   OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.            |
+      | errors                                                           |
+      | - >-                                                             |+
+      |   "AUTH_SAML_PROTOCOL" Environment Variable is "saml", a feature |
+      |   out of the tested scope (#777): add "saml" to                  |
+      |   OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.              |
 
   Scenario: an instance with the GraphQL websocket it did not allow refuses to start
     When an instance starts with these variables:
@@ -108,32 +108,32 @@ Feature: An instance starts on a feature out of the tested scope only when allow
       | OUT_OF_SCOPE_FEATURES_ALLOWED | ldapp |
       | EXTENSIONS_AUTO_RELOAD        | true  |
     Then it exits with code 1, logging these errors:
-      | errors                                                         |
-      | - >-                                                           |+
-      |   "OUT_OF_SCOPE_FEATURES_ALLOWED" Environment Variable names   |
-      |   "ldapp", which is not one of ldap, saml,                     |
-      |   websockets-graphql, extensions-auto-reload, shares,          |
-      |   comments.                                                    |
-      | - >-                                                           |+
-      |   "AUTH_SAML_DRIVER" Environment Variable is "saml", a feature |
-      |   out of the tested scope (#777): add "saml" to                |
-      |   OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.            |
-      | - >-                                                           |+
-      |   "WEBSOCKETS_GRAPHQL_ENABLED" Environment Variable is true, a |
-      |   feature out of the tested scope (#756): add                  |
-      |   "websockets-graphql" to OUT_OF_SCOPE_FEATURES_ALLOWED to run |
-      |   it untested.                                                 |
-      | - >-                                                           |+
-      |   "EXTENSIONS_AUTO_RELOAD" Environment Variable is true, a     |
-      |   feature out of the tested scope (#627): add                  |
-      |   "extensions-auto-reload" to OUT_OF_SCOPE_FEATURES_ALLOWED to |
-      |   run it untested.                                             |
+      | errors                                                           |
+      | - >-                                                             |+
+      |   "OUT_OF_SCOPE_FEATURES_ALLOWED" Environment Variable names     |
+      |   "ldapp", which is not one of ldap, saml,                       |
+      |   websockets-graphql, extensions-auto-reload, shares,            |
+      |   comments.                                                      |
+      | - >-                                                             |+
+      |   "AUTH_SAML_PROTOCOL" Environment Variable is "saml", a feature |
+      |   out of the tested scope (#777): add "saml" to                  |
+      |   OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.              |
+      | - >-                                                             |+
+      |   "WEBSOCKETS_GRAPHQL_ENABLED" Environment Variable is true, a   |
+      |   feature out of the tested scope (#756): add                    |
+      |   "websockets-graphql" to OUT_OF_SCOPE_FEATURES_ALLOWED to run   |
+      |   it untested.                                                   |
+      | - >-                                                             |+
+      |   "EXTENSIONS_AUTO_RELOAD" Environment Variable is true, a       |
+      |   feature out of the tested scope (#627): add                    |
+      |   "extensions-auto-reload" to OUT_OF_SCOPE_FEATURES_ALLOWED to   |
+      |   run it untested.                                               |
 
-  Scenario: an instance allowing the ldap auth driver starts and serves its login
+  Scenario: an instance allowing the ldap auth protocol starts and serves its login
     When an instance starts with these variables:
       | variable                         | value                   |
       | AUTH_PROVIDERS                   | corp                    |
-      | AUTH_CORP_DRIVER                 | ldap                    |
+      | AUTH_CORP_PROTOCOL               | ldap                    |
       | AUTH_CORP_CLIENT_URL             | ldap://127.0.0.1:1      |
       | AUTH_CORP_BIND_DN                | cn=directus,dc=corp     |
       | AUTH_CORP_BIND_PASSWORD          | bind-secret             |
@@ -173,7 +173,7 @@ Feature: An instance starts on a feature out of the tested scope only when allow
     When an instance starts with these variables:
       | variable                         | value                        |
       | AUTH_PROVIDERS                   | corp                         |
-      | AUTH_CORP_DRIVER                 | oauth2                       |
+      | AUTH_CORP_PROTOCOL               | oauth2                       |
       | AUTH_CORP_AUTHORIZE_URL          | http://127.0.0.1:1/authorize |
       | AUTH_CORP_ACCESS_URL             | http://127.0.0.1:1/token     |
       | AUTH_CORP_PROFILE_URL            | http://127.0.0.1:1/userinfo  |
@@ -192,7 +192,7 @@ Feature: An instance starts on a feature out of the tested scope only when allow
     When an instance starts with these variables:
       | variable                | value              |
       | AUTH_PROVIDERS          | corp               |
-      | AUTH_CORP_DRIVER        | openid             |
+      | AUTH_CORP_PROTOCOL      | openid             |
       | AUTH_CORP_ISSUER_URL    | http://127.0.0.1:1 |
       | AUTH_CORP_CLIENT_ID     | corp-client        |
       | AUTH_CORP_CLIENT_SECRET | corp-secret        |

@@ -22,7 +22,7 @@ defineSsoFeature(
 		return {
 			AUTH_PROVIDERS: 'email,mockoauth,mockopenid',
 
-			AUTH_MOCKOAUTH_DRIVER: 'oauth2',
+			AUTH_MOCKOAUTH_PROTOCOL: 'oauth2',
 			AUTH_MOCKOAUTH_REQUIRE_VERIFIED_EMAIL: 'false',
 			AUTH_MOCKOAUTH_MODE: 'json',
 			AUTH_MOCKOAUTH_CLIENT_ID: SSO_CLIENT_ID,
@@ -42,7 +42,7 @@ defineSsoFeature(
 					auditors: AUDITORS_ROLE_ID,
 				})}`,
 
-			AUTH_MOCKOPENID_DRIVER: 'openid',
+			AUTH_MOCKOPENID_PROTOCOL: 'openid',
 			AUTH_MOCKOPENID_REQUIRE_VERIFIED_EMAIL: 'false',
 			AUTH_MOCKOPENID_MODE: 'json',
 			AUTH_MOCKOPENID_CLIENT_ID: SSO_CLIENT_ID,

@@ -274,10 +274,10 @@ describe('removing an identity', () => {
 describe('linking a provider', () => {
 	test('links each oauth2, openid and saml provider', async () => {
 		const wrapper = mountIdentities([
-			{ name: 'github', driver: 'oauth2', label: 'GitHub', icon: 'github' },
-			{ name: 'keycloak', driver: 'openid' },
-			{ name: 'okta', driver: 'saml' },
-			{ name: 'ldap', driver: 'ldap' },
+			{ name: 'github', protocol: 'oauth2', label: 'GitHub', icon: 'github' },
+			{ name: 'keycloak', protocol: 'openid' },
+			{ name: 'okta', protocol: 'saml' },
+			{ name: 'ldap', protocol: 'ldap' },
 		]);
 
 		await flushPromises();
@@ -308,7 +308,7 @@ describe('linking a provider', () => {
 		vi.mocked(api.post)
 			.mockResolvedValue({ data: { data: { id: 'ldap-identity' } } });
 
-		const wrapper = mountIdentities([{ name: 'ldap', driver: 'ldap' }]);
+		const wrapper = mountIdentities([{ name: 'ldap', protocol: 'ldap' }]);
 		await flushPromises();
 
 		await wrapper.find('.link-ldap button').trigger('click');
@@ -329,7 +329,7 @@ describe('linking a provider', () => {
 	test('a refused LDAP link shows the api error', async () => {
 		const linkError = new Error('Network Error');
 		vi.mocked(api.post).mockRejectedValue(linkError);
-		const wrapper = mountIdentities([{ name: 'ldap', driver: 'ldap' }]);
+		const wrapper = mountIdentities([{ name: 'ldap', protocol: 'ldap' }]);
 		await flushPromises();
 
 		await wrapper.find('.link-ldap button').trigger('click');

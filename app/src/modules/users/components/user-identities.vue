@@ -23,7 +23,7 @@ type ShownIdentity = Pick<
 
 const EMAIL_IDENTITY_KIND = 'email';
 
-const LINKING_SSO_DRIVERS = ['oauth2', 'openid', 'saml'];
+const LINKING_SSO_PROTOCOLS = ['oauth2', 'openid', 'saml'];
 
 const { t } = useI18n();
 
@@ -50,7 +50,7 @@ const hasRemovableIdentity = computed(() => userIdentities.value.length > 1);
 
 const linkingProviders = computed(() => {
 	return serverStore.auth.providers
-		.filter((provider) => LINKING_SSO_DRIVERS.includes(provider.driver))
+		.filter((provider) => LINKING_SSO_PROTOCOLS.includes(provider.protocol))
 		.map((provider) => {
 			const linkUrl = new URL(window.location.origin);
 			linkUrl.pathname = `${getRootPath()}users/me/identities/${provider.name}`;
@@ -68,7 +68,7 @@ const linkingProviders = computed(() => {
 // Point 17.1 A: an LDAP identity links through a form, not a redirect
 const ldapProviders = computed(() => {
 	return serverStore.auth.providers
-		.filter((provider) => provider.driver === 'ldap')
+		.filter((provider) => provider.protocol === 'ldap')
 		.map((provider) => {
 			return {
 				name: provider.name,

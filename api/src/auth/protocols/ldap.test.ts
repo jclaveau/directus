@@ -30,7 +30,7 @@ import {
 import { getAuthProvider } from '../../auth.js';
 import emitter from '../../emitter.js';
 import { ItemsService } from '../../services/items.js';
-import { createLDAPAuthRouter, LDAPAuthDriver } from './ldap.js';
+import { createLDAPAuthRouter, LDAPAuthProtocol } from './ldap.js';
 
 const mockedDeps = vi.hoisted(() => {
 	return {
@@ -166,10 +166,10 @@ afterEach(() => {
 	vi.resetAllMocks();
 });
 
-describe('LDAPAuthDriver constructor', () => {
+describe('LDAPAuthProtocol constructor', () => {
 	test('refuses a config without bindDn', () => {
 		expect(() => {
-			return new LDAPAuthDriver(
+			return new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindPassword: 'secret',
@@ -185,7 +185,7 @@ describe('LDAPAuthDriver constructor', () => {
 
 	test('refuses a config without bindPassword', () => {
 		expect(() => {
-			return new LDAPAuthDriver(
+			return new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -199,7 +199,7 @@ describe('LDAPAuthDriver constructor', () => {
 
 	test('refuses a config without userDn', () => {
 		expect(() => {
-			return new LDAPAuthDriver(
+			return new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -213,7 +213,7 @@ describe('LDAPAuthDriver constructor', () => {
 
 	test('refuses a config without provider', () => {
 		expect(() => {
-			return new LDAPAuthDriver(
+			return new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -227,7 +227,7 @@ describe('LDAPAuthDriver constructor', () => {
 
 	test('refuses a config with neither clientUrl nor socketPath', () => {
 		expect(() => {
-			return new LDAPAuthDriver(
+			return new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -241,7 +241,7 @@ describe('LDAPAuthDriver constructor', () => {
 	});
 
 	test('accepts a socketPath client in place of clientUrl', () => {
-		new LDAPAuthDriver(
+		new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -260,7 +260,7 @@ describe('LDAPAuthDriver constructor', () => {
 	});
 
 	test('ignores a client config that is not an object', () => {
-		new LDAPAuthDriver(
+		new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -279,7 +279,7 @@ describe('LDAPAuthDriver constructor', () => {
 	});
 
 	test('logs a bind client error as a warning', () => {
-		new LDAPAuthDriver(
+		new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -301,9 +301,9 @@ describe('LDAPAuthDriver constructor', () => {
 	});
 });
 
-describe('LDAPAuthDriver.getIdentity', () => {
+describe('LDAPAuthProtocol.getIdentity', () => {
 	test('refuses a payload without identifier', async () => {
-		const ldapDriver = new LDAPAuthDriver(
+		const ldapProtocol = new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -314,7 +314,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 			},
 		);
 
-		await expect(ldapDriver.getIdentity(
+		await expect(ldapProtocol.getIdentity(
 			{},
 			{ purpose: 'login', linkUser: null },
 		)).rejects.toStrictEqual(
@@ -324,7 +324,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 
 	describe('bind user healthcheck', () => {
 		test('reports a rejected bind user search as invalid credentials', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -341,7 +341,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -355,7 +355,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('reports any other search failure as ldap unavailable', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -372,7 +372,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -383,7 +383,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('maps inappropriate authentication to invalid credentials', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -400,7 +400,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -408,7 +408,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('maps insufficient access rights to invalid credentials', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -425,7 +425,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -433,7 +433,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('refuses when the bind user cannot read its own record', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -446,7 +446,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 
 			replySearch(['end', { status: 32 }]);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -458,7 +458,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('refuses when the bind search ends without a result', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -471,7 +471,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 
 			replySearch(['end', null]);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -479,7 +479,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('lets a successful bind search end before its entry', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -493,7 +493,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 			replySearch(['end', { status: 0 }], ['searchEntry']);
 			replySearch(['end']);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -504,7 +504,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('rebinds after a search error, then looks the user up', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -525,7 +525,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 
 			replySearch(['end']);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -541,7 +541,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('reports a rebind with bad credentials as an invalid config', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -559,7 +559,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 					bindCallback(new ldap.InvalidCredentialsError('bad bind')),
 			);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -571,7 +571,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('reports any other rebind failure as ldap unavailable', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -589,7 +589,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 					bindCallback(new ldap.UnavailableError('down')),
 			);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -602,7 +602,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 
 	describe('user lookup', () => {
 		test('searches one level under userDn by cn by default', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -616,7 +616,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 			replySearch(['searchEntry']);
 			replySearch(['end']);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -637,7 +637,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('searches with the configured attributes and scope', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -656,7 +656,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 			replySearch(['searchEntry']);
 			replySearch(['end']);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -677,7 +677,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('refuses when the user search is rejected', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -696,7 +696,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -707,7 +707,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('refuses when the user search errors midway', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -721,7 +721,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 			replySearch(['searchEntry']);
 			replySearch(['error', new Error('size limit')]);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -734,7 +734,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 
 	describe('existing user', () => {
 		test('updates nothing but the identity when nothing syncs', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -761,7 +761,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				value: 'cn=jdoe,ou=users,dc=example',
 			});
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			)).resolves.toStrictEqual({
@@ -823,7 +823,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('matches the stored identifier case-insensitively', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -845,7 +845,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				user: 'user-1',
 			});
 
-			await ldapDriver.getIdentity(
+			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			);
@@ -863,7 +863,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('syncs the user info read from LDAP when syncUserInfo is on', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -895,7 +895,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				user: 'user-1',
 			});
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			)).resolves.toStrictEqual({
@@ -952,7 +952,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('updates with what the auth.update hook returns', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -978,7 +978,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				title: 'Engineer',
 			});
 
-			await ldapDriver.getIdentity(
+			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			);
@@ -990,7 +990,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('syncs the role of the first matching LDAP group', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1026,7 +1026,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				user: 'user-1',
 			});
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			)).resolves.toStrictEqual({
@@ -1067,7 +1067,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('matches groups by uid when groupAttribute is memberUid', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1097,7 +1097,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				user: 'user-1',
 			});
 
-			await ldapDriver.getIdentity(
+			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			);
@@ -1118,7 +1118,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('matches memberUid groups by dn when the user has no uid', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1144,7 +1144,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				user: 'user-1',
 			});
 
-			await ldapDriver.getIdentity(
+			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			);
@@ -1165,7 +1165,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('falls back to defaultRoleId when no group matches', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1191,7 +1191,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				user: 'user-1',
 			});
 
-			await ldapDriver.getIdentity(
+			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			);
@@ -1219,7 +1219,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('clears the role when no group matches and no default exists', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1244,7 +1244,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				user: 'user-1',
 			});
 
-			await ldapDriver.getIdentity(
+			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			);
@@ -1256,7 +1256,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('refuses when the group search is rejected', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1280,7 +1280,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -1293,7 +1293,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('refuses when the group search errors midway', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1313,7 +1313,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 
 			replySearch(['error', new Error('size limit')]);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -1326,7 +1326,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 
 	describe('new user', () => {
 		test('a login of an unknown DN creates no user', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1347,7 +1347,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 
 			knexTracker.on.select('directus_user_identities').response(undefined);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUser: null },
 			))
@@ -1366,7 +1366,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 
 	describe('registering', () => {
 		test('binds as the user, then creates it from LDAP info', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1421,7 +1421,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 
 			mockedDeps.createOne.mockResolvedValueOnce('user-new');
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
 				{ purpose: 'register', linkUser: null },
 			)).resolves.toStrictEqual({ id: 'identity-1', user: 'user-new' });
@@ -1512,7 +1512,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('refuses a register without password before any read', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1530,7 +1530,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				pojo: { objectName: 'cn=jdoe,ou=users,dc=example', attributes: [] },
 			}]);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'register', linkUser: null },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
@@ -1541,7 +1541,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('passes its ALLOW_PUBLIC_REGISTRATION to the setting check', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1570,7 +1570,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				new ForbiddenError({ reason: 'Public registration is disabled' }),
 			);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
 				{ purpose: 'register', linkUser: null },
 			)).rejects.toStrictEqual(
@@ -1588,7 +1588,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('refuses to create a user while requireVerifiedEmail is on', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1617,7 +1617,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				public_registration_email_filter: null,
 			});
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
 				{ purpose: 'register', linkUser: null },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
@@ -1631,7 +1631,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('creates the user with defaultRoleId when no group matches', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1669,7 +1669,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 
 			mockedDeps.createOne.mockResolvedValueOnce('user-new');
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
 				{ purpose: 'register', linkUser: null },
 			)).resolves.toStrictEqual({ id: 'identity-1', user: 'user-new' });
@@ -1704,7 +1704,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('falls back to the public registration role', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1741,7 +1741,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 
 			mockedDeps.createOne.mockResolvedValueOnce('user-new');
 
-			await ldapDriver.getIdentity(
+			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
 				{ purpose: 'register', linkUser: null },
 			);
@@ -1757,7 +1757,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('creates with what the auth.create hook returns', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1799,7 +1799,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				status: 'draft',
 			});
 
-			await ldapDriver.getIdentity(
+			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
 				{ purpose: 'register', linkUser: null },
 			);
@@ -1829,7 +1829,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('refuses an email held by another account', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1867,7 +1867,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				user: 'user-other',
 			});
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
 				{ purpose: 'register', linkUser: null },
 			)).rejects.toStrictEqual(new InvalidProviderError());
@@ -1887,7 +1887,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('refuses a user that is not unique as an invalid provider', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1925,7 +1925,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 
 			mockedDeps.createOne.mockRejectedValueOnce(notUniqueError);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
 				{ purpose: 'register', linkUser: null },
 			)).rejects.toStrictEqual(new InvalidProviderError());
@@ -1937,7 +1937,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('rethrows any other create failure', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -1971,7 +1971,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				new InvalidPayloadError({ reason: 'Bad email' }),
 			);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
 				{ purpose: 'register', linkUser: null },
 			)).rejects.toStrictEqual(
@@ -1982,7 +1982,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 
 	describe('linking from a session', () => {
 		test('binds as the user, then links the identity to the session', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -2018,7 +2018,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				value: 'cn=jdoe,ou=users,dc=example',
 			});
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
 				{ purpose: 'link', linkUser: 'session-user' },
 			))
@@ -2062,7 +2062,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				vi.useRealTimers();
 			});
 
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -2089,12 +2089,12 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'ada', password: 'guess-1' },
 				{ purpose: 'link', linkUser: 'bob' },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'ada', password: 'guess-2' },
 				{ purpose: 'link', linkUser: 'bob' },
 			)).rejects.toStrictEqual(new HitRateLimitError({
@@ -2106,7 +2106,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 		});
 
 		test('refuses a link without password before any read', async () => {
-			const ldapDriver = new LDAPAuthDriver(
+			const ldapProtocol = new LDAPAuthProtocol(
 				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 				{
 					bindDn: 'cn=admin',
@@ -2126,7 +2126,7 @@ describe('LDAPAuthDriver.getIdentity', () => {
 				},
 			}]);
 
-			await expect(ldapDriver.getIdentity(
+			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'link', linkUser: 'session-user' },
 			))
@@ -2138,9 +2138,9 @@ describe('LDAPAuthDriver.getIdentity', () => {
 	});
 });
 
-describe('LDAPAuthDriver.verify', () => {
+describe('LDAPAuthProtocol.verify', () => {
 	test('refuses a user without identity', async () => {
-		const ldapDriver = new LDAPAuthDriver(
+		const ldapProtocol = new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -2151,14 +2151,14 @@ describe('LDAPAuthDriver.verify', () => {
 			},
 		);
 
-		await expect(ldapDriver.verify({ identity: null } as any, 'pw'))
+		await expect(ldapProtocol.verify({ identity: null } as any, 'pw'))
 			.rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(mockedDeps.ldapClient.bind).not.toHaveBeenCalled();
 	});
 
 	test('refuses an identity of another provider', async () => {
-		const ldapDriver = new LDAPAuthDriver(
+		const ldapProtocol = new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -2169,7 +2169,7 @@ describe('LDAPAuthDriver.verify', () => {
 			},
 		);
 
-		await expect(ldapDriver.verify({
+		await expect(ldapProtocol.verify({
 			identity: { kind: 'email', value: 'jdoe@example.com' },
 		} as any, 'pw')).rejects.toStrictEqual(new InvalidCredentialsError());
 
@@ -2177,7 +2177,7 @@ describe('LDAPAuthDriver.verify', () => {
 	});
 
 	test('refuses a missing password', async () => {
-		const ldapDriver = new LDAPAuthDriver(
+		const ldapProtocol = new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -2188,7 +2188,7 @@ describe('LDAPAuthDriver.verify', () => {
 			},
 		);
 
-		await expect(ldapDriver.verify(
+		await expect(ldapProtocol.verify(
 			{ identity: { kind: 'ldap', value: 'cn=jdoe' } } as any,
 		))
 			.rejects.toStrictEqual(new InvalidCredentialsError());
@@ -2196,7 +2196,7 @@ describe('LDAPAuthDriver.verify', () => {
 
 	// Many LDAP servers accept an empty password as an anonymous bind.
 	test('refuses an empty password without binding', async () => {
-		const ldapDriver = new LDAPAuthDriver(
+		const ldapProtocol = new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -2213,7 +2213,7 @@ describe('LDAPAuthDriver.verify', () => {
 			},
 		);
 
-		await expect(ldapDriver.verify(
+		await expect(ldapProtocol.verify(
 			{ identity: { kind: 'ldap', value: 'cn=jdoe' } } as any,
 			'',
 		))
@@ -2223,7 +2223,7 @@ describe('LDAPAuthDriver.verify', () => {
 	});
 
 	test('binds a fresh non-reconnecting client as the user', async () => {
-		const ldapDriver = new LDAPAuthDriver(
+		const ldapProtocol = new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -2241,7 +2241,7 @@ describe('LDAPAuthDriver.verify', () => {
 			},
 		);
 
-		await expect(ldapDriver.verify(
+		await expect(ldapProtocol.verify(
 			{ identity: { kind: 'ldap', value: 'cn=jdoe' } } as any,
 			'pw',
 		))
@@ -2263,7 +2263,7 @@ describe('LDAPAuthDriver.verify', () => {
 	});
 
 	test('ignores a client config that is not an object', async () => {
-		const ldapDriver = new LDAPAuthDriver(
+		const ldapProtocol = new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -2281,7 +2281,7 @@ describe('LDAPAuthDriver.verify', () => {
 			},
 		);
 
-		await ldapDriver.verify(
+		await ldapProtocol.verify(
 			{ identity: { kind: 'ldap', value: 'cn=jdoe' } } as any,
 			'pw',
 		);
@@ -2293,7 +2293,7 @@ describe('LDAPAuthDriver.verify', () => {
 	});
 
 	test('refuses a wrong password and still destroys the client', async () => {
-		const ldapDriver = new LDAPAuthDriver(
+		const ldapProtocol = new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -2309,7 +2309,7 @@ describe('LDAPAuthDriver.verify', () => {
 				bindCallback(new ldap.InvalidCredentialsError('bad password')),
 		);
 
-		await expect(ldapDriver.verify(
+		await expect(ldapProtocol.verify(
 			{ identity: { kind: 'ldap', value: 'cn=jdoe' } } as any,
 			'pw',
 		))
@@ -2319,7 +2319,7 @@ describe('LDAPAuthDriver.verify', () => {
 	});
 
 	test('refuses when the user client errors', async () => {
-		const ldapDriver = new LDAPAuthDriver(
+		const ldapProtocol = new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -2336,7 +2336,7 @@ describe('LDAPAuthDriver.verify', () => {
 			},
 		);
 
-		await expect(ldapDriver.verify(
+		await expect(ldapProtocol.verify(
 			{ identity: { kind: 'ldap', value: 'cn=jdoe' } } as any,
 			'pw',
 		))
@@ -2347,7 +2347,7 @@ describe('LDAPAuthDriver.verify', () => {
 	});
 
 	test('login verifies the payload password', async () => {
-		const ldapDriver = new LDAPAuthDriver(
+		const ldapProtocol = new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -2364,7 +2364,7 @@ describe('LDAPAuthDriver.verify', () => {
 			},
 		);
 
-		await ldapDriver.login(
+		await ldapProtocol.login(
 			{ identity: { kind: 'ldap', value: 'cn=jdoe' } } as any,
 			{ password: 'pw' },
 		);
@@ -2377,9 +2377,9 @@ describe('LDAPAuthDriver.verify', () => {
 	});
 });
 
-describe('LDAPAuthDriver.refresh', () => {
+describe('LDAPAuthProtocol.refresh', () => {
 	test('refuses a user without identity', async () => {
-		const ldapDriver = new LDAPAuthDriver(
+		const ldapProtocol = new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -2392,14 +2392,14 @@ describe('LDAPAuthDriver.refresh', () => {
 
 		replySearch(['searchEntry']);
 
-		await expect(ldapDriver.refresh({ identity: null } as any))
+		await expect(ldapProtocol.refresh({ identity: null } as any))
 			.rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(mockedDeps.ldapClient.search).toHaveBeenCalledOnce();
 	});
 
 	test('refuses a disabled account', async () => {
-		const ldapDriver = new LDAPAuthDriver(
+		const ldapProtocol = new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -2419,7 +2419,7 @@ describe('LDAPAuthDriver.refresh', () => {
 			},
 		}]);
 
-		await expect(ldapDriver.refresh({
+		await expect(ldapProtocol.refresh({
 			identity: { kind: 'ldap', value: 'cn=jdoe,ou=users,dc=example' },
 		} as any)).rejects.toStrictEqual(new InvalidCredentialsError());
 
@@ -2435,7 +2435,7 @@ describe('LDAPAuthDriver.refresh', () => {
 	});
 
 	test('accepts a normal account', async () => {
-		const ldapDriver = new LDAPAuthDriver(
+		const ldapProtocol = new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -2455,13 +2455,13 @@ describe('LDAPAuthDriver.refresh', () => {
 			},
 		}]);
 
-		await expect(ldapDriver.refresh({
+		await expect(ldapProtocol.refresh({
 			identity: { kind: 'ldap', value: 'cn=jdoe,ou=users,dc=example' },
 		} as any)).resolves.toBeUndefined();
 	});
 
 	test('accepts a user LDAP no longer returns', async () => {
-		const ldapDriver = new LDAPAuthDriver(
+		const ldapProtocol = new LDAPAuthProtocol(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				bindDn: 'cn=admin',
@@ -2475,7 +2475,7 @@ describe('LDAPAuthDriver.refresh', () => {
 		replySearch(['searchEntry']);
 		replySearch(['end']);
 
-		await expect(ldapDriver.refresh({
+		await expect(ldapProtocol.refresh({
 			identity: { kind: 'ldap', value: 'cn=jdoe,ou=users,dc=example' },
 		} as any)).resolves.toBeUndefined();
 	});

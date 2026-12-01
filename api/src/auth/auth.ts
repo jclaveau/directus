@@ -1,20 +1,20 @@
 import type { SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
 import type {
-	AuthDriverOptions,
+	AuthProtocolOptions,
 	IdentityLookupOptions,
 	User,
 	UserIdentity,
 } from '../types/index.js';
 import { EMAIL_IDENTITY_KIND } from './utils/user-identities.js';
 
-export abstract class AuthDriver {
+export abstract class AuthProtocol {
 	knex: Knex;
 	schema: SchemaOverview;
 	/** The `kind` of the identities this provider logs in with */
 	identityKind: string;
 
-	constructor(options: AuthDriverOptions, config: Record<string, any>) {
+	constructor(options: AuthProtocolOptions, config: Record<string, any>) {
 		this.knex = options.knex;
 		this.schema = options.schema;
 		this.identityKind = config['provider'] ?? EMAIL_IDENTITY_KIND;
@@ -23,7 +23,7 @@ export abstract class AuthDriver {
 	/**
 	 * Get the identity a provider payload logs in with, links or registers
 	 *
-	 * Point 29.3 B: every driver finds the identity itself; the user id is its
+	 * Point 29.3 B: every protocol finds the identity itself; the user id is its
 	 * `user`.
 	 *
 	 * @throws InvalidCredentialsError

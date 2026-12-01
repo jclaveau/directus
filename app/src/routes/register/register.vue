@@ -34,7 +34,7 @@ const isEmailRegistrationOpen = computed(() => {
 
 const registeringLdapProviders = computed(() => {
 	return serverStore.auth.providers.filter((provider) => {
-		return provider.driver === 'ldap' && provider.allowPublicRegistration === true;
+		return provider.protocol === 'ldap' && provider.allowPublicRegistration === true;
 	});
 });
 

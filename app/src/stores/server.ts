@@ -1,5 +1,5 @@
 import api, { replaceQueue } from '@/api';
-import { AUTH_SSO_DRIVERS } from '@/constants';
+import { AUTH_SSO_PROTOCOLS } from '@/constants';
 import { AuthProvider } from '@/types/login';
 import formatTitle from '@directus/format-title';
 import { acceptHMRUpdate, defineStore } from 'pinia';
@@ -93,8 +93,14 @@ export const useServerStore = defineStore('serverStore', () => {
 
 	const providerOptions = computed(() => {
 		return auth.providers
-			.filter((provider) => !AUTH_SSO_DRIVERS.includes(provider.driver))
-			.map((provider) => ({ text: formatTitle(provider.name), value: provider.name, driver: provider.driver }));
+			.filter((provider) => !AUTH_SSO_PROTOCOLS.includes(provider.protocol))
+			.map((provider) => {
+				return {
+					text: formatTitle(provider.name),
+					value: provider.name,
+					protocol: provider.protocol,
+				};
+			});
 	});
 
 	const hydrate = async () => {

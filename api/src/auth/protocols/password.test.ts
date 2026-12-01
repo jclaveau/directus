@@ -3,7 +3,7 @@ import knex from 'knex';
 import { MockClient } from 'knex-mock-client';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { UserIdentitiesService } from '../../services/user-identities.js';
-import { PasswordAuthDriver } from './password.js';
+import { PasswordAuthProtocol } from './password.js';
 
 vi.mock('../../auth.js', () => ({ getAuthProvider: vi.fn() }));
 
@@ -31,7 +31,7 @@ afterEach(() => {
 	vi.clearAllMocks();
 });
 
-describe('PasswordAuthDriver', () => {
+describe('PasswordAuthProtocol', () => {
 	test('getIdentity answers the email identity', async () => {
 		readPasswordLoginIdentity.mockResolvedValue({
 			id: 'identity-1',
@@ -40,12 +40,12 @@ describe('PasswordAuthDriver', () => {
 			value: 'ada@example.com',
 		} as any);
 
-		const passwordDriver = new PasswordAuthDriver(
+		const passwordProtocol = new PasswordAuthProtocol(
 			{ knex: db, schema: {} as any },
 			{},
 		);
 
-		await expect(passwordDriver.getIdentity(
+		await expect(passwordProtocol.getIdentity(
 			{ email: 'ada@example.com' },
 			{ purpose: 'login', linkUser: null },
 		)).resolves.toStrictEqual({
@@ -64,12 +64,12 @@ describe('PasswordAuthDriver', () => {
 	});
 
 	test('refuses a payload without email before any lookup', async () => {
-		const passwordDriver = new PasswordAuthDriver(
+		const passwordProtocol = new PasswordAuthProtocol(
 			{ knex: db, schema: {} as any },
 			{},
 		);
 
-		await expect(passwordDriver.getIdentity({}, {
+		await expect(passwordProtocol.getIdentity({}, {
 			purpose: 'login',
 			linkUser: null,
 		})).rejects.toStrictEqual(new InvalidCredentialsError());
@@ -78,34 +78,34 @@ describe('PasswordAuthDriver', () => {
 	});
 
 	test('logs in with an email identity, whatever its name', () => {
-		const passwordDriver = new PasswordAuthDriver(
+		const passwordProtocol = new PasswordAuthProtocol(
 			{ knex: db, schema: {} as any },
 			{ provider: 'staff' },
 		);
 
-		expect(passwordDriver.identityKind).toBe('email');
+		expect(passwordProtocol.identityKind).toBe('email');
 	});
 
-	test('leaves a driver extending it the kind of its provider', () => {
-		class ExtendingDriver extends PasswordAuthDriver {}
+	test('leaves a protocol extending it the kind of its provider', () => {
+		class ExtendingProtocol extends PasswordAuthProtocol {}
 
-		const extendingDriver = new ExtendingDriver(
+		const extendingProtocol = new ExtendingProtocol(
 			{ knex: db, schema: {} as any },
 			{ provider: 'github' },
 		);
 
-		expect(extendingDriver.identityKind).toBe('github');
+		expect(extendingProtocol.identityKind).toBe('github');
 	});
 
 	test('refuses an email no identity holds', async () => {
 		readPasswordLoginIdentity.mockResolvedValue(undefined);
 
-		const passwordDriver = new PasswordAuthDriver(
+		const passwordProtocol = new PasswordAuthProtocol(
 			{ knex: db, schema: {} as any },
 			{},
 		);
 
-		await expect(passwordDriver.getIdentity(
+		await expect(passwordProtocol.getIdentity(
 			{ email: 'nobody@example.com' },
 			{ purpose: 'login', linkUser: null },
 		)).rejects.toStrictEqual(new InvalidCredentialsError());

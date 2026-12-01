@@ -37,7 +37,7 @@ const mockServerInfo: Info = {
 
 const mockAuthProviders: Auth['providers'] = [
 	{
-		driver: 'oauth2',
+		protocol: 'oauth2',
 		name: 'directus',
 		label: 'Directus',
 	},
@@ -234,8 +234,8 @@ describe('providerOptions', () => {
 				return Promise.resolve({
 					data: {
 						data: [
-							{ driver: 'password', name: 'email' },
-							{ driver: 'oauth2', name: 'github' },
+							{ protocol: 'password', name: 'email' },
+							{ protocol: 'oauth2', name: 'github' },
 						],
 					},
 				});
@@ -248,7 +248,7 @@ describe('providerOptions', () => {
 		await serverStore.hydrate();
 
 		expect(serverStore.providerOptions).toEqual([
-			{ text: 'Email', value: 'email', driver: 'password' },
+			{ text: 'Email', value: 'email', protocol: 'password' },
 		]);
 	});
 });

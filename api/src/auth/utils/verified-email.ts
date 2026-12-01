@@ -23,7 +23,7 @@ export function isEmailVouched(verifiedFlag: unknown): boolean {
 }
 
 /**
- * The boot refusal of a provider whose driver can't tell a verified email
+ * The boot refusal of a provider whose protocol can't tell a verified email
  * while REQUIRE_VERIFIED_EMAIL is on: oauth2 without EMAIL_VERIFIED_KEY,
  * saml and ldap. Null when the provider can tell, or doesn't require it.
  * An openid IdP that never sends email_verified still boots: every first
@@ -33,17 +33,17 @@ export function describeUnverifiableEmail(
 	providerName: string,
 	providerConfig: Record<string, any>,
 ): string | null {
-	const { driver, requireVerifiedEmail, emailVerifiedKey } = providerConfig;
+	const { protocol, requireVerifiedEmail, emailVerifiedKey } = providerConfig;
 
-	const driverTells = driver === 'openid'
-		|| (driver === 'oauth2' && Boolean(emailVerifiedKey))
+	const protocolTells = protocol === 'openid'
+		|| (protocol === 'oauth2' && Boolean(emailVerifiedKey))
 		|| ![
 			'oauth2',
 			'saml',
 			'ldap',
-		].includes(driver);
+		].includes(protocol);
 
-	if (requireVerifiedEmail === false || driverTells) {
+	if (requireVerifiedEmail === false || protocolTells) {
 		return null;
 	}
 
@@ -51,7 +51,7 @@ export function describeUnverifiableEmail(
 	const requireKey = JSON.stringify(`${envPrefix}REQUIRE_VERIFIED_EMAIL`);
 	const disableHint = `set ${requireKey} to false`;
 
-	const fixHint = driver === 'oauth2'
+	const fixHint = protocol === 'oauth2'
 		? `set ${JSON.stringify(`${envPrefix}EMAIL_VERIFIED_KEY`)}, or ${disableHint}`
 		: disableHint;
 
@@ -60,6 +60,6 @@ export function describeUnverifiableEmail(
 		: '';
 
 	return `${requireKey} is true${defaultNote}, but provider`
-		+ ` ${JSON.stringify(providerName)} (${driver}) can't tell a verified`
+		+ ` ${JSON.stringify(providerName)} (${protocol}) can't tell a verified`
 		+ ` email: ${fixHint}`;
 }

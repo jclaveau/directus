@@ -26,7 +26,7 @@ import {
 	UsersService,
 } from '../../services/users.js';
 import type {
-	AuthDriverOptions,
+	AuthProtocolOptions,
 	AuthenticationMode,
 	IdentityLookupOptions,
 	FlowPurpose,
@@ -36,7 +36,7 @@ import type {
 import asyncHandler from '../../utils/async-handler.js';
 import { getIPFromReq } from '../../utils/get-ip-from-req.js';
 import { stall } from '../../utils/stall.js';
-import { AuthDriver } from '../auth.js';
+import { AuthProtocol } from '../auth.js';
 import { getAuthProvider } from '../../auth.js';
 import { readLinkSessionUser } from '../utils/link-user.js';
 import { resolveSsoIdentity } from '../utils/sso-identity.js';
@@ -66,12 +66,12 @@ const bindAttemptsLimiter = createRateLimiter('RATE_LIMITER', {
 	keyPrefix: 'ldap-bind',
 });
 
-export class LDAPAuthDriver extends AuthDriver {
+export class LDAPAuthProtocol extends AuthProtocol {
 	bindClient: Client;
 	usersService: UsersService;
 	config: Record<string, any>;
 
-	constructor(options: AuthDriverOptions, config: Record<string, any>) { // bb-out-of-scope: #619 LDAP login
+	constructor(options: AuthProtocolOptions, config: Record<string, any>) { // bb-out-of-scope: #619 LDAP login
 		super(options, config);
 
 		const logger = useLogger();

@@ -35,20 +35,20 @@ vi.mock('../utils/get-auth-providers.js', () => {
 	return {
 		getAuthProviders: () => {
 			return [
-				{ name: 'github', driver: 'oauth2' },
-				{ name: 'okta', driver: 'openid' },
-				{ name: 'ldap', driver: 'ldap' },
-				{ name: 'saml', driver: 'saml' },
+				{ name: 'github', protocol: 'oauth2' },
+				{ name: 'okta', protocol: 'openid' },
+				{ name: 'ldap', protocol: 'ldap' },
+				{ name: 'saml', protocol: 'saml' },
 			];
 		},
 	};
 });
 
-vi.mock('../auth/drivers/index.js', () => {
-	function identityRouter(driver: string) {
+vi.mock('../auth/protocols/index.js', () => {
+	function identityRouter(protocol: string) {
 		return (providerName: string, flowPurpose: string) => {
 			return Object.assign(() => {}, {
-				routedBy: `${driver} ${providerName} ${flowPurpose}`,
+				routedBy: `${protocol} ${providerName} ${flowPurpose}`,
 			});
 		};
 	}

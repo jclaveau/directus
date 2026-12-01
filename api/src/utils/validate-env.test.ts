@@ -535,7 +535,7 @@ describe('validateAuthProvidersEnv', () => {
 	test('refuses AUTH_PROVIDERS listing default', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['email', 'default'],
-			AUTH_EMAIL_DRIVER: 'password',
+			AUTH_EMAIL_PROTOCOL: 'password',
 		});
 
 		validateAuthProvidersEnv();
@@ -550,17 +550,17 @@ describe('validateAuthProvidersEnv', () => {
 		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
 	});
 
-	test('refuses the local driver, renamed password', () => {
+	test('refuses the local protocol, renamed password', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['own'],
-			AUTH_OWN_DRIVER: 'local',
+			AUTH_OWN_PROTOCOL: 'local',
 		});
 
 		validateAuthProvidersEnv();
 
 		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
 			[
-				'"AUTH_OWN_DRIVER" is "local": the driver is now "password",'
+				'"AUTH_OWN_PROTOCOL" is "local": the protocol is now "password",'
 					+ ' rename it.',
 			],
 		]);
@@ -568,17 +568,17 @@ describe('validateAuthProvidersEnv', () => {
 		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
 	});
 
-	test('refuses the email provider on the local driver, renamed', () => {
+	test('refuses the email provider on the local protocol, renamed', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['email'],
-			AUTH_EMAIL_DRIVER: 'local',
+			AUTH_EMAIL_PROTOCOL: 'local',
 		});
 
 		validateAuthProvidersEnv();
 
 		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
 			[
-				'"AUTH_EMAIL_DRIVER" is "local": the driver is now "password",'
+				'"AUTH_EMAIL_PROTOCOL" is "local": the protocol is now "password",'
 					+ ' rename it.',
 			],
 		]);
@@ -586,17 +586,17 @@ describe('validateAuthProvidersEnv', () => {
 		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
 	});
 
-	test('refuses an email provider of another driver than password', () => {
+	test('refuses an email provider of another protocol than password', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['email'],
-			AUTH_EMAIL_DRIVER: 'openid',
+			AUTH_EMAIL_PROTOCOL: 'openid',
 		});
 
 		validateAuthProvidersEnv();
 
 		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
 			[
-				'"AUTH_EMAIL_DRIVER" is "openid", which is not "password": the'
+				'"AUTH_EMAIL_PROTOCOL" is "openid", which is not "password": the'
 					+ ' "email" provider logs in with a password.',
 			],
 		]);
@@ -607,7 +607,7 @@ describe('validateAuthProvidersEnv', () => {
 	test('logs each refusal before one exit', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['default', 'own'],
-			AUTH_OWN_DRIVER: 'local',
+			AUTH_OWN_PROTOCOL: 'local',
 		});
 
 		validateAuthProvidersEnv();
@@ -618,7 +618,7 @@ describe('validateAuthProvidersEnv', () => {
 					+ ' the password login is "email".',
 			],
 			[
-				'"AUTH_OWN_DRIVER" is "local": the driver is now "password",'
+				'"AUTH_OWN_PROTOCOL" is "local": the protocol is now "password",'
 					+ ' rename it.',
 			],
 		]);
@@ -629,8 +629,8 @@ describe('validateAuthProvidersEnv', () => {
 	test('takes the email provider on password and an SSO provider', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['email', 'sso'],
-			AUTH_EMAIL_DRIVER: 'password',
-			AUTH_SSO_DRIVER: 'openid',
+			AUTH_EMAIL_PROTOCOL: 'password',
+			AUTH_SSO_PROTOCOL: 'openid',
 		});
 
 		validateAuthProvidersEnv();
@@ -639,10 +639,10 @@ describe('validateAuthProvidersEnv', () => {
 		expect(process.exit).not.toHaveBeenCalled();
 	});
 
-	test('leaves a provider without a driver to the auth setup', () => {
+	test('leaves a provider without a protocol to the auth setup', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['email'],
-			AUTH_EMAIL_DRIVER: '',
+			AUTH_EMAIL_PROTOCOL: '',
 		});
 
 		validateAuthProvidersEnv();
@@ -653,17 +653,17 @@ describe('validateAuthProvidersEnv', () => {
 });
 
 describe('validateOutOfScopeFeaturesEnv', () => {
-	test('refuses an ldap auth driver left out of the allowed list', () => {
+	test('refuses an ldap auth protocol left out of the allowed list', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['corp'],
-			AUTH_CORP_DRIVER: 'ldap',
+			AUTH_CORP_PROTOCOL: 'ldap',
 			OUT_OF_SCOPE_FEATURES_ALLOWED: [],
 		});
 
 		validateOutOfScopeFeaturesEnv();
 
 		expect(mockLogger.error).toHaveBeenCalledWith(
-			'"AUTH_CORP_DRIVER" Environment Variable is "ldap", a feature out of'
+			'"AUTH_CORP_PROTOCOL" Environment Variable is "ldap", a feature out of'
 				+ ' the tested scope (#619): add "ldap" to'
 				+ ' OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.',
 		);
@@ -671,10 +671,10 @@ describe('validateOutOfScopeFeaturesEnv', () => {
 		expect(process.exit).toHaveBeenCalledWith(1);
 	});
 
-	test('takes an ldap auth driver named in the allowed list', () => {
+	test('takes an ldap auth protocol named in the allowed list', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['corp'],
-			AUTH_CORP_DRIVER: 'ldap',
+			AUTH_CORP_PROTOCOL: 'ldap',
 			OUT_OF_SCOPE_FEATURES_ALLOWED: [' ldap'],
 		});
 
@@ -684,10 +684,10 @@ describe('validateOutOfScopeFeaturesEnv', () => {
 		expect(process.exit).not.toHaveBeenCalled();
 	});
 
-	test('takes the password driver and an empty provider list', () => {
+	test('takes the password protocol and an empty provider list', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['own'],
-			AUTH_OWN_DRIVER: 'password',
+			AUTH_OWN_PROTOCOL: 'password',
 		});
 
 		validateOutOfScopeFeaturesEnv();
@@ -696,11 +696,11 @@ describe('validateOutOfScopeFeaturesEnv', () => {
 		expect(process.exit).not.toHaveBeenCalled();
 	});
 
-	test('leaves an auth driver that is no feature to the auth setup', () => {
+	test('leaves an auth protocol that is no feature to the auth setup', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['corp', 'own'],
-			AUTH_CORP_DRIVER: 'shares',
-			AUTH_OWN_DRIVER: 'constructor',
+			AUTH_CORP_PROTOCOL: 'shares',
+			AUTH_OWN_PROTOCOL: 'constructor',
 			OUT_OF_SCOPE_FEATURES_ALLOWED: [],
 		});
 

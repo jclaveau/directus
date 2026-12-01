@@ -25,7 +25,7 @@ import { AuthenticationService } from '../../services/authentication.js';
 import { UsersService } from '../../services/users.js';
 import type {
 	AuthData,
-	AuthDriverOptions,
+	AuthProtocolOptions,
 	IdentityLookupOptions,
 	FlowPurpose,
 	User,
@@ -38,7 +38,7 @@ import { getIPFromReq } from '../../utils/get-ip-from-req.js';
 import { getSecret } from '../../utils/get-secret.js';
 import { isLoginRedirectAllowed } from '../../utils/is-login-redirect-allowed.js';
 import { verifyJWT } from '../../utils/jwt.js';
-import { PasswordAuthDriver } from './password.js';
+import { PasswordAuthProtocol } from './password.js';
 import { readLinkSessionUser } from '../utils/link-user.js';
 import {
 	resolveSsoIdentity,
@@ -53,14 +53,14 @@ import { isEmailUnverified, isEmailVouched } from '../utils/verified-email.js';
 
 const DEFAULT_SCOPE = 'email';
 
-export class OAuth2AuthDriver extends PasswordAuthDriver {
+export class OAuth2AuthProtocol extends PasswordAuthProtocol {
 	client: Client;
 	redirectUrl: string;
 	usersService: UsersService;
 	config: Record<string, any>;
 	roleMap: RoleMap;
 
-	constructor(options: AuthDriverOptions, config: Record<string, any>) {
+	constructor(options: AuthProtocolOptions, config: Record<string, any>) {
 		super(options, config);
 
 		const logger = useLogger();
@@ -366,7 +366,7 @@ export function createOAuth2AuthRouter(
 		res: Response,
 		flowState: { redirect: unknown; prompt: boolean; linkUser: string | null },
 	) => {
-		const provider = getAuthProvider(providerName) as OAuth2AuthDriver;
+		const provider = getAuthProvider(providerName) as OAuth2AuthProtocol;
 		const codeVerifier = provider.generateCodeVerifier();
 
 		const token = jwt.sign({ verifier: codeVerifier, ...flowState }, getSecret(), {

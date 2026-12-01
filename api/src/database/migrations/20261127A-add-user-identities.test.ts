@@ -9,9 +9,9 @@ vi.mock('@directus/env', () => {
 		useEnv: () => {
 			return {
 				AUTH_PROVIDERS: 'github,own,old',
-				AUTH_GITHUB_DRIVER: 'oauth2',
-				AUTH_OWN_DRIVER: 'password',
-				AUTH_OLD_DRIVER: 'local',
+				AUTH_GITHUB_PROTOCOL: 'oauth2',
+				AUTH_OWN_PROTOCOL: 'password',
+				AUTH_OLD_PROTOCOL: 'local',
 			};
 		},
 	};
@@ -150,7 +150,7 @@ describe('up', () => {
 	});
 
 	it(oneLine`
-		gives a user of a password or local driver provider its email identity
+		gives a user of a password or local protocol provider its email identity
 	`, async () => {
 		vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
 

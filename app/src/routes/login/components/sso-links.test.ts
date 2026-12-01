@@ -18,10 +18,10 @@ test('a register link starts each provider that registers (point 12 A)', () => {
 	const wrapper = mount(SsoLinks, {
 		props: {
 			providers: [
-				{ name: 'acme', driver: 'oauth2', allowPublicRegistration: true },
-				{ name: 'corp', driver: 'saml', allowPublicRegistration: true },
-				{ name: 'okta', driver: 'openid', allowPublicRegistration: false },
-				{ name: 'ldap', driver: 'ldap', allowPublicRegistration: true },
+				{ name: 'acme', protocol: 'oauth2', allowPublicRegistration: true },
+				{ name: 'corp', protocol: 'saml', allowPublicRegistration: true },
+				{ name: 'okta', protocol: 'openid', allowPublicRegistration: false },
+				{ name: 'ldap', protocol: 'ldap', allowPublicRegistration: true },
 			],
 			ssoPurpose: 'register',
 		},
@@ -42,8 +42,8 @@ test('a login link starts the login of every sso provider', () => {
 	const wrapper = mount(SsoLinks, {
 		props: {
 			providers: [
-				{ name: 'acme', driver: 'oauth2' },
-				{ name: 'corp', driver: 'saml' },
+				{ name: 'acme', protocol: 'oauth2' },
+				{ name: 'corp', protocol: 'saml' },
 			],
 		},
 		global: { plugins: [i18n] },

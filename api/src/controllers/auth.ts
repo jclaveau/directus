@@ -9,7 +9,7 @@ import {
 	createOAuth2AuthRouter,
 	createOpenIDAuthRouter,
 	createSAMLAuthRouter,
-} from '../auth/drivers/index.js';
+} from '../auth/protocols/index.js';
 import { REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../constants.js';
 import { useLogger } from '../logger/index.js';
 import { respond } from '../middleware/respond.js';
@@ -37,7 +37,7 @@ const authProviders = getAuthProviders();
 for (const authProvider of authProviders) {
 	let authRouter: Router | undefined;
 
-	switch (authProvider.driver) {
+	switch (authProvider.protocol) {
 		case 'password':
 			authRouter = createPasswordAuthRouter(authProvider.name);
 			break;

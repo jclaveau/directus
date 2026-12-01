@@ -24,7 +24,7 @@ import {
 	createOAuth2AuthRouter,
 	createOpenIDAuthRouter,
 	createSAMLAuthRouter,
-} from '../auth/drivers/index.js';
+} from '../auth/protocols/index.js';
 import { EMAIL_IDENTITY_KIND } from '../auth/utils/user-identities.js';
 import type { FlowPurpose } from '../types/index.js';
 import asyncHandler from '../utils/async-handler.js';
@@ -679,10 +679,10 @@ router.get(
  */
 function createIdentityRouter(
 	providerName: string,
-	providerDriver: string,
+	providerProtocol: string,
 	flowPurpose: FlowPurpose,
 ): Router | undefined {
-	switch (providerDriver) {
+	switch (providerProtocol) {
 		case 'oauth2':
 			return createOAuth2AuthRouter(providerName, flowPurpose);
 
@@ -704,7 +704,7 @@ for (const authProvider of getAuthProviders()) {
 	for (const flowPurpose of ['link', 'register'] as const) {
 		const identityRouter = createIdentityRouter(
 			authProvider.name,
-			authProvider.driver,
+			authProvider.protocol,
 			flowPurpose,
 		);
 

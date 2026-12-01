@@ -29,7 +29,7 @@ const initialProviderOption = unref(providerOptions)
 	.find((option) => option.value === EMAIL_AUTH_PROVIDER)
 	?? unref(providerOptions)[0];
 
-const driver = ref(initialProviderOption?.driver);
+const protocol = ref(initialProviderOption?.protocol);
 const provider = ref(initialProviderOption?.value);
 
 const providerSelect = computed({
@@ -39,8 +39,8 @@ const providerSelect = computed({
 	set(value: string) {
 		provider.value = value;
 
-		driver.value = unref(auth).providers
-			.find((provider) => provider.name === value)?.driver;
+		protocol.value = unref(auth).providers
+			.find((provider) => provider.name === value)?.protocol;
 	},
 });
 
@@ -52,7 +52,7 @@ const hasRegistrationForm = computed(() => {
 	return unref(auth).providers.some((authProvider) => {
 		return (
 			authProvider.name === EMAIL_AUTH_PROVIDER
-			|| authProvider.driver === 'ldap'
+			|| authProvider.protocol === 'ldap'
 		) && authProvider.allowPublicRegistration === true;
 	});
 });
@@ -73,9 +73,9 @@ useHead({
 
 		<continue-as v-if="authenticated" />
 
-		<ldap-form v-else-if="driver === 'ldap'" :provider="provider" />
+		<ldap-form v-else-if="protocol === 'ldap'" :provider="provider" />
 
-		<login-form v-else-if="driver === 'password'" :provider="provider" />
+		<login-form v-else-if="protocol === 'password'" :provider="provider" />
 
 		<sso-links v-if="!authenticated" :providers="auth.providers" />
 

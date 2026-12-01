@@ -160,7 +160,7 @@ export const APP_NUMERIC_STRING_TYPES = ['bigInteger', 'decimal'];
 
 export const EMAIL_AUTH_PROVIDER = 'email';
 
-export const AUTH_SSO_DRIVERS = ['oauth2', 'openid', 'saml'];
+export const AUTH_SSO_PROTOCOLS = ['oauth2', 'openid', 'saml'];
 
 export const DEFAULT_REPORT_BUG_URL = 'https://github.com/directus/directus/issues/new?template=bug_report.yml';
 export const DEFAULT_REPORT_FEATURE_URL =
