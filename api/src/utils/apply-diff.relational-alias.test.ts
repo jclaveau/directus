@@ -52,13 +52,17 @@ vi.mock('../services/collections.js', () => {
 			return {
 				createOne: vi.fn(async (
 					newCollection: { collection: string; fields: { field: string }[] },
+					mutationOptions: { relationalAliasesNamedLater?: true },
 				) => {
 					const inlineFields = newCollection.fields
 						.map((inlineField) => inlineField.field);
 
-					savedOrder.push(
-						`collection ${newCollection.collection} ${inlineFields.join()}`,
-					);
+					savedOrder.push([
+						'collection',
+						newCollection.collection,
+						inlineFields.join(),
+						String(mutationOptions.relationalAliasesNamedLater),
+					].join(' '));
 				}),
 			};
 		}),
@@ -260,7 +264,7 @@ describe('applyDiff of a relational alias', () => {
 	});
 
 	it(oneLine`
-		creates the alias of a new collection once the relation naming it is
+		creates the alias of a new collection inline, for a relation to name later
 	`, async () => {
 		await applyDiff(
 			currentSnapshot,
@@ -300,10 +304,9 @@ describe('applyDiff of a relational alias', () => {
 		);
 
 		expect(savedOrder).toEqual([
-			'collection pin_owner id',
+			'collection pin_owner id,owned_items true',
 			'field pin_item.owner',
 			'relation pin_item.owner',
-			'field pin_owner.owned_items',
 		]);
 	});
 });

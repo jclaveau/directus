@@ -144,6 +144,13 @@ export type MutationOptions = {
 	emitEvents?: boolean | undefined;
 
 	/**
+	 * A collection created with inline relational aliases a relation of the same
+	 * transaction names later: the relation_alias foreign key checks them at
+	 * commit instead of the refusal before writing.
+	 */
+	relationalAliasesNamedLater?: true | undefined;
+
+	/**
 	 * To bypass the emitting of action events if emitEvents is enabled
 	 * Can be used to queue up the nested events from item service's create, update and delete
 	 */

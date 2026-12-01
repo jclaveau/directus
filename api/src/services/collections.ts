@@ -158,7 +158,8 @@ export class CollectionsService {
 						const createsColumn = Boolean(inlineField.type)
 							&& ALIAS_TYPES.includes(inlineField.type!) === false;
 
-						if (createsColumn === false) {
+						if (createsColumn === false
+							&& opts?.relationalAliasesNamedLater !== true) {
 							await fieldsService.refuseUnnamedRelationalAlias(
 								trx,
 								payload.collection,

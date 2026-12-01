@@ -87,19 +87,14 @@ export async function applyDiff(
 							}
 						});
 
-					for (const newField of fields.filter(isRelationalAlias)) {
-						relationalAliasesToCreate.push({ collection, newField });
-					}
-
 					try {
 						await collectionsService.createOne(
 							{
 								...diff[0].rhs,
-								fields: fields.filter((newField) => {
-									return isRelationalAlias(newField) === false;
-								}),
+								fields,
 							},
-							mutationOptions,
+							// Inline, so the snapshot keeps its field order.
+							{ ...mutationOptions, relationalAliasesNamedLater: true },
 						);
 					} catch (err: any) {
 						logger.error(`Failed to create collection "${collection}"`);
