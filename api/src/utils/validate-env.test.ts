@@ -29,7 +29,13 @@ import {
 	validateUnreadEnv,
 } from './validate-env.js';
 
-vi.mock('@directus/env');
+// The cast of a preset's strings is the env's own (rule 62 A)
+vi.mock('@directus/env', async (importOriginal) => {
+	return {
+		...(await importOriginal<typeof import('@directus/env')>()),
+		useEnv: vi.fn(),
+	};
+});
 
 vi.mock('../logger');
 
@@ -831,6 +837,53 @@ describe('validateAuthProtocolsEnv', () => {
 			]);
 
 			expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+		});
+
+		test('refuses an empty protocol beside a preset (rule 61 B)', () => {
+			vi.mocked(useEnv, { partial: true }).mockReturnValue({
+				AUTH_PROVIDERS: ['google'],
+				AUTH_GOOGLE_PRESET: 'google',
+				AUTH_GOOGLE_PROTOCOL: '',
+			});
+
+			validateAuthProtocolsEnv();
+
+			expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+				[
+					'"AUTH_GOOGLE_PROTOCOL" is empty: unset it to take the protocol'
+						+ ' of its preset "google".',
+				],
+			]);
+
+			expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+		});
+
+		test('casts the strings of a preset like the env (rule 62 A)', () => {
+			unregisterPresets.push(registerAuthProviderPreset('corp', {
+				PROTOCOL: 'openid',
+				ALLOW_PUBLIC_REGISTRATION: 'false',
+				ISSUER_DISCOVERY_MUST_SUCCEED: true,
+			}));
+
+			const env = {
+				AUTH_PROVIDERS: ['corp'],
+				AUTH_CORP_PRESET: 'corp',
+			};
+
+			vi.mocked(useEnv, { partial: true }).mockReturnValue(env);
+
+			validateAuthProtocolsEnv();
+
+			expect(mockLogger.error).not.toHaveBeenCalled();
+			expect(process.exit).not.toHaveBeenCalled();
+
+			expect(env).toEqual({
+				AUTH_PROVIDERS: ['corp'],
+				AUTH_CORP_PRESET: 'corp',
+				AUTH_CORP_PROTOCOL: 'openid',
+				AUTH_CORP_ALLOW_PUBLIC_REGISTRATION: false,
+				AUTH_CORP_ISSUER_DISCOVERY_MUST_SUCCEED: true,
+			});
 		});
 
 		test('refuses a provider neither the env nor its preset protocols', () => {

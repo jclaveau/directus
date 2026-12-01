@@ -12,7 +12,7 @@ import { stopSpawnedInstance } from '@utils/stop-spawned-instance';
 import { USER } from '@common/variables';
 import { writeExtensionPackage } from '@utils/write-extension-package';
 import { type ChildProcess, spawn } from 'child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { load as loadYaml } from 'js-yaml';
@@ -23,6 +23,7 @@ import { afterAll, afterEach, beforeAll, describe, expect } from 'vitest';
 const feature = loadFeature('./tests/db/routes/auth/email-provider-env.feature');
 
 type VariableRow = { variable: string; value: string };
+type SettingsRow = Record<string, string>;
 type ErrorsRow = { errors: string };
 type Row = { request: string; response: string };
 
@@ -178,7 +179,7 @@ describe.each(vendors)('%s', (vendor) => {
 
 	defineFeature(feature, (scenario) => {
 		for (const { title } of feature.scenarios) {
-			scenario(title, ({ given, when, then }) => {
+			scenario(title, ({ given, and, when, then }) => {
 				given.optional(
 					'these requests are sent:',
 					async (table: Row[]) => {
@@ -277,6 +278,88 @@ describe.each(vendors)('%s', (vendor) => {
 						'ldap-preset-probe': LDAP_PRESET_BUNDLE_DIRECTORY,
 					});
 				});
+
+				given.optional(
+					/^a preset bundle brings the preset "([^"]+)":$/,
+					async (presetName: string, table: VariableRow[]) => {
+						packageDirectory = await mkdtemp(
+							join(tmpdir(), 'email-provider-env-'),
+						);
+
+						const bundleDirectory = join(packageDirectory, 'preset-bundle');
+						await mkdir(bundleDirectory);
+
+						const bundleEntries = [
+							{
+								type: 'auth-provider-preset',
+								name: presetName,
+								// A value cell reads as YAML: 'false' a string, false a boolean
+								config: Object.fromEntries(
+									table.map(({ variable, value }) => {
+										return [variable, loadYaml(value)];
+									}),
+								),
+							},
+						];
+
+						await writeFile(
+							join(bundleDirectory, 'package.json'),
+							JSON.stringify({
+								name: 'preset-probe',
+								version: '0.0.0',
+								private: true,
+								type: 'module',
+								'directus:extension': {
+									type: 'bundle',
+									path: { app: 'app.mjs', api: 'api.mjs' },
+									host: '^10.10.0',
+								},
+							}),
+						);
+
+						await writeFile(
+							join(bundleDirectory, 'api.mjs'),
+							`export default ${JSON.stringify({
+								format: 'scalabus/1',
+								entries: bundleEntries,
+							})};\n`,
+						);
+
+						await writeFile(
+							join(bundleDirectory, 'app.mjs'),
+							'export default { format: \'scalabus/1\', entries: [] };\n',
+						);
+
+						await writeExtensionPackage(packageDirectory, {
+							'preset-probe': bundleDirectory,
+						});
+					},
+				);
+
+				and.optional(
+					'these directus_settings rows:',
+					async (table: SettingsRow[]) => {
+						for (const { id, ...settingsCells } of table) {
+							if (id !== '1') {
+								throw new Error(
+									'A directus_settings row has the id 1, not'
+										+ ` ${JSON.stringify(id)}.`,
+								);
+							}
+
+							const response = await request(getUrl(vendor))
+								.patch('/settings')
+								.send(Object.fromEntries(
+									Object.entries(settingsCells).map(([field, value]) => {
+										return [field, loadYaml(value)];
+									}),
+								))
+								.set('Authorization', `Bearer ${USER.ADMIN.TOKEN}`);
+
+							expect(response.statusCode).toEqual(200);
+						}
+					},
+				);
 
 				when(
 					'an instance starts with these variables:',

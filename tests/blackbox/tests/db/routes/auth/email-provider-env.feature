@@ -25,6 +25,11 @@ Feature: The password login is the email provider, listed like any other
   - An instance with the ldap preset bundle installed loads the package
     "ldap-preset-probe", which brings the preset "corp-ldap": PROTOCOL "ldap",
     CLIENT_URL "ldap://127.0.0.1:1".
+  - An instance with "a preset bundle brings the preset" installed loads a
+    bundle bringing that preset alone, whose variables are the table's: each
+    value cell reads as YAML, so 'false' is a string and false a boolean.
+  - A directus_settings row sets the settings every instance shares, put back
+    once the scenarios ran like a Given request's.
 
   Scenario: the email provider is listed like the others, and /auth/login is gone
     When an instance starts with these variables:
@@ -384,3 +389,42 @@ Feature: The password login is the email provider, listed like any other
       |             |       protocol: openid   |
       |             |       label: Google      |
       |             |       icon: google       |
+
+  Scenario: an instance refuses an empty AUTH_<P>_PROTOCOL beside a preset
+    Given the presets bundle is installed
+    When an instance starts with these variables:
+      | variable             | value        |
+      | AUTH_PROVIDERS       | email,google |
+      | AUTH_GOOGLE_PRESET   | google       |
+      | AUTH_GOOGLE_PROTOCOL |              |
+    Then it exits with code 1, logging these errors:
+      | errors                                                  |
+      | - >-                                                    |+
+      |   "AUTH_GOOGLE_PROTOCOL" is empty: unset it to take the |
+      |   protocol of its preset "google".                      |
+
+  Scenario: an instance casts the strings of a preset like the env's
+    Given a preset bundle brings the preset "corp":
+      | variable                  | value   |
+      | PROTOCOL                  | openid  |
+      | ALLOW_PUBLIC_REGISTRATION | 'false' |
+    And these directus_settings rows:
+      | id | public_registration |
+      | 1  | true                |
+    When an instance starts with these variables:
+      | variable                                | value              |
+      | AUTH_PROVIDERS                          | email,corp         |
+      | AUTH_CORP_PRESET                        | corp               |
+      | AUTH_CORP_ISSUER_URL                    | http://127.0.0.1:1 |
+      | AUTH_CORP_CLIENT_ID                     | corp-client        |
+      | AUTH_CORP_CLIENT_SECRET                 | corp-secret        |
+      | AUTH_CORP_ISSUER_DISCOVERY_MUST_SUCCEED | false              |
+    Then these requests get these responses:
+      | request     | response                             |
+      | method: GET | code: 200                            |+
+      | path: /auth | body:                                |
+      |             |   data:                              |
+      |             |     - name: email                    |
+      |             |       allowPublicRegistration: true  |
+      |             |     - name: corp                     |
+      |             |       allowPublicRegistration: false |
