@@ -383,6 +383,23 @@ describe('Services / Relations', () => {
 				'Invalid payload. one_field cannot be empty.',
 			);
 		});
+
+		it('refuses a meta.one_collection other than the relation\'s', async () => {
+			const service = new RelationsService({
+				knex: db,
+				schema,
+				accountability: admin,
+			});
+
+			await expect(service.updateOne(
+				'test',
+				'related',
+				{ meta: { one_collection: 'test' } } as Partial<Relation>,
+			)).rejects.toHaveProperty(
+				'message',
+				'Invalid payload. meta.one_collection cannot change on an update.',
+			);
+		});
 	});
 
 	describe('deleteOne', () => {

@@ -384,6 +384,15 @@ export class RelationsService {
 			});
 		}
 
+		const payloadOneCollection = relationPayload.meta?.one_collection;
+
+		if (payloadOneCollection !== undefined
+			&& payloadOneCollection !== existingRelation.related_collection) {
+			throw new InvalidPayloadError({
+				reason: 'meta.one_collection cannot change on an update',
+			});
+		}
+
 		// The FK is re-created off these and the payload's `schema`.
 		const relation: Partial<Relation> = {
 			...relationPayload,
