@@ -1,6 +1,6 @@
 ---
 name: project_directus_multi_identity_rulings
-description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (open, not merged, 2026-12-01); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
+description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (open, not merged, 2026-12-01; ships registry + presets only, Rules 50-53 unruled); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
 metadata:
   type: project
 ---
@@ -744,3 +744,22 @@ logout call the provider that opened the session.
   on that CI, its choices numbered from Rule 60. Its preset blackbox scenarios
   never had a right-reason red run (fix push cancelled it); rerunning
   `387ecf3bf6` is jean's call.
+- **#782 Rules 50-53, asked 2026-12-01, unruled** (A recommended on all four;
+  gherkin in the builder's report): 3 B is NOT built, #782 ships only the protocol
+  registry + presets, because oauth2/openid/saml/ldap each import 17-21 api modules
+  and a bundle reaches no api internal at runtime. 50 now direct imports / A a
+  protocol kit on the extension context (`context.auth`), protocols move to
+  `core-extensions/auth-protocol-<name>`. 51 now every auth env refusal runs after
+  the DB check + extension load / A only preset- and registry-dependent ones run
+  late. 52 now a preset giving ldap or saml escapes the out-of-scope check / A
+  check again after presets apply. 53 now two SSO routers (#622.3 deferred) / A one
+  `createSsoAuthRouter`, built with 50 A.
+- **#772 Rules 37-38, asked 2026-12-01, unruled** (autoreview at `1bcbfd3a1e`,
+  100%, comment 7317279448): 37 the identities read the migration grants an
+  `email` reader, now `kind,value` unfiltered / A email rows only / B email rows by
+  value + SSO rows by provider_email (recommended). 38 a link callback for a user
+  suspended since the link start, now links / A refuses `UserSuspendedError`
+  (recommended). Also fixed: down() refuses a shared SSO identifier, link retry
+  re-signs its cookie (26 C); `SsoProfile.emailVerified` removed; renames
+  `FLOW_PURPOSES`, `isAccountCreatorIdentity`, `linkUserId`,
+  `systemIdentitiesService`. #782 merged `1bcbfd3a1e` (head `432d6e0e`).
