@@ -7,7 +7,7 @@ import {
 	isDirectusError,
 } from '@directus/errors';
 import type { PrimaryKey, RegisterUserInput } from '@directus/types';
-import express, { type Router } from 'express';
+import express from 'express';
 import Joi from 'joi';
 import checkRateLimit from '../middleware/rate-limiter-registration.js';
 import { respond } from '../middleware/respond.js';

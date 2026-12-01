@@ -34,7 +34,6 @@ import { fileURLToPath } from 'node:url';
 import type { ReadStream } from 'node:fs';
 import { rolldown } from 'rolldown';
 import { rollup } from 'rollup';
-import { authProtocolKit } from '../auth/protocol-kit.js';
 import { registerAuthProtocol } from '../auth/protocol-registry.js';
 import { registerAuthProviderPreset } from '../auth/provider-presets.js';
 import { useBus } from '../bus/index.js';
@@ -454,10 +453,11 @@ export class ExtensionManager {
 				continue;
 			}
 
-			// Migrations and presets get no settings row
+			// Migrations, presets and protocols get no settings row
 			extension.entries = codeBundle.entries.flatMap((entry) => {
 				return entry.type === 'migration'
 					|| entry.type === 'auth-provider-preset'
+					|| entry.type === 'auth-protocol'
 					? []
 					: [{ type: entry.type, name: entry.name }];
 			});
@@ -1095,7 +1095,7 @@ export class ExtensionManager {
 				// Point 50 A: a protocol, like a preset, is its bundle's to enable
 				if (entry.type === 'auth-protocol') {
 					unregisterFunctions.push(
-						this.registerAuthProtocolEntry(entry.config, entry.name),
+						await this.registerAuthProtocolEntry(entry.config, entry.name),
 					);
 
 					continue;
@@ -1277,10 +1277,13 @@ export class ExtensionManager {
 	 * Register a protocol `AUTH_<P>_PROTOCOL` names, built from the extension
 	 * context and core's protocol kit (point 50 A)
 	 */
-	private registerAuthProtocolEntry(
+	private async registerAuthProtocolEntry(
 		protocolFactory: AuthProtocolFactory,
 		name: string,
-	): PromiseCallback {
+	): Promise<PromiseCallback> {
+		// The kit reaches the services and controllers, which import the manager
+		const { authProtocolKit } = await import('../auth/protocol-kit.js');
+
 		const protocolConfig = protocolFactory({
 			services,
 			env,

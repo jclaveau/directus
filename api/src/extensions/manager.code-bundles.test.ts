@@ -162,10 +162,14 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 	};
 });
 
+// The kit's real module reaches the services and the mailer
+vi.mock('../auth/protocol-kit.js', () => {
+	return { authProtocolKit: { kitMarker: 'protocol-kit' } };
+});
+
 const { ExtensionManager } = await import('./manager.js');
 const { findAuthProviderPreset } = await import('../auth/provider-presets.js');
 const { findAuthProtocol } = await import('../auth/protocol-registry.js');
-const { authProtocolKit } = await import('../auth/protocol-kit.js');
 
 afterEach(() => {
 	vi.resetAllMocks();
@@ -1178,8 +1182,17 @@ test('registers the protocol of a code bundle until a reload drops it', async ()
 
 	expect(findAuthProtocol('corp')).toBe(protocolConfig);
 
+	expect(manager.getExtension('module', 'auth-protocol-corp')).toEqual({
+		type: 'bundle',
+		name: 'auth-protocol-corp',
+		path: '/extensions/auth-protocol-corp',
+		entrypoint: { app: 'app.js', api: 'api.js' },
+		entriesFrom: 'code',
+		entries: [],
+	});
+
 	expect(protocolFactory).toHaveBeenCalledWith(expect.objectContaining({
-		auth: authProtocolKit,
+		auth: { kitMarker: 'protocol-kit' },
 	}));
 
 	mocks.extensions = { module: new Map(), registry: new Map() };
