@@ -55,6 +55,10 @@ export async function applyDiff(
 	await transaction(database, async (trx) => {
 		const collectionsService = new CollectionsService({ knex: trx, schema });
 
+		// A relational alias is refused until a relation names it, so it is
+		// created once the relations are.
+		const relationalAliasesToCreate: { collection: string; newField: Field }[] = [];
+
 		const getNestedCollectionsToCreate = (currentLevelCollection: string) =>
 			snapshotDiff.collections.filter(
 				({ diff }) => (diff[0] as DiffNew<Collection>).rhs?.meta?.group === currentLevelCollection,
@@ -83,11 +87,17 @@ export async function applyDiff(
 							}
 						});
 
+					for (const newField of fields.filter(isRelationalAlias)) {
+						relationalAliasesToCreate.push({ collection, newField });
+					}
+
 					try {
 						await collectionsService.createOne(
 							{
 								...diff[0].rhs,
-								fields,
+								fields: fields.filter((newField) => {
+									return isRelationalAlias(newField) === false;
+								}),
 							},
 							mutationOptions,
 						);
@@ -230,9 +240,6 @@ export async function applyDiff(
 			}
 		};
 
-		// A relational alias is refused until a relation names it, so it is
-		// created once the relations are.
-		const relationalAliasesToCreate: { collection: string; newField: Field }[] = [];
 		const relationalAliasesToUpdate: { collection: string; newValues: Field }[] = [];
 
 		for (const { collection, diff } of snapshotDiff.fields) {

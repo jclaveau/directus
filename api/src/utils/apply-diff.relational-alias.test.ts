@@ -49,7 +49,18 @@ vi.mock('./transaction.js', () => {
 vi.mock('../services/collections.js', () => {
 	return {
 		CollectionsService: vi.fn(function () {
-			return {};
+			return {
+				createOne: vi.fn(async (
+					newCollection: { collection: string; fields: { field: string }[] },
+				) => {
+					const inlineFields = newCollection.fields
+						.map((inlineField) => inlineField.field);
+
+					savedOrder.push(
+						`collection ${newCollection.collection} ${inlineFields.join()}`,
+					);
+				}),
+			};
 		}),
 	};
 });
@@ -245,6 +256,54 @@ describe('applyDiff of a relational alias', () => {
 		expect(savedOrder).toEqual([
 			'relation pin_item.owner',
 			'field update pin_owner.extra',
+		]);
+	});
+
+	it(oneLine`
+		creates the alias of a new collection once the relation naming it is
+	`, async () => {
+		await applyDiff(
+			currentSnapshot,
+			{
+				collections: [
+					{
+						collection: 'pin_owner',
+						diff: [
+							{
+								kind: 'N',
+								rhs: { collection: 'pin_owner', meta: {}, schema: {} },
+							},
+						],
+					},
+				],
+				fields: [
+					{
+						collection: 'pin_owner',
+						field: 'id',
+						diff: [
+							{
+								kind: 'N',
+								rhs: {
+									collection: 'pin_owner',
+									field: 'id',
+									type: 'integer',
+									meta: { special: null },
+								},
+							},
+						],
+					},
+					...snapshotDiff.fields,
+				],
+				relations: snapshotDiff.relations,
+			} as unknown as SnapshotDiff,
+			{ database: {} as any },
+		);
+
+		expect(savedOrder).toEqual([
+			'collection pin_owner id',
+			'field pin_item.owner',
+			'relation pin_item.owner',
+			'field pin_owner.owned_items',
 		]);
 	});
 });
