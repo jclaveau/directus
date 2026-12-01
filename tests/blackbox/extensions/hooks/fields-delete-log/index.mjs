@@ -6,7 +6,7 @@
 const LOGGED_COLLECTION = 'delete_owner';
 
 export default function registerHooks({ action }) {
-	action('fields.delete.mutated', async ({ payload, collection }, { database }) => {
+	action('fields.delete', async ({ payload, collection }, { database }) => {
 		if (collection !== LOGGED_COLLECTION) {
 			return;
 		}
