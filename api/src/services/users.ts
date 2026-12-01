@@ -409,8 +409,6 @@ export class UsersService extends ItemsService {
 		const someActive = data.some((payload) => !('status' in payload) || payload['status'] === 'active');
 
 		try {
-			const createdIdentities: Partial<UserIdentity>[] = [];
-
 			for (const payload of data) {
 				this.refuseIdentityKeys(payload);
 
@@ -429,17 +427,12 @@ export class UsersService extends ItemsService {
 
 				refuseNonBooleanPrimary(nestedIdentities.created);
 
-				const identityRows = nestedIdentities.created;
-
-				if (identityRows.length === 0) {
+				if (nestedIdentities.created.length === 0) {
 					throw new InvalidPayloadError({ reason: 'A user needs an identity' });
 				}
-
-				createdIdentities.push(...identityRows);
 			}
 
-			await this.checkEmailIdentityValues(createdIdentities);
-
+			// Point 11 A: the nested UserIdentitiesService checks the addresses
 			if (passwords.length) {
 				await this.checkPasswordPolicy(passwords);
 			}

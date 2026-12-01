@@ -47,6 +47,24 @@ Feature: A single user's password is checked against the password policy
       | 3       | directus_user_identities | 3      | 1      | 0      | 0      |
       | 3       | directus_users           | 2      | 1      | 0      | 0      |
 
+  Scenario: a user created with a held address and a refused password names the password
+    Given these requests are sent:
+      | request                            | response  |
+      | method: PATCH                      | code: 200 |+
+      | path: /settings                    |           |
+      | payload:                           |           |
+      |   auth_password_policy: /^.{30,}$/ |           |
+    Then these requests get these responses:
+      | request                        | response                         |
+      | method: POST                   | code: 400                        |+
+      | path: /users                   | body:                            |
+      | payload:                       |   errors:                        |
+      |   first_name: held-<run>       |     - message: >-                |
+      |   identities:                  |         Validation failed for    |
+      |     - kind: email              |         field "password". Value  |
+      |       value: admin@example.com |         doesn't have the correct |
+      |   password: too-short          |         format.                  |
+
   Scenario: a batch creating a user with an empty password is checked like a single create
     Given these requests are sent:
       | request                            | response  |

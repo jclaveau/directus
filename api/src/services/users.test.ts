@@ -25,7 +25,12 @@ import { useLogger } from '../logger/index.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { transaction } from '../utils/transaction.js';
 import { withMeta } from '../utils/read-meta.js';
-import { ItemsService, MailService, UsersService } from './index.js';
+import {
+	ItemsService,
+	MailService,
+	UserIdentitiesService,
+	UsersService,
+} from './index.js';
 import { SettingsService } from './settings.js';
 import { readPublicRegistrationOrRefuse } from './users.js';
 
@@ -168,22 +173,13 @@ describe('Integration Tests', () => {
 		describe('createMany', () => {
 			vi.spyOn(ItemsService.prototype, 'createMany').mockResolvedValue([1]);
 
-			it('should not checkUniqueEmails', async () => {
-				await service.createMany([
-					{ identities: [{ kind: 'github', value: 'octocat' }] },
-				]);
-
-				expect(checkUniqueEmailsSpy).not.toBeCalled();
-			});
-
-			it('should checkUniqueEmails once', async () => {
+			it('leaves the address checks to the identities (point 11 A)', async () => {
 				await service.createMany([{
 					identities: [{ kind: 'email', value: 'test@example.com' }],
 					password: 'testpassword',
 				}]);
 
-				expect(checkUniqueEmailsSpy).toBeCalledTimes(1);
-				expect(checkUniqueEmailsSpy).toHaveBeenCalledWith(['test@example.com']);
+				expect(checkUniqueEmailsSpy).not.toBeCalled();
 
 				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
 					[{
@@ -209,7 +205,7 @@ describe('Integration Tests', () => {
 				);
 			});
 
-			it('checks the addresses of a create-shaped identities payload', async () => {
+			it('creates a user from a create-shaped identities payload', async () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
@@ -220,7 +216,16 @@ describe('Integration Tests', () => {
 				}], opts);
 
 				expect(opts.preMutationError).toBe(undefined);
-				expect(checkUniqueEmailsSpy).toHaveBeenCalledWith(['ada@example.com']);
+
+				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
+					[{
+						identities: {
+							create: [{ kind: 'email', value: 'ada@example.com' }],
+						},
+						password: 'testpassword',
+					}],
+					{ userIntegrityCheckFlags: UserIntegrityCheckFlag.UserLimits },
+				);
 			});
 
 			it('should not checkPasswordPolicy', async () => {
@@ -301,26 +306,20 @@ describe('Integration Tests', () => {
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
 					reason: 'A user needs an identity',
 				}));
-
-				expect(checkUniqueEmailsSpy).not.toBeCalled();
 			});
 
-			it('refuses an empty email', async () => {
+			it('refuses an empty email through its identity (point 11 A)', async () => {
 				const opts: MutationOptions = {};
 
-				await service.createMany(
-					[{
-						identities: [{ kind: 'email', value: '' }],
-						password: 'testpassword',
-					}],
+				await new UserIdentitiesService({ knex: db, schema }).createMany(
+					[{ user: 'user-id-1', kind: 'email', value: '' }],
 					opts,
 				);
 
-				expect(opts.preMutationError).toStrictEqual(new FailedValidationError({
-					field: 'value',
-					type: 'email',
-					path: [],
-				}));
+				expect(opts.preMutationError?.message).toBe(oneLine`
+					Validation failed for field "value". Value has to be a valid email
+					address.
+				`);
 			});
 
 			it.each([
@@ -1585,73 +1584,35 @@ describe('Integration Tests', () => {
 		});
 
 		describe('email uniqueness', () => {
-			it('refuses two new users whose emails differ by casing only', async () => {
-				checkUniqueEmailsSpy.mockImplementationOnce(usersCheckUniqueEmails);
+			it('refuses two addresses differing by casing (point 11 A)', async () => {
 				const opts: MutationOptions = {};
 
-				// As ItemsService.createMany throws a stored refusal
-				vi.mocked(ItemsService.prototype.createMany)
-					.mockRejectedValueOnce(new RecordNotUniqueError({
-						collection: 'directus_user_identities',
-						field: 'value',
-						value: '[ada@example.com]',
-					}));
+				await new UserIdentitiesService({ knex: db, schema }).createMany([
+					{ user: 'user-id-1', kind: 'email', value: 'Ada@example.com' },
+					{ user: 'user-id-2', kind: 'email', value: 'ada@example.com' },
+				], opts);
 
-				await expect(service.createMany([
-					{
-						identities: [{ kind: 'email', value: 'Ada@example.com' }],
-						password: 'first-password',
-					},
-					{
-						identities: [{ kind: 'email', value: 'ada@example.com' }],
-						password: 'second-password',
-					},
-				], opts)).rejects.toStrictEqual(new RecordNotUniqueError({
-					collection: 'directus_user_identities',
-					field: 'value',
-					value: '[ada@example.com]',
-				}));
-
-				expect(opts.preMutationError).toStrictEqual(new RecordNotUniqueError({
-					collection: 'directus_user_identities',
-					field: 'value',
-					value: '[ada@example.com]',
-				}));
+				expect(opts.preMutationError?.message).toBe(oneLine`
+					Value "[ada@example.com]" for field "value" in collection
+					"directus_user_identities" has to be unique.
+				`);
 			});
 
-			it('refuses an email another user holds in any casing', async () => {
-				checkUniqueEmailsSpy.mockImplementationOnce(usersCheckUniqueEmails);
-
+			it('refuses an address another user holds (point 11 A)', async () => {
 				tracker.on.select('directus_user_identities')
 					.response([{ value: 'ada@example.com' }]);
 
 				const opts: MutationOptions = {};
 
-				// As ItemsService.createMany throws a stored refusal
-				vi.mocked(ItemsService.prototype.createMany)
-					.mockRejectedValueOnce(new RecordNotUniqueError({
-						collection: 'directus_user_identities',
-						field: 'value',
-						value: '[ada@example.com]',
-					}));
-
-				await expect(service.createMany(
-					[{
-						identities: [{ kind: 'email', value: 'Ada@Example.com' }],
-						password: 'new-password',
-					}],
+				await new UserIdentitiesService({ knex: db, schema }).createMany(
+					[{ user: 'user-id-1', kind: 'email', value: 'Ada@Example.com' }],
 					opts,
-				)).rejects.toStrictEqual(new RecordNotUniqueError({
-					collection: 'directus_user_identities',
-					field: 'value',
-					value: '[ada@example.com]',
-				}));
+				);
 
-				expect(opts.preMutationError).toStrictEqual(new RecordNotUniqueError({
-					collection: 'directus_user_identities',
-					field: 'value',
-					value: '[ada@example.com]',
-				}));
+				expect(opts.preMutationError?.message).toBe(oneLine`
+					Value "[ada@example.com]" for field "value" in collection
+					"directus_user_identities" has to be unique.
+				`);
 
 				expect(tracker.history.select[0]?.sql).toBe(oneLine`
 					select "value" from "directus_user_identities"
