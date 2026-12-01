@@ -42,6 +42,13 @@ tag syntax and exit rules are in its header. What the header does not say:
   changes (477a0f48d1); codecov/patch and CodeQL still count it
   ([[project_directus_codecov_aggregate_patch_gate]]).
 
+- Moving code into `packages/core-extensions/*` (#782 50 A): the audit scanned only
+  `api/src`, so ldap/saml tags read as missing (now scans core-extensions too), and a
+  move silently drops every `bb-*` tag (14 `#619` + 2 `#753` re-added). Grep tags old
+  vs new after a move.
+- A base edit merged into a moved file conflicts modify/delete; "keep deleted" drops
+  it silently (38 A ldap test, `#753` tag drop): port it to the new package by hand.
+
 **Why:** #769's first audit run listed 6 unrun lines; tagging the 4 code lines gave 0 gaps.
 
 **How to apply:** adding or sweeping tags. jean asked 2026-11-25 to flag in #769 every

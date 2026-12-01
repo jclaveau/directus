@@ -1,6 +1,6 @@
 ---
 name: project_directus_multi_identity_rulings
-description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (open, not merged, 2026-12-01; ships registry + presets only, Rules 50-53 unruled); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
+description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (open, not merged, 2026-12-01; Rules 50-53 A + 60 A ruled and built, head 598462acdc; Rules 54 image-ships-bundles and 55 oauth2-takes-openid-callback unruled); 37 B + 38 A built in #772 (head bc5f5cdd42, 100%); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
 metadata:
   type: project
 ---
@@ -777,3 +777,9 @@ logout call the provider that opened the session.
   31 A) run after the extensions load; renames + email protocol stay before the
   DB. 52 A: the out-of-scope check runs again after the presets apply. 53 A: one
   `createSsoAuthRouter` for oauth2 + openid, built with 50 A (#622.3).
+- **Built 2026-12-01:** #772 head `bc5f5cdd42` (37 B + 38 A, 100%). #782 head
+  `598462acdc` (50-53 A, patch cov 98.38%; blackbox shard 2 red twice, builder
+  rerunning once). Open on #782: Rule 54 (Docker image ships the 4 protocol
+  bundles? now none / A all four), Rule 55 (53 A made oauth2 take openid's
+  callback: a bad flow cookie redirects INVALID_CREDENTIALS, was 401; A keeps 401).
+  Next: #772 Rule 39+, #782 builder 56+.
