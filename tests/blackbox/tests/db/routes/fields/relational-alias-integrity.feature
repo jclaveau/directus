@@ -168,6 +168,7 @@ Feature: A relational alias is created once a relation names it
       |     - id                                       |                  |
       | method: GET                                    | code: 200        |+
       | path: /items/tests_extensions_log              | body:            |
+      | eventually: true                               |                  |
       | query:                                         |   data:          |
       |   filter:                                      |     - value: '1' |
       |     key:                                       |                  |
