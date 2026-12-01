@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { findFirstIdentity, userEmail } from '@/utils/user-email';
+import { userEmail } from '@/utils/user-email';
 
 test('Returns the value of the identity flagged primary', () => {
 	expect(
@@ -87,22 +87,4 @@ test('Returns null for a user whose identities are not readable', () => {
 	expect(userEmail({ identities: [] })).toBe(null);
 	expect(userEmail({})).toBe(null);
 	expect(userEmail(null)).toBe(null);
-});
-
-test('Finds the flagged identity, else the oldest', () => {
-	expect(
-		findFirstIdentity([
-			{ id: 'newer', primary: false, date_created: '2026-02-01' },
-			{ id: 'older', primary: false, date_created: '2026-01-01' },
-		]),
-	).toEqual({ id: 'older', primary: false, date_created: '2026-01-01' });
-
-	expect(
-		findFirstIdentity([
-			{ id: 'older', primary: false, date_created: '2026-01-01' },
-			{ id: 'flagged', primary: true, date_created: '2026-02-01' },
-		]),
-	).toEqual({ id: 'flagged', primary: true, date_created: '2026-02-01' });
-
-	expect(findFirstIdentity([])).toBe(undefined);
 });

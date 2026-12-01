@@ -1,17 +1,23 @@
 import { InvalidPayloadError } from '@directus/errors';
-import type { AbstractServiceOptions, PrimaryKey } from '@directus/types';
+import type {
+	AbstractServiceOptions,
+	PrimaryKey,
+	SchemaOverview,
+} from '@directus/types';
 import type { Knex } from 'knex';
 import { authenticator } from 'otplib';
 import getDatabase from '../database/index.js';
 import { ItemsService } from './items.js';
-import { fetchPasswordAddress } from '../auth/utils/user-identities.js';
+import { UserIdentitiesService } from './user-identities.js';
 
 export class TFAService {
 	knex: Knex;
+	schema: SchemaOverview;
 	itemsService: ItemsService;
 
 	constructor(options: AbstractServiceOptions) {
 		this.knex = options.knex || getDatabase();
+		this.schema = options.schema;
 		this.itemsService = new ItemsService('directus_users', options);
 	}
 
@@ -36,7 +42,10 @@ export class TFAService {
 			.where({ id: key })
 			.first();
 
-		const userEmail = await fetchPasswordAddress(this.knex, String(key));
+		const userEmail = await new UserIdentitiesService({
+			knex: this.knex,
+			schema: this.schema,
+		}).readPasswordAddress(String(key));
 
 		if (user?.tfa_secret !== null) {
 			throw new InvalidPayloadError({ reason: 'TFA Secret is already set for this user' });

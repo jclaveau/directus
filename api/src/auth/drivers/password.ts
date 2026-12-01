@@ -20,10 +20,8 @@ import asyncHandler from '../../utils/async-handler.js';
 import { getIPFromReq } from '../../utils/get-ip-from-req.js';
 import { stall } from '../../utils/stall.js';
 import { AuthDriver } from '../auth.js';
-import {
-	fetchPasswordLoginIdentity,
-	EMAIL_IDENTITY_KIND,
-} from '../utils/user-identities.js';
+import { UserIdentitiesService } from '../../services/user-identities.js';
+import { EMAIL_IDENTITY_KIND } from '../utils/user-identities.js';
 
 export class PasswordAuthDriver extends AuthDriver {
 	constructor(options: AuthDriverOptions, config: Record<string, any>) {
@@ -44,7 +42,10 @@ export class PasswordAuthDriver extends AuthDriver {
 			throw new InvalidCredentialsError();
 		}
 
-		const identity = await fetchPasswordLoginIdentity(this.knex, payload['email']);
+		const identity = await new UserIdentitiesService({
+			knex: this.knex,
+			schema: this.schema,
+		}).readPasswordLoginIdentity(payload['email']);
 
 		if (!identity) {
 			throw new InvalidCredentialsError();

@@ -2,7 +2,7 @@ import { InvalidCredentialsError } from '@directus/errors';
 import knex from 'knex';
 import { MockClient } from 'knex-mock-client';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { fetchPasswordLoginIdentity } from '../utils/user-identities.js';
+import { UserIdentitiesService } from '../../services/user-identities.js';
 import { PasswordAuthDriver } from './password.js';
 
 vi.mock('../../auth.js', () => ({ getAuthProvider: vi.fn() }));
@@ -13,10 +13,15 @@ vi.mock('../../services/authentication.js', () => {
 
 vi.mock('../../middleware/respond.js', () => ({ respond: vi.fn() }));
 
-vi.mock('../utils/user-identities.js', async (importOriginal) => {
+const { readPasswordLoginIdentity } = vi.hoisted(() => {
+	return { readPasswordLoginIdentity: vi.fn() };
+});
+
+vi.mock('../../services/user-identities.js', () => {
 	return {
-		...(await importOriginal<object>()),
-		fetchPasswordLoginIdentity: vi.fn(),
+		UserIdentitiesService: vi.fn(function () {
+			return { readPasswordLoginIdentity };
+		}),
 	};
 });
 
@@ -28,7 +33,7 @@ afterEach(() => {
 
 describe('PasswordAuthDriver', () => {
 	test('getIdentity answers the email identity', async () => {
-		vi.mocked(fetchPasswordLoginIdentity).mockResolvedValue({
+		readPasswordLoginIdentity.mockResolvedValue({
 			id: 'identity-1',
 			user: 'user-id-1',
 			kind: 'email',
@@ -50,8 +55,12 @@ describe('PasswordAuthDriver', () => {
 			value: 'ada@example.com',
 		});
 
-		expect(fetchPasswordLoginIdentity)
-			.toHaveBeenCalledWith(db, 'ada@example.com');
+		expect(UserIdentitiesService).toHaveBeenCalledWith({
+			knex: db,
+			schema: {},
+		});
+
+		expect(readPasswordLoginIdentity).toHaveBeenCalledWith('ada@example.com');
 	});
 
 	test('refuses a payload without email before any lookup', async () => {
@@ -65,7 +74,7 @@ describe('PasswordAuthDriver', () => {
 			linkUser: null,
 		})).rejects.toStrictEqual(new InvalidCredentialsError());
 
-		expect(fetchPasswordLoginIdentity).not.toHaveBeenCalled();
+		expect(readPasswordLoginIdentity).not.toHaveBeenCalled();
 	});
 
 	test('logs in with an email identity, whatever its name', () => {
@@ -89,7 +98,7 @@ describe('PasswordAuthDriver', () => {
 	});
 
 	test('refuses an email no identity holds', async () => {
-		vi.mocked(fetchPasswordLoginIdentity).mockResolvedValue(undefined);
+		readPasswordLoginIdentity.mockResolvedValue(undefined);
 
 		const passwordDriver = new PasswordAuthDriver(
 			{ knex: db, schema: {} as any },

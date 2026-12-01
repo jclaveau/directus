@@ -9,10 +9,22 @@ import { FailedValidationError } from '@directus/validation';
 import Joi from 'joi';
 import {
 	EMAIL_IDENTITY_KIND,
+	fetchIdentityByKindValue,
 	IDENTITIES_COLLECTION,
 } from '../auth/utils/user-identities.js';
 import type { UserIdentity } from '../types/index.js';
 import { ItemsService } from './items.js';
+
+/**
+ * Point 1 B: an account's first identity first, the one flagged `primary`,
+ * else the oldest, the smaller id on a tie; `findFirstIdentity` of
+ * `@directus/utils` orders identities read in memory the same way.
+ */
+const FIRST_IDENTITY_ORDER: { column: string; order: 'asc' | 'desc' }[] = [
+	{ column: 'primary', order: 'desc' },
+	{ column: 'date_created', order: 'asc' },
+	{ column: 'id', order: 'asc' },
+];
 
 /** The only key of an identity its owner writes after it is added */
 const PATCHABLE_IDENTITY_KEYS = ['primary'];
@@ -76,6 +88,67 @@ export function refuseInvalidEmails(emailAddresses: string[]): void {
 export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	constructor(options: AbstractServiceOptions) {
 		super(IDENTITIES_COLLECTION, options);
+	}
+
+	/** Point 1 B: the identity the account is shown and mailed by */
+	async readFirstIdentity(userId: string): Promise<UserIdentity | undefined> {
+		return await this.knex
+			.select<UserIdentity>('*')
+			.from(IDENTITIES_COLLECTION)
+			.where('user', userId)
+			.orderBy(FIRST_IDENTITY_ORDER)
+			.first();
+	}
+
+	/**
+	 * Point 8 A: the address an account is mailed at, from its first identity
+	 * holding one. An email identity's address is its value, an SSO one's the
+	 * `email` its provider sent.
+	 */
+	async readPasswordAddress(userId: string): Promise<string | null> {
+		type AddressRow = Pick<UserIdentity, 'kind' | 'value' | 'provider_email'>;
+
+		const identityRows: AddressRow[] = await this.knex
+			.select('kind', 'value', 'provider_email')
+			.from(IDENTITIES_COLLECTION)
+			.where('user', userId)
+			.orderBy(FIRST_IDENTITY_ORDER);
+
+		for (const identityRow of identityRows) {
+			const identityAddress = identityRow.kind === EMAIL_IDENTITY_KIND
+				? identityRow.value
+				: identityRow.provider_email;
+
+			if (identityAddress) {
+				return identityAddress;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * The email identity a password login is made with: a verified one, or the
+	 * account's first identity whatever its `verified`.
+	 */
+	async readPasswordLoginIdentity(
+		emailAddress: string,
+	): Promise<UserIdentity | undefined> {
+		const emailIdentity = await fetchIdentityByKindValue(
+			this.knex,
+			EMAIL_IDENTITY_KIND,
+			emailAddress,
+		);
+
+		if (!emailIdentity || emailIdentity.verified) {
+			return emailIdentity;
+		}
+
+		const firstIdentity = await this.readFirstIdentity(emailIdentity.user);
+
+		return firstIdentity?.id === emailIdentity.id
+			? emailIdentity
+			: undefined;
 	}
 
 	/**

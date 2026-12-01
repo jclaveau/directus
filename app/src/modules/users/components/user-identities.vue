@@ -4,7 +4,7 @@ import { useServerStore } from '@/stores/server';
 import { getRootPath } from '@/utils/get-root-path';
 import { notify } from '@/utils/notify';
 import { unexpectedError } from '@/utils/unexpected-error';
-import { findFirstIdentity } from '@/utils/user-email';
+import { findFirstIdentity } from '@directus/utils';
 import formatTitle from '@directus/format-title';
 import type { UserIdentity } from '@directus/types';
 import { computed, onMounted, ref } from 'vue';

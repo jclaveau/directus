@@ -1,4 +1,5 @@
 import type { UserIdentity } from '@directus/types';
+import { findFirstIdentity } from '@directus/utils';
 
 type IdentityList = (string | Partial<UserIdentity>)[];
 
@@ -18,23 +19,4 @@ export function userEmail(
 	}
 
 	return null;
-}
-
-export function findFirstIdentity(
-	identities: IdentityList,
-): Partial<UserIdentity> | undefined {
-	const identityRows = identities.filter((identity) => {
-		return typeof identity === 'object' && identity !== null;
-	}) as Partial<UserIdentity>[];
-
-	return [...identityRows].sort((left, right) => {
-		if (Boolean(left.primary) !== Boolean(right.primary)) {
-			return left.primary
-				? -1
-				: 1;
-		}
-
-		return String(left.date_created ?? '')
-			.localeCompare(String(right.date_created ?? ''));
-	})[0];
 }

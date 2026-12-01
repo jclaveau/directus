@@ -259,3 +259,149 @@ test('the api\'s own write of an identity\'s SSO fields goes through', async () 
 		{},
 	);
 });
+
+test('readFirstIdentity takes the flagged row, then the oldest', async () => {
+	tracker.on.select('directus_user_identities').response({
+		id: 'identity-own-github',
+		kind: 'github',
+	});
+
+	expect(await new UserIdentitiesService({ knex: db, schema })
+		.readFirstIdentity('user-own')).toEqual({
+		id: 'identity-own-github',
+		kind: 'github',
+	});
+
+	expect(tracker.history.select[0]!.sql).toBe(
+		'select * from "directus_user_identities" where "user" = $1'
+		+ ' order by "primary" desc, "date_created" asc, "id" asc limit $2',
+	);
+
+	expect(tracker.history.select[0]!.bindings).toEqual(['user-own', 1]);
+});
+
+test('readPasswordLoginIdentity is undefined for an unheld address', async () => {
+	tracker.on.select('directus_user_identities').response(undefined);
+
+	expect(await new UserIdentitiesService({ knex: db, schema })
+		.readPasswordLoginIdentity('Nobody@Example.com')).toBe(undefined);
+
+	expect(tracker.history.select.length).toBe(1);
+});
+
+test('readPasswordLoginIdentity takes a verified address', async () => {
+	tracker.on.select('directus_user_identities').response({
+		id: 'identity-own-email',
+		user: 'user-own',
+		verified: true,
+	});
+
+	expect(await new UserIdentitiesService({ knex: db, schema })
+		.readPasswordLoginIdentity('Own@Example.com')).toEqual({
+		id: 'identity-own-email',
+		user: 'user-own',
+		verified: true,
+	});
+
+	expect(tracker.history.select[0]!.bindings).toEqual([
+		'email',
+		'own@example.com',
+		1,
+	]);
+
+	expect(tracker.history.select.length).toBe(1);
+});
+
+test('readPasswordLoginIdentity takes the unverified first identity', async () => {
+	tracker.on.select('LOWER').responseOnce({
+		id: 'identity-own-email',
+		user: 'user-own',
+		verified: false,
+	});
+
+	tracker.on.select('order by').responseOnce({
+		id: 'identity-own-email',
+		user: 'user-own',
+		verified: false,
+	});
+
+	expect(await new UserIdentitiesService({ knex: db, schema })
+		.readPasswordLoginIdentity('own@example.com')).toEqual({
+		id: 'identity-own-email',
+		user: 'user-own',
+		verified: false,
+	});
+
+	expect(tracker.history.select[1]!.bindings).toEqual(['user-own', 1]);
+});
+
+test('readPasswordLoginIdentity refuses an unverified later address', async () => {
+	tracker.on.select('LOWER').responseOnce({
+		id: 'identity-own-email-new',
+		user: 'user-own',
+		verified: false,
+	});
+
+	tracker.on.select('order by').responseOnce({
+		id: 'identity-own-email',
+		user: 'user-own',
+		verified: true,
+	});
+
+	expect(await new UserIdentitiesService({ knex: db, schema })
+		.readPasswordLoginIdentity('own.new@example.com')).toBe(undefined);
+});
+
+test('readPasswordAddress is null for an account without an email', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ kind: 'github', value: '12345', provider_email: null },
+	]);
+
+	expect(await new UserIdentitiesService({ knex: db, schema })
+		.readPasswordAddress('user-own')).toBe(null);
+});
+
+test('readPasswordAddress returns the email shown first', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ kind: 'email', value: 'own@example.com', provider_email: null },
+		{ kind: 'email', value: 'own.old@example.com', provider_email: null },
+	]);
+
+	expect(await new UserIdentitiesService({ knex: db, schema })
+		.readPasswordAddress('user-own')).toBe('own@example.com');
+});
+
+test('readPasswordAddress takes an SSO row email (point 8 A)', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ kind: 'github', value: '12345', provider_email: 'own@example.com' },
+		{ kind: 'email', value: 'own.old@example.com', provider_email: null },
+	]);
+
+	expect(await new UserIdentitiesService({ knex: db, schema })
+		.readPasswordAddress('user-own')).toBe('own@example.com');
+});
+
+test('readPasswordAddress skips an SSO row with no email (point 8 A)', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ kind: 'github', value: '12345', provider_email: null },
+		{ kind: 'email', value: 'own@example.com', provider_email: null },
+	]);
+
+	expect(await new UserIdentitiesService({ knex: db, schema })
+		.readPasswordAddress('user-own')).toBe('own@example.com');
+});
+
+test('readPasswordAddress orders the flagged row, then the oldest', async () => {
+	tracker.on.select('directus_user_identities').response([]);
+
+	await new UserIdentitiesService({ knex: db, schema })
+		.readPasswordAddress('user-own');
+
+	expect(tracker.history.select[0]!.sql).toBe(
+		'select "kind", "value", "provider_email" from "directus_user_identities"'
+		+ ' where "user" = $1'
+		+ ' order by "primary" desc, "date_created" asc, "id" asc',
+	);
+
+	expect(tracker.history.select[0]!.bindings).toEqual(['user-own']);
+});

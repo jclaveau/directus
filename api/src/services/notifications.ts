@@ -14,8 +14,8 @@ import { queueAfterCommit } from '../utils/transaction.js';
 import { Url } from '../utils/url.js';
 import { ItemsService } from './items.js';
 import { MailService } from './mail/index.js';
+import { UserIdentitiesService } from './user-identities.js';
 import { UsersService } from './users.js';
-import { fetchPasswordAddress } from '../auth/utils/user-identities.js';
 
 const env = useEnv();
 const logger = useLogger();
@@ -35,7 +35,10 @@ export class NotificationsService extends ItemsService<Notification> {
 				{ fields: ['id', 'email_notifications', 'role'] },
 			);
 
-			const recipientEmail = await fetchPasswordAddress(this.knex, user['id']);
+			const recipientEmail = await new UserIdentitiesService({
+				knex: this.knex,
+				schema: this.schema,
+			}).readPasswordAddress(user['id']);
 
 			if (recipientEmail && user['email_notifications'] === true) {
 				const manageUserAccountUrl = new Url(env['PUBLIC_URL'])

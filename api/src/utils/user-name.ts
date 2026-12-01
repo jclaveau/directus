@@ -1,4 +1,5 @@
-import type { MaybeWithMeta, User, UserIdentity } from '@directus/types';
+import type { MaybeWithMeta, User } from '@directus/types';
+import { findFirstIdentity } from '@directus/utils';
 import { EMAIL_IDENTITY_KIND } from '../auth/utils/user-identities.js';
 
 export function userName(user: MaybeWithMeta<Partial<User>>): string {
@@ -22,27 +23,4 @@ export function userName(user: MaybeWithMeta<Partial<User>>): string {
 	}
 
 	return 'Unknown User';
-}
-
-/**
- * The identity an account is shown by: the one flagged `primary`, else the
- * oldest. A reader reads its own identities only.
- */
-function findFirstIdentity(
-	identities: (string | Partial<UserIdentity>)[],
-): Partial<UserIdentity> | undefined {
-	const identityRows = identities.filter((identity) => {
-		return typeof identity === 'object';
-	}) as Partial<UserIdentity>[];
-
-	return [...identityRows].sort((left, right) => {
-		if (Boolean(left.primary) !== Boolean(right.primary)) {
-			return left.primary
-				? -1
-				: 1;
-		}
-
-		return String(left.date_created ?? '')
-			.localeCompare(String(right.date_created ?? ''));
-	})[0];
 }

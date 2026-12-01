@@ -128,7 +128,7 @@ import { getMilliseconds } from '../utils/get-milliseconds.js';
 import { stringByteSize } from '../utils/get-string-byte-size.js';
 import { shouldClearCache } from '../utils/should-clear-cache.js';
 import { transaction } from '../utils/transaction.js';
-import { fetchPasswordAddress } from '../auth/utils/user-identities.js';
+import { UserIdentitiesService } from './user-identities.js';
 
 /**
  * A whole number inside the range the field accepts, or the answer saying it
@@ -1004,7 +1004,10 @@ export class UtilsService {
 		}
 
 		try {
-			return await fetchPasswordAddress(this.knex, user);
+			return await new UserIdentitiesService({
+				knex: this.knex,
+				schema: this.schema,
+			}).readPasswordAddress(user);
 		}
 		catch {
 			// The key is editable by hand, and a database asked to match a uuid
