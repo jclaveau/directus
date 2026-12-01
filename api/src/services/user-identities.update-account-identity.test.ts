@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
-import { ItemsService, UsersService } from './index.js';
+import { ItemsService, UserIdentitiesService } from './index.js';
 
 vi.mock('../../src/database/index', () => {
 	return {
@@ -51,7 +51,7 @@ const schema = new SchemaBuilder()
 // turns every mock client of the file to pg
 const pgDatabase = knex.default({ client: MockClient, dialect: 'pg' });
 const tracker = createTracker(pgDatabase);
-const service = new UsersService({ knex: pgDatabase, schema });
+const service = new UserIdentitiesService({ knex: pgDatabase, schema });
 
 afterEach(() => {
 	tracker.reset();
@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 test('refuses rewriting the value of an identity', async () => {
-	await expect(service.updateIdentity(
+	await expect(service.updateAccountIdentity(
 		'user-id-1',
 		'identity-id-1',
 		{ value: 'new@example.com' },
@@ -72,7 +72,7 @@ test('refuses rewriting the value of an identity', async () => {
 });
 
 test('refuses any key but primary (point 6 C)', async () => {
-	await expect(service.updateIdentity(
+	await expect(service.updateAccountIdentity(
 		'user-id-1',
 		'identity-id-1',
 		{ verified: true },
@@ -84,7 +84,7 @@ test('refuses any key but primary (point 6 C)', async () => {
 });
 
 test('refuses a primary flag sent as a string (point 18 A)', async () => {
-	await expect(service.updateIdentity(
+	await expect(service.updateAccountIdentity(
 		'user-id-1',
 		'identity-id-1',
 		{ primary: 'false' as any },
@@ -100,7 +100,7 @@ test('refuses an identity of another account', async () => {
 		{ id: 'identity-id-1', primary: true },
 	]);
 
-	await expect(service.updateIdentity(
+	await expect(service.updateAccountIdentity(
 		'user-id-1',
 		'identity-id-9',
 		{ primary: true },
@@ -120,7 +120,7 @@ test('flags an identity primary, the service unflagging the others', async () =>
 	const updateOne = vi.spyOn(ItemsService.prototype, 'updateOne')
 		.mockResolvedValue('8e2b4c10-5d3a-4f6e-9a7b-0000000000a2');
 
-	await service.updateIdentity(
+	await service.updateAccountIdentity(
 		'user-id-1',
 		'8e2b4c10-5d3a-4f6e-9a7b-0000000000a2',
 		{ primary: true },
@@ -147,7 +147,7 @@ test('unflags an identity and leaves the others', async () => {
 	const updateOne = vi.spyOn(ItemsService.prototype, 'updateOne')
 		.mockResolvedValue('8e2b4c10-5d3a-4f6e-9a7b-0000000000b2');
 
-	await service.updateIdentity(
+	await service.updateAccountIdentity(
 		'user-id-1',
 		'8e2b4c10-5d3a-4f6e-9a7b-0000000000b2',
 		{ primary: false },
@@ -169,7 +169,7 @@ test('writes nothing for an empty payload on an own identity', async () => {
 	const updateMany = vi.spyOn(ItemsService.prototype, 'updateMany');
 	const updateOne = vi.spyOn(ItemsService.prototype, 'updateOne');
 
-	await service.updateIdentity(
+	await service.updateAccountIdentity(
 		'user-id-1',
 		'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 		{},
@@ -188,7 +188,7 @@ test('flushes the response cache once on a removal (point 3 A)', async () => {
 	vi.spyOn(ItemsService.prototype, 'deleteMany')
 		.mockResolvedValueOnce(['8e2b4c10-5d3a-4f6e-9a7b-0000000000e1']);
 
-	await service.removeIdentity(
+	await service.removeAccountIdentity(
 		'user-id-1',
 		'8e2b4c10-5d3a-4f6e-9a7b-0000000000e1',
 	);
@@ -205,7 +205,7 @@ test('flushes the response cache once for a primary flag (point 3 A)', async () 
 	vi.spyOn(ItemsService.prototype, 'updateGroups')
 		.mockResolvedValue([]);
 
-	await service.updateIdentity(
+	await service.updateAccountIdentity(
 		'user-id-1',
 		'8e2b4c10-5d3a-4f6e-9a7b-0000000000e2',
 		{ primary: true },

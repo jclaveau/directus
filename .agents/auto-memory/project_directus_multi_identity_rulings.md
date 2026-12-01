@@ -1,6 +1,6 @@
 ---
 name: project_directus_multi_identity_rulings
-description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 3 B + 7 A bundles = PR stacked on #772, go 2026-12-01; email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
+description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset); 3 B + 7 A bundles = PR stacked on #772, go 2026-12-01; email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
 metadata:
   type: project
 ---
@@ -716,3 +716,20 @@ logout call the provider that opened the session.
   copied identical (whichever merges second merges clean); only a google preset
   (openid) unless the code justifies more; #622.3 router merge goes with it; its
   new choices start at Rule 50. After it opens: `/pr-autoreview` it. No PR seen yet.
+- **35 → A** (jean 2026-12-01, after asking whether the logic is well split between
+  UsersService and UserIdentitiesService): identity-only operations (they read or
+  write only `directus_user_identities`) belong to UserIdentitiesService. Move
+  addEmailIdentity, requestIdentityVerification, verifyIdentity →
+  verifyEmailIdentity, spendVerificationMail, mailIdentityVerification,
+  updateIdentity → updateAccountIdentity, removeIdentity → removeAccountIdentity
+  there, one shared lockAccountIdentity for update/remove, drop the 3
+  pass-through wrappers (checkUniqueEmails, validateEmail,
+  checkEmailIdentityValues); getUserByEmail stays on UsersService (it reads the
+  user's password/role/status, an account read for invite/reset/register); keep the early uniqueness check (refuses before the mail
+  quota is spent). No route, response or message change. UsersService keeps the
+  account's rules (password, invite, register, reset, sessions, users-payload
+  guards). jean picked A (inside #772, autoreview resets) over the recommended B
+  (stacked follow-up PR). Built 2026-12-01; tests moved to
+  user-identities.{email-identity,update-account-identity,
+  remove-account-identity}.test.ts. #772 needs a new autoreview before any
+  merge; its next choice is Rule 36.

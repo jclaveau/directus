@@ -9,11 +9,11 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const updateOne = vi.fn();
 const readOne = vi.fn();
-const removeIdentity = vi.fn();
+const removeAccountIdentity = vi.fn();
 const addEmailIdentity = vi.fn();
-const updateIdentity = vi.fn();
+const updateAccountIdentity = vi.fn();
 const requestIdentityVerification = vi.fn();
-const verifyIdentity = vi.fn();
+const verifyEmailIdentity = vi.fn();
 
 vi.mock('../services/users.js', () => {
 	return {
@@ -21,11 +21,6 @@ vi.mock('../services/users.js', () => {
 			return {
 				updateOne,
 				readOne,
-				removeIdentity,
-				addEmailIdentity,
-				updateIdentity,
-				requestIdentityVerification,
-				verifyIdentity,
 			};
 		}),
 	};
@@ -67,6 +62,21 @@ vi.mock('../services/items.js', () => {
 	return {
 		ItemsService: vi.fn(function () {
 			return { readOne: readIdentity };
+		}),
+	};
+});
+
+vi.mock('../services/user-identities.js', () => {
+	return {
+		UserIdentitiesService: vi.fn(function () {
+			return {
+				readOne: readIdentity,
+				removeAccountIdentity,
+				addEmailIdentity,
+				updateAccountIdentity,
+				requestIdentityVerification,
+				verifyEmailIdentity,
+			};
 		}),
 	};
 });
@@ -222,7 +232,7 @@ describe('users controller DELETE /me/identities/:identity', () => {
 			next,
 		);
 
-		expect(removeIdentity).toHaveBeenCalledWith('u-1', 'identity-2');
+		expect(removeAccountIdentity).toHaveBeenCalledWith('u-1', 'identity-2');
 		expect(next).toHaveBeenCalledWith();
 	});
 
@@ -245,7 +255,7 @@ describe('users controller DELETE /me/identities/:identity', () => {
 		);
 
 		expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
-		expect(removeIdentity).not.toHaveBeenCalled();
+		expect(removeAccountIdentity).not.toHaveBeenCalled();
 	});
 });
 
@@ -428,7 +438,7 @@ describe('users controller PATCH /me/identities/:identity', () => {
 			next,
 		);
 
-		expect(updateIdentity).toHaveBeenCalledWith(
+		expect(updateAccountIdentity).toHaveBeenCalledWith(
 			'u-1',
 			'identity-2',
 			{ primary: true },
@@ -457,7 +467,7 @@ describe('users controller PATCH /me/identities/:identity', () => {
 		);
 
 		expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
-		expect(updateIdentity).not.toHaveBeenCalled();
+		expect(updateAccountIdentity).not.toHaveBeenCalled();
 	});
 });
 
@@ -543,7 +553,7 @@ describe('users controller identity verification (point 20 A)', () => {
 			next,
 		);
 
-		expect(verifyIdentity).toHaveBeenCalledWith('verify-token');
+		expect(verifyEmailIdentity).toHaveBeenCalledWith('verify-token');
 		expect(next).toHaveBeenCalledWith();
 	});
 });

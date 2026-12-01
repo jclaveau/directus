@@ -3,7 +3,7 @@ import { SchemaBuilder } from '@directus/schema-builder';
 import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
-import { ItemsService, UsersService } from './index.js';
+import { ItemsService, UserIdentitiesService } from './index.js';
 
 vi.mock('../../src/database/index', () => {
 	return {
@@ -41,7 +41,7 @@ const schema = new SchemaBuilder()
 // turns every mock client of the file to pg
 const pgDatabase = knex.default({ client: MockClient, dialect: 'pg' });
 const tracker = createTracker(pgDatabase);
-const service = new UsersService({ knex: pgDatabase, schema });
+const service = new UserIdentitiesService({ knex: pgDatabase, schema });
 
 afterEach(() => {
 	tracker.reset();
@@ -56,7 +56,7 @@ test('refuses an identity of another account', async () => {
 		},
 	]);
 
-	await expect(service.removeIdentity('user-id-1', 'identity-other'))
+	await expect(service.removeAccountIdentity('user-id-1', 'identity-other'))
 		.rejects.toEqual(new ForbiddenError({
 			reason: `The identity "identity-other" isn't one of the account's`,
 		}));
@@ -74,7 +74,7 @@ test('hands deleteMany the last identity to refuse (rule 14 A)', async () => {
 		deleteMany.mockRestore();
 	});
 
-	await service.removeIdentity(
+	await service.removeAccountIdentity(
 		'user-id-1',
 		'6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c',
 	);
@@ -99,7 +99,7 @@ test('deletes an identity the account holds others of', async () => {
 		deleteOne.mockRestore();
 	});
 
-	await service.removeIdentity('user-id-1', 'identity-removed');
+	await service.removeAccountIdentity('user-id-1', 'identity-removed');
 
 	expect(deleteOne).toHaveBeenCalledWith('identity-removed');
 	expect(tracker.history.update).toStrictEqual([]);

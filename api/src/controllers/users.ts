@@ -343,20 +343,15 @@ router.post(
 			throw new InvalidPayloadError({ reason: error.message });
 		}
 
-		const service = new UsersService({
-			accountability: req.accountability,
-			schema: req.schema,
-		});
-
-		const identityId = await service.addEmailIdentity(
-			req.accountability.user,
-			value.value,
-		);
-
 		const identitiesService = new UserIdentitiesService({
 			accountability: req.accountability,
 			schema: req.schema,
 		});
+
+		const identityId = await identitiesService.addEmailIdentity(
+			req.accountability.user,
+			value.value,
+		);
 
 		// Point 23 A: the row, as the user may read it
 		try {
@@ -389,7 +384,7 @@ router.post(
 			throw new InvalidCredentialsError();
 		}
 
-		await new UsersService({
+		await new UserIdentitiesService({
 			accountability: req.accountability,
 			schema: req.schema,
 		}).requestIdentityVerification(
@@ -412,8 +407,8 @@ router.get(
 			throw new InvalidTokenError();
 		}
 
-		await new UsersService({ accountability: null, schema: req.schema })
-			.verifyIdentity(value);
+		await new UserIdentitiesService({ accountability: null, schema: req.schema })
+			.verifyEmailIdentity(value);
 
 		return next();
 	}),
@@ -427,12 +422,12 @@ router.patch(
 			throw new InvalidCredentialsError();
 		}
 
-		const service = new UsersService({
+		const service = new UserIdentitiesService({
 			accountability: req.accountability,
 			schema: req.schema,
 		});
 
-		await service.updateIdentity(
+		await service.updateAccountIdentity(
 			req.accountability.user,
 			req.params['identity']!,
 			req.body ?? {},
@@ -450,12 +445,15 @@ router.delete(
 			throw new InvalidCredentialsError();
 		}
 
-		const service = new UsersService({
+		const service = new UserIdentitiesService({
 			accountability: req.accountability,
 			schema: req.schema,
 		});
 
-		await service.removeIdentity(req.accountability.user, req.params['identity']!);
+		await service.removeAccountIdentity(
+			req.accountability.user,
+			req.params['identity']!,
+		);
 
 		return next();
 	}),
