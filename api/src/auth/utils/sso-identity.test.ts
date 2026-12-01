@@ -3,6 +3,7 @@ import {
 	InvalidCredentialsError,
 	InvalidProviderError,
 	RecordNotUniqueError,
+	UserSuspendedError,
 } from '@directus/errors';
 import knex, { type Knex } from 'knex';
 import { MockClient, createTracker, type Tracker } from 'knex-mock-client';
@@ -363,7 +364,40 @@ describe('resolveSsoIdentity for a link', () => {
 		expect(fetchIdentityByKindValue).not.toHaveBeenCalled();
 	});
 
+	test.each(['suspended', 'invited', 'draft', 'archived'])(
+		'refuses a link for a %s account (point 38 A)',
+		async (userStatus) => {
+			knexTracker.on.select('directus_users')
+				.response({ status: userStatus });
+
+			await expect(resolveSsoIdentity(
+				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+				{
+					logPrefix: '[OAuth2]',
+					provider: 'github',
+					identifier: 'ada-sub',
+					email: 'ada@example.com',
+					emailUnverified: false,
+					userInfo: null,
+					scope: null,
+					updatePayload: {},
+					createPayload: {},
+					hookMeta: {},
+					allowPublicRegistration: true,
+				},
+				{ purpose: 'link', linkUserId: 'session-user' },
+			)).rejects.toStrictEqual(new UserSuspendedError());
+
+			expect(fetchIdentityByKindValue).not.toHaveBeenCalled();
+			expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+			expect(mockedDeps.updateIdentity).not.toHaveBeenCalled();
+			expect(mockedDeps.updateUser).not.toHaveBeenCalled();
+		},
+	);
+
 	test('refuses an identity another account holds', async () => {
+		knexTracker.on.select('directus_users').response({ status: 'active' });
+
 		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
 			id: 'identity-1',
 			user: 'other-user',
@@ -398,6 +432,8 @@ describe('resolveSsoIdentity for a link', () => {
 	});
 
 	test('adds only its own identity to the session account', async () => {
+		knexTracker.on.select('directus_users').response({ status: 'active' });
+
 		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
 		mockedDeps.createIdentity.mockResolvedValueOnce('identity-2');
 
@@ -456,6 +492,8 @@ describe('resolveSsoIdentity for a link', () => {
 	});
 
 	test('syncs an identity the session account already holds', async () => {
+		knexTracker.on.select('directus_users').response({ status: 'active' });
+
 		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
 			id: 'identity-2',
 			user: 'session-user',

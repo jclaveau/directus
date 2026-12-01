@@ -64,7 +64,7 @@ describe('up', () => {
 		]);
 	});
 
-	it('rewrites the users permissions naming email (point 11 A)', async () => {
+	it('rewrites the users permissions naming email (points 11 A, 37 B)', async () => {
 		tracker.on.select('directus_permissions').response([
 			{
 				id: 1,
@@ -113,10 +113,28 @@ describe('up', () => {
 				'read',
 				'directus_user_identities',
 				'kind,value',
-				'{"user":{"id":{"_eq":"$CURRENT_USER"}}}',
+				'{"_and":[{"user":{"id":{"_eq":"$CURRENT_USER"}}},'
+				+ '{"kind":{"_eq":"email"}}]}',
+				'editor',
+				'read',
+				'directus_user_identities',
+				'kind,provider_email',
+				'{"_and":[{"user":{"id":{"_eq":"$CURRENT_USER"}}},'
+				+ '{"kind":{"_neq":"email"}}]}',
 				'editor',
 			],
-			['read', 'directus_user_identities', 'kind,value', null, 'viewer'],
+			[
+				'read',
+				'directus_user_identities',
+				'kind,value',
+				'{"kind":{"_eq":"email"}}',
+				'viewer',
+				'read',
+				'directus_user_identities',
+				'kind,provider_email',
+				'{"kind":{"_neq":"email"}}',
+				'viewer',
+			],
 		]);
 	});
 

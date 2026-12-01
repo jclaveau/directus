@@ -30,10 +30,13 @@ import {
 type LoginCell = {
 	login?: string;
 	register?: string;
+	link?: string;
+	session?: string;
 	profile: IdentityProfile;
 	code?: string;
 	registered_client?: Partial<RegisteredClient>;
 	remember_session?: string;
+	remember_token?: string;
 };
 
 type RequestCell = {
@@ -46,10 +49,13 @@ type RequestCell = {
 const LOGIN_CELL_KEYS = [
 	'login',
 	'register',
+	'link',
+	'session',
 	'profile',
 	'code',
 	'registered_client',
 	'remember_session',
+	'remember_token',
 ] as const satisfies readonly (keyof LoginCell)[];
 
 const REQUEST_CELL_KEYS = [
@@ -88,7 +94,9 @@ const REGISTRATION_FIELDS = [
  * as the provider's answer, and `code`, when given, as the code it hands back;
  * `registered_client` changes the client the provider knows for that login.
  * A `register: <provider>` walks the same flow from `/users/register/<provider>`,
- * public registration open the time the feature runs.
+ * public registration open the time the feature runs. A `link: <provider>`
+ * walks it from `/users/me/identities/<provider>`, `session` sent as the
+ * session cookie; `remember_token: name` keeps a flow's access token.
  * A scenario may end with the statements its requests ran on postgres.
  */
 export function defineSsoFeature(
@@ -246,13 +254,19 @@ async function logIn(
 ) {
 	const instanceUrl = getUrl(vendor, ssoInstance.vendorEnv);
 
-	if (loginCell.login !== undefined && loginCell.register !== undefined) {
+	const flowPurposes = (['login', 'register', 'link'] as const)
+		.filter((flowPurpose) => loginCell[flowPurpose] !== undefined);
+
+	if (flowPurposes.length !== 1) {
 		throw new Error(
-			`A row names both "login" and "register": ${JSON.stringify(loginCell)}`,
+			`A row names not one of "login", "register", "link": ${
+				JSON.stringify(loginCell)
+			}`,
 		);
 	}
 
-	const providerName = (loginCell.login ?? loginCell.register)!;
+	const flowPurpose = flowPurposes[0]!;
+	const providerName = loginCell[flowPurpose]!;
 	const provider = ssoInstance.providersByName[providerName]!;
 	const knownClient = provider.registeredClient;
 
@@ -260,16 +274,28 @@ async function logIn(
 	provider.registeredClient = { ...knownClient, ...loginCell.registered_client };
 
 	try {
-		const loginStart = await request(instanceUrl).get(loginCell.login === undefined
-			? `/users/register/${providerName}`
-			: `/auth/login/${providerName}`);
+		const startPaths = {
+			login: `/auth/login/${providerName}`,
+			register: `/users/register/${providerName}`,
+			link: `/users/me/identities/${providerName}`,
+		};
+
+		const pendingStart = request(instanceUrl).get(startPaths[flowPurpose]);
+
+		if (loginCell.session !== undefined) {
+			const sessionCookieName = ssoInstance.vendorEnv[vendor][
+				'SESSION_COOKIE_NAME'
+			] ?? 'directus_session_token';
+
+			pendingStart.set('Cookie', `${sessionCookieName}=${loginCell.session}`);
+		}
+
+		const loginStart = await pendingStart;
 
 		expect(loginStart.statusCode).toBe(302);
 
 		// `<protocol>.<provider>.<purpose>`, the protocol `oauth2` or `openid`
-		const cookieSuffix = loginCell.login === undefined
-			? `.${providerName}.register=`
-			: `.${providerName}.login=`;
+		const cookieSuffix = `.${providerName}.${flowPurpose}=`;
 
 		const flowCookie = ([] as string[])
 			.concat(loginStart.headers['set-cookie'] ?? [])
@@ -335,7 +361,9 @@ async function sendRows(
 		const requestCell = loadYaml(withKeys(requestText, ssoInstance)) as
 			LoginCell | RequestCell;
 
-		const isFlowCell = 'login' in requestCell || 'register' in requestCell;
+		const isFlowCell = 'login' in requestCell
+			|| 'register' in requestCell
+			|| 'link' in requestCell;
 
 		cellOfKnownKeys(
 			'request',
@@ -369,6 +397,17 @@ async function sendRows(
 			ssoInstance.keysByName[rememberedName] = rememberedText(
 				rememberedName,
 				response.body.data.refresh_token,
+			);
+		}
+
+		const rememberedTokenName = isFlowCell
+			? (requestCell as LoginCell).remember_token
+			: undefined;
+
+		if (rememberedTokenName) {
+			ssoInstance.keysByName[rememberedTokenName] = rememberedText(
+				rememberedTokenName,
+				response.body.data.access_token,
 			);
 		}
 
