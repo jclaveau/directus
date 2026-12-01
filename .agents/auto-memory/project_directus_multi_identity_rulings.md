@@ -763,3 +763,6 @@ logout call the provider that opened the session.
   re-signs its cookie (26 C); `SsoProfile.emailVerified` removed; renames
   `FLOW_PURPOSES`, `isAccountCreatorIdentity`, `linkUserId`,
   `systemIdentitiesService`. #782 merged `1bcbfd3a1e` (head `432d6e0e`).
+- **#782 Rule 60 → A, ruled 2026-12-01:** `/fields` choices for
+  `directus_user_identities.kind` read `getSystemFieldRowsWithAuthProviders()` per
+  read (as get-schema.ts), so a preset-only provider is listed by every process.
