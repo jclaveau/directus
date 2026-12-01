@@ -217,6 +217,10 @@ export class RelationsService {
 			});
 		}
 
+		if (relation.meta?.one_field === '') {
+			throw new InvalidPayloadError({ reason: 'one_field cannot be empty' });
+		}
+
 		if (!relation.collection) {
 			throw new InvalidPayloadError({ reason: '"collection" is required' });
 		}
@@ -352,6 +356,10 @@ export class RelationsService {
 			throw new ForbiddenError({
 				reason: `'${this.accountability.user}' is not allowed to update a relation`,
 			});
+		}
+
+		if (relationPayload.meta?.one_field === '') {
+			throw new InvalidPayloadError({ reason: 'one_field cannot be empty' });
 		}
 
 		const collectionSchema = this.schema.collections[collection];

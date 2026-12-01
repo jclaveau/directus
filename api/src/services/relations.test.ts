@@ -172,6 +172,26 @@ describe('Services / Relations', () => {
 				{ autoPurgeSystemCache: false },
 			)).rejects.toEqual(new Error('column "owner" cannot be cast'));
 		});
+
+		it('refuses an empty one_field', async () => {
+			const service = new RelationsService({
+				knex: db,
+				schema,
+				accountability: admin,
+			});
+
+			await expect(service.createOne(
+				{
+					collection: 'test',
+					field: 'owner',
+					related_collection: 'related',
+					meta: { one_field: '' },
+				} as Partial<Relation>,
+			)).rejects.toHaveProperty(
+				'message',
+				'Invalid payload. one_field cannot be empty.',
+			);
+		});
 	});
 
 	describe('updateOne', () => {
@@ -345,6 +365,23 @@ describe('Services / Relations', () => {
 				reason: 'Alias "owners" of "related" is already named by another'
 					+ ' relation, so one_field cannot name it in place of "tests"',
 			}));
+		});
+
+		it('refuses an empty one_field', async () => {
+			const service = new RelationsService({
+				knex: db,
+				schema,
+				accountability: admin,
+			});
+
+			await expect(service.updateOne(
+				'test',
+				'related',
+				{ meta: { one_field: '' } } as Partial<Relation>,
+			)).rejects.toHaveProperty(
+				'message',
+				'Invalid payload. one_field cannot be empty.',
+			);
 		});
 	});
 
