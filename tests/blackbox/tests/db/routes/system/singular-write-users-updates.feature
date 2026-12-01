@@ -529,6 +529,33 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   kind: email                      |         Invalid user credentials.       |
       |   value: public-<run>@example.com  |                                         |
 
+  Scenario: an identity flagged primary in a users PATCH unflags the account's other
+    Given the rows of directus_users:
+      | id         |
+      | <own-user> |
+    And the rows of directus_user_identities:
+      | id      | user       | kind  | value                   | primary |
+      | <own>   | <own-user> | email | own-<run>@example.com   | true    |
+      | <added> | <own-user> | email | added-<run>@example.com | false   |
+    Then these requests get these responses:
+      | request                  | response             |
+      | method: PATCH            | code: 200            |+
+      | path: /users/<own-user>  |                      |
+      | payload:                 |                      |
+      |   identities:            |                      |
+      |     update:              |                      |
+      |       - id: <added>      |                      |
+      |         primary: true    |                      |
+      | method: GET              | code: 200            |+
+      | path: /users/<own-user>  | body:                |
+      | query:                   |   data:              |
+      |   fields:                |     identities:      |
+      |     - identities.id      |     - id: <added>    |
+      |     - identities.primary |       primary: true  |
+      |   deep:                  |     - id: <own>      |
+      |     identities:          |       primary: false |
+      |       _sort: value       |                      |
+
   Scenario: a two-factor secret is generated against the account's password
     Given these requests are sent:
       | request                                 | response  |

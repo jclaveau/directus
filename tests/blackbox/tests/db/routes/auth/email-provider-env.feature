@@ -160,3 +160,24 @@ Feature: The password login is the email provider, listed like any other
       |   "AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION" Environment Variable |
       |   is false, which this build does not read: rename it           |
       |   AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION.                         |
+
+  Scenario: an instance whose AUTH_<P>_PROTOCOL names no protocol refuses to start
+    When an instance starts with these variables:
+      | variable             | value  |
+      | AUTH_PROVIDERS       | google |
+      | AUTH_GOOGLE_PROTOCOL | OpenID |
+    Then it exits with code 1, logging these errors:
+      | errors                                                          |
+      | - >-                                                            |+
+      |   "AUTH_GOOGLE_PROTOCOL" is "OpenID", which no protocol is: use |
+      |   one of "password", "oauth2", "openid", "ldap", "saml".        |
+
+  Scenario: an instance listing a provider with no AUTH_<P>_PROTOCOL refuses to start
+    When an instance starts with these variables:
+      | variable       | value  |
+      | AUTH_PROVIDERS | google |
+    Then it exits with code 1, logging these errors:
+      | errors                                                      |
+      | - >-                                                        |+
+      |   AUTH_PROVIDERS lists "google", but "AUTH_GOOGLE_PROTOCOL" |
+      |   is not set.                                               |

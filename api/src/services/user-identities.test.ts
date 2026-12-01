@@ -483,3 +483,59 @@ test('an identity deleted through /items flushes the response cache', async () =
 		[db, service.cache, {}],
 	]);
 });
+
+test('an SSO login writing the stored address again flushes nothing', async () => {
+	vi.spyOn(ItemsService.prototype, 'updateGroups')
+		.mockResolvedValue(['identity-own-github']);
+
+	await new UserIdentitiesService({ knex: db, schema, accountability: null })
+		.updateGroups([
+			{
+				keys: ['identity-own-github'],
+				data: {
+					provider_email: 'ada@example.com',
+					user_info: { sub: 'ada-sub' },
+					scope: 'read:user',
+					auth_data: '{"refreshToken":"next"}',
+				},
+			},
+		]);
+
+	// Rule 15 B: sso-identity flushes itself when the address changed
+	expect(flushResponseCacheAfterCommit).not.toHaveBeenCalled();
+});
+
+test('a rotated refresh token flushes nothing', async () => {
+	vi.spyOn(ItemsService.prototype, 'updateGroups')
+		.mockResolvedValue(['identity-own-github']);
+
+	await new UserIdentitiesService({ knex: db, schema, accountability: null })
+		.updateGroups([
+			{
+				keys: ['identity-own-github'],
+				data: { auth_data: '{"refreshToken":"rotated"}' },
+			},
+		]);
+
+	expect(flushResponseCacheAfterCommit).not.toHaveBeenCalled();
+});
+
+test('an identity flagged primary unflags the account\'s other ones', async () => {
+	tracker.on.update('directus_user_identities').response(1);
+
+	await new UserIdentitiesService({ knex: db, schema })['validateGroupsToUpdate'](
+		[{ keys: ['identity-own-github'], data: { primary: true } }],
+		db,
+	);
+
+	// Rule 17 A: an extension or a flow flagging one gets it too
+	expect(tracker.history.update).toMatchObject([
+		{
+			sql: 'update "directus_user_identities" set "primary" = $1'
+				+ ' where "primary" = $2 and "id" not in ($3)'
+				+ ' and "user" in (select "user" from "directus_user_identities"'
+				+ ' where "id" in ($4))',
+			bindings: [false, true, 'identity-own-github', 'identity-own-github'],
+		},
+	]);
+});

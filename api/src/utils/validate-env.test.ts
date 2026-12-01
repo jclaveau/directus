@@ -654,16 +654,36 @@ describe('validateAuthProvidersEnv', () => {
 		expect(process.exit).not.toHaveBeenCalled();
 	});
 
-	test('leaves a provider without a protocol to the auth setup', () => {
+	test('refuses a listed provider with no protocol (rule 31 A)', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
-			AUTH_PROVIDERS: ['email'],
-			AUTH_EMAIL_PROTOCOL: '',
+			AUTH_PROVIDERS: ['google'],
 		});
 
 		validateAuthProvidersEnv();
 
-		expect(mockLogger.error).not.toHaveBeenCalled();
-		expect(process.exit).not.toHaveBeenCalled();
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			['AUTH_PROVIDERS lists "google", but "AUTH_GOOGLE_PROTOCOL" is not set.'],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('refuses a protocol name no protocol has (rule 30 A)', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['google'],
+			AUTH_GOOGLE_PROTOCOL: 'OpenID',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_GOOGLE_PROTOCOL" is "OpenID", which no protocol is: use one of'
+					+ ' "password", "oauth2", "openid", "ldap", "saml".',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
 	});
 });
 
