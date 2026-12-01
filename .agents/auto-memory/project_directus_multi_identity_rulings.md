@@ -806,3 +806,7 @@ logout call the provider that opened the session.
 - **Ruled 2026-12-02 (#782): 63 B** — every log line of the shared SSO router and
   the 4 protocol bundles starts "[<protocol>:<provider>]" (e.g. "[openid:google]
   Couldn't verify the flow cookie"), lines without a prefix get one. Sent to builder.
+- **Go 2026-12-02 (#782): rate-limit the auth routes in #782 itself.** Registration
+  limiter (5/60 s per IP) on SSO register callback + POST /users/register/ldap, one
+  budget with /register/email; new RATE_LIMITER_AUTH_* (default on, 25/60 s) on SSO
+  start + callback (all purposes) and SAML. CodeQL #102/#103 stay undismissed.
