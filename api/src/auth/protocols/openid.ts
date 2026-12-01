@@ -273,7 +273,7 @@ export class OpenIDAuthProtocol extends PasswordAuthProtocol {
 		const groupClaimName: string = this.config['groupClaimName'] ?? 'groups';
 		const groups = userInfo[groupClaimName] ? toArray(userInfo[groupClaimName]) : [];
 
-		if (groups.length > 0) { // bb-out-of-scope: #753 provider roles
+		if (groups.length > 0) {
 			for (const key in this.roleMap) {
 				if (groups.includes(key)) {
 					// Overwrite default role if user is member of a group specified in roleMap
