@@ -114,11 +114,7 @@ describe('applySnapshot', () => {
 			});
 
 			expect(createOneCollectionSpy).toHaveBeenCalledTimes(1);
-
-			expect(createOneCollectionSpy).toHaveBeenCalledWith(expected, {
-				...mutationOptions,
-				relationalAliasesNamedLater: true,
-			});
+			expect(createOneCollectionSpy).toHaveBeenCalledWith(expected, mutationOptions);
 
 			// There should be no fields left to create
 			// they will get filtered in createCollections
@@ -265,16 +261,8 @@ describe('applySnapshot', () => {
 			});
 
 			expect(createOneCollectionSpy).toHaveBeenCalledTimes(2);
-
-			expect(createOneCollectionSpy).toHaveBeenCalledWith(expected, {
-				...mutationOptions,
-				relationalAliasesNamedLater: true,
-			});
-
-			expect(createOneCollectionSpy).toHaveBeenCalledWith(expected2, {
-				...mutationOptions,
-				relationalAliasesNamedLater: true,
-			});
+			expect(createOneCollectionSpy).toHaveBeenCalledWith(expected, mutationOptions);
+			expect(createOneCollectionSpy).toHaveBeenCalledWith(expected2, mutationOptions);
 
 			// There should be no fields left to create
 			// they will get filtered in createCollections
@@ -446,11 +434,7 @@ describe('applySnapshot', () => {
 				});
 
 				expect(createOneCollectionSpy).toHaveBeenCalledOnce();
-
-				expect(createOneCollectionSpy).toHaveBeenCalledWith(expected, {
-				...mutationOptions,
-				relationalAliasesNamedLater: true,
-			});
+				expect(createOneCollectionSpy).toHaveBeenCalledWith(expected, mutationOptions);
 			},
 		);
 	});

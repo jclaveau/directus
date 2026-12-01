@@ -94,7 +94,7 @@ export async function applyDiff(
 								fields,
 							},
 							// Inline, so the snapshot keeps its field order.
-							{ ...mutationOptions, relationalAliasesNamedLater: true },
+							mutationOptions,
 						);
 					} catch (err: any) {
 						logger.error(`Failed to create collection "${collection}"`);

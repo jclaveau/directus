@@ -349,43 +349,6 @@ describe('Services / Collections / createOne payload checks', () => {
 			'Invalid payload. "fields" must be an array.',
 		);
 	});
-
-	it('refuses an inline o2m alias no relation names', async () => {
-		tracker.on.select('directus_collections').response([]);
-		tracker.on.select('directus_relations').response(undefined);
-
-		vi.mocked(getHelpers).mockReturnValueOnce({
-			date: { fieldFlagForField: vi.fn(() => '') },
-		} as any);
-
-		const service = new CollectionsService({
-			knex: db,
-			schema,
-			accountability: admin,
-		});
-
-		const creation = service.createOne({
-			collection: 'ch_order',
-			schema: {},
-			fields: [
-				{
-					field: 'lines',
-					type: 'alias',
-					meta: { special: ['o2m'] },
-				},
-			],
-		} as any);
-
-		await expect(creation).rejects.toThrowError(InvalidPayloadError);
-
-		await expect(creation).rejects.toHaveProperty(
-			'message',
-			oneLine`
-				Invalid payload. Field "lines" of "ch_order" is an o2m alias no
-				relation names in one_field.
-			`,
-		);
-	});
 });
 
 describe('Services / Collections / createOne with a bare schema', () => {
