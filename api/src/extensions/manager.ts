@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import type { ReadStream } from 'node:fs';
 import { rolldown } from 'rolldown';
 import { rollup } from 'rollup';
+import { registerAuthProviderPreset } from '../auth/provider-presets.js';
 import { useBus } from '../bus/index.js';
 import getDatabase, { outstandingMigrations } from '../database/index.js';
 import runMigrations from '../database/migrations/run.js';
@@ -450,8 +451,10 @@ export class ExtensionManager {
 				continue;
 			}
 
+			// Migrations and presets get no settings row
 			extension.entries = codeBundle.entries.flatMap((entry) => {
 				return entry.type === 'migration'
+					|| entry.type === 'auth-provider-preset'
 					? []
 					: [{ type: entry.type, name: entry.name }];
 			});
@@ -1077,6 +1080,15 @@ export class ExtensionManager {
 			const unregisterFunctions: PromiseCallback[] = [];
 
 			for (const entry of bundleEntries) {
+				// A preset has no settings row: its bundle's own enables it
+				if (entry.type === 'auth-provider-preset') {
+					unregisterFunctions.push(
+						registerAuthProviderPreset(entry.name, entry.config),
+					);
+
+					continue;
+				}
+
 				if (entry.type === 'migration' || !extensionEnabled(entry.name)) {
 					continue;
 				}

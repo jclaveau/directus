@@ -5,7 +5,13 @@ import {
 	defineMigration,
 } from './define-entry.js';
 
-const API_ENTRY_TYPES = ['hook', 'endpoint', 'operation', 'migration'];
+const API_ENTRY_TYPES = [
+	'hook',
+	'endpoint',
+	'operation',
+	'migration',
+	'auth-provider-preset',
+];
 
 function readDeclaredEntries(declaredEntries: unknown): BundleApiEntry[] {
 	if (!Array.isArray(declaredEntries)) {
@@ -20,7 +26,7 @@ function readDeclaredEntries(declaredEntries: unknown): BundleApiEntry[] {
 			throw new Error(
 				`Bundle entry ${index} declares an unknown type`
 					+ ` ${JSON.stringify(entry?.type)}; expected "hook",`
-					+ ' "endpoint", "operation" or "migration"',
+					+ ' "endpoint", "operation", "migration" or "auth-provider-preset"',
 			);
 		}
 

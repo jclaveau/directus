@@ -4,6 +4,7 @@ packages:
   - api
   - sdk
   - packages/*
+  - packages/core-extensions/*
   - tests/*
 
 catalog:

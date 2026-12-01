@@ -140,7 +140,6 @@ export default async function createApp(): Promise<express.Application> {
 	validateChoiceEnv('DEFAULT_MUTATION_BATCHING', MutationBatchingModes);
 	validateCacheSettingsEnv();
 	validateUnreadEnv();
-	validateAuthProvidersEnv();
 	validateAutoMigrateEnv();
 	validateMarketplaceEnabledEnv();
 	validateOutOfScopeFeaturesEnv();
@@ -176,12 +175,15 @@ export default async function createApp(): Promise<express.Application> {
 	assertScopedCacheStoreSupported();
 	warnFullPurgeDeprecated();
 
-	await registerAuthProviders();
-
 	const extensionManager = getExtensionManager();
 	const flowManager = getFlowManager();
 
 	await extensionManager.initialize();
+
+	// After the extensions, whose bundles register the presets (rule 7 A)
+	validateAuthProvidersEnv();
+	await registerAuthProviders();
+
 	await flowManager.initialize();
 
 	// Extensions + core loaded; heal a redis cache left stale by a code-only deploy.

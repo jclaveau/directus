@@ -55,6 +55,15 @@ export type MigrationEntry = DeclaringEntry & {
 	config: MigrationConfig;
 };
 
+/** The variables a preset sets, named after their `AUTH_<P>_` prefix */
+export type AuthProviderPresetVars = Record<string, string | number | boolean>;
+
+export type AuthProviderPresetEntry = DeclaringEntry & {
+	type: 'auth-provider-preset';
+	name: string;
+	config: AuthProviderPresetVars;
+};
+
 export type InterfaceEntry = {
 	type: 'interface';
 	name: string;
@@ -75,7 +84,8 @@ export type BundleApiEntry =
 	| HookEntry
 	| EndpointEntry
 	| OperationApiEntry
-	| MigrationEntry;
+	| MigrationEntry
+	| AuthProviderPresetEntry;
 
 export type BundleAppEntry =
 	| InterfaceEntry
@@ -133,6 +143,17 @@ export function defineMigration(
 	}
 
 	return { type: 'migration', name, config: { ...config, phase } };
+}
+
+/**
+ * A preset `AUTH_<P>_PRESET` names: the variables it sets, each after the
+ * `AUTH_<P>_` prefix, where the env leaves them unset.
+ */
+export function defineAuthProviderPreset(
+	name: string,
+	presetVars: AuthProviderPresetVars,
+): AuthProviderPresetEntry {
+	return { type: 'auth-provider-preset', name, config: presetVars };
 }
 
 export function defineInterface(

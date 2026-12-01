@@ -597,6 +597,8 @@ export const ENV_VAR_PATTERN_DECLARATIONS = {
 	'STORAGE_*_HEALTHCHECK_THRESHOLD': { type: 'number' },
 
 	'AUTH_*_PROTOCOL': { type: 'string' },
+	// Rule 7 A: names a preset an extension bundle registers.
+	'AUTH_*_PRESET': { type: 'string' },
 	// Upstream's name, which `validateAuthProvidersEnv` refuses at boot.
 	'AUTH_*_DRIVER': { type: 'string' },
 	'AUTH_*_MODE': { type: 'string' },

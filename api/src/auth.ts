@@ -1,7 +1,10 @@
 import { InvalidAuthProviderConfigError } from '@directus/errors';
 import type { AuthProtocol } from './auth/auth.js';
 import { describeUnverifiableEmail } from './auth/utils/verified-email.js';
-import { type AuthProtocolName } from './auth/protocol-names.js';
+import {
+	findAuthProtocolClass,
+	registerAuthProtocol,
+} from './auth/protocol-registry.js';
 import {
 	LDAPAuthProtocol,
 	PasswordAuthProtocol,
@@ -11,10 +14,15 @@ import {
 } from './auth/protocols/index.js';
 import getDatabase from './database/index.js';
 import { useLogger } from './logger/index.js';
-import type { AuthProtocolOptions } from './types/index.js';
 import { getConfigFromEnv } from './utils/get-config-from-env.js';
 import { getSchema } from './utils/get-schema.js';
 import { listAuthProviderNames } from './utils/list-auth-provider-names.js';
+
+registerAuthProtocol('password', PasswordAuthProtocol);
+registerAuthProtocol('oauth2', OAuth2AuthProtocol);
+registerAuthProtocol('openid', OpenIDAuthProtocol);
+registerAuthProtocol('ldap', LDAPAuthProtocol);
+registerAuthProtocol('saml', SAMLAuthProtocol);
 
 const providers: Map<string, AuthProtocol> = new Map();
 
@@ -66,8 +74,15 @@ export async function registerAuthProviders(): Promise<void> {
 			process.exit(1);
 		}
 
-		// validateAuthProvidersEnv refused any other protocol at boot
-		const ProtocolClass = AUTH_PROTOCOL_CLASSES[protocol as AuthProtocolName];
+		const ProtocolClass = findAuthProtocolClass(protocol);
+
+		if (ProtocolClass === undefined) {
+			throw new Error(
+				`Provider ${JSON.stringify(name)} logs in with the protocol`
+					+ ` ${JSON.stringify(protocol)}, which no protocol is:`
+					+ ' validateAuthProvidersEnv refuses it first.',
+			);
+		}
 
 		providers.set(
 			name,
@@ -75,15 +90,3 @@ export async function registerAuthProviders(): Promise<void> {
 		);
 	});
 }
-
-/** One class per name of AUTH_PROTOCOL_NAMES, the type checking none is left */
-const AUTH_PROTOCOL_CLASSES: Record<
-	AuthProtocolName,
-	new (options: AuthProtocolOptions, config: Record<string, any>) => AuthProtocol
-> = {
-	password: PasswordAuthProtocol,
-	oauth2: OAuth2AuthProtocol,
-	openid: OpenIDAuthProtocol,
-	ldap: LDAPAuthProtocol,
-	saml: SAMLAuthProtocol,
-};

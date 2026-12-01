@@ -1,5 +1,6 @@
 export {
 	BUNDLE_ENTRIES_FORMAT,
+	defineAuthProviderPreset,
 	defineBundleApi,
 	defineBundleApp,
 	defineDisplay,
@@ -17,6 +18,7 @@ export {
 } from '@directus/extensions/scalabus';
 
 export type {
+	AuthProviderPresetVars,
 	BundleApiEntry,
 	BundleAppEntry,
 	BundleEntries,
