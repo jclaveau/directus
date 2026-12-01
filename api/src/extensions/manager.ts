@@ -713,7 +713,10 @@ export class ExtensionManager {
 	 * Update the chokidar watcher configuration when new extensions are added or existing ones
 	 * removed
 	 */
-	private updateWatchedExtensions(added: Extension[], removed: Extension[] = []): void { // bb-out-of-scope: #627 extension reloads
+	private updateWatchedExtensions(
+		added: Extension[],
+		removed: Extension[] = [],
+	): void {
 		if (!this.watcher) return;
 
 		const registryDir = path.join(

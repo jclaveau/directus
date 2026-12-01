@@ -588,13 +588,47 @@ const outOfScopeTags = [...headTags.values()]
 	.flat()
 	.filter(({ kind }) => kind === 'out-of-scope');
 
-const taggedIssues = new Set(outOfScopeTags
-	.map(({ text }) => /^#\d+/.exec(text)[0]));
+// A protocol that left api/src for its bundle (point 50 A) keeps its tag there
+const PROTOCOL_BUNDLES_PATH = 'packages/core-extensions';
+
+function readBundleOutOfScopeIssues(ref) {
+	try {
+		return execFileSync(
+			'git',
+			[
+				'grep',
+				'-h',
+				'-o',
+				'-E', 'bb-out-of-scope: #[0-9]+',
+				ref,
+				'--', PROTOCOL_BUNDLES_PATH,
+			],
+			{ encoding: 'utf8' },
+		)
+			.split('\n')
+			.filter((tagText) => tagText !== '')
+			.map((tagText) => /#\d+/.exec(tagText)[0]);
+	}
+	catch (error) {
+		// git grep exits 1 when nothing matches.
+		if (error.status === 1) {
+			return [];
+		}
+
+		throw error;
+	}
+}
+
+const taggedIssues = new Set([
+	...outOfScopeTags.map(({ text }) => /^#\d+/.exec(text)[0]),
+	...readBundleOutOfScopeIssues(cliOptions.head),
+]);
 
 for (const [featureName, issue] of issueByFeature) {
 	if (!taggedIssues.has(issue)) {
 		driftFailures.push(`Out-of-scope feature ${JSON.stringify(featureName)} `
-			+ `(${issue}): no \`bb-out-of-scope: ${issue}\` tag in api/src.`);
+			+ `(${issue}): no \`bb-out-of-scope: ${issue}\` tag in api/src`
+			+ ` nor ${PROTOCOL_BUNDLES_PATH}.`);
 	}
 }
 

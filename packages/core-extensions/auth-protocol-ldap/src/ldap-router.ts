@@ -21,7 +21,7 @@ export function createLdapRouter(
 	protocolContext: AuthProtocolContext,
 	providerName: string,
 	flowPurpose: FlowPurpose,
-): Router {
+): Router { // bb-out-of-scope: #619 LDAP login
 	const {
 		auth: authKit,
 		env: coreEnv,

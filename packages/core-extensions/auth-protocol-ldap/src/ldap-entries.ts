@@ -4,7 +4,7 @@ import {
 } from '@directus/errors';
 import ldap, { type Error as LdapError, type SearchEntry } from 'ldapjs';
 
-export const toDirectusError = (ldapError: LdapError) => {
+export const toDirectusError = (ldapError: LdapError) => { // bb-out-of-scope: #619
 	if (
 		ldapError instanceof ldap.InappropriateAuthenticationError ||
 		ldapError instanceof ldap.InvalidCredentialsError ||
@@ -21,7 +21,7 @@ export const toDirectusError = (ldapError: LdapError) => {
 
 export const readEntryValue = (
 	entryValue: string | string[] | undefined,
-): string | undefined => {
+): string | undefined => { // bb-out-of-scope: #619 LDAP login
 	return typeof entryValue === 'object'
 		? entryValue[0]
 		: entryValue;
@@ -32,7 +32,7 @@ export const readEntryValue = (
 // did.
 export const ldapEntryToObject = (
 	searchEntry: SearchEntry,
-): Record<string, string | string[] | undefined> => {
+): Record<string, string | string[] | undefined> => { // bb-out-of-scope: #619
 	const entryObject: Record<string, string | string[]> = {};
 
 	for (const { type, values } of searchEntry.pojo.attributes) {

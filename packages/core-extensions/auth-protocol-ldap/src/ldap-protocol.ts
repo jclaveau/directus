@@ -65,7 +65,7 @@ export function createLdapProtocol(
 		constructor(
 			protocolOptions: AuthProtocolOptions,
 			providerConfig: Record<string, any>,
-		) {
+		) { // bb-out-of-scope: #619 LDAP login
 			super(protocolOptions, providerConfig);
 
 			const {
@@ -102,7 +102,7 @@ export function createLdapProtocol(
 			this.providerConfig = providerConfig;
 		}
 
-		private async validateBindClient(): Promise<void> {
+		private async validateBindClient(): Promise<void> { // bb-out-of-scope: #619
 			const { bindDn, bindPassword, provider } = this.providerConfig;
 
 			return new Promise((resolve, reject) => {
@@ -167,7 +167,7 @@ export function createLdapProtocol(
 			baseDn: string,
 			searchFilter?: ldap.EqualityFilter,
 			searchScope?: SearchScope,
-		): Promise<UserInfo | undefined> {
+		): Promise<UserInfo | undefined> { // bb-out-of-scope: #619 LDAP login
 			const firstNameAttribute = this.providerConfig['firstNameAttribute']
 				?? 'givenName';
 
@@ -251,7 +251,7 @@ export function createLdapProtocol(
 			baseDn: string,
 			searchFilter?: ldap.EqualityFilter,
 			searchScope?: SearchScope,
-		): Promise<string[]> {
+		): Promise<string[]> { // bb-out-of-scope: #619 LDAP login
 			return new Promise((resolve, reject) => {
 				let userGroups: string[] = [];
 
@@ -298,7 +298,7 @@ export function createLdapProtocol(
 		override async getIdentity(
 			loginPayload: Record<string, any>,
 			lookupOptions: IdentityLookupOptions,
-		): Promise<UserIdentity> {
+		): Promise<UserIdentity> { // bb-out-of-scope: #619 LDAP login
 			if (!loginPayload['identifier']) {
 				throw new InvalidCredentialsError();
 			}
@@ -331,7 +331,7 @@ export function createLdapProtocol(
 
 			let userRole;
 
-			if (groupDn) {
+			if (groupDn) { // bb-out-of-scope: #753 provider roles
 				const userGroups = await this.fetchUserGroups(
 					groupDn,
 					new ldap.EqualityFilter({
@@ -358,7 +358,7 @@ export function createLdapProtocol(
 			const updatePayload: Record<string, unknown> = {};
 
 			// Only sync roles if the AD groups are configured
-			if (groupDn) {
+			if (groupDn) { // bb-out-of-scope: #753 provider roles
 				updatePayload['role'] = userRole?.id ?? defaultRoleId ?? null;
 			}
 
@@ -422,7 +422,7 @@ export function createLdapProtocol(
 		override async verify(
 			verifiedUser: User,
 			userPassword?: string,
-		): Promise<void> {
+		): Promise<void> { // bb-out-of-scope: #619 LDAP login
 			if (
 				verifiedUser.identity?.kind !== this.identityKind
 				|| !userPassword
@@ -436,7 +436,7 @@ export function createLdapProtocol(
 		private async bindWithAttemptLimit(
 			userDn: string,
 			userPassword: string,
-		): Promise<void> {
+		): Promise<void> { // bb-out-of-scope: #619 LDAP login
 			const { auth_login_attempts: allowedAttempts } = await new protocolContext
 				.services
 				.SettingsService({ knex: this.knex, schema: this.schema })
@@ -472,7 +472,7 @@ export function createLdapProtocol(
 		private async bindAs(
 			userDn: string,
 			userPassword: string | undefined,
-		): Promise<void> {
+		): Promise<void> { // bb-out-of-scope: #619 LDAP login
 			if (!userPassword) {
 				throw new InvalidCredentialsError();
 			}
@@ -510,11 +510,13 @@ export function createLdapProtocol(
 		override async login(
 			loginUser: User,
 			loginPayload: Record<string, any>,
-		): Promise<void> {
+		): Promise<void> { // bb-out-of-scope: #619 LDAP login
 			await this.verify(loginUser, loginPayload['password']);
 		}
 
-		override async refresh(sessionUser: User): Promise<void> {
+		override async refresh(
+			sessionUser: User,
+		): Promise<void> { // bb-out-of-scope: #619 LDAP login
 			await this.validateBindClient();
 
 			if (!sessionUser.identity) {
