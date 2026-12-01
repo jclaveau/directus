@@ -799,3 +799,7 @@ logout call the provider that opened the session.
   default, so #67's dismiss reason does not hold. Open: 56 (presets in image), 61
   (empty AUTH_<P>_PROTOCOL beside a preset), 62 (preset string 'false'), 63 (log
   text), 16 renames awaiting go. #627 gained points 5-6 (reload, partial bundle).
+- **Ruled 2026-12-01 (#782):** 56 now (image keeps the presets bundle), 61 B (empty
+  AUTH_<P>_PROTOCOL beside a preset refuses the boot by name), 62 A (preset strings
+  cast like env strings). Sent to the builder. 63 open: jean asked to name the
+  provider in the log; proposed 63 B = every SSO log line "[<protocol>:<provider>]".
