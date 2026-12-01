@@ -46,6 +46,12 @@ Settled by jean, do not reopen:
   jean's call 2026-11-27, route limiters tracked as #657 point 2 and #709 point 14.
   The global limiter (`RATE_LIMITER_*`, off by default) is invisible to CodeQL.
 
+**Bringing a feature back into scope (#772, 2026-12-01):** dropping its
+`bb-out-of-scope` tags makes the lines the PR added there count in `codecov/patch`
+(95.96 → 92.85% for the oauth2/openid routers): add their tests in the same push. An
+openid instance with an unreachable issuer also needs
+`AUTH_<P>_ISSUER_DISCOVERY_MUST_SUCCEED=false` to boot in a scenario.
+
 **How to apply:** reviewing or extending #769, or adding a feature switch. Flows: make
 `FlowManager.initialize` a no-op (a service refusal there makes boot throw), keep
 `JobQueue` (extension manager uses it). Never make `getStorage()` refuse (health 503).

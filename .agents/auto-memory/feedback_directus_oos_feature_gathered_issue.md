@@ -12,6 +12,15 @@ metadata:
 
 Live ones: #651 (flows: `api/src/flows.ts` FlowManager, flow/operation reloads, `utils/job-queue.ts` as flows uses it), #657 (shares), #627 (runtime extension reloads: marketplace install/uninstall, `enabled` toggle, `ExtensionManager.reload()`; extensions only change by deploy in prod, and jean's view 2026-10-24 is that an env var should forbid these reloads), #622 (SSO: OAuth2/OpenID drivers, the bb mock IdP), #619 (LDAP login: `api/src/auth/drivers/ldap.ts`, `ldapjs`), #709 (file uploads and storage: multipart/JSON/import/tus uploads, replacements, deletes, thumbnails, disk names; opened 2026-11-09, absorbed #635 + #621, see [[project_directus_file_storage_bugs]]), #647 (Comments: `user_updated`/`sender` hand-nulling on user delete → `ON DELETE SET NULL` migration; upstream only lacked it for SQL Server, dropped here), #646 (Redis cluster: SCAN one node, CROSSSLOT, FLUSHDB, readiness, startup message once #644 removes full mode), #610 (non-PG).
 
+**An oos feature never loosens the schema (jean, #772, 2026-11-30):** `directus_sessions.identity` stayed nullable only for share sessions; jean: "identity in sessions must not be nullable", shares being unused. Built NOT NULL, the break filed in #657 (point 3), its blackbox scenarios `@skip`. Don't keep a column nullable or a fallback branch for an oos feature: tighten, file the break.
+
+**Out of scope means untested here, not unwanted (jean, #772, 2026-12-01: "I think
+there is a misunderstanding here").** Before parking a point or proposing a design that
+leaves a feature opt-in, check whether a consumer is about to need it (the specifics
+stay out of this public repo). If so, ask to bring it into scope: its gathered points
+become work. Ruled 8 A: oauth2 + openid enter the tested scope in #772 (#622, not
+merged at 2026-12-01); saml (#777) and ldap (#619) stay opt-in.
+
 **Why:** jean 2026-10-28: "make ONE issue gathering all the comments feature identified issues as comments are oos for now", then "same reshape needed for the unused oos Redis cluster feature". I had first filed a per-point issue (#647 for the user-delete loop, #646 for cluster) — jean wanted them reshaped, not duplicated.
 
 **How to apply:** a finding on an unused feature → read the feature's gathered issue, PATCH a numbered point in (keep `Assisted-by:` footer last); if none exists yet, open it with that title. REWRITE an existing narrow issue into the gathered one rather than opening a second. Search code AND session history for other points before saying "none". Link from the PR risk line, not a fix in the PR. Edit the issue body, never add a comment. Keep the points out of the review's findings table and the end-of-task report: at most one line there, e.g. "2 ldap points filed in #619". See [[feedback_directus_non_pg_review_points_to_610]].

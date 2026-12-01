@@ -89,6 +89,19 @@ failure in an earlier setup step (Start database/services) = infra flake → rer
 workflow (workflowName=`Check`); find its run id via `gh run list --branch <b> --json databaseId,workflowName,headSha` filtered by head sha; find the failing job id via `gh run view <run-id> --json jobs`.
 push+PR double-run means two `Check` runs per head — the one WITH the bb jobs is the `pull_request` one.
 
+**"CI green" must name the blackbox shards.** `blackbox-pr.yml` shows as `Check` and can
+appear after the other runs. #772 (2026-11-30): reports listed Acceptance Tests, CodeQL
+and Admin smoke while one scenario was red on `8f674f53f8` and `b1abb17239` (last green
+`30f0dcce3c`), found only heads later. Before reporting a head, find its
+`Blackbox Tests / postgres (shard N)` jobs; none yet = say blackbox has not run.
+
+**A row-table step does not name the failing row**: it stops at the first mismatch and
+prints only `- "code": 200, + "code": 401`. Walk the rows against the code before editing
+one (#772: a guessed fix cost two more red runs). A user seeded with no policy gets 403
+on its own `PATCH /users/me`: seed `directus_policies` + `directus_access` +
+permissions `directus_users` update on the field AND read on `id` (the route reads the
+user back).
+
 **Statement-count tables: never fill them from an interleaved log.** #772
 (2026-11-29): tables copied from a log mixing several requests' lines were wrong,
 shard red on `2f49437e21`, redone in `5c71c122df`. Take each table from output

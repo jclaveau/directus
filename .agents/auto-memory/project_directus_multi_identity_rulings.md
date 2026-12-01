@@ -1,6 +1,6 @@
 ---
 name: project_directus_multi_identity_rulings
-description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, all choices ruled up to round 6, build of 16 A + round-6 1-3 A awaiting go; email dropped, primary flag, identity kind `email` (14 B 2026-11-30, NOT `password`), login / link / register as separate routes
+description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, architecture rulings 1-13 built up to the driver → protocol rename (head 9cc479babc, not merged; blackbox patch gate cleared, autoreview started, Rule 14 unruled; 3 B + 7 A bundles wait for #680); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
 metadata:
   type: project
 ---
@@ -501,3 +501,184 @@ logout call the provider that opened the session.
   "Default" provider label in every locale ("email" is straightforward): the 64
   `default_provider` keys are gone, the label is `formatTitle('email')`. Built
   47b1c0b394, a5dc5f5bc9, 581b2585dc.
+- 2026-11-30, queued: jean "once the pending changes are done, plz /pr-autoreview 772"
+  (after CI on `581b2585dc`, then push the local memory commit `6c01c4219d`). CI on
+  `581b2585dc` green (11 runs, blackbox included), `6c01c4219d` pushed,
+  `/pr-autoreview 772` started in the background; no report seen at this handoff —
+  don't launch a second one without checking. The core-extension-providers issue
+  question is unanswered.
+- 2026-11-30, autoreview of `5ddf66115c` done (9 fixed, 100.0%, comment 7282088312).
+  Round 11 rulings, no build go yet: 1 B (empty `AUTH_PROVIDERS` reads as unset), 2 A
+  (every reader trims provider names), 3 A (`AUTH_PROVIDERS=default` refuses the boot).
+  7: jean "identity in sessions must not be nullable" (shares are oos #657, the
+  consumer doesn't use them) — migration drops identity-less sessions, column NOT NULL.
+  5: SSO-only "Sign up now" → empty `/register` is oos (SSO refused by default), filed
+  as #622 point 2 and #777 point 4. 6: go `password` (driver `local` renamed; the
+  driver may later check a username identity too; `local` refuses the boot with
+  advice). 4 A (reco): logout deletes the session whatever the provider. 8 (removing
+  an identity: move its sessions vs delete them): now, on jean's "follow your reco"
+  (delete them via the FK cascade; a removed identity is often a compromised one;
+  the last identity stays unremovable, 400). Nothing to build for 8.
+- Round 11 built and pushed (jean "go", head `50e0c2c22d`): 1, 2, 3, 4, `password`, 7.
+  Share login now fails on the NOT NULL (#657 point 3, its 2 bb scenarios `@skip`).
+  Two more autoreviews, no choice left: `50e0c2c22d` (comment 7292941134), then
+  "full and deep" → `2b7be0aa8a` (comment 7299100519; SDK `updateIdentity` →
+  `updateMyIdentity`, the reviewer's call on an unreleased name). `codecov/patch` is
+  red on both heads (93.97% vs 95%); CodeQL's redirect and rate-limit alerts were
+  dropped as false positives. Then jean asked a third one, architecture only ("dry /
+  kiss / single responsability / modularity (extensions...)"): running at this
+  handoff, uncommitted `api/src` edits in the worktree are presumably its own. Open:
+  unit tests up to 95% or not; the core-extension providers issue; the memory commit
+  ([[feedback_classifier_blocks_public_memory_commit]]).
+- 2026-12-01, architecture autoreview (head 6863d6a08b, comment 7304660943): jean
+  ruled **2 A** (a `UserIdentitiesService` holds the identity rules, every writer,
+  extensions included, goes through it) and **4 A** (`validateAuthProvidersEnv` in
+  validate-env.ts refuses `default`, `local` and a non-`password` email driver before
+  the DB connects). **3** reproposed against #680's core-bundle folding
+  (`packages/core-extensions/*`, `defineBundleApi` + `defineEnv`): now / A statics +
+  one map / B SSO drivers as core bundles via a new `defineAuthDriver`, password in
+  core / C all drivers bundles. **1** reproposed inside the service (jean: "shouldn't
+  this also be gathered in UserIdentitiesService?"): A service + app copy / B service
+  SQL + `@directus/utils` pure pick. Not built: waiting for a go.
+- 2026-12-01: jean ruled **1 B** (the SQL first-identity read in UserIdentitiesService,
+  the in-memory pick once in `@directus/utils`, imported by api and app). **3**: leans B,
+  first asked "what is the diff between a provider and a driver?" (answered: driver =
+  code class, provider = named env instance of a driver; a bundle would register a
+  driver, never a provider). Not built: waiting for a go.
+- 2026-12-01: jean asked "why not naming them auth-protocol and auth-provider?" →
+  Rule 5 proposed: now `driver` / A `protocol` (`AUTH_<P>_PROTOCOL`, `defineAuthProtocol`,
+  `auth-protocol-<name>` bundles, `AUTH_<P>_DRIVER` refuses the boot) / B `method`.
+  Recommended A. Provider keeps its name.
+  jean then: "method would be more accurate to include password, right?" → yes, but
+  it collides with `AUTH_<P>_CLIENT_TOKEN_ENDPOINT_AUTH_METHOD` (openid) and the HTTP
+  `method:` in bb tables; proposed C `mechanism` (SASL word), recommended C.
+  jean then: "cannot password be a protocol, it takes an id and a password?" → yes,
+  same exchange as ldap (bind id+password → tokens); back to recommending A
+  `protocol` (no AUTH_* or HTTP collision; only URL.protocol `https:`). Pending ruling.
+- **5 → A `protocol`** (jean 2026-12-01: "let's keep protocol"). AUTH_<P>_DRIVER →
+  AUTH_<P>_PROTOCOL, defineAuthProtocol, bundles auth-protocol-<name>. Not built yet.
+  jean then asked if auth-provider-google bundles follow → proposed Rule 6: A no
+  provider bundle (provider = env only; password stays core per 3 B), B preset bundle.
+  Recommended A. Pending.
+- jean 2026-12-01: auth-protocol-{openid,oauth2,saml,ldap} + ONE bundle of provider
+  presets (env defaults). Proposed Rule 7: A explicit `AUTH_<P>_PRESET`, env wins
+  over preset, unknown preset refuses boot; B preset picked by provider name.
+  Recommended A; also name it `auth-provider-presets` (singular modifier). Pending.
+- **7 → A** (jean 2026-12-01): `AUTH_<P>_PRESET` names the preset, env wins over it,
+  unknown preset refuses the boot. Bundle name **`auth-provider-presets`** (ruled).
+  Rule 3 reminded with protocol naming (arch8), B recommended. Pending.
+- **3 → B + go** (jean 2026-12-01: "3 => B, go"). Build in #772: 2 A, 4 A, 1 B, then
+  5 A (driver → protocol everywhere: env AUTH_<P>_PROTOCOL, GET /auth field, classes,
+  api/src/auth/drivers → protocols; AUTH_<P>_DRIVER refuses the boot). 3 B + 7 A
+  (auth-protocol-{oauth2,openid,saml,ldap} bundles via defineAuthProtocol,
+  auth-provider-presets) = own PR after #772, blocked on #680 (core-extensions
+  folding, still open 2026-12-01).
+- **8 → A** (jean 2026-12-01): oauth2 and openid come into the tested scope (drop them
+  from OUT_OF_SCOPE_AUTH_DRIVERS / out-of-scope-features.ts, #622 points become work);
+  saml (#777) and ldap (#619) stay opt-in. No build go yet (queued after the 2A/4A/1B
+  agent). jean asked re oauth2 email verification: answered from code — no standard
+  claim, EMAIL_VERIFIED_KEY (S3, from #749) or the boot refuses while
+  REQUIRE_VERIFIED_EMAIL is on; finding 1 A refuses an unverified email standing in
+  for the identifier (401).
+  jean then: "gh needs a dedicated driver on oauth2 adding the /user/emails check?"
+  → proposed Rule 9: A `github` protocol extending oauth2 / B generic oauth2
+  EMAILS_URL + EMAIL_PRIMARY_KEY, set by the github preset. Recommended B (github is a
+  vendor, not a protocol); own issue, not #772. Pending.
+  jean: "EMAILS_URL specific to GH or a standard?" → no standard (RFC 6749 defines no
+  user info; OIDC userinfo + email_verified is the standard). Same shape only on
+  bitbucket (is_primary/is_confirmed), gitlab has OIDC. Recommendation moved to 9 C:
+  no code, github with IDENTIFIER_KEY=id + REQUIRE_VERIFIED_EMAIL=false. Pending.
+- **9 → C** (jean 2026-12-01): no github code; github = oauth2 + IDENTIFIER_KEY=id +
+  REQUIRE_VERIFIED_EMAIL=false, its email verified by Directus' own mail (point 20 A).
+  **8 → go after the 2A/4A/1B agent** (then 5 A rename).
+- **10 → B** (jean 2026-12-01): SSO-only + public_registration → the login page links
+  /register only when a listed provider has a form (#622.2 / #777.4). No build go yet
+  (fits the 8 A build). Open: #622.1 mock IdP fix with 8 A?, #622.3 router merge in
+  #772 or with 3 B (reco 3 B), codecov, memory commit, sweep, tools promote.
+- **go** (jean 2026-12-01): the 8 A build after the 2A/4A/1B agent = 8 A + 10 B +
+  #622.1 (mock IdP refuses wrong client_id / client_secret / redirect_uri). **#622.3
+  router merge goes with 3 B** (auth-protocol bundles PR), not #772.
+- 2026-12-01 built 4 A `3629c1b47e`, 2 A `dc3a111bbd`, 1 B `2eff2e55be` + `95b0447179`
+  (password login in one statement). codecov/patch 95.96% green; 16 bb count
+  scenarios red (+1 identities select: UsersService and nested UserIdentitiesService
+  both check the email) → Rule 11 asked: A drop UsersService's checks (reco) / B keep
+  both, bump counts. Left: cache-events.ts:1838 own first-identity ORDER BY; no row
+  lock on last-identity check outside removeIdentity. 8 A + 10 B + #622.1 agent started.
+- 2026-12-01 Rule 11 → A: UsersService drops checkUniqueEmails/validateEmail on
+  create; nested UserIdentitiesService holds them (3 identity selects, not 4).
+  Accepted: password error now precedes held-address error. Fixes the 18 bb reds.
+  Built after go.
+- 2026-12-01 Rule 12 → A: with 11 A, an invalid/held address is refused by the
+  nested identity after the users insert (rolled back): +1 settings select, +1
+  users insert in 3 scenarios; accepted, count tables updated. Next: 5 A rename,
+  then /pr-autoreview 772.
+- 2026-12-01 Rule 13 → B: codecov/patch/blackbox becomes blocking, target auto
+  (base blackbox project %, 72.91% today). Own CI PR, not #772; also make it a
+  required check on hhh-dev and fix codecov.yaml's stale "label-gated" comment.
+  #772 at 61.12% (423/692) needs ~82 more blackbox-hit lines to clear it.
+- 2026-12-01 12 A landed `1f234a8eb0`: all blackbox shards green, `codecov/patch`
+  95.33%; CodeQL red, the same 8 alerts as before. Weakest blackbox files:
+  `services/authentication.ts`, `users.ts` refusals, `sso-identity.ts`, oauth2/openid
+  routers.
+- 5 A rename landed `a8110a4352`, `8208b0f80a`, `674038efbb` (head at this handoff),
+  started before jean's "go 5 A rename" ([[feedback_design_qa_is_not_a_go]]); its CI
+  and report not seen yet. `a8110a4352` also touches `codecov.yaml`, `renovate.json`
+  and the PR's migration (58 files): check those hunks before relaying; #780 edits
+  `codecov.yaml` too.
+- Queue (jean: "11 => go before review", "once done /pr-autoreview 772", "#772 must
+  clear it"): rename report → blackbox scenarios up to `patch/blackbox` auto →
+  `/pr-autoreview 772`. No merge ask for #772.
+- #780: jean "merge #780 once green"; no autoreview has run on it, so asked A
+  (`/pr-autoreview 780` first, then merge) / B (merge unreviewed). Unanswered; #780
+  open at this handoff (head `9c5ea33228`).
+- 2026-12-01 13 B built as PR #780 (codecov.yaml only). hhh-dev has NO branch
+  protection/ruleset: "blocking" = red check, not a GitHub merge refusal. jean:
+  #772 must clear codecov/patch/blackbox (auto) before merge → blackbox scenarios
+  on #772 after the 5 A rename, before /pr-autoreview 772.
+- 2026-12-01 5 A rename built: a8110a4352 (58 files), 8208b0f80a (AUTH_<P>_DRIVER
+  boot refusal), 674038efbb, 8671c3ed49 (AUTH_*_DRIVER stays declared in
+  env-var-declarations so the refusal reads it). CI green but CodeQL (base alerts);
+  codecov/patch 95.42%, patch/blackbox 62.03%. #772 touches codecov.yaml:55 comment
+  that #780 rewrites → conflict on base sync, take #780's text. Blackbox-coverage
+  agent started (target ≥73%).
+- #780 later on 2026-12-01: not behind its base; red again after a failed-jobs rerun
+  ([[project_directus_bb_branch_audit]]), whole blackbox run rerun, result not seen.
+  Merge still held on the unanswered autoreview-first question.
+- 2026-12-01 later: blackbox agent pushed `9be0a24b94` to #772 (scenarios in
+  `singular-write-users-updates.feature`, ~80-90 lines estimated vs ~79 needed); CI and
+  `patch/blackbox` not seen. Unverified assumptions: two `token` query values arrive
+  as a list; the test instance configures no `mockoauth` provider. Next: per-file
+  coverage, then `/pr-autoreview 772` if ≥73%. Open, asked: "driver" → "protocol" in
+  the `core-env-var-prefixes.ts:8` comment? #780 rerun watch exited, result not read.
+- 2026-12-01 later still: #780 fully green after the whole rerun (95 checks, not behind
+  base); merge still held on the autoreview-first question. The #772 coverage agent
+  found identity writes through `/items/directus_user_identities` (create, set
+  `primary`, delete) not flushing the response cache; fixed, tests `2eb15afb0a` then
+  fix `9cc479babc` (head). Its brief said report behaviour bugs as choices; the session
+  let the fix run (only one fix fits, ruling 3 A) and told jean "say stop" to treat it
+  as a choice: no answer yet, not a jean ruling. CI with blackbox on `9cc479babc` and
+  the agent's report (with a new "Rule 14" choice, content not seen) pending; it posts
+  no comment or marker on #772 (not the autoreview). SQLite ASCII-only `LOWER()` =
+  #610 point 28.
+- 2026-12-01, `9cc479babc` checked: all checks green but CodeQL (base alerts),
+  `patch/blackbox` 73.93% (needs 72.91%), `codecov/patch` 95.56%. `/pr-autoreview 772`
+  started (architecture, DRY, KISS, SRP, extension modularity); no report yet.
+- **Rule 14, asked 2026-12-01, unruled:** two simultaneous `/items` DELETEs of an
+  account's two identities. now = both pass, the account holds none / A (recommended) =
+  one transaction with `FOR UPDATE` as `removeIdentity` locks, the second refused as
+  the last identity. Not built; its bb "requests run all at once" step has no sibling.
+- Older bugs #772 touches, listed to jean, no issue filed or asked for yet:
+  `AUTH_*_PROTOCOL` matched case-sensitively; a listed provider with no protocol only
+  warns; no protocol allow-list; identity `kind` matched exactly (`EMAIL` passes the
+  unique check); extension filter hooks run after the identity checks; `emailOf`
+  (`utils.ts`) swallows every error.
+- 2026-12-01 Rule 14 → A: two concurrent DELETEs through /items of an account's
+  identities lock the account's identities (one transaction, FOR UPDATE, as
+  removeIdentity does); the one committing second is refused "The identity
+  "<id>" is the account's last identity". Not built yet (no go; autoreview
+  running on the branch).
+- 2026-12-01 Rule 30 → A: AUTH_<P>_PROTOCOL holding a value no protocol is
+  ("OpenID") refuses the boot naming the allowed values (today: warned, provider
+  dropped). Pre-existing; not built yet. Rule 31 (listed provider, no protocol)
+  open: jean asked whether a bare-listed provider has a preset (it has none in
+  this fork). core-env-var-prefixes.ts:8 "driver" stays (covers storage/email).
