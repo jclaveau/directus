@@ -783,3 +783,8 @@ logout call the provider that opened the session.
   bundles? now none / A all four), Rule 55 (53 A made oauth2 take openid's
   callback: a bad flow cookie redirects INVALID_CREDENTIALS, was 401; A keeps 401).
   Next: #772 Rule 39+, #782 builder 56+.
+- **Ruled 2026-12-01: 55 now** (#782): oauth2 keeps openid's callback behaviour
+  from the shared router (bad flow cookie → 302 `?reason=INVALID_CREDENTIALS`).
+  #782 head `ae20802e67` green but CodeQL (2 rate-limit alerts, same handlers).
+  54 reopened: jean needs google, discord, email, maybe apple = openid + oauth2 +
+  password only; proposed 54 B (image ships oauth2 + openid, saml/ldap opt-in).
