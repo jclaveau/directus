@@ -1,6 +1,7 @@
 import { useEnv } from '@directus/env';
 import type { Logger } from 'pino';
 import {
+	afterAll,
 	afterEach,
 	beforeAll,
 	beforeEach,
@@ -673,6 +674,8 @@ describe('validateAuthProvidersEnv', () => {
 });
 
 describe('validateAuthProtocolsEnv', () => {
+	const unregisterProtocols: (() => void)[] = [];
+
 	beforeAll(() => {
 		// The names the protocol registry holds, one no core protocol has
 		for (const protocolName of [
@@ -683,10 +686,16 @@ describe('validateAuthProtocolsEnv', () => {
 			'saml',
 			'kerberos',
 		]) {
-			registerAuthProtocol(protocolName, {
+			unregisterProtocols.push(registerAuthProtocol(protocolName, {
 				protocolClass: vi.fn(),
 				createRouter: vi.fn(),
-			});
+			}));
+		}
+	});
+
+	afterAll(() => {
+		for (const unregisterProtocol of unregisterProtocols.splice(0)) {
+			unregisterProtocol();
 		}
 	});
 
@@ -741,10 +750,10 @@ describe('validateAuthProtocolsEnv', () => {
 	});
 
 	describe('with the presets of extensions', () => {
-		const unregisterFunctions: (() => void)[] = [];
+		const unregisterPresets: (() => void)[] = [];
 
 		beforeEach(() => {
-			unregisterFunctions.push(
+			unregisterPresets.push(
 				registerAuthProviderPreset('google', {
 					PROTOCOL: 'openid',
 					ISSUER_URL: 'https://accounts.google.com',
@@ -755,7 +764,7 @@ describe('validateAuthProtocolsEnv', () => {
 		});
 
 		afterEach(() => {
-			for (const unregisterPreset of unregisterFunctions.splice(0)) {
+			for (const unregisterPreset of unregisterPresets.splice(0)) {
 				unregisterPreset();
 			}
 		});

@@ -1,6 +1,7 @@
 import {
 	ForbiddenError,
 	InvalidCredentialsError,
+	InvalidPayloadError,
 	InvalidProviderError,
 	RecordNotUniqueError,
 	UserSuspendedError,
@@ -253,6 +254,49 @@ describe('resolveSsoIdentity for a login', () => {
 
 		expect(vi.mocked(flushResponseCacheAfterCommit).mock.calls).toStrictEqual([
 			[mockedKnex, 'response-cache'],
+		]);
+	});
+
+	test('updates with what the auth.update hook returns', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'known-user',
+			kind: 'github',
+			value: 'ada-sub',
+		} as any);
+
+		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'known-user',
+		} as any);
+
+		knexTracker.on.select('directus_user_identities')
+			.response({ id: 'identity-1' });
+
+		vi.mocked(emitter.emitFilter).mockResolvedValueOnce({
+			title: 'Engineer',
+		});
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[LDAP]',
+				provider: 'ldap',
+				identifier: 'cn=ada,ou=users,dc=example',
+				email: undefined,
+				emailUnverified: false,
+				userInfo: null,
+				scope: null,
+				updatePayload: { first_name: 'Ada' },
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: undefined,
+			},
+			{ purpose: 'login', linkUserId: null },
+		)).resolves.toStrictEqual({ id: 'identity-1', user: 'known-user' });
+
+		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([
+			['known-user', { title: 'Engineer' }],
 		]);
 	});
 
@@ -852,6 +896,105 @@ describe('resolveSsoIdentity for a register', () => {
 			},
 			{ purpose: 'register', linkUserId: null },
 		)).rejects.toStrictEqual(new InvalidProviderError());
+	});
+
+	test('creates with what the auth.create hook returns', async () => {
+		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
+			public_registration_role: 'public-role',
+			public_registration_verify_email: false,
+			public_registration_email_filter: null,
+		});
+
+		vi.mocked(emitter.emitFilter).mockResolvedValueOnce({
+			external_identifier: 'cn=john,ou=users,dc=example',
+			status: 'draft',
+		});
+
+		vi.mocked(fetchIdentityByKindValue)
+			.mockResolvedValueOnce(undefined)
+			.mockResolvedValueOnce({
+				id: 'identity-1',
+				user: 'new-user',
+				kind: 'ldap',
+				value: 'cn=john,ou=users,dc=example',
+			} as any);
+
+		mockedDeps.createUser.mockResolvedValueOnce('new-user');
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[LDAP]',
+				provider: 'ldap',
+				identifier: 'cn=jdoe,ou=users,dc=example',
+				email: undefined,
+				emailUnverified: false,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {
+					provider: 'ldap',
+					first_name: 'John',
+					external_identifier: 'cn=jdoe,ou=users,dc=example',
+				},
+				hookMeta: {},
+				allowPublicRegistration: undefined,
+			},
+			{ purpose: 'register', linkUserId: null },
+		)).resolves.toStrictEqual({
+			id: 'identity-1',
+			user: 'new-user',
+			kind: 'ldap',
+			value: 'cn=john,ou=users,dc=example',
+		});
+
+		expect(mockedDeps.createUser.mock.calls).toStrictEqual([[{
+			status: 'draft',
+			identities: [{
+				kind: 'ldap',
+				value: 'cn=john,ou=users,dc=example',
+				verified: true,
+				primary: true,
+				provider_email: null,
+				auth_data: null,
+				user_info: null,
+				scope: null,
+			}],
+		}]]);
+	});
+
+	test('rethrows any other create failure', async () => {
+		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
+			public_registration_role: null,
+			public_registration_verify_email: false,
+			public_registration_email_filter: null,
+		});
+
+		mockedDeps.createUser.mockRejectedValueOnce(
+			new InvalidPayloadError({ reason: 'Bad email' }),
+		);
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[LDAP]',
+				provider: 'ldap',
+				identifier: 'cn=jdoe,ou=users,dc=example',
+				email: undefined,
+				emailUnverified: false,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: undefined,
+			},
+			{ purpose: 'register', linkUserId: null },
+		)).rejects.toStrictEqual(
+			new InvalidPayloadError({ reason: 'Bad email' }),
+		);
+
+		expect(mockedDeps.logger.warn).not.toHaveBeenCalled();
 	});
 
 	test('fails on an account created without its identity', async () => {
