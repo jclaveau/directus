@@ -9,7 +9,6 @@ import { FailedValidationError } from '@directus/validation';
 import Joi from 'joi';
 import {
 	EMAIL_IDENTITY_KIND,
-	fetchIdentityByKindValue,
 	IDENTITIES_COLLECTION,
 } from '../auth/utils/user-identities.js';
 import type { UserIdentity } from '../types/index.js';
@@ -129,26 +128,37 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 	/**
 	 * The email identity a password login is made with: a verified one, or the
-	 * account's first identity whatever its `verified`.
+	 * account's first identity whatever its `verified`. One statement reads the
+	 * account's identities in the first-identity order.
 	 */
 	async readPasswordLoginIdentity(
 		emailAddress: string,
 	): Promise<UserIdentity | undefined> {
-		const emailIdentity = await fetchIdentityByKindValue(
-			this.knex,
-			EMAIL_IDENTITY_KIND,
-			emailAddress,
-		);
+		const loweredAddress = emailAddress.toLowerCase();
 
-		if (!emailIdentity || emailIdentity.verified) {
+		const accountRows: UserIdentity[] = await this.knex
+			.select('*')
+			.from(IDENTITIES_COLLECTION)
+			.whereIn(
+				'user',
+				this.knex
+					.select('user')
+					.from(IDENTITIES_COLLECTION)
+					.where('kind', EMAIL_IDENTITY_KIND)
+					.andWhereRaw('LOWER(??) = ?', ['value', loweredAddress]),
+			)
+			.orderBy(FIRST_IDENTITY_ORDER);
+
+		const emailIdentity = accountRows.find((accountRow) => {
+			return accountRow.kind === EMAIL_IDENTITY_KIND
+				&& accountRow.value.toLowerCase() === loweredAddress;
+		});
+
+		if (emailIdentity?.verified || emailIdentity === accountRows[0]) {
 			return emailIdentity;
 		}
 
-		const firstIdentity = await this.readFirstIdentity(emailIdentity.user);
-
-		return firstIdentity?.id === emailIdentity.id
-			? emailIdentity
-			: undefined;
+		return undefined;
 	}
 
 	/**
