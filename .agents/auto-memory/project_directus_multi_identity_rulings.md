@@ -766,3 +766,14 @@ logout call the provider that opened the session.
 - **#782 Rule 60 → A, ruled 2026-12-01:** `/fields` choices for
   `directus_user_identities.kind` read `getSystemFieldRowsWithAuthProviders()` per
   read (as get-schema.ts), so a preset-only provider is listed by every process.
+- **Ruled 2026-12-01: 37 B, 38 A (#772); 50 A, 51 A, 52 A, 53 A (#782).**
+  37 B: the migration grants an `email` reader two identities rows, `kind,value`
+  on `kind _eq email` and `kind,provider_email` on `kind _neq email`; the SSO
+  subject stays hidden. 38 A: the link callback refuses a non-active link user
+  with `UserSuspendedError` (redirect `?reason=USER_SUSPENDED`), nothing linked.
+  50 A: protocol kit on the extension context (`context.auth`), oauth2/openid/
+  saml/ldap move to `packages/core-extensions/auth-protocol-<name>`, core keeps
+  password. 51 A: only preset/registry-dependent auth refusals (7 A preset, 30 A,
+  31 A) run after the extensions load; renames + email protocol stay before the
+  DB. 52 A: the out-of-scope check runs again after the presets apply. 53 A: one
+  `createSsoAuthRouter` for oauth2 + openid, built with 50 A (#622.3).
