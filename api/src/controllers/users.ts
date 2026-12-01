@@ -698,23 +698,30 @@ function createIdentityRouter(
 	return undefined;
 }
 
-for (const authProvider of getAuthProviders()) {
-	for (const flowPurpose of ['link', 'register'] as const) {
-		const identityRouter = createIdentityRouter(
-			authProvider.name,
-			authProvider.protocol,
-			flowPurpose,
-		);
+/**
+ * Mounts each provider's link and register routers, once the providers are
+ * registered: a provider whose protocol its AUTH_<P>_PRESET sets has none at
+ * module load.
+ */
+export function mountIdentityRouters(): void {
+	for (const authProvider of getAuthProviders()) {
+		for (const flowPurpose of ['link', 'register'] as const) {
+			const identityRouter = createIdentityRouter(
+				authProvider.name,
+				authProvider.protocol,
+				flowPurpose,
+			);
 
-		if (identityRouter === undefined) {
-			continue;
+			if (identityRouter === undefined) {
+				continue;
+			}
+
+			const mountPath = flowPurpose === 'link'
+				? `/me/identities/${authProvider.name}`
+				: `/register/${authProvider.name}`;
+
+			router.use(mountPath, identityRouter);
 		}
-
-		const mountPath = flowPurpose === 'link'
-			? `/me/identities/${authProvider.name}`
-			: `/register/${authProvider.name}`;
-
-		router.use(mountPath, identityRouter);
 	}
 }
 

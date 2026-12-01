@@ -153,6 +153,23 @@ export function defineAuthProviderPreset(
 	name: string,
 	presetVars: AuthProviderPresetVars,
 ): AuthProviderPresetEntry {
+	if (typeof presetVars !== 'object' || presetVars === null) {
+		throw new Error(
+			`Auth provider preset entry ${JSON.stringify(name)} sets its variables`
+				+ ` in ${JSON.stringify(presetVars)}, not an object`,
+		);
+	}
+
+	for (const [suffix, value] of Object.entries(presetVars)) {
+		if (!['string', 'number', 'boolean'].includes(typeof value)) {
+			throw new Error(
+				`Auth provider preset entry ${JSON.stringify(name)} sets`
+					+ ` ${JSON.stringify(suffix)} to ${JSON.stringify(value)},`
+					+ ' which is not a string, a number or a boolean',
+			);
+		}
+	}
+
 	return { type: 'auth-provider-preset', name, config: presetVars };
 }
 

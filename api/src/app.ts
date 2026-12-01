@@ -13,7 +13,7 @@ import { registerAuthProviders } from './auth.js';
 import accessRouter from './controllers/access.js';
 import activityRouter from './controllers/activity.js';
 import assetsRouter from './controllers/assets.js';
-import authRouter from './controllers/auth.js';
+import authRouter, { mountLoginRouters } from './controllers/auth.js';
 import collectionsRouter from './controllers/collections.js';
 import commentsRouter from './controllers/comments.js';
 import dashboardsRouter from './controllers/dashboards.js';
@@ -42,7 +42,7 @@ import sharesRouter from './controllers/shares.js';
 import systemMcpRouter from './controllers/system-mcp.js';
 import translationsRouter from './controllers/translations.js';
 import tusRouter from './controllers/tus.js';
-import usersRouter from './controllers/users.js';
+import usersRouter, { mountIdentityRouters } from './controllers/users.js';
 import utilsRouter from './controllers/utils.js';
 import versionsRouter from './controllers/versions.js';
 import webhooksRouter from './controllers/webhooks.js';
@@ -183,6 +183,8 @@ export default async function createApp(): Promise<express.Application> {
 	// After the extensions, whose bundles register the presets (rule 7 A)
 	validateAuthProvidersEnv();
 	await registerAuthProviders();
+	mountLoginRouters();
+	mountIdentityRouters();
 
 	await flowManager.initialize();
 

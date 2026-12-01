@@ -32,39 +32,45 @@ const router = Router();
 const env = useEnv();
 const logger = useLogger();
 
-const authProviders = getAuthProviders();
+/**
+ * Mounts each provider's login router, once the providers are registered: a
+ * provider whose protocol its AUTH_<P>_PRESET sets has none at module load.
+ */
+export function mountLoginRouters(): void {
+	for (const authProvider of getAuthProviders()) {
+		let authRouter: Router | undefined;
 
-for (const authProvider of authProviders) {
-	let authRouter: Router | undefined;
+		switch (authProvider.protocol) {
+			case 'password':
+				authRouter = createPasswordAuthRouter(authProvider.name);
+				break;
 
-	switch (authProvider.protocol) {
-		case 'password':
-			authRouter = createPasswordAuthRouter(authProvider.name);
-			break;
+			case 'oauth2':
+				authRouter = createOAuth2AuthRouter(authProvider.name);
+				break;
 
-		case 'oauth2':
-			authRouter = createOAuth2AuthRouter(authProvider.name);
-			break;
+			case 'openid':
+				authRouter = createOpenIDAuthRouter(authProvider.name);
+				break;
 
-		case 'openid':
-			authRouter = createOpenIDAuthRouter(authProvider.name);
-			break;
+			case 'ldap':
+				authRouter = createLDAPAuthRouter(authProvider.name);
+				break;
 
-		case 'ldap':
-			authRouter = createLDAPAuthRouter(authProvider.name);
-			break;
+			case 'saml':
+				authRouter = createSAMLAuthRouter(authProvider.name);
+				break;
+		}
 
-		case 'saml':
-			authRouter = createSAMLAuthRouter(authProvider.name);
-			break;
+		if (!authRouter) {
+			logger.warn(
+				`Couldn't create login router for auth provider "${authProvider.name}"`,
+			);
+			continue;
+		}
+
+		router.use(`/login/${authProvider.name}`, authRouter);
 	}
-
-	if (!authRouter) {
-		logger.warn(`Couldn't create login router for auth provider "${authProvider.name}"`);
-		continue;
-	}
-
-	router.use(`/login/${authProvider.name}`, authRouter);
 }
 
 function getCurrentMode(req: Request): AuthenticationMode {

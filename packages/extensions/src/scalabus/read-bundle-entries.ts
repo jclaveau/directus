@@ -1,6 +1,7 @@
 import {
 	BUNDLE_ENTRIES_FORMAT,
 	type BundleApiEntry,
+	defineAuthProviderPreset,
 	defineBundleApi,
 	defineMigration,
 } from './define-entry.js';
@@ -32,6 +33,10 @@ function readDeclaredEntries(declaredEntries: unknown): BundleApiEntry[] {
 
 		if (entry.type === 'migration') {
 			defineMigration(entry.name, entry.config);
+		}
+
+		if (entry.type === 'auth-provider-preset') {
+			defineAuthProviderPreset(entry.name, entry.config);
 		}
 	}
 

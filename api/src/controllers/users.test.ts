@@ -96,7 +96,9 @@ vi.mock('../scoped-cache/index.js', () => {
 	return { scopedCachePurgeEnabled: () => scopedCachePurgeEnabled() };
 });
 
-const { default: router } = await import('./users.js');
+const { default: router, mountIdentityRouters } = await import('./users.js');
+
+mountIdentityRouters();
 
 async function trackPage() {
 	const next = vi.fn();
