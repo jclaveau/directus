@@ -7,12 +7,15 @@ import {
 	registerAuthProviders,
 } from './auth.js';
 import {
+	type AuthProtocolClass,
+	findAuthProtocol,
+	listAuthProtocolNames,
+	registerAuthProtocol,
+} from './auth/protocol-registry.js';
+import {
+	createPasswordAuthRouter,
 	PasswordAuthProtocol,
-	OAuth2AuthProtocol,
-	OpenIDAuthProtocol,
-} from './auth/protocols/index.js';
-import type { AuthProtocol } from './auth/auth.js';
-import { registerAuthProtocol } from './auth/protocol-registry.js';
+} from './auth/protocols/password.js';
 import { getConfigFromEnv } from './utils/get-config-from-env.js';
 
 // Hoisted: `constants.ts` reads the env as `auth.ts` imports it.
@@ -29,19 +32,22 @@ vi.mock('./utils/get-schema.js', () => ({ getSchema: vi.fn() }));
 vi.mock('./utils/get-config-from-env.js', () => ({ getConfigFromEnv: vi.fn() }));
 vi.mock('./logger/index.js', () => ({ useLogger: () => mockedDeps.logger }));
 
-vi.mock('./auth/protocols/index.js', () => {
+vi.mock('./auth/protocols/password.js', () => {
 	return {
-		LDAPAuthProtocol: vi.fn(),
 		PasswordAuthProtocol: vi.fn(function () {
 			return { protocol: 'password' };
 		}),
-		OAuth2AuthProtocol: vi.fn(function () {
-			return { protocol: 'oauth2' };
-		}),
-		OpenIDAuthProtocol: vi.fn(),
-		SAMLAuthProtocol: vi.fn(),
+		createPasswordAuthRouter: vi.fn(() => 'password-router'),
 	};
 });
+
+// Point 50 A: the protocols an extension registers, as their bundles would
+// as: a fake class answering the fields a test reads
+const OAuth2AuthProtocol = vi.fn(function () {
+	return { protocol: 'oauth2' };
+}) as unknown as AuthProtocolClass;
+
+const OpenIDAuthProtocol = vi.fn() as unknown as AuthProtocolClass;
 
 beforeEach(() => {
 	vi.spyOn(process, 'exit').mockImplementation(() => {
@@ -49,9 +55,46 @@ beforeEach(() => {
 	});
 });
 
+const unregisterFunctions: (() => void)[] = [];
+
+beforeEach(() => {
+	unregisterFunctions.push(
+		registerAuthProtocol('oauth2', {
+			protocolClass: OAuth2AuthProtocol,
+			createRouter: vi.fn(),
+		}),
+		registerAuthProtocol('openid', {
+			protocolClass: OpenIDAuthProtocol,
+			createRouter: vi.fn(),
+		}),
+	);
+});
+
 afterEach(() => {
+	for (const unregisterProtocol of unregisterFunctions.splice(0)) {
+		unregisterProtocol();
+	}
+
 	vi.restoreAllMocks();
 	vi.clearAllMocks();
+});
+
+// Point 50 A: oauth2, openid, ldap and saml come from their bundles
+test('core registers the password protocol alone', () => {
+	for (const unregisterProtocol of unregisterFunctions.splice(0)) {
+		unregisterProtocol();
+	}
+
+	expect(listAuthProtocolNames()).toEqual(['password']);
+});
+
+test('the password protocol gives a login router, none to link or register', () => {
+	const passwordProtocol = findAuthProtocol('password')!;
+
+	expect(passwordProtocol.createRouter('email', 'login')).toBe('password-router');
+	expect(passwordProtocol.createRouter('email', 'link')).toBe(undefined);
+	expect(passwordProtocol.createRouter('email', 'register')).toBe(undefined);
+	expect(createPasswordAuthRouter).toHaveBeenCalledExactlyOnceWith('email');
 });
 
 test('registers the email provider as AUTH_PROVIDERS lists it', async () => {
@@ -108,14 +151,15 @@ test('registers each provider AUTH_PROVIDERS lists', async () => {
 });
 
 test('registers a provider on a protocol the protocol registry holds', async () => {
+	// as: a fake class answering the fields a test reads
 	const KerberosAuthProtocol = vi.fn(function () {
 		return { protocol: 'kerberos' };
-	});
+	}) as unknown as AuthProtocolClass;
 
-	registerAuthProtocol(
-		'kerberos',
-		KerberosAuthProtocol as unknown as new () => AuthProtocol,
-	);
+	unregisterFunctions.push(registerAuthProtocol('kerberos', {
+		protocolClass: KerberosAuthProtocol,
+		createRouter: vi.fn(),
+	}));
 
 	mockedDeps.env = { AUTH_PROVIDERS: ['corp'] };
 
@@ -136,10 +180,10 @@ test('registers a provider on a protocol the protocol registry holds', async () 
 
 test('refuses a protocol name registered twice', () => {
 	expect(() => {
-		registerAuthProtocol(
-			'password',
-			PasswordAuthProtocol as unknown as new () => AuthProtocol,
-		);
+		registerAuthProtocol('password', {
+			protocolClass: PasswordAuthProtocol,
+			createRouter: vi.fn(),
+		});
 	}).toThrow(new Error('The protocol "password" is already registered.'));
 });
 
@@ -154,7 +198,7 @@ test('throws on a protocol the protocol registry does not hold', async () => {
 	await expect(registerAuthProviders()).rejects.toThrow(
 		new Error(
 			'Provider "corp" logs in with the protocol "radius", which no'
-				+ ' protocol is: validateAuthProvidersEnv refuses it first.',
+				+ ' protocol is: validateAuthProtocolsEnv refuses it first.',
 		),
 	);
 });

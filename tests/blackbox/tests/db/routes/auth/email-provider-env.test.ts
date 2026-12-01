@@ -44,6 +44,12 @@ const ERROR_LEVEL = 50;
 // step after, which fails on it.
 const START_DEADLINE_MS = 30_000;
 
+const LDAP_PRESET_BUNDLE_DIRECTORY = join(
+	paths.cwd,
+	'extensions',
+	'ldap-preset-probe',
+);
+
 const PRESETS_BUNDLE_DIRECTORY = join(
 	paths.cwd,
 	'..',
@@ -207,6 +213,28 @@ describe.each(vendors)('%s', (vendor) => {
 
 					await writeExtensionPackage(packageDirectory, {
 						'@scalabus/auth-provider-presets': PRESETS_BUNDLE_DIRECTORY,
+					});
+				});
+
+				given.optional('no protocol bundle is installed', async () => {
+					packageDirectory = await mkdtemp(
+						join(tmpdir(), 'email-provider-env-'),
+					);
+
+					await writeExtensionPackage(
+						packageDirectory,
+						{},
+						{ withProtocolBundles: false },
+					);
+				});
+
+				given.optional('the ldap preset bundle is installed', async () => {
+					packageDirectory = await mkdtemp(
+						join(tmpdir(), 'email-provider-env-'),
+					);
+
+					await writeExtensionPackage(packageDirectory, {
+						'ldap-preset-probe': LDAP_PRESET_BUNDLE_DIRECTORY,
 					});
 				});
 

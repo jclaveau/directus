@@ -16,6 +16,12 @@ Feature: The password login is the email provider, listed like any other
     "@scalabus/auth-provider-presets", which brings the preset "google":
     PROTOCOL "openid", ISSUER_URL "https://accounts.google.com", LABEL
     "Google", ICON "google". A variable the env sets wins over the preset's.
+  - The protocols oauth2, openid, ldap and saml come from their bundles,
+    "@scalabus/auth-protocol-<name>": an instance loads them unless a scenario
+    says no protocol bundle is installed. Core keeps "password" alone.
+  - An instance with the ldap preset bundle installed loads the package
+    "ldap-preset-probe", which brings the preset "corp-ldap": PROTOCOL "ldap",
+    CLIENT_URL "ldap://127.0.0.1:1".
 
   Scenario: the email provider is listed like the others, and /auth/login is gone
     When an instance starts with these variables:
@@ -174,7 +180,7 @@ Feature: The password login is the email provider, listed like any other
       | errors                                                          |
       | - >-                                                            |+
       |   "AUTH_GOOGLE_PROTOCOL" is "OpenID", which no protocol is: use |
-      |   one of "password", "oauth2", "openid", "ldap", "saml".        |
+      |   one of "password", "ldap", "oauth2", "openid", "saml".        |
 
   Scenario: an instance listing a provider with no AUTH_<P>_PROTOCOL refuses to start
     When an instance starts with these variables:
@@ -264,3 +270,58 @@ Feature: The password login is the email provider, listed like any other
       | - >-                                                        |+
       |   "AUTH_GOOGLE_PRESET" is "gogle", which no preset is: use  |
       |   one of "google".                                          |
+
+  Scenario: an instance with no protocol bundle refuses the oauth2 protocol
+    Given no protocol bundle is installed
+    When an instance starts with these variables:
+      | variable          | value     |
+      | AUTH_PROVIDERS    | email,hub |
+      | AUTH_HUB_PROTOCOL | oauth2    |
+    Then it exits with code 1, logging these errors:
+      | errors                                                       |
+      | - >-                                                         |+
+      |   "AUTH_HUB_PROTOCOL" is "oauth2", which no protocol is: use |
+      |   one of "password".                                         |
+
+  Scenario: an instance with no protocol bundle keeps the password login
+    Given no protocol bundle is installed
+    When an instance starts with these variables:
+      | variable       | value |
+      | AUTH_PROVIDERS | email |
+    Then these requests get these responses:
+      | request                 | response                                 |
+      | method: GET             | code: 200                                |+
+      | path: /auth             | body:                                    |
+      |                         |   data:                                  |
+      |                         |     - name: email                        |
+      |                         |       protocol: password                 |
+      | method: POST            | code: 401                                |+
+      | path: /auth/login/email | body:                                    |
+      | payload:                |   errors:                                |
+      |   email: a@example.com  |     - message: Invalid user credentials. |
+      |   password: any         |       extensions:                        |
+      |                         |         code: INVALID_CREDENTIALS        |
+
+  Scenario: an instance refuses an email provider off password before its database
+    When an instance starts with these variables:
+      | variable            | value  |
+      | DB_PORT             | 1      |
+      | AUTH_EMAIL_PROTOCOL | openid |
+    Then it exits with code 1, logging these errors:
+      | errors                                                        |
+      | - >-                                                          |+
+      |   "AUTH_EMAIL_PROTOCOL" is "openid", which is not "password": |
+      |   the "email" provider logs in with a password.               |
+
+  Scenario: an instance whose preset gives ldap it did not allow refuses to start
+    Given the ldap preset bundle is installed
+    When an instance starts with these variables:
+      | variable         | value      |
+      | AUTH_PROVIDERS   | email,corp |
+      | AUTH_CORP_PRESET | corp-ldap  |
+    Then it exits with code 1, logging these errors:
+      | errors                                                           |
+      | - >-                                                             |+
+      |   "AUTH_CORP_PROTOCOL" Environment Variable is "ldap", a feature |
+      |   out of the tested scope (#619): add "ldap" to                  |
+      |   OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.              |

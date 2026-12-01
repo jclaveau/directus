@@ -39,20 +39,19 @@ vi.mock('../utils/get-auth-providers.js', () => {
 	};
 });
 
-vi.mock('../auth/protocols/index.js', () => {
-	function identityRouter(protocol: string) {
-		return (providerName: string, flowPurpose: string) => {
-			return Object.assign(() => {}, {
-				routedBy: `${protocol} ${providerName} ${flowPurpose}`,
-			});
-		};
-	}
-
+// Point 50 A: each protocol's router comes from its registry entry
+vi.mock('../auth/protocol-registry.js', () => {
 	return {
-		createOAuth2AuthRouter: identityRouter('oauth2'),
-		createOpenIDAuthRouter: identityRouter('openid'),
-		createLDAPAuthRouter: identityRouter('ldap'),
-		createSAMLAuthRouter: identityRouter('saml'),
+		findAuthProtocol: (protocolName: string) => {
+			return {
+				protocolClass: vi.fn(),
+				createRouter: (providerName: string, flowPurpose: string) => {
+					return Object.assign(() => {}, {
+						routedBy: `${protocolName} ${providerName} ${flowPurpose}`,
+					});
+				},
+			};
+		},
 	};
 });
 

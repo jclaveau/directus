@@ -66,7 +66,8 @@ describe('readBundleEntries', () => {
 		}).toThrow(
 			new Error(
 				'Bundle entry 0 declares an unknown type "hok"; expected "hook",'
-					+ ' "endpoint", "operation", "migration" or "auth-provider-preset"',
+					+ ' "endpoint", "operation", "migration", "auth-provider-preset"'
+					+ ' or "auth-protocol"',
 			),
 		);
 	});
@@ -122,6 +123,35 @@ describe('readBundleEntries', () => {
 			new Error(
 				'Auth provider preset entry "google" sets "SCOPE" to ["openid"],'
 					+ ' which is not a string, a number or a boolean',
+			),
+		);
+	});
+
+	// Point 50 A: a protocol bundle declares its protocol as an entry
+	test('reads an auth protocol entry', () => {
+		const protocolFactory = () => ({});
+
+		expect(
+			readBundleEntries({
+				format: 'scalabus/1',
+				entries: [
+					{ type: 'auth-protocol', name: 'ldap', config: protocolFactory },
+				],
+			}),
+		).toEqual([
+			{ type: 'auth-protocol', name: 'ldap', config: protocolFactory },
+		]);
+	});
+
+	test('refuses an auth protocol entry without a factory', () => {
+		expect(() => {
+			return readBundleEntries({
+				format: 'scalabus/1',
+				entries: [{ type: 'auth-protocol', name: 'ldap', config: {} }],
+			});
+		}).toThrow(
+			new Error(
+				'Auth protocol entry "ldap" gives "object" instead of a factory',
 			),
 		);
 	});

@@ -9,11 +9,11 @@ import {
 	test,
 	vi,
 } from 'vitest';
-import type { AuthProtocol } from '../auth/auth.js';
 import { registerAuthProtocol } from '../auth/protocol-registry.js';
 import { registerAuthProviderPreset } from '../auth/provider-presets.js';
 import { useLogger } from '../logger/index.js';
 import {
+	validateAuthProtocolsEnv,
 	validateAuthProvidersEnv,
 	validateAutoMigrateEnv,
 	validateBytesEnv,
@@ -535,23 +535,6 @@ describe('validateMarketplaceEnabledEnv', () => {
 });
 
 describe('validateAuthProvidersEnv', () => {
-	beforeAll(() => {
-		// The names the protocol registry holds, one no core protocol has
-		for (const protocolName of [
-			'password',
-			'oauth2',
-			'openid',
-			'ldap',
-			'saml',
-			'kerberos',
-		]) {
-			registerAuthProtocol(
-				protocolName,
-				vi.fn() as unknown as new () => AuthProtocol,
-			);
-		}
-	});
-
 	test('refuses AUTH_PROVIDERS listing default', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['email', 'default'],
@@ -674,12 +657,45 @@ describe('validateAuthProvidersEnv', () => {
 		expect(process.exit).not.toHaveBeenCalled();
 	});
 
+	// Point 51 A: what an extension registers waits for the extensions
+	test('leaves the presets and the protocols to validateAuthProtocolsEnv', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['google', 'shop'],
+			AUTH_GOOGLE_PROTOCOL: 'kerberos',
+			AUTH_SHOP_PRESET: 'shop',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(mockLogger.error).not.toHaveBeenCalled();
+		expect(process.exit).not.toHaveBeenCalled();
+	});
+});
+
+describe('validateAuthProtocolsEnv', () => {
+	beforeAll(() => {
+		// The names the protocol registry holds, one no core protocol has
+		for (const protocolName of [
+			'password',
+			'oauth2',
+			'openid',
+			'ldap',
+			'saml',
+			'kerberos',
+		]) {
+			registerAuthProtocol(protocolName, {
+				protocolClass: vi.fn(),
+				createRouter: vi.fn(),
+			});
+		}
+	});
+
 	test('refuses a listed provider with no protocol (rule 31 A)', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['google'],
 		});
 
-		validateAuthProvidersEnv();
+		validateAuthProtocolsEnv();
 
 		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
 			['AUTH_PROVIDERS lists "google", but "AUTH_GOOGLE_PROTOCOL" is not set.'],
@@ -694,7 +710,7 @@ describe('validateAuthProvidersEnv', () => {
 			AUTH_GOOGLE_PROTOCOL: 'OpenID',
 		});
 
-		validateAuthProvidersEnv();
+		validateAuthProtocolsEnv();
 
 		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
 			[
@@ -712,7 +728,7 @@ describe('validateAuthProvidersEnv', () => {
 			AUTH_GOOGLE_PRESET: 'google',
 		});
 
-		validateAuthProvidersEnv();
+		validateAuthProtocolsEnv();
 
 		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
 			[
@@ -752,7 +768,7 @@ describe('validateAuthProvidersEnv', () => {
 
 			vi.mocked(useEnv, { partial: true }).mockReturnValue(env);
 
-			validateAuthProvidersEnv();
+			validateAuthProtocolsEnv();
 
 			expect(mockLogger.error).not.toHaveBeenCalled();
 			expect(process.exit).not.toHaveBeenCalled();
@@ -776,7 +792,7 @@ describe('validateAuthProvidersEnv', () => {
 
 			vi.mocked(useEnv, { partial: true }).mockReturnValue(env);
 
-			validateAuthProvidersEnv();
+			validateAuthProtocolsEnv();
 
 			expect(mockLogger.error).not.toHaveBeenCalled();
 			expect(process.exit).not.toHaveBeenCalled();
@@ -796,7 +812,7 @@ describe('validateAuthProvidersEnv', () => {
 				AUTH_GOOGLE_PRESET: 'gogle',
 			});
 
-			validateAuthProvidersEnv();
+			validateAuthProtocolsEnv();
 
 			expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
 				[
@@ -814,7 +830,7 @@ describe('validateAuthProvidersEnv', () => {
 				AUTH_SHOP_PRESET: 'branded',
 			});
 
-			validateAuthProvidersEnv();
+			validateAuthProtocolsEnv();
 
 			expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
 				[
@@ -832,7 +848,7 @@ describe('validateAuthProvidersEnv', () => {
 				AUTH_EMAIL_PRESET: 'google',
 			});
 
-			validateAuthProvidersEnv();
+			validateAuthProtocolsEnv();
 
 			expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
 				[
