@@ -12,4 +12,9 @@ The Directus `/items/<collection>` API **refuses any `directus_*` collection** �
 
 **Where it bit:** PR #227 cache page — the filter builder is keyed to `directus_cache_descriptors`, but filtering had to run client-side (`filter-entry.ts` `matchesFilter`, incl. m2o `user_id.email` drill-in) because `/items/directus_cache_descriptors` 403s. See [[project_directus_cache_admin_page]].
 
+**Writes too (#772, 2026-12-01):** `PATCH /items/directus_user_identities/<id>` is the
+same 403, so a ruling or gherkin choice saying "through `/items`" is reachable over HTTP
+only by a nested users PATCH; the `ItemsService` path (extensions, flows) gets a unit
+test. Never write a bb scenario or a choice block on `/items/directus_*`.
+
 **Escape hatch (not taken here):** rename the collection to a non-`directus_` (user) collection → `/items` works + native filter, but it then shows in the app's data-model as user data.

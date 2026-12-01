@@ -28,4 +28,8 @@ CACHE_SCOPED_INDEX_TTL_FACTOR=0.5
 - A unit test mocking a no-longer-declared variable needs `{ X: true } as never`: `Partial<Env>` refuses the key, and vitest exits 1 on that `TypeCheckError` with every test passing.
 
 **Why:** jean, 2026-09-30 (PR #583): a silent fallback hides a misconfiguration; a failed deploy with a precise message is the expected behaviour. Tighter bounds that now refuse previously-running values (e.g. `CACHE_AUDIT_MAX_DURATION` > 24h) were accepted as "fine".
+- **`validate-env.ts` imports only import-free modules.** #772 (5d97ad5967) imported the
+  auth protocol classes for the allowed names: an import cycle failed every boot in CI,
+  spoiling that red run. Fix (67a0adf0d9): names in `auth/protocol-names.ts`.
+
 **How to apply:** any new or touched env var with a validity rule gets a boot-time check of this shape; review findings proposing "fall back to default on bad value" are wrong for this fork. Related: [[project_directus_pr583_cache_settings]], [[project_directus_env_type_map]].

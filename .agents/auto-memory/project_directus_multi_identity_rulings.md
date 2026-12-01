@@ -1,6 +1,6 @@
 ---
 name: project_directus_multi_identity_rulings
-description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, architecture rulings 1-13 built up to the driver → protocol rename (head 9cc479babc, not merged; blackbox patch gate cleared, autoreview started, Rule 14 unruled; 3 B + 7 A bundles wait for #680); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
+description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 3 B + 7 A bundles = PR stacked on #772, go 2026-12-01; email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
 metadata:
   type: project
 ---
@@ -701,5 +701,18 @@ logout call the provider that opened the session.
   value over-flushes, never stale. No stored-row read, no MutationOptions field.
 - Rule 34 withdrawn (2026-12-01, jean: "directus_users.email has been dropped
   normally"): ItemsService('directus_users') dropping a removed key via pick() is
-  the upstream drop-unknown-field behaviour on every collection, not #772's; the
-  jean: "we don't care, it is the consumer responsibility": no PR bullet, no issue.
+  the upstream drop-unknown-field behaviour on every collection, not #772's. jean:
+  "we don't care, it is the consumer responsibility": no PR bullet, no issue.
+- **State at `d8d54acbf4` (2026-12-01):** #780 MERGED (`b8898c9d1f`, so
+  `patch/blackbox` blocks on the base). #772 autoreview done: no code finding, one
+  PR-body fix, 100.0% of added lines, comment 7314770409, CI green but CodeQL.
+  NOT merged; merge needs jean's ask. This supersedes the older "#780 open",
+  "not built" and "blocked on #680" notes above.
+- **3 B + 7 A go, no longer blocked on #680** (jean 2026-12-01: "simply copy the
+  same folding as subscriptions pr one and attack it in a pr stacked on 772 now.
+  Once opened /pr-autoreview it pls"): background agent in worktree
+  `auth-protocol-extensions`, branch `v11.10.1-feat/auth-protocol-extensions` off
+  #772's head, PR targets #772's branch. #680's core-bundle loading files are
+  copied identical (whichever merges second merges clean); only a google preset
+  (openid) unless the code justifies more; #622.3 router merge goes with it; its
+  new choices start at Rule 50. After it opens: `/pr-autoreview` it. No PR seen yet.
