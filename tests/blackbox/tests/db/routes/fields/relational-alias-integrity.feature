@@ -239,3 +239,223 @@ Feature: A relational alias is created once a relation names it
       |   fields:                              |                              |
       |     - id                               |                              |
       |     - kept_items                       |                              |
+
+  Scenario: unsetting one_field deletes the o2m alias it named
+    Given these requests are sent:
+      | request                           | response  |
+      | method: POST                      | code: 200 |+
+      | path: /collections                |           |
+      | payload:                          |           |
+      |   collection: unset_owner         |           |
+      |   schema: {}                      |           |
+      |   meta: {}                        |           |
+      |   fields:                         |           |
+      |     - field: id                   |           |
+      |       type: integer               |           |
+      |       schema:                     |           |
+      |         is_primary_key: true      |           |
+      |         has_auto_increment: true  |           |
+      | method: POST                      | code: 200 |+
+      | path: /collections                |           |
+      | payload:                          |           |
+      |   collection: unset_item          |           |
+      |   schema: {}                      |           |
+      |   meta: {}                        |           |
+      |   fields:                         |           |
+      |     - field: id                   |           |
+      |       type: integer               |           |
+      |       schema:                     |           |
+      |         is_primary_key: true      |           |
+      |         has_auto_increment: true  |           |
+      |     - field: owner                |           |
+      |       type: integer               |           |
+      |       schema: {}                  |           |
+      |       meta: {}                    |           |
+      | method: POST                      | code: 200 |+
+      | path: /relations                  |           |
+      | payload:                          |           |
+      |   collection: unset_item          |           |
+      |   field: owner                    |           |
+      |   related_collection: unset_owner |           |
+      |   meta:                           |           |
+      |     one_field: owned_items        |           |
+      | method: POST                      | code: 200 |+
+      | path: /fields/unset_owner         |           |
+      | payload:                          |           |
+      |   field: owned_items              |           |
+      |   type: alias                     |           |
+      |   meta:                           |           |
+      |     special:                      |           |
+      |       - o2m                       |           |
+      |     interface: list-o2m           |           |
+    Then these requests get these responses:
+      | request                               | response   |
+      | method: PATCH                         | code: 200  |+
+      | path: /relations/unset_item/owner     |            |
+      | payload:                              |            |
+      |   meta:                               |            |
+      |     one_field: null                   |            |
+      | method: GET                           | code: 403  |+
+      | path: /fields/unset_owner/owned_items |            |
+      | method: GET                           | code: 200  |+
+      | path: /items/unset_owner              | body:      |
+      | query:                                |   data: [] |
+      |   fields:                             |            |
+      |     - id                              |            |
+
+  Scenario: renaming one_field to a field of the collection is refused
+    Given these requests are sent:
+      | request                                 | response  |
+      | method: POST                            | code: 200 |+
+      | path: /collections                      |           |
+      | payload:                                |           |
+      |   collection: taken_field_owner         |           |
+      |   schema: {}                            |           |
+      |   meta: {}                              |           |
+      |   fields:                               |           |
+      |     - field: id                         |           |
+      |       type: integer                     |           |
+      |       schema:                           |           |
+      |         is_primary_key: true            |           |
+      |         has_auto_increment: true        |           |
+      | method: POST                            | code: 200 |+
+      | path: /collections                      |           |
+      | payload:                                |           |
+      |   collection: taken_field_item          |           |
+      |   schema: {}                            |           |
+      |   meta: {}                              |           |
+      |   fields:                               |           |
+      |     - field: id                         |           |
+      |       type: integer                     |           |
+      |       schema:                           |           |
+      |         is_primary_key: true            |           |
+      |         has_auto_increment: true        |           |
+      |     - field: owner                      |           |
+      |       type: integer                     |           |
+      |       schema: {}                        |           |
+      |       meta: {}                          |           |
+      | method: POST                            | code: 200 |+
+      | path: /relations                        |           |
+      | payload:                                |           |
+      |   collection: taken_field_item          |           |
+      |   field: owner                          |           |
+      |   related_collection: taken_field_owner |           |
+      |   meta:                                 |           |
+      |     one_field: owned_items              |           |
+      | method: POST                            | code: 200 |+
+      | path: /fields/taken_field_owner         |           |
+      | payload:                                |           |
+      |   field: owned_items                    |           |
+      |   type: alias                           |           |
+      |   meta:                                 |           |
+      |     special:                            |           |
+      |       - o2m                             |           |
+      |     interface: list-o2m                 |           |
+    Then these requests get these responses:
+      | request                                     | response                      |
+      | method: PATCH                               | code: 400                     |+
+      | path: /relations/taken_field_item/owner     | body:                         |
+      | payload:                                    |   errors:                     |
+      |   meta:                                     |     - message: >-             |
+      |     one_field: id                           |         Invalid payload.      |
+      |                                             |         Field "id" of         |
+      |                                             |         "taken_field_owner"   |
+      |                                             |         already exists, so    |
+      |                                             |         one_field cannot name |
+      |                                             |         it in place of        |
+      |                                             |         "owned_items".        |
+      | method: GET                                 | code: 200                     |+
+      | path: /fields/taken_field_owner/owned_items | body:                         |
+      |                                             |   data:                       |
+      |                                             |     field: owned_items        |
+      | method: GET                                 | code: 200                     |+
+      | path: /items/taken_field_owner              | body:                         |
+      | query:                                      |   data: []                    |
+      |   fields:                                   |                               |
+      |     - id                                    |                               |
+      |     - owned_items                           |                               |
+
+  Scenario: renaming one_field to an alias another relation names is refused
+    Given these requests are sent:
+      | request                                 | response  |
+      | method: POST                            | code: 200 |+
+      | path: /collections                      |           |
+      | payload:                                |           |
+      |   collection: taken_alias_owner         |           |
+      |   schema: {}                            |           |
+      |   meta: {}                              |           |
+      |   fields:                               |           |
+      |     - field: id                         |           |
+      |       type: integer                     |           |
+      |       schema:                           |           |
+      |         is_primary_key: true            |           |
+      |         has_auto_increment: true        |           |
+      | method: POST                            | code: 200 |+
+      | path: /collections                      |           |
+      | payload:                                |           |
+      |   collection: taken_alias_item          |           |
+      |   schema: {}                            |           |
+      |   meta: {}                              |           |
+      |   fields:                               |           |
+      |     - field: id                         |           |
+      |       type: integer                     |           |
+      |       schema:                           |           |
+      |         is_primary_key: true            |           |
+      |         has_auto_increment: true        |           |
+      |     - field: owner                      |           |
+      |       type: integer                     |           |
+      |       schema: {}                        |           |
+      |       meta: {}                          |           |
+      |     - field: spare_owner                |           |
+      |       type: integer                     |           |
+      |       schema: {}                        |           |
+      |       meta: {}                          |           |
+      | method: POST                            | code: 200 |+
+      | path: /relations                        |           |
+      | payload:                                |           |
+      |   collection: taken_alias_item          |           |
+      |   field: owner                          |           |
+      |   related_collection: taken_alias_owner |           |
+      |   meta:                                 |           |
+      |     one_field: owned_items              |           |
+      | method: POST                            | code: 200 |+
+      | path: /fields/taken_alias_owner         |           |
+      | payload:                                |           |
+      |   field: owned_items                    |           |
+      |   type: alias                           |           |
+      |   meta:                                 |           |
+      |     special:                            |           |
+      |       - o2m                             |           |
+      |     interface: list-o2m                 |           |
+      | method: POST                            | code: 200 |+
+      | path: /relations                        |           |
+      | payload:                                |           |
+      |   collection: taken_alias_item          |           |
+      |   field: spare_owner                    |           |
+      |   related_collection: taken_alias_owner |           |
+      |   meta:                                 |           |
+      |     one_field: spare_items              |           |
+    Then these requests get these responses:
+      | request                                     | response                       |
+      | method: PATCH                               | code: 400                      |+
+      | path: /relations/taken_alias_item/owner     | body:                          |
+      | payload:                                    |   errors:                      |
+      |   meta:                                     |     - message: >-              |
+      |     one_field: spare_items                  |         Invalid payload.       |
+      |                                             |         Alias "spare_items" of |
+      |                                             |         "taken_alias_owner" is |
+      |                                             |         already named by       |
+      |                                             |         another relation, so   |
+      |                                             |         one_field cannot name  |
+      |                                             |         it in place of         |
+      |                                             |         "owned_items".         |
+      | method: GET                                 | code: 200                      |+
+      | path: /fields/taken_alias_owner/owned_items | body:                          |
+      |                                             |   data:                        |
+      |                                             |     field: owned_items         |
+      | method: GET                                 | code: 200                      |+
+      | path: /items/taken_alias_owner              | body:                          |
+      | query:                                      |   data: []                     |
+      |   fields:                                   |                                |
+      |     - id                                    |                                |
+      |     - owned_items                           |                                |

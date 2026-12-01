@@ -13,6 +13,12 @@ const CREATED_COLLECTIONS = [
 	'delete_owner',
 	'rename_item',
 	'rename_owner',
+	'unset_item',
+	'unset_owner',
+	'taken_field_item',
+	'taken_field_owner',
+	'taken_alias_item',
+	'taken_alias_owner',
 ];
 
 defineSpawnedWriteFeature(
