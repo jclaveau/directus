@@ -556,6 +556,34 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     identities:          |       primary: false |
       |       _sort: value       |                      |
 
+  Scenario: a users PATCH emptying the identities is refused by the identity rule
+    Given the rows of directus_users:
+      | id         |
+      | <own-user> |
+    And the rows of directus_user_identities:
+      | id    | user       | kind  | value                 | primary |
+      | <own> | <own-user> | email | own-<run>@example.com | true    |
+    Then these requests get these responses:
+      | request                      | response                         |
+      | method: PATCH                | code: 400                        |+
+      | path: /users/<own-user>      | body:                            |
+      | payload:                     |   errors:                        |
+      |   identities: []             |     - message: >-                |
+      |                              |         Invalid payload. The     |
+      |                              |         identity "<own>" is the  |
+      |                              |         account's last identity. |
+      | method: PATCH                | code: 200                        |+
+      | path: /users/<own-user>      |                                  |
+      | payload:                     |                                  |
+      |   identities:                |                                  |
+      |     - kind: email            |                                  |
+      |       value: new-<run>@e.com |                                  |
+      | method: GET                  | code: 200                        |+
+      | path: /users/<own-user>      | body:                            |
+      | query:                       |   data:                          |
+      |   fields:                    |     identities:                  |
+      |     - identities.value       |     - value: new-<run>@e.com     |
+
   Scenario: a two-factor secret is generated against the account's password
     Given these requests are sent:
       | request                                 | response  |

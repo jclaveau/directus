@@ -129,7 +129,6 @@ const schema = new SchemaBuilder()
 // Taken before the Users tests replace it on the prototype.
 const itemsUpdateGroups = ItemsService.prototype.updateGroups;
 const itemsDeleteMany = ItemsService.prototype.deleteMany;
-const usersCheckUniqueEmails = (UsersService.prototype as any).checkUniqueEmails;
 const usersCheckPasswordPolicy = (UsersService.prototype as any).checkPasswordPolicy;
 const usersClearUserSessions = (UsersService.prototype as any).clearUserSessions;
 const usersInviteUrl = (UsersService.prototype as any).inviteUrl;
@@ -541,7 +540,7 @@ describe('Integration Tests', () => {
 				expect(checkUniqueEmailsSpy).not.toBeCalled();
 			});
 
-			it('should checkUniqueEmails once', async () => {
+			it('leaves a nested address to the identities service (rule 16 A)', async () => {
 				await service.updateMany(
 					['8e2b4c10-5d3a-4f6e-9a7b-000000000009'],
 					{
@@ -551,8 +550,7 @@ describe('Integration Tests', () => {
 					},
 				);
 
-				expect(checkUniqueEmailsSpy).toBeCalledTimes(1);
-				expect(checkUniqueEmailsSpy).toHaveBeenCalledWith(['test@example.com']);
+				expect(checkUniqueEmailsSpy).not.toBeCalled();
 
 				expect(superUpdateGroupsSpy).toHaveBeenCalledWith(
 					[{
@@ -609,17 +607,12 @@ describe('Integration Tests', () => {
 				expect(checkUniqueEmailsSpy).not.toBeCalled();
 			});
 
-			it.each([
-				[[{ id: 'identity-id-3', primary: 'false' }]],
-				[{ create: [{ kind: 'github', value: '12345', primary: 'false' }] }],
-			])('refuses a string primary flag, nested as %j (point 18 A)', async (
-				nestedIdentities,
-			) => {
+			it('refuses a string primary flag in a nested update (point 18 A)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.updateMany(
 					['user-id-54'],
-					{ identities: nestedIdentities },
+					{ identities: [{ id: 'identity-id-3', primary: 'false' }] },
 					opts,
 				);
 
@@ -627,6 +620,22 @@ describe('Integration Tests', () => {
 					'user-id-54',
 					new InvalidPayloadError({ reason: '"primary" must be a boolean' }),
 				]]));
+			});
+
+			it('leaves a nested create\'s primary flag to its service (rule 16 A)', async () => {
+				const opts: MutationOptions = {};
+
+				await service.updateMany(
+					['user-id-54'],
+					{
+						identities: {
+							create: [{ kind: 'github', value: '12345', primary: 'false' }],
+						},
+					},
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toBe(undefined);
 			});
 
 			it.each([
@@ -685,24 +694,17 @@ describe('Integration Tests', () => {
 				]));
 			});
 
-			it('refuses emptying the identities of a user (point 6 A)', async () => {
+			it('leaves emptying the identities to their service (rule 16 A)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.updateMany(['user-id-59'], { identities: [] }, opts);
 
-				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
-					'user-id-59',
-					new InvalidPayloadError({
-						reason: 'A user keeps at least one identity',
-					}),
-				]]));
+				expect(opts.preMutationErrorsByKey).toBe(undefined);
 
 				expect(tracker.history.select).toStrictEqual([]);
 			});
 
-			it('refuses deleting the last identity of a user (point 6 A)', async () => {
-				tracker.on.select('directus_user_identities').response([]);
-
+			it('leaves deleting the last identity to its service (rule 16 A)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.updateMany(
@@ -711,28 +713,8 @@ describe('Integration Tests', () => {
 					opts,
 				);
 
-				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
-					'user-id-60',
-					new InvalidPayloadError({
-						reason: 'A user keeps at least one identity',
-					}),
-				]]));
-			});
-
-			it('passes deleting an identity beside a kept one (point 6 A)', async () => {
-				tracker.on.select('directus_user_identities').response([
-					{ user: 'user-id-61' },
-				]);
-
-				const opts: MutationOptions = {};
-
-				await service.updateMany(
-					['user-id-61'],
-					{ identities: { delete: ['identity-id-8'] } },
-					opts,
-				);
-
 				expect(opts.preMutationErrorsByKey).toBe(undefined);
+				expect(tracker.history.select).toStrictEqual([]);
 			});
 
 			it('refuses a nested create with an unknown key (point 28 A)', async () => {
@@ -914,7 +896,7 @@ describe('Integration Tests', () => {
 					.toHaveBeenNthCalledWith(2, ['second-password']);
 			});
 
-			it('checks the addresses each row adds', async () => {
+			it('leaves each row\'s addresses to the identities service (rule 16 A)', async () => {
 				await service.updateBatch([
 					{
 						id: 'user-id-23',
@@ -930,11 +912,7 @@ describe('Integration Tests', () => {
 					},
 				]);
 
-				expect(checkUniqueEmailsSpy)
-					.toHaveBeenNthCalledWith(1, ['first@example.com']);
-
-				expect(checkUniqueEmailsSpy)
-					.toHaveBeenNthCalledWith(2, ['second@example.com']);
+				expect(checkUniqueEmailsSpy).not.toBeCalled();
 			});
 
 			it('keeps each row\'s own error when several rows are refused', async () => {
@@ -1621,32 +1599,6 @@ describe('Integration Tests', () => {
 
 				expect(tracker.history.select[0]?.bindings)
 					.toStrictEqual(['email', 'ada@example.com']);
-			});
-
-			it('looks up a holder of the address an update adds', async () => {
-				checkUniqueEmailsSpy.mockImplementationOnce(usersCheckUniqueEmails);
-				tracker.on.select('directus_user_identities').response([]);
-				const opts: MutationOptions = {};
-
-				await service.updateBatch(
-					[{
-						id: 'user-id-40',
-						identities: {
-							create: [{ kind: 'email', value: 'New@example.com' }],
-						},
-					}],
-					opts,
-				);
-
-				expect(opts.preMutationErrorsByKey).toBe(undefined);
-
-				expect(tracker.history.select[0]?.sql).toBe(oneLine`
-					select "value" from "directus_user_identities"
-					where "kind" = ? and LOWER("value") IN (?)
-				`);
-
-				expect(tracker.history.select[0]?.bindings)
-					.toStrictEqual(['email', 'new@example.com']);
 			});
 		});
 

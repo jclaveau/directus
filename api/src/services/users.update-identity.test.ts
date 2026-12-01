@@ -109,15 +109,13 @@ test('refuses an identity of another account', async () => {
 	}));
 });
 
-test('flags an identity primary and unsets the other flagged ones', async () => {
+test('flags an identity primary, the service unflagging the others', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000a1', primary: true },
-		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000a2', primary: false },
-		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000a3', primary: true },
+		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000a1' },
+		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000a2' },
 	]);
 
-	const updateMany = vi.spyOn(ItemsService.prototype, 'updateMany')
-		.mockResolvedValue([]);
+	const updateMany = vi.spyOn(ItemsService.prototype, 'updateMany');
 
 	const updateOne = vi.spyOn(ItemsService.prototype, 'updateOne')
 		.mockResolvedValue('8e2b4c10-5d3a-4f6e-9a7b-0000000000a2');
@@ -128,13 +126,8 @@ test('flags an identity primary and unsets the other flagged ones', async () => 
 		{ primary: true },
 	);
 
-	expect(updateMany).toHaveBeenCalledWith(
-		[
-			'8e2b4c10-5d3a-4f6e-9a7b-0000000000a1',
-			'8e2b4c10-5d3a-4f6e-9a7b-0000000000a3',
-		],
-		{ primary: false },
-	);
+	// Rule 17 A: UserIdentitiesService.validateGroupsToUpdate unflags them
+	expect(updateMany).not.toHaveBeenCalled();
 
 	expect(updateOne).toHaveBeenCalledWith(
 		'8e2b4c10-5d3a-4f6e-9a7b-0000000000a2',
@@ -203,7 +196,7 @@ test('flushes the response cache once on a removal (point 3 A)', async () => {
 	expect(flushResponseCacheAfterCommit).toHaveBeenCalledTimes(1);
 });
 
-test('flushes the response cache once per identity write (point 3 A)', async () => {
+test('flushes the response cache once for a primary flag (point 3 A)', async () => {
 	tracker.on.select('directus_user_identities').response([
 		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000e1', primary: true },
 		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000e2', primary: false },
@@ -218,6 +211,6 @@ test('flushes the response cache once per identity write (point 3 A)', async () 
 		{ primary: true },
 	);
 
-	// One per write: the unflag of the first identity, the flag of the second
-	expect(flushResponseCacheAfterCommit).toHaveBeenCalledTimes(2);
+	// Rule 17 A: updateIdentity writes the flag alone, its update unflags
+	expect(flushResponseCacheAfterCommit).toHaveBeenCalledTimes(1);
 });

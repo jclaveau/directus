@@ -54,54 +54,51 @@ afterEach(() => {
 });
 
 test('an extension deleting the account\'s last identity is refused', async () => {
-	tracker.on.select('select distinct "user"').response([]);
-
 	tracker.on.select('directus_user_identities').response([
 		{ id: 'identity-own-email', user: 'user-own' },
 	]);
 
+	await expect(new UserIdentitiesService({ knex: db, schema })['validateKeysToDelete'](
+		['identity-own-email'],
+		{},
+		db,
+	)).rejects.toStrictEqual(new InvalidPayloadError({
+		reason: 'The identity "identity-own-email" is the account\'s last identity',
+	}));
+
+	// Rule 14 A: the delete committing second reads the first one's commit
+	expect(tracker.history.select).toMatchObject([
+		{
+			sql: 'select "id", "user" from "directus_user_identities"'
+				+ ' where "user" in (select "user" from "directus_user_identities"'
+				+ ' where "id" in ($1)) for update',
+			bindings: ['identity-own-email'],
+		},
+	]);
+});
+
+test('an identity of an account holding others is deleted', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ id: 'identity-own-email', user: 'user-own' },
+		{ id: 'identity-own-github', user: 'user-own' },
+	]);
+
+	await expect(new UserIdentitiesService({ knex: db, schema })['validateKeysToDelete'](
+		['identity-own-github'],
+		{},
+		db,
+	)).resolves.toBe(undefined);
+});
+
+test('a delete reads no identity before its transaction', async () => {
 	const superDeleteMany = vi.spyOn(ItemsService.prototype, 'deleteMany')
 		.mockResolvedValue(['identity-own-email']);
 
 	await new UserIdentitiesService({ knex: db, schema })
 		.deleteMany(['identity-own-email']);
 
-	// As ItemsService.deleteMany throws a stored refusal
-	expect(superDeleteMany).toHaveBeenCalledWith(['identity-own-email'], {
-		preMutationError: new InvalidPayloadError({
-			reason: 'The identity "identity-own-email" is the account\'s last'
-				+ ' identity',
-		}),
-	});
-});
-
-test('an identity of an account holding others is deleted', async () => {
-	tracker.on.select('select distinct "user"').response([{ user: 'user-own' }]);
-
-	tracker.on.select('directus_user_identities').response([
-		{ id: 'identity-own-github', user: 'user-own' },
-	]);
-
-	const superDeleteMany = vi.spyOn(ItemsService.prototype, 'deleteMany')
-		.mockResolvedValue(['identity-own-github']);
-
-	await new UserIdentitiesService({ knex: db, schema })
-		.deleteMany(['identity-own-github']);
-
-	expect(superDeleteMany).toHaveBeenCalledWith(['identity-own-github'], {});
-});
-
-test('keys no row holds are left to the delete', async () => {
-	tracker.on.select('directus_user_identities').response([]);
-
-	const superDeleteMany = vi.spyOn(ItemsService.prototype, 'deleteMany')
-		.mockResolvedValue([]);
-
-	await new UserIdentitiesService({ knex: db, schema })
-		.deleteMany(['identity-gone']);
-
-	expect(superDeleteMany).toHaveBeenCalledWith(['identity-gone'], {});
-	expect(tracker.history.select.length).toBe(1);
+	expect(superDeleteMany).toHaveBeenCalledWith(['identity-own-email'], {});
+	expect(tracker.history.select).toStrictEqual([]);
 });
 
 test('an address another account holds, case aside, is refused', async () => {
@@ -521,21 +518,21 @@ test('a rotated refresh token flushes nothing', async () => {
 });
 
 test('an identity flagged primary unflags the account\'s other ones', async () => {
-	tracker.on.update('directus_user_identities').response(1);
+	tracker.on.select('directus_user_identities')
+		.response([{ id: 'identity-own-email' }]);
+
+	const updateMany = vi.spyOn(UserIdentitiesService.prototype, 'updateMany')
+		.mockResolvedValue(['identity-own-email']);
 
 	await new UserIdentitiesService({ knex: db, schema })['validateGroupsToUpdate'](
 		[{ keys: ['identity-own-github'], data: { primary: true } }],
 		db,
 	);
 
-	// Rule 17 A: an extension or a flow flagging one gets it too
-	expect(tracker.history.update).toMatchObject([
-		{
-			sql: 'update "directus_user_identities" set "primary" = $1'
-				+ ' where "primary" = $2 and "id" not in ($3)'
-				+ ' and "user" in (select "user" from "directus_user_identities"'
-				+ ' where "id" in ($4))',
-			bindings: [false, true, 'identity-own-github', 'identity-own-github'],
-		},
-	]);
+	// Rule 17 A: an extension or a flow flagging one gets it too, and a flow on
+	// the identities' update sees each unflagged row
+	expect(updateMany).toHaveBeenCalledWith(
+		['identity-own-email'],
+		{ primary: false },
+	);
 });
