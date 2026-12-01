@@ -291,6 +291,34 @@ describe('down', () => {
 		expect(tracker.history.any).toStrictEqual([]);
 	});
 
+	it('refuses two accounts holding one SSO identifier', async () => {
+		tracker.on.select(/count\(/i).response([]);
+
+		tracker.on.select('directus_user_identities').response([
+			{
+				user: 'ada',
+				kind: 'github',
+				value: '12345',
+				provider_email: null,
+				auth_data: null,
+			},
+			{
+				user: 'bob',
+				kind: 'google',
+				value: '12345',
+				provider_email: null,
+				auth_data: null,
+			},
+		]);
+
+		await expect(down(db)).rejects.toStrictEqual(new Error(
+			'The users ["ada","bob"] hold the same SSO identifier: remove one of'
+			+ ' these identities, then revert.',
+		));
+
+		expect(tracker.history.any).toStrictEqual([]);
+	});
+
 	it('refuses an address over 128 characters (point 13 A)', async () => {
 		tracker.on.select(/count\(/i).response([]);
 
