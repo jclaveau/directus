@@ -1,1 +1,5 @@
-[]
+[
+	"@scalabus/auth-protocol-oauth2",
+	"@scalabus/auth-protocol-openid",
+	"@scalabus/auth-provider-presets"
+]
