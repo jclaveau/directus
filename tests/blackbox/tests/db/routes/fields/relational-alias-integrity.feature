@@ -107,7 +107,7 @@ Feature: A relational alias is created once a relation names it
       |   fields:                             |                                 |
       |     - id                              |                                 |
 
-  Scenario: deleting a relation deletes the o2m alias its one_field named
+  Scenario: deleting a relation deletes its one_field alias and fires fields.delete
     Given these requests are sent:
       | request                            | response  |
       | method: POST                       | code: 200 |+
@@ -156,16 +156,26 @@ Feature: A relational alias is created once a relation names it
       |       - o2m                        |           |
       |     interface: list-o2m            |           |
     Then these requests get these responses:
-      | request                                | response   |
-      | method: DELETE                         | code: 204  |+
-      | path: /relations/delete_item/owner     |            |
-      | method: GET                            | code: 403  |+
-      | path: /fields/delete_owner/owned_items |            |
-      | method: GET                            | code: 200  |+
-      | path: /items/delete_owner              | body:      |
-      | query:                                 |   data: [] |
-      |   fields:                              |            |
-      |     - id                               |            |
+      | request                                        | response         |
+      | method: DELETE                                 | code: 204        |+
+      | path: /relations/delete_item/owner             |                  |
+      | method: GET                                    | code: 403        |+
+      | path: /fields/delete_owner/owned_items         |                  |
+      | method: GET                                    | code: 200        |+
+      | path: /items/delete_owner                      | body:            |
+      | query:                                         |   data: []       |
+      |   fields:                                      |                  |
+      |     - id                                       |                  |
+      | method: GET                                    | code: 200        |+
+      | path: /items/tests_extensions_log              | body:            |
+      | query:                                         |   data:          |
+      |   filter:                                      |     - value: '1' |
+      |     key:                                       |                  |
+      |       _eq: >-                                  |                  |
+      |         fields.delete/delete_owner/owned_items |                  |
+      |   fields:                                      |                  |
+      |     - value                                    |                  |
+      |   limit: 1                                     |                  |
 
   Scenario: renaming one_field renames the o2m alias it named
     Given these requests are sent:
