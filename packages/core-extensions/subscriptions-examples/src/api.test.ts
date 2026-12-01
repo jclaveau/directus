@@ -9,4 +9,16 @@ describe('bundle api', () => {
 			'subscriptions-examples',
 		]);
 	});
+
+	test('declares the examples variables on every entry', () => {
+		expect(bundleApi.entries.map((bundleEntry) => bundleEntry.env)).toEqual(
+			Array(3).fill({
+				prefix: 'SUBSCRIPTIONS_EXAMPLES_',
+				vars: {
+					SUBSCRIPTIONS_EXAMPLES_FAKE_PROVIDERS: { type: 'boolean' },
+					SUBSCRIPTIONS_EXAMPLES_PROVIDERS_PORT: { type: 'number' },
+				},
+			}),
+		);
+	});
 });
