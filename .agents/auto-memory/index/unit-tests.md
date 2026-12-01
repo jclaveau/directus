@@ -17,4 +17,5 @@ Full hooks for this area. The routing keys live in `../MEMORY.md`.
 - [query-audit ms:1 flake](../project_directus_query_audit_ms_flake.md) — api unit run: X-Query-Audit header "ms":1 vs expected 0, seen once on #772, undiagnosed
 - [Mock the module defining the cache switch](../reference_directus_mock_defining_module.md) — vi.mock of scoped-cache/index.js missed a helper's scopedCachePurgeEnabled; import from and mock config.js
 - [v-dialog's focus trap breaks app tests](../reference_directus_vdialog_focus_trap_tests.md) — jsdom reports nothing tabbable, so the hand-back rejects and the job fails with every test passing; mock `@vueuse/integrations/useFocusTrap`
+- [MailService reads env at load](../reference_directus_mailservice_load_mock.md) — `"paths[0]" … Received undefined` at mail/index.ts: the test's import graph reached MailService; mock `services/mail/index.js`
 - [fn dialect + auth driver test import cycles](../reference_directus_fn_dialect_test_import_cycle.md) — "Class extends value undefined"; dialects: import via helpers/index.js; local driver: mock auth.js + authentication + respond as oauth2.test.ts does
