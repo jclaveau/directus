@@ -803,3 +803,6 @@ logout call the provider that opened the session.
   AUTH_<P>_PROTOCOL beside a preset refuses the boot by name), 62 A (preset strings
   cast like env strings). Sent to the builder. 63 open: jean asked to name the
   provider in the log; proposed 63 B = every SSO log line "[<protocol>:<provider>]".
+- **Ruled 2026-12-02 (#782): 63 B** — every log line of the shared SSO router and
+  the 4 protocol bundles starts "[<protocol>:<provider>]" (e.g. "[openid:google]
+  Couldn't verify the flow cookie"), lines without a prefix get one. Sent to builder.
