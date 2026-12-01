@@ -150,6 +150,12 @@ export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> =
 			'/tests/db/routes/system/singular-write-users-registration.test.ts',
 			// Turns public registration on, like `singular-write-users-registration`.
 			'/tests/db/routes/auth/email-provider-env.test.ts',
+			// Each saves public registration, turns it on and puts the saved value
+			// back after: two side by side, the first to finish closes it under the
+			// other's register (`Public registration is disabled`).
+			'/tests/db/routes/auth/sso-login.test.ts',
+			'/tests/db/routes/auth/sso-login-unmapped.test.ts',
+			'/tests/db/routes/auth/sso-link.test.ts',
 			// Adds a foreign key column to `directus_users` and drops it after, like
 			// `cache-nested-relation-tags`.
 			'/tests/db/routes/system/singular-write-users-nested-delete.test.ts',
