@@ -188,7 +188,7 @@ export const createMyIdentity = <Schema>(
  * @returns Nothing
  * @throws Will throw if identity is empty
  */
-export const updateIdentity = <Schema>(
+export const updateMyIdentity = <Schema>(
 	identity: DirectusUserIdentity<Schema>['id'],
 	item: Pick<Partial<DirectusUserIdentity<Schema>>, 'primary'>,
 ): RestCommand<void, Schema> => {
