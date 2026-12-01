@@ -788,3 +788,6 @@ logout call the provider that opened the session.
   #782 head `ae20802e67` green but CodeQL (2 rate-limit alerts, same handlers).
   54 reopened: jean needs google, discord, email, maybe apple = openid + oauth2 +
   password only; proposed 54 B (image ships oauth2 + openid, saml/ldap opt-in).
+- **Ruled 2026-12-01: 54 B** (#782): the Docker image ships the oauth2 + openid
+  protocol bundles only; saml (#777) + ldap (#619) stay opt-in, installed by the
+  deploy. Sent to the #782 builder to build (red first).
