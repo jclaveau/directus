@@ -36,6 +36,13 @@ beforeAll(async () => {
 		afterFiles ?? [],
 	);
 
+	// A `before` file, and a file behind the whole chain, waits for the `before`
+	// files ahead of it: a file whose every test is skipped runs no gate and
+	// reports at once, so it must not count.
+	const awaitedFiles = testIndex > 0
+		? (beforeFiles ?? []).slice(0, testIndex)
+		: [];
+
 	const gateOpenedAt = Date.now();
 
 	while (testIndex !== 0) {
@@ -43,6 +50,9 @@ beforeAll(async () => {
 			const response = await axios.get(`${serverUrl}/items/tests_flow_completed`, {
 				params: {
 					'aggregate[count]': 'id',
+					...awaitedFiles.length > 0 && {
+						'filter[test_file_path][_in]': awaitedFiles.join(','),
+					},
 				},
 				headers: {
 					Authorization: `Bearer ${USER.TESTS_FLOW.TOKEN}`,
