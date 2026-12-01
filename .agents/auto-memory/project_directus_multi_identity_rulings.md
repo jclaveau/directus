@@ -694,3 +694,11 @@ logout call the provider that opened the session.
   list replace swapping the last identity still passes). 17 → A (unflag of the
   account's other identities moves into UserIdentitiesService.updateGroups, so
   /items and nested users PATCH get it). Not built yet (no go).
+- 2026-12-01 14 A, 15 B, 16 A, 17 A, 30 A, 31 A built (bfa6212441, fc736db6e7,
+  2c33c5dfa9). 17 A unflags through UserIdentitiesService.updateMany, so the
+  identity update hooks still fire. Rule 32 → now: 15 B flushes when the payload
+  NAMES kind/value/primary/user, not when the stored value changes; a repeated
+  value over-flushes, never stale. No stored-row read, no MutationOptions field.
+- Rule 34 open (2026-12-01): an extension's ItemsService('directus_users') write
+  naming a removed field (email/provider/external_identifier/auth_data) is
+  silently dropped by pick(); A = refuse like UsersService (recommended).
