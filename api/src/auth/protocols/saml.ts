@@ -48,8 +48,10 @@ export class SAMLAuthProtocol extends PasswordAuthProtocol {
 		this.config = config;
 		this.usersService = new UsersService({ knex: this.knex, schema: this.schema });
 
-		this.sp = samlify.ServiceProvider(getConfigFromEnv(`AUTH_${config['provider'].toUpperCase()}_SP`));
-		this.idp = samlify.IdentityProvider(getConfigFromEnv(`AUTH_${config['provider'].toUpperCase()}_IDP`));
+		const envPrefix = `AUTH_${config['provider'].toUpperCase()}`;
+
+		this.sp = samlify.ServiceProvider(getConfigFromEnv(`${envPrefix}_SP`));
+		this.idp = samlify.IdentityProvider(getConfigFromEnv(`${envPrefix}_IDP`));
 	}
 
 	override async getIdentity(
@@ -58,13 +60,23 @@ export class SAMLAuthProtocol extends PasswordAuthProtocol {
 	): Promise<UserIdentity> { // bb-out-of-scope: #777 SAML login
 		const logger = useLogger();
 
-		const { provider, emailKey, identifierKey, givenNameKey, familyNameKey, allowPublicRegistration } = this.config;
+		const {
+			provider,
+			emailKey,
+			identifierKey,
+			givenNameKey,
+			familyNameKey,
+			allowPublicRegistration,
+		} = this.config;
 
 		const email = payload[emailKey ?? 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'];
 		const identifier = payload[identifierKey || 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'];
 
 		if (!identifier) {
-			logger.warn(`[SAML] Failed to find user identifier for provider "${provider}"`);
+			logger.warn(
+				`[SAML] Failed to find user identifier for provider "${provider}"`,
+			);
+
 			throw new InvalidCredentialsError();
 		}
 
@@ -152,7 +164,8 @@ function readFlowState(
 
 		try {
 			flowState = verifyJWT(flowCookie, getSecret()) as SamlFlowState;
-		} catch (error) {
+		}
+		catch (error) {
 			useLogger().warn(error, `[SAML] Couldn't verify the SAML flow cookie`);
 			continue;
 		}
@@ -252,7 +265,11 @@ export function createSAMLAuthRouter(
 			const { sp, idp } = getAuthProvider(providerName) as SAMLAuthProtocol;
 			const { context } = sp.createLogoutRequest(idp, 'redirect', req.body);
 
-			const authService = new AuthenticationService({ accountability: req.accountability, schema: req.schema });
+			const authService = new AuthenticationService({
+				accountability: req.accountability,
+				schema: req.schema,
+			});
+
 			const sessionCookieName = env['SESSION_COOKIE_NAME'];
 
 			if (req.cookies[sessionCookieName]) {
@@ -320,12 +337,19 @@ export function createSAMLAuthRouter(
 					return next();
 				}
 
-				const authService = new AuthenticationService({ accountability: req.accountability, schema: req.schema });
-
-				const { accessToken, refreshToken, expires } = await authService.login(providerName, extract.attributes, {
-					session: authMode === 'session',
-					purpose: flowPurpose,
+				const authService = new AuthenticationService({
+					accountability: req.accountability,
+					schema: req.schema,
 				});
+
+				const { accessToken, refreshToken, expires } = await authService.login(
+					providerName,
+					extract.attributes,
+					{
+						session: authMode === 'session',
+						purpose: flowPurpose,
+					},
+				);
 
 				res.locals['payload'] = {
 					data: {
@@ -342,7 +366,8 @@ export function createSAMLAuthRouter(
 							accessToken,
 							SESSION_COOKIE_OPTIONS,
 						);
-					} else {
+					}
+					else {
 						res.cookie(
 							env['REFRESH_TOKEN_COOKIE_NAME'],
 							refreshToken,
@@ -354,13 +379,15 @@ export function createSAMLAuthRouter(
 				}
 
 				return next();
-			} catch (error) {
+			}
+			catch (error) {
 				if (redirect) {
 					let reason = 'UNKNOWN_EXCEPTION';
 
 					if (isDirectusError(error)) {
 						reason = error.code;
-					} else {
+					}
+					else {
 						logger.warn(error, `[SAML] Unexpected error during SAML login`);
 					}
 
