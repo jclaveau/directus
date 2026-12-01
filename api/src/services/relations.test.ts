@@ -1,4 +1,4 @@
-import { ForbiddenError } from '@directus/errors';
+import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
 import type { Accountability, Relation } from '@directus/types';
 import { oneLine } from '@directus/utils';
@@ -15,6 +15,7 @@ import { freezeSchema } from '../utils/freeze-schema.js';
 import { cloneDeep } from '../utils/lodash-es-used.js';
 import { readMeta, withMeta } from '../utils/read-meta.js';
 import { transaction } from '../utils/transaction.js';
+import { FieldsService } from './fields.js';
 import { ItemsService } from './items.js';
 import { RelationsService } from './relations.js';
 
@@ -171,6 +172,26 @@ describe('Services / Relations', () => {
 				{ autoPurgeSystemCache: false },
 			)).rejects.toEqual(new Error('column "owner" cannot be cast'));
 		});
+
+		it('refuses an empty one_field', async () => {
+			const service = new RelationsService({
+				knex: db,
+				schema,
+				accountability: admin,
+			});
+
+			await expect(service.createOne(
+				{
+					collection: 'test',
+					field: 'owner',
+					related_collection: 'related',
+					meta: { one_field: '' },
+				} as Partial<Relation>,
+			)).rejects.toHaveProperty(
+				'message',
+				'Invalid payload. one_field cannot be empty.',
+			);
+		});
 	});
 
 	describe('updateOne', () => {
@@ -278,6 +299,107 @@ describe('Services / Relations', () => {
 				},
 			]);
 		});
+
+		it('renames one_field to an alias named like an Object property', async () => {
+			vi.spyOn(ItemsService.prototype, 'updateOne').mockResolvedValue(1);
+			tracker.on.select('directus_fields').response(undefined);
+			tracker.on.select('directus_relations').response(undefined);
+			tracker.on.update('directus_fields').response(1);
+
+			const service = new RelationsService({
+				knex: db,
+				schema: {
+					...schema,
+					relations: [
+						{
+							collection: 'test',
+							field: 'related',
+							related_collection: 'related',
+							schema: null,
+							meta: { id: 1, one_field: 'tests' },
+						} as Relation,
+					],
+				},
+				accountability: admin,
+			});
+
+			await service.updateOne(
+				'test',
+				'related',
+				{ meta: { one_field: 'constructor' } } as Partial<Relation>,
+				{ autoPurgeSystemCache: false },
+			);
+
+			expect(tracker.history.update).toMatchObject([
+				{ bindings: ['constructor', 'related', 'tests'] },
+			]);
+		});
+
+		it('refuses one_field naming an alias another relation names', async () => {
+			tracker.on.select('directus_fields').response(undefined);
+			tracker.on.select('directus_relations').response({ id: 2 });
+
+			const service = new RelationsService({
+				knex: db,
+				schema: {
+					...schema,
+					relations: [
+						{
+							collection: 'test',
+							field: 'related',
+							related_collection: 'related',
+							schema: null,
+							meta: { id: 1, one_field: 'tests' },
+						} as Relation,
+					],
+				},
+				accountability: admin,
+			});
+
+			await expect(service.updateOne(
+				'test',
+				'related',
+				{ meta: { one_field: 'owners' } } as Partial<Relation>,
+				{ autoPurgeSystemCache: false },
+			)).rejects.toEqual(new InvalidPayloadError({
+				reason: 'Alias "owners" of "related" is already named by another'
+					+ ' relation, so one_field cannot name it in place of "tests"',
+			}));
+		});
+
+		it('refuses an empty one_field', async () => {
+			const service = new RelationsService({
+				knex: db,
+				schema,
+				accountability: admin,
+			});
+
+			await expect(service.updateOne(
+				'test',
+				'related',
+				{ meta: { one_field: '' } } as Partial<Relation>,
+			)).rejects.toHaveProperty(
+				'message',
+				'Invalid payload. one_field cannot be empty.',
+			);
+		});
+
+		it('refuses a meta.one_collection other than the relation\'s', async () => {
+			const service = new RelationsService({
+				knex: db,
+				schema,
+				accountability: admin,
+			});
+
+			await expect(service.updateOne(
+				'test',
+				'related',
+				{ meta: { one_collection: 'test' } } as Partial<Relation>,
+			)).rejects.toHaveProperty(
+				'message',
+				'Invalid payload. meta.one_collection cannot change on an update.',
+			);
+		});
 	});
 
 	describe('deleteOne', () => {
@@ -289,6 +411,77 @@ describe('Services / Relations', () => {
 			await expect(service.deleteOne('test', 'related')).rejects.toThrowError(
 				`'test-user' is not allowed to delete a relation`,
 			);
+		});
+
+		it(oneLine`
+			leaves the field of a relation whose one_field names that field
+		`, async () => {
+			const deleteFieldSpy = vi
+				.spyOn(FieldsService.prototype, 'deleteField')
+				.mockResolvedValue(undefined);
+
+			vi.spyOn(RelationsService.prototype, 'foreignKeys').mockResolvedValue([]);
+			tracker.on.delete('directus_relations').response(1);
+
+			const service = new RelationsService({
+				knex: db,
+				schema: {
+					...schema,
+					relations: [
+						{
+							collection: 'test',
+							field: 'related',
+							related_collection: 'test',
+							schema: null,
+							meta: { one_field: 'related' },
+						} as Relation,
+					],
+				},
+				accountability: admin,
+			});
+
+			await service.deleteOne('test', 'related', { autoPurgeSystemCache: false });
+
+			expect(deleteFieldSpy).not.toHaveBeenCalled();
+		});
+
+		it('hands emitEvents to the delete of the alias one_field names', async () => {
+			const deleteFieldSpy = vi
+				.spyOn(FieldsService.prototype, 'deleteField')
+				.mockResolvedValue(undefined);
+
+			vi.spyOn(RelationsService.prototype, 'foreignKeys').mockResolvedValue([]);
+			tracker.on.delete('directus_relations').response(1);
+
+			const service = new RelationsService({
+				knex: db,
+				schema: {
+					...schema,
+					relations: [
+						{
+							collection: 'test',
+							field: 'related',
+							related_collection: 'test',
+							schema: null,
+							meta: { one_field: 'owner' },
+						} as Relation,
+					],
+				},
+				accountability: admin,
+			});
+
+			await service.deleteOne(
+				'test',
+				'related',
+				{ autoPurgeSystemCache: false, emitEvents: false },
+			);
+
+			expect(deleteFieldSpy).toHaveBeenCalledWith('test', 'owner', {
+				autoPurgeCache: false,
+				autoPurgeSystemCache: false,
+				emitEvents: false,
+				bypassEmitAction: expect.any(Function),
+			});
 		});
 	});
 
