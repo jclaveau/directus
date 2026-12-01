@@ -372,3 +372,202 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   deep:                               |       value: own-<run>@example.com   |
       |     identities:                       |       verified: false                |
       |       _sort: value                    |       primary: true                  |
+
+
+  Scenario: an email identity is verified by the token mailed to it
+    Given the rows of directus_users:
+      | id           | token         |
+      | <own-user>   | <own-token>   |
+      | <other-user> | <other-token> |
+    And the rows of directus_user_identities:
+      | id      | user         | kind      | value                   | primary |
+      | <own>   | <own-user>   | email     | own-<run>@example.com   | true    |
+      | <added> | <own-user>   | email     | added-<run>@example.com | false   |
+      | <sso>   | <own-user>   | mockoauth | subject-<run>           | false   |
+      | <other> | <other-user> | email     | other-<run>@example.com | true    |
+    Then these requests get these responses:
+      | request                               | response                              |
+      | as: public                            | code: 401                             |+
+      | method: POST                          | body:                                 |
+      | path: >-                              |   errors:                             |
+      |   /users/me/identities/<added>/verify |     - message: >-                     |
+      |                                       |         Invalid user credentials.     |
+      | as: <own-token>                       | code: 403                             |+
+      | method: POST                          | body:                                 |
+      | path: >-                              |   errors:                             |
+      |   /users/me/identities/<other>/verify |     - message: >-                     |
+      |                                       |         The identity "<other>"        |
+      |                                       |         isn't one of the account's    |
+      | as: <own-token>                       | code: 400                             |+
+      | method: POST                          | body:                                 |
+      | path: >-                              |   errors:                             |
+      |   /users/me/identities/<sso>/verify   |     - message: >-                     |
+      |                                       |         Invalid payload. The identity |
+      |                                       |         "<sso>" has no address        |
+      |                                       |         to verify.                    |
+      | as: <own-token>                       | code: 204                             |+
+      | method: POST                          |                                       |
+      | path: >-                              |                                       |
+      |   /users/me/identities/<added>/verify |                                       |
+      | method: GET                           | code: 403                             |+
+      | path: /users/identities/verify-email  | body:                                 |
+      | query:                                |   errors:                             |
+      |   token: !jwt                         |     - message: >-                     |
+      |     identity: <added>                 |         Not an identity verification  |
+      |     scope: password-reset             |         token                         |
+      | method: GET                           | code: 400                             |+
+      | path: /users/identities/verify-email  | body:                                 |
+      | query:                                |   errors:                             |
+      |   token: !jwt                         |     - message: >-                     |
+      |     identity: <sso>                   |         Invalid payload. Invalid      |
+      |     scope: identity-verification      |         verification code.            |
+      | method: GET                           | code: 403                             |+
+      | path: /users/identities/verify-email  | body:                                 |
+      | query:                                |   errors:                             |
+      |   token:                              |     - message: Invalid token.         |
+      |     - first-token                     |                                       |
+      |     - second-token                    |                                       |
+      | method: GET                           | code: 204                             |+
+      | path: /users/identities/verify-email  |                                       |
+      | query:                                |                                       |
+      |   token: !jwt                         |                                       |
+      |     identity: <added>                 |                                       |
+      |     scope: identity-verification      |                                       |
+      | as: <own-token>                       | code: 400                             |+
+      | method: POST                          | body:                                 |
+      | path: >-                              |   errors:                             |
+      |   /users/me/identities/<added>/verify |     - message: >-                     |
+      |                                       |         Invalid payload. The identity |
+      |                                       |         "<added>" is verified         |
+      |                                       |         already.                      |
+      | method: GET                           | code: 200                             |+
+      | path: /users/<own-user>               | body:                                 |
+      | query:                                |   data:                               |
+      |   fields:                             |     identities:                       |
+      |     - identities.value                |     - value: added-<run>@example.com  |
+      |     - identities.verified             |       verified: true                  |
+      |   deep:                               |     - value: own-<run>@example.com    |
+      |     identities:                       |       verified: false                 |
+      |       _sort: value                    |     - value: subject-<run>            |
+      |                                       |       verified: false                 |
+    And these mails were sent:
+      | to                      | mail                               |
+      | added-<run>@example.com | subject: Verify your email address |
+
+  Scenario: an identity is flagged primary, then removed down to the last
+    Given the rows of directus_users:
+      | id           | token         |
+      | <own-user>   | <own-token>   |
+      | <other-user> | <other-token> |
+    And the rows of directus_user_identities:
+      | id      | user         | kind  | value                   | primary |
+      | <own>   | <own-user>   | email | own-<run>@example.com   | true    |
+      | <added> | <own-user>   | email | added-<run>@example.com | false   |
+      | <other> | <other-user> | email | other-<run>@example.com | true    |
+    Then these requests get these responses:
+      | request                            | response                                |
+      | as: public                         | code: 401                               |+
+      | method: PATCH                      | body:                                   |
+      | path: /users/me/identities/<added> |   errors:                               |
+      | payload:                           |     - message: >-                       |
+      |   primary: true                    |         Invalid user credentials.       |
+      | as: <own-token>                    | code: 400                               |+
+      | method: PATCH                      | body:                                   |
+      | path: /users/me/identities/<added> |   errors:                               |
+      | payload:                           |     - message: >-                       |
+      |   primary: 'true'                  |         Invalid payload. "primary" must |
+      |                                    |         be a boolean.                   |
+      | as: <own-token>                    | code: 403                               |+
+      | method: PATCH                      | body:                                   |
+      | path: /users/me/identities/<other> |   errors:                               |
+      | payload:                           |     - message: >-                       |
+      |   primary: true                    |         The identity "<other>"          |
+      |                                    |         isn't one of the account's      |
+      | as: <own-token>                    | code: 204                               |+
+      | method: PATCH                      |                                         |
+      | path: /users/me/identities/<added> |                                         |
+      | payload: {}                        |                                         |
+      | as: <own-token>                    | code: 204                               |+
+      | method: PATCH                      |                                         |
+      | path: /users/me/identities/<added> |                                         |
+      | payload:                           |                                         |
+      |   primary: true                    |                                         |
+      | method: GET                        | code: 200                               |+
+      | path: /users/<own-user>            | body:                                   |
+      | query:                             |   data:                                 |
+      |   fields:                          |     identities:                         |
+      |     - identities.id                |     - id: <added>                       |
+      |     - identities.primary           |       primary: true                     |
+      |   deep:                            |     - id: <own>                         |
+      |     identities:                    |       primary: false                    |
+      |       _sort: value                 |                                         |
+      | as: public                         | code: 401                               |+
+      | method: DELETE                     | body:                                   |
+      | path: /users/me/identities/<own>   |   errors:                               |
+      |                                    |     - message: >-                       |
+      |                                    |         Invalid user credentials.       |
+      | as: <own-token>                    | code: 403                               |+
+      | method: DELETE                     | body:                                   |
+      | path: /users/me/identities/<other> |   errors:                               |
+      |                                    |     - message: >-                       |
+      |                                    |         The identity "<other>"          |
+      |                                    |         isn't one of the account's      |
+      | as: <own-token>                    | code: 204                               |+
+      | method: DELETE                     |                                         |
+      | path: /users/me/identities/<own>   |                                         |
+      | as: <own-token>                    | code: 400                               |+
+      | method: DELETE                     | body:                                   |
+      | path: /users/me/identities/<added> |   errors:                               |
+      |                                    |     - message: >-                       |
+      |                                    |         Invalid payload. The identity   |
+      |                                    |         "<added>" is the                |
+      |                                    |         account's last identity.        |
+      | as: public                         | code: 401                               |+
+      | method: POST                       | body:                                   |
+      | path: /users/me/identities         |   errors:                               |
+      | payload:                           |     - message: >-                       |
+      |   kind: email                      |         Invalid user credentials.       |
+      |   value: public-<run>@example.com  |                                         |
+
+  Scenario: a two-factor secret is generated against the account's password
+    Given these requests are sent:
+      | request                                 | response  |
+      | method: POST                            | code: 200 |+
+      | path: /users                            |           |
+      | payload:                                |           |
+      |   id: <password-user>                   |           |
+      |   password: user-password               |           |
+      |   identities:                           |           |
+      |     - kind: email                       |           |
+      |       value: password-<run>@example.com |           |
+      |   token: <password-token>               |           |
+    And the rows of directus_users:
+      | id         | token       |
+      | <sso-user> | <sso-token> |
+    And the rows of directus_user_identities:
+      | id    | user       | kind      | value         | primary |
+      | <sso> | <sso-user> | mockoauth | subject-<run> | true    |
+    Then these requests get these responses:
+      | request                      | response                               |
+      | as: <password-token>         | code: 400                              |+
+      | method: POST                 | body:                                  |
+      | path: /users/me/tfa/generate |   errors:                              |
+      | payload: {}                  |     - message: >-                      |
+      |                              |         Invalid payload. "password" is |
+      |                              |         required.                      |
+      | as: <password-token>         | code: 401                              |+
+      | method: POST                 | body:                                  |
+      | path: /users/me/tfa/generate |   errors:                              |
+      | payload:                     |     - message: >-                      |
+      |   password: wrong-password   |         Invalid user credentials.      |
+      | as: <password-token>         | code: 200                              |+
+      | method: POST                 |                                        |
+      | path: /users/me/tfa/generate |                                        |
+      | payload:                     |                                        |
+      |   password: user-password    |                                        |
+      | as: <sso-token>              | code: 401                              |+
+      | method: POST                 | body:                                  |
+      | path: /users/me/tfa/generate |   errors:                              |
+      | payload:                     |     - message: >-                      |
+      |   password: any-password     |         Invalid user credentials.      |
+
