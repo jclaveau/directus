@@ -68,6 +68,7 @@ import {
 	validateDurationEnv,
 	validateHeaderNameEnv,
 	validateUnreadEnv,
+	validateAuthProvidersEnv,
 	validateAutoMigrateEnv,
 	validateMarketplaceEnabledEnv,
 	validateOutOfScopeFeaturesEnv,
@@ -139,6 +140,7 @@ export default async function createApp(): Promise<express.Application> {
 	validateChoiceEnv('DEFAULT_MUTATION_BATCHING', MutationBatchingModes);
 	validateCacheSettingsEnv();
 	validateUnreadEnv();
+	validateAuthProvidersEnv();
 	validateAutoMigrateEnv();
 	validateMarketplaceEnabledEnv();
 	validateOutOfScopeFeaturesEnv();

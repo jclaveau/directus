@@ -11,6 +11,7 @@ import {
 } from 'vitest';
 import { useLogger } from '../logger/index.js';
 import {
+	validateAuthProvidersEnv,
 	validateAutoMigrateEnv,
 	validateBytesEnv,
 	validateChoiceEnv,
@@ -526,6 +527,127 @@ describe('validateMarketplaceEnabledEnv', () => {
 
 		validateMarketplaceEnabledEnv();
 
+		expect(process.exit).not.toHaveBeenCalled();
+	});
+});
+
+describe('validateAuthProvidersEnv', () => {
+	test('refuses AUTH_PROVIDERS listing default', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['email', 'default'],
+			AUTH_EMAIL_DRIVER: 'password',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_PROVIDERS" lists "default", which this build does not read:'
+					+ ' the password login is "email".',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('refuses the local driver, renamed password', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['own'],
+			AUTH_OWN_DRIVER: 'local',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_OWN_DRIVER" is "local": the driver is now "password",'
+					+ ' rename it.',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('refuses the email provider on the local driver, renamed', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['email'],
+			AUTH_EMAIL_DRIVER: 'local',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_EMAIL_DRIVER" is "local": the driver is now "password",'
+					+ ' rename it.',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('refuses an email provider of another driver than password', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['email'],
+			AUTH_EMAIL_DRIVER: 'openid',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_EMAIL_DRIVER" is "openid", which is not "password": the'
+					+ ' "email" provider logs in with a password.',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('logs each refusal before one exit', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['default', 'own'],
+			AUTH_OWN_DRIVER: 'local',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_PROVIDERS" lists "default", which this build does not read:'
+					+ ' the password login is "email".',
+			],
+			[
+				'"AUTH_OWN_DRIVER" is "local": the driver is now "password",'
+					+ ' rename it.',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('takes the email provider on password and an SSO provider', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['email', 'sso'],
+			AUTH_EMAIL_DRIVER: 'password',
+			AUTH_SSO_DRIVER: 'openid',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(mockLogger.error).not.toHaveBeenCalled();
+		expect(process.exit).not.toHaveBeenCalled();
+	});
+
+	test('leaves a provider without a driver to the auth setup', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['email'],
+			AUTH_EMAIL_DRIVER: '',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(mockLogger.error).not.toHaveBeenCalled();
 		expect(process.exit).not.toHaveBeenCalled();
 	});
 });

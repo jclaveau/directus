@@ -8,7 +8,6 @@ import {
 	OpenIDAuthDriver,
 	SAMLAuthDriver,
 } from './auth/drivers/index.js';
-import { EMAIL_AUTH_PROVIDER } from './constants.js';
 import getDatabase from './database/index.js';
 import { useLogger } from './logger/index.js';
 import type { AuthDriverOptions } from './types/index.js';
@@ -54,43 +53,11 @@ export async function registerAuthProviders(): Promise<void> {
 
 	// Register configured providers
 	listAuthProviderNames().forEach((name) => {
-		// Upstream's password login, renamed `email`
-		if (name === 'default') {
-			logger.error(
-				`${JSON.stringify('AUTH_PROVIDERS')} lists ${JSON.stringify(name)},`
-				+ ' which this build does not read: the password login is'
-				+ ` ${JSON.stringify(EMAIL_AUTH_PROVIDER)}.`,
-			);
-
-			process.exit(1);
-		}
-
 		const { driver, ...config } = getConfigFromEnv(`AUTH_${name.toUpperCase()}_`);
 
 		if (!driver) {
 			logger.warn(`Missing driver definition for "${name}" auth provider.`);
 			return;
-		}
-
-		// Upstream's `local` driver, renamed `password`
-		if (driver === 'local') {
-			logger.error(
-				`${JSON.stringify(`AUTH_${name.toUpperCase()}_DRIVER`)} is`
-				+ ` ${JSON.stringify(driver)}: the driver is now`
-				+ ` ${JSON.stringify('password')}, rename it.`,
-			);
-
-			process.exit(1);
-		}
-
-		if (name === EMAIL_AUTH_PROVIDER && driver !== 'password') {
-			logger.error(
-				`${JSON.stringify('AUTH_EMAIL_DRIVER')} is ${JSON.stringify(driver)},`
-				+ ' which is not "password": the "email" provider logs in with a'
-				+ ' password.',
-			);
-
-			process.exit(1);
 		}
 
 		const unverifiableEmail = describeUnverifiableEmail(name, {

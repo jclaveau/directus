@@ -92,60 +92,6 @@ test('registers no email provider when AUTH_PROVIDERS leaves it out', async () =
 	expect(PasswordAuthDriver).not.toHaveBeenCalled();
 });
 
-test(oneLine`
-	an email provider of another driver than password fails the boot
-`, async () => {
-	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
-	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'openid' });
-
-	await expect(registerAuthProviders()).rejects.toThrow('process.exit');
-
-	expect(mockedDeps.logger.error).toHaveBeenCalledExactlyOnceWith(
-		'"AUTH_EMAIL_DRIVER" is "openid", which is not "password": the "email"'
-		+ ' provider logs in with a password.',
-	);
-
-	expect(OpenIDAuthDriver).not.toHaveBeenCalled();
-});
-
-test('AUTH_PROVIDERS listing default fails the boot', async () => {
-	mockedDeps.env = { AUTH_PROVIDERS: ['email', 'default'] };
-	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'password' });
-
-	await expect(registerAuthProviders()).rejects.toThrow('process.exit');
-
-	expect(mockedDeps.logger.error).toHaveBeenCalledExactlyOnceWith(
-		'"AUTH_PROVIDERS" lists "default", which this build does not read: the'
-		+ ' password login is "email".',
-	);
-
-	expect(getConfigFromEnv).toHaveBeenCalledExactlyOnceWith('AUTH_EMAIL_');
-});
-
-test('the local driver fails the boot, renamed password', async () => {
-	mockedDeps.env = { AUTH_PROVIDERS: ['own'] };
-	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'local' });
-
-	await expect(registerAuthProviders()).rejects.toThrow('process.exit');
-
-	expect(mockedDeps.logger.error).toHaveBeenCalledExactlyOnceWith(
-		'"AUTH_OWN_DRIVER" is "local": the driver is now "password", rename it.',
-	);
-
-	expect(PasswordAuthDriver).not.toHaveBeenCalled();
-});
-
-test('the email provider on the local driver fails the boot, renamed', async () => {
-	mockedDeps.env = { AUTH_PROVIDERS: ['email'] };
-	vi.mocked(getConfigFromEnv).mockReturnValue({ driver: 'local' });
-
-	await expect(registerAuthProviders()).rejects.toThrow('process.exit');
-
-	expect(mockedDeps.logger.error).toHaveBeenCalledExactlyOnceWith(
-		'"AUTH_EMAIL_DRIVER" is "local": the driver is now "password", rename it.',
-	);
-});
-
 test('registers each provider AUTH_PROVIDERS lists', async () => {
 	mockedDeps.env = { AUTH_PROVIDERS: ['github'] };
 

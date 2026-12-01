@@ -299,6 +299,63 @@ export function validateMarketplaceEnabledEnv(): void {
 	}
 }
 
+/**
+ * Refuse the auth variables of a deployment configured for upstream's names, at
+ * boot like {@link validateDurationEnv}: `default` in `AUTH_PROVIDERS`, a
+ * `local` driver, and an `email` provider on another driver than `password`.
+ * `email` is spelled out: `constants.ts` reads the env as it loads.
+ */
+export function validateAuthProvidersEnv(): void {
+	const env: Record<string, unknown> = useEnv(); // per-provider driver names
+	const refusalMessages: string[] = [];
+
+	for (const providerName of listAuthProviderNames()) {
+		// Upstream's password login, renamed `email`
+		if (providerName === 'default') {
+			refusalMessages.push(
+				`${JSON.stringify('AUTH_PROVIDERS')} lists ${JSON.stringify(providerName)},`
+					+ ' which this build does not read: the password login is'
+					+ ` ${JSON.stringify('email')}.`,
+			);
+
+			continue;
+		}
+
+		const driverEnvVarName = `AUTH_${providerName.toUpperCase()}_DRIVER`;
+		const driverName = env[driverEnvVarName];
+
+		if (!driverName) {
+			continue;
+		}
+
+		// Upstream's `local` driver, renamed `password`
+		if (driverName === 'local') {
+			refusalMessages.push(
+				`${JSON.stringify(driverEnvVarName)} is`
+					+ ` ${JSON.stringify(driverName)}: the driver is now`
+					+ ` ${JSON.stringify('password')}, rename it.`,
+			);
+		}
+		else if (providerName === 'email' && driverName !== 'password') {
+			refusalMessages.push(
+				`${JSON.stringify(driverEnvVarName)} is ${JSON.stringify(driverName)},`
+					+ ' which is not "password": the "email" provider logs in with a'
+					+ ' password.',
+			);
+		}
+	}
+
+	if (refusalMessages.length === 0) {
+		return;
+	}
+
+	for (const refusalMessage of refusalMessages) {
+		useLogger().error(refusalMessage);
+	}
+
+	process.exit(1);
+}
+
 /** The out-of-scope features an `AUTH_<NAME>_DRIVER` turns on, by its value. */
 const OUT_OF_SCOPE_AUTH_DRIVERS = ['ldap', 'oauth2', 'openid', 'saml'];
 
