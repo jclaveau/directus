@@ -1,6 +1,7 @@
 import { type EnvVarName, useEnv } from '@directus/env';
 import { parse as parseBytesConfiguration } from 'bytes';
 import { validateHeaderName } from 'node:http';
+import { AUTH_PROTOCOL_CLASSES } from '../auth/protocols/registry.js';
 import { useLogger } from '../logger/index.js';
 import { getMilliseconds } from './get-milliseconds.js';
 import { listAuthProviderNames } from './list-auth-provider-names.js';
@@ -333,9 +334,17 @@ export function validateAuthProvidersEnv(): void {
 		}
 
 		const protocolEnvVarName = `AUTH_${providerName.toUpperCase()}_PROTOCOL`;
-		const protocolName = env[protocolEnvVarName];
+		const protocolName = readProviderProtocol(env, protocolEnvVarName);
 
 		if (!protocolName) {
+			// The `AUTH_<P>_DRIVER` refusal above names the variable to set
+			if (env[oldEnvVarName] === undefined) {
+				refusalMessages.push(
+					`AUTH_PROVIDERS lists ${JSON.stringify(providerName)}, but`
+						+ ` ${JSON.stringify(protocolEnvVarName)} is not set.`,
+				);
+			}
+
 			continue;
 		}
 
@@ -345,6 +354,15 @@ export function validateAuthProvidersEnv(): void {
 				`${JSON.stringify(protocolEnvVarName)} is`
 					+ ` ${JSON.stringify(protocolName)}: the protocol is now`
 					+ ` ${JSON.stringify('password')}, rename it.`,
+			);
+		}
+		else if (!AUTH_PROTOCOL_CLASSES.has(String(protocolName))) {
+			const protocolNames = [...AUTH_PROTOCOL_CLASSES.keys()]
+				.map((knownName) => JSON.stringify(knownName));
+
+			refusalMessages.push(
+				`${JSON.stringify(protocolEnvVarName)} is ${JSON.stringify(protocolName)},`
+					+ ` which no protocol is: use one of ${protocolNames.join(', ')}.`,
 			);
 		}
 		else if (providerName === 'email' && protocolName !== 'password') {
@@ -365,6 +383,17 @@ export function validateAuthProvidersEnv(): void {
 	}
 
 	process.exit(1);
+}
+
+/**
+ * The protocol a provider `AUTH_PROVIDERS` lists logs in with. Rule 31 A, the
+ * one seam rule 7 A extends: an `AUTH_<P>_PRESET` protocol, env winning.
+ */
+function readProviderProtocol(
+	env: Record<string, unknown>,
+	protocolEnvVarName: string,
+): unknown {
+	return env[protocolEnvVarName];
 }
 
 /** The out-of-scope features an `AUTH_<NAME>_PROTOCOL` turns on, by its value. */

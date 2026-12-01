@@ -31,6 +31,13 @@ const FIRST_IDENTITY_ORDER: { column: string; order: 'asc' | 'desc' }[] = [
 /** The only key of an identity its owner writes after it is added */
 const PATCHABLE_IDENTITY_KEYS = ['primary'];
 
+/**
+ * Rule 15 B: the keys a write changes the account's identities by; the SSO
+ * fields and a rotated refresh token flush nothing, sso-identity flushing on
+ * a changed address itself.
+ */
+const FLUSHING_IDENTITY_KEYS = ['kind', 'value', 'primary', 'user'];
+
 /** Point 6 C: a nested or direct identity update writes `primary` only */
 export function refuseUnpatchableIdentityKeys(
 	identityRows: Partial<UserIdentity>[],
@@ -258,8 +265,16 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 		const writtenKeys = await super.updateGroups(groups, opts);
 
+		const isFlushingWrite = groups.some(({ data }) => {
+			return Object.keys(data).some((identityKey) => {
+				return FLUSHING_IDENTITY_KEYS.includes(identityKey);
+			});
+		});
+
 		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
-		await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
+		if (isFlushingWrite) {
+			await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
+		}
 
 		return writtenKeys;
 	}

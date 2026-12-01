@@ -1,16 +1,9 @@
 import { InvalidAuthProviderConfigError } from '@directus/errors';
 import type { AuthProtocol } from './auth/auth.js';
 import { describeUnverifiableEmail } from './auth/utils/verified-email.js';
-import {
-	LDAPAuthProtocol,
-	PasswordAuthProtocol,
-	OAuth2AuthProtocol,
-	OpenIDAuthProtocol,
-	SAMLAuthProtocol,
-} from './auth/protocols/index.js';
+import { AUTH_PROTOCOL_CLASSES } from './auth/protocols/registry.js';
 import getDatabase from './database/index.js';
 import { useLogger } from './logger/index.js';
-import type { AuthProtocolOptions } from './types/index.js';
 import { getConfigFromEnv } from './utils/get-config-from-env.js';
 import { getSchema } from './utils/get-schema.js';
 import { listAuthProviderNames } from './utils/list-auth-provider-names.js';
@@ -55,11 +48,6 @@ export async function registerAuthProviders(): Promise<void> {
 	listAuthProviderNames().forEach((name) => {
 		const { protocol, ...config } = getConfigFromEnv(`AUTH_${name.toUpperCase()}_`);
 
-		if (!protocol) {
-			logger.warn(`Missing protocol definition for "${name}" auth provider.`);
-			return;
-		}
-
 		const unverifiableEmail = describeUnverifiableEmail(name, {
 			protocol,
 			...config,
@@ -70,42 +58,12 @@ export async function registerAuthProviders(): Promise<void> {
 			process.exit(1);
 		}
 
-		const provider = getProviderInstance(
-			protocol,
-			options,
-			{ provider: name, ...config },
+		// validateAuthProvidersEnv refused any other protocol at boot
+		const ProtocolClass = AUTH_PROTOCOL_CLASSES.get(protocol)!;
+
+		providers.set(
+			name,
+			new ProtocolClass(options, { provider: name, ...config }),
 		);
-
-		if (!provider) {
-			logger.warn(`Invalid "${protocol}" auth protocol.`);
-			return;
-		}
-
-		providers.set(name, provider);
 	});
-}
-
-function getProviderInstance(
-	protocol: string,
-	options: AuthProtocolOptions,
-	config: Record<string, any> = {},
-): AuthProtocol | undefined {
-	switch (protocol) {
-		case 'password':
-			return new PasswordAuthProtocol(options, config);
-
-		case 'oauth2':
-			return new OAuth2AuthProtocol(options, config);
-
-		case 'openid':
-			return new OpenIDAuthProtocol(options, config);
-
-		case 'ldap':
-			return new LDAPAuthProtocol(options, config);
-
-		case 'saml':
-			return new SAMLAuthProtocol(options, config);
-	}
-
-	return undefined;
 }
