@@ -132,7 +132,11 @@ export function createSsoAuthRouter(
 				};
 			}
 			catch (e: any) {
-				logger.warn(e, `[${protocolPrefix}] Couldn't verify the flow cookie`);
+				logger.warn(
+					e,
+					`[${protocolPrefix}:${providerName}] Couldn't verify the flow cookie`,
+				);
+
 				const url = new Url(env['PUBLIC_URL']).addPath('admin', 'login');
 				return res.redirect(
 					`${url.toString()}?reason=${ErrorCode.InvalidCredentials}`,
@@ -229,14 +233,19 @@ export function createSsoAuthRouter(
 					else {
 						logger.warn(
 							error,
-							`[${protocolPrefix}] Unexpected error during the login`,
+							`[${protocolPrefix}:${providerName}] Unexpected error during the`
+								+ ' login',
 						);
 					}
 
 					return res.redirect(`${redirect.split('?')[0]}?reason=${reason}`);
 				}
 
-				logger.warn(error, `[${protocolPrefix}] Unexpected error during the login`);
+				logger.warn(
+					error,
+					`[${protocolPrefix}:${providerName}] Unexpected error during the login`,
+				);
+
 				throw error;
 			}
 

@@ -70,7 +70,8 @@ export function createSamlAuthProtocol(
 
 			if (!identifier) {
 				logger.warn(
-					`[SAML] Failed to find user identifier for provider "${provider}"`,
+					`[saml:${provider}] Failed to find user identifier for provider`
+						+ ` "${provider}"`,
 				);
 
 				throw new InvalidCredentialsError();
@@ -83,7 +84,7 @@ export function createSamlAuthProtocol(
 			return await authKit.resolveSsoIdentity(
 				{ knex: this.knex, schema: this.schema },
 				{
-					logPrefix: '[SAML]',
+					logPrefix: `[saml:${provider}]`,
 					provider,
 					identifier: lowerIdentifier,
 					email: email

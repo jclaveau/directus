@@ -83,7 +83,7 @@ export function createLdapProtocol(
 				!provider ||
 				(!clientUrl && !providerConfig['client']?.socketPath)
 			) {
-				protocolLogger.error('Invalid provider config');
+				protocolLogger.error(`[ldap:${provider}] Invalid provider config`);
 				throw new InvalidAuthProviderConfigError({ provider });
 			}
 
@@ -96,7 +96,7 @@ export function createLdapProtocol(
 			});
 
 			this.bindClient.on('error', (clientError: LdapError) => {
-				protocolLogger.warn(clientError);
+				protocolLogger.warn(clientError, `[ldap:${provider}] Client error`);
 			});
 
 			this.providerConfig = providerConfig;
@@ -140,7 +140,7 @@ export function createLdapProtocol(
 										directusError,
 										ErrorCode.InvalidCredentials,
 									)) {
-										protocolLogger.warn('Invalid bind user');
+										protocolLogger.warn(`[ldap:${provider}] Invalid bind user`);
 										reject(new InvalidAuthProviderConfigError({ provider }));
 									}
 									else {
@@ -154,7 +154,10 @@ export function createLdapProtocol(
 							// Handle edge case where authenticated bind user cannot read
 							// their own DN. Status `0` is success
 							if (searchResult?.status !== 0) {
-								protocolLogger.warn('[LDAP] Failed to find bind user record');
+								protocolLogger.warn(
+									`[ldap:${provider}] Failed to find bind user record`,
+								);
+
 								reject(new UnexpectedResponseError());
 							}
 						});
@@ -392,7 +395,7 @@ export function createLdapProtocol(
 			return await authKit.resolveSsoIdentity(
 				{ knex: this.knex, schema: this.schema },
 				{
-					logPrefix: '[LDAP]',
+					logPrefix: `[ldap:${this.providerConfig['provider']}]`,
 					provider: this.providerConfig['provider'],
 					identifier: userInfo.dn,
 					email: userInfo.email,

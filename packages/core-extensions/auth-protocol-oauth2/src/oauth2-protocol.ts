@@ -31,14 +31,17 @@ type RoleMap = { [key: string]: string };
 export function createOAuth2AuthProtocol(
 	context: AuthProtocolContext,
 ): AuthProtocolConfig {
-	const toProtocolError = (caughtError: any) => {
+	const toProtocolError = (caughtError: any, providerName: string) => {
 		if (caughtError instanceof errors.OPError) {
 			if (caughtError.error === 'invalid_grant') {
-				context.logger.warn(caughtError, `[OAuth2] Invalid grant`);
+				context.logger.warn(caughtError, `[oauth2:${providerName}] Invalid grant`);
 				return new InvalidTokenError();
 			}
 
-			context.logger.warn(caughtError, `[OAuth2] Unknown OP error`);
+			context.logger.warn(
+				caughtError,
+				`[oauth2:${providerName}] Unknown OP error`,
+			);
 
 			return new ServiceUnavailableError({
 				service: 'oauth2',
@@ -47,11 +50,15 @@ export function createOAuth2AuthProtocol(
 			});
 		}
 		else if (caughtError instanceof errors.RPError) {
-			context.logger.warn(caughtError, `[OAuth2] Unknown RP error`);
+			context.logger.warn(
+				caughtError,
+				`[oauth2:${providerName}] Unknown RP error`,
+			);
+
 			return new InvalidCredentialsError();
 		}
 
-		context.logger.warn(caughtError, `[OAuth2] Unknown error`);
+		context.logger.warn(caughtError, `[oauth2:${providerName}] Unknown error`);
 		return caughtError;
 	};
 
@@ -80,7 +87,9 @@ export function createOAuth2AuthProtocol(
 				|| !clientSecret
 				|| !additionalConfig['provider']
 			) {
-				context.logger.error('Invalid provider config');
+				context.logger.error(
+					`[oauth2:${additionalConfig['provider']}] Invalid provider config`,
+				);
 
 				throw new InvalidAuthProviderConfigError({
 					provider: additionalConfig['provider'],
@@ -97,9 +106,9 @@ export function createOAuth2AuthProtocol(
 			// an array, which fails only at login; refuse it at boot instead
 			if (roleMapping instanceof Array) {
 				context.logger.error(
-					'[OAuth2] Expected a JSON-Object as role mapping, got an Array'
-						+ ' instead. Make sure you declare the variable with'
-						+ ' \'json:\' prefix.',
+					`[oauth2:${additionalConfig['provider']}] Expected a JSON-Object as`
+						+ ' role mapping, got an Array instead. Make sure you declare the'
+						+ ' variable with \'json:\' prefix.',
 				);
 
 				throw new InvalidProviderError();
@@ -176,7 +185,7 @@ export function createOAuth2AuthProtocol(
 				});
 			}
 			catch (caughtError) {
-				throw toProtocolError(caughtError);
+				throw toProtocolError(caughtError, this.providerConfig['provider']);
 			}
 		}
 
@@ -186,7 +195,8 @@ export function createOAuth2AuthProtocol(
 		): Promise<UserIdentity> {
 			if (!payload['code'] || !payload['codeVerifier'] || !payload['state']) {
 				context.logger.warn(
-					'[OAuth2] No code, codeVerifier or state in payload',
+					`[oauth2:${this.providerConfig['provider']}] No code, codeVerifier`
+						+ ' or state in payload',
 				);
 
 				throw new InvalidCredentialsError();
@@ -215,7 +225,7 @@ export function createOAuth2AuthProtocol(
 				profileClaims = await this.client.userinfo(tokenSet.access_token!);
 			}
 			catch (caughtError) {
-				throw toProtocolError(caughtError);
+				throw toProtocolError(caughtError, this.providerConfig['provider']);
 			}
 
 			let mappedRole = this.providerConfig['defaultRoleId'];
@@ -244,8 +254,8 @@ export function createOAuth2AuthProtocol(
 			}
 			else if (Object.keys(this.roleMap).length > 0) {
 				context.logger.debug(
-					`[OAuth2] Configured group claim with name "${groupClaimName}"`
-						+ ' does not exist or is empty.',
+					`[oauth2:${this.providerConfig['provider']}] Configured group claim`
+						+ ` with name "${groupClaimName}" does not exist or is empty.`,
 				);
 			}
 
@@ -275,7 +285,8 @@ export function createOAuth2AuthProtocol(
 
 			if (!profileIdentifier) {
 				context.logger.warn(
-					`[OAuth2] Failed to find user identifier for provider "${providerName}"`,
+					`[oauth2:${providerName}] Failed to find user identifier for provider`
+						+ ` "${providerName}"`,
 				);
 
 				throw new InvalidCredentialsError();
@@ -304,7 +315,8 @@ export function createOAuth2AuthProtocol(
 			// The email stands in for the identifier, so it can't be unverified
 			if (emailUnverified && !userInfo[identifierKey]) {
 				context.logger.warn(
-					'[OAuth2] Unverified email can\'t be the identifier for provider'
+					`[oauth2:${providerName}] Unverified email can't be the identifier`
+						+ ' for provider'
 						+ ` ${JSON.stringify(providerName)}`,
 				);
 
@@ -331,7 +343,7 @@ export function createOAuth2AuthProtocol(
 			return await context.auth.resolveSsoIdentity(
 				{ knex: this.knex, schema: this.schema },
 				{
-					logPrefix: '[OAuth2]',
+					logPrefix: `[oauth2:${providerName}]`,
 					provider: providerName,
 					identifier: profileIdentifier,
 					email: profileEmail,
@@ -373,7 +385,8 @@ export function createOAuth2AuthProtocol(
 				}
 				catch {
 					context.logger.warn(
-						`[OAuth2] Session data isn't valid JSON: ${authData}`,
+						`[oauth2:${this.providerConfig['provider']}] Session data isn't`
+							+ ` valid JSON: ${authData}`,
 					);
 				}
 			}
@@ -392,7 +405,7 @@ export function createOAuth2AuthProtocol(
 					}
 				}
 				catch (caughtError) {
-					throw toProtocolError(caughtError);
+					throw toProtocolError(caughtError, this.providerConfig['provider']);
 				}
 			}
 		}

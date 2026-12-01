@@ -73,7 +73,11 @@ function readFlowState(
 			) as SamlFlowState;
 		}
 		catch (error) {
-			logger.warn(error, `[SAML] Couldn't verify the SAML flow cookie`);
+			logger.warn(
+				error,
+				`[saml:${providerName}] Couldn't verify the SAML flow cookie`,
+			);
+
 			continue;
 		}
 
@@ -249,7 +253,8 @@ export function createSamlAuthRouter(
 					&& extract.response?.inResponseTo !== flowState.requestId
 				) {
 					logger.warn(
-						`[SAML] The response answers another request than its flow's`,
+						`[saml:${providerName}] The response answers another request than`
+							+ ' its flow\'s',
 					);
 
 					throw new InvalidCredentialsError();
@@ -334,13 +339,20 @@ export function createSamlAuthRouter(
 						reason = error.code;
 					}
 					else {
-						logger.warn(error, `[SAML] Unexpected error during SAML login`);
+						logger.warn(
+							error,
+							`[saml:${providerName}] Unexpected error during SAML login`,
+						);
 					}
 
 					return res.redirect(`${redirect.split('?')[0]}?reason=${reason}`);
 				}
 
-				logger.warn(error, `[SAML] Unexpected error during SAML login`);
+				logger.warn(
+					error,
+					`[saml:${providerName}] Unexpected error during SAML login`,
+				);
+
 				throw error;
 			}
 		}),

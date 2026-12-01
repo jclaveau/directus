@@ -32,14 +32,14 @@ export function createOpenIDAuthConfig(
 ): AuthProtocolConfig {
 	const { auth: authKit, logger } = context;
 
-	const handleError = (caughtError: any) => {
+	const handleError = (caughtError: any, providerName: string) => {
 		if (caughtError instanceof errors.OPError) {
 			if (caughtError.error === 'invalid_grant') {
-				logger.warn(caughtError, `[OpenID] Invalid grant`);
+				logger.warn(caughtError, `[openid:${providerName}] Invalid grant`);
 				return new InvalidTokenError();
 			}
 
-			logger.warn(caughtError, `[OpenID] Unknown OP error`);
+			logger.warn(caughtError, `[openid:${providerName}] Unknown OP error`);
 
 			return new ServiceUnavailableError({
 				service: 'openid',
@@ -48,11 +48,11 @@ export function createOpenIDAuthConfig(
 			});
 		}
 		else if (caughtError instanceof errors.RPError) {
-			logger.warn(caughtError, `[OpenID] Unknown RP error`);
+			logger.warn(caughtError, `[openid:${providerName}] Unknown RP error`);
 			return new InvalidCredentialsError();
 		}
 
-		logger.warn(caughtError, `[OpenID] Unknown error`);
+		logger.warn(caughtError, `[openid:${providerName}] Unknown error`);
 		return caughtError;
 	};
 
@@ -82,7 +82,7 @@ export function createOpenIDAuthConfig(
 				|| (isPrivateKeyJwtAuthMethod && clientPrivateKeys);
 
 			if (!issuerUrl || !clientId || !hasClientCredential || !provider) {
-				logger.error('Invalid provider config');
+				logger.error(`[openid:${provider}] Invalid provider config`);
 				throw new InvalidAuthProviderConfigError({ provider });
 			}
 
@@ -100,8 +100,8 @@ export function createOpenIDAuthConfig(
 			// 'json:' prefix: fail at boot rather than at each login
 			if (roleMapping instanceof Array) {
 				logger.error(
-					'[OpenID] Expected a JSON-Object as role mapping, got an Array'
-						+ ' instead. Make sure you declare the variable with'
+					`[openid:${provider}] Expected a JSON-Object as role mapping, got an`
+						+ ' Array instead. Make sure you declare the variable with'
 						+ ' \'json:\' prefix.',
 				);
 
@@ -113,12 +113,13 @@ export function createOpenIDAuthConfig(
 			this.getClient().catch((discoveryError) => {
 				logger.error(
 					discoveryError,
-					'[OpenID] Failed to fetch provider config',
+					`[openid:${provider}] Failed to fetch provider config`,
 				);
 
 				if (issuerDiscoveryMustSucceed !== false) {
 					logger.error(
-						`AUTH_${provider.toUpperCase()}_ISSUER_DISCOVERY_MUST_SUCCEED`
+						`[openid:${provider}]`
+							+ ` AUTH_${provider.toUpperCase()}_ISSUER_DISCOVERY_MUST_SUCCEED`
 							+ ' is enabled and discovery failed, exiting',
 					);
 
@@ -165,7 +166,11 @@ export function createOpenIDAuthConfig(
 				!(issuer.metadata['response_types_supported'] as string[] | undefined)
 					?.includes('code')
 			) {
-				logger.error('OpenID provider does not support required code flow');
+				logger.error(
+					`[openid:${provider}] OpenID provider does not support required`
+						+ ' code flow',
+				);
+
 				throw new InvalidAuthProviderConfigError({ provider });
 			}
 
@@ -251,7 +256,7 @@ export function createOpenIDAuthConfig(
 				});
 			}
 			catch (caughtError) {
-				throw handleError(caughtError);
+				throw handleError(caughtError, this.config['provider']);
 			}
 		}
 
@@ -260,7 +265,11 @@ export function createOpenIDAuthConfig(
 			options: IdentityLookupOptions,
 		): Promise<UserIdentity> {
 			if (!payload['code'] || !payload['codeVerifier'] || !payload['state']) {
-				logger.warn('[OpenID] No code, codeVerifier or state in payload');
+				logger.warn(
+					`[openid:${this.config['provider']}] No code, codeVerifier or state`
+						+ ' in payload',
+				);
+
 				throw new InvalidCredentialsError();
 			}
 
@@ -300,7 +309,7 @@ export function createOpenIDAuthConfig(
 				}
 			}
 			catch (caughtError) {
-				throw handleError(caughtError);
+				throw handleError(caughtError, this.config['provider']);
 			}
 
 			let role = this.config['defaultRoleId'];
@@ -333,8 +342,8 @@ export function createOpenIDAuthConfig(
 			}
 			else if (Object.keys(this.roleMap).length > 0) {
 				logger.debug(
-					`[OpenID] Configured group claim with name "${groupClaimName}"`
-						+ ' does not exist or is empty.',
+					`[openid:${this.config['provider']}] Configured group claim with`
+						+ ` name "${groupClaimName}" does not exist or is empty.`,
 				);
 			}
 
@@ -361,7 +370,8 @@ export function createOpenIDAuthConfig(
 
 			if (!identifier) {
 				logger.warn(
-					`[OpenID] Failed to find user identifier for provider "${provider}"`,
+					`[openid:${provider}] Failed to find user identifier for provider`
+						+ ` "${provider}"`,
 				);
 
 				throw new InvalidCredentialsError();
@@ -388,8 +398,8 @@ export function createOpenIDAuthConfig(
 			// The email stands in for the identifier, so it can't be unverified
 			if (emailUnverified && !identifierClaim) {
 				logger.warn(
-					'[OpenID] Unverified email can\'t be the identifier for provider '
-						.concat(JSON.stringify(provider)),
+					`[openid:${provider}] Unverified email can't be the identifier for`
+						+ ` provider ${JSON.stringify(provider)}`,
 				);
 
 				throw new InvalidCredentialsError();
@@ -415,7 +425,7 @@ export function createOpenIDAuthConfig(
 			return await authKit.resolveSsoIdentity(
 				{ knex: this.knex, schema: this.schema },
 				{
-					logPrefix: '[OpenID]',
+					logPrefix: `[openid:${provider}]`,
 					provider,
 					identifier,
 					email,
@@ -456,7 +466,10 @@ export function createOpenIDAuthConfig(
 					});
 				}
 				catch {
-					logger.warn(`[OpenID] Session data isn't valid JSON: ${authData}`);
+					logger.warn(
+						`[openid:${this.config['provider']}] Session data isn't valid`
+							+ ` JSON: ${authData}`,
+					);
 				}
 			}
 
@@ -478,7 +491,7 @@ export function createOpenIDAuthConfig(
 				}
 			}
 			catch (caughtError) {
-				throw handleError(caughtError);
+				throw handleError(caughtError, this.config['provider']);
 			}
 		}
 	}
