@@ -2008,6 +2008,9 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 				},
 			);
 
+			knexTracker.on.select('directus_users')
+				.responseOnce({ status: 'active' });
+
 			knexTracker.on.select('directus_user_identities').responseOnce(undefined);
 			mockedDeps.createIdentity.mockResolvedValueOnce('identity-2');
 
