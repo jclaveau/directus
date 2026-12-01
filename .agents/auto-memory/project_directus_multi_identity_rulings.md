@@ -702,4 +702,4 @@ logout call the provider that opened the session.
 - Rule 34 withdrawn (2026-12-01, jean: "directus_users.email has been dropped
   normally"): ItemsService('directus_users') dropping a removed key via pick() is
   the upstream drop-unknown-field behaviour on every collection, not #772's; the
-  PR body's Breaking list says extensions must write directus_user_identities.
+  jean: "we don't care, it is the consumer responsibility": no PR bullet, no issue.

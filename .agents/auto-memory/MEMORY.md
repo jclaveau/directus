@@ -7,7 +7,7 @@ touches an area, read that file before concluding no rule exists. A new memory
 gets its line in the category's index file and bumps the count here, never a
 line appended below.
 
-## process (22) — how to work in this repo: tests, CI asks, review routing
+## process (23) — how to work in this repo: tests, CI asks, review routing
 `.agents/auto-memory/index/process.md`
 
 - [Run every test in CI, loop on the run](feedback_directus_ci_only_test_runs.md) — unit, typecheck, blackbox all in CI; no local vitest/tsc gate
