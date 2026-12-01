@@ -96,6 +96,87 @@ export function normalizeCustomAmount(amountText: string): string {
 	return `${wholePart}.${decimalPart.padEnd(2, '0')}`;
 }
 
+const CHECKOUT_AMOUNT = /^(\d+)\.(\d{2})$/;
+
+/** "30", "30.5" and "30,50" read as 3050 cents; any other text as null. */
+export function readAmountCents(amountText: string): number | null {
+	const amountMatch = CHECKOUT_AMOUNT.exec(normalizeCustomAmount(amountText));
+
+	if (amountMatch === null) {
+		return null;
+	}
+
+	return Number(amountMatch[1]) * 100 + Number(amountMatch[2]);
+}
+
+export function readPlanCents(examplesPlan: ExamplesPlan): number {
+	return Math.round(Number(examplesPlan.amount) * 100);
+}
+
+/** The slider's end: the top plan's price plus 20 %, up to the next ten. */
+export function readSliderEndAmount(examplesPlans: ExamplesPlan[]): number {
+	const topAmount = Math.max(0, ...examplesPlans.map((examplesPlan) => {
+		return Number(examplesPlan.amount);
+	}));
+
+	return Math.ceil(topAmount * 1.2 / 10) * 10;
+}
+
+export function isUnlockedPlan(
+	examplesPlan: ExamplesPlan,
+	amountCents: number | null,
+): boolean {
+	return amountCents !== null && readPlanCents(examplesPlan) <= amountCents;
+}
+
+export type AmountPick = {
+	pickedPlan: ExamplesPlan;
+	extraCents: number;
+};
+
+/** The highest plan the amount unlocks; what is above its price is extra. */
+export function pickAmountPlan(
+	examplesPlans: ExamplesPlan[],
+	amountCents: number | null,
+): AmountPick | null {
+	const unlockedPlans = examplesPlans.filter((examplesPlan) => {
+		return isUnlockedPlan(examplesPlan, amountCents);
+	});
+
+	if (amountCents === null || unlockedPlans.length === 0) {
+		return null;
+	}
+
+	const pickedPlan = unlockedPlans.reduce((topPlan, examplesPlan) => {
+		return readPlanCents(examplesPlan) > readPlanCents(topPlan)
+			? examplesPlan
+			: topPlan;
+	});
+
+	return {
+		pickedPlan,
+		extraCents: amountCents - readPlanCents(pickedPlan),
+	};
+}
+
+export const NO_PICK_LINE = 'No plan unlocked at this amount';
+
+/** `Team, with 10.00 EUR extra`, or the plan alone at its price. */
+export function composePickLine(amountPick: AmountPick | null): string {
+	if (amountPick === null) {
+		return NO_PICK_LINE;
+	}
+
+	const { pickedPlan, extraCents } = amountPick;
+
+	if (extraCents === 0) {
+		return pickedPlan.name;
+	}
+
+	return `${pickedPlan.name}, with ${formatAmount(extraCents / 100)}`
+		+ ` ${pickedPlan.currency} extra`;
+}
+
 export function composePlanLine(examplesPlan: ExamplesPlan): string {
 	const priceLine = `${examplesPlan.name} ${formatAmount(examplesPlan.amount)}`
 		+ ` ${examplesPlan.currency} / ${formatInterval(examplesPlan.interval)}`;
