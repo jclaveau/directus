@@ -186,9 +186,6 @@ export async function linkSsoIdentity(
 		return (await fetchIdentityById(trx, identityId as string))!;
 	});
 
-	// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
-	await flushResponseCacheAfterCommit(context.knex, getCache().cache);
-
 	return linkedIdentity;
 }
 

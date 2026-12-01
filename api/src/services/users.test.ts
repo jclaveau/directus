@@ -2681,10 +2681,6 @@ describe('Integration Tests', () => {
 				tracker.on.select('directus_user_identities')
 					.response({ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000d1' });
 
-				const flushContexts = vi
-					.spyOn(UsersService.prototype as any, 'flushIdentityContexts')
-					.mockResolvedValueOnce(undefined);
-
 				await service.verifyIdentity('verify-token');
 
 				expect(superUpdateGroupsSpy).toHaveBeenCalledWith(
@@ -2694,8 +2690,6 @@ describe('Integration Tests', () => {
 					}],
 					expect.anything(),
 				);
-
-				expect(flushContexts.mock.calls).toStrictEqual([[]]);
 			});
 
 			it('refuses a token of another scope', async () => {
@@ -2726,24 +2720,6 @@ describe('Integration Tests', () => {
 					}));
 
 				expect(superUpdateGroupsSpy).not.toHaveBeenCalled();
-			});
-		});
-
-		describe('a nested identity write (point 3 A)', () => {
-			it('flushes the $CURRENT_USER contexts', async () => {
-				const flushContexts = vi
-					.spyOn(UsersService.prototype as any, 'flushIdentityContexts')
-					.mockResolvedValueOnce(undefined);
-
-				await (service as any).applyUpdateSideEffects(
-					[{
-						data: { identities: { delete: ['identity-id-9'] } },
-						keys: ['user-id-64'],
-					}],
-					{},
-				);
-
-				expect(flushContexts.mock.calls).toStrictEqual([[]]);
 			});
 		});
 

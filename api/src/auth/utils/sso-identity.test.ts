@@ -460,10 +460,6 @@ describe('resolveSsoIdentity for a link', () => {
 		]);
 
 		expect(fetchIdentityById).toHaveBeenCalledWith(mockedKnex, 'identity-2');
-
-		expect(vi.mocked(flushResponseCacheAfterCommit).mock.calls).toStrictEqual([
-			[mockedKnex, 'response-cache'],
-		]);
 	});
 
 	test('syncs an identity the session account already holds', async () => {
