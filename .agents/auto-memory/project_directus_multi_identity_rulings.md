@@ -699,6 +699,7 @@ logout call the provider that opened the session.
   identity update hooks still fire. Rule 32 → now: 15 B flushes when the payload
   NAMES kind/value/primary/user, not when the stored value changes; a repeated
   value over-flushes, never stale. No stored-row read, no MutationOptions field.
-- Rule 34 open (2026-12-01): an extension's ItemsService('directus_users') write
-  naming a removed field (email/provider/external_identifier/auth_data) is
-  silently dropped by pick(); A = refuse like UsersService (recommended).
+- Rule 34 withdrawn (2026-12-01, jean: "directus_users.email has been dropped
+  normally"): ItemsService('directus_users') dropping a removed key via pick() is
+  the upstream drop-unknown-field behaviour on every collection, not #772's; the
+  PR body's Breaking list says extensions must write directus_user_identities.
