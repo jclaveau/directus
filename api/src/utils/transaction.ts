@@ -240,7 +240,7 @@ export const transaction = async <T = unknown>(
 		handler,
 		onRetry,
 	).catch((commitError: unknown) => {
-		throw unnamedAliasCommitError(commitError);
+		throw commitError;
 	});
 
 	await drainAfterSettle(knex, queuedTasks, 'commit');
