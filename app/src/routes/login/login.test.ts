@@ -144,3 +144,33 @@ test('show the email login form first when listed after ldap', () => {
 	expect(wrapper.findComponent(LdapForm).exists()).toBe(false);
 	expect(wrapper.findComponent(LoginForm).props('provider')).toBe('email');
 });
+
+test.each([
+	{ driver: 'password', name: 'email' },
+	{ driver: 'ldap', name: 'ldapProvider' },
+])('link /register when the $name provider registers', (authProvider) => {
+	useAppStore().authenticated = false;
+
+	useServerStore().auth.providers = [
+		{ driver: 'oauth2', name: 'github', allowPublicRegistration: true },
+		{ ...authProvider, allowPublicRegistration: true },
+	];
+
+	const wrapper = mount(LoginComponent, { global, shallow: true });
+
+	expect(wrapper.find('.registration-wrapper').exists()).toBe(true);
+});
+
+test('link no /register when only an SSO provider registers', () => {
+	useAppStore().authenticated = false;
+
+	useServerStore().auth.providers = [
+		{ driver: 'password', name: 'email', allowPublicRegistration: false },
+		{ driver: 'oauth2', name: 'github', allowPublicRegistration: true },
+		{ driver: 'openid', name: 'google', allowPublicRegistration: true },
+	];
+
+	const wrapper = mount(LoginComponent, { global, shallow: true });
+
+	expect(wrapper.find('.registration-wrapper').exists()).toBe(false);
+});

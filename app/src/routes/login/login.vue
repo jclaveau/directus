@@ -46,6 +46,17 @@ const providerSelect = computed({
 
 const authenticated = computed(() => appStore.authenticated);
 
+// The link leads to a form: /register holds one for the email and ldap
+// providers only (#622).
+const hasRegistrationForm = computed(() => {
+	return unref(auth).providers.some((authProvider) => {
+		return (
+			authProvider.name === EMAIL_AUTH_PROVIDER
+			|| authProvider.driver === 'ldap'
+		) && authProvider.allowPublicRegistration === true;
+	});
+});
+
 useHead({
 	title: t('sign_in'),
 });
@@ -68,7 +79,7 @@ useHead({
 
 		<sso-links v-if="!authenticated" :providers="auth.providers" />
 
-		<div v-if="!authenticated && serverStore.info.project?.public_registration" class="registration-wrapper">
+		<div v-if="!authenticated && hasRegistrationForm" class="registration-wrapper">
 			{{ t('dont_have_an_account') }}
 			<router-link to="/register" class="registration-link">
 				{{ t('sign_up_now') }}
