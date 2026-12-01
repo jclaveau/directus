@@ -672,8 +672,10 @@ export class RelationsService {
 			.where({ collection: aliasCollection, field: nextAlias })
 			.first();
 
-		const takenColumn = nextAlias
-			in (this.schema.collections[aliasCollection]?.fields ?? {});
+		const takenColumn = Object.hasOwn(
+			this.schema.collections[aliasCollection]?.fields ?? {},
+			nextAlias,
+		);
 
 		if (takenField !== undefined || takenColumn) {
 			throw new InvalidPayloadError({

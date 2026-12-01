@@ -279,6 +279,40 @@ describe('Services / Relations', () => {
 				},
 			]);
 		});
+
+		it('renames one_field to an alias named like an Object property', async () => {
+			vi.spyOn(ItemsService.prototype, 'updateOne').mockResolvedValue(1);
+			tracker.on.select('directus_fields').response(undefined);
+			tracker.on.update('directus_fields').response(1);
+
+			const service = new RelationsService({
+				knex: db,
+				schema: {
+					...schema,
+					relations: [
+						{
+							collection: 'test',
+							field: 'related',
+							related_collection: 'related',
+							schema: null,
+							meta: { id: 1, one_field: 'tests' },
+						} as Relation,
+					],
+				},
+				accountability: admin,
+			});
+
+			await service.updateOne(
+				'test',
+				'related',
+				{ meta: { one_field: 'constructor' } } as Partial<Relation>,
+				{ autoPurgeSystemCache: false },
+			);
+
+			expect(tracker.history.update).toMatchObject([
+				{ bindings: ['constructor', 'related', 'tests'] },
+			]);
+		});
 	});
 
 	describe('deleteOne', () => {
