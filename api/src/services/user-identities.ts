@@ -12,6 +12,9 @@ import {
 	IDENTITIES_COLLECTION,
 } from '../auth/utils/user-identities.js';
 import type { UserIdentity } from '../types/index.js';
+import {
+	flushResponseCacheAfterCommit,
+} from '../utils/clear-caches-after-commit.js';
 import { ItemsService } from './items.js';
 
 /**
@@ -183,6 +186,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			});
 		}
 
+		// TODO(#610): SQLite's LOWER folds ASCII only, `ÉVE@x.io` misses `éve@x.io`
 		const heldRows = await this.knex
 			.select('value')
 			.from(IDENTITIES_COLLECTION)
@@ -221,7 +225,12 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			opts.preMutationError ??= error;
 		}
 
-		return await super.createMany(data, opts);
+		const writtenKeys = await super.createMany(data, opts);
+
+		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+		await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
+
+		return writtenKeys;
 	}
 
 	override async updateGroups(
@@ -247,7 +256,12 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			}
 		}
 
-		return await super.updateGroups(groups, opts);
+		const writtenKeys = await super.updateGroups(groups, opts);
+
+		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+		await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
+
+		return writtenKeys;
 	}
 
 	/**
@@ -266,7 +280,12 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			opts.preMutationError ??= error;
 		}
 
-		return await super.deleteMany(keys, opts);
+		const writtenKeys = await super.deleteMany(keys, opts);
+
+		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+		await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
+
+		return writtenKeys;
 	}
 
 	private async refuseLastIdentities(keys: PrimaryKey[]): Promise<void> {

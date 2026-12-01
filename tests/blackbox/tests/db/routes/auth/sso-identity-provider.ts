@@ -218,13 +218,13 @@ export class MockIdentityProvider {
 			incoming.headers.authorization ?? '',
 		);
 
-		const decodedPair = basicCredentials === null
-			? `${form.get('client_id') ?? ''}:${form.get('client_secret') ?? ''}`
-			: Buffer.from(basicCredentials[1]!, 'base64').toString();
-
-		const [clientId, clientSecret] = decodedPair
-			.split(':')
-			.map((credential) => decodeURIComponent(credential));
+		// The form is decoded already; Basic url-encodes each half (RFC 6749 2.3.1)
+		const [clientId, clientSecret] = basicCredentials === null
+			? [form.get('client_id') ?? '', form.get('client_secret') ?? '']
+			: Buffer.from(basicCredentials[1]!, 'base64')
+				.toString()
+				.split(':')
+				.map((credential) => decodeURIComponent(credential));
 
 		if (clientId !== this.registeredClient.client_id) {
 			return 'Unknown client';

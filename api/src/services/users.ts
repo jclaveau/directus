@@ -1154,7 +1154,7 @@ export class UsersService extends ItemsService {
 			schema: this.schema,
 		}).readSingleton({ fields: ['auth_login_attempts'] });
 
-		// No attempts setting limits no login, so no mail either
+		// No attempts setting limits no login, so it limits no mail either
 		if (allowedAttempts === null || allowedAttempts === undefined) {
 			return;
 		}

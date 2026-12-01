@@ -62,7 +62,7 @@ test('refuses an identity of another account', async () => {
 		}));
 });
 
-test('refuses the account\'s last identity (point 2 A)', async () => {
+test('hands deleteMany the last identity\'s refusal (point 2 A)', async () => {
 	tracker.on.select('select distinct "user"').response([]);
 
 	tracker.on.select('directus_user_identities').response([
