@@ -1,6 +1,6 @@
 ---
 name: project_directus_multi_identity_rulings
-description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset); 3 B + 7 A bundles = PR stacked on #772, go 2026-12-01; email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
+description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (open, not merged, 2026-12-01); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
 metadata:
   type: project
 ---
@@ -732,4 +732,15 @@ logout call the provider that opened the session.
   (stacked follow-up PR). Built 2026-12-01; tests moved to
   user-identities.{email-identity,update-account-identity,
   remove-account-identity}.test.ts. #772 needs a new autoreview before any
-  merge; its next choice is Rule 36.
+  merge.
+- **36 → keep** (jean 2026-12-01): getUserByEmail stays on UsersService, as the
+  35 A build left it: it reads directus_users password/role/status, every caller
+  is an account flow (invite, reset, register). Not readAccountByEmail on the
+  identities service. Next choice on #772 is Rule 37 (#782 uses 50+, its
+  autoreview 60+).
+- **2026-12-01, later:** 35 A pushed (21bdc63781, test mock a7aba9665d; green CI
+  not seen). The 3 B + 7 A PR is **#782**, stacked on #772, base merged into it,
+  head `a453c840d1`, CI running, not merged; `/pr-autoreview 782` asked, waiting
+  on that CI, its choices numbered from Rule 60. Its preset blackbox scenarios
+  never had a right-reason red run (fix push cancelled it); rerunning
+  `387ecf3bf6` is jean's call.

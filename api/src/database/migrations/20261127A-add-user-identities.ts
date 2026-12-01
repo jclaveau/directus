@@ -452,6 +452,28 @@ async function refuseUnrevertibleUsers(
 		);
 	}
 
+	// `external_identifier` comes back with a unique index over every provider
+	const usersByIdentifier = new Map<string, string[]>();
+
+	for (const [userId, legacyRow] of legacyByUser) {
+		if (legacyRow.external_identifier) {
+			usersByIdentifier.set(legacyRow.external_identifier, [
+				...usersByIdentifier.get(legacyRow.external_identifier) ?? [],
+				userId,
+			]);
+		}
+	}
+
+	const identifierSharingUsers = [...usersByIdentifier.values()]
+		.find((userIds) => userIds.length > 1);
+
+	if (identifierSharingUsers) {
+		throw new Error(
+			`The users ${JSON.stringify(identifierSharingUsers)} hold the same SSO`
+			+ ' identifier: remove one of these identities, then revert.',
+		);
+	}
+
 	const usersByAddress = new Map<string, string[]>();
 
 	for (const [userId, legacyRow] of legacyByUser) {
