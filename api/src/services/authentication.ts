@@ -654,7 +654,7 @@ export class AuthenticationService {
 
 				return;
 			}
- catch (error) {
+			catch (error) {
 				if (!(error instanceof InvalidCredentialsError)) {
 					throw error;
 				}
