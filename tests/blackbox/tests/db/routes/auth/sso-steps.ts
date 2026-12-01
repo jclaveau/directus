@@ -24,6 +24,7 @@ import { afterAll, beforeAll, describe, expect } from 'vitest';
 import {
 	MockIdentityProvider,
 	type IdentityProfile,
+	type RegisteredClient,
 } from './sso-identity-provider';
 
 type LoginCell = {
@@ -31,6 +32,7 @@ type LoginCell = {
 	register?: string;
 	profile: IdentityProfile;
 	code?: string;
+	registered_client?: Partial<RegisteredClient>;
 	remember_session?: string;
 };
 
@@ -46,6 +48,7 @@ const LOGIN_CELL_KEYS = [
 	'register',
 	'profile',
 	'code',
+	'registered_client',
 	'remember_session',
 ] as const satisfies readonly (keyof LoginCell)[];
 
@@ -70,6 +73,8 @@ const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
 
 export const SSO_CLIENT_ID = 'sso-blackbox-client';
 
+export const SSO_CLIENT_SECRET = 'sso-blackbox-secret';
+
 const REGISTRATION_FIELDS = [
 	'public_registration',
 	'public_registration_email_filter',
@@ -80,7 +85,8 @@ const REGISTRATION_FIELDS = [
  * responses:`, against an instance of its own trusting the `mockoauth` (OAuth2)
  * and `mockopenid` (OpenID) providers this file starts. A row is a request to
  * that instance, or a `login: <provider>` walking the code flow with `profile`
- * as the provider's answer, and `code`, when given, as the code it hands back.
+ * as the provider's answer, and `code`, when given, as the code it hands back;
+ * `registered_client` changes the client the provider knows for that login.
  * A `register: <provider>` walks the same flow from `/users/register/<provider>`,
  * public registration open the time the feature runs.
  * A scenario may end with the statements its requests ran on postgres.
@@ -101,9 +107,18 @@ export function defineSsoFeature(
 	describe.each(vendors)('%s', (vendor) => {
 		const ssoInstance: SsoInstance = {
 			vendorEnv: cloneDeep(config.envs),
+			// The redirect URIs wait for the instance's port.
 			providersByName: {
-				mockoauth: new MockIdentityProvider(SSO_CLIENT_ID, false),
-				mockopenid: new MockIdentityProvider(SSO_CLIENT_ID, true),
+				mockoauth: new MockIdentityProvider({
+					client_id: SSO_CLIENT_ID,
+					client_secret: SSO_CLIENT_SECRET,
+					redirect_uris: [],
+				}, false),
+				mockopenid: new MockIdentityProvider({
+					client_id: SSO_CLIENT_ID,
+					client_secret: SSO_CLIENT_SECRET,
+					redirect_uris: [],
+				}, true),
 			},
 			keysByName: {},
 		};
@@ -138,6 +153,16 @@ export function defineSsoFeature(
 
 			vendorEnv.PORT = String(await freePortOfWorker());
 			vendorEnv['PUBLIC_URL'] = `http://127.0.0.1:${vendorEnv.PORT}`;
+
+			for (const [providerName, provider] of Object.entries(
+				ssoInstance.providersByName,
+			)) {
+				provider.registeredClient.redirect_uris = [
+					`auth/login/${providerName}/callback`,
+					`users/register/${providerName}/callback`,
+					`users/me/identities/${providerName}/callback`,
+				].map((callbackPath) => `${vendorEnv['PUBLIC_URL']}/${callbackPath}`);
+			}
 
 			Object.assign(vendorEnv, authEnv({
 				mockoauth: ssoInstance.providersByName['mockoauth']!.issuerUrl,
@@ -229,40 +254,47 @@ async function logIn(
 
 	const providerName = (loginCell.login ?? loginCell.register)!;
 	const provider = ssoInstance.providersByName[providerName]!;
+	const knownClient = provider.registeredClient;
 
 	provider.nextProfile = loginCell.profile;
+	provider.registeredClient = { ...knownClient, ...loginCell.registered_client };
 
-	const loginStart = await request(instanceUrl).get(loginCell.login === undefined
-		? `/users/register/${providerName}`
-		: `/auth/login/${providerName}`);
+	try {
+		const loginStart = await request(instanceUrl).get(loginCell.login === undefined
+			? `/users/register/${providerName}`
+			: `/auth/login/${providerName}`);
 
-	expect(loginStart.statusCode).toBe(302);
+		expect(loginStart.statusCode).toBe(302);
 
-	// `<driver>.<provider>.<purpose>`, the driver `oauth2` or `openid`
-	const cookieSuffix = loginCell.login === undefined
-		? `.${providerName}.register=`
-		: `.${providerName}.login=`;
+		// `<driver>.<provider>.<purpose>`, the driver `oauth2` or `openid`
+		const cookieSuffix = loginCell.login === undefined
+			? `.${providerName}.register=`
+			: `.${providerName}.login=`;
 
-	const flowCookie = ([] as string[])
-		.concat(loginStart.headers['set-cookie'] ?? [])
-		.find((cookie) => cookie.includes(cookieSuffix))
-		?.split(';')[0];
+		const flowCookie = ([] as string[])
+			.concat(loginStart.headers['set-cookie'] ?? [])
+			.find((cookie) => cookie.includes(cookieSuffix))
+			?.split(';')[0];
 
-	const authorizeAnswer = await request(provider.issuerUrl)
-		.get(pathOf(loginStart.headers['location']!));
+		const authorizeAnswer = await request(provider.issuerUrl)
+			.get(pathOf(loginStart.headers['location']!));
 
-	expect(authorizeAnswer.statusCode).toBe(302);
+		expect(authorizeAnswer.statusCode).toBe(302);
 
-	const callbackUrl = new URL(authorizeAnswer.headers['location']!);
+		const callbackUrl = new URL(authorizeAnswer.headers['location']!);
 
-	// A code the provider never issued, as one already traded would be.
-	if (loginCell.code !== undefined) {
-		callbackUrl.searchParams.set('code', loginCell.code);
+		// A code the provider never issued, as one already traded would be.
+		if (loginCell.code !== undefined) {
+			callbackUrl.searchParams.set('code', loginCell.code);
+		}
+
+		return await request(instanceUrl)
+			.get(pathOf(callbackUrl.href))
+			.set('Cookie', flowCookie ?? '');
 	}
-
-	return request(instanceUrl)
-		.get(pathOf(callbackUrl.href))
-		.set('Cookie', flowCookie ?? '');
+	finally {
+		provider.registeredClient = knownClient;
+	}
 }
 
 function sendRequest(

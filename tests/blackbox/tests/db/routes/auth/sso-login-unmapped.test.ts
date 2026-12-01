@@ -2,7 +2,11 @@ import { getUrl } from '@common/config';
 import { ROLE, USER } from '@common/variables';
 import request from 'supertest';
 import { expect } from 'vitest';
-import { defineSsoFeature, SSO_CLIENT_ID } from './sso-steps';
+import {
+	defineSsoFeature,
+	SSO_CLIENT_ID,
+	SSO_CLIENT_SECRET,
+} from './sso-steps';
 
 const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
 
@@ -17,7 +21,7 @@ defineSsoFeature(
 			AUTH_MOCKOAUTH_DRIVER: 'oauth2',
 			AUTH_MOCKOAUTH_MODE: 'json',
 			AUTH_MOCKOAUTH_CLIENT_ID: SSO_CLIENT_ID,
-			AUTH_MOCKOAUTH_CLIENT_SECRET: 'sso-blackbox-secret',
+			AUTH_MOCKOAUTH_CLIENT_SECRET: SSO_CLIENT_SECRET,
 			AUTH_MOCKOAUTH_AUTHORIZE_URL: `${oauthUrl}/authorize`,
 			AUTH_MOCKOAUTH_ACCESS_URL: `${oauthUrl}/token`,
 			AUTH_MOCKOAUTH_PROFILE_URL: `${oauthUrl}/userinfo`,
@@ -29,7 +33,7 @@ defineSsoFeature(
 			AUTH_MOCKOPENID_DRIVER: 'openid',
 			AUTH_MOCKOPENID_MODE: 'json',
 			AUTH_MOCKOPENID_CLIENT_ID: SSO_CLIENT_ID,
-			AUTH_MOCKOPENID_CLIENT_SECRET: 'sso-blackbox-secret',
+			AUTH_MOCKOPENID_CLIENT_SECRET: SSO_CLIENT_SECRET,
 			AUTH_MOCKOPENID_ISSUER_URL: issuerUrlByProvider['mockopenid']!,
 			AUTH_MOCKOPENID_ALLOW_PUBLIC_REGISTRATION: 'true',
 			AUTH_MOCKOPENID_DEFAULT_ROLE_ID: ROLE.TESTS_FLOW.ID,

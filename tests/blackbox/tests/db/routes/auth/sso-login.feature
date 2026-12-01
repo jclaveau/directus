@@ -8,6 +8,11 @@ Feature: An SSO register creates the user, a later login updates it
     got, which `<name>` stands for afterwards. A `register: <provider>` row
     walks it from `/users/register/<provider>`, which creates the account the
     provider's identity logs in: a login never creates one.
+  - A login's `registered_client` changes the client the provider knows for
+    that login only. The provider refuses a token request naming another
+    `client_id` or `client_secret` with `invalid_client`, which Directus
+    answers 503; a `redirect_uri` outside its `redirect_uris` with
+    `invalid_grant`, on which Directus sends the browser back to log in again.
   - Public registration is a setting every user shares: the feature opens it,
     and puts it back as it found it once its scenarios ran.
   - The providers hand `<sub>-refresh-<n>` out as refresh tokens, n counting
@@ -329,3 +334,40 @@ Feature: An SSO register creates the user, a later login updates it
       | path: /settings                           |                        |
       | payload:                                  |                        |
       |   public_registration_email_filter: null  |                        |
+
+  Scenario: an OAuth2 login fails when the provider knows another client_id
+    Then these requests get these responses:
+      | request                     | response                                 |
+      | login: mockoauth            | code: 503                                |+
+      | profile:                    | body:                                    |
+      |   sub: eve-client-oauth     |   errors:                                |
+      | registered_client:          |     - message: >-                        |
+      |   client_id: another-client |         Service "oauth2" is unavailable. |
+      |                             |         Service returned unexpected      |
+      |                             |         response: Unknown client.        |
+      |                             |       extensions:                        |
+      |                             |         code: SERVICE_UNAVAILABLE        |
+
+  Scenario: an OpenID login fails when the provider knows another client_secret
+    Then these requests get these responses:
+      | request                         | response                                 |
+      | login: mockopenid               | code: 503                                |+
+      | profile:                        | body:                                    |
+      |   sub: eve-secret-openid        |   errors:                                |
+      | registered_client:              |     - message: >-                        |
+      |   client_secret: rotated-secret |         Service "openid" is unavailable. |
+      |                                 |         Service returned unexpected      |
+      |                                 |         response: Client authentication  |
+      |                                 |         failed.                          |
+      |                                 |       extensions:                        |
+      |                                 |         code: SERVICE_UNAVAILABLE        |
+
+  Scenario: an OAuth2 login is sent back when the provider knows another redirect_uri
+    Then these requests get these responses:
+      | request                                      | response                   |
+      | login: mockoauth                             | code: 302                  |+
+      | profile:                                     | headers:                   |
+      |   sub: eve-redirect-oauth                    |   location: ./?prompt=true |
+      | registered_client:                           |                            |
+      |   redirect_uris:                             |                            |
+      |     - https://elsewhere.example.com/callback |                            |
