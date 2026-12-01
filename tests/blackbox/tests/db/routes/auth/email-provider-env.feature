@@ -118,6 +118,17 @@ Feature: The password login is the email provider, listed like any other
       |   "AUTH_EMAIL_PROTOCOL" is "local": the protocol is now |
       |   "password", rename it.                                |
 
+  Scenario: an instance that sets the AUTH_<P>_DRIVER of upstream refuses to start
+    When an instance starts with these variables:
+      | variable           | value  |
+      | AUTH_PROVIDERS     | google |
+      | AUTH_GOOGLE_DRIVER | openid |
+    Then it exits with code 1, logging these errors:
+      | errors                                                       |
+      | - >-                                                         |+
+      |   "AUTH_GOOGLE_DRIVER" is now "AUTH_GOOGLE_PROTOCOL", rename |
+      |   it.                                                        |
+
   Scenario: an instance whose AUTH_PROVIDERS lists default refuses to start
     When an instance starts with these variables:
       | variable       | value         |

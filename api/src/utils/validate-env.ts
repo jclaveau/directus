@@ -321,6 +321,17 @@ export function validateAuthProvidersEnv(): void {
 			continue;
 		}
 
+		const oldEnvVarName = `AUTH_${providerName.toUpperCase()}_DRIVER`;
+
+		// Upstream's `AUTH_<P>_DRIVER`, renamed `AUTH_<P>_PROTOCOL`
+		if (env[oldEnvVarName] !== undefined) {
+			refusalMessages.push(
+				`${JSON.stringify(oldEnvVarName)} is now`
+					+ ` ${JSON.stringify(`AUTH_${providerName.toUpperCase()}_PROTOCOL`)},`
+					+ ' rename it.',
+			);
+		}
+
 		const protocolEnvVarName = `AUTH_${providerName.toUpperCase()}_PROTOCOL`;
 		const protocolName = env[protocolEnvVarName];
 

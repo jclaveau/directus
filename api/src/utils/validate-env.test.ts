@@ -550,6 +550,21 @@ describe('validateAuthProvidersEnv', () => {
 		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
 	});
 
+	test('refuses the AUTH_<P>_DRIVER of upstream, renamed AUTH_<P>_PROTOCOL', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['google'],
+			AUTH_GOOGLE_DRIVER: 'openid',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			['"AUTH_GOOGLE_DRIVER" is now "AUTH_GOOGLE_PROTOCOL", rename it.'],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
 	test('refuses the local protocol, renamed password', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['own'],
