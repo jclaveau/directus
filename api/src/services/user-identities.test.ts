@@ -4,8 +4,17 @@ import { FailedValidationError } from '@directus/validation';
 import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
 import { afterEach, expect, test, vi } from 'vitest';
+import {
+	flushResponseCacheAfterCommit,
+} from '../utils/clear-caches-after-commit.js';
 import { ItemsService } from './items.js';
 import { UserIdentitiesService } from './user-identities.js';
+
+vi.mock('../utils/clear-caches-after-commit.js', () => {
+	return {
+		flushResponseCacheAfterCommit: vi.fn(),
+	};
+});
 
 vi.mock('../../src/database/index', () => {
 	return {
@@ -41,6 +50,7 @@ const tracker = createTracker(db);
 afterEach(() => {
 	tracker.reset();
 	vi.restoreAllMocks();
+	vi.mocked(flushResponseCacheAfterCommit).mockClear();
 });
 
 test('an extension deleting the account\'s last identity is refused', async () => {
@@ -418,4 +428,58 @@ test('readPasswordAddress orders the flagged row, then the oldest', async () => 
 	);
 
 	expect(tracker.history.select[0]!.bindings).toEqual(['user-own']);
+});
+
+test('an identity created through /items flushes the response cache', async () => {
+	vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-new']);
+
+	const service = new UserIdentitiesService({ knex: db, schema });
+
+	await service.createMany([
+		{ user: 'user-own', kind: 'github', value: '12345' },
+	]);
+
+	// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+	expect(vi.mocked(flushResponseCacheAfterCommit).mock.calls).toStrictEqual([
+		[db, service.cache, {}],
+	]);
+});
+
+test('an identity flagged primary through /items flushes the cache', async () => {
+	vi.spyOn(ItemsService.prototype, 'updateGroups')
+		.mockResolvedValue(['identity-own-email']);
+
+	const service = new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-own', role: null } as any,
+	});
+
+	await service.updateGroups([
+		{ keys: ['identity-own-email'], data: { primary: true } },
+	]);
+
+	expect(vi.mocked(flushResponseCacheAfterCommit).mock.calls).toStrictEqual([
+		[db, service.cache, {}],
+	]);
+});
+
+test('an identity deleted through /items flushes the response cache', async () => {
+	tracker.on.select('select distinct "user"').response([{ user: 'user-own' }]);
+
+	tracker.on.select('directus_user_identities').response([
+		{ id: 'identity-own-github', user: 'user-own' },
+	]);
+
+	vi.spyOn(ItemsService.prototype, 'deleteMany')
+		.mockResolvedValue(['identity-own-github']);
+
+	const service = new UserIdentitiesService({ knex: db, schema });
+
+	await service.deleteMany(['identity-own-github']);
+
+	expect(vi.mocked(flushResponseCacheAfterCommit).mock.calls).toStrictEqual([
+		[db, service.cache, {}],
+	]);
 });
