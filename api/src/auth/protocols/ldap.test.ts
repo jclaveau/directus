@@ -316,7 +316,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 		await expect(ldapProtocol.getIdentity(
 			{},
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		)).rejects.toStrictEqual(
 			new InvalidCredentialsError(),
 		);
@@ -343,7 +343,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 
@@ -374,7 +374,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new ServiceUnavailableError({
 					service: 'ldap',
@@ -402,7 +402,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 		});
@@ -427,7 +427,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 		});
@@ -448,7 +448,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new UnexpectedResponseError());
 
@@ -473,7 +473,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new UnexpectedResponseError());
 		});
@@ -495,7 +495,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 
@@ -527,7 +527,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 
@@ -561,7 +561,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(
 					new InvalidAuthProviderConfigError({ provider: 'ldap' }),
@@ -591,7 +591,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new ServiceUnavailableError({
 					service: 'ldap',
@@ -618,7 +618,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 
@@ -658,7 +658,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 
@@ -698,7 +698,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new ServiceUnavailableError({
 					service: 'ldap',
@@ -723,7 +723,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new ServiceUnavailableError({
 					service: 'ldap',
@@ -763,7 +763,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			)).resolves.toStrictEqual({
 				id: 'identity-1',
 				user: 'user-1',
@@ -847,7 +847,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			);
 
 			expect(knexTracker.history.select[0]!.sql).toBe(
@@ -897,7 +897,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			)).resolves.toStrictEqual({
 				id: 'identity-1',
 				user: 'user-1',
@@ -980,7 +980,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			);
 
 			expect(mockedDeps.updateOne.mock.calls).toStrictEqual([[
@@ -1028,7 +1028,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			)).resolves.toStrictEqual({
 				id: 'identity-1',
 				user: 'user-1',
@@ -1099,7 +1099,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			);
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenNthCalledWith(
@@ -1146,7 +1146,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			);
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenNthCalledWith(
@@ -1193,7 +1193,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			);
 
 			expect(knexTracker.history.select).toHaveLength(3);
@@ -1246,7 +1246,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			);
 
 			expect(mockedDeps.updateOne.mock.calls).toStrictEqual([[
@@ -1282,7 +1282,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new ServiceUnavailableError({
 					service: 'ldap',
@@ -1315,7 +1315,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new ServiceUnavailableError({
 					service: 'ldap',
@@ -1349,7 +1349,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUser: null },
+				{ purpose: 'login', linkUserId: null },
 			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 
@@ -1423,7 +1423,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ purpose: 'register', linkUser: null },
+				{ purpose: 'register', linkUserId: null },
 			)).resolves.toStrictEqual({ id: 'identity-1', user: 'user-new' });
 
 			expect(mockedDeps.ldapClient.bind).toHaveBeenCalledWith(
@@ -1532,7 +1532,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'register', linkUser: null },
+				{ purpose: 'register', linkUserId: null },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(knexTracker.history.select).toStrictEqual([]);
@@ -1572,7 +1572,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ purpose: 'register', linkUser: null },
+				{ purpose: 'register', linkUserId: null },
 			)).rejects.toStrictEqual(
 				new ForbiddenError({ reason: 'Public registration is disabled' }),
 			);
@@ -1619,7 +1619,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ purpose: 'register', linkUser: null },
+				{ purpose: 'register', linkUserId: null },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(mockedDeps.logger.warn).toHaveBeenCalledWith(
@@ -1671,7 +1671,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ purpose: 'register', linkUser: null },
+				{ purpose: 'register', linkUserId: null },
 			)).resolves.toStrictEqual({ id: 'identity-1', user: 'user-new' });
 
 			expect(vi.mocked(emitter.emitFilter).mock.calls[0]![1]).toStrictEqual({
@@ -1743,7 +1743,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ purpose: 'register', linkUser: null },
+				{ purpose: 'register', linkUserId: null },
 			);
 
 			expect(vi.mocked(emitter.emitFilter).mock.calls[0]![1]).toStrictEqual({
@@ -1801,7 +1801,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ purpose: 'register', linkUser: null },
+				{ purpose: 'register', linkUserId: null },
 			);
 
 			expect(mockedDeps.createOne.mock.calls).toStrictEqual([[{
@@ -1869,7 +1869,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ purpose: 'register', linkUser: null },
+				{ purpose: 'register', linkUserId: null },
 			)).rejects.toStrictEqual(new InvalidProviderError());
 
 			expect(mockedDeps.logger.warn).toHaveBeenCalledWith(
@@ -1927,7 +1927,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ purpose: 'register', linkUser: null },
+				{ purpose: 'register', linkUserId: null },
 			)).rejects.toStrictEqual(new InvalidProviderError());
 
 			expect(mockedDeps.logger.warn).toHaveBeenCalledWith(
@@ -1973,7 +1973,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ purpose: 'register', linkUser: null },
+				{ purpose: 'register', linkUserId: null },
 			)).rejects.toStrictEqual(
 				new InvalidPayloadError({ reason: 'Bad email' }),
 			);
@@ -2020,7 +2020,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ purpose: 'link', linkUser: 'session-user' },
+				{ purpose: 'link', linkUserId: 'session-user' },
 			))
 				.resolves.toStrictEqual({
 					id: 'identity-2',
@@ -2091,12 +2091,12 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'ada', password: 'guess-1' },
-				{ purpose: 'link', linkUser: 'bob' },
+				{ purpose: 'link', linkUserId: 'bob' },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'ada', password: 'guess-2' },
-				{ purpose: 'link', linkUser: 'bob' },
+				{ purpose: 'link', linkUserId: 'bob' },
 			)).rejects.toStrictEqual(new HitRateLimitError({
 				limit: 1,
 				reset: new Date(1_764_460_801_000),
@@ -2128,7 +2128,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'link', linkUser: 'session-user' },
+				{ purpose: 'link', linkUserId: 'session-user' },
 			))
 				.rejects.toStrictEqual(new InvalidCredentialsError());
 
@@ -2697,7 +2697,7 @@ describe('createLDAPAuthRouter', () => {
 
 		expect(getIdentity).toHaveBeenCalledWith(
 			{ identifier: 'jdoe', password: 'pw' },
-			{ purpose: 'link', linkUser: 'session-user' },
+			{ purpose: 'link', linkUserId: 'session-user' },
 		);
 
 		expect(httpResponse.locals).toEqual({

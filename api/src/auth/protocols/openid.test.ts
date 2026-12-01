@@ -245,7 +245,7 @@ describe('OpenIDAuthProtocol getIdentity with a verified email required', () => 
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		))
 			.rejects.toThrow(new InvalidCredentialsError());
 
@@ -287,7 +287,7 @@ describe('OpenIDAuthProtocol getIdentity with a verified email required', () => 
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		);
 
 		expect(knownIdentity).toEqual({
@@ -346,7 +346,7 @@ describe('OpenIDAuthProtocol getIdentity with a verified email required', () => 
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		);
 
 		expect(knownIdentity).toEqual({
@@ -393,7 +393,7 @@ describe('OpenIDAuthProtocol getIdentity with a verified email required', () => 
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		))
 			.rejects.toThrow(new InvalidCredentialsError());
 
@@ -428,7 +428,7 @@ describe('OpenIDAuthProtocol getIdentity to register', () => {
 				},
 			).getIdentity(
 				{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-				{ purpose: 'register', linkUser: null },
+				{ purpose: 'register', linkUserId: null },
 			)).rejects.toThrow(new InvalidCredentialsError());
 
 			expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
@@ -467,7 +467,7 @@ describe('OpenIDAuthProtocol getIdentity to register', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		);
 
 		expect(identity).toEqual({
@@ -531,7 +531,7 @@ describe('OpenIDAuthProtocol getIdentity to register', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		);
 
 		expect(mockedDeps.createOne.mock.calls).toEqual([[{
@@ -584,7 +584,7 @@ describe('OpenIDAuthProtocol getIdentity to register', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		);
 
 		expect(mockedDeps.createOne.mock.calls).toEqual([[{

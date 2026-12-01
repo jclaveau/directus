@@ -45,7 +45,7 @@ export type FlowPurpose = 'login' | 'link' | 'register';
 export interface IdentityLookupOptions {
 	purpose: FlowPurpose;
 	/** The account a link adds the identity to, from the session it started in */
-	linkUser: string | null;
+	linkUserId: string | null;
 }
 
 export type AuthData = Record<string, any> | null;

@@ -2,7 +2,7 @@ import { useEnv } from '@directus/env';
 import { Url } from '../../utils/url.js';
 import type { FlowPurpose } from '../../types/index.js';
 
-export const IDENTITY_PURPOSES: FlowPurpose[] = ['login', 'link', 'register'];
+export const FLOW_PURPOSES: FlowPurpose[] = ['login', 'link', 'register'];
 
 /**
  * Point 26 C: one redirect_uri per purpose, each its own callback.

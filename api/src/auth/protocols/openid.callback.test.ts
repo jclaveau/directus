@@ -128,7 +128,7 @@ describe('the openid link callback', () => {
 			verifier: 'verifier',
 			redirect: 'http://localhost:8055/admin/users/me',
 			prompt: false,
-			linkUser: 'user-1',
+			linkUserId: 'user-1',
 		});
 
 		const getIdentity = vi.fn(async () => ({ id: 'identity-1' }));
@@ -156,7 +156,7 @@ describe('the openid link callback', () => {
 
 		expect(getIdentity).toHaveBeenCalledWith(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state', iss: 'issuer' },
-			{ purpose: 'link', linkUser: 'user-1' },
+			{ purpose: 'link', linkUserId: 'user-1' },
 		);
 
 		expect(res.redirect).toHaveBeenCalledWith(
@@ -168,7 +168,7 @@ describe('the openid link callback', () => {
 		vi.mocked(verifyJWT).mockReturnValue({
 			verifier: 'verifier',
 			prompt: false,
-			linkUser: 'user-1',
+			linkUserId: 'user-1',
 		});
 
 		// as: the route reads getIdentity only
@@ -279,7 +279,7 @@ test(oneLine`
 		verifier: 'verifier',
 		redirect: 'http://localhost:8055/admin/users/me',
 		prompt: false,
-		linkUser: 'user-1',
+		linkUserId: 'user-1',
 	});
 
 	const generateAuthUrl = vi.fn(() => 'https://idp.example.com/authorize');
@@ -321,7 +321,7 @@ test(oneLine`
 		verifier: 'verifier-2',
 		redirect: 'http://localhost:8055/admin/users/me',
 		prompt: true,
-		linkUser: 'user-1',
+		linkUserId: 'user-1',
 	});
 
 	expect(generateAuthUrl).toHaveBeenCalledWith('verifier-2', true, 'link');

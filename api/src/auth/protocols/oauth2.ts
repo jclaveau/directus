@@ -45,7 +45,7 @@ import {
 	updateIdentityAuthData,
 } from '../utils/sso-identity.js';
 import {
-	IDENTITY_PURPOSES,
+	FLOW_PURPOSES,
 	toCallbackUrl,
 	toFlowCookieName,
 } from '../utils/sso-purpose.js';
@@ -115,7 +115,7 @@ export class OAuth2AuthProtocol extends PasswordAuthProtocol {
 		this.client = new issuer.Client({
 			client_id: clientId,
 			client_secret: clientSecret,
-			redirect_uris: IDENTITY_PURPOSES.map((flowPurpose) => {
+			redirect_uris: FLOW_PURPOSES.map((flowPurpose) => {
 				return toCallbackUrl(additionalConfig['provider'], flowPurpose);
 			}),
 			response_types: ['code'],
@@ -361,7 +361,7 @@ export function createOAuth2AuthRouter(
 	 */
 	const startFlow = async (
 		res: Response,
-		flowState: { redirect: unknown; prompt: boolean; linkUser: string | null },
+		flowState: { redirect: unknown; prompt: boolean; linkUserId: string | null },
 	) => {
 		const provider = getAuthProvider(providerName) as OAuth2AuthProtocol;
 		const codeVerifier = provider.generateCodeVerifier();
@@ -388,7 +388,7 @@ export function createOAuth2AuthRouter(
 		asyncHandler(async (req, res) => {
 			const redirect = req.query['redirect'];
 
-			const linkUser = flowPurpose === 'link'
+			const linkUserId = flowPurpose === 'link'
 				? readLinkSessionUser(req)
 				: null;
 
@@ -399,7 +399,7 @@ export function createOAuth2AuthRouter(
 			return await startFlow(res, {
 				redirect,
 				prompt: !!req.query['prompt'],
-				linkUser,
+				linkUserId,
 			});
 		}),
 		respond,
@@ -426,14 +426,14 @@ export function createOAuth2AuthRouter(
 					verifier: string;
 					redirect?: string;
 					prompt: boolean;
-					linkUser?: string | null;
+					linkUserId?: string | null;
 				};
 			} catch (e: any) {
 				logger.warn(e, `[OAuth2] Couldn't verify OAuth2 cookie`);
 				throw new InvalidCredentialsError();
 			}
 
-			const { verifier, redirect, prompt, linkUser } = tokenData;
+			const { verifier, redirect, prompt, linkUserId } = tokenData;
 
 			const accountability: Accountability = createDefaultAccountability({
 				ip: getIPFromReq(req),
@@ -469,7 +469,7 @@ export function createOAuth2AuthRouter(
 					const linkedIdentity = await getAuthProvider(providerName)
 						.getIdentity(callbackPayload, {
 							purpose: 'link',
-							linkUser: linkUser ?? null,
+							linkUserId: linkUserId ?? null,
 						});
 
 					if (redirect) {
@@ -495,7 +495,7 @@ export function createOAuth2AuthRouter(
 						return await startFlow(res, {
 							redirect,
 							prompt: true,
-							linkUser: linkUser ?? null,
+							linkUserId: linkUserId ?? null,
 						});
 					}
 

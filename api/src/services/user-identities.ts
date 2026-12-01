@@ -424,7 +424,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		}
 
 		const identityId = await transaction(this.knex, async (trx) => {
-			const createdId = await identitiesService({
+			const createdId = await systemIdentitiesService({
 				knex: trx,
 				schema: this.schema,
 			}).createOne({
@@ -516,7 +516,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 				throw new InvalidPayloadError({ reason: 'Invalid verification code' });
 			}
 
-			await identitiesService({ knex: trx, schema: this.schema })
+			await systemIdentitiesService({ knex: trx, schema: this.schema })
 				.updateOne(identityId, { verified: true });
 		});
 	}
@@ -600,7 +600,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			}
 
 			// Rule 17 A: the service unflags the account's other identities
-			await identitiesService({ knex: trx, schema: this.schema })
+			await systemIdentitiesService({ knex: trx, schema: this.schema })
 				.updateOne(identityId, { primary: data.primary });
 		});
 	}
@@ -621,7 +621,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			await this.lockAccountIdentity(trx, userId, identityId);
 
 			// Point 2 A: the service refuses the account's last identity
-			await identitiesService({ knex: trx, schema: this.schema })
+			await systemIdentitiesService({ knex: trx, schema: this.schema })
 				.deleteOne(identityId);
 		});
 	}
@@ -665,7 +665,7 @@ function refuseForeignIdentity(
  * Null accountability: an identity write the account's owner asked through
  * its own endpoints, checked there, writes no revision.
  */
-export function identitiesService(context: {
+export function systemIdentitiesService(context: {
 	knex: Knex;
 	schema: AbstractServiceOptions['schema'];
 }): UserIdentitiesService {
