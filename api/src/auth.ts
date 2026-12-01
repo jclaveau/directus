@@ -1,9 +1,17 @@
 import { InvalidAuthProviderConfigError } from '@directus/errors';
 import type { AuthProtocol } from './auth/auth.js';
 import { describeUnverifiableEmail } from './auth/utils/verified-email.js';
-import { AUTH_PROTOCOL_CLASSES } from './auth/protocols/registry.js';
+import { type AuthProtocolName } from './auth/protocol-names.js';
+import {
+	LDAPAuthProtocol,
+	PasswordAuthProtocol,
+	OAuth2AuthProtocol,
+	OpenIDAuthProtocol,
+	SAMLAuthProtocol,
+} from './auth/protocols/index.js';
 import getDatabase from './database/index.js';
 import { useLogger } from './logger/index.js';
+import type { AuthProtocolOptions } from './types/index.js';
 import { getConfigFromEnv } from './utils/get-config-from-env.js';
 import { getSchema } from './utils/get-schema.js';
 import { listAuthProviderNames } from './utils/list-auth-provider-names.js';
@@ -59,7 +67,7 @@ export async function registerAuthProviders(): Promise<void> {
 		}
 
 		// validateAuthProvidersEnv refused any other protocol at boot
-		const ProtocolClass = AUTH_PROTOCOL_CLASSES.get(protocol)!;
+		const ProtocolClass = AUTH_PROTOCOL_CLASSES[protocol as AuthProtocolName];
 
 		providers.set(
 			name,
@@ -67,3 +75,15 @@ export async function registerAuthProviders(): Promise<void> {
 		);
 	});
 }
+
+/** One class per name of AUTH_PROTOCOL_NAMES, the type checking none is left */
+const AUTH_PROTOCOL_CLASSES: Record<
+	AuthProtocolName,
+	new (options: AuthProtocolOptions, config: Record<string, any>) => AuthProtocol
+> = {
+	password: PasswordAuthProtocol,
+	oauth2: OAuth2AuthProtocol,
+	openid: OpenIDAuthProtocol,
+	ldap: LDAPAuthProtocol,
+	saml: SAMLAuthProtocol,
+};

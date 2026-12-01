@@ -58,7 +58,9 @@ test('an extension deleting the account\'s last identity is refused', async () =
 		{ id: 'identity-own-email', user: 'user-own' },
 	]);
 
-	await expect(new UserIdentitiesService({ knex: db, schema })['validateKeysToDelete'](
+	const service = new UserIdentitiesService({ knex: db, schema });
+
+	await expect(service['validateKeysToDelete'](
 		['identity-own-email'],
 		{},
 		db,
@@ -83,7 +85,9 @@ test('an identity of an account holding others is deleted', async () => {
 		{ id: 'identity-own-github', user: 'user-own' },
 	]);
 
-	await expect(new UserIdentitiesService({ knex: db, schema })['validateKeysToDelete'](
+	const service = new UserIdentitiesService({ knex: db, schema });
+
+	await expect(service['validateKeysToDelete'](
 		['identity-own-github'],
 		{},
 		db,

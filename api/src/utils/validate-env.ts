@@ -1,7 +1,7 @@
 import { type EnvVarName, useEnv } from '@directus/env';
 import { parse as parseBytesConfiguration } from 'bytes';
 import { validateHeaderName } from 'node:http';
-import { AUTH_PROTOCOL_CLASSES } from '../auth/protocols/registry.js';
+import { AUTH_PROTOCOL_NAMES } from '../auth/protocol-names.js';
 import { useLogger } from '../logger/index.js';
 import { getMilliseconds } from './get-milliseconds.js';
 import { listAuthProviderNames } from './list-auth-provider-names.js';
@@ -356,13 +356,10 @@ export function validateAuthProvidersEnv(): void {
 					+ ` ${JSON.stringify('password')}, rename it.`,
 			);
 		}
-		else if (!AUTH_PROTOCOL_CLASSES.has(String(protocolName))) {
-			const protocolNames = [...AUTH_PROTOCOL_CLASSES.keys()]
-				.map((knownName) => JSON.stringify(knownName));
-
+		else if (!(AUTH_PROTOCOL_NAMES as readonly unknown[]).includes(protocolName)) {
 			refusalMessages.push(
 				`${JSON.stringify(protocolEnvVarName)} is ${JSON.stringify(protocolName)},`
-					+ ` which no protocol is: use one of ${protocolNames.join(', ')}.`,
+					+ ` which no protocol is: use one of ${QUOTED_PROTOCOL_NAMES}.`,
 			);
 		}
 		else if (providerName === 'email' && protocolName !== 'password') {
@@ -389,12 +386,18 @@ export function validateAuthProvidersEnv(): void {
  * The protocol a provider `AUTH_PROVIDERS` lists logs in with. Rule 31 A, the
  * one seam rule 7 A extends: an `AUTH_<P>_PRESET` protocol, env winning.
  */
+// eslint-disable-next-line local/no-single-caller-function -- 7 A extends it
 function readProviderProtocol(
 	env: Record<string, unknown>,
 	protocolEnvVarName: string,
 ): unknown {
 	return env[protocolEnvVarName];
 }
+
+/** Rule 30 A: the names an `AUTH_<P>_PROTOCOL` takes, for its refusal */
+const QUOTED_PROTOCOL_NAMES = AUTH_PROTOCOL_NAMES
+	.map((protocolName) => JSON.stringify(protocolName))
+	.join(', ');
 
 /** The out-of-scope features an `AUTH_<NAME>_PROTOCOL` turns on, by its value. */
 const OUT_OF_SCOPE_AUTH_PROTOCOLS = ['ldap', 'saml'];

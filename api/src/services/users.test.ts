@@ -540,7 +540,7 @@ describe('Integration Tests', () => {
 				expect(checkUniqueEmailsSpy).not.toBeCalled();
 			});
 
-			it('leaves a nested address to the identities service (rule 16 A)', async () => {
+			it('leaves a nested address to its service (rule 16 A)', async () => {
 				await service.updateMany(
 					['8e2b4c10-5d3a-4f6e-9a7b-000000000009'],
 					{
@@ -607,7 +607,7 @@ describe('Integration Tests', () => {
 				expect(checkUniqueEmailsSpy).not.toBeCalled();
 			});
 
-			it('refuses a string primary flag in a nested update (point 18 A)', async () => {
+			it('refuses a nested update\'s string primary (point 18 A)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.updateMany(
@@ -622,7 +622,7 @@ describe('Integration Tests', () => {
 				]]));
 			});
 
-			it('leaves a nested create\'s primary flag to its service (rule 16 A)', async () => {
+			it('leaves a nested create\'s primary to its service (16 A)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.updateMany(
@@ -704,7 +704,7 @@ describe('Integration Tests', () => {
 				expect(tracker.history.select).toStrictEqual([]);
 			});
 
-			it('leaves deleting the last identity to its service (rule 16 A)', async () => {
+			it('leaves deleting the last identity to its service (16 A)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.updateMany(
@@ -896,7 +896,7 @@ describe('Integration Tests', () => {
 					.toHaveBeenNthCalledWith(2, ['second-password']);
 			});
 
-			it('leaves each row\'s addresses to the identities service (rule 16 A)', async () => {
+			it('leaves each row\'s addresses to their service (16 A)', async () => {
 				await service.updateBatch([
 					{
 						id: 'user-id-23',
