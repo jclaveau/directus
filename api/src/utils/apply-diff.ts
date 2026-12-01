@@ -356,15 +356,13 @@ export async function applyDiff(
 			}
 		}
 
-		if (relationalAliasesToCreate.length > 0) {
-			fieldsService = new FieldsService({
-				knex: trx,
-				schema: await getSchema({ database: trx, bypassCache: true }),
-			});
+		fieldsService = new FieldsService({
+			knex: trx,
+			schema: await getSchema({ database: trx, bypassCache: true }),
+		});
 
-			for (const { collection, newField } of relationalAliasesToCreate) {
-				await createField(collection, newField);
-			}
+		for (const { collection, newField } of relationalAliasesToCreate) {
+			await createField(collection, newField);
 		}
 	});
 
