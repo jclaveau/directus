@@ -565,7 +565,14 @@ export class RelationsService {
 
 				const namedAlias = existingRelation.meta?.one_field ?? null;
 
-				if (existingRelation.related_collection && namedAlias !== null) {
+				const namesItself = existingRelation.related_collection === collection
+					&& namedAlias === field;
+
+				if (
+					existingRelation.related_collection
+					&& namedAlias !== null
+					&& !namesItself
+				) {
 					await this.deleteNamedAlias(
 						trx,
 						existingRelation.related_collection,
@@ -642,6 +649,7 @@ export class RelationsService {
 		await fieldsService.deleteField(aliasCollection, aliasField, {
 			autoPurgeCache: false,
 			autoPurgeSystemCache: false,
+			emitEvents: opts?.emitEvents,
 			bypassEmitAction: (params) => {
 				if (opts?.bypassEmitAction) {
 					opts.bypassEmitAction(params);
@@ -665,14 +673,31 @@ export class RelationsService {
 			.where({ collection: aliasCollection, field: nextAlias })
 			.first();
 
-		const takenColumn = nextAlias
-			in (this.schema.collections[aliasCollection]?.fields ?? {});
+		const takenColumn = Object.hasOwn(
+			this.schema.collections[aliasCollection]?.fields ?? {},
+			nextAlias,
+		);
 
 		if (takenField !== undefined || takenColumn) {
 			throw new InvalidPayloadError({
 				reason: `Field ${JSON.stringify(nextAlias)} of`
 					+ ` ${JSON.stringify(aliasCollection)} already exists, so one_field`
 					+ ` cannot name it in place of ${JSON.stringify(previousAlias)}`,
+			});
+		}
+
+		const takenAlias = await trx
+			.select('id')
+			.from('directus_relations')
+			.where({ one_collection: aliasCollection, one_field: nextAlias })
+			.first();
+
+		if (takenAlias !== undefined) {
+			throw new InvalidPayloadError({
+				reason: `Alias ${JSON.stringify(nextAlias)} of`
+					+ ` ${JSON.stringify(aliasCollection)} is already named by another`
+					+ ` relation, so one_field cannot name it in place of`
+					+ ` ${JSON.stringify(previousAlias)}`,
 			});
 		}
 
