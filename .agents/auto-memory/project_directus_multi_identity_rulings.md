@@ -682,3 +682,15 @@ logout call the provider that opened the session.
   dropped). Pre-existing; not built yet. Rule 31 (listed provider, no protocol)
   open: jean asked whether a bare-listed provider has a preset (it has none in
   this fork). core-env-var-prefixes.ts:8 "driver" stays (covers storage/email).
+- 2026-12-01 Rule 31 → A: AUTH_PROVIDERS listing a provider with no
+  AUTH_<P>_PROTOCOL refuses the boot ("bad env var fails the boot" rule; no
+  presets exist). Today: warned, provider dropped. Not built yet (no go).
+- 2026-12-01 autoreview rulings (#772 head ccfccaf970): 15 → B (callers hand the
+  stored identity row: sso-identity passes knownIdentity, refresh writes pass
+  auth_data only; UserIdentitiesService flushes only when kind/value/primary/user
+  change; no statement added). 16 → A (UsersService.updateGroups drops
+  refuseIdentitylessUsers / checkEmailIdentityValues / refuseNonBooleanPrimary;
+  the nested UserIdentitiesService refuses alone, one message per rule; check a
+  list replace swapping the last identity still passes). 17 → A (unflag of the
+  account's other identities moves into UserIdentitiesService.updateGroups, so
+  /items and nested users PATCH get it). Not built yet (no go).
