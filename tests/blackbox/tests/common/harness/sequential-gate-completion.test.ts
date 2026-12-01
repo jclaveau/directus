@@ -18,10 +18,9 @@ const feature = loadFeature(
 	'./tests/common/harness/sequential-gate-completion.feature',
 );
 
-const fixturesDir = join(
-	dirname(fileURLToPath(import.meta.url)),
-	'completion-fixtures',
-);
+const harnessDir = dirname(fileURLToPath(import.meta.url));
+const fixturesDir = join(harnessDir, 'completion-fixtures');
+const gateBeforeFixturesDir = join(harnessDir, 'gate-before-fixtures');
 
 const vitestBin = join(
 	dirname(createRequire(import.meta.url).resolve('vitest/package.json')),
@@ -44,6 +43,7 @@ describe('sequential gate', () => {
 			request.on('end', () => {
 				const { searchParams } = new URL(request.url!, 'http://localhost');
 				const postedPath = searchParams.get('filter[test_file_path][_eq]');
+				const awaitedPaths = searchParams.get('filter[test_file_path][_in]');
 
 				if (request.method === 'POST') {
 					completedFiles.push(JSON.parse(body).test_file_path);
@@ -68,8 +68,14 @@ describe('sequential gate', () => {
 					return;
 				}
 
+				const countedFiles = awaitedPaths === null
+					? completedFiles
+					: completedFiles.filter((file) => {
+						return awaitedPaths.split(',').includes(file);
+					});
+
 				response.end(JSON.stringify({
-					data: [{ count: { id: completedFiles.length } }],
+					data: [{ count: { id: countedFiles.length } }],
 				}));
 			});
 		});
@@ -86,7 +92,10 @@ describe('sequential gate', () => {
 		}));
 	});
 
-	async function writeShard(table: Record<string, string>[]) {
+	async function writeShard(
+		table: Record<string, string>[],
+		beforeFiles: string[] = [],
+	) {
 		completedFiles.length = 0;
 
 		// The gate reads the shard's file count from its working directory.
@@ -95,20 +104,20 @@ describe('sequential gate', () => {
 
 		await writeFile(join(shardDir, 'sequencer-data.json'), JSON.stringify({
 			totalTestsCount: parseGherkinTable<{ file: string }>(table).length,
-			beforeFiles: [],
+			beforeFiles,
 			afterFiles: [],
 		}));
 
 		return shardDir;
 	}
 
-	async function runShard(shardDir: string) {
+	async function runShard(shardDir: string, shardFixturesDir = fixturesDir) {
 		const { port } = completionServer.address() as AddressInfo;
 
 		await once(spawn(process.execPath, [
 			vitestBin,
 			'run',
-			'--config', join(fixturesDir, 'vitest.config.ts'),
+			'--config', join(shardFixturesDir, 'vitest.config.ts'),
 		], {
 			cwd: shardDir,
 			env: {
@@ -172,6 +181,34 @@ describe('sequential gate', () => {
 				);
 
 				then('each of them posted its completion', expectEachPostedOnce);
+			},
+			60_000,
+		);
+
+		scenario(
+			'a before file waits for the before file ahead of it, not a skipped one',
+			({ given, when, then }) => {
+				let shardDir: string;
+
+				given('a shard of these files:', async (table) => {
+					shardDir = await writeShard(table, [
+						'/tests/common/harness/gate-before-fixtures/seeding.fixture.ts',
+						'/tests/common/harness/gate-before-fixtures/reading.fixture.ts',
+					]);
+				});
+
+				when(
+					"the shard runs with the suite's setup files and reporters",
+					() => runShard(shardDir, gateBeforeFixturesDir),
+				);
+
+				then('the files completed in this order:', () => {
+					expect(completedFiles).toEqual([
+						'/tests/common/harness/gate-before-fixtures/skipped.fixture.ts',
+						'/tests/common/harness/gate-before-fixtures/seeding.fixture.ts',
+						'/tests/common/harness/gate-before-fixtures/reading.fixture.ts',
+					]);
+				});
 			},
 			60_000,
 		);
