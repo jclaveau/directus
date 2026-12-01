@@ -685,6 +685,21 @@ export class RelationsService {
 			});
 		}
 
+		const takenAlias = await trx
+			.select('id')
+			.from('directus_relations')
+			.where({ one_collection: aliasCollection, one_field: nextAlias })
+			.first();
+
+		if (takenAlias !== undefined) {
+			throw new InvalidPayloadError({
+				reason: `Alias ${JSON.stringify(nextAlias)} of`
+					+ ` ${JSON.stringify(aliasCollection)} is already named by another`
+					+ ` relation, so one_field cannot name it in place of`
+					+ ` ${JSON.stringify(previousAlias)}`,
+			});
+		}
+
 		await trx('directus_fields')
 			.update({ field: nextAlias })
 			.where({ collection: aliasCollection, field: previousAlias });

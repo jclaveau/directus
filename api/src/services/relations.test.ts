@@ -1,4 +1,4 @@
-import { ForbiddenError } from '@directus/errors';
+import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
 import type { Accountability, Relation } from '@directus/types';
 import { oneLine } from '@directus/utils';
@@ -283,6 +283,7 @@ describe('Services / Relations', () => {
 		it('renames one_field to an alias named like an Object property', async () => {
 			vi.spyOn(ItemsService.prototype, 'updateOne').mockResolvedValue(1);
 			tracker.on.select('directus_fields').response(undefined);
+			tracker.on.select('directus_relations').response(undefined);
 			tracker.on.update('directus_fields').response(1);
 
 			const service = new RelationsService({
@@ -312,6 +313,38 @@ describe('Services / Relations', () => {
 			expect(tracker.history.update).toMatchObject([
 				{ bindings: ['constructor', 'related', 'tests'] },
 			]);
+		});
+
+		it('refuses one_field naming an alias another relation names', async () => {
+			tracker.on.select('directus_fields').response(undefined);
+			tracker.on.select('directus_relations').response({ id: 2 });
+
+			const service = new RelationsService({
+				knex: db,
+				schema: {
+					...schema,
+					relations: [
+						{
+							collection: 'test',
+							field: 'related',
+							related_collection: 'related',
+							schema: null,
+							meta: { id: 1, one_field: 'tests' },
+						} as Relation,
+					],
+				},
+				accountability: admin,
+			});
+
+			await expect(service.updateOne(
+				'test',
+				'related',
+				{ meta: { one_field: 'owners' } } as Partial<Relation>,
+				{ autoPurgeSystemCache: false },
+			)).rejects.toEqual(new InvalidPayloadError({
+				reason: 'Alias "owners" of "related" is already named by another'
+					+ ' relation, so one_field cannot name it in place of "tests"',
+			}));
 		});
 	});
 
