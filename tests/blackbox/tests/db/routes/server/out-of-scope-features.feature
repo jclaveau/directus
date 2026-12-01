@@ -31,19 +31,20 @@ Feature: An instance starts on a feature out of the tested scope only when allow
 
   Scenario: an instance runs the oauth2 and openid auth drivers without allowing them
     When an instance starts with these variables:
-      | variable                        | value                        |
-      | AUTH_PROVIDERS                  | hub,corp                     |
-      | AUTH_HUB_DRIVER                 | oauth2                       |
-      | AUTH_HUB_AUTHORIZE_URL          | http://127.0.0.1:1/authorize |
-      | AUTH_HUB_ACCESS_URL             | http://127.0.0.1:1/token     |
-      | AUTH_HUB_PROFILE_URL            | http://127.0.0.1:1/userinfo  |
-      | AUTH_HUB_CLIENT_ID              | hub-client                   |
-      | AUTH_HUB_CLIENT_SECRET          | hub-secret                   |
-      | AUTH_HUB_REQUIRE_VERIFIED_EMAIL | false                        |
-      | AUTH_CORP_DRIVER                | openid                       |
-      | AUTH_CORP_ISSUER_URL            | http://127.0.0.1:1           |
-      | AUTH_CORP_CLIENT_ID             | corp-client                  |
-      | AUTH_CORP_CLIENT_SECRET         | corp-secret                  |
+      | variable                                | value                        |
+      | AUTH_PROVIDERS                          | hub,corp                     |
+      | AUTH_HUB_DRIVER                         | oauth2                       |
+      | AUTH_HUB_AUTHORIZE_URL                  | http://127.0.0.1:1/authorize |
+      | AUTH_HUB_ACCESS_URL                     | http://127.0.0.1:1/token     |
+      | AUTH_HUB_PROFILE_URL                    | http://127.0.0.1:1/userinfo  |
+      | AUTH_HUB_CLIENT_ID                      | hub-client                   |
+      | AUTH_HUB_CLIENT_SECRET                  | hub-secret                   |
+      | AUTH_HUB_REQUIRE_VERIFIED_EMAIL         | false                        |
+      | AUTH_CORP_DRIVER                        | openid                       |
+      | AUTH_CORP_ISSUER_URL                    | http://127.0.0.1:1           |
+      | AUTH_CORP_CLIENT_ID                     | corp-client                  |
+      | AUTH_CORP_CLIENT_SECRET                 | corp-secret                  |
+      | AUTH_CORP_ISSUER_DISCOVERY_MUST_SUCCEED | false                        |
     Then these requests get these responses:
       | request     | response             |
       | method: GET | code: 200            |+

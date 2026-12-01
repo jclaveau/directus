@@ -1,10 +1,19 @@
+import { ForbiddenError, InvalidTokenError } from '@directus/errors';
 import { oneLine } from '@directus/utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { getAuthProvider } from '../../auth.js';
 import { verifyJWT } from '../../utils/jwt.js';
 import { createOAuth2AuthRouter } from './oauth2.js';
 
-const { mockEnv } = vi.hoisted(() => {
+const { mockEnv, mockLogin } = vi.hoisted(() => {
 	return {
+		mockLogin: vi.fn(async () => {
+			return {
+				accessToken: 'access-token',
+				refreshToken: 'refresh-token',
+				expires: 1,
+			};
+		}),
 		mockEnv: {
 			AUTH_PROVIDERS: [],
 			PUBLIC_URL: 'http://localhost:8055',
@@ -15,6 +24,7 @@ const { mockEnv } = vi.hoisted(() => {
 });
 
 vi.mock('@directus/env', () => ({ useEnv: () => mockEnv }));
+vi.mock('../../auth.js', () => ({ getAuthProvider: vi.fn() }));
 vi.mock('../../database/index.js', () => ({ default: vi.fn() }));
 vi.mock('../../utils/get-secret.js', () => ({ getSecret: () => 'secret' }));
 vi.mock('../../utils/jwt.js', () => ({ verifyJWT: vi.fn() }));
@@ -28,13 +38,7 @@ vi.mock('../../services/authentication.js', () => {
 		// A class, as the driver calls it with new: vitest 4 refuses new on an
 		// arrow implementation.
 		AuthenticationService: class {
-			login = vi.fn(async () => {
-				return {
-					accessToken: 'access-token',
-					refreshToken: 'refresh-token',
-					expires: 1,
-				};
-			});
+			login = mockLogin;
 		},
 	};
 });
@@ -91,4 +95,154 @@ describe('the oauth2 callback with a redirect', () => {
 		expect(res.cookie).toHaveBeenCalledWith(cookie, token, expect.anything());
 		expect(res.redirect).toHaveBeenCalledWith('http://localhost:8055/admin');
 	});
+});
+
+describe('the oauth2 link callback', () => {
+	test('adds the identity to the account and redirects', async () => {
+		vi.mocked(verifyJWT).mockReturnValue({
+			verifier: 'verifier',
+			redirect: 'http://localhost:8055/admin/users/me',
+			prompt: false,
+			linkUser: 'user-1',
+		});
+
+		const getIdentity = vi.fn(async () => ({ id: 'identity-1' }));
+
+		// as: the route reads getIdentity only
+		vi.mocked(getAuthProvider).mockReturnValue({ getIdentity } as any);
+
+		const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+		// as: express types no layer's route, the test calls its handler
+		await (createOAuth2AuthRouter('sso', 'link').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/callback' && layer.route.methods.get;
+			})
+			.route.stack[0].handle(
+				{
+					cookies: {},
+					ip: '127.0.0.1',
+					query: { code: 'code', state: 'state' },
+					get: () => undefined,
+				},
+				res,
+				vi.fn(),
+			);
+
+		expect(getIdentity).toHaveBeenCalledWith(
+			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
+			{ purpose: 'link', linkUser: 'user-1' },
+		);
+
+		expect(res.redirect).toHaveBeenCalledWith(
+			'http://localhost:8055/admin/users/me',
+		);
+	});
+
+	test('without a redirect answers the identity id', async () => {
+		vi.mocked(verifyJWT).mockReturnValue({
+			verifier: 'verifier',
+			prompt: false,
+			linkUser: 'user-1',
+		});
+
+		// as: the route reads getIdentity only
+		vi.mocked(getAuthProvider).mockReturnValue({
+			getIdentity: async () => ({ id: 'identity-1' }),
+		} as any);
+
+		const res = {
+			cookie: vi.fn(),
+			clearCookie: vi.fn(),
+			redirect: vi.fn(),
+			locals: {},
+		};
+
+		const next = vi.fn();
+
+		// as: express types no layer's route, the test calls its handler
+		await (createOAuth2AuthRouter('sso', 'link').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/callback' && layer.route.methods.get;
+			})
+			.route.stack[0].handle(
+				{
+					cookies: {},
+					ip: '127.0.0.1',
+					query: { code: 'code' },
+					get: () => undefined,
+				},
+				res,
+				next,
+			);
+
+		expect(res.locals).toEqual({ payload: { data: { id: 'identity-1' } } });
+		expect(next).toHaveBeenCalledWith();
+	});
+});
+
+test('an oauth2 link started without a session is refused', async () => {
+	const next = vi.fn();
+
+	// as: express types no layer's route, the test calls its handler
+	await (createOAuth2AuthRouter('sso', 'link').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/' && layer.route.methods.get;
+		})
+		.route.stack[0].handle({ cookies: {}, query: {} }, {}, next);
+
+	expect(next).toHaveBeenCalledWith(new ForbiddenError({
+		reason: 'Linking an identity requires a logged-in session',
+	}));
+});
+
+test('an oauth2 login start sends the browser to the provider', async () => {
+	// as: the route reads the two code-flow methods only
+	vi.mocked(getAuthProvider).mockReturnValue({
+		generateCodeVerifier: () => 'verifier',
+		generateAuthUrl: () => 'https://idp.example.com/authorize',
+	} as any);
+
+	const res = { cookie: vi.fn(), redirect: vi.fn() };
+
+	// as: express types no layer's route, the test calls its handler
+	await (createOAuth2AuthRouter('sso').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/' && layer.route.methods.get;
+		})
+		.route.stack[0].handle({ cookies: {}, query: {} }, res, vi.fn());
+
+	expect(res.redirect).toHaveBeenCalledWith('https://idp.example.com/authorize');
+});
+
+test('an oauth2 login on a revoked token prompts again', async () => {
+	vi.mocked(verifyJWT).mockReturnValue({
+		verifier: 'verifier',
+		redirect: 'http://localhost:8055/admin',
+		prompt: false,
+	});
+
+	mockLogin.mockRejectedValueOnce(new InvalidTokenError());
+
+	const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+	// as: express types no layer's route, the test calls its handler
+	await (createOAuth2AuthRouter('sso').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/callback' && layer.route.methods.get;
+		})
+		.route.stack[0].handle(
+			{
+				cookies: {},
+				ip: '127.0.0.1',
+				query: { code: 'code' },
+				get: () => undefined,
+			},
+			res,
+			vi.fn(),
+		);
+
+	expect(res.redirect).toHaveBeenCalledWith(
+		'./?redirect=http://localhost:8055/admin&prompt=true',
+	);
 });
