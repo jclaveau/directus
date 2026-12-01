@@ -597,6 +597,8 @@ export const ENV_VAR_PATTERN_DECLARATIONS = {
 	'STORAGE_*_HEALTHCHECK_THRESHOLD': { type: 'number' },
 
 	'AUTH_*_PROTOCOL': { type: 'string' },
+	// Upstream's name, which `validateAuthProvidersEnv` refuses at boot.
+	'AUTH_*_DRIVER': { type: 'string' },
 	'AUTH_*_MODE': { type: 'string' },
 	// jwt.sign reads a number as seconds, a string as a duration.
 	'AUTH_*_LOGIN_TIMEOUT': { type: 'number | string' },
