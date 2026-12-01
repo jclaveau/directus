@@ -188,29 +188,36 @@ test('writes nothing for an empty payload on an own identity', async () => {
 
 test('flushes the response cache once on a removal (point 3 A)', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{ id: 'identity-pw', user: 'user-id-1' },
-		{ id: 'identity-gh', user: 'user-id-1' },
+		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000e1', user: 'user-id-1' },
+		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000e2', user: 'user-id-1' },
 	]);
 
 	vi.spyOn(ItemsService.prototype, 'deleteMany')
-		.mockResolvedValueOnce(['identity-pw']);
+		.mockResolvedValueOnce(['8e2b4c10-5d3a-4f6e-9a7b-0000000000e1']);
 
-	await service.removeIdentity('user-id-1', 'identity-pw');
+	await service.removeIdentity(
+		'user-id-1',
+		'8e2b4c10-5d3a-4f6e-9a7b-0000000000e1',
+	);
 
 	expect(flushResponseCacheAfterCommit).toHaveBeenCalledTimes(1);
 });
 
 test('flushes the response cache once per identity write (point 3 A)', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{ id: 'identity-pw', primary: true },
-		{ id: 'identity-gh', primary: false },
+		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000e1', primary: true },
+		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000e2', primary: false },
 	]);
 
 	vi.spyOn(ItemsService.prototype, 'updateGroups')
 		.mockResolvedValue([]);
 
-	await service.updateIdentity('user-id-1', 'identity-gh', { primary: true });
+	await service.updateIdentity(
+		'user-id-1',
+		'8e2b4c10-5d3a-4f6e-9a7b-0000000000e2',
+		{ primary: true },
+	);
 
-	// One per write: the unflag of identity-pw, the flag of identity-gh
+	// One per write: the unflag of the first identity, the flag of the second
 	expect(flushResponseCacheAfterCommit).toHaveBeenCalledTimes(2);
 });
