@@ -6,6 +6,7 @@ import {
 	InvalidProviderError,
 	ServiceUnavailableError,
 	UnexpectedResponseError,
+	UserSuspendedError,
 } from '@directus/errors';
 import ldap from 'ldapjs';
 import {
@@ -1572,6 +1573,49 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 			expect(fakeContext.auth.readPublicRegistrationOrRefuse)
 				.not
 				.toHaveBeenCalled();
+		});
+
+		// Point 38 A: the kit's link reads the session account's status
+		test('refuses a link to a session account that is not active', async () => {
+			const { protocolClass: LdapProtocol } = createLdapProtocol(fakeContext);
+
+			const ldapProtocol = new LdapProtocol(
+				{ knex: {}, schema: { collections: {} } } as any,
+				{
+					bindDn: 'cn=admin',
+					bindPassword: 'secret',
+					userDn: 'ou=users,dc=example',
+					provider: 'ldap',
+					clientUrl: 'ldap://ldap.example',
+				},
+			);
+
+			replySearch(['searchEntry']);
+
+			replySearch(['searchEntry', {
+				pojo: { objectName: 'cn=jdoe,ou=users,dc=example', attributes: [] },
+			}]);
+
+			mockedDeps.ldapClient.bind.mockImplementationOnce(
+				(_bindDn: string, _bindPassword: string, bindCallback: any) => {
+					bindCallback(null);
+				},
+			);
+
+			vi.mocked(fakeContext.auth.resolveSsoIdentity).mockRejectedValueOnce(
+				new UserSuspendedError(),
+			);
+
+			await expect(ldapProtocol.getIdentity(
+				{ identifier: 'jdoe', password: 'pw' },
+				{ purpose: 'link', linkUserId: 'session-user' },
+			)).rejects.toStrictEqual(new UserSuspendedError());
+
+			expect(mockedDeps.ldapClient.bind).toHaveBeenCalledWith(
+				'cn=jdoe,ou=users,dc=example',
+				'pw',
+				expect.any(Function),
+			);
 		});
 
 		test('spends and then clears a bind attempt (point 1 A)', async () => {
