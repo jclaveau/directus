@@ -120,6 +120,32 @@ jobs:
           pattern: blackbox-coverage-*
           path: coverage-shards
 
+      # A rerun of failed jobs leaves the failed attempt's report downloadable: on
+      # run 46633597456 attempt 2, the audit read attempt 1's common report and the
+      # coverage of its failed request. Each shard keeps its latest attempt only.
+      - name: Keep each shard's latest attempt
+        run: |
+          shopt -s nullglob
+          declare -A latest_attempt
+
+          for report_dir in coverage-shards/blackbox-coverage-*-attempt-*; do
+            shard=${report_dir%-attempt-*}
+            attempt=${report_dir##*-attempt-}
+
+            if [ "$attempt" -gt "${latest_attempt[$shard]:-0}" ]; then
+              latest_attempt[$shard]=$attempt
+            fi
+          done
+
+          for report_dir in coverage-shards/blackbox-coverage-*-attempt-*; do
+            shard=${report_dir%-attempt-*}
+
+            if [ "${report_dir##*-attempt-}" -ne "${latest_attempt[$shard]}" ]; then
+              echo "Drops $report_dir, rerun in attempt ${latest_attempt[$shard]}."
+              rm -r "$report_dir"
+            fi
+          done
+
       - name: Download api unit coverage
         env:
           GH_TOKEN: ${{ github.token }}

@@ -24,6 +24,7 @@ import type { Collection } from '../types/index.js';
 import { transaction } from '../utils/transaction.js';
 import { getSchema } from './get-schema.js';
 import { cloneDeep, merge, set } from './lodash-es-used.js';
+import { findRelationalSpecial } from './relational-alias.js';
 
 type CollectionDelta = {
 	collection: string;
@@ -53,6 +54,11 @@ export async function applyDiff(
 
 	await transaction(database, async (trx) => {
 		const collectionsService = new CollectionsService({ knex: trx, schema });
+
+		// createField refuses a relational alias no relation names yet: one on an
+		// existing collection waits for the relations. A new collection's go in
+		// with it, the foreign key checking them at commit.
+		const relationalAliasesToCreate: { collection: string; newField: Field }[] = [];
 
 		const getNestedCollectionsToCreate = (currentLevelCollection: string) =>
 			snapshotDiff.collections.filter(
@@ -88,6 +94,7 @@ export async function applyDiff(
 								...diff[0].rhs,
 								fields,
 							},
+							// Inline, so the snapshot keeps its field order.
 							mutationOptions,
 						);
 					} catch (err: any) {
@@ -212,21 +219,39 @@ export async function applyDiff(
 			schema: await getSchema({ database: trx, bypassCache: true }),
 		});
 
-		for (const { collection, field, diff } of snapshotDiff.fields) {
-			if (diff?.[0]?.kind === DiffKind.NEW && !isNestedMetaUpdate(diff?.[0])) {
-				try {
-					await fieldsService.createField(collection, (diff[0] as DiffNew<Field>).rhs, undefined, mutationOptions);
+		const createField = async (collection: string, newField: Field) => {
+			try {
+				await fieldsService
+					.createField(collection, newField, undefined, mutationOptions);
 
-					// Refresh the schema
-					fieldsService = new FieldsService({
-						knex: trx,
-						schema: await getSchema({ database: trx, bypassCache: true }),
-					});
-				} catch (err) {
-					logger.error(`Failed to create field "${collection}.${field}"`);
-					throw err;
+				// Refresh the schema
+				fieldsService = new FieldsService({
+					knex: trx,
+					schema: await getSchema({ database: trx, bypassCache: true }),
+				});
+			}
+			catch (err) {
+				logger.error(`Failed to create field "${collection}.${newField.field}"`);
+				throw err;
+			}
+		};
+
+		const relationalAliasesToUpdate: { collection: string; newValues: Field }[] = [];
+
+		for (const { collection, diff } of snapshotDiff.fields) {
+			if (diff?.[0]?.kind === DiffKind.NEW && !isNestedMetaUpdate(diff?.[0])) {
+				const newField = (diff[0] as DiffNew<Field>).rhs;
+
+				if (isRelationalAlias(newField)) {
+					relationalAliasesToCreate.push({ collection, newField });
+				}
+				else {
+					await createField(collection, newField);
 				}
 			}
+		}
+
+		for (const { collection, field, diff } of snapshotDiff.fields) {
 
 			if (diff?.[0]?.kind === DiffKind.EDIT || diff?.[0]?.kind === DiffKind.ARRAY || isNestedMetaUpdate(diff[0]!)) {
 				const currentField = currentSnapshot.fields.find((snapshotField) => {
@@ -240,7 +265,14 @@ export async function applyDiff(
 							return acc;
 						}, cloneDeep(currentField));
 
-						await fieldsService.updateField(collection, newValues, mutationOptions);
+						if (isRelationalAlias(newValues)
+							&& isRelationalAlias(currentField) === false) {
+							relationalAliasesToUpdate.push({ collection, newValues });
+						}
+						else {
+							await fieldsService
+								.updateField(collection, newValues, mutationOptions);
+						}
 					} catch (err) {
 						logger.error(`Failed to update field "${collection}.${field}"`);
 						throw err;
@@ -334,6 +366,28 @@ export async function applyDiff(
 				}
 			}
 		}
+
+		if (relationalAliasesToCreate.length + relationalAliasesToUpdate.length > 0) {
+			fieldsService = new FieldsService({
+				knex: trx,
+				schema: await getSchema({ database: trx, bypassCache: true }),
+			});
+
+			for (const { collection, newField } of relationalAliasesToCreate) {
+				await createField(collection, newField);
+			}
+
+			for (const { collection, newValues } of relationalAliasesToUpdate) {
+				try {
+					await fieldsService
+						.updateField(collection, newValues, mutationOptions);
+				}
+				catch (err) {
+					logger.error(`Failed to update field "${collection}.${newValues.field}"`);
+					throw err;
+				}
+			}
+		}
 	});
 
 	if (runPostColumnChange) {
@@ -350,6 +404,11 @@ export async function applyDiff(
 			emitter.emitAction(nestedActionEvent.event, nestedActionEvent.meta, nestedActionEvent.context);
 		}
 	}
+}
+
+export function isRelationalAlias(newField: Field): boolean {
+	return newField.type === 'alias'
+		&& findRelationalSpecial(newField.meta?.special) !== undefined;
 }
 
 export function isNestedMetaUpdate(diff: Diff<SnapshotField | undefined>): boolean {

@@ -19,8 +19,9 @@ export type ExtensionEnvVarDeclarers = Map<
  * Check the variables `extensionName` declares and cast them into `liveEnv` as
  * declared, from the values they were set to or from their defaults. Throws,
  * naming the variable and the extension, on a value that does not fit, on a
- * name core declares, and on a name another extension declares as another
- * type or with another default; nothing is written then.
+ * name core declares, on a name under a core prefix its own prefix is not
+ * under, and on a name another extension declares as another type or with
+ * another default; nothing is written then.
  */
 export function applyExtensionEnvVars({
 	extensionName,
@@ -51,10 +52,22 @@ export function applyExtensionEnvVars({
 			const quotedName = JSON.stringify(envVarName);
 			const otherDeclarer = envVarDeclarers.get(envVarName);
 
+			const matchedCorePrefix = CORE_ENV_VAR_PREFIXES.find((corePrefix) => {
+				return envVarName.startsWith(corePrefix)
+					&& !prefix.startsWith(corePrefix);
+			});
+
 			if (isCoreEnvVarName(envVarName)) {
 				declarationRefusals.push(
 					`Extension ${quotedExtension} declares ${quotedName},`
 						+ ' which core declares.',
+				);
+			}
+			else if (matchedCorePrefix !== undefined) {
+				declarationRefusals.push(
+					`Env variable ${quotedName} is under the core prefix`
+						+ ` ${JSON.stringify(matchedCorePrefix)};`
+						+ ' name its prefix under it.',
 				);
 			}
 			else if (
@@ -207,7 +220,7 @@ export function findUndeclaredEnvVars({
 }: {
 	rawEnvVarNames: string[];
 	envVarDeclarers: ExtensionEnvVarDeclarers;
-	extensionPrefixes: Set<string>;
+	extensionPrefixes: Iterable<string>;
 }): string[] {
 	const declaredPrefixes = [...CORE_ENV_VAR_PREFIXES, ...extensionPrefixes];
 

@@ -82,6 +82,28 @@ test('refuses every misfit at once and writes nothing', () => {
 	expect([...envVarDeclarers.keys()]).toEqual(['SUBSCRIPTIONS_SHARED']);
 });
 
+test('refuses a name under a core prefix its prefix is not under', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	expect(() => {
+		return applyExtensionEnvVars({
+			extensionName: 'maintenance',
+			extensionEnvVars: [{
+				prefix: 'ASSETS_',
+				vars: { ASSETS_CONTENT_SECURITY_POLICY_FOO: { type: 'string' } },
+			}],
+			envVarDeclarers: new Map(),
+			rawEnvVarValues: { ASSETS_CONTENT_SECURITY_POLICY_FOO: 'bar' },
+			liveEnv,
+		});
+	}).toThrow(new Error(
+		'Env variable "ASSETS_CONTENT_SECURITY_POLICY_FOO" is under the core'
+		+ ' prefix "ASSETS_CONTENT_SECURITY_POLICY_"; name its prefix under it.',
+	));
+
+	expect(liveEnv).toEqual({});
+});
+
 test('accepts the same name another extension declares as the same type', () => {
 	const liveEnv: Record<string, unknown> = {};
 
