@@ -127,7 +127,7 @@ describe('OAuth2AuthProtocol constructor', () => {
 		}).toThrow(new InvalidAuthProviderConfigError({ provider: 'github' }));
 
 		expect(fakeLogger.error).toHaveBeenCalledExactlyOnceWith(
-			'Invalid provider config',
+			'[oauth2:github] Invalid provider config',
 		);
 	});
 
@@ -145,8 +145,8 @@ describe('OAuth2AuthProtocol constructor', () => {
 		}).toThrow(new InvalidProviderError());
 
 		expect(fakeLogger.error).toHaveBeenCalledExactlyOnceWith(
-			'[OAuth2] Expected a JSON-Object as role mapping, got an Array instead.'
-			+ ' Make sure you declare the variable with \'json:\' prefix.',
+			'[oauth2:github] Expected a JSON-Object as role mapping, got an Array'
+			+ ' instead. Make sure you declare the variable with \'json:\' prefix.',
 		);
 	});
 
@@ -337,7 +337,7 @@ describe('OAuth2AuthProtocol generateAuthUrl', () => {
 
 		expect(fakeLogger.warn).toHaveBeenCalledExactlyOnceWith(
 			clientError,
-			'[OAuth2] Unknown RP error',
+			'[oauth2:github] Unknown RP error',
 		);
 	});
 });
@@ -357,7 +357,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 		)).rejects.toThrow(new InvalidCredentialsError());
 
 		expect(fakeLogger.warn).toHaveBeenCalledExactlyOnceWith(
-			'[OAuth2] No code, codeVerifier or state in payload',
+			'[oauth2:github] No code, codeVerifier or state in payload',
 		);
 
 		expect(mockedDeps.oauthCallback).not.toHaveBeenCalled();
@@ -382,7 +382,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 
 		expect(fakeLogger.warn).toHaveBeenCalledExactlyOnceWith(
 			grantError,
-			'[OAuth2] Invalid grant',
+			'[oauth2:github] Invalid grant',
 		);
 	});
 
@@ -408,7 +408,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 
 		expect(fakeLogger.warn).toHaveBeenCalledExactlyOnceWith(
 			providerError,
-			'[OAuth2] Unknown OP error',
+			'[oauth2:github] Unknown OP error',
 		);
 	});
 
@@ -431,7 +431,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 
 		expect(fakeLogger.warn).toHaveBeenCalledExactlyOnceWith(
 			networkError,
-			'[OAuth2] Unknown error',
+			'[oauth2:github] Unknown error',
 		);
 	});
 
@@ -476,7 +476,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 		expect(fakeKit.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
 			{
-				logPrefix: '[OAuth2]',
+				logPrefix: '[oauth2:github]',
 				provider: 'github',
 				identifier: 'Ada',
 				email: 'ada@example.com',
@@ -600,7 +600,8 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 		)).rejects.toThrow(new InvalidCredentialsError());
 
 		expect(fakeLogger.warn).toHaveBeenCalledExactlyOnceWith(
-			'[OAuth2] Unverified email can\'t be the identifier for provider "github"',
+			'[oauth2:github] Unverified email can\'t be the identifier for provider'
+			+ ' "github"',
 		);
 
 		expect(fakeKit.resolveSsoIdentity).not.toHaveBeenCalled();
@@ -623,7 +624,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 		)).rejects.toThrow(new InvalidCredentialsError());
 
 		expect(fakeLogger.warn).toHaveBeenCalledExactlyOnceWith(
-			'[OAuth2] Failed to find user identifier for provider "github"',
+			'[oauth2:github] Failed to find user identifier for provider "github"',
 		);
 
 		expect(fakeKit.resolveSsoIdentity).not.toHaveBeenCalled();
@@ -770,8 +771,8 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 		);
 
 		expect(fakeLogger.debug).toHaveBeenCalledExactlyOnceWith(
-			'[OAuth2] Configured group claim with name "groups" does not exist'
-			+ ' or is empty.',
+			'[oauth2:github] Configured group claim with name "groups" does not'
+			+ ' exist or is empty.',
 		);
 
 		expect(fakeKit.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
@@ -863,7 +864,7 @@ describe('OAuth2AuthProtocol login and refresh', () => {
 		} as any);
 
 		expect(fakeLogger.warn).toHaveBeenCalledExactlyOnceWith(
-			'[OAuth2] Session data isn\'t valid JSON: not-json',
+			'[oauth2:github] Session data isn\'t valid JSON: not-json',
 		);
 
 		expect(mockedDeps.clientRefresh).not.toHaveBeenCalled();

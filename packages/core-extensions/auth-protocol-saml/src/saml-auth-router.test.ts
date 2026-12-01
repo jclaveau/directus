@@ -482,9 +482,13 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 			next,
 		);
 
-		expect(fakeContext.logger.warn).toHaveBeenCalledWith(
-			'[SAML] The response answers another request than its flow\'s',
-		);
+		expect(fakeContext.logger.warn.mock.calls).toEqual([
+			['[saml:saml] The response answers another request than its flow\'s'],
+			[
+				new InvalidCredentialsError(),
+				'[saml:saml] Unexpected error during SAML login',
+			],
+		]);
 
 		expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
 		expect(getIdentity).not.toHaveBeenCalled();
@@ -576,7 +580,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
 			new InvalidCredentialsError(),
-			'[SAML] Unexpected error during SAML login',
+			'[saml:saml] Unexpected error during SAML login',
 		);
 
 		expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
@@ -640,7 +644,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
 			new Error('jwt expired'),
-			'[SAML] Couldn\'t verify the SAML flow cookie',
+			'[saml:saml] Couldn\'t verify the SAML flow cookie',
 		);
 
 		expect(clearCookie).not.toHaveBeenCalled();
@@ -903,7 +907,7 @@ describe('createSamlAuthRouter /acs', () => {
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
 			new Error('bad signature'),
-			'[SAML] Unexpected error during SAML login',
+			'[saml:saml] Unexpected error during SAML login',
 		);
 
 		expect(redirect).toHaveBeenCalledExactlyOnceWith(

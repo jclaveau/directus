@@ -75,8 +75,8 @@ describe('LDAPAuthProtocol constructor', () => {
 			);
 		}).toThrow(new InvalidAuthProviderConfigError({ provider: 'ldap' }));
 
-		expect(mockedDeps.logger.error).toHaveBeenCalledWith(
-			'Invalid provider config',
+		expect(mockedDeps.logger.error).toHaveBeenCalledExactlyOnceWith(
+			'[ldap:ldap] Invalid provider config',
 		);
 	});
 
@@ -210,7 +210,10 @@ describe('LDAPAuthProtocol constructor', () => {
 
 		mockedDeps.ldapClient.on.mock.calls[0]![1]('connection reset');
 
-		expect(mockedDeps.logger.warn).toHaveBeenCalledWith('connection reset');
+		expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
+			'connection reset',
+			'[ldap:ldap] Client error',
+		);
 	});
 });
 
@@ -372,8 +375,8 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 				{ purpose: 'login', linkUserId: null },
 			)).rejects.toStrictEqual(new UnexpectedResponseError());
 
-			expect(mockedDeps.logger.warn).toHaveBeenCalledWith(
-				'[LDAP] Failed to find bind user record',
+			expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
+				'[ldap:ldap] Failed to find bind user record',
 			);
 		});
 
@@ -492,7 +495,9 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 				new InvalidAuthProviderConfigError({ provider: 'ldap' }),
 			);
 
-			expect(mockedDeps.logger.warn).toHaveBeenCalledWith('Invalid bind user');
+			expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
+				'[ldap:ldap] Invalid bind user',
+			);
 		});
 
 		test('reports any other rebind failure as ldap unavailable', async () => {
@@ -715,7 +720,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 				.toStrictEqual([[
 					{ knex: 'knex-handle', schema: { collections: {} } },
 					{
-						logPrefix: '[LDAP]',
+						logPrefix: '[ldap:ldap]',
 						provider: 'ldap',
 						identifier: 'cn=jdoe,ou=users,dc=example',
 						email: undefined,
@@ -889,7 +894,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			expect(vi.mocked(fakeContext.auth.resolveSsoIdentity).mock.calls[0]![1])
 				.toStrictEqual({
-					logPrefix: '[LDAP]',
+					logPrefix: '[ldap:ldap]',
 					provider: 'ldap',
 					identifier: 'cn=jdoe,ou=users,dc=example',
 					email: 'john@example.com',
@@ -1343,7 +1348,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 				.toStrictEqual([[
 					{ knex: roleQuery, schema: { collections: {} } },
 					{
-						logPrefix: '[LDAP]',
+						logPrefix: '[ldap:ldap]',
 						provider: 'ldap',
 						identifier: 'cn=jdoe,ou=users,dc=example',
 						email: 'john@example.com',

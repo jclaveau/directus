@@ -145,7 +145,7 @@ describe('OpenIDAuthProtocol constructor', () => {
 		}).toThrow(new InvalidAuthProviderConfigError({ provider: 'oidc' }));
 
 		expect(fakeContext.logger.error).toHaveBeenCalledExactlyOnceWith(
-			'Invalid provider config',
+			'[openid:oidc] Invalid provider config',
 		);
 	});
 
@@ -160,6 +160,10 @@ describe('OpenIDAuthProtocol constructor', () => {
 				},
 			);
 		}).toThrow(new InvalidAuthProviderConfigError({ provider: undefined }));
+
+		expect(fakeContext.logger.error).toHaveBeenCalledExactlyOnceWith(
+			'[openid:undefined] Invalid provider config',
+		);
 	});
 
 	test('a role mapping array is refused', () => {
@@ -177,8 +181,8 @@ describe('OpenIDAuthProtocol constructor', () => {
 		}).toThrow(new InvalidProviderError());
 
 		expect(fakeContext.logger.error).toHaveBeenCalledExactlyOnceWith(
-			'[OpenID] Expected a JSON-Object as role mapping, got an Array instead.'
-				+ ' Make sure you declare the variable with \'json:\' prefix.',
+			'[openid:oidc] Expected a JSON-Object as role mapping, got an Array'
+				+ ' instead. Make sure you declare the variable with \'json:\' prefix.',
 		);
 	});
 
@@ -220,10 +224,10 @@ describe('OpenIDAuthProtocol constructor', () => {
 		});
 
 		expect(fakeContext.logger.error.mock.calls).toEqual([
-			[discoveryError, '[OpenID] Failed to fetch provider config'],
+			[discoveryError, '[openid:oidc] Failed to fetch provider config'],
 			[
-				'AUTH_OIDC_ISSUER_DISCOVERY_MUST_SUCCEED is enabled and discovery'
-					+ ' failed, exiting',
+				'[openid:oidc] AUTH_OIDC_ISSUER_DISCOVERY_MUST_SUCCEED is enabled'
+					+ ' and discovery failed, exiting',
 			],
 		]);
 	});
@@ -246,7 +250,7 @@ describe('OpenIDAuthProtocol constructor', () => {
 		await vi.waitFor(() => {
 			expect(fakeContext.logger.error).toHaveBeenCalledExactlyOnceWith(
 				discoveryError,
-				'[OpenID] Failed to fetch provider config',
+				'[openid:oidc] Failed to fetch provider config',
 			);
 		});
 
@@ -385,7 +389,7 @@ describe('OpenIDAuthProtocol client', () => {
 			.rejects.toThrow(new InvalidAuthProviderConfigError({ provider: 'oidc' }));
 
 		expect(fakeContext.logger.error).toHaveBeenCalledWith(
-			'OpenID provider does not support required code flow',
+			'[openid:oidc] OpenID provider does not support required code flow',
 		);
 	});
 
@@ -575,7 +579,7 @@ describe('OpenIDAuthProtocol generateAuthUrl', () => {
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
 			providerError,
-			'[OpenID] Unknown OP error',
+			'[openid:oidc] Unknown OP error',
 		);
 	});
 });
@@ -598,7 +602,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			.rejects.toThrow(new InvalidCredentialsError());
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
-			'[OpenID] No code, codeVerifier or state in payload',
+			'[openid:oidc] No code, codeVerifier or state in payload',
 		);
 	});
 
@@ -645,7 +649,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
 			{
-				logPrefix: '[OpenID]',
+				logPrefix: '[openid:oidc]',
 				provider: 'oidc',
 				identifier: 'Ada',
 				email: 'ada@example.com',
@@ -731,7 +735,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
 			{
-				logPrefix: '[OpenID]',
+				logPrefix: '[openid:oidc]',
 				provider: 'oidc',
 				identifier: 'Ada',
 				email: 'ada@example.com',
@@ -838,8 +842,8 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 		);
 
 		expect(fakeContext.logger.debug).toHaveBeenCalledExactlyOnceWith(
-			'[OpenID] Configured group claim with name "groups" does not exist or'
-				+ ' is empty.',
+			'[openid:oidc] Configured group claim with name "groups" does not'
+				+ ' exist or is empty.',
 		);
 
 		expect(
@@ -883,7 +887,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 		)).rejects.toThrow(new InvalidCredentialsError());
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
-			'[OpenID] Failed to find user identifier for provider "oidc"',
+			'[openid:oidc] Failed to find user identifier for provider "oidc"',
 		);
 
 		expect(fakeContext.auth.isEmailUnverified).not.toHaveBeenCalled();
@@ -931,7 +935,8 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 		)).rejects.toThrow(new InvalidCredentialsError());
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
-			'[OpenID] Unverified email can\'t be the identifier for provider "oidc"',
+			'[openid:oidc] Unverified email can\'t be the identifier for provider'
+				+ ' "oidc"',
 		);
 
 		expect(fakeContext.auth.resolveSsoIdentity).not.toHaveBeenCalled();
@@ -956,7 +961,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
 			grantError,
-			'[OpenID] Invalid grant',
+			'[openid:oidc] Invalid grant',
 		);
 	});
 
@@ -979,7 +984,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
 			clientError,
-			'[OpenID] Unknown RP error',
+			'[openid:oidc] Unknown RP error',
 		);
 	});
 });
@@ -1043,7 +1048,7 @@ describe('OpenIDAuthProtocol refresh', () => {
 		).refresh({ identity: { id: 'identity-1', auth_data: 'not-json' } });
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
-			'[OpenID] Session data isn\'t valid JSON: not-json',
+			'[openid:oidc] Session data isn\'t valid JSON: not-json',
 		);
 
 		expect(fakeClient.refresh).not.toHaveBeenCalled();
@@ -1100,7 +1105,7 @@ describe('OpenIDAuthProtocol refresh', () => {
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
 			networkError,
-			'[OpenID] Unknown error',
+			'[openid:oidc] Unknown error',
 		);
 	});
 });

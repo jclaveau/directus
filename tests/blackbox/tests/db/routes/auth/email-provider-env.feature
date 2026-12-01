@@ -28,6 +28,8 @@ Feature: The password login is the email provider, listed like any other
   - An instance with "a preset bundle brings the preset" installed loads a
     bundle bringing that preset alone, whose variables are the table's: each
     value cell reads as YAML, so 'false' is a string and false a boolean.
+  - A warnings cell lists every message an instance logs at the warn level
+    from the step before the Then, in their order.
   - A directus_settings row sets the settings every instance shares, put back
     once the scenarios ran like a Given request's.
 
@@ -428,3 +430,18 @@ Feature: The password login is the email provider, listed like any other
       |             |       allowPublicRegistration: true  |
       |             |     - name: corp                     |
       |             |       allowPublicRegistration: false |
+
+  Scenario: an instance prefixes its sso log lines with protocol and provider
+    Given the presets bundle is installed
+    When an instance starts with these variables:
+      | variable                                  | value              |
+      | AUTH_PROVIDERS                            | email,google       |
+      | AUTH_GOOGLE_PRESET                        | google             |
+      | AUTH_GOOGLE_ISSUER_URL                    | http://127.0.0.1:1 |
+      | AUTH_GOOGLE_CLIENT_ID                     | google-client      |
+      | AUTH_GOOGLE_CLIENT_SECRET                 | google-secret      |
+      | AUTH_GOOGLE_ISSUER_DISCOVERY_MUST_SUCCEED | false              |
+    And the callback of the provider "google" gets a cookie it cannot verify
+    Then the instance logs these warnings:
+      | warnings                                            |
+      | - "[openid:google] Couldn't verify the flow cookie" |

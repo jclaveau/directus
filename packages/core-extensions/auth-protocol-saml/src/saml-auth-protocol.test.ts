@@ -101,7 +101,7 @@ describe('SamlAuthProtocol getIdentity', () => {
 		)).rejects.toThrow(new InvalidCredentialsError());
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
-			'[SAML] Failed to find user identifier for provider "saml"',
+			'[saml:saml] Failed to find user identifier for provider "saml"',
 		);
 
 		expect(fakeContext.auth.resolveSsoIdentity).not.toHaveBeenCalled();
@@ -148,7 +148,7 @@ describe('SamlAuthProtocol getIdentity', () => {
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledWith(
 			{ knex: 'knex-handle', schema: 'schema-overview' },
 			{
-				logPrefix: '[SAML]',
+				logPrefix: '[saml:saml]',
 				provider: 'saml',
 				identifier: 'ada',
 				email: 'ada@example.com',
@@ -243,7 +243,7 @@ describe('SamlAuthProtocol getIdentity', () => {
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledWith(
 			{ knex: 'knex-handle', schema: 'schema-overview' },
 			{
-				logPrefix: '[SAML]',
+				logPrefix: '[saml:saml]',
 				provider: 'saml',
 				identifier: 'ada',
 				email: undefined,

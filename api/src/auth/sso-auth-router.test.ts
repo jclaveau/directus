@@ -6,8 +6,9 @@ import { getAuthProvider } from '../auth.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { createSsoAuthRouter } from './sso-auth-router.js';
 
-const { mockEnv, mockLogin } = vi.hoisted(() => {
+const { mockEnv, mockLogin, mockLoggerWarn } = vi.hoisted(() => {
 	return {
+		mockLoggerWarn: vi.fn(),
 		mockLogin: vi.fn(async () => {
 			return {
 				accessToken: 'access-token',
@@ -31,7 +32,7 @@ vi.mock('../utils/get-secret.js', () => ({ getSecret: () => 'secret' }));
 vi.mock('../utils/jwt.js', () => ({ verifyJWT: vi.fn() }));
 
 vi.mock('../logger/index.js', () => {
-	return { useLogger: () => ({ warn: vi.fn() }) };
+	return { useLogger: () => ({ warn: mockLoggerWarn }) };
 });
 
 vi.mock('../services/authentication.js', () => {
@@ -119,6 +120,81 @@ test('an openid cookie that fails to verify redirects to the login', async () =>
 
 	expect(res.redirect).toHaveBeenCalledWith(
 		'http://localhost:8055/admin/login?reason=INVALID_CREDENTIALS',
+	);
+
+	expect(mockLoggerWarn).toHaveBeenCalledExactlyOnceWith(
+		new Error('jwt expired'),
+		'[openid:sso] Couldn\'t verify the flow cookie',
+	);
+});
+
+test(oneLine`
+	an openid login failing unexpectedly goes back to its redirect
+`, async () => {
+	vi.mocked(verifyJWT).mockReturnValue({
+		verifier: 'verifier',
+		redirect: 'http://localhost:8055/admin?tab=1',
+		prompt: false,
+	});
+
+	mockLogin.mockRejectedValueOnce(new Error('database unreachable'));
+
+	const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/callback' && layer.route.methods.get;
+		})
+		.route.stack[0].handle(
+			{
+				cookies: {},
+				ip: '127.0.0.1',
+				query: { code: 'code' },
+				get: () => undefined,
+			},
+			res,
+			vi.fn(),
+		);
+
+	expect(res.redirect).toHaveBeenCalledExactlyOnceWith(
+		'http://localhost:8055/admin?reason=UNKNOWN_EXCEPTION',
+	);
+
+	expect(mockLoggerWarn).toHaveBeenCalledExactlyOnceWith(
+		new Error('database unreachable'),
+		'[openid:sso] Unexpected error during the login',
+	);
+});
+
+test('an openid login failing without a redirect passes the error on', async () => {
+	vi.mocked(verifyJWT).mockReturnValue({ verifier: 'verifier', prompt: false });
+
+	mockLogin.mockRejectedValueOnce(new Error('database unreachable'));
+
+	const next = vi.fn();
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/callback' && layer.route.methods.get;
+		})
+		.route.stack[0].handle(
+			{
+				cookies: {},
+				ip: '127.0.0.1',
+				query: { code: 'code' },
+				get: () => undefined,
+			},
+			{ cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() },
+			next,
+		);
+
+	expect(next).toHaveBeenCalledExactlyOnceWith(new Error('database unreachable'));
+
+	expect(mockLoggerWarn).toHaveBeenCalledExactlyOnceWith(
+		new Error('database unreachable'),
+		'[openid:sso] Unexpected error during the login',
 	);
 });
 
@@ -377,6 +453,11 @@ test('an oauth2 cookie that fails to verify redirects to the login', async () =>
 
 	expect(res.redirect).toHaveBeenCalledWith(
 		'http://localhost:8055/admin/login?reason=INVALID_CREDENTIALS',
+	);
+
+	expect(mockLoggerWarn).toHaveBeenCalledExactlyOnceWith(
+		new Error('jwt expired'),
+		'[oauth2:sso] Couldn\'t verify the flow cookie',
 	);
 });
 

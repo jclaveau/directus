@@ -25,6 +25,7 @@ const feature = loadFeature('./tests/db/routes/auth/email-provider-env.feature')
 type VariableRow = { variable: string; value: string };
 type SettingsRow = Record<string, string>;
 type ErrorsRow = { errors: string };
+type WarningsRow = { warnings: string };
 type Row = { request: string; response: string };
 
 type RequestCell = {
@@ -40,6 +41,10 @@ const RESPONSE_CELL_KEYS = ['code', 'body'] as const;
 
 // pino's number for the error level; fatal is above it.
 const ERROR_LEVEL = 50;
+const WARN_LEVEL = 40;
+
+// The time a warning gets to reach the instance's stdout
+const LOG_DEADLINE_MS = 5_000;
 
 // An instance that neither answers its ping nor exits by then is left to the
 // step after, which fails on it.
@@ -82,6 +87,8 @@ describe.each(vendors)('%s', (vendor) => {
 	let startedInstance: StartedInstance | undefined;
 	let foundPublicRegistration: unknown;
 	let packageDirectory: string | undefined;
+	// The length of the instance's stdout before the step a Then reads after
+	let stdoutOffset = 0;
 
 	beforeAll(async () => {
 		const response = await request(getUrl(vendor))
@@ -365,6 +372,52 @@ describe.each(vendors)('%s', (vendor) => {
 					'an instance starts with these variables:',
 					async (table: VariableRow[]) => {
 						await startInstance(table);
+					},
+				);
+
+				and.optional(
+					/^the callback of the provider "([^"]+)" gets a cookie it cannot verify$/,
+					async (providerName: string) => {
+						const instance = startedInstance!;
+						stdoutOffset = instance.stdout.length;
+
+						const response = await request(instance.url)
+							.get(`/auth/login/${providerName}/callback`)
+							.set('Cookie', 'unverifiable=not-a-token');
+
+						expect(response.statusCode, instance.stdout).toEqual(302);
+					},
+				);
+
+				then.optional(
+					'the instance logs these warnings:',
+					async (table: WarningsRow[]) => {
+						const instance = startedInstance!;
+
+						const expectedWarnings = table.flatMap((row) => {
+							return loadYaml(row.warnings) as string[];
+						});
+
+						const readWarnings = () => {
+							return instance.stdout
+								.slice(stdoutOffset)
+								.split('\n')
+								.filter((line) => line.startsWith('{'))
+								.map((line) => JSON.parse(line) as { level: number; msg: string })
+								.filter((logLine) => logLine.level === WARN_LEVEL)
+								.map((logLine) => logLine.msg);
+						};
+
+						const startedAt = Date.now();
+
+						while (
+							readWarnings().length < expectedWarnings.length
+							&& Date.now() - startedAt < LOG_DEADLINE_MS
+						) {
+							await sleep(100);
+						}
+
+						expect(readWarnings(), instance.stdout).toEqual(expectedWarnings);
 					},
 				);
 
