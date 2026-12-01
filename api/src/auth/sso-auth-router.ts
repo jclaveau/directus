@@ -131,7 +131,7 @@ export function createSsoAuthRouter(
 					linkUserId?: string | null;
 				};
 			}
- catch (e: any) {
+			catch (e: any) {
 				logger.warn(e, `[${protocolPrefix}] Couldn't verify the flow cookie`);
 				const url = new Url(env['PUBLIC_URL']).addPath('admin', 'login');
 				return res.redirect(
@@ -148,14 +148,14 @@ export function createSsoAuthRouter(
 			const userAgent = req.get('user-agent')?.substring(0, 1024);
 
 			if (userAgent) {
-accountability.userAgent = userAgent;
-}
+				accountability.userAgent = userAgent;
+			}
 
 			const origin = req.get('origin');
 
 			if (origin) {
-accountability.origin = origin;
-}
+				accountability.origin = origin;
+			}
 
 			const authenticationService = new AuthenticationService({
 				accountability,
@@ -200,7 +200,7 @@ accountability.origin = origin;
 					{ session: authMode === 'session', purpose: flowPurpose },
 				);
 			}
- catch (error: any) {
+			catch (error: any) {
 				// Prompt user for a new refresh_token if invalidated
 				if (isDirectusError(error, ErrorCode.InvalidToken) && !prompt) {
 					// Point 26 C: SameSite=strict withholds the session here, so a
@@ -226,7 +226,7 @@ accountability.origin = origin;
 					if (isDirectusError(error)) {
 						reason = error.code;
 					}
- else {
+					else {
 						logger.warn(
 							error,
 							`[${protocolPrefix}] Unexpected error during the login`,
@@ -250,7 +250,7 @@ accountability.origin = origin;
 						SESSION_COOKIE_OPTIONS,
 					);
 				}
- else {
+				else {
 					res.cookie(
 						env['REFRESH_TOKEN_COOKIE_NAME'],
 						refreshToken,

@@ -910,14 +910,12 @@ describe('resolveSsoIdentity for a register', () => {
 			status: 'draft',
 		});
 
-		vi.mocked(fetchIdentityByKindValue)
-			.mockResolvedValueOnce(undefined)
-			.mockResolvedValueOnce({
-				id: 'identity-1',
-				user: 'new-user',
-				kind: 'ldap',
-				value: 'cn=john,ou=users,dc=example',
-			} as any);
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'new-user',
+			kind: 'ldap',
+			value: 'cn=john,ou=users,dc=example',
+		} as any);
 
 		mockedDeps.createUser.mockResolvedValueOnce('new-user');
 

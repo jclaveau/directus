@@ -1282,7 +1282,7 @@ export class ExtensionManager {
 	 */
 	private async registerAuthProtocolEntry(
 		protocolFactory: AuthProtocolFactory,
-		name: string,
+		protocolName: string,
 	): Promise<PromiseCallback> {
 		// The kit reaches the services and controllers, which import the manager
 		const { authProtocolKit } = await import('../auth/protocol-kit.js');
@@ -1297,7 +1297,7 @@ export class ExtensionManager {
 			auth: authProtocolKit,
 		});
 
-		return registerAuthProtocol(name, protocolConfig);
+		return registerAuthProtocol(protocolName, protocolConfig);
 	}
 
 	/**

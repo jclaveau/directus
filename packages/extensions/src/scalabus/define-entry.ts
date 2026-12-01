@@ -168,11 +168,12 @@ export function defineAuthProviderPreset(
 		);
 	}
 
-	for (const [suffix, value] of Object.entries(presetVars)) {
-		if (!['string', 'number', 'boolean'].includes(typeof value)) {
+	for (const [presetVarSuffix, presetValue] of Object.entries(presetVars)) {
+		if (!['string', 'number', 'boolean'].includes(typeof presetValue)) {
 			throw new Error(
 				`Auth provider preset entry ${JSON.stringify(name)} sets`
-					+ ` ${JSON.stringify(suffix)} to ${JSON.stringify(value)},`
+					+ ` ${JSON.stringify(presetVarSuffix)}`
+					+ ` to ${JSON.stringify(presetValue)},`
 					+ ' which is not a string, a number or a boolean',
 			);
 		}
