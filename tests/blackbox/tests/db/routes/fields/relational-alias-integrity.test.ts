@@ -19,20 +19,32 @@ const CREATED_COLLECTIONS = [
 	'taken_field_owner',
 	'taken_alias_item',
 	'taken_alias_owner',
+	'empty_item',
+	'empty_owner',
+	'moved_item',
+	'moved_owner',
+	'moved_other',
 ];
+
+// Refused, so never created: the clean-up accepts their absence.
+const REFUSED_COLLECTIONS = ['inline_owner'];
 
 defineSpawnedWriteFeature(
 	'./tests/db/routes/fields/relational-alias-integrity.feature',
 	{
 		envOverrides: {},
 		async beforeFeature(vendor) {
-			for (const collection of CREATED_COLLECTIONS) {
+			for (const collection of [...CREATED_COLLECTIONS, ...REFUSED_COLLECTIONS]) {
 				await DeleteCollectionIfPresent(vendor, { collection });
 			}
 		},
 		async afterFeature(vendor) {
 			for (const collection of CREATED_COLLECTIONS) {
 				await DeleteCollection(vendor, { collection });
+			}
+
+			for (const collection of REFUSED_COLLECTIONS) {
+				await DeleteCollectionIfPresent(vendor, { collection });
 			}
 		},
 	},

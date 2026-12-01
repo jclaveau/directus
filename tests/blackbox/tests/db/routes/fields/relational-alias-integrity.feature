@@ -470,3 +470,147 @@ Feature: A relational alias is created once a relation names it
       |   fields:                                   |                                |
       |     - id                                    |                                |
       |     - owned_items                           |                                |
+
+  Scenario: a collection created with an o2m alias no relation names is refused
+    Then these requests get these responses:
+      | request                          | response                         |
+      | method: POST                     | code: 400                        |+
+      | path: /collections               | body:                            |
+      | payload:                         |   errors:                        |
+      |   collection: inline_owner       |     - message: >-                |
+      |   schema: {}                     |         Invalid payload.         |
+      |   meta: {}                       |         Field "owned_items" of   |
+      |   fields:                        |         "inline_owner" is an o2m |
+      |     - field: id                  |         alias no relation names  |
+      |       type: integer              |         in one_field.            |
+      |       schema:                    |                                  |
+      |         is_primary_key: true     |                                  |
+      |         has_auto_increment: true |                                  |
+      |     - field: owned_items         |                                  |
+      |       type: alias                |                                  |
+      |       meta:                      |                                  |
+      |         special:                 |                                  |
+      |           - o2m                  |                                  |
+      | method: GET                      | code: 403                        |+
+      | path: /collections/inline_owner  |                                  |
+
+  Scenario: an empty one_field is refused on a create and on an update
+    Given these requests are sent:
+      | request                           | response  |
+      | method: POST                      | code: 200 |+
+      | path: /collections                |           |
+      | payload:                          |           |
+      |   collection: empty_owner         |           |
+      |   schema: {}                      |           |
+      |   meta: {}                        |           |
+      |   fields:                         |           |
+      |     - field: id                   |           |
+      |       type: integer               |           |
+      |       schema:                     |           |
+      |         is_primary_key: true      |           |
+      |         has_auto_increment: true  |           |
+      | method: POST                      | code: 200 |+
+      | path: /collections                |           |
+      | payload:                          |           |
+      |   collection: empty_item          |           |
+      |   schema: {}                      |           |
+      |   meta: {}                        |           |
+      |   fields:                         |           |
+      |     - field: id                   |           |
+      |       type: integer               |           |
+      |       schema:                     |           |
+      |         is_primary_key: true      |           |
+      |         has_auto_increment: true  |           |
+      |     - field: owner                |           |
+      |       type: integer               |           |
+      |       schema: {}                  |           |
+      |       meta: {}                    |           |
+      |     - field: backup               |           |
+      |       type: integer               |           |
+      |       schema: {}                  |           |
+      |       meta: {}                    |           |
+      | method: POST                      | code: 200 |+
+      | path: /relations                  |           |
+      | payload:                          |           |
+      |   collection: empty_item          |           |
+      |   field: owner                    |           |
+      |   related_collection: empty_owner |           |
+      |   meta:                           |           |
+      |     one_field: owned_items        |           |
+    Then these requests get these responses:
+      | request                           | response                           |
+      | method: POST                      | code: 400                          |+
+      | path: /relations                  | body:                              |
+      | payload:                          |   errors:                          |
+      |   collection: empty_item          |     - message: >-                  |
+      |   field: backup                   |         Invalid payload.           |
+      |   related_collection: empty_owner |         one_field cannot be empty. |
+      |   meta:                           |                                    |
+      |     one_field: ''                 |                                    |
+      | method: PATCH                     | code: 400                          |+
+      | path: /relations/empty_item/owner | body:                              |
+      | payload:                          |   errors:                          |
+      |   meta:                           |     - message: >-                  |
+      |     one_field: ''                 |         Invalid payload.           |
+      |                                   |         one_field cannot be empty. |
+
+  Scenario: changing meta.one_collection on an update is refused
+    Given these requests are sent:
+      | request                           | response  |
+      | method: POST                      | code: 200 |+
+      | path: /collections                |           |
+      | payload:                          |           |
+      |   collection: moved_owner         |           |
+      |   schema: {}                      |           |
+      |   meta: {}                        |           |
+      |   fields:                         |           |
+      |     - field: id                   |           |
+      |       type: integer               |           |
+      |       schema:                     |           |
+      |         is_primary_key: true      |           |
+      |         has_auto_increment: true  |           |
+      | method: POST                      | code: 200 |+
+      | path: /collections                |           |
+      | payload:                          |           |
+      |   collection: moved_other         |           |
+      |   schema: {}                      |           |
+      |   meta: {}                        |           |
+      |   fields:                         |           |
+      |     - field: id                   |           |
+      |       type: integer               |           |
+      |       schema:                     |           |
+      |         is_primary_key: true      |           |
+      |         has_auto_increment: true  |           |
+      | method: POST                      | code: 200 |+
+      | path: /collections                |           |
+      | payload:                          |           |
+      |   collection: moved_item          |           |
+      |   schema: {}                      |           |
+      |   meta: {}                        |           |
+      |   fields:                         |           |
+      |     - field: id                   |           |
+      |       type: integer               |           |
+      |       schema:                     |           |
+      |         is_primary_key: true      |           |
+      |         has_auto_increment: true  |           |
+      |     - field: owner                |           |
+      |       type: integer               |           |
+      |       schema: {}                  |           |
+      |       meta: {}                    |           |
+      | method: POST                      | code: 200 |+
+      | path: /relations                  |           |
+      | payload:                          |           |
+      |   collection: moved_item          |           |
+      |   field: owner                    |           |
+      |   related_collection: moved_owner |           |
+      |   meta:                           |           |
+      |     one_field: owned_items        |           |
+    Then these requests get these responses:
+      | request                           | response                           |
+      | method: PATCH                     | code: 400                          |+
+      | path: /relations/moved_item/owner | body:                              |
+      | payload:                          |   errors:                          |
+      |   meta:                           |     - message: >-                  |
+      |     one_collection: moved_other   |         Invalid payload.           |
+      |                                   |         meta.one_collection cannot |
+      |                                   |         change on an update.       |
