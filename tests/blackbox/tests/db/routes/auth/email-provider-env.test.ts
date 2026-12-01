@@ -12,7 +12,7 @@ import { stopSpawnedInstance } from '@utils/stop-spawned-instance';
 import { USER } from '@common/variables';
 import { writeExtensionPackage } from '@utils/write-extension-package';
 import { type ChildProcess, spawn } from 'child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { load as loadYaml } from 'js-yaml';
@@ -50,13 +50,23 @@ const LDAP_PRESET_BUNDLE_DIRECTORY = join(
 	'ldap-preset-probe',
 );
 
-const PRESETS_BUNDLE_DIRECTORY = join(
+const CORE_EXTENSIONS_DIRECTORY = join(
 	paths.cwd,
 	'..',
 	'..',
 	'packages',
 	'core-extensions',
+);
+
+const PRESETS_BUNDLE_DIRECTORY = join(
+	CORE_EXTENSIONS_DIRECTORY,
 	'auth-provider-presets',
+);
+
+// The package names of the bundles the Docker image ships.
+const IMAGE_BUNDLES_FILE = join(
+	CORE_EXTENSIONS_DIRECTORY,
+	'image-bundles.json',
 );
 
 type StartedInstance = {
@@ -227,6 +237,36 @@ describe.each(vendors)('%s', (vendor) => {
 						{ withProtocolBundles: false },
 					);
 				});
+
+				given.optional(
+					'no protocol bundle is installed besides the image\'s',
+					async () => {
+						packageDirectory = await mkdtemp(
+							join(tmpdir(), 'email-provider-env-'),
+						);
+
+						const imageBundleNames = JSON.parse(
+							await readFile(IMAGE_BUNDLES_FILE, 'utf8'),
+						) as string[];
+
+						// A package `@scalabus/<folder>` is built from its folder.
+						await writeExtensionPackage(
+							packageDirectory,
+							Object.fromEntries(
+								imageBundleNames.map((bundleName) => {
+									return [
+										bundleName,
+										join(
+											CORE_EXTENSIONS_DIRECTORY,
+											bundleName.replace('@scalabus/', ''),
+										),
+									];
+								}),
+							),
+							{ withProtocolBundles: false },
+						);
+					},
+				);
 
 				given.optional('the ldap preset bundle is installed', async () => {
 					packageDirectory = await mkdtemp(

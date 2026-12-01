@@ -19,6 +19,9 @@ Feature: The password login is the email provider, listed like any other
   - The protocols oauth2, openid, ldap and saml come from their bundles,
     "@scalabus/auth-protocol-<name>": an instance loads them unless a scenario
     says no protocol bundle is installed. Core keeps "password" alone.
+  - The image's bundles are the packages that
+    packages/core-extensions/image-bundles.json lists: the bundles the Docker
+    image ships. An instance with no other protocol bundle loads them alone.
   - An instance with the ldap preset bundle installed loads the package
     "ldap-preset-probe", which brings the preset "corp-ldap": PROTOCOL "ldap",
     CLIENT_URL "ldap://127.0.0.1:1".
@@ -325,3 +328,59 @@ Feature: The password login is the email provider, listed like any other
       |   "AUTH_CORP_PROTOCOL" Environment Variable is "ldap", a feature |
       |   out of the tested scope (#619): add "ldap" to                  |
       |   OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.              |
+
+  Scenario: an instance with the image's bundles alone refuses the saml protocol
+    Given no protocol bundle is installed besides the image's
+    When an instance starts with these variables:
+      | variable           | value      |
+      | AUTH_PROVIDERS     | email,corp |
+      | AUTH_CORP_PROTOCOL | saml       |
+    Then it exits with code 1, logging these errors:
+      | errors                                                      |
+      | - >-                                                        |+
+      |   "AUTH_CORP_PROTOCOL" is "saml", which no protocol is: use |
+      |   one of "oauth2", "openid", "password".                    |
+
+  Scenario: an instance with the image's bundles alone lists an oauth2 provider
+    Given no protocol bundle is installed besides the image's
+    When an instance starts with these variables:
+      | variable                        | value                        |
+      | AUTH_PROVIDERS                  | email,hub                    |
+      | AUTH_HUB_PROTOCOL               | oauth2                       |
+      | AUTH_HUB_CLIENT_ID              | hub-client                   |
+      | AUTH_HUB_CLIENT_SECRET          | hub-secret                   |
+      | AUTH_HUB_AUTHORIZE_URL          | http://127.0.0.1:1/authorize |
+      | AUTH_HUB_ACCESS_URL             | http://127.0.0.1:1/token     |
+      | AUTH_HUB_PROFILE_URL            | http://127.0.0.1:1/userinfo  |
+      | AUTH_HUB_REQUIRE_VERIFIED_EMAIL | false                        |
+    Then these requests get these responses:
+      | request     | response                 |
+      | method: GET | code: 200                |+
+      | path: /auth | body:                    |
+      |             |   data:                  |
+      |             |     - name: email        |
+      |             |       protocol: password |
+      |             |     - name: hub          |
+      |             |       protocol: oauth2   |
+
+  Scenario: an instance with the image's bundles alone takes the google preset
+    Given no protocol bundle is installed besides the image's
+    When an instance starts with these variables:
+      | variable                                  | value              |
+      | AUTH_PROVIDERS                            | email,google       |
+      | AUTH_GOOGLE_PRESET                        | google             |
+      | AUTH_GOOGLE_ISSUER_URL                    | http://127.0.0.1:1 |
+      | AUTH_GOOGLE_CLIENT_ID                     | google-client      |
+      | AUTH_GOOGLE_CLIENT_SECRET                 | google-secret      |
+      | AUTH_GOOGLE_ISSUER_DISCOVERY_MUST_SUCCEED | false              |
+    Then these requests get these responses:
+      | request     | response                 |
+      | method: GET | code: 200                |+
+      | path: /auth | body:                    |
+      |             |   data:                  |
+      |             |     - name: email        |
+      |             |       protocol: password |
+      |             |     - name: google       |
+      |             |       protocol: openid   |
+      |             |       label: Google      |
+      |             |       icon: google       |
