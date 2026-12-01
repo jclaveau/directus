@@ -19,7 +19,6 @@ import type {
 import { UserIntegrityCheckFlag } from '@directus/types';
 import { getSimpleHash, toArray, validatePayload } from '@directus/utils';
 import { FailedValidationError, joiValidationErrorItemToErrorExtensions } from '@directus/validation';
-import Joi from 'joi';
 import type { Knex } from 'knex';
 import jwt from 'jsonwebtoken';
 import type { StringValue } from 'ms';
@@ -56,6 +55,12 @@ import type { UserIdentity } from '../types/index.js';
 import { transaction } from '../utils/transaction.js';
 import { MailService } from './mail/index.js';
 import { SettingsService } from './settings.js';
+import {
+	refuseInvalidEmails,
+	refuseNonBooleanPrimary,
+	refuseUnpatchableIdentityKeys,
+	UserIdentitiesService,
+} from './user-identities.js';
 
 const env = useEnv();
 const logger = useLogger();
@@ -78,9 +83,6 @@ const IDENTITY_PAYLOAD_KEYS = [
 	'external_identifier',
 	'auth_data',
 ] as const;
-
-/** The only key of an identity its owner writes after it is added */
-const PATCHABLE_IDENTITY_KEYS = ['primary'];
 
 /** Point 28 A: the keys a users payload may send for an identity it creates */
 const CREATABLE_IDENTITY_KEYS = ['kind', 'value', 'primary', 'verified'];
@@ -142,38 +144,6 @@ function toNestedIdentities(data: Partial<Item>): NestedIdentities {
 	return { created: [], updated: [], deleted: [], namedIds: [], emptied: false };
 }
 
-/** Point 6 C: a nested or direct identity update writes `primary` only */
-function refuseUnpatchableIdentityKeys(
-	identityRows: Partial<UserIdentity>[],
-): void {
-	for (const identityRow of identityRows) {
-		const refusedKey = Object.keys(identityRow).find((identityKey) => {
-			return identityKey !== 'id'
-				&& !PATCHABLE_IDENTITY_KEYS.includes(identityKey);
-		});
-
-		if (refusedKey !== undefined) {
-			throw new InvalidPayloadError({
-				reason: `You can't change the ${JSON.stringify(refusedKey)} value manually`,
-			});
-		}
-	}
-
-	refuseNonBooleanPrimary(identityRows);
-}
-
-/** Point 18 A: Directus casts no type on write, a string "false" is truthy */
-function refuseNonBooleanPrimary(identityRows: Partial<UserIdentity>[]): void {
-	const castedRow = identityRows.find((identityRow) => {
-		return identityRow.primary !== undefined
-			&& typeof identityRow.primary !== 'boolean';
-	});
-
-	if (castedRow !== undefined) {
-		throw new InvalidPayloadError({ reason: '"primary" must be a boolean' });
-	}
-}
-
 /**
  * Point 28 A: a nested create takes the keys a new identity starts with; an
  * `id` would turn it into an update moving that row to the new user.
@@ -209,36 +179,10 @@ export class UsersService extends ItemsService {
 		this.schema = options.schema;
 	}
 
-	/**
-	 * User email has to be unique case-insensitive. This is an additional check to make sure that
-	 * the email is unique regardless of casing
-	 */
+	/** Point 2 A: the rule lives on the identities */
 	private async checkUniqueEmails(emails: string[]): Promise<void> {
-		emails = emails.map((email) => email.toLowerCase());
-
-		const duplicates = emails.filter((value, index, array) => array.indexOf(value) !== index);
-
-		if (duplicates.length) {
-			throw new RecordNotUniqueError({
-				collection: IDENTITIES_COLLECTION,
-				field: 'value',
-				value: '[' + String(duplicates) + ']',
-			});
-		}
-
-		const results = await this.knex
-			.select('value')
-			.from(IDENTITIES_COLLECTION)
-			.where('kind', EMAIL_IDENTITY_KIND)
-			.whereRaw(`LOWER(??) IN (${emails.map(() => '?')})`, ['value', ...emails]);
-
-		if (results.length) {
-			throw new RecordNotUniqueError({
-				collection: IDENTITIES_COLLECTION,
-				field: 'value',
-				value: '[' + String(emails) + ']',
-			});
-		}
+		await new UserIdentitiesService({ knex: this.knex, schema: this.schema })
+			.checkUniqueEmails(emails);
 	}
 
 	/**
@@ -451,22 +395,7 @@ export class UsersService extends ItemsService {
 	 * Validate array of emails. Intended to be used with create/update users
 	 */
 	private validateEmail(input: string | string[]) {
-		const emails = Array.isArray(input) ? input : [input];
-
-		const schema = Joi.string().email().required();
-
-		for (const email of emails) {
-			const { error } = schema.validate(email);
-
-			if (error) {
-				// Point 19 A: the address is the identity's `value`
-				throw new FailedValidationError({
-					field: 'value',
-					type: 'email',
-					path: [],
-				});
-			}
-		}
+		refuseInvalidEmails(toArray(input));
 	}
 
 	/**
@@ -1351,13 +1280,7 @@ export class UsersService extends ItemsService {
 
 			refuseForeignIdentity(userIdentities, identityId);
 
-			if (userIdentities.length === 1) {
-				throw new InvalidPayloadError({
-					reason: `The identity ${JSON.stringify(identityId)} is the account's`
-						+ ' last identity',
-				});
-			}
-
+			// Point 2 A: the service refuses the account's last identity
 			await identitiesService({ knex: trx, schema: this.schema })
 				.deleteOne(identityId);
 		});
@@ -1394,8 +1317,8 @@ function refuseForeignIdentity(
 function identitiesService(context: {
 	knex: Knex;
 	schema: AbstractServiceOptions['schema'];
-}): ItemsService<UserIdentity> {
-	return new ItemsService<UserIdentity>(IDENTITIES_COLLECTION, {
+}): UserIdentitiesService {
+	return new UserIdentitiesService({
 		knex: context.knex,
 		schema: context.schema,
 		accountability: null,

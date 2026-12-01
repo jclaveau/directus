@@ -62,19 +62,38 @@ test('refuses an identity of another account', async () => {
 		}));
 });
 
-test('refuses the account\'s last identity', async () => {
+test('refuses the account\'s last identity (point 2 A)', async () => {
+	tracker.on.select('select distinct "user"').response([]);
+
 	tracker.on.select('directus_user_identities').response([
 		{
-			id: 'identity-email',
-			kind: 'email',
-			verified: true,
+			id: '6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c',
+			user: 'user-id-1',
 		},
 	]);
 
-	await expect(service.removeIdentity('user-id-1', 'identity-email'))
-		.rejects.toEqual(new InvalidPayloadError({
-			reason: `The identity "identity-email" is the account's last identity`,
-		}));
+	const deleteMany = vi.spyOn(ItemsService.prototype, 'deleteMany')
+		.mockResolvedValue(['6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c']);
+
+	onTestFinished(() => {
+		deleteMany.mockRestore();
+	});
+
+	await service.removeIdentity(
+		'user-id-1',
+		'6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c',
+	);
+
+	// As ItemsService.deleteMany throws a stored refusal
+	expect(deleteMany).toHaveBeenCalledWith(
+		['6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c'],
+		{
+			preMutationError: new InvalidPayloadError({
+				reason: 'The identity "6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c" is the'
+					+ ' account\'s last identity',
+			}),
+		},
+	);
 });
 
 test('deletes an identity the account holds others of', async () => {

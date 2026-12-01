@@ -12,7 +12,7 @@ import type { Knex } from 'knex';
 import { getCache } from '../../cache.js';
 import emitter from '../../emitter.js';
 import { useLogger } from '../../logger/index.js';
-import { ItemsService } from '../../services/items.js';
+import { UserIdentitiesService } from '../../services/user-identities.js';
 import {
 	readPublicRegistrationOrRefuse,
 	UsersService,
@@ -453,8 +453,8 @@ export async function updateIdentityAuthData(
  * Null accountability: the sync writes no activity and no revision, and
  * `auth_data` stays out of `directus_revisions`.
  */
-function identitiesService(context: SsoContext): ItemsService<UserIdentity> {
-	return new ItemsService<UserIdentity>(IDENTITIES_COLLECTION, {
+function identitiesService(context: SsoContext): UserIdentitiesService {
+	return new UserIdentitiesService({
 		knex: context.knex,
 		schema: context.schema,
 		accountability: null,

@@ -15,9 +15,9 @@ import useCollection from '../middleware/use-collection.js';
 import { validateBatch } from '../middleware/validate-batch.js';
 import { scopedCachePurgeEnabled } from '../scoped-cache/index.js';
 import { AuthenticationService } from '../services/authentication.js';
-import { ItemsService } from '../services/items.js';
 import { MetaService } from '../services/meta.js';
 import { TFAService } from '../services/tfa.js';
+import { UserIdentitiesService } from '../services/user-identities.js';
 import { UsersService } from '../services/users.js';
 import {
 	createLDAPAuthRouter,
@@ -353,7 +353,7 @@ router.post(
 			value.value,
 		);
 
-		const identitiesService = new ItemsService('directus_user_identities', {
+		const identitiesService = new UserIdentitiesService({
 			accountability: req.accountability,
 			schema: req.schema,
 		});

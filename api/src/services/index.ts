@@ -32,6 +32,7 @@ export * from './shares.js';
 export * from './specifications.js';
 export * from './tfa.js';
 export * from './translations.js';
+export { UserIdentitiesService } from './user-identities.js';
 export * from './users.js';
 export * from './utils.js';
 export * from './versions.js';

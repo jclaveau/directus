@@ -20,6 +20,7 @@ import {
 	SettingsService,
 	SharesService,
 	TranslationsService,
+	UserIdentitiesService,
 	UsersService,
 	VersionsService,
 	WebhooksService,
@@ -70,9 +71,8 @@ export function getService(collection: string, opts: AbstractServiceOptions): It
 			return new TranslationsService(opts);
 		case 'directus_users':
 			return new UsersService(opts);
-		// The nested identities of a users write
 		case IDENTITIES_COLLECTION:
-			return new ItemsService(IDENTITIES_COLLECTION, opts);
+			return new UserIdentitiesService(opts);
 		case 'directus_versions':
 			return new VersionsService(opts);
 		case 'directus_webhooks':

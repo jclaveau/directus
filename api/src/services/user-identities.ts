@@ -1,0 +1,218 @@
+import { InvalidPayloadError, RecordNotUniqueError } from '@directus/errors';
+import type {
+	AbstractServiceOptions,
+	MutationOptions,
+	PrimaryKey,
+	UpdateGroup,
+} from '@directus/types';
+import { FailedValidationError } from '@directus/validation';
+import Joi from 'joi';
+import {
+	EMAIL_IDENTITY_KIND,
+	IDENTITIES_COLLECTION,
+} from '../auth/utils/user-identities.js';
+import type { UserIdentity } from '../types/index.js';
+import { ItemsService } from './items.js';
+
+/** The only key of an identity its owner writes after it is added */
+const PATCHABLE_IDENTITY_KEYS = ['primary'];
+
+/** Point 6 C: a nested or direct identity update writes `primary` only */
+export function refuseUnpatchableIdentityKeys(
+	identityRows: Partial<UserIdentity>[],
+): void {
+	for (const identityRow of identityRows) {
+		const refusedKey = Object.keys(identityRow).find((identityKey) => {
+			return identityKey !== 'id'
+				&& !PATCHABLE_IDENTITY_KEYS.includes(identityKey);
+		});
+
+		if (refusedKey !== undefined) {
+			throw new InvalidPayloadError({
+				reason: `You can't change the ${JSON.stringify(refusedKey)} value manually`,
+			});
+		}
+	}
+
+	refuseNonBooleanPrimary(identityRows);
+}
+
+/** Point 18 A: Directus casts no type on write, a string "false" is truthy */
+export function refuseNonBooleanPrimary(
+	identityRows: Partial<UserIdentity>[],
+): void {
+	const castedRow = identityRows.find((identityRow) => {
+		return identityRow.primary !== undefined
+			&& typeof identityRow.primary !== 'boolean';
+	});
+
+	if (castedRow !== undefined) {
+		throw new InvalidPayloadError({ reason: '"primary" must be a boolean' });
+	}
+}
+
+/** Point 19 A: the address is the identity's `value` */
+export function refuseInvalidEmails(emailAddresses: string[]): void {
+	const emailSchema = Joi.string().email()
+		.required();
+
+	for (const emailAddress of emailAddresses) {
+		const { error } = emailSchema.validate(emailAddress);
+
+		if (error) {
+			throw new FailedValidationError({
+				field: 'value',
+				type: 'email',
+				path: [],
+			});
+		}
+	}
+}
+
+/**
+ * Point 2 A: the identity rules hold for every writer of
+ * `directus_user_identities`, the users endpoints, an extension or a flow.
+ */
+export class UserIdentitiesService extends ItemsService<UserIdentity> {
+	constructor(options: AbstractServiceOptions) {
+		super(IDENTITIES_COLLECTION, options);
+	}
+
+	/**
+	 * An address belongs to one account only, case aside.
+	 *
+	 * @throws RecordNotUniqueError
+	 */
+	async checkUniqueEmails(emailAddresses: string[]): Promise<void> {
+		const loweredAddresses = emailAddresses.map((emailAddress) => {
+			return emailAddress.toLowerCase();
+		});
+
+		const duplicates = loweredAddresses.filter((value, index, array) => {
+			return array.indexOf(value) !== index;
+		});
+
+		if (duplicates.length) {
+			throw new RecordNotUniqueError({
+				collection: IDENTITIES_COLLECTION,
+				field: 'value',
+				value: `[${String(duplicates)}]`,
+			});
+		}
+
+		const heldRows = await this.knex
+			.select('value')
+			.from(IDENTITIES_COLLECTION)
+			.where('kind', EMAIL_IDENTITY_KIND)
+			.whereRaw(
+				`LOWER(??) IN (${loweredAddresses.map(() => '?')})`,
+				['value', ...loweredAddresses],
+			);
+
+		if (heldRows.length) {
+			throw new RecordNotUniqueError({
+				collection: IDENTITIES_COLLECTION,
+				field: 'value',
+				value: `[${String(loweredAddresses)}]`,
+			});
+		}
+	}
+
+	override async createMany(
+		data: Partial<UserIdentity>[],
+		opts: MutationOptions = {},
+	): Promise<PrimaryKey[]> {
+		try {
+			refuseNonBooleanPrimary(data);
+
+			const emailAddresses = data
+				.filter((identityRow) => identityRow.kind === EMAIL_IDENTITY_KIND)
+				.map((identityRow) => identityRow.value!);
+
+			if (emailAddresses.length > 0) {
+				refuseInvalidEmails(emailAddresses);
+				await this.checkUniqueEmails(emailAddresses);
+			}
+		}
+		catch (error: any) {
+			opts.preMutationError ??= error;
+		}
+
+		return await super.createMany(data, opts);
+	}
+
+	override async updateGroups(
+		groups: UpdateGroup<UserIdentity>[],
+		opts: MutationOptions = {},
+	): Promise<PrimaryKey[]> {
+		// The api's own writes, with no accountability, set `verified` and the
+		// SSO fields
+		if (this.accountability !== null) {
+			for (const { data, keys } of groups) {
+				try {
+					refuseUnpatchableIdentityKeys([data]);
+				}
+				catch (error: any) {
+					opts.preMutationErrorsByKey ??= new Map();
+
+					for (const key of keys) {
+						if (!opts.preMutationErrorsByKey.has(String(key))) {
+							opts.preMutationErrorsByKey.set(String(key), error);
+						}
+					}
+				}
+			}
+		}
+
+		return await super.updateGroups(groups, opts);
+	}
+
+	/**
+	 * Point 6 A: an account keeps at least one identity.
+	 *
+	 * @throws InvalidPayloadError naming the account's last identity
+	 */
+	override async deleteMany(
+		keys: PrimaryKey[],
+		opts: MutationOptions = {},
+	): Promise<PrimaryKey[]> {
+		try {
+			await this.refuseLastIdentities(keys);
+		}
+		catch (error: any) {
+			opts.preMutationError ??= error;
+		}
+
+		return await super.deleteMany(keys, opts);
+	}
+
+	private async refuseLastIdentities(keys: PrimaryKey[]): Promise<void> {
+		const deletedRows: { id: string; user: string }[] = await this.knex
+			.select('id', 'user')
+			.from(IDENTITIES_COLLECTION)
+			.whereIn('id', keys);
+
+		const userIds = [...new Set(deletedRows.map((deletedRow) => deletedRow.user))];
+
+		if (userIds.length === 0) {
+			return;
+		}
+
+		const keptRows: { user: string }[] = await this.knex
+			.distinct('user')
+			.from(IDENTITIES_COLLECTION)
+			.whereIn('user', userIds)
+			.whereNotIn('id', keys);
+
+		const lastRow = deletedRows.find((deletedRow) => {
+			return !keptRows.some((keptRow) => keptRow.user === deletedRow.user);
+		});
+
+		if (lastRow !== undefined) {
+			throw new InvalidPayloadError({
+				reason: `The identity ${JSON.stringify(lastRow.id)} is the account's`
+					+ ' last identity',
+			});
+		}
+	}
+}
