@@ -492,6 +492,16 @@ export function createOAuth2AuthRouter(
 			} catch (error: any) {
 				// Prompt user for a new refresh_token if invalidated
 				if (isDirectusError(error, ErrorCode.InvalidToken) && !prompt) {
+					// Point 26 C: SameSite=strict withholds the session here, so a
+					// link signs its cookie again from the one it verified
+					if (flowPurpose === 'link') {
+						return await startFlow(res, {
+							redirect,
+							prompt: true,
+							linkUser: linkUser ?? null,
+						});
+					}
+
 					const redirectQuery = redirect
 						? `redirect=${redirect}&`
 						: '';
