@@ -12,8 +12,8 @@ Feature: The password login is the email provider, listed like any other
   - A Given request goes to the shared instance as the admin. Public
     registration is a setting every instance shares: the feature puts it back
     as it found it once its scenarios ran.
-  - An instance with the presets bundle installed loads
-    @scalabus/auth-provider-presets, which brings the preset "google":
+  - An instance with the presets bundle installed loads the package
+    "@scalabus/auth-provider-presets", which brings the preset "google":
     PROTOCOL "openid", ISSUER_URL "https://accounts.google.com", LABEL
     "Google", ICON "google". A variable the env sets wins over the preset's.
 

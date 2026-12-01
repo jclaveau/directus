@@ -808,7 +808,7 @@ describe('validateAuthProvidersEnv', () => {
 			expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
 		});
 
-		test('refuses a provider neither the env nor its preset gives a protocol', () => {
+		test('refuses a provider neither the env nor its preset protocols', () => {
 			vi.mocked(useEnv, { partial: true }).mockReturnValue({
 				AUTH_PROVIDERS: ['shop'],
 				AUTH_SHOP_PRESET: 'branded',
