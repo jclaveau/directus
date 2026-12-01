@@ -136,7 +136,7 @@ describe('SAMLAuthProtocol getIdentity', () => {
 
 		await expect(samlProtocol.getIdentity(
 			{ uid: 'Ada', mail: 'ada@example.com' },
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		))
 			.rejects.toThrow(new InvalidCredentialsError());
 
@@ -176,7 +176,7 @@ describe('SAMLAuthProtocol getIdentity', () => {
 
 		await expect(samlProtocol.getIdentity(
 			{ uid: 'Ada' },
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		)).resolves.toStrictEqual({
 			id: 'identity-1',
 			user: 'user-1',
@@ -229,7 +229,7 @@ describe('SAMLAuthProtocol getIdentity to register', () => {
 
 		await expect(samlProtocol.getIdentity(
 			{ uid: 'Ada', mail: 'ada@example.com', givenName: 'Ada', sn: 'Lovelace' },
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		)).resolves.toEqual({
 			id: 'identity-1',
 			user: 'user-1',
@@ -279,7 +279,7 @@ describe('SAMLAuthProtocol getIdentity to register', () => {
 			},
 		).getIdentity(
 			{ uid: 'Ada', mail: 'ada@example.com' },
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		)).rejects.toThrow(new InvalidCredentialsError());
 
 		expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
@@ -385,7 +385,7 @@ describe('createSAMLAuthRouter / (point 29.2 A)', () => {
 		expect(signFlow).toHaveBeenCalledWith(
 			{
 				purpose: 'link',
-				linkUser: 'user-1',
+				linkUserId: 'user-1',
 				redirect: null,
 				requestId: 'request-1',
 				nonce: 'YWJj',
@@ -422,7 +422,7 @@ describe('createSAMLAuthRouter /acs (point 29.2 A)', () => {
 
 		vi.mocked(verifyJWT).mockReturnValueOnce({
 			purpose: 'link',
-			linkUser: 'user-1',
+			linkUserId: 'user-1',
 			redirect: null,
 			requestId: 'request-1',
 			nonce: 'YWJj',
@@ -465,7 +465,7 @@ describe('createSAMLAuthRouter /acs (point 29.2 A)', () => {
 
 		expect(getIdentity).toHaveBeenCalledWith(
 			{ uid: 'ada' },
-			{ purpose: 'link', linkUser: 'user-1' },
+			{ purpose: 'link', linkUserId: 'user-1' },
 		);
 
 		expect(clearCookie).toHaveBeenCalledWith('saml.saml.link', {
@@ -484,7 +484,7 @@ describe('createSAMLAuthRouter /acs (point 29.2 A)', () => {
 
 		vi.mocked(verifyJWT).mockReturnValueOnce({
 			purpose: 'link',
-			linkUser: 'user-1',
+			linkUserId: 'user-1',
 			redirect: null,
 			requestId: 'request-1',
 			nonce: 'YWJj',
@@ -592,7 +592,7 @@ describe('createSAMLAuthRouter /acs (point 29.2 A)', () => {
 
 		vi.mocked(verifyJWT).mockReturnValueOnce({
 			purpose: 'register',
-			linkUser: null,
+			linkUserId: null,
 			redirect: '/admin/users/me',
 			requestId: 'request-1',
 			nonce: 'YWJj',
@@ -687,7 +687,7 @@ describe('createSAMLAuthRouter /acs', () => {
 
 		vi.mocked(verifyJWT).mockReturnValueOnce({
 			purpose: 'login',
-			linkUser: null,
+			linkUserId: null,
 			redirect: 'https://app.example.com/',
 			requestId: 'request-1',
 			nonce: 'YWJj',

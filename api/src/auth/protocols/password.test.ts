@@ -47,7 +47,7 @@ describe('PasswordAuthProtocol', () => {
 
 		await expect(passwordProtocol.getIdentity(
 			{ email: 'ada@example.com' },
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		)).resolves.toStrictEqual({
 			id: 'identity-1',
 			user: 'user-id-1',
@@ -71,7 +71,7 @@ describe('PasswordAuthProtocol', () => {
 
 		await expect(passwordProtocol.getIdentity({}, {
 			purpose: 'login',
-			linkUser: null,
+			linkUserId: null,
 		})).rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(readPasswordLoginIdentity).not.toHaveBeenCalled();
@@ -107,7 +107,7 @@ describe('PasswordAuthProtocol', () => {
 
 		await expect(passwordProtocol.getIdentity(
 			{ email: 'nobody@example.com' },
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		)).rejects.toStrictEqual(new InvalidCredentialsError());
 	});
 });

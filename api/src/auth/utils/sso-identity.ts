@@ -57,8 +57,6 @@ export type SsoProfile = {
 	provider: string;
 	identifier: string;
 	email: string | undefined;
-	/** The provider vouches for `email` */
-	emailVerified: boolean;
 	/**
 	 * The email can't create an account: unverified, and the provider requires
 	 * a verified one
@@ -97,11 +95,11 @@ export async function resolveSsoIdentity(
 	}
 
 	if (options.purpose === 'link') {
-		if (options.linkUser === null) {
+		if (options.linkUserId === null) {
 			throw new Error('A link names the account it adds the identity to');
 		}
 
-		return await linkSsoIdentity(context, ssoProfile, options.linkUser);
+		return await linkSsoIdentity(context, ssoProfile, options.linkUserId);
 	}
 
 	return await loginSsoIdentity(context, ssoProfile);
@@ -143,7 +141,7 @@ export async function loginSsoIdentity(
 export async function linkSsoIdentity(
 	context: SsoContext,
 	ssoProfile: SsoProfile,
-	linkUser: string,
+	linkUserId: string,
 ): Promise<UserIdentity> {
 	const knownIdentity = await fetchIdentityByKindValue(
 		context.knex,
@@ -151,7 +149,7 @@ export async function linkSsoIdentity(
 		ssoProfile.identifier,
 	);
 
-	if (knownIdentity && knownIdentity.user !== linkUser) {
+	if (knownIdentity && knownIdentity.user !== linkUserId) {
 		throw new RecordNotUniqueError({
 			collection: IDENTITIES_COLLECTION,
 			field: 'value',
@@ -168,8 +166,8 @@ export async function linkSsoIdentity(
 	const linkedIdentity = await transaction(context.knex, async (trx) => {
 		const trxContext = { knex: trx, schema: context.schema };
 
-		const identityId = await identitiesService(trxContext).createOne({
-			user: linkUser,
+		const identityId = await systemIdentitiesService(trxContext).createOne({
+			user: linkUserId,
 			kind: ssoProfile.provider,
 			value: ssoProfile.identifier,
 			verified: true,
@@ -181,7 +179,7 @@ export async function linkSsoIdentity(
 			scope: ssoProfile.scope,
 		});
 
-		await updateUserFields(trxContext, linkUser, updatedPayload, false);
+		await updateUserFields(trxContext, linkUserId, updatedPayload, false);
 
 		return (await fetchIdentityById(trx, identityId as string))!;
 	});
@@ -356,13 +354,13 @@ async function updateSsoIdentity(
 
 	// Point 21 A: the provider that created the account holds its oldest
 	// identity, and only it rewrites the role
-	const createdAccount = await isOldestIdentity(context, knownIdentity);
+	const isAccountCreatorIdentity = await isOldestIdentity(context, knownIdentity);
 
 	await updateUserFields(
 		context,
 		knownIdentity.user,
 		updatedPayload,
-		createdAccount,
+		isAccountCreatorIdentity,
 	);
 
 	// Point 14 A: the address the provider sent is kept on its row, never a login
@@ -377,7 +375,7 @@ async function updateSsoIdentity(
 			UserIdentity['auth_data'];
 	}
 
-	await identitiesService(context).updateOne(knownIdentity.id, identityFields);
+	await systemIdentitiesService(context).updateOne(knownIdentity.id, identityFields);
 
 	// Point 3 A: only a changed address can change what a filter context read;
 	// a login rewrites its tokens every time
@@ -404,9 +402,9 @@ async function updateUserFields(
 	context: SsoContext,
 	userId: string,
 	updatedPayload: Record<string, unknown>,
-	createdAccount: boolean,
+	isAccountCreatorIdentity: boolean,
 ): Promise<void> {
-	const omittedKeys = createdAccount
+	const omittedKeys = isAccountCreatorIdentity
 		? IDENTITY_PAYLOAD_KEYS
 		: [...IDENTITY_PAYLOAD_KEYS, 'role'];
 
@@ -443,14 +441,15 @@ export async function updateIdentityAuthData(
 	identityId: string,
 	authData: string,
 ): Promise<void> {
-	await identitiesService(context).updateOne(identityId, { auth_data: authData });
+	await systemIdentitiesService(context)
+		.updateOne(identityId, { auth_data: authData });
 }
 
 /**
  * Null accountability: the sync writes no activity and no revision, and
  * `auth_data` stays out of `directus_revisions`.
  */
-function identitiesService(context: SsoContext): UserIdentitiesService {
+function systemIdentitiesService(context: SsoContext): UserIdentitiesService {
 	return new UserIdentitiesService({
 		knex: context.knex,
 		schema: context.schema,

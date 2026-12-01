@@ -245,7 +245,7 @@ describe('OAuth2AuthProtocol getIdentity with a verified email required', () => 
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		))
 			.rejects.toThrow(new InvalidCredentialsError());
 
@@ -290,7 +290,7 @@ describe('OAuth2AuthProtocol getIdentity with a verified email required', () => 
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		);
 
 		expect(knownIdentity).toEqual({
@@ -355,7 +355,7 @@ describe('OAuth2AuthProtocol getIdentity with a verified email required', () => 
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		);
 
 		expect(knownIdentity).toEqual({
@@ -404,7 +404,7 @@ describe('OAuth2AuthProtocol getIdentity with a verified email required', () => 
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		))
 			.rejects.toThrow(new InvalidCredentialsError());
 
@@ -441,7 +441,7 @@ describe('OAuth2AuthProtocol getIdentity to register', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		)).rejects.toThrow(new InvalidCredentialsError());
 
 		expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
@@ -470,7 +470,7 @@ describe('OAuth2AuthProtocol getIdentity to register', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		)).rejects.toThrow(new InvalidCredentialsError());
 
 		expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
@@ -511,7 +511,7 @@ describe('OAuth2AuthProtocol getIdentity to register', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		);
 
 		expect(identity).toEqual({
@@ -585,7 +585,7 @@ describe('OAuth2AuthProtocol getIdentity to register', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		);
 
 		expect(identity).toEqual({

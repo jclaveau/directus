@@ -266,7 +266,7 @@ describe('a login whose identity has no account', () => {
 
 		expect(state.provider.getIdentity.mock.calls).toStrictEqual([[
 			{ password: 'nope' },
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		]]);
 	});
 
@@ -281,7 +281,7 @@ describe('a login whose identity has no account', () => {
 
 		expect(state.provider.getIdentity.mock.calls).toStrictEqual([[
 			{ password: 'nope' },
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		]]);
 	});
 });

@@ -47,11 +47,11 @@ import {
 	updateIdentityAuthData,
 } from '../utils/sso-identity.js';
 import {
-	IDENTITY_PURPOSES,
+	FLOW_PURPOSES,
 	toCallbackUrl,
 	toFlowCookieName,
 } from '../utils/sso-purpose.js';
-import { isEmailUnverified, isEmailVouched } from '../utils/verified-email.js';
+import { isEmailUnverified } from '../utils/verified-email.js';
 
 const DEFAULT_SCOPE = 'openid profile email';
 
@@ -169,7 +169,7 @@ export class OpenIDAuthProtocol extends PasswordAuthProtocol {
 			{
 				client_id: clientId,
 				...(!isPrivateKeyJwtAuthMethod && { client_secret: clientSecret }),
-				redirect_uris: IDENTITY_PURPOSES.map((flowPurpose) => {
+				redirect_uris: FLOW_PURPOSES.map((flowPurpose) => {
 					return toCallbackUrl(this.config['provider'], flowPurpose);
 				}),
 				response_types: ['code'],
@@ -352,7 +352,6 @@ export class OpenIDAuthProtocol extends PasswordAuthProtocol {
 			provider,
 			identifier,
 			email,
-			emailVerified: isEmailVouched(userInfo['email_verified']),
 			emailUnverified,
 			userInfo,
 			scope: tokenSet.scope ?? this.config['scope'] ?? DEFAULT_SCOPE,
@@ -445,7 +444,7 @@ export function createOpenIDAuthRouter(
 	 */
 	const startFlow = async (
 		res: Response,
-		flowState: { redirect: unknown; prompt: boolean; linkUser: string | null },
+		flowState: { redirect: unknown; prompt: boolean; linkUserId: string | null },
 	) => {
 		const provider = getAuthProvider(providerName) as OpenIDAuthProtocol;
 		const codeVerifier = provider.generateCodeVerifier();
@@ -484,7 +483,7 @@ export function createOpenIDAuthRouter(
 		asyncHandler(async (req, res) => {
 			const redirect = req.query['redirect'];
 
-			const linkUser = flowPurpose === 'link'
+			const linkUserId = flowPurpose === 'link'
 				? readLinkSessionUser(req)
 				: null;
 
@@ -495,7 +494,7 @@ export function createOpenIDAuthRouter(
 			return await startFlow(res, {
 				redirect,
 				prompt: !!req.query['prompt'],
-				linkUser,
+				linkUserId,
 			});
 		}),
 		respond,
@@ -522,7 +521,7 @@ export function createOpenIDAuthRouter(
 					verifier: string;
 					redirect?: string;
 					prompt: boolean;
-					linkUser?: string | null;
+					linkUserId?: string | null;
 				};
 			} catch (e: any) {
 				logger.warn(e, `[OpenID] Couldn't verify OpenID cookie`);
@@ -530,7 +529,7 @@ export function createOpenIDAuthRouter(
 				return res.redirect(`${url.toString()}?reason=${ErrorCode.InvalidCredentials}`);
 			}
 
-			const { verifier, redirect, prompt, linkUser } = tokenData;
+			const { verifier, redirect, prompt, linkUserId } = tokenData;
 
 			const accountability: Accountability = createDefaultAccountability({
 				ip: getIPFromReq(req),
@@ -567,7 +566,7 @@ export function createOpenIDAuthRouter(
 					const linkedIdentity = await getAuthProvider(providerName)
 						.getIdentity(callbackPayload, {
 							purpose: 'link',
-							linkUser: linkUser ?? null,
+							linkUserId: linkUserId ?? null,
 						});
 
 					if (redirect) {
@@ -593,7 +592,7 @@ export function createOpenIDAuthRouter(
 						return await startFlow(res, {
 							redirect,
 							prompt: true,
-							linkUser: linkUser ?? null,
+							linkUserId: linkUserId ?? null,
 						});
 					}
 

@@ -29,7 +29,7 @@ import { verifyJWT } from '../../utils/jwt.js';
 import { PasswordAuthProtocol } from './password.js';
 import { isLoginRedirectAllowed } from '../../utils/is-login-redirect-allowed.js';
 import { readLinkSessionUser } from '../utils/link-user.js';
-import { IDENTITY_PURPOSES, toFlowCookieName } from '../utils/sso-purpose.js';
+import { FLOW_PURPOSES, toFlowCookieName } from '../utils/sso-purpose.js';
 import { resolveSsoIdentity } from '../utils/sso-identity.js';
 import { isEmailUnverified } from '../utils/verified-email.js';
 
@@ -90,7 +90,6 @@ export class SAMLAuthProtocol extends PasswordAuthProtocol {
 			email: email
 ? String(email)
 : undefined,
-			emailVerified: false,
 			emailUnverified: isEmailUnverified(this.config, undefined),
 			userInfo: { ...payload },
 			scope: null,
@@ -125,7 +124,7 @@ export class SAMLAuthProtocol extends PasswordAuthProtocol {
  */
 type SamlFlowState = {
 	purpose: FlowPurpose;
-	linkUser: string | null;
+	linkUserId: string | null;
 	redirect: string | null;
 	requestId: string;
 	nonce: string;
@@ -151,7 +150,7 @@ function readFlowState(
 		return null;
 	}
 
-	for (const flowPurpose of IDENTITY_PURPOSES) {
+	for (const flowPurpose of FLOW_PURPOSES) {
 		const flowCookie = req.cookies?.[
 			toFlowCookieName('saml', providerName, flowPurpose)
 		];
@@ -216,7 +215,7 @@ export function createSAMLAuthRouter(
 				});
 			}
 
-			const linkUser = flowPurpose === 'link'
+			const linkUserId = flowPurpose === 'link'
 				? readLinkSessionUser(req)
 				: null;
 
@@ -226,7 +225,7 @@ export function createSAMLAuthRouter(
 
 			const flowState: SamlFlowState = {
 				purpose: flowPurpose,
-				linkUser,
+				linkUserId,
 				redirect: (redirect as string | undefined) ?? null,
 				requestId,
 				nonce,
@@ -325,7 +324,7 @@ export function createSAMLAuthRouter(
 					const linkedIdentity = await getAuthProvider(providerName)
 						.getIdentity(extract.attributes, {
 							purpose: 'link',
-							linkUser: flowState?.linkUser ?? null,
+							linkUserId: flowState?.linkUserId ?? null,
 						});
 
 					if (redirect) {

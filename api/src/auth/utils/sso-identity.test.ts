@@ -175,7 +175,6 @@ describe('resolveSsoIdentity for a login', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: 'ada@example.com',
-				emailVerified: true,
 				emailUnverified: false,
 				userInfo: null,
 				scope: null,
@@ -184,7 +183,7 @@ describe('resolveSsoIdentity for a login', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([[
@@ -220,7 +219,6 @@ describe('resolveSsoIdentity for a login', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: 'ada@example.com',
-				emailVerified: true,
 				emailUnverified: false,
 				userInfo: { sub: 'ada-sub', access_token: 'access' },
 				scope: 'read:user',
@@ -233,7 +231,7 @@ describe('resolveSsoIdentity for a login', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		)).resolves.toStrictEqual({ id: 'identity-1', user: 'known-user' });
 
 		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([
@@ -281,7 +279,6 @@ describe('resolveSsoIdentity for a login', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: 'ada@example.com',
-				emailVerified: true,
 				emailUnverified: false,
 				userInfo: null,
 				scope: null,
@@ -290,7 +287,7 @@ describe('resolveSsoIdentity for a login', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		);
 
 		expect(flushResponseCacheAfterCommit).not.toHaveBeenCalled();
@@ -319,7 +316,6 @@ describe('resolveSsoIdentity for a login', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailVerified: false,
 				emailUnverified: false,
 				userInfo: null,
 				scope: null,
@@ -328,7 +324,7 @@ describe('resolveSsoIdentity for a login', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUser: null },
+			{ purpose: 'login', linkUserId: null },
 		);
 
 		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([
@@ -351,7 +347,6 @@ describe('resolveSsoIdentity for a link', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailVerified: false,
 				emailUnverified: false,
 				userInfo: null,
 				scope: null,
@@ -360,7 +355,7 @@ describe('resolveSsoIdentity for a link', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'link', linkUser: null },
+			{ purpose: 'link', linkUserId: null },
 		)).rejects.toStrictEqual(
 			new Error('A link names the account it adds the identity to'),
 		);
@@ -383,7 +378,6 @@ describe('resolveSsoIdentity for a link', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailVerified: false,
 				emailUnverified: false,
 				userInfo: null,
 				scope: null,
@@ -392,7 +386,7 @@ describe('resolveSsoIdentity for a link', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'link', linkUser: 'session-user' },
+			{ purpose: 'link', linkUserId: 'session-user' },
 		)).rejects.toStrictEqual(new RecordNotUniqueError({
 			collection: 'directus_user_identities',
 			field: 'value',
@@ -421,7 +415,6 @@ describe('resolveSsoIdentity for a link', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: 'ada@example.com',
-				emailVerified: true,
 				emailUnverified: false,
 				userInfo: { sub: 'ada-sub', access_token: 'access' },
 				scope: 'read:user',
@@ -435,7 +428,7 @@ describe('resolveSsoIdentity for a link', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'link', linkUser: 'session-user' },
+			{ purpose: 'link', linkUserId: 'session-user' },
 		)).resolves.toStrictEqual({
 			id: 'identity-2',
 			user: 'session-user',
@@ -485,7 +478,6 @@ describe('resolveSsoIdentity for a link', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailVerified: false,
 				emailUnverified: false,
 				userInfo: null,
 				scope: null,
@@ -494,7 +486,7 @@ describe('resolveSsoIdentity for a link', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'link', linkUser: 'session-user' },
+			{ purpose: 'link', linkUserId: 'session-user' },
 		)).resolves.toStrictEqual({ id: 'identity-2', user: 'session-user' });
 
 		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
@@ -519,7 +511,6 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: 'ada@example.com',
-				emailVerified: true,
 				emailUnverified: false,
 				userInfo: null,
 				scope: null,
@@ -528,7 +519,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: false,
 			},
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		)).rejects.toStrictEqual(
 			new ForbiddenError({ reason: 'Public registration is disabled' }),
 		);
@@ -555,7 +546,6 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: 'ada@example.com',
-				emailVerified: false,
 				emailUnverified: true,
 				userInfo: null,
 				scope: null,
@@ -564,7 +554,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: undefined,
 			},
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([[
@@ -590,7 +580,6 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'eve-sub',
 				email: 'eve@else.test',
-				emailVerified: true,
 				emailUnverified: false,
 				userInfo: null,
 				scope: null,
@@ -599,7 +588,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: undefined,
 			},
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		)).rejects.toStrictEqual(new ForbiddenError({ reason: 'Invalid payload' }));
 
 		expect(mockedDeps.createUser).not.toHaveBeenCalled();
@@ -627,7 +616,6 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: 'ada@corp.test',
-				emailVerified: true,
 				emailUnverified: false,
 				userInfo: null,
 				scope: null,
@@ -636,7 +624,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: undefined,
 			},
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		)).resolves.toStrictEqual({ id: 'identity-1', user: 'ada' });
 	});
 
@@ -661,7 +649,6 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: 'ada@example.com',
-				emailVerified: true,
 				emailUnverified: false,
 				userInfo: null,
 				scope: null,
@@ -670,7 +657,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: undefined,
 			},
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		)).rejects.toStrictEqual(new InvalidProviderError());
 
 		expect(vi.mocked(fetchIdentityByKindValue).mock.calls).toStrictEqual([
@@ -710,7 +697,6 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: 'ada@example.com',
-				emailVerified: true,
 				emailUnverified: false,
 				userInfo: { sub: 'ada-sub', id_token: 'id' },
 				scope: 'read:user',
@@ -725,7 +711,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: undefined,
 			},
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		)).resolves.toStrictEqual({
 			id: 'identity-1',
 			user: 'new-user',
@@ -772,7 +758,6 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailVerified: false,
 				emailUnverified: false,
 				userInfo: null,
 				scope: null,
@@ -781,7 +766,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: undefined,
 			},
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		);
 
 		expect(mockedDeps.createUser.mock.calls).toStrictEqual([[{
@@ -819,7 +804,6 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailVerified: false,
 				emailUnverified: false,
 				userInfo: null,
 				scope: null,
@@ -828,7 +812,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: undefined,
 			},
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		)).rejects.toStrictEqual(new InvalidProviderError());
 	});
 
@@ -849,7 +833,6 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailVerified: false,
 				emailUnverified: false,
 				userInfo: null,
 				scope: null,
@@ -858,7 +841,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: undefined,
 			},
-			{ purpose: 'register', linkUser: null },
+			{ purpose: 'register', linkUserId: null },
 		)).rejects.toStrictEqual(
 			new Error('The user "new-user" was created without its identity'),
 		);

@@ -335,7 +335,6 @@ export class LDAPAuthProtocol extends AuthProtocol {
 			provider: this.config['provider'],
 			identifier: userInfo.dn,
 			email: userInfo.email,
-			emailVerified: false,
 			emailUnverified: isEmailUnverified(this.config, undefined),
 			userInfo: { ...userInfo },
 			scope: null,
@@ -530,7 +529,7 @@ export function createLDAPAuthRouter(
 					linkedIdentity = await getAuthProvider(provider)
 						.getIdentity(req.body, {
 							purpose: 'link',
-							linkUser: readLinkSessionUser(req),
+							linkUserId: readLinkSessionUser(req),
 						});
 				}
 				catch (error) {

@@ -111,7 +111,7 @@ export class AuthenticationService {
 		try {
 			loginIdentity = await provider.getIdentity(cloneDeep(payload), {
 				purpose: options?.purpose ?? 'login',
-				linkUser: null,
+				linkUserId: null,
 			});
 		} catch (err) {
 			await stall(STALL_TIME, timeStart);

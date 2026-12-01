@@ -51,7 +51,7 @@ import { transaction } from '../utils/transaction.js';
 import { MailService } from './mail/index.js';
 import { SettingsService } from './settings.js';
 import {
-	identitiesService,
+	systemIdentitiesService,
 	refuseNonBooleanPrimary,
 	refuseUnpatchableIdentityKeys,
 } from './user-identities.js';
@@ -658,7 +658,7 @@ export class UsersService extends ItemsService {
 
 			await service.updateOne(user.id, { password, status: 'active' });
 
-			await identitiesService({ knex: trx, schema: this.schema })
+			await systemIdentitiesService({ knex: trx, schema: this.schema })
 				.updateOne(user.emailIdentityId, { verified: true });
 		});
 	}
@@ -804,7 +804,7 @@ export class UsersService extends ItemsService {
 			}).updateOne(user.id, { status: 'active' });
 
 			// The registration mail reached this address
-			await identitiesService({ knex: trx, schema: this.schema })
+			await systemIdentitiesService({ knex: trx, schema: this.schema })
 				.updateOne(user.emailIdentityId, { verified: true });
 		});
 
@@ -917,7 +917,7 @@ export class UsersService extends ItemsService {
 
 			await service.updateOne(user.id, { password, status: 'active' }, opts);
 
-			await identitiesService({ knex: trx, schema: this.schema })
+			await systemIdentitiesService({ knex: trx, schema: this.schema })
 				.updateOne(user.emailIdentityId, { verified: true });
 		});
 	}
