@@ -66,7 +66,6 @@ const RELATION_ALIAS_KEY = `collection, ${RELATION_ALIAS_COLUMN}`;
  * with; any other error is handed back unchanged.
  */
 export function unnamedAliasCommitError(commitError: unknown): unknown {
-	return commitError;
 	const commitDetail = isObject(commitError)
 		? commitError['detail']
 		: undefined;
