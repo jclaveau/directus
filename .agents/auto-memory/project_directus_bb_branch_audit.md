@@ -23,7 +23,9 @@ tag syntax and exit rules are in its header. What the header does not say:
   and blackbox-pr.yml keeps each shard's latest attempt, so `gh run rerun --failed`
   clears a red audit. Before it, the fixed artifact name let the audit download the
   failed attempt's report (#780 run 46633597456: common digest 216a6eb1 of attempt 1
-  read in attempt 2); only a whole-run rerun cleared it.
+  read in attempt 2); only a whole-run rerun cleared it. Proven on a real rerun the
+  same day (#772 at 2c33c5dfa9, shard 4: audit passed on attempt 2); a push to the
+  base never runs the audit, so only a PR rerun can show it.
 - `// bb-unit-only:` also needs the api unit tests to run every counter it covers.
 - CLI coverage (`dumpCoverageAtExit`): a bb command always runs instrumented with
   `COVERAGE_DIR` set, and `renameSync` runs after the dump read the hit counters, so

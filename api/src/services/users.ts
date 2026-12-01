@@ -1,7 +1,6 @@
 import { useEnv } from '@directus/env';
 import {
 	ForbiddenError,
-	HitRateLimitError,
 	InvalidPayloadError,
 	RecordNotUniqueError,
 } from '@directus/errors';
@@ -30,7 +29,6 @@ import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';
 import { validateRemainingAdminUsers } from '../permissions/modules/validate-remaining-admin/validate-remaining-admin-users.js';
 import { createDefaultAccountability } from '../permissions/utils/create-default-accountability.js';
-import { createRateLimiter, RateLimiterRes } from '../rate-limiter.js';
 import {
 	getAuthProviders,
 	isPublicRegistrationOpen,
@@ -53,22 +51,13 @@ import { transaction } from '../utils/transaction.js';
 import { MailService } from './mail/index.js';
 import { SettingsService } from './settings.js';
 import {
-	refuseInvalidEmails,
+	identitiesService,
 	refuseNonBooleanPrimary,
 	refuseUnpatchableIdentityKeys,
-	UserIdentitiesService,
 } from './user-identities.js';
 
 const env = useEnv();
 const logger = useLogger();
-
-/**
- * Point 20 A: a verification mail spends the account's login attempts, in the
- * `RATE_LIMITER_DURATION` window; a login's budget, never suspending.
- */
-const verificationMailLimiter = createRateLimiter('RATE_LIMITER', {
-	keyPrefix: 'identity-verification',
-});
 
 // Bounds the bind parameters of one update and the rows one cache snapshot holds.
 const UNLINK_CHUNK_SIZE = 10_000;
@@ -167,12 +156,6 @@ export class UsersService extends ItemsService {
 		this.knex = options.knex || getDatabase();
 		this.accountability = options.accountability || null;
 		this.schema = options.schema;
-	}
-
-	/** Point 2 A: the rule lives on the identities */
-	private async checkUniqueEmails(emails: string[]): Promise<void> {
-		await new UserIdentitiesService({ knex: this.knex, schema: this.schema })
-			.checkUniqueEmails(emails);
 	}
 
 	/**
@@ -279,21 +262,6 @@ export class UsersService extends ItemsService {
 	}
 
 	/**
-	 * The addresses of the email identities a payload adds: valid emails,
-	 * held by no other account, case aside.
-	 */
-	private async checkEmailIdentityValues(
-		identityRows: Partial<UserIdentity>[],
-	): Promise<void> {
-		const emailIdentityValues = toEmailIdentityValues(identityRows);
-
-		if (emailIdentityValues.length > 0) {
-			this.validateEmail(emailIdentityValues);
-			await this.checkUniqueEmails(emailIdentityValues);
-		}
-	}
-
-	/**
 	 * Point 28 A: a row a users payload names by id is linked to that user, so
 	 * a row of another account would move to it.
 	 *
@@ -346,13 +314,6 @@ export class UsersService extends ItemsService {
 			: new Url(env['PUBLIC_URL']).addPath('admin', 'accept-invite'))
 			.setQuery('token', token)
 			.toString();
-	}
-
-	/**
-	 * Validate array of emails. Intended to be used with create/update users
-	 */
-	private validateEmail(input: string | string[]) {
-		refuseInvalidEmails(toArray(input));
 	}
 
 	/**
@@ -961,275 +922,9 @@ export class UsersService extends ItemsService {
 		});
 	}
 
-	/**
-	 * Point 6 C: adds an email identity to the account, unverified and not
-	 * primary. Point 29.1 A: it mails the address a token verifying it only
-	 * when EMAIL_VERIFICATION_ON_IDENTITY_ADD is true. Point 14 B: it takes
-	 * no password, `PATCH /users/me` sets one.
-	 *
-	 * @returns the id of the identity added
-	 */
-	async addEmailIdentity(
-		userId: string,
-		emailAddress: string,
-	): Promise<string> {
-		await this.checkEmailIdentityValues([
-			{ kind: EMAIL_IDENTITY_KIND, value: emailAddress },
-		]);
-
-		// Point 29.1 A: the add mails the token only when set to
-		const mailsVerification = env['EMAIL_VERIFICATION_ON_IDENTITY_ADD'] === true;
-
-		if (mailsVerification) {
-			await this.spendVerificationMail(userId);
-		}
-
-		const identityId = await transaction(this.knex, async (trx) => {
-			const createdId = await identitiesService({
-				knex: trx,
-				schema: this.schema,
-			}).createOne({
-				user: userId,
-				kind: EMAIL_IDENTITY_KIND,
-				value: emailAddress,
-				verified: false,
-				primary: false,
-			}) as string;
-
-			return createdId;
-		});
-
-		if (mailsVerification) {
-			this.mailIdentityVerification(identityId, emailAddress);
-		}
-
-		return identityId;
-	}
-
-	/**
-	 * Point 20 A: mails the token verifying one of the account's unverified
-	 * email identities.
-	 *
-	 * @throws ForbiddenError when the identity isn't the account's
-	 * @throws InvalidPayloadError when it is no email identity, or verified
-	 * @throws HitRateLimitError past the account's login attempts
-	 */
-	async requestIdentityVerification(
-		userId: string,
-		identityId: string,
-	): Promise<void> {
-		const userIdentities: Pick<UserIdentity, 'id' | 'kind' | 'value' | 'verified'>[]
-			= await this.knex
-				.select('id', 'kind', 'value', 'verified')
-				.from(IDENTITIES_COLLECTION)
-				.where('user', userId);
-
-		refuseForeignIdentity(userIdentities, identityId);
-
-		const mailedIdentity = userIdentities
-			.find((userIdentity) => userIdentity.id === identityId)!;
-
-		if (mailedIdentity.kind !== EMAIL_IDENTITY_KIND) {
-			throw new InvalidPayloadError({
-				reason: `The identity ${JSON.stringify(identityId)} has no address`
-					+ ' to verify',
-			});
-		}
-
-		if (mailedIdentity.verified) {
-			throw new InvalidPayloadError({
-				reason: `The identity ${JSON.stringify(identityId)} is verified`
-					+ ' already',
-			});
-		}
-
-		await this.spendVerificationMail(userId);
-		this.mailIdentityVerification(identityId, mailedIdentity.value);
-	}
-
-	/**
-	 * Point 20 A: the mailed token comes back, the address it reached is
-	 * verified.
-	 *
-	 * @throws ForbiddenError for another token's scope
-	 * @throws InvalidPayloadError when the identity is gone
-	 */
-	async verifyIdentity(token: string): Promise<void> {
-		const { identity: identityId, scope } = verifyJWT(token, getSecret()) as {
-			identity: string;
-			scope: string;
-		};
-
-		if (scope !== 'identity-verification') {
-			throw new ForbiddenError({
-				reason: 'Not an identity verification token',
-			});
-		}
-
-		await transaction(this.knex, async (trx) => {
-			const mailedIdentity: { id: string } | undefined = await trx
-				.select('id')
-				.from(IDENTITIES_COLLECTION)
-				.where({ id: identityId, kind: EMAIL_IDENTITY_KIND })
-				.first();
-
-			if (!mailedIdentity) {
-				throw new InvalidPayloadError({ reason: 'Invalid verification code' });
-			}
-
-			await identitiesService({ knex: trx, schema: this.schema })
-				.updateOne(identityId, { verified: true });
-		});
-	}
-
-	private async spendVerificationMail(userId: string): Promise<void> {
-		const { auth_login_attempts: allowedAttempts } = await new SettingsService({
-			knex: this.knex,
-			schema: this.schema,
-		}).readSingleton({ fields: ['auth_login_attempts'] });
-
-		// No attempts setting limits no login, so it limits no mail either
-		if (allowedAttempts === null || allowedAttempts === undefined) {
-			return;
-		}
-
-		verificationMailLimiter.points = allowedAttempts;
-
-		try {
-			await verificationMailLimiter.consume(userId);
-		}
-		catch (error) {
-			if (error instanceof RateLimiterRes) {
-				throw new HitRateLimitError({
-					limit: allowedAttempts,
-					reset: new Date(Date.now() + error.msBeforeNext),
-				});
-			}
-
-			throw error;
-		}
-	}
-
-	private mailIdentityVerification(
-		identityId: string,
-		emailAddress: string,
-	): void {
-		const token = jwt.sign(
-			{ identity: identityId, scope: 'identity-verification' },
-			getSecret(),
-			{
-				expiresIn: env['EMAIL_VERIFICATION_TOKEN_TTL'] as StringValue | number,
-				issuer: 'directus',
-			},
-		);
-
-		const verificationUrl = new Url(env['PUBLIC_URL'])
-			.addPath('users', 'identities', 'verify-email')
-			.setQuery('token', token)
-			.toString();
-
-		new MailService({ schema: this.schema, knex: this.knex, accountability: null })
-			.send({
-				to: emailAddress,
-				subject: 'Verify your email address',
-				text: `Verify this address: ${verificationUrl}`,
-			})
-			.catch((error) => {
-				logger.error(error, `Could not send address verification mail`);
-			});
-	}
-
-	/**
-	 * Point 6 C: an identity's `primary` is written, never its `value`. The
-	 * account's other identity flagged `primary` loses the flag.
-	 *
-	 * @throws ForbiddenError when the identity isn't the account's
-	 * @throws InvalidPayloadError on any key but `primary`
-	 */
-	async updateIdentity(
-		userId: string,
-		identityId: string,
-		data: Partial<UserIdentity>,
-	): Promise<void> {
-		refuseUnpatchableIdentityKeys([data]);
-
-		await transaction(this.knex, async (trx) => {
-			// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent writes of one
-			// account's identities both read the rows before either writes
-			const userIdentities: { id: string }[] = await trx
-				.select('id')
-				.from(IDENTITIES_COLLECTION)
-				.where('user', userId)
-				.forUpdate();
-
-			refuseForeignIdentity(userIdentities, identityId);
-
-			if (data.primary === undefined) {
-				return;
-			}
-
-			// Rule 17 A: the service unflags the account's other identities
-			await identitiesService({ knex: trx, schema: this.schema })
-				.updateOne(identityId, { primary: data.primary });
-		});
-	}
-
-	/**
-	 * Point 4: removes one of the account's identities and the sessions it
-	 * opened. An account left with no identity flagged `primary` is shown by
-	 * its oldest.
-	 *
-	 * @throws ForbiddenError when the identity isn't the account's
-	 * @throws InvalidPayloadError when it is the account's last identity
-	 */
-	async removeIdentity(userId: string, identityId: string): Promise<void> {
-		await transaction(this.knex, async (trx) => {
-			// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent writes of one
-			// account's identities both read the rows before either writes
-			const userIdentities: { id: string }[] = await trx
-				.select('id')
-				.from(IDENTITIES_COLLECTION)
-				.where('user', userId)
-				.forUpdate();
-
-			refuseForeignIdentity(userIdentities, identityId);
-
-			// Point 2 A: the service refuses the account's last identity
-			await identitiesService({ knex: trx, schema: this.schema })
-				.deleteOne(identityId);
-		});
-	}
-
 	private async clearCaches(opts?: MutationOptions) {
 		await clearCachesAfterCommit(this.knex, this.cache, opts);
 	}
-}
-
-function refuseForeignIdentity(
-	userIdentities: { id: string }[],
-	identityId: string,
-): void {
-	if (!userIdentities.some((userIdentity) => userIdentity.id === identityId)) {
-		throw new ForbiddenError({
-			reason: `The identity ${JSON.stringify(identityId)} isn't one of the`
-				+ ' account\'s',
-		});
-	}
-}
-
-/**
- * Null accountability: an identity write the account's owner asked through
- * its own endpoints, checked there, writes no revision.
- */
-function identitiesService(context: {
-	knex: Knex;
-	schema: AbstractServiceOptions['schema'];
-}): UserIdentitiesService {
-	return new UserIdentitiesService({
-		knex: context.knex,
-		schema: context.schema,
-		accountability: null,
-	});
 }
 
 export type PublicRegistrationSettings = {
