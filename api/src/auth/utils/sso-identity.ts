@@ -57,8 +57,6 @@ export type SsoProfile = {
 	provider: string;
 	identifier: string;
 	email: string | undefined;
-	/** The provider vouches for `email` */
-	emailVerified: boolean;
 	/**
 	 * The email can't create an account: unverified, and the provider requires
 	 * a verified one

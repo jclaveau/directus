@@ -49,7 +49,7 @@ import {
 	toCallbackUrl,
 	toFlowCookieName,
 } from '../utils/sso-purpose.js';
-import { isEmailUnverified, isEmailVouched } from '../utils/verified-email.js';
+import { isEmailUnverified } from '../utils/verified-email.js';
 
 const DEFAULT_SCOPE = 'email';
 
@@ -270,9 +270,6 @@ export class OAuth2AuthProtocol extends PasswordAuthProtocol {
 			provider,
 			identifier,
 			email,
-			emailVerified: emailVerifiedKey === undefined
-				? false
-				: isEmailVouched(userInfo[emailVerifiedKey]),
 			emailUnverified,
 			userInfo,
 			scope: tokenSet.scope ?? this.config['scope'] ?? DEFAULT_SCOPE,

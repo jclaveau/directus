@@ -335,7 +335,6 @@ export class LDAPAuthProtocol extends AuthProtocol {
 			provider: this.config['provider'],
 			identifier: userInfo.dn,
 			email: userInfo.email,
-			emailVerified: false,
 			emailUnverified: isEmailUnverified(this.config, undefined),
 			userInfo: { ...userInfo },
 			scope: null,

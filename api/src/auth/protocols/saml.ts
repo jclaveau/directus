@@ -90,7 +90,6 @@ export class SAMLAuthProtocol extends PasswordAuthProtocol {
 			email: email
 ? String(email)
 : undefined,
-			emailVerified: false,
 			emailUnverified: isEmailUnverified(this.config, undefined),
 			userInfo: { ...payload },
 			scope: null,

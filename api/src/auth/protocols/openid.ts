@@ -51,7 +51,7 @@ import {
 	toCallbackUrl,
 	toFlowCookieName,
 } from '../utils/sso-purpose.js';
-import { isEmailUnverified, isEmailVouched } from '../utils/verified-email.js';
+import { isEmailUnverified } from '../utils/verified-email.js';
 
 const DEFAULT_SCOPE = 'openid profile email';
 
@@ -352,7 +352,6 @@ export class OpenIDAuthProtocol extends PasswordAuthProtocol {
 			provider,
 			identifier,
 			email,
-			emailVerified: isEmailVouched(userInfo['email_verified']),
 			emailUnverified,
 			userInfo,
 			scope: tokenSet.scope ?? this.config['scope'] ?? DEFAULT_SCOPE,
