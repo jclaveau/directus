@@ -1,4 +1,5 @@
 import type { Snapshot, SnapshotDiff } from '@directus/types';
+import { oneLine } from '@directus/utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FieldsService } from '../services/fields.js';
 import { applyDiff } from './apply-diff.js';
@@ -62,6 +63,12 @@ vi.mock('../services/fields.js', () => {
 					newField: { field: string },
 				) => {
 					savedOrder.push(`field ${collection}.${newField.field}`);
+				}),
+				updateField: vi.fn(async (
+					collection: string,
+					newValues: { field: string },
+				) => {
+					savedOrder.push(`field update ${collection}.${newValues.field}`);
 				}),
 			};
 		}),
@@ -179,5 +186,65 @@ describe('applyDiff of a relational alias', () => {
 		);
 
 		expect(getSchema).toHaveBeenCalledTimes(2);
+	});
+
+	it(oneLine`
+		edits an alias into an o2m once the relation naming it is created
+	`, async () => {
+		await applyDiff(
+			{
+				collections: [],
+				fields: [
+					{
+						collection: 'pin_owner',
+						field: 'extra',
+						type: 'alias',
+						meta: { special: ['alias', 'no-data'] },
+					},
+				],
+				relations: [],
+			} as unknown as Snapshot,
+			{
+				collections: [],
+				fields: [
+					{
+						collection: 'pin_owner',
+						field: 'extra',
+						diff: [
+							{
+								kind: 'E',
+								path: ['meta', 'special'],
+								lhs: ['alias', 'no-data'],
+								rhs: ['o2m'],
+							},
+						],
+					},
+				],
+				relations: [
+					{
+						collection: 'pin_item',
+						field: 'owner',
+						related_collection: 'pin_owner',
+						diff: [
+							{
+								kind: 'N',
+								rhs: {
+									collection: 'pin_item',
+									field: 'owner',
+									related_collection: 'pin_owner',
+									meta: { one_field: 'extra' },
+								},
+							},
+						],
+					},
+				],
+			} as unknown as SnapshotDiff,
+			{ database: {} as any },
+		);
+
+		expect(savedOrder).toEqual([
+			'relation pin_item.owner',
+			'field update pin_owner.extra',
+		]);
 	});
 });
