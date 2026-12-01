@@ -751,7 +751,7 @@ describe('validateOutOfScopeFeaturesEnv', () => {
 		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
 			[
 				'"OUT_OF_SCOPE_FEATURES_ALLOWED" Environment Variable names "ldapp",'
-					+ ' which is not one of ldap, oauth2, openid, saml,'
+					+ ' which is not one of ldap, saml,'
 					+ ' websockets-graphql, extensions-auto-reload, shares,'
 					+ ' comments.',
 			],

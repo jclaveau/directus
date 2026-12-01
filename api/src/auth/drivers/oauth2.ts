@@ -60,7 +60,7 @@ export class OAuth2AuthDriver extends PasswordAuthDriver {
 	config: Record<string, any>;
 	roleMap: RoleMap;
 
-	constructor(options: AuthDriverOptions, config: Record<string, any>) { // bb-out-of-scope: #622 OAuth2 login
+	constructor(options: AuthDriverOptions, config: Record<string, any>) {
 		super(options, config);
 
 		const logger = useLogger();
@@ -131,7 +131,7 @@ export class OAuth2AuthDriver extends PasswordAuthDriver {
 		codeVerifier: string,
 		prompt = false,
 		flowPurpose: FlowPurpose = 'login',
-	): string { // bb-out-of-scope: #622 OAuth2 login
+	): string {
 		const { plainCodeChallenge } = this.config;
 
 		try {
@@ -160,7 +160,7 @@ export class OAuth2AuthDriver extends PasswordAuthDriver {
 	override async getIdentity(
 		payload: Record<string, any>,
 		options: IdentityLookupOptions,
-	): Promise<UserIdentity> { // bb-out-of-scope: #622 OAuth2 login
+	): Promise<UserIdentity> {
 		const logger = useLogger();
 
 		if (!payload['code'] || !payload['codeVerifier'] || !payload['state']) {
@@ -291,7 +291,7 @@ export class OAuth2AuthDriver extends PasswordAuthDriver {
 		return this.refresh(user);
 	}
 
-	override async refresh(user: User): Promise<void> { // bb-out-of-scope: #622 OAuth2 login
+	override async refresh(user: User): Promise<void> {
 		const logger = useLogger();
 
 		let authData = user.identity?.auth_data as AuthData;
@@ -352,7 +352,7 @@ const handleError = (e: any) => {
 export function createOAuth2AuthRouter(
 	providerName: string,
 	flowPurpose: FlowPurpose = 'login',
-): Router { // bb-out-of-scope: #622 OAuth2 login
+): Router {
 	const router = Router();
 	const env = useEnv();
 	const cookieName = toFlowCookieName('oauth2', providerName, flowPurpose);

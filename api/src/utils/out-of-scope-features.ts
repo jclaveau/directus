@@ -7,8 +7,6 @@ import { ServiceUnavailableError } from '@directus/errors';
  */
 export const OUT_OF_SCOPE_FEATURE_ISSUES: Record<string, string> = {
 	'ldap': '#619',
-	'oauth2': '#622',
-	'openid': '#622',
 	'saml': '#777',
 	'websockets-graphql': '#756',
 	'extensions-auto-reload': '#627',

@@ -62,7 +62,7 @@ export class OpenIDAuthDriver extends PasswordAuthDriver {
 	config: Record<string, any>;
 	roleMap: RoleMap;
 
-	constructor(options: AuthDriverOptions, config: Record<string, any>) { // bb-out-of-scope: #622 OpenID login
+	constructor(options: AuthDriverOptions, config: Record<string, any>) {
 		super(options, config);
 
 		const logger = useLogger();
@@ -121,7 +121,7 @@ export class OpenIDAuthDriver extends PasswordAuthDriver {
 		});
 	}
 
-	private async getClient() { // bb-out-of-scope: #622 OpenID login
+	private async getClient() {
 		if (this.client) return this.client;
 
 		const logger = useLogger();
@@ -200,7 +200,7 @@ export class OpenIDAuthDriver extends PasswordAuthDriver {
 		codeVerifier: string,
 		prompt = false,
 		flowPurpose: FlowPurpose = 'login',
-	): Promise<string> { // bb-out-of-scope: #622 OpenID login
+	): Promise<string> {
 		const { plainCodeChallenge } = this.config;
 
 		try {
@@ -231,7 +231,7 @@ export class OpenIDAuthDriver extends PasswordAuthDriver {
 	override async getIdentity(
 		payload: Record<string, any>,
 		options: IdentityLookupOptions,
-	): Promise<UserIdentity> { // bb-out-of-scope: #622 OpenID login
+	): Promise<UserIdentity> {
 		const logger = useLogger();
 
 		if (!payload['code'] || !payload['codeVerifier'] || !payload['state']) {
@@ -371,7 +371,7 @@ export class OpenIDAuthDriver extends PasswordAuthDriver {
 		return this.refresh(user);
 	}
 
-	override async refresh(user: User): Promise<void> { // bb-out-of-scope: #622 OpenID login
+	override async refresh(user: User): Promise<void> {
 		const logger = useLogger();
 
 		let authData = user.identity?.auth_data as AuthData;
@@ -433,7 +433,7 @@ const handleError = (e: any) => {
 export function createOpenIDAuthRouter(
 	providerName: string,
 	flowPurpose: FlowPurpose = 'login',
-): Router { // bb-out-of-scope: #622 OpenID login
+): Router {
 	const router = Router();
 	const env = useEnv();
 	const cookieName = toFlowCookieName('openid', providerName, flowPurpose);

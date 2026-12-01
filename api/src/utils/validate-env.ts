@@ -357,7 +357,7 @@ export function validateAuthProvidersEnv(): void {
 }
 
 /** The out-of-scope features an `AUTH_<NAME>_DRIVER` turns on, by its value. */
-const OUT_OF_SCOPE_AUTH_DRIVERS = ['ldap', 'oauth2', 'openid', 'saml'];
+const OUT_OF_SCOPE_AUTH_DRIVERS = ['ldap', 'saml'];
 
 /**
  * Refuse a deployment turning on an out-of-scope feature it did not name in

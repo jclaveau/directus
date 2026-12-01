@@ -5,8 +5,8 @@ Feature: An instance starts on a feature out of the tested scope only when allow
     refusal before it exits.
   - An instance starts from the shared environment, which turns on the SAML
     login (AUTH_SAML_DRIVER "saml") and the GraphQL websocket, and allows
-    saml,oauth2,openid,websockets-graphql,shares,comments. The variables a
-    scenario lists override it.
+    saml,websockets-graphql,shares,comments. The variables a scenario lists
+    override it.
   - An instance logs JSON lines (LOG_STYLE raw): an errors cell lists every
     message it logs at the error level, in their order.
   - The ldap login refuses a payload with no password before it reaches the
@@ -29,31 +29,30 @@ Feature: An instance starts on a feature out of the tested scope only when allow
       |   out of the tested scope (#619): add "ldap" to                |
       |   OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.            |
 
-  Scenario: an instance with an oauth2 auth driver it did not allow refuses to start
+  Scenario: an instance runs the oauth2 and openid auth drivers without allowing them
     When an instance starts with these variables:
-      | variable                      | value              |
-      | AUTH_PROVIDERS                | corp               |
-      | AUTH_CORP_DRIVER              | oauth2             |
-      | OUT_OF_SCOPE_FEATURES_ALLOWED | websockets-graphql |
-    Then it exits with code 1, logging these errors:
-      | errors                                                           |
-      | - >-                                                             |+
-      |   "AUTH_CORP_DRIVER" Environment Variable is "oauth2", a feature |
-      |   out of the tested scope (#622): add "oauth2" to                |
-      |   OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.              |
-
-  Scenario: an instance with an openid auth driver it did not allow refuses to start
-    When an instance starts with these variables:
-      | variable                      | value              |
-      | AUTH_PROVIDERS                | corp               |
-      | AUTH_CORP_DRIVER              | openid             |
-      | OUT_OF_SCOPE_FEATURES_ALLOWED | websockets-graphql |
-    Then it exits with code 1, logging these errors:
-      | errors                                                           |
-      | - >-                                                             |+
-      |   "AUTH_CORP_DRIVER" Environment Variable is "openid", a feature |
-      |   out of the tested scope (#622): add "openid" to                |
-      |   OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.              |
+      | variable                        | value                        |
+      | AUTH_PROVIDERS                  | hub,corp                     |
+      | AUTH_HUB_DRIVER                 | oauth2                       |
+      | AUTH_HUB_AUTHORIZE_URL          | http://127.0.0.1:1/authorize |
+      | AUTH_HUB_ACCESS_URL             | http://127.0.0.1:1/token     |
+      | AUTH_HUB_PROFILE_URL            | http://127.0.0.1:1/userinfo  |
+      | AUTH_HUB_CLIENT_ID              | hub-client                   |
+      | AUTH_HUB_CLIENT_SECRET          | hub-secret                   |
+      | AUTH_HUB_REQUIRE_VERIFIED_EMAIL | false                        |
+      | AUTH_CORP_DRIVER                | openid                       |
+      | AUTH_CORP_ISSUER_URL            | http://127.0.0.1:1           |
+      | AUTH_CORP_CLIENT_ID             | corp-client                  |
+      | AUTH_CORP_CLIENT_SECRET         | corp-secret                  |
+    Then these requests get these responses:
+      | request     | response             |
+      | method: GET | code: 200            |+
+      | path: /auth | body:                |
+      |             |   data:              |
+      |             |     - name: hub      |
+      |             |       driver: oauth2 |
+      |             |     - name: corp     |
+      |             |       driver: openid |
 
   Scenario: an instance with the saml auth driver it did not allow refuses to start
     When an instance starts with these variables:
@@ -98,7 +97,7 @@ Feature: An instance starts on a feature out of the tested scope only when allow
       | errors                                                       |
       | - >-                                                         |+
       |   "OUT_OF_SCOPE_FEATURES_ALLOWED" Environment Variable names |
-      |   "ldapp", which is not one of ldap, oauth2, openid, saml,   |
+      |   "ldapp", which is not one of ldap, saml,                   |
       |   websockets-graphql, extensions-auto-reload, shares,        |
       |   comments.                                                  |
 
@@ -111,7 +110,7 @@ Feature: An instance starts on a feature out of the tested scope only when allow
       | errors                                                         |
       | - >-                                                           |+
       |   "OUT_OF_SCOPE_FEATURES_ALLOWED" Environment Variable names   |
-      |   "ldapp", which is not one of ldap, oauth2, openid, saml,     |
+      |   "ldapp", which is not one of ldap, saml,                     |
       |   websockets-graphql, extensions-auto-reload, shares,          |
       |   comments.                                                    |
       | - >-                                                           |+
