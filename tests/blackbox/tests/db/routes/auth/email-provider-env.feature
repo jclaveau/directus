@@ -231,6 +231,28 @@ Feature: The password login is the email provider, listed like any other
       |             |       label: Work account |
       |             |       icon: google        |
 
+  Scenario: an instance mounts the routes of a provider its preset gives a protocol
+    Given the presets bundle is installed
+    When an instance starts with these variables:
+      | variable                                  | value              |
+      | AUTH_PROVIDERS                            | email,google       |
+      | AUTH_GOOGLE_PRESET                        | google             |
+      | AUTH_GOOGLE_ISSUER_URL                    | http://127.0.0.1:1 |
+      | AUTH_GOOGLE_CLIENT_ID                     | google-client      |
+      | AUTH_GOOGLE_CLIENT_SECRET                 | google-secret      |
+      | AUTH_GOOGLE_ISSUER_DISCOVERY_MUST_SUCCEED | false              |
+    Then these requests get these responses:
+      | request                           | response                            |
+      | method: GET                       | code: 302                           |+
+      | path: /auth/login/google          |                                     |
+      | method: GET                       | code: 403                           |+
+      | path: /users/me/identities/google | body:                               |
+      |                                   |   errors:                           |
+      |                                   |     - message: >-                   |
+      |                                   |         Linking an identity         |
+      |                                   |         requires a logged-in        |
+      |                                   |         session                     |
+
   Scenario: an instance whose AUTH_<P>_PRESET names no preset refuses to start
     Given the presets bundle is installed
     When an instance starts with these variables:
