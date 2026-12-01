@@ -1,4 +1,5 @@
 import type { MaybeWithMeta, User, UserIdentity } from '@directus/types';
+import { EMAIL_IDENTITY_KIND } from '../auth/utils/user-identities.js';
 
 export function userName(user: MaybeWithMeta<Partial<User>>): string {
 	if (!user) {
@@ -16,7 +17,7 @@ export function userName(user: MaybeWithMeta<Partial<User>>): string {
 	const firstIdentity = findFirstIdentity(user.identities ?? []);
 
 	// An SSO identity's value is the provider's identifier, never shown
-	if (firstIdentity?.kind === 'email' && firstIdentity.value) {
+	if (firstIdentity?.kind === EMAIL_IDENTITY_KIND && firstIdentity.value) {
 		return firstIdentity.value;
 	}
 

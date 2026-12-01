@@ -25,6 +25,7 @@ import {
 	createOpenIDAuthRouter,
 	createSAMLAuthRouter,
 } from '../auth/drivers/index.js';
+import { EMAIL_IDENTITY_KIND } from '../auth/utils/user-identities.js';
 import type { FlowPurpose } from '../types/index.js';
 import asyncHandler from '../utils/async-handler.js';
 import { getAuthProviders } from '../utils/get-auth-providers.js';
@@ -314,7 +315,7 @@ router.delete(
 );
 
 const addIdentitySchema = Joi.object({
-	kind: Joi.string().valid('email')
+	kind: Joi.string().valid(EMAIL_IDENTITY_KIND)
 		.required(),
 	value: Joi.string().email()
 		.required(),
