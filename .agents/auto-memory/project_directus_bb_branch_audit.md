@@ -1,6 +1,6 @@
 ---
 name: project_directus_bb_branch_audit
-description: Blackbox branch audit (PR #769) — how to place bb-unit-only / bb-out-of-scope tags; gaps never fail it, a tag on code blackbox fully runs does; a failed-jobs-only rerun may leave it red, a whole-run rerun cleared it (#780)
+description: Blackbox branch audit (PR #769) — how to place bb-unit-only / bb-out-of-scope tags; gaps never fail it, a tag on code blackbox fully runs does; a failed-jobs rerun clears it since 115b361467
 metadata:
   author: Jean Claveau
   type: project
@@ -19,12 +19,11 @@ tag syntax and exit rules are in its header. What the header does not say:
   strip step failed, cf7824d925).
 - Red unit tests leave no unit coverage artifact, so the branch audit fails too
   (#772, cf5a52e27f): fix the units first, the tags are not at fault.
-- `gh run rerun --failed` may not clear a red audit (#780, 2026-12-01): `common` passed
-  on attempt 2, the audit failed again on the same `translate.ts:42` error. Session
-  diagnosis (artifacts not re-checked here): the audit also read the failed attempt's
-  `common` coverage, the attempt that ran the sqlite branch. Rerun the WHOLE blackbox
-  run (one upload per shard): that cleared it (#780, 95 checks pass, none fail). An
-  issue for the harness defect was offered to jean, unanswered.
+- Since 115b361467 (2026-12-01) the coverage artifacts carry `-attempt-<run_attempt>`
+  and blackbox-pr.yml keeps each shard's latest attempt, so `gh run rerun --failed`
+  clears a red audit. Before it, the fixed artifact name let the audit download the
+  failed attempt's report (#780 run 46633597456: common digest 216a6eb1 of attempt 1
+  read in attempt 2); only a whole-run rerun cleared it.
 - `// bb-unit-only:` also needs the api unit tests to run every counter it covers.
 - CLI coverage (`dumpCoverageAtExit`): a bb command always runs instrumented with
   `COVERAGE_DIR` set, and `renameSync` runs after the dump read the hit counters, so
