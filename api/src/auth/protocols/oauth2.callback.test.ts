@@ -1,5 +1,6 @@
 import { ForbiddenError, InvalidTokenError } from '@directus/errors';
 import { oneLine } from '@directus/utils';
+import jwt from 'jsonwebtoken';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { getAuthProvider } from '../../auth.js';
 import { verifyJWT } from '../../utils/jwt.js';
@@ -246,4 +247,60 @@ test('an oauth2 login on a revoked token prompts again', async () => {
 	expect(res.redirect).toHaveBeenCalledWith(
 		'./?redirect=http://localhost:8055/admin&prompt=true',
 	);
+});
+
+test(oneLine`
+	an oauth2 link on a revoked token signs its cookie again (point 26 C)
+`, async () => {
+	vi.mocked(verifyJWT).mockReturnValue({
+		verifier: 'verifier',
+		redirect: 'http://localhost:8055/admin/users/me',
+		prompt: false,
+		linkUser: 'user-1',
+	});
+
+	const generateAuthUrl = vi.fn(() => 'https://idp.example.com/authorize');
+
+	// as: the route reads the link and code-flow methods only
+	vi.mocked(getAuthProvider).mockReturnValue({
+		getIdentity: async () => {
+			throw new InvalidTokenError();
+		},
+		generateCodeVerifier: () => 'verifier-2',
+		generateAuthUrl,
+	} as any);
+
+	const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+	// as: express types no layer's route, the test calls its handler
+	await (createOAuth2AuthRouter('sso', 'link').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/callback' && layer.route.methods.get;
+		})
+		.route.stack[0].handle(
+			{
+				cookies: {},
+				ip: '127.0.0.1',
+				query: { code: 'code' },
+				get: () => undefined,
+			},
+			res,
+			vi.fn(),
+		);
+
+	expect(res.cookie).toHaveBeenCalledWith(
+		'oauth2.sso.link',
+		expect.any(String),
+		{ httpOnly: true, sameSite: 'lax' },
+	);
+
+	expect(jwt.decode(res.cookie.mock.calls[0]![1])).toMatchObject({
+		verifier: 'verifier-2',
+		redirect: 'http://localhost:8055/admin/users/me',
+		prompt: true,
+		linkUser: 'user-1',
+	});
+
+	expect(generateAuthUrl).toHaveBeenCalledWith('verifier-2', true, 'link');
+	expect(res.redirect).toHaveBeenCalledWith('https://idp.example.com/authorize');
 });
