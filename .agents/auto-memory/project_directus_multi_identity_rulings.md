@@ -791,3 +791,11 @@ logout call the provider that opened the session.
 - **Ruled 2026-12-01: 54 B** (#782): the Docker image ships the oauth2 + openid
   protocol bundles only; saml (#777) + ldap (#619) stay opt-in, installed by the
   deploy. Sent to the #782 builder to build (red first).
+- **Built 2026-12-01:** #782 head `d787852559`: 54 B (image ships oauth2, openid +
+  presets bundles via `packages/core-extensions/image-bundles.json`, `link:` deps;
+  no CI builds the image, Dockerfile loop checked by hand only). Autoreview 100%
+  (comment 7328286632), fixed verifyPassword instanceof → isDirectusError across
+  bundles. CodeQL #102/#103 = moved #10/#11/#14/#15 (open on base); limiter off by
+  default, so #67's dismiss reason does not hold. Open: 56 (presets in image), 61
+  (empty AUTH_<P>_PROTOCOL beside a preset), 62 (preset string 'false'), 63 (log
+  text), 16 renames awaiting go. #627 gained points 5-6 (reload, partial bundle).
