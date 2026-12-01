@@ -55,8 +55,9 @@ export async function applyDiff(
 	await transaction(database, async (trx) => {
 		const collectionsService = new CollectionsService({ knex: trx, schema });
 
-		// A relational alias is refused until a relation names it, so it is
-		// created once the relations are.
+		// createField refuses a relational alias no relation names yet: one on an
+		// existing collection waits for the relations. A new collection's go in
+		// with it, the foreign key checking them at commit.
 		const relationalAliasesToCreate: { collection: string; newField: Field }[] = [];
 
 		const getNestedCollectionsToCreate = (currentLevelCollection: string) =>
