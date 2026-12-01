@@ -353,3 +353,62 @@ Feature: An applied schema diff updates and deletes a relation
       | path: /collections/diff_alias_owner            |                              |
       | method: DELETE                                 | code: 204                    |+
       | path: /collections/diff_alias_new_owner        |                              |
+
+  Scenario: a diff creating a collection whose o2m alias no relation names is refused
+    Then these requests get these responses:
+      | request                                        | response                     |
+      | method: POST                                   | code: 200                    |+
+      | path: /schema/diff                             |                              |
+      | query:                                         |                              |
+      |   force: 'true'                                |                              |
+      | payload:                                       |                              |
+      |   version: 1                                   |                              |
+      |   directus: '0'                                |                              |
+      |   collections: []                              |                              |
+      |   fields: []                                   |                              |
+      |   relations: []                                |                              |
+      | remember:                                      |                              |
+      |   unnamed_hash: body.data.hash                 |                              |
+      | method: POST                                   | code: 400                    |+
+      | path: /schema/apply                            | body:                        |
+      | retry_stale_hash: unnamed_hash                 |   errors:                    |
+      | payload:                                       |     - message: >-            |
+      |   hash: <unnamed_hash>                         |         Invalid payload.     |
+      |   diff:                                        |         Field "items" of     |
+      |     collections:                               |         "diff_unnamed_owner" |
+      |       - collection: diff_unnamed_owner         |         is an o2m alias no   |
+      |         diff:                                  |         relation names in    |
+      |           - kind: N                            |         one_field.           |
+      |             rhs:                               |                              |
+      |               collection: diff_unnamed_owner   |                              |
+      |               meta: {}                         |                              |
+      |               schema:                          |                              |
+      |                 name: diff_unnamed_owner       |                              |
+      |     fields:                                    |                              |
+      |       - collection: diff_unnamed_owner         |                              |
+      |         field: id                              |                              |
+      |         diff:                                  |                              |
+      |           - kind: N                            |                              |
+      |             rhs:                               |                              |
+      |               collection: diff_unnamed_owner   |                              |
+      |               field: id                        |                              |
+      |               type: integer                    |                              |
+      |               meta: null                       |                              |
+      |               schema:                          |                              |
+      |                 is_primary_key: true           |                              |
+      |                 has_auto_increment: true       |                              |
+      |       - collection: diff_unnamed_owner         |                              |
+      |         field: items                           |                              |
+      |         diff:                                  |                              |
+      |           - kind: N                            |                              |
+      |             rhs:                               |                              |
+      |               collection: diff_unnamed_owner   |                              |
+      |               field: items                     |                              |
+      |               type: alias                      |                              |
+      |               meta:                            |                              |
+      |                 special:                       |                              |
+      |                   - o2m                        |                              |
+      |               schema: null                     |                              |
+      |     relations: []                              |                              |
+      | method: GET                                    | code: 403                    |+
+      | path: /collections/diff_unnamed_owner          |                              |
