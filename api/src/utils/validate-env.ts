@@ -1,4 +1,9 @@
-import { type EnvVarName, useEnv } from '@directus/env';
+import {
+	castEnvVarValue,
+	type EnvVarName,
+	getDefaultType,
+	useEnv,
+} from '@directus/env';
 import { parse as parseBytesConfiguration } from 'bytes';
 import { validateHeaderName } from 'node:http';
 import { listAuthProtocolNames } from '../auth/protocol-registry.js';
@@ -395,6 +400,13 @@ export function validateAuthProtocolsEnv(): void {
 					+ ` ${JSON.stringify(protocolEnvVarName)} is not set.`,
 			);
 		}
+		// Rule 61 B: an empty variable would hide the preset's protocol
+		else if (protocolName === '') {
+			refusalMessages.push(
+				`${JSON.stringify(protocolEnvVarName)} is empty: unset it to take`
+					+ ` the protocol of its preset ${JSON.stringify(presetName)}.`,
+			);
+		}
 		else if (!protocolName) {
 			refusalMessages.push(
 				`AUTH_PROVIDERS lists ${JSON.stringify(providerName)}, but neither`
@@ -487,10 +499,17 @@ function applyAuthProviderPreset(
 	}
 
 	for (const [presetVarSuffix, presetValue] of Object.entries(presetVars)) {
+		const presetEnvVarFullName = `${envVarPrefix}${presetVarSuffix}`;
+
 		// The env wins over the preset
-		if (env[`${envVarPrefix}${presetVarSuffix}`] === undefined) {
-			env[`${envVarPrefix}${presetVarSuffix}`] = presetValue;
+		if (env[presetEnvVarFullName] !== undefined) {
+			continue;
 		}
+
+		// Rule 62 A: a preset's string casts the way the env's own does
+		env[presetEnvVarFullName] = typeof presetValue === 'string'
+			? castEnvVarValue(presetValue, getDefaultType(presetEnvVarFullName))
+			: presetValue;
 	}
 
 	return null;
