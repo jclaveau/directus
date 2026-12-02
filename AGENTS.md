@@ -26,8 +26,9 @@ Directus is a real-time API + App dashboard for SQL databases; this is a pnpm mo
 - **Default / work branch: `v11.10.1-hhh-dev`.** Base new work on it and open PRs into
   it. `main` is a clean upstream mirror, not the work branch.
 - **No Prettier.** Formatting and style are owned by `eslint.style.config.js`, enforced
-  **diff-scoped** (added lines only) via `pnpm lint:style:changes`. Do not add prettier
-  config or run `prettier` — it is not installed.
+  **diff-scoped** (added lines only) via `pnpm lint:added-lines <base>` (`--fix`
+  repairs only those lines). Do not add prettier config or run `prettier` — it is not
+  installed.
 - `.claude/` ships PostToolUse hooks that auto-`--fix` edited files with eslint and
   stylelint.
 
@@ -47,7 +48,8 @@ cd api && pnpm dev                  # API on :8055 (hot reload)
 cd app && pnpm dev                  # App on :8080 (Vite HMR)
 
 pnpm lint                           # ESLint (base config, whole repo)
-pnpm lint:style:changes             # STYLE GATE: eslint.style over lines added vs base
+pnpm lint:added-lines <base>        # STYLE GATE: eslint.style over lines added vs <base>
+pnpm lint:added-lines <base> --fix  # same, fixing ONLY added lines (never upstream ones)
 pnpm lint:style                     # Stylelint for CSS/SCSS/Vue
 
 pnpm test                           # all unit tests
@@ -61,7 +63,7 @@ pnpm test:blackbox                  # blackbox suite (builds a dist first)
 - TypeScript + ES modules for all new code.
 - Two ESLint configs: `eslint.config.js` (base, close to upstream) applied repo-wide by
   `pnpm lint`; `eslint.style.config.js` (strict, e.g. 85-column) applied **only to added
-  lines** via `pnpm lint:style:changes` — the style authority.
+  lines** via `pnpm lint:added-lines` — the style authority.
 - **No Prettier** — do not add prettier config or run it.
 - Keep diffs minimal versus upstream: never reformat untouched upstream lines (the style
   gate is added-lines-only for exactly this reason).
@@ -86,5 +88,5 @@ changesets — the release/publish flow is parked (see issue #302). Add one only
 ## Pull Requests
 
 Before opening a PR into `v11.10.1-hhh-dev`, make the gates pass: `pnpm lint`,
-`pnpm lint:style:changes`, `pnpm lint:style` (`--fix` auto-fixes most). Use the template
+`pnpm lint:added-lines`, `pnpm lint:style` (`--fix` auto-fixes most). Use the template
 at `.github/pull_request_template.md` and reference the issue with `Fixes #<num>`.

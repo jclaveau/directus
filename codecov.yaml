@@ -32,7 +32,7 @@ ignore:
   # exercised by eslint / the gate itself, not by unit tests. (eslint.style.config.js already
   # falls under the *.config.js rule above.)
   - 'eslint-rules/**'
-  - 'scripts/lint-style-changes.mjs'
+  - 'scripts/lint-added-lines.mjs'
   # The extension CLI's commander wiring: it parses process.argv the moment it is
   # imported, so a test cannot load it without running a command.
   - 'packages/extensions-sdk/src/cli/run.ts'
