@@ -853,5 +853,7 @@ logout call the provider that opened the session.
   `/users/me/identities/<p>`, `/users/register/<p>`) past the auth budget redirects
   to PUBLIC_URL/admin/login?reason=REQUESTS_EXCEEDED like the callbacks (66 A,
   68 A): `sso-auth-router.ts:97` takes `checkCallbackRateLimit`. oauth2/openid
-  only; the SAML start route filed as #777 point 5 (ruling 71). Not built yet:
-  no build go.
+  only; the SAML start route filed as #777 point 5 (ruling 71). Built: tests
+  `97b218ae99` (red: 3 unit starts, bb `GET /auth/login/corp` 429 vs 302), fix
+  `8ec28957d6`, CI green except CodeQL #106 (same start-route false positive,
+  dismissal needs jean's hand: auto mode refuses it).
