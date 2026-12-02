@@ -117,7 +117,10 @@ function runEslintJson(paths) {
 
 // Applies, in one file, every eslint fix whose whole range sits on added lines; returns the count.
 function fixAddedLinesOfFile(result, added) {
-	let text = readFileSync(result.filePath, 'utf8');
+	const fileText = readFileSync(result.filePath, 'utf8');
+	// eslint's fix ranges index the text after its leading BOM.
+	const bomPrefix = fileText.startsWith('\uFEFF') ? '\uFEFF' : '';
+	let text = fileText.slice(bomPrefix.length);
 	const lineStarts = [0];
 	for (let offset = text.indexOf('\n'); offset !== -1; offset = text.indexOf('\n', offset + 1)) lineStarts.push(offset + 1);
 
@@ -156,7 +159,7 @@ function fixAddedLinesOfFile(result, added) {
 		appliedCount++;
 	}
 
-	if (appliedCount > 0) writeFileSync(result.filePath, text);
+	if (appliedCount > 0) writeFileSync(result.filePath, bomPrefix + text);
 	return appliedCount;
 }
 
