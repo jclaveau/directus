@@ -386,6 +386,97 @@ test.describe('the in-page Stripe checkout', () => {
 	});
 });
 
+// The in-page Mollie form: the stub pays the payment on the fake pay route,
+// then goes to the redirect_url the checkout sent, as Mollie's component does.
+test.describe('the in-page Mollie checkout', () => {
+	test.use({ bypassCSP: true });
+
+	test.beforeEach(async ({ page }) => {
+		let checkoutRedirectUrl = '';
+
+		await page.route('**/subscriptions/checkout', async (checkoutRoute) => {
+			const checkoutBody = checkoutRoute.request()
+				.postDataJSON() as { redirect_url: string };
+
+			checkoutRedirectUrl = checkoutBody.redirect_url;
+
+			const hostedResponse = await checkoutRoute.fetch();
+
+			const { data: hostedCheckout } = await hostedResponse.json() as {
+				data: { subscription: number; url: string };
+			};
+
+			await checkoutRoute.fulfill({
+				json: {
+					data: {
+						subscription: hostedCheckout.subscription,
+						client_token: hostedCheckout.url.split('/')
+							.pop(),
+						publishable_key: null,
+					},
+				},
+			});
+		});
+
+		await page.route('https://js.mollie.com/**', (scriptRoute) => {
+			return scriptRoute.fulfill({
+				contentType: 'text/javascript',
+				body: `
+					window.Mollie = {
+						Checkout: (clientToken) => ({
+							create: () => ({
+								mount: (formTarget) => {
+									const payButton = document.createElement('button');
+
+									payButton.textContent = 'Fake Mollie pay';
+
+									payButton.addEventListener('click', async () => {
+										await fetch('/subscriptions-examples/pay/' + clientToken, {
+											method: 'POST',
+											headers: {
+												'Content-Type': 'application/x-www-form-urlencoded',
+											},
+											body: 'outcome=paid',
+											redirect: 'manual',
+										});
+
+										window.location.href = MOLLIE_REDIRECT_URL;
+									});
+
+									formTarget.append(payButton);
+								},
+							}),
+						}),
+					};
+				`.replace(
+					'MOLLIE_REDIRECT_URL',
+					JSON.stringify(checkoutRedirectUrl),
+				),
+			});
+		});
+	});
+
+	test('a payment in the form turns active with no reload', async ({ page }) => {
+		await subscribe(page, 'Basic', 'Mollie');
+
+		await page.evaluate(() => {
+			(window as unknown as { unreloadedPage: boolean }).unreloadedPage = true;
+		});
+
+		await page.getByRole('button', { name: 'Fake Mollie pay' })
+			.click();
+
+		await expect(page.locator('.examples-line').first())
+			.toHaveText(/^#\d+ Basic · active$/, LINE_TIMEOUT);
+
+		await expect(page.locator('.examples-checkout')).toHaveCount(0);
+
+		expect(await page.evaluate(() => {
+			return (window as unknown as { unreloadedPage?: boolean }).unreloadedPage;
+		})).toBe(true);
+	});
+});
+
 // The price sliders' scenarios, on the sample plans Basic 10, Team 25 and
 // Pro 50 a month, 100, 250 and 500 a year: the sliders end at 60 and 600.
 test.describe('the price sliders', () => {
