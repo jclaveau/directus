@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
+	defineAuthProtocol,
+	defineAuthProviderPreset,
 	defineBundleApi,
 	defineBundleApp,
 	defineDisplay,
@@ -40,6 +42,49 @@ describe('define<Type>Entry', () => {
 			name: 'notify',
 			config: { id: 'notify', handler },
 		});
+	});
+});
+
+describe('defineAuthProviderPreset', () => {
+	test('wraps the variables of a preset with its type and name', () => {
+		expect(
+			defineAuthProviderPreset('google', {
+				PROTOCOL: 'openid',
+				ISSUER_URL: 'https://accounts.google.com',
+			}),
+		).toEqual({
+			type: 'auth-provider-preset',
+			name: 'google',
+			config: {
+				PROTOCOL: 'openid',
+				ISSUER_URL: 'https://accounts.google.com',
+			},
+		});
+	});
+});
+
+describe('defineAuthProtocol', () => {
+	test('wraps the factory of a protocol with its type and name', () => {
+		const protocolFactory = () => {
+			return { protocolClass: class {} as any, createRouter: () => undefined };
+		};
+
+		expect(defineAuthProtocol('saml', protocolFactory)).toEqual({
+			type: 'auth-protocol',
+			name: 'saml',
+			config: protocolFactory,
+		});
+	});
+
+	test('refuses a protocol given no factory', () => {
+		expect(() => {
+			// as: a JavaScript bundle can give anything
+			return defineAuthProtocol('saml', undefined as any);
+		}).toThrow(
+			new Error(
+				'Auth protocol entry "saml" gives "undefined" instead of a factory',
+			),
+		);
 	});
 });
 

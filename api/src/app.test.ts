@@ -4,10 +4,14 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import createApp from './app.js';
+import { validateDatabaseConnection } from './database/index.js';
 import { resolvedRateLimiterCharge } from './middleware/rate-limiter-ip.js';
 import {
+	validateAuthProtocolsEnv,
+	validateAuthProvidersEnv,
 	validateChoiceEnv,
 	validateCountEnv,
+	validateOutOfScopeFeaturesEnv,
 } from './utils/validate-env.js';
 
 vi.mock('./database', () => ({
@@ -260,6 +264,31 @@ describe('createApp', async () => {
 			'preserveMutationOrder',
 			'disableBatching',
 		]);
+	});
+
+	// Point 51 A: the env's own auth refusals wait for no database
+	test('refuses the env auth variables before the database check', async () => {
+		await createApp();
+
+		expect(vi.mocked(validateAuthProvidersEnv).mock.invocationCallOrder[0])
+			.toBeLessThan(
+				vi.mocked(validateDatabaseConnection).mock.invocationCallOrder[0]!,
+			);
+	});
+
+	// Points 51 A and 52 A: a preset's protocol is refused as the env's one
+	test('checks preset protocols, then their scope, after the DB', async () => {
+		await createApp();
+
+		expect(vi.mocked(validateAuthProtocolsEnv).mock.invocationCallOrder[0])
+			.toBeGreaterThan(
+				vi.mocked(validateDatabaseConnection).mock.invocationCallOrder[0]!,
+			);
+
+		expect(vi.mocked(validateOutOfScopeFeaturesEnv).mock.invocationCallOrder[1])
+			.toBeGreaterThan(
+				vi.mocked(validateAuthProtocolsEnv).mock.invocationCallOrder[0]!,
+			);
 	});
 
 	test('validates CACHE_SCOPED_MAX_ON_DELETE_ROWS at boot', async () => {

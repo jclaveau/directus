@@ -12,8 +12,8 @@ Feature: An instance starts on a feature out of the tested scope only when allow
   - The ldap login refuses a payload with no password before it reaches the
     LDAP server, so nothing listens on AUTH_CORP_CLIENT_URL.
   - `<package_folder>` stands for a folder of the scenario's own, whose
-    package.json depends on the package the scenario names alone: the
-    instance loads that one extension.
+    package.json depends on the package the scenario names and on the
+    protocol bundles: the instance loads that one extension besides them.
   - A request authenticates as nobody. A response cell states the keys it
     checks.
 
@@ -184,9 +184,9 @@ Feature: An instance starts on a feature out of the tested scope only when allow
     Then it exits with code 1, logging these errors:
       | errors                                                    |
       | - >-                                                      |+
-      |   [OAuth2] Expected a JSON-Object as role mapping, got an |
-      |   Array instead. Make sure you declare the variable with  |
-      |   'json:' prefix.                                         |
+      |   [oauth2:corp] Expected a JSON-Object as role mapping,   |
+      |   got an Array instead. Make sure you declare the         |
+      |   variable with 'json:' prefix.                           |
 
   Scenario: an instance with an openid role mapping that is a list refuses to start
     When an instance starts with these variables:
@@ -200,6 +200,6 @@ Feature: An instance starts on a feature out of the tested scope only when allow
     Then it exits with code 1, logging these errors:
       | errors                                                    |
       | - >-                                                      |+
-      |   [OpenID] Expected a JSON-Object as role mapping, got an |
-      |   Array instead. Make sure you declare the variable with  |
-      |   'json:' prefix.                                         |
+      |   [openid:corp] Expected a JSON-Object as role mapping,   |
+      |   got an Array instead. Make sure you declare the         |
+      |   variable with 'json:' prefix.                           |

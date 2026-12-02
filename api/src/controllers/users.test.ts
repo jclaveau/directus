@@ -39,20 +39,19 @@ vi.mock('../utils/get-auth-providers.js', () => {
 	};
 });
 
-vi.mock('../auth/protocols/index.js', () => {
-	function identityRouter(protocol: string) {
-		return (providerName: string, flowPurpose: string) => {
-			return Object.assign(() => {}, {
-				routedBy: `${protocol} ${providerName} ${flowPurpose}`,
-			});
-		};
-	}
-
+// Point 50 A: each protocol's router comes from its registry entry
+vi.mock('../auth/protocol-registry.js', () => {
 	return {
-		createOAuth2AuthRouter: identityRouter('oauth2'),
-		createOpenIDAuthRouter: identityRouter('openid'),
-		createLDAPAuthRouter: identityRouter('ldap'),
-		createSAMLAuthRouter: identityRouter('saml'),
+		findAuthProtocol: (protocolName: string) => {
+			return {
+				protocolClass: vi.fn(),
+				createRouter: (providerName: string, flowPurpose: string) => {
+					return Object.assign(() => {}, {
+						routedBy: `${protocolName} ${providerName} ${flowPurpose}`,
+					});
+				},
+			};
+		},
 	};
 });
 
@@ -87,7 +86,7 @@ vi.mock('../services/tfa.js', () => ({ TFAService: vi.fn() }));
 vi.mock('../middleware/respond.js', () => ({ respond: vi.fn() }));
 
 vi.mock('../middleware/rate-limiter-registration.js', () => {
-	return { default: vi.fn() };
+	return { default: vi.fn(), checkRegistrationCallbackLimit: vi.fn() };
 });
 
 const scopedCachePurgeEnabled = vi.fn();
@@ -96,7 +95,14 @@ vi.mock('../scoped-cache/index.js', () => {
 	return { scopedCachePurgeEnabled: () => scopedCachePurgeEnabled() };
 });
 
-const { default: router } = await import('./users.js');
+const { default: router, mountLinkAndRegisterRouters } = await import('./users.js');
+
+const {
+	default: checkRegistrationRateLimit,
+	checkRegistrationCallbackLimit,
+} = await import('../middleware/rate-limiter-registration.js');
+
+mountLinkAndRegisterRouters();
 
 async function trackPage() {
 	const next = vi.fn();
@@ -488,6 +494,29 @@ describe('users controller provider identity routers', () => {
 
 		expect((layer?.handle as any)?.routedBy).toBe(routedBy);
 	});
+
+	// #782: every request that can create an account spends one budget per IP
+	test('spends the registration budget on post /register/ldap', () => {
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/register/ldap' && l.route.methods.post;
+		});
+
+		expect(layer?.route?.stack[0]?.handle).toBe(checkRegistrationRateLimit);
+	});
+
+	// Ruling 68 A: the browser lands on a callback, so past the budget it gets
+	// the login page instead of a JSON 429
+	test.each(['/register/github/callback', '/register/okta/callback'])(
+		'spends the registration budget on get %s, redirecting past it',
+		(routePath) => {
+			const layer = router.stack.find((l: any) => {
+				return l.route?.path === routePath && l.route.methods.get;
+			});
+
+			expect(layer?.route?.stack[0]?.handle)
+				.toBe(checkRegistrationCallbackLimit);
+		},
+	);
 });
 
 describe('users controller identity verification (point 20 A)', () => {

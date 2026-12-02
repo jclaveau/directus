@@ -101,6 +101,10 @@ const directusConfig = {
 	EMAIL_SMTP_PORT: '8884',
 	EMAIL_SMTP_IGNORE_TLS: 'true',
 	RATE_LIMITER_ENABLED: 'false',
+	// The suites start their sso flows and registers from one IP:
+	// auth-rate-limit.feature turns these limiters on in its own instances.
+	RATE_LIMITER_AUTH_ENABLED: 'false',
+	RATE_LIMITER_REGISTRATION_ENABLED: 'false',
 	PRESSURE_LIMITER_ENABLED: 'false',
 	LOG_LEVEL: logLevel,
 	SERVE_APP: 'false',

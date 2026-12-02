@@ -1,7 +1,11 @@
 import { SchemaBuilder } from '@directus/schema-builder';
 import { oneLine } from '@directus/utils';
 import knex from 'knex';
-import { InvalidCredentialsError } from '@directus/errors';
+import {
+	ErrorCode,
+	InvalidCredentialsError,
+	createError,
+} from '@directus/errors';
 import { MockClient, createTracker, type Tracker } from 'knex-mock-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -651,6 +655,47 @@ describe('a password check of an account', () => {
 
 		expect(tracker.history.select[1]!.bindings)
 			.toStrictEqual(['u-1', 'email']);
+	});
+
+	it(oneLine`
+		asks the next SSO identity's provider after a refusal thrown by a
+		bundle's own copy of @directus/errors
+	`, async () => {
+		// A protocol bundle builds @directus/errors into itself: its refusal is
+		// an instance of another class than the one the api imports.
+		const BundledInvalidCredentialsError = createError(
+			ErrorCode.InvalidCredentials,
+			'Invalid user credentials.',
+			401,
+		);
+
+		const corporateVerify = vi.fn(async () => undefined);
+
+		state.foundProviders = {
+			ldap: {
+				verify: async () => {
+					throw new BundledInvalidCredentialsError();
+				},
+			},
+			corporate: { verify: corporateVerify },
+		};
+
+		tracker.on.select('directus_users').response({
+			id: 'u-1',
+			password: null,
+		});
+
+		tracker.on.select('directus_user_identities').response([
+			{ id: 'identity-2', user: 'u-1', kind: 'ldap', value: 'cn=ada' },
+			{ id: 'identity-3', user: 'u-1', kind: 'corporate', value: 'ada' },
+		]);
+
+		const service = new AuthenticationService({ knex: db, schema });
+
+		await expect(service.verifyPassword('u-1', 'secret'))
+			.resolves.toBeUndefined();
+
+		expect(corporateVerify).toHaveBeenCalledOnce();
 	});
 
 	it('rethrows a provider failure that is not a refusal', async () => {

@@ -7,9 +7,11 @@ import {
 	isDirectusError,
 } from '@directus/errors';
 import type { PrimaryKey, RegisterUserInput } from '@directus/types';
-import express, { type Router } from 'express';
+import express from 'express';
 import Joi from 'joi';
-import checkRateLimit from '../middleware/rate-limiter-registration.js';
+import checkRateLimit, {
+	checkRegistrationCallbackLimit,
+} from '../middleware/rate-limiter-registration.js';
 import { respond } from '../middleware/respond.js';
 import useCollection from '../middleware/use-collection.js';
 import { validateBatch } from '../middleware/validate-batch.js';
@@ -19,14 +21,8 @@ import { MetaService } from '../services/meta.js';
 import { TFAService } from '../services/tfa.js';
 import { UserIdentitiesService } from '../services/user-identities.js';
 import { UsersService } from '../services/users.js';
-import {
-	createLDAPAuthRouter,
-	createOAuth2AuthRouter,
-	createOpenIDAuthRouter,
-	createSAMLAuthRouter,
-} from '../auth/protocols/index.js';
+import { findAuthProtocol } from '../auth/protocol-registry.js';
 import { EMAIL_IDENTITY_KIND } from '../auth/utils/user-identities.js';
-import type { FlowPurpose } from '../types/index.js';
 import asyncHandler from '../utils/async-handler.js';
 import { getAuthProviders } from '../utils/get-auth-providers.js';
 import { mutationBatchingFromQuery } from '../utils/mutation-batching-from-query.js';
@@ -671,50 +667,37 @@ router.get(
 );
 
 /**
- * The router a provider's link or register flow starts at: point 4 A, a link
- * starts at `/users/me/identities/<provider>`; point 31 B, a register at
- * `/users/register/<provider>`.
+ * Mounts each provider's link and register routers, once the providers are
+ * registered: a provider whose protocol its AUTH_<P>_PRESET sets has none at
+ * module load. Point 4 A, a link starts at `/users/me/identities/<provider>`;
+ * point 31 B, a register at `/users/register/<provider>`.
  */
-function createIdentityRouter(
-	providerName: string,
-	providerProtocol: string,
-	flowPurpose: FlowPurpose,
-): Router | undefined {
-	switch (providerProtocol) {
-		case 'oauth2':
-			return createOAuth2AuthRouter(providerName, flowPurpose);
+export function mountLinkAndRegisterRouters(): void {
+	for (const authProvider of getAuthProviders()) {
+		for (const flowPurpose of ['link', 'register'] as const) {
+			// Point 29.2 A: saml's is the start alone, the IdP answers at the
+			// login's ACS; a protocol with no such flow gives none
+			const identityRouter = findAuthProtocol(authProvider.protocol)
+				?.createRouter(authProvider.name, flowPurpose);
 
-		case 'openid':
-			return createOpenIDAuthRouter(providerName, flowPurpose);
+			if (identityRouter === undefined) {
+				continue;
+			}
 
-		case 'ldap':
-			return createLDAPAuthRouter(providerName, flowPurpose);
+			const mountPath = flowPurpose === 'link'
+				? `/me/identities/${authProvider.name}`
+				: `/register/${authProvider.name}`;
 
-		// Point 29.2 A: the start alone, the IdP answers at the login's ACS
-		case 'saml':
-			return createSAMLAuthRouter(providerName, flowPurpose);
-	}
+			// #782: the sso callback and the ldap POST create the account, so each
+			// spends the budget of `/register/email` before the router answers.
+			// Ruling 68 A: past it, the callback redirects to the login page.
+			if (flowPurpose === 'register') {
+				router.get(`${mountPath}/callback`, checkRegistrationCallbackLimit);
+				router.post(mountPath, checkRateLimit);
+			}
 
-	return undefined;
-}
-
-for (const authProvider of getAuthProviders()) {
-	for (const flowPurpose of ['link', 'register'] as const) {
-		const identityRouter = createIdentityRouter(
-			authProvider.name,
-			authProvider.protocol,
-			flowPurpose,
-		);
-
-		if (identityRouter === undefined) {
-			continue;
+			router.use(mountPath, identityRouter);
 		}
-
-		const mountPath = flowPurpose === 'link'
-			? `/me/identities/${authProvider.name}`
-			: `/register/${authProvider.name}`;
-
-		router.use(mountPath, identityRouter);
 	}
 }
 

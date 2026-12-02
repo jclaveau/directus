@@ -1,10 +1,12 @@
 import { Action } from '@directus/constants';
 import { useEnv } from '@directus/env';
 import {
+	ErrorCode,
 	InvalidCredentialsError,
 	InvalidOtpError,
 	ServiceUnavailableError,
 	UserSuspendedError,
+	isDirectusError,
 } from '@directus/errors';
 import type { AbstractServiceOptions, Accountability, LoginResult, SchemaOverview } from '@directus/types';
 import jwt from 'jsonwebtoken';
@@ -655,7 +657,9 @@ export class AuthenticationService {
 				return;
 			}
 			catch (error) {
-				if (!(error instanceof InvalidCredentialsError)) {
+				// A protocol bundle builds in its own copy of @directus/errors: its
+				// refusal is no instance of the class imported here.
+				if (!isDirectusError(error, ErrorCode.InvalidCredentials)) {
 					throw error;
 				}
 			}
