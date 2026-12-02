@@ -1,10 +1,11 @@
 import { useEnv } from '@directus/env';
-import { HitRateLimitError } from '@directus/errors';
+import { ErrorCode, HitRateLimitError } from '@directus/errors';
 import type { Request, RequestHandler, Response } from 'express';
 import type { RateLimiterMemory, RateLimiterRedis } from 'rate-limiter-flexible';
 import { createRateLimiter } from '../rate-limiter.js';
 import asyncHandler from '../utils/async-handler.js';
 import { getIPFromReq } from '../utils/get-ip-from-req.js';
+import { Url } from '../utils/url.js';
 import { validateEnv } from '../utils/validate-env.js';
 
 export let rateLimiter: RateLimiterRedis | RateLimiterMemory;
@@ -56,6 +57,46 @@ export async function spendRegistrationBudget(
 		});
 	}
 }
+
+/**
+ * Ruling 68 A: the same spend where the browser lands (the sso register
+ * callback, the SAML ACS), which past the budget redirects to the login page,
+ * as a callback past the auth budget does (66 A). Resolves whether it did.
+ */
+export async function spendRegistrationBudgetOrRedirect(
+	req: Request,
+	res: Response,
+): Promise<boolean> {
+	try {
+		await spendRegistrationBudget(req, res);
+	}
+	catch (spendError) {
+		if (spendError instanceof HitRateLimitError) {
+			res.redirect(
+				new Url(env['PUBLIC_URL'])
+					.addPath('admin', 'login')
+					.setQuery('reason', ErrorCode.RequestsExceeded)
+					.toString(),
+			);
+
+			return true;
+		}
+
+		throw spendError;
+	}
+
+	return false;
+}
+
+export const checkRegistrationCallbackLimit: RequestHandler = asyncHandler(
+	async (req, res, next) => {
+		if (await spendRegistrationBudgetOrRedirect(req, res)) {
+			return;
+		}
+
+		next();
+	},
+);
 
 const checkRateLimit: RequestHandler = asyncHandler(async (req, res, next) => {
 	await spendRegistrationBudget(req, res);

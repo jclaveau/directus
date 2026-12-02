@@ -239,9 +239,13 @@ export function createSamlAuthRouter(
 				: flowCookiePayload.redirect;
 
 			// Point 64 A: a register creates the account here, so it spends the
-			// budget of `/users/register/email`; its 429 is no redirect
-			if (flowCookiePayload?.purpose === 'register') {
-				await authKit.spendRegistrationBudget(req, res);
+			// budget of `/users/register/email`. Ruling 68 A: past it, the kit
+			// redirects to the login page and the answer ends there.
+			if (
+				flowCookiePayload?.purpose === 'register'
+				&& await authKit.spendRegistrationBudgetOrRedirect(req, res)
+			) {
+				return;
 			}
 
 			const authModeEnvVarName = `AUTH_${providerName.toUpperCase()}_MODE`;

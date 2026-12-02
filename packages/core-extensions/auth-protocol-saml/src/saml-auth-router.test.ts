@@ -36,7 +36,6 @@ function createFakeContext() {
 			respond: vi.fn(),
 			checkAuthRateLimit: vi.fn(),
 			checkCallbackRateLimit: vi.fn(),
-			spendRegistrationBudget: vi.fn(),
 			spendRegistrationBudgetOrRedirect: vi.fn(async () => false),
 			isLoginRedirectAllowed: vi.fn(() => true),
 			readLinkSessionUser: vi.fn(() => 'user-1'),

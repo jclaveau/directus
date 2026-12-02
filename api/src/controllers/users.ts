@@ -9,7 +9,9 @@ import {
 import type { PrimaryKey, RegisterUserInput } from '@directus/types';
 import express from 'express';
 import Joi from 'joi';
-import checkRateLimit from '../middleware/rate-limiter-registration.js';
+import checkRateLimit, {
+	checkRegistrationCallbackLimit,
+} from '../middleware/rate-limiter-registration.js';
 import { respond } from '../middleware/respond.js';
 import useCollection from '../middleware/use-collection.js';
 import { validateBatch } from '../middleware/validate-batch.js';
@@ -687,9 +689,10 @@ export function mountLinkAndRegisterRouters(): void {
 				: `/register/${authProvider.name}`;
 
 			// #782: the sso callback and the ldap POST create the account, so each
-			// spends the budget of `/register/email` before the router answers
+			// spends the budget of `/register/email` before the router answers.
+			// Ruling 68 A: past it, the callback redirects to the login page.
 			if (flowPurpose === 'register') {
-				router.get(`${mountPath}/callback`, checkRateLimit);
+				router.get(`${mountPath}/callback`, checkRegistrationCallbackLimit);
 				router.post(mountPath, checkRateLimit);
 			}
 

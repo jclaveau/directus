@@ -182,9 +182,13 @@ export interface AuthProtocolKit {
 	checkCallbackRateLimit: RequestHandler;
 	/**
 	 * Point 64 A: spends 1 point of the per-IP RATE_LIMITER_REGISTRATION
-	 * budget, or refuses past it with a 429 and its Retry-After
+	 * budget. Ruling 68 A: past it, redirects to the login page with its
+	 * Retry-After, and resolves true: the caller answers nothing more.
 	 */
-	spendRegistrationBudget(req: Request, res: Response): Promise<void>;
+	spendRegistrationBudgetOrRedirect(
+		req: Request,
+		res: Response,
+	): Promise<boolean>;
 	asyncHandler(handler: RequestHandler): RequestHandler;
 	getIPFromReq(req: Request): string | null;
 	REFRESH_COOKIE_OPTIONS: CookieOptions;

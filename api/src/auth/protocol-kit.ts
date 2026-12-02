@@ -5,7 +5,9 @@ import { REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../constants.js'
 import checkAuthRateLimit, {
 	checkCallbackRateLimit,
 } from '../middleware/rate-limiter-auth.js';
-import { spendRegistrationBudget } from '../middleware/rate-limiter-registration.js';
+import {
+	spendRegistrationBudgetOrRedirect,
+} from '../middleware/rate-limiter-registration.js';
 import { respond } from '../middleware/respond.js';
 import {
 	createDefaultAccountability,
@@ -55,7 +57,7 @@ export const authProtocolKit: AuthProtocolKit = {
 	respond,
 	checkAuthRateLimit,
 	checkCallbackRateLimit,
-	spendRegistrationBudget,
+	spendRegistrationBudgetOrRedirect,
 	asyncHandler,
 	getIPFromReq,
 	REFRESH_COOKIE_OPTIONS,
