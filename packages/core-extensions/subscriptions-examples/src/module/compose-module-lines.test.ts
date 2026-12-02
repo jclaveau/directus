@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+	clickPeriodPlan,
 	composeInvoiceLine,
 	composePlanLine,
 	composeSeatLine,
@@ -8,10 +9,15 @@ import {
 	isLiveSubscription,
 	composePickLine,
 	isUnlockedPlan,
+	filterPeriodPlans,
 	normalizeCustomAmount,
 	pickAmountPlan,
+	pickToggledPlan,
 	readAmountCents,
+	readBillingPeriod,
 	readSliderEndAmount,
+	slidePeriodAmount,
+	toggleBillingPeriod,
 } from './compose-module-lines.js';
 
 describe('formatInterval', () => {
@@ -365,7 +371,7 @@ describe('composePickLine', () => {
 				beneficiaries_max: 5,
 			},
 			extraCents: 3000,
-		})).toBe('Team, with 30.00 EUR extra');
+		})).toBe('Team monthly, with 30.00 EUR extra');
 	});
 
 	test('names the plan alone at its price', () => {
@@ -379,10 +385,284 @@ describe('composePickLine', () => {
 				beneficiaries_max: 5,
 			},
 			extraCents: 0,
-		})).toBe('Team');
+		})).toBe('Team monthly');
 	});
 
 	test('says no plan is unlocked', () => {
 		expect(composePickLine(null)).toBe('No plan unlocked at this amount');
+	});
+});
+
+describe('readBillingPeriod', () => {
+	test.each([
+		['{"months":1}', 'monthly'],
+		['{"months":12}', 'yearly'],
+	])('reads %s as %s', (planInterval, billingPeriod) => {
+		expect(readBillingPeriod({
+			code: 'team-month',
+			name: 'Team',
+			amount: 25,
+			currency: 'EUR',
+			interval: planInterval,
+			beneficiaries_max: 3,
+		})).toBe(billingPeriod);
+	});
+
+	test('refuses a plan neither monthly nor yearly', () => {
+		expect(() => {
+			return readBillingPeriod({
+				code: 'team-quarter',
+				name: 'Team',
+				amount: 70,
+				currency: 'EUR',
+				interval: '{"months":3}',
+				beneficiaries_max: 3,
+			});
+		}).toThrow(new Error(
+			'Plan "team-quarter" bills every "3 months", neither monthly nor yearly',
+		));
+	});
+});
+
+describe('filterPeriodPlans', () => {
+	test('keeps the yearly plans', () => {
+		expect(filterPeriodPlans([
+			{
+				code: 'basic-month',
+				name: 'Basic',
+				amount: 10,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 1,
+			},
+			{
+				code: 'basic-year',
+				name: 'Basic',
+				amount: 100,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 1,
+			},
+			{
+				code: 'team-month',
+				name: 'Team',
+				amount: 25,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 3,
+			},
+			{
+				code: 'team-year',
+				name: 'Team',
+				amount: 250,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 3,
+			},
+			{
+				code: 'pro-month',
+				name: 'Pro',
+				amount: 50,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 10,
+			},
+			{
+				code: 'pro-year',
+				name: 'Pro',
+				amount: 500,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 10,
+			},
+		], 'yearly')).toEqual([
+			{
+				code: 'basic-year',
+				name: 'Basic',
+				amount: 100,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 1,
+			},
+			{
+				code: 'team-year',
+				name: 'Team',
+				amount: 250,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 3,
+			},
+			{
+				code: 'pro-year',
+				name: 'Pro',
+				amount: 500,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 10,
+			},
+		]);
+	});
+});
+
+describe('slidePeriodAmount', () => {
+	test('the yearly slider toggles Yearly and keeps the monthly amount', () => {
+		expect(slidePeriodAmount({
+			toggledPeriod: 'monthly',
+			periodAmounts: { monthly: '30', yearly: '100' },
+		}, 'yearly', '300')).toEqual({
+			toggledPeriod: 'yearly',
+			periodAmounts: { monthly: '30', yearly: '300' },
+		});
+	});
+});
+
+describe('clickPeriodPlan', () => {
+	test('a yearly card sets the yearly amount to its price', () => {
+		expect(clickPeriodPlan({
+			toggledPeriod: 'yearly',
+			periodAmounts: { monthly: '30', yearly: '100' },
+		}, {
+			code: 'team-year',
+			name: 'Team',
+			amount: '250.00',
+			currency: 'EUR',
+			interval: '{"months":12}',
+			beneficiaries_max: 3,
+		})).toEqual({
+			toggledPeriod: 'yearly',
+			periodAmounts: { monthly: '30', yearly: '250' },
+		});
+	});
+});
+
+describe('toggleBillingPeriod', () => {
+	test('switches the period and keeps both amounts', () => {
+		expect(toggleBillingPeriod({
+			toggledPeriod: 'yearly',
+			periodAmounts: { monthly: '30', yearly: '300' },
+		}, 'monthly')).toEqual({
+			toggledPeriod: 'monthly',
+			periodAmounts: { monthly: '30', yearly: '300' },
+		});
+	});
+});
+
+describe('pickToggledPlan', () => {
+	test.each([
+		['monthly', { code: 'team-month', extraCents: 500 }],
+		['yearly', { code: 'team-year', extraCents: 5000 }],
+	])('picks from the %s slider: %j', (toggledPeriod, expectedPick) => {
+		expect(pickToggledPlan([
+			{
+				code: 'basic-month',
+				name: 'Basic',
+				amount: 10,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 1,
+			},
+			{
+				code: 'basic-year',
+				name: 'Basic',
+				amount: 100,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 1,
+			},
+			{
+				code: 'team-month',
+				name: 'Team',
+				amount: 25,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 3,
+			},
+			{
+				code: 'team-year',
+				name: 'Team',
+				amount: 250,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 3,
+			},
+			{
+				code: 'pro-month',
+				name: 'Pro',
+				amount: 50,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 10,
+			},
+			{
+				code: 'pro-year',
+				name: 'Pro',
+				amount: 500,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 10,
+			},
+		], {
+			toggledPeriod: toggledPeriod as 'monthly' | 'yearly',
+			periodAmounts: { monthly: '30', yearly: '300' },
+		})).toMatchObject({
+			pickedPlan: { code: expectedPick.code },
+			extraCents: expectedPick.extraCents,
+		});
+	});
+
+	test('picks nothing under the toggled period\'s cheapest plan', () => {
+		expect(pickToggledPlan([
+			{
+				code: 'basic-month',
+				name: 'Basic',
+				amount: 10,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 1,
+			},
+			{
+				code: 'basic-year',
+				name: 'Basic',
+				amount: 100,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 1,
+			},
+			{
+				code: 'team-month',
+				name: 'Team',
+				amount: 25,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 3,
+			},
+			{
+				code: 'team-year',
+				name: 'Team',
+				amount: 250,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 3,
+			},
+			{
+				code: 'pro-month',
+				name: 'Pro',
+				amount: 50,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 10,
+			},
+			{
+				code: 'pro-year',
+				name: 'Pro',
+				amount: 500,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 10,
+			},
+		], {
+			toggledPeriod: 'yearly',
+			periodAmounts: { monthly: '30', yearly: '90' },
+		})).toBeNull();
 	});
 });

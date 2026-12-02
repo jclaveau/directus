@@ -159,21 +159,108 @@ export function pickAmountPlan(
 	};
 }
 
+export type BillingPeriod = 'monthly' | 'yearly';
+
+export const BILLING_PERIODS: BillingPeriod[] = ['monthly', 'yearly'];
+
+/** A plan billed each month is monthly, each 12 months yearly. */
+export function readBillingPeriod(examplesPlan: ExamplesPlan): BillingPeriod {
+	const intervalText = formatInterval(examplesPlan.interval);
+
+	if (intervalText === 'month') {
+		return 'monthly';
+	}
+
+	if (intervalText === 'year') {
+		return 'yearly';
+	}
+
+	throw new Error(
+		`Plan ${JSON.stringify(examplesPlan.code)} bills every`
+		+ ` ${JSON.stringify(intervalText)}, neither monthly nor yearly`,
+	);
+}
+
+export function filterPeriodPlans(
+	examplesPlans: ExamplesPlan[],
+	billingPeriod: BillingPeriod,
+): ExamplesPlan[] {
+	return examplesPlans.filter((examplesPlan) => {
+		return readBillingPeriod(examplesPlan) === billingPeriod;
+	});
+}
+
+/**
+ * The toggled period and each slider's own amount: the slider touched last,
+ * or the card clicked last, sets the toggle to its period.
+ */
+export type BillingChoice = {
+	toggledPeriod: BillingPeriod;
+	periodAmounts: Record<BillingPeriod, string>;
+};
+
+export function slidePeriodAmount(
+	billingChoice: BillingChoice,
+	billingPeriod: BillingPeriod,
+	amountText: string,
+): BillingChoice {
+	return {
+		toggledPeriod: billingPeriod,
+		periodAmounts: {
+			...billingChoice.periodAmounts,
+			[billingPeriod]: amountText,
+		},
+	};
+}
+
+/** The clicked plan's slider moves to its price and toggles its period. */
+export function clickPeriodPlan(
+	billingChoice: BillingChoice,
+	examplesPlan: ExamplesPlan,
+): BillingChoice {
+	return slidePeriodAmount(
+		billingChoice,
+		readBillingPeriod(examplesPlan),
+		String(readPlanCents(examplesPlan) / 100),
+	);
+}
+
+export function toggleBillingPeriod(
+	billingChoice: BillingChoice,
+	billingPeriod: BillingPeriod,
+): BillingChoice {
+	return { ...billingChoice, toggledPeriod: billingPeriod };
+}
+
+/** The highest plan of the toggled period its slider's amount unlocks. */
+export function pickToggledPlan(
+	examplesPlans: ExamplesPlan[],
+	billingChoice: BillingChoice,
+): AmountPick | null {
+	const { toggledPeriod, periodAmounts } = billingChoice;
+
+	return pickAmountPlan(
+		filterPeriodPlans(examplesPlans, toggledPeriod),
+		readAmountCents(periodAmounts[toggledPeriod]),
+	);
+}
+
 export const NO_PICK_LINE = 'No plan unlocked at this amount';
 
-/** `Team, with 10.00 EUR extra`, or the plan alone at its price. */
+/** `Team monthly, with 10.00 EUR extra`, or the plan alone at its price. */
 export function composePickLine(amountPick: AmountPick | null): string {
 	if (amountPick === null) {
 		return NO_PICK_LINE;
 	}
 
 	const { pickedPlan, extraCents } = amountPick;
+	const periodPlanName = `${pickedPlan.name} ${readBillingPeriod(pickedPlan)}`;
 
 	if (extraCents === 0) {
-		return pickedPlan.name;
+		return periodPlanName;
 	}
 
-	return `${pickedPlan.name}, with ${formatAmount(extraCents / 100)}`
+	return `${periodPlanName}, with ${formatAmount(extraCents / 100)}`
 		+ ` ${pickedPlan.currency} extra`;
 }
 
