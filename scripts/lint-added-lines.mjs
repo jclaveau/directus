@@ -20,7 +20,8 @@ const maxFixPasses = 6;
 
 const unknownFlag = process.argv
 	.slice(2)
-	.find((arg) => arg.startsWith('--') && arg !== '--fix');
+	// `--` alone is the end-of-options marker pnpm forwards (`pnpm … -- --fix`)
+	.find((arg) => arg.startsWith('--') && arg !== '--fix' && arg !== '--');
 
 // Ruling 73 A: a mistyped flag would otherwise check without fixing
 if (unknownFlag) {
