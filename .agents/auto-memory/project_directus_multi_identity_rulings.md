@@ -841,3 +841,6 @@ logout call the provider that opened the session.
   count; a 429 would only reveal the limiter. No limiter added.
 - **Merged 2026-12-02: #781 into hhh-dev** as `05ea982dc0` by the coordinator
   (100% autoreviewed, green, behind 0); #772 synced after it as `040e07d686`.
+- **2026-12-02, jean: #772 is "definitely not ready" to merge — stop asking.** No
+  merge prompt, no "needs its own go" line in reports, until jean raises it.
+  Same message: go for a scoped autoreview of the memory files left uncovered.
