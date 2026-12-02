@@ -686,6 +686,13 @@ export function mountIdentityRouters(): void {
 				? `/me/identities/${authProvider.name}`
 				: `/register/${authProvider.name}`;
 
+			// #782: the sso callback and the ldap POST create the account, so each
+			// spends the budget of `/register/email` before the router answers
+			if (flowPurpose === 'register') {
+				router.get(`${mountPath}/callback`, checkRateLimit);
+				router.post(mountPath, checkRateLimit);
+			}
+
 			router.use(mountPath, identityRouter);
 		}
 	}

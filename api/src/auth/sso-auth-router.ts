@@ -12,6 +12,7 @@ import type { StringValue } from 'ms';
 import { getAuthProvider } from '../auth.js';
 import { REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../constants.js';
 import { useLogger } from '../logger/index.js';
+import checkAuthRateLimit from '../middleware/rate-limiter-auth.js';
 import { respond } from '../middleware/respond.js';
 import {
 	createDefaultAccountability,
@@ -84,6 +85,7 @@ export function createSsoAuthRouter(
 
 	router.get(
 		'/',
+		checkAuthRateLimit,
 		asyncHandler(async (req, res) => {
 			const redirect = req.query['redirect'];
 
@@ -118,6 +120,7 @@ export function createSsoAuthRouter(
 
 	router.get(
 		'/callback',
+		checkAuthRateLimit,
 		asyncHandler(async (req, res, next) => {
 			const logger = useLogger();
 

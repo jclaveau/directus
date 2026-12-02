@@ -172,6 +172,8 @@ export interface AuthProtocolKit {
 	): Router;
 	isLoginRedirectAllowed(redirect: unknown, providerName: string): boolean;
 	respond: RequestHandler;
+	/** #782: the per-IP RATE_LIMITER_AUTH budget of every sso start and return */
+	checkAuthRateLimit: RequestHandler;
 	asyncHandler(handler: RequestHandler): RequestHandler;
 	getIPFromReq(req: Request): string | null;
 	REFRESH_COOKIE_OPTIONS: CookieOptions;

@@ -140,6 +140,9 @@ export const ENV_VAR_DECLARATIONS = {
 	RATE_LIMITER_REGISTRATION_ENABLED: { type: 'boolean', default: true },
 	RATE_LIMITER_REGISTRATION_POINTS: { type: 'number', default: 5 },
 	RATE_LIMITER_REGISTRATION_DURATION: { type: 'number', default: 60 },
+	RATE_LIMITER_AUTH_ENABLED: { type: 'boolean', default: true },
+	RATE_LIMITER_AUTH_POINTS: { type: 'number', default: 25 },
+	RATE_LIMITER_AUTH_DURATION: { type: 'number', default: 60 },
 
 	IMPORT_IP_DENY_LIST: { type: 'string[]', default: ['0.0.0.0', '169.254.169.254'] },
 
@@ -527,7 +530,7 @@ export const ENV_VAR_DECLARATIONS = {
 	CONTENT_SECURITY_POLICY_REPORT_ONLY: { type: 'boolean' },
 	ASSETS_CONTENT_SECURITY_POLICY_USE_DEFAULTS: { type: 'boolean' },
 	ASSETS_CONTENT_SECURITY_POLICY_REPORT_ONLY: { type: 'boolean' },
-	// Read off RATE_LIMITER_ and its GLOBAL_ and REGISTRATION_ limiters.
+	// Read off RATE_LIMITER_ and its GLOBAL_, REGISTRATION_ and AUTH_ limiters.
 	RATE_LIMITER_HEALTHCHECK_THRESHOLD: { type: 'number' },
 	RATE_LIMITER_GLOBAL_HEALTHCHECK_THRESHOLD: { type: 'number' },
 	RATE_LIMITER_KEY_PREFIX: { type: 'string' },
@@ -548,6 +551,12 @@ export const ENV_VAR_DECLARATIONS = {
 	RATE_LIMITER_REGISTRATION_EXEC_EVENLY_MIN_DELAY_MS: { type: 'number' },
 	RATE_LIMITER_REGISTRATION_IN_MEMORY_BLOCK_ON_CONSUMED: { type: 'number' },
 	RATE_LIMITER_REGISTRATION_IN_MEMORY_BLOCK_DURATION: { type: 'number' },
+	RATE_LIMITER_AUTH_KEY_PREFIX: { type: 'string' },
+	RATE_LIMITER_AUTH_BLOCK_DURATION: { type: 'number' },
+	RATE_LIMITER_AUTH_EXEC_EVENLY: { type: 'boolean' },
+	RATE_LIMITER_AUTH_EXEC_EVENLY_MIN_DELAY_MS: { type: 'number' },
+	RATE_LIMITER_AUTH_IN_MEMORY_BLOCK_ON_CONSUMED: { type: 'number' },
+	RATE_LIMITER_AUTH_IN_MEMORY_BLOCK_DURATION: { type: 'number' },
 } as const satisfies Record<string, CoreEnvVarDeclaration>;
 
 /**
