@@ -605,6 +605,6 @@ export function validateOutOfScopeFeaturesEnv(): void {
 }
 
 /** `"a", "b"`: the names a refusal offers */
-function quoteNames(knownNames: string[]): string {
-	return knownNames.map((knownName) => JSON.stringify(knownName)).join(', ');
+function quoteNames(offeredNames: string[]): string {
+	return offeredNames.map((offeredName) => JSON.stringify(offeredName)).join(', ');
 }

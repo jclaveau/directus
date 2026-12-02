@@ -27,7 +27,7 @@ const DEFAULT_SCOPE = 'openid profile email';
 
 type RoleMap = Record<string, string>;
 
-export function createOpenIDAuthConfig(
+export function createOpenIDAuthProtocol(
 	context: AuthProtocolContext,
 ): AuthProtocolConfig {
 	const { auth: authKit, logger } = context;

@@ -161,14 +161,14 @@ export interface AuthProtocolKit {
 	FLOW_PURPOSES: FlowPurpose[];
 	toCallbackUrl(providerName: string, flowPurpose: FlowPurpose): string;
 	toFlowCookieName(
-		protocolPrefix: string,
+		protocolName: string,
 		providerName: string,
 		flowPurpose: FlowPurpose,
 	): string;
 	/** Point 53 A: the one login, link and register router of oauth2 and openid */
 	createSsoAuthRouter(
 		providerName: string,
-		protocolPrefix: string,
+		protocolName: string,
 		flowPurpose: FlowPurpose,
 	): Router;
 	isLoginRedirectAllowed(redirect: unknown, providerName: string): boolean;

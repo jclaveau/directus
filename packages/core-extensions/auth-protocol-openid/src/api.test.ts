@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import bundleApi from './api.js';
-import { createOpenIDAuthConfig } from './openid-protocol.js';
+import { createOpenIDAuthProtocol } from './openid-protocol.js';
 
 describe('bundle api', () => {
 	test('declares the openid auth protocol', () => {
@@ -10,7 +10,7 @@ describe('bundle api', () => {
 				{
 					type: 'auth-protocol',
 					name: 'openid',
-					config: createOpenIDAuthConfig,
+					config: createOpenIDAuthProtocol,
 				},
 			],
 		});
@@ -19,7 +19,7 @@ describe('bundle api', () => {
 	test('routes each flow through the shared sso router (point 53 A)', () => {
 		const createSsoAuthRouter = vi.fn(() => 'sso-router');
 
-		expect(createOpenIDAuthConfig({
+		expect(createOpenIDAuthProtocol({
 			auth: { PasswordAuthProtocol: class {}, createSsoAuthRouter },
 		} as any).createRouter('oidc', 'link')).toBe('sso-router');
 

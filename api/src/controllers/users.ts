@@ -670,7 +670,7 @@ router.get(
  * module load. Point 4 A, a link starts at `/users/me/identities/<provider>`;
  * point 31 B, a register at `/users/register/<provider>`.
  */
-export function mountIdentityRouters(): void {
+export function mountLinkAndRegisterRouters(): void {
 	for (const authProvider of getAuthProviders()) {
 		for (const flowPurpose of ['link', 'register'] as const) {
 			// Point 29.2 A: saml's is the start alone, the IdP answers at the

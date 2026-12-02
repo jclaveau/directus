@@ -589,7 +589,7 @@ const outOfScopeTags = [...headTags.values()]
 	.filter(({ kind }) => kind === 'out-of-scope');
 
 // A protocol that left api/src for its bundle (point 50 A) keeps its tag there
-const PROTOCOL_BUNDLES_PATH = 'packages/core-extensions';
+const CORE_EXTENSIONS_PATH = 'packages/core-extensions';
 
 function readBundleOutOfScopeIssues(ref) {
 	try {
@@ -601,7 +601,7 @@ function readBundleOutOfScopeIssues(ref) {
 				'-o',
 				'-E', 'bb-out-of-scope: #[0-9]+',
 				ref,
-				'--', PROTOCOL_BUNDLES_PATH,
+				'--', CORE_EXTENSIONS_PATH,
 			],
 			{ encoding: 'utf8' },
 		)
@@ -628,7 +628,7 @@ for (const [featureName, issue] of issueByFeature) {
 	if (!taggedIssues.has(issue)) {
 		driftFailures.push(`Out-of-scope feature ${JSON.stringify(featureName)} `
 			+ `(${issue}): no \`bb-out-of-scope: ${issue}\` tag in api/src`
-			+ ` nor ${PROTOCOL_BUNDLES_PATH}.`);
+			+ ` nor ${CORE_EXTENSIONS_PATH}.`);
 	}
 }
 

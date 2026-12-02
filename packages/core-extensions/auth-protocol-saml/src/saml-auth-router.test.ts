@@ -41,10 +41,10 @@ function createFakeContext() {
 			readLinkSessionUser: vi.fn(() => 'user-1'),
 			FLOW_PURPOSES: ['login', 'link', 'register'],
 			toFlowCookieName: (
-				protocolPrefix: string,
+				protocolName: string,
 				providerName: string,
 				flowPurpose: string,
-			) => `${protocolPrefix}.${providerName}.${flowPurpose}`,
+			) => `${protocolName}.${providerName}.${flowPurpose}`,
 			verifyJWT: vi.fn(),
 			getSecret: vi.fn(() => 'secret'),
 			SESSION_COOKIE_OPTIONS: { httpOnly: true, sameSite: 'lax' },

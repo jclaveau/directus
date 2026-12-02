@@ -64,10 +64,10 @@ function readFlowState(
 			continue;
 		}
 
-		let flowState: SamlFlowState;
+		let flowCookiePayload: SamlFlowState;
 
 		try {
-			flowState = authKit.verifyJWT(
+			flowCookiePayload = authKit.verifyJWT(
 				flowCookie,
 				authKit.getSecret(),
 			) as SamlFlowState;
@@ -81,8 +81,11 @@ function readFlowState(
 			continue;
 		}
 
-		if (flowState.nonce === relayState && flowState.purpose === flowPurpose) {
-			return flowState;
+		if (
+			flowCookiePayload.nonce === relayState
+			&& flowCookiePayload.purpose === flowPurpose
+		) {
+			return flowCookiePayload;
 		}
 	}
 
@@ -148,7 +151,7 @@ export function createSamlAuthRouter(
 
 			const nonce = randomBytes(32).toString('base64url');
 
-			const flowState: SamlFlowState = {
+			const flowCookiePayload: SamlFlowState = {
 				purpose: flowPurpose,
 				linkUserId,
 				redirect: (redirect as string | undefined) ?? null,
@@ -158,7 +161,7 @@ export function createSamlAuthRouter(
 
 			res.cookie(
 				authKit.toFlowCookieName('saml', providerName, flowPurpose),
-				jwt.sign(flowState, authKit.getSecret(), {
+				jwt.sign(flowCookiePayload, authKit.getSecret(), {
 					expiresIn: '5m',
 					issuer: 'directus',
 				}),
@@ -224,20 +227,20 @@ export function createSamlAuthRouter(
 		authKit.asyncHandler(async (req, res, next) => {
 			const relayState: unknown = req.body?.RelayState;
 
-			const flowState = readFlowState(
+			const flowCookiePayload = readFlowState(
 				context,
 				req,
 				providerName,
 				relayState,
 			);
 
-			const redirect = flowState === null
+			const redirect = flowCookiePayload === null
 				? toUnsolicitedRedirect(context, relayState, providerName)
-				: flowState.redirect;
+				: flowCookiePayload.redirect;
 
 			// Point 64 A: a register creates the account here, so it spends the
 			// budget of `/users/register/email`; its 429 is no redirect
-			if (flowState?.purpose === 'register') {
+			if (flowCookiePayload?.purpose === 'register') {
 				await authKit.spendRegistrationBudget(req, res);
 			}
 
@@ -245,9 +248,13 @@ export function createSamlAuthRouter(
 			const authMode = env[authModeEnvVarName] ?? 'session';
 
 			try {
-				if (flowState !== null) {
+				if (flowCookiePayload !== null) {
 					res.clearCookie(
-						authKit.toFlowCookieName('saml', providerName, flowState.purpose),
+						authKit.toFlowCookieName(
+							'saml',
+							providerName,
+							flowCookiePayload.purpose,
+						),
 						FLOW_COOKIE_OPTIONS,
 					);
 				}
@@ -257,8 +264,8 @@ export function createSamlAuthRouter(
 
 				// An answer made for another request than the flow's own is refused
 				if (
-					flowState !== null
-					&& extract.response?.inResponseTo !== flowState.requestId
+					flowCookiePayload !== null
+					&& extract.response?.inResponseTo !== flowCookiePayload.requestId
 				) {
 					logger.warn(
 						`[saml:${providerName}] The response answers another request than`
@@ -268,7 +275,7 @@ export function createSamlAuthRouter(
 					throw new InvalidCredentialsError();
 				}
 
-				const answerPurpose = flowState?.purpose ?? 'login';
+				const answerPurpose = flowCookiePayload?.purpose ?? 'login';
 
 				// A link adds the identity to the account that started it, and
 				// opens no session
@@ -277,7 +284,7 @@ export function createSamlAuthRouter(
 						extract.attributes,
 						{
 							purpose: 'link',
-							linkUserId: flowState?.linkUserId ?? null,
+							linkUserId: flowCookiePayload?.linkUserId ?? null,
 						},
 					);
 

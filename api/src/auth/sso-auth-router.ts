@@ -30,17 +30,17 @@ import { toFlowCookieName } from './utils/sso-purpose.js';
 
 /**
  * Point 53 A: the login, link and register router of an oauth2 or openid
- * provider, `protocolPrefix` naming its cookie and its logs; each protocol
+ * provider, `protocolName` naming its cookie and its logs; each protocol
  * keeps its own token exchange.
  */
 export function createSsoAuthRouter(
 	providerName: string,
-	protocolPrefix: string,
+	protocolName: string,
 	flowPurpose: FlowPurpose,
 ): Router {
 	const router = Router();
 	const env = useEnv();
-	const cookieName = toFlowCookieName(protocolPrefix, providerName, flowPurpose);
+	const cookieName = toFlowCookieName(protocolName, providerName, flowPurpose);
 
 	/**
 	 * Signs the flow's cookie and sends the browser to the provider. Point 26 C:
@@ -49,12 +49,19 @@ export function createSsoAuthRouter(
 	 */
 	const startFlow = async (
 		res: Response,
-		flowState: { redirect: unknown; prompt: boolean; linkUserId: string | null },
+		flowCookiePayload: {
+			redirect: unknown;
+			prompt: boolean;
+			linkUserId: string | null;
+		},
 	) => {
 		const provider = getAuthProvider(providerName) as SsoAuthProtocolInstance;
 		const codeVerifier = provider.generateCodeVerifier();
 
-		const token = jwt.sign({ verifier: codeVerifier, ...flowState }, getSecret(), {
+		const token = jwt.sign({
+			verifier: codeVerifier,
+			...flowCookiePayload,
+		}, getSecret(), {
 			expiresIn: (
 				env[`AUTH_${providerName.toUpperCase()}_LOGIN_TIMEOUT` as const] ?? '5m'
 			) as StringValue | number,
@@ -69,7 +76,7 @@ export function createSsoAuthRouter(
 		try {
 			return res.redirect(await provider.generateAuthUrl(
 				codeVerifier,
-				flowState.prompt,
+				flowCookiePayload.prompt,
 				flowPurpose,
 			));
 		}
@@ -137,7 +144,7 @@ export function createSsoAuthRouter(
 			catch (e: any) {
 				logger.warn(
 					e,
-					`[${protocolPrefix}:${providerName}] Couldn't verify the flow cookie`,
+					`[${protocolName}:${providerName}] Couldn't verify the flow cookie`,
 				);
 
 				const url = new Url(env['PUBLIC_URL']).addPath('admin', 'login');
@@ -236,7 +243,7 @@ export function createSsoAuthRouter(
 					else {
 						logger.warn(
 							error,
-							`[${protocolPrefix}:${providerName}] Unexpected error during the`
+							`[${protocolName}:${providerName}] Unexpected error during the`
 								+ ' login',
 						);
 					}
@@ -246,7 +253,7 @@ export function createSsoAuthRouter(
 
 				logger.warn(
 					error,
-					`[${protocolPrefix}:${providerName}] Unexpected error during the login`,
+					`[${protocolName}:${providerName}] Unexpected error during the login`,
 				);
 
 				throw error;

@@ -95,13 +95,13 @@ vi.mock('../scoped-cache/index.js', () => {
 	return { scopedCachePurgeEnabled: () => scopedCachePurgeEnabled() };
 });
 
-const { default: router, mountIdentityRouters } = await import('./users.js');
+const { default: router, mountLinkAndRegisterRouters } = await import('./users.js');
 
 const { default: checkRegistrationRateLimit } = await import(
 	'../middleware/rate-limiter-registration.js'
 );
 
-mountIdentityRouters();
+mountLinkAndRegisterRouters();
 
 async function trackPage() {
 	const next = vi.fn();

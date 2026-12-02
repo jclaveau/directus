@@ -14,7 +14,7 @@ import {
 	test,
 	vi,
 } from 'vitest';
-import { createOpenIDAuthConfig } from './openid-protocol.js';
+import { createOpenIDAuthProtocol } from './openid-protocol.js';
 
 const openidMocks = vi.hoisted(() => {
 	class OPError extends Error {
@@ -117,7 +117,7 @@ beforeEach(() => {
 		},
 	};
 
-	OpenIDAuthProtocol = createOpenIDAuthConfig(fakeContext).protocolClass;
+	OpenIDAuthProtocol = createOpenIDAuthProtocol(fakeContext).protocolClass;
 });
 
 afterEach(() => {
