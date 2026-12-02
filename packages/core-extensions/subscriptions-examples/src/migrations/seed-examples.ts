@@ -15,9 +15,10 @@ export const EXAMPLES_TESTER_EMAIL = 'tester@example.com';
 const TESTER_PASSWORD_HASH = '$argon2id$v=19$m=65536,p=4,t=3'
 	+ '$iUI/jN2lJ1phMSz3m3DcKg$4zrok2Vsc7CllyO6CYAN+ZYUpjyz25bSmsbD+sjdLFM';
 
+/** One row per plan and billing period, the yearly price set per plan. */
 export const EXAMPLES_PLANS = [
 	{
-		code: 'basic',
+		code: 'basic-month',
 		name: 'Basic',
 		amount: 10,
 		currency: 'EUR',
@@ -25,7 +26,15 @@ export const EXAMPLES_PLANS = [
 		beneficiaries_max: 1,
 	},
 	{
-		code: 'team',
+		code: 'basic-year',
+		name: 'Basic',
+		amount: 100,
+		currency: 'EUR',
+		interval: '{"months":12}',
+		beneficiaries_max: 1,
+	},
+	{
+		code: 'team-month',
 		name: 'Team',
 		amount: 25,
 		currency: 'EUR',
@@ -33,12 +42,28 @@ export const EXAMPLES_PLANS = [
 		beneficiaries_max: 3,
 	},
 	{
-		code: 'yearly',
-		name: 'Yearly',
-		amount: 100,
+		code: 'team-year',
+		name: 'Team',
+		amount: 250,
 		currency: 'EUR',
 		interval: '{"months":12}',
-		beneficiaries_max: 1,
+		beneficiaries_max: 3,
+	},
+	{
+		code: 'pro-month',
+		name: 'Pro',
+		amount: 50,
+		currency: 'EUR',
+		interval: '{"months":1}',
+		beneficiaries_max: 10,
+	},
+	{
+		code: 'pro-year',
+		name: 'Pro',
+		amount: 500,
+		currency: 'EUR',
+		interval: '{"months":12}',
+		beneficiaries_max: 10,
 	},
 ];
 

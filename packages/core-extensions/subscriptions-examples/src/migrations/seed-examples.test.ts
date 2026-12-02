@@ -154,7 +154,7 @@ describe('seedExamples', () => {
 				'status',
 			)).toEqual([
 			{
-				code: 'basic',
+				code: 'basic-month',
 				name: 'Basic',
 				amount: 10,
 				currency: 'EUR',
@@ -163,7 +163,16 @@ describe('seedExamples', () => {
 				status: 'active',
 			},
 			{
-				code: 'team',
+				code: 'basic-year',
+				name: 'Basic',
+				amount: 100,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 1,
+				status: 'active',
+			},
+			{
+				code: 'team-month',
 				name: 'Team',
 				amount: 25,
 				currency: 'EUR',
@@ -172,12 +181,30 @@ describe('seedExamples', () => {
 				status: 'active',
 			},
 			{
-				code: 'yearly',
-				name: 'Yearly',
-				amount: 100,
+				code: 'team-year',
+				name: 'Team',
+				amount: 250,
 				currency: 'EUR',
 				interval: '{"months":12}',
-				beneficiaries_max: 1,
+				beneficiaries_max: 3,
+				status: 'active',
+			},
+			{
+				code: 'pro-month',
+				name: 'Pro',
+				amount: 50,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 10,
+				status: 'active',
+			},
+			{
+				code: 'pro-year',
+				name: 'Pro',
+				amount: 500,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 10,
 				status: 'active',
 			},
 		]);
@@ -194,9 +221,12 @@ describe('seedExamples', () => {
 			)
 			.select('subscription_plans.code', 'directus_policies.name'))
 			.toEqual([
-				{ code: 'basic', name: 'Examples member' },
-				{ code: 'team', name: 'Examples member' },
-				{ code: 'yearly', name: 'Examples member' },
+				{ code: 'basic-month', name: 'Examples member' },
+				{ code: 'basic-year', name: 'Examples member' },
+				{ code: 'team-month', name: 'Examples member' },
+				{ code: 'team-year', name: 'Examples member' },
+				{ code: 'pro-month', name: 'Examples member' },
+				{ code: 'pro-year', name: 'Examples member' },
 			]);
 
 		expect(await database('directus_users')
