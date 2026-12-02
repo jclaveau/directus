@@ -819,3 +819,10 @@ logout call the provider that opened the session.
   PROTOCOL_BUNDLES_PATH→CORE_EXTENSIONS_PATH, awaitedFiles→awaitedBeforeFiles,
   createOpenIDAuthConfig→createOpenIDAuthProtocol (oauth2 twin too if same shape).
   To a Sonnet agent once the 64 A build and the fa02748c47 autoreview are done.
+- **Ruled 2026-12-02 (#782): 65 → 100, 66 A, 67 A** — RATE_LIMITER_AUTH_POINTS
+  defaults to 100; a callback past the auth budget redirects to
+  PUBLIC_URL/admin/login?reason=REQUESTS_EXCEEDED like its other failures;
+  RATE_LIMITER_REGISTRATION_KEY_PREFIX defaults to its own prefix
+  (rlflx-registration). Same message: sync #772 with hhh-dev, then MERGE #782
+  once fully autoreviewed (100%) and green — an explicit per-PR merge go for #782
+  only, not #772.
