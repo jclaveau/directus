@@ -24,3 +24,10 @@ test('the auth rate limiter is on, at 25 requests per 60 s, by default', () => {
 	expect(DEFAULTS.RATE_LIMITER_AUTH_POINTS).toBe(25);
 	expect(DEFAULTS.RATE_LIMITER_AUTH_DURATION).toBe(60);
 });
+
+// rate-limiter-flexible keys every limiter `rlflx:<ip>` unless told otherwise:
+// on a redis store the auth limiter would count every request the per-IP
+// RATE_LIMITER charged, and 429 an sso login after 25 ordinary requests.
+test('the auth rate limiter counts under a redis key prefix of its own', () => {
+	expect(DEFAULTS.RATE_LIMITER_AUTH_KEY_PREFIX).toBe('rlflx-auth');
+});
