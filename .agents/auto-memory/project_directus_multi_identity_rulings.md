@@ -826,3 +826,8 @@ logout call the provider that opened the session.
   (rlflx-registration). Same message: sync #772 with hhh-dev, then MERGE #782
   once fully autoreviewed (100%) and green — an explicit per-PR merge go for #782
   only, not #772.
+- **Ruled 2026-12-02 (#782): 68 A, built in #782** — a register callback (sso
+  register, SAML ACS register flow) past the REGISTRATION budget redirects to
+  PUBLIC_URL/admin/login?reason=REQUESTS_EXCEEDED like 66 A; the API routes
+  (/users/register/email, ldap) keep their 429. Finding 23 (feature row alignment)
+  goes with it. Then merge #782 (go stands).
