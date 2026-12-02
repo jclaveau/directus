@@ -1,6 +1,6 @@
 ---
 name: project_directus_multi_identity_rulings
-description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (open, not merged, 2026-12-01; Rules 50-53 A + 60 A ruled and built, head 598462acdc; Rules 54 image-ships-bundles and 55 oauth2-takes-openid-callback unruled); 37 B + 38 A built in #772 (head bc5f5cdd42, 100%); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
+description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (its rulings built through 68 A; merged into #772 as 9c923a70ed 2026-12-02); 37 B + 38 A built in #772 (head bc5f5cdd42, 100%); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
 metadata:
   type: project
 ---
@@ -809,7 +809,9 @@ logout call the provider that opened the session.
 - **Go 2026-12-02 (#782): rate-limit the auth routes in #782 itself.** Registration
   limiter (5/60 s per IP) on SSO register callback + POST /users/register/ldap, one
   budget with /register/email; new RATE_LIMITER_AUTH_* (default on, 25/60 s) on SSO
-  start + callback (all purposes) and SAML. CodeQL #102/#103 stay undismissed.
+  start + callback (all purposes) and SAML. CodeQL #102/#103 stay undismissed
+  (later ruled: dismiss once limited by default; done, see
+  [[project_directus_codeql_rate_limiting_sso]]).
 - **Ruled 2026-12-02 (#782): 64 A** — a SAML register at the login's ACS spends 1
   token of the registration budget (shared per IP with /register/email and the
   SSO register callback). Sent to the builder.

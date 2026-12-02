@@ -23,4 +23,4 @@ A ruling that spans every protocol is built for oauth2, openid, password and the
 
 **Why:** jean's standing scope rule for #782. The 64 A/68 A SAML work had pulled the PR into the oos protocols.
 
-**How to apply:** before building any #782 ruling, drop the oos parts and file them in their issue. See [[feedback_directus_non_pg_review_points_to_610]].
+**How to apply:** before building any #782 ruling, drop the oos parts and file them in their issue. See [[feedback_directus_oos_feature_gathered_issue]] and [[feedback_directus_non_pg_review_points_to_610]].

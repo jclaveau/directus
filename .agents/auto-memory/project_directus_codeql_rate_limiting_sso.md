@@ -8,13 +8,13 @@ metadata:
 
 CodeQL `js/missing-rate-limiting` fires on the SSO start + callback handlers. Moving them (53 A → `api/src/auth/sso-auth-router.ts`) makes the base's 4 open alerts (#10/#11 `oauth2.ts`, #14/#15 `openid.ts`) reappear as 2 "new" ones (#102/#103).
 
-**Why:** alert #67 was dismissed with "app.ts mounts rateLimiterGlobal and rateLimiter for every route". False for the default env: `RATE_LIMITER_ENABLED` and `RATE_LIMITER_GLOBAL_ENABLED` default `false` (`packages/env/src/constants/env-var-declarations.ts:129/137`), `app.ts:362/380` mounts only when enabled. I first recommended dismissing with #67's reason — wrong, caught only by reading the defaults.
+**Why:** alert #67 was dismissed with "app.ts mounts rateLimiterGlobal and rateLimiter for every route". False for the default env: `RATE_LIMITER_ENABLED` and `RATE_LIMITER_GLOBAL_ENABLED` default `false` (`packages/env/src/constants/env-var-declarations.ts:129/137`), `app.ts:369/388` mounts only when enabled. I first recommended dismissing with #67's reason — wrong, caught only by reading the defaults.
 
 **How to apply:**
 - Never dismiss these alerts with #67's reason; check the env defaults first.
-- jean ruled (2026-12-02): close the gap IN the reviewed PR (#782), not a separate issue. Built: registration limiter on SSO/LDAP register routes (shared per-IP budget with `/register/email`), new `RATE_LIMITER_AUTH_*` (on, 25/60 s) on SSO start+callback and SAML; 429 `Too many requests, retry after <n>s.` + `Retry-After`; opt out `RATE_LIMITER_AUTH_ENABLED=false`.
-- CodeQL does not recognise the custom limiter middleware (it models express-rate-limit & co, not rate-limiter-flexible): #102/#103 stayed open after the fix (now `:89`/`:124`).
-- jean ruled (2026-12-02): DISMISS #102/#103 as false positive once the limiter is on those routes by default, the reason naming `checkAuthRateLimit`, `RATE_LIMITER_AUTH_*` default on, the mount line. A dismissal is fine when the route IS limited by default; #67's reason was wrong only because it was not.
+- jean ruled (2026-12-02): close the gap IN the reviewed PR (#782), not a separate issue. Built: registration limiter on SSO/LDAP register routes (shared per-IP budget with `/register/email`), new `RATE_LIMITER_AUTH_*` (on, 100/60 s since ruling 65, `d3e7d26db1`) on SSO start+callback and SAML; 429 `Too many requests, retry after <n>s.` + `Retry-After`; opt out `RATE_LIMITER_AUTH_ENABLED=false`.
+- CodeQL does not recognise the custom limiter middleware (it models express-rate-limit & co, not rate-limiter-flexible): #102/#103 stayed open after the fix (now `sso-auth-router.ts:98`/`:133`).
+- jean ruled (2026-12-02): DISMISS #102/#103 as false positive once the limiter is on those routes by default, the reason naming `checkAuthRateLimit`, `RATE_LIMITER_AUTH_*` default on, the mount line. A dismissal is fine when the route IS limited by default; #67's reason was wrong only because it was not. Done: #102/#103 dismissed false positive, naming `checkAuthRateLimit` / `checkCallbackRateLimit`.
 - Existing limiters: `rate-limiter-registration.ts` (default on, 5/60 s, email register only before this) and `loginAttemptsLimiter` (per user id, suspends the account, not per IP) — neither covered SSO.
 - The consumer's own limiter settings are consumer data: never in this public repo ([[feedback_directus_no_consumer_data_in_fork_memories]]).
-- Rule 64 (SAML register at the ACS spends the registration budget, A recommended) open at the end of this window.
+- Rule 64 (SAML register at the ACS spends the registration budget): ruled 64 A 2026-12-02.

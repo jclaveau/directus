@@ -2,7 +2,7 @@
 
 Full hooks for this area. The routing keys live in `../MEMORY.md`.
 
-- [CodeQL rate-limiting on SSO routes](../project_directus_codeql_rate_limiting_sso.md) — #102/#103 real on default env, never dismiss with #67 reason; limiter built in #782, CodeQL still red
+- [CodeQL rate-limiting on SSO routes](../project_directus_codeql_rate_limiting_sso.md) — #102/#103 real on default env, never dismiss with #67 reason; limiter built in #782, #102/#103 dismissed false positive
 - [Red proof red for the wrong reason](../project_directus_red_proof_wrong_reason_throwaway_pr.md) — boot refusal / early stop is not red; no throwaway PR; blackbox sequential-gate bug
 
 - [core-extensions package traps](../project_directus_core_extensions_package_traps.md) — undeclared @directus/utils dep, unverified subagent tests, Stylelint Empty source (#681), mutant-branch proof of red
