@@ -53,7 +53,7 @@ type StripeCheckout = {
 	createPaymentElement: () => { mount: (formTarget: HTMLElement) => void };
 	loadActions: () => Promise<{
 		actions?: {
-			confirm: () => Promise<
+			confirm: (confirmOptions: { redirect: 'if_required' }) => Promise<
 				{ type: 'success' } | { type: 'error'; error: { message: string } }
 			>;
 		};
@@ -443,12 +443,21 @@ function payWithStripe(): Promise<void> {
 			);
 		}
 
-		// Redirects to return_url once paid: only a refusal comes back here.
-		const confirmResult = await loadedActions.actions.confirm();
+		// A card pays here; a redirect method, 3-D Secure among them, still
+		// leaves for return_url and comes back to confirmReturnedCheckout.
+		const confirmResult = await loadedActions.actions.confirm({
+			redirect: 'if_required',
+		});
 
 		if (confirmResult.type === 'error') {
 			throw new Error(confirmResult.error.message);
 		}
+
+		// Paid with no redirect: confirmed the way a return is.
+		inPageProvider.value = null;
+		stripeCheckout = null;
+		confirmTries = 0;
+		await confirmReturnedCheckout();
 	});
 }
 
