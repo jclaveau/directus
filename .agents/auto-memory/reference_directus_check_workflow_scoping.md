@@ -8,7 +8,7 @@ metadata:
 
 CI gotchas that bit hard reviewing PR #205:
 
-- **`check.yml` triggers on `pull_request` to base `v11.10.1-prepare` or `v11.10.1-feat/**` only.** A PR whose BASE is `hhh-dev` (e.g. #205, base `v11.10.1-hhh-dev`) does **NOT** run check.yml → no **Unit Tests / Format / Lint / Stylelint / Style (changes)**. It only gets `blackbox-pr.yml` + CodeQL + CLA. So a stale unit test (the `cacheTags→scopedCacheTags` rename missed `items-cache-tags.test.ts`) was never caught on #205 — only surfaced on #206 (base = a feat branch → check.yml fires). **Verify hhh-dev-based PRs locally** (`pnpm vitest`, `pnpm lint:style:changes <base>`). Workflows load from the BASE branch ([[reference_gha_pull_request_workflow_resolution]]).
+- **`check.yml` triggers on `pull_request` to base `v11.10.1-prepare` or `v11.10.1-feat/**` only.** A PR whose BASE is `hhh-dev` (e.g. #205, base `v11.10.1-hhh-dev`) does **NOT** run check.yml → no **Unit Tests / Format / Lint / Stylelint / Style (changes)**. It only gets `blackbox-pr.yml` + CodeQL + CLA. So a stale unit test (the `cacheTags→scopedCacheTags` rename missed `items-cache-tags.test.ts`) was never caught on #205 — only surfaced on #206 (base = a feat branch → check.yml fires). **Verify hhh-dev-based PRs locally** (`pnpm vitest`, `pnpm lint:added-lines <base>`). Workflows load from the BASE branch ([[reference_gha_pull_request_workflow_resolution]]).
 
 - **Two workflows are both `name: Check`** — `blackbox-pr.yml` AND `check.yml`. `gh run watch`/`gh run list --workflow check.yml` disambiguates by FILE, but the display name "Check" is ambiguous; inspecting a run's jobs (`Blackbox Tests / …` vs `Unit Tests`) tells which. Don't assume "Check = unit tests."
 

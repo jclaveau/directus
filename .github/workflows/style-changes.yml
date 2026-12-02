@@ -37,6 +37,6 @@ jobs:
       - name: Test the custom eslint rules
         run: pnpm lint:rules:test
 
-      # eslint max-len (comment width) over added lines only (mirrors `pnpm lint:style:changes`).
+      # eslint max-len (comment width) over added lines only (mirrors `pnpm lint:added-lines`).
       - name: Check changed-line style
-        run: node scripts/lint-style-changes.mjs "${{ github.event.pull_request.base.sha }}"
+        run: node scripts/lint-added-lines.mjs "${{ github.event.pull_request.base.sha }}"

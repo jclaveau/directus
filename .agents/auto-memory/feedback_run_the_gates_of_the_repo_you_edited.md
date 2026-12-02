@@ -20,7 +20,7 @@ is exactly what fails when the adjacent line is commented out.
 **How to apply:**
 - Before pushing, run the gate of the repo the file lives in, not the one you were last in.
   Consumer: its own lint script.
-  Fork: `pnpm lint` **and** `node scripts/lint-style-changes.mjs <base>` — see
+  Fork: `pnpm lint` **and** `node scripts/lint-added-lines.mjs <base>` — see
   [[project_directus_two_eslint_configs]].
 - `node --check` proves syntax, never style. It is not a lint gate.
 - Never treat a commented-out line as a style reference.

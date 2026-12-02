@@ -24,7 +24,7 @@ Settled by jean — do NOT re-raise:
   is skipped too. Known, pinned as a case, fails safe (missed report, never a wrong one).
 - **`ref="el"` and `<style> v-bind()`** are invisible; the `<script setup>` declaration-marker
   filter is what keeps them quiet. Mechanics in [[reference_vue_eslint_scope_analysis]].
-- **Both rules are `warn`, and `warn` gates NOTHING**: `lint-style-changes.mjs` collects
+- **Both rules are `warn`, and `warn` gates NOTHING**: `lint-added-lines.mjs` collects
   `severity === 2` only. They print as advice — in the CI Style log and, since this PR, from
   the `.claude/hooks/eslint.mjs` per-edit pass (scoped to the lines an edit added). Flipping
   either to `error` in `eslint.style.config.js` is the one switch that makes them binding.
