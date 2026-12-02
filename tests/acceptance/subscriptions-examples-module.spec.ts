@@ -291,6 +291,93 @@ test(
 	},
 );
 
+// The fakes have only their pay page: the in-page checkout swaps the hosted
+// answer for a client token, and Stripe.js for a stub paying the session on
+// the fake pay route. The admin's CSP loads no js.stripe.com in hosted mode.
+test.describe('the in-page Stripe checkout', () => {
+	test.use({ bypassCSP: true });
+
+	const FAKE_STRIPE_SCRIPT = `
+		window.Stripe = () => ({
+			initCheckoutElementsSdk: ({ clientSecret }) => ({
+				createPaymentElement: () => ({
+					mount: (formTarget) => { formTarget.textContent = 'Fake card'; },
+				}),
+				loadActions: async () => ({
+					actions: {
+						confirm: async (confirmOptions) => {
+							if (confirmOptions?.redirect !== 'if_required') {
+								window.location.assign('/admin/subscriptions-examples');
+
+								return new Promise(() => {});
+							}
+
+							await fetch('/subscriptions-examples/pay/' + clientSecret, {
+								method: 'POST',
+								headers: {
+									'Content-Type': 'application/x-www-form-urlencoded',
+								},
+								body: 'outcome=paid',
+								redirect: 'manual',
+							});
+
+							return { type: 'success' };
+						},
+					},
+				}),
+			}),
+		});
+	`;
+
+	test.beforeEach(async ({ page }) => {
+		await page.route('https://js.stripe.com/**', (scriptRoute) => {
+			return scriptRoute.fulfill({
+				contentType: 'text/javascript',
+				body: FAKE_STRIPE_SCRIPT,
+			});
+		});
+
+		await page.route('**/subscriptions/checkout', async (checkoutRoute) => {
+			const hostedResponse = await checkoutRoute.fetch();
+
+			const { data: hostedCheckout } = await hostedResponse.json() as {
+				data: { subscription: number; url: string };
+			};
+
+			await checkoutRoute.fulfill({
+				json: {
+					data: {
+						subscription: hostedCheckout.subscription,
+						client_token: hostedCheckout.url.split('/')
+							.pop(),
+						publishable_key: 'pk_test_examples',
+					},
+				},
+			});
+		});
+	});
+
+	test('a card paid in the form turns active with no reload', async ({ page }) => {
+		await subscribe(page, 'Basic', 'Stripe');
+		await expect(page.locator('.examples-checkout')).toContainText('Fake card');
+
+		await page.evaluate(() => {
+			(window as unknown as { unreloadedPage: boolean }).unreloadedPage = true;
+		});
+
+		await page.getByRole('button', { name: 'Pay', exact: true }).click();
+
+		await expect(page.locator('.examples-line').first())
+			.toHaveText(/^#\d+ Basic · active$/, LINE_TIMEOUT);
+
+		await expect(page.locator('.examples-checkout')).toHaveCount(0);
+
+		expect(await page.evaluate(() => {
+			return (window as unknown as { unreloadedPage?: boolean }).unreloadedPage;
+		})).toBe(true);
+	});
+});
+
 // The price slider's scenarios, on the sample plans Basic 10, Team 25 and
 // Yearly 100: the slider ends at 120.
 test.describe('the price slider', () => {
