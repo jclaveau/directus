@@ -18,6 +18,27 @@ const isFixRequested = process.argv.includes('--fix');
 const base = process.argv.slice(2).find((arg) => !arg.startsWith('--')) || process.env['LINEWIDTH_BASE'];
 const maxFixPasses = 6;
 
+const unknownFlag = process.argv
+	.slice(2)
+	.find((arg) => arg.startsWith('--') && arg !== '--fix');
+
+// Ruling 73 A: a mistyped flag would otherwise check without fixing
+if (unknownFlag) {
+	const flagJson = JSON.stringify(unknownFlag);
+
+	console.error(`✗ lint:added-lines: unknown flag ${flagJson} (known: --fix)`);
+	process.exit(1);
+}
+
+// Ruling 72 A: a fix asked for and skipped would read as a pass
+if (!base && isFixRequested) {
+	console.error(
+		'✗ lint:added-lines: no base ref; pass one (e.g. origin/v11.10.1-hhh-dev)',
+	);
+
+	process.exit(1);
+}
+
 if (!base) {
 	console.log('lint:added-lines: no base ref, skipping');
 	process.exit(0);
