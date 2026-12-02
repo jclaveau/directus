@@ -99,9 +99,11 @@ describe('spendRegistrationBudget', () => {
 
 		const responseSet = vi.fn();
 
+		// toEqual: the module's error class comes from its own import, once
+		// vi.resetModules reloads it
 		await expect(
 			spendRegistrationBudget({} as any, { set: responseSet } as any),
-		).rejects.toStrictEqual(new HitRateLimitError({
+		).rejects.toEqual(new HitRateLimitError({
 			limit: 1,
 			reset: new Date(1_045_000),
 		}));
