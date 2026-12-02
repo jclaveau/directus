@@ -1,0 +1,33 @@
+---
+name: project_directus_subscriptions_resubscribe_credit
+description: #680 resubscribe-after-cancel design rulings (2026-12-02) — new sub starts at old period end, money credit, period start stored, credit_applied event, Mollie start = charge createdAt
+metadata:
+  type: project
+---
+
+Rulings by jean, 2026-12-02, for resubscribing after a cancel at period end
+(today the module refuses: `subscriptions-module.vue:754`):
+
+- New subscription starts at the old one's `current_period_end` (option B).
+- Unused time becomes a money **credit**, not a moved start date (fairer when
+  price per day differs between plans/periods). A credit above one period's
+  price spreads over several periods.
+- No credit table, no Directus revisions (the sync writes via knex, so no
+  revision exists; `REVISIONS_RETENTION` 90d would drop them anyway).
+- Store `current_period_start` next to `current_period_end` on `subscriptions`
+  AND `subscription_events` (each event self-contained). Old rows: don't care,
+  the feature never landed.
+- Credit used = a `subscription_events` row `source: 'credit_applied'` with a new
+  decimal `amount` column (append-only).
+- Mollie has no period start. Start = the day of the newest subscription
+  payment's `createdAt` (its charge date): Mollie reschedules from the latest
+  successful payment, and month-end clipping breaks `nextPaymentDate − interval`.
+  Probe PR #785 (`probe_mode: schedule`) showed card createdAt/paidAt equal;
+  SEPA lag untested.
+
+credit = Σ paid invoices in [start, end] × (end − stopped_at)/(end − start)
+       − Σ `credit_applied` amounts
+
+**Why:** settled through a design Q&A; avoid re-deriving.
+**How to apply:** open points before code — charge now vs at old period end;
+gherkin scenarios; issue vs #680 change (ask). See [[project_directus_issue652_subscriptions_stripe_survey]].
