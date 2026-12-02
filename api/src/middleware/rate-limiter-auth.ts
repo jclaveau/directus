@@ -11,7 +11,8 @@ let checkAuthRateLimit: RequestHandler = (_req, _res, next) => next();
 
 /**
  * The same budget on a route the browser lands on, so past it the browser
- * gets the login page, as for the route's other failures (ruling 66 A)
+ * gets the login page, as for the route's other failures: the sso callbacks
+ * (ruling 66 A) and the sso starts (ruling 70 A)
  */
 export let checkCallbackRateLimit: RequestHandler = checkAuthRateLimit;
 
