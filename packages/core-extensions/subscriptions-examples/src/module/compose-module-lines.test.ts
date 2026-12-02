@@ -10,14 +10,15 @@ import {
 	composePickLine,
 	isUnlockedPlan,
 	filterPeriodPlans,
+	groupPlanCards,
 	normalizeCustomAmount,
 	pickAmountPlan,
-	pickToggledPlan,
+	pickTouchedPlan,
 	readAmountCents,
 	readBillingPeriod,
+	readHoverNeedlePercent,
 	readSliderEndAmount,
 	slidePeriodAmount,
-	toggleBillingPeriod,
 } from './compose-module-lines.js';
 
 describe('formatInterval', () => {
@@ -505,12 +506,12 @@ describe('filterPeriodPlans', () => {
 });
 
 describe('slidePeriodAmount', () => {
-	test('the yearly slider toggles Yearly and keeps the monthly amount', () => {
+	test('the yearly slider is touched last and keeps the monthly amount', () => {
 		expect(slidePeriodAmount({
-			toggledPeriod: 'monthly',
+			touchedPeriod: 'monthly',
 			periodAmounts: { monthly: '30', yearly: '100' },
 		}, 'yearly', '300')).toEqual({
-			toggledPeriod: 'yearly',
+			touchedPeriod: 'yearly',
 			periodAmounts: { monthly: '30', yearly: '300' },
 		});
 	});
@@ -519,7 +520,7 @@ describe('slidePeriodAmount', () => {
 describe('clickPeriodPlan', () => {
 	test('a yearly card sets the yearly amount to its price', () => {
 		expect(clickPeriodPlan({
-			toggledPeriod: 'yearly',
+			touchedPeriod: 'yearly',
 			periodAmounts: { monthly: '30', yearly: '100' },
 		}, {
 			code: 'team-year',
@@ -529,30 +530,18 @@ describe('clickPeriodPlan', () => {
 			interval: '{"months":12}',
 			beneficiaries_max: 3,
 		})).toEqual({
-			toggledPeriod: 'yearly',
+			touchedPeriod: 'yearly',
 			periodAmounts: { monthly: '30', yearly: '250' },
 		});
 	});
 });
 
-describe('toggleBillingPeriod', () => {
-	test('switches the period and keeps both amounts', () => {
-		expect(toggleBillingPeriod({
-			toggledPeriod: 'yearly',
-			periodAmounts: { monthly: '30', yearly: '300' },
-		}, 'monthly')).toEqual({
-			toggledPeriod: 'monthly',
-			periodAmounts: { monthly: '30', yearly: '300' },
-		});
-	});
-});
-
-describe('pickToggledPlan', () => {
+describe('pickTouchedPlan', () => {
 	test.each([
 		['monthly', { code: 'team-month', extraCents: 500 }],
 		['yearly', { code: 'team-year', extraCents: 5000 }],
-	])('picks from the %s slider: %j', (toggledPeriod, expectedPick) => {
-		expect(pickToggledPlan([
+	])('picks from the %s slider: %j', (touchedPeriod, expectedPick) => {
+		expect(pickTouchedPlan([
 			{
 				code: 'basic-month',
 				name: 'Basic',
@@ -602,7 +591,7 @@ describe('pickToggledPlan', () => {
 				beneficiaries_max: 10,
 			},
 		], {
-			toggledPeriod: toggledPeriod as 'monthly' | 'yearly',
+			touchedPeriod: touchedPeriod as 'monthly' | 'yearly',
 			periodAmounts: { monthly: '30', yearly: '300' },
 		})).toMatchObject({
 			pickedPlan: { code: expectedPick.code },
@@ -610,8 +599,8 @@ describe('pickToggledPlan', () => {
 		});
 	});
 
-	test('picks nothing under the toggled period\'s cheapest plan', () => {
-		expect(pickToggledPlan([
+	test('picks nothing under the touched period\'s cheapest plan', () => {
+		expect(pickTouchedPlan([
 			{
 				code: 'basic-month',
 				name: 'Basic',
@@ -661,8 +650,101 @@ describe('pickToggledPlan', () => {
 				beneficiaries_max: 10,
 			},
 		], {
-			toggledPeriod: 'yearly',
+			touchedPeriod: 'yearly',
 			periodAmounts: { monthly: '30', yearly: '90' },
 		})).toBeNull();
+	});
+});
+
+describe('groupPlanCards', () => {
+	test('holds each name\'s monthly and yearly plan in one card', () => {
+		expect(groupPlanCards([
+			{
+				code: 'basic-month',
+				name: 'Basic',
+				amount: 10,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 1,
+			},
+			{
+				code: 'team-month',
+				name: 'Team',
+				amount: 25,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 3,
+			},
+			{
+				code: 'basic-year',
+				name: 'Basic',
+				amount: 100,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 1,
+			},
+		])).toEqual([
+			{
+				cardName: 'Basic',
+				periodPlans: {
+					monthly: {
+						code: 'basic-month',
+						name: 'Basic',
+						amount: 10,
+						currency: 'EUR',
+						interval: '{"months":1}',
+						beneficiaries_max: 1,
+					},
+					yearly: {
+						code: 'basic-year',
+						name: 'Basic',
+						amount: 100,
+						currency: 'EUR',
+						interval: '{"months":12}',
+						beneficiaries_max: 1,
+					},
+				},
+			},
+			{
+				cardName: 'Team',
+				periodPlans: {
+					monthly: {
+						code: 'team-month',
+						name: 'Team',
+						amount: 25,
+						currency: 'EUR',
+						interval: '{"months":1}',
+						beneficiaries_max: 3,
+					},
+				},
+			},
+		]);
+	});
+});
+
+describe('readHoverNeedlePercent', () => {
+	test.each([
+		['yearly', 500, 50],
+		['monthly', 60, null],
+		['yearly', 0, null],
+		['yearly', 200, 100],
+	])('puts Team yearly on the %s slider ending at %j: %j', (
+		billingPeriod,
+		sliderEndAmount,
+		needlePercent,
+	) => {
+		expect(readHoverNeedlePercent({
+			code: 'team-year',
+			name: 'Team',
+			amount: 250,
+			currency: 'EUR',
+			interval: '{"months":12}',
+			beneficiaries_max: 3,
+		}, billingPeriod as 'monthly' | 'yearly', sliderEndAmount))
+			.toBe(needlePercent);
+	});
+
+	test('shows no needle without a hovered plan', () => {
+		expect(readHoverNeedlePercent(null, 'monthly', 60)).toBeNull();
 	});
 });
