@@ -7,6 +7,7 @@ import type {
 	CookieOptions,
 	Request,
 	RequestHandler,
+	Response,
 	Router,
 } from 'express';
 import type { Knex } from 'knex';
@@ -174,6 +175,11 @@ export interface AuthProtocolKit {
 	respond: RequestHandler;
 	/** #782: the per-IP RATE_LIMITER_AUTH budget of every sso start and return */
 	checkAuthRateLimit: RequestHandler;
+	/**
+	 * Point 64 A: spends 1 point of the per-IP RATE_LIMITER_REGISTRATION
+	 * budget, or refuses past it with a 429 and its Retry-After
+	 */
+	spendRegistrationBudget(req: Request, res: Response): Promise<void>;
 	asyncHandler(handler: RequestHandler): RequestHandler;
 	getIPFromReq(req: Request): string | null;
 	REFRESH_COOKIE_OPTIONS: CookieOptions;

@@ -1,13 +1,11 @@
 import { useEnv } from '@directus/env';
 import { HitRateLimitError } from '@directus/errors';
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 import type { RateLimiterMemory, RateLimiterRedis } from 'rate-limiter-flexible';
 import { createRateLimiter } from '../rate-limiter.js';
 import asyncHandler from '../utils/async-handler.js';
 import { getIPFromReq } from '../utils/get-ip-from-req.js';
 import { validateEnv } from '../utils/validate-env.js';
-
-let checkRateLimit: RequestHandler = (_req, _res, next) => next();
 
 export let rateLimiter: RateLimiterRedis | RateLimiterMemory;
 
@@ -17,28 +15,51 @@ if (env['RATE_LIMITER_REGISTRATION_ENABLED'] === true) {
 	validateEnv(['RATE_LIMITER_REGISTRATION_DURATION', 'RATE_LIMITER_REGISTRATION_POINTS']);
 
 	rateLimiter = createRateLimiter('RATE_LIMITER_REGISTRATION');
+}
 
-	checkRateLimit = asyncHandler(async (req, res, next) => {
-		const ip = getIPFromReq(req);
+/**
+ * Spends 1 point of the request IP's registration budget, or refuses past
+ * it. Point 64 A: a SAML register spends it from the login's ACS.
+ */
+export async function spendRegistrationBudget(
+	req: Request,
+	res: Response,
+): Promise<void> {
+	if (env['RATE_LIMITER_REGISTRATION_ENABLED'] !== true) {
+		return;
+	}
 
-		if (ip) {
-			try {
-				await rateLimiter.consume(ip, 1);
-			} catch (rateLimiterRes: any) {
-				// A Redis outage no longer arrives here: the limiter falls back to one
-				// that refuses nothing rather than rejecting. See `rate-limiter.ts`.
-				if (rateLimiterRes instanceof Error) throw rateLimiterRes;
+	const requestIp = getIPFromReq(req);
 
-				res.set('Retry-After', String(Math.round(rateLimiterRes.msBeforeNext / 1000)));
-				throw new HitRateLimitError({
-					limit: env['RATE_LIMITER_REGISTRATION_POINTS'],
-					reset: new Date(Date.now() + rateLimiterRes.msBeforeNext),
-				});
-			}
+	if (!requestIp) {
+		return;
+	}
+
+	try {
+		await rateLimiter.consume(requestIp, 1);
+	}
+	catch (rateLimiterRes: any) {
+		// A Redis outage no longer arrives here: the limiter falls back to one
+		// that refuses nothing rather than rejecting. See `rate-limiter.ts`.
+		if (rateLimiterRes instanceof Error) {
+			throw rateLimiterRes;
 		}
 
-		next();
-	});
+		res.set(
+			'Retry-After',
+			String(Math.round(rateLimiterRes.msBeforeNext / 1000)),
+		);
+
+		throw new HitRateLimitError({
+			limit: env['RATE_LIMITER_REGISTRATION_POINTS'],
+			reset: new Date(Date.now() + rateLimiterRes.msBeforeNext),
+		});
+	}
 }
+
+const checkRateLimit: RequestHandler = asyncHandler(async (req, res, next) => {
+	await spendRegistrationBudget(req, res);
+	next();
+});
 
 export default checkRateLimit;

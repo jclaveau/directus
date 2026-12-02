@@ -28,6 +28,8 @@ vi.mock('../utils/get-ip-from-req.js', () => {
 
 beforeEach(() => {
 	vi.resetModules();
+	// A test that fails before its consume would leave its answer to the next
+	mockConsume.mockReset();
 	vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
 
 	for (const envVarName of Object.keys(mockEnv)) {
@@ -105,6 +107,24 @@ describe('spendRegistrationBudget', () => {
 		}));
 
 		expect(responseSet).toHaveBeenCalledExactlyOnceWith('Retry-After', '45');
+	});
+
+	test('passes on an error of the limiter itself', async () => {
+		Object.assign(mockEnv, {
+			RATE_LIMITER_REGISTRATION_ENABLED: true,
+			RATE_LIMITER_REGISTRATION_POINTS: 1,
+			RATE_LIMITER_REGISTRATION_DURATION: 60,
+		});
+
+		mockConsume.mockRejectedValueOnce(new Error('store unreachable'));
+
+		const { spendRegistrationBudget } = await import(
+			'./rate-limiter-registration.js'
+		);
+
+		await expect(spendRegistrationBudget({} as any, {} as any))
+			.rejects
+			.toStrictEqual(new Error('store unreachable'));
 	});
 
 	test('the middleware answers 429 through it', async () => {

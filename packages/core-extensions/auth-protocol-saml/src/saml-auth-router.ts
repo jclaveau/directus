@@ -235,6 +235,12 @@ export function createSamlAuthRouter(
 				? toUnsolicitedRedirect(context, relayState, providerName)
 				: flowState.redirect;
 
+			// Point 64 A: a register creates the account here, so it spends the
+			// budget of `/users/register/email`; its 429 is no redirect
+			if (flowState?.purpose === 'register') {
+				await authKit.spendRegistrationBudget(req, res);
+			}
+
 			const authModeEnvVarName = `AUTH_${providerName.toUpperCase()}_MODE`;
 			const authMode = env[authModeEnvVarName] ?? 'session';
 

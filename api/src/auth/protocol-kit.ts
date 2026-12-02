@@ -3,6 +3,7 @@ import { RateLimiterRes } from 'rate-limiter-flexible';
 import { getAuthProvider } from '../auth.js';
 import { REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../constants.js';
 import checkAuthRateLimit from '../middleware/rate-limiter-auth.js';
+import { spendRegistrationBudget } from '../middleware/rate-limiter-registration.js';
 import { respond } from '../middleware/respond.js';
 import {
 	createDefaultAccountability,
@@ -51,6 +52,7 @@ export const authProtocolKit: AuthProtocolKit = {
 	isLoginRedirectAllowed,
 	respond,
 	checkAuthRateLimit,
+	spendRegistrationBudget,
 	asyncHandler,
 	getIPFromReq,
 	REFRESH_COOKIE_OPTIONS,
