@@ -15,15 +15,22 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 
 const isFixRequested = process.argv.includes('--fix');
-const base = process.argv.slice(2).find((arg) => !arg.startsWith('--')) || process.env['LINEWIDTH_BASE'];
+const positionalArgs = process.argv.slice(2).filter((arg) => !arg.startsWith('-'));
+const base = positionalArgs[0] || process.env['LINEWIDTH_BASE'];
 const maxFixPasses = 6;
+
+// Ruling 75 A: an empty base reads as an unset variable, not as a skip
+if (positionalArgs[0] === '') {
+	console.error('✗ lint:added-lines: empty base ref (usage: <baseRef> [--fix])');
+	process.exit(1);
+}
 
 const unknownFlag = process.argv
 	.slice(2)
 	// `--` alone is the end-of-options marker pnpm forwards (`pnpm … -- --fix`)
-	.find((arg) => arg.startsWith('--') && arg !== '--fix' && arg !== '--');
+	.find((arg) => arg.startsWith('-') && arg !== '--fix' && arg !== '--');
 
-// Ruling 73 A: a mistyped flag would otherwise check without fixing
+// Rulings 73 A, 76 A: a mistyped flag would otherwise check without fixing
 if (unknownFlag) {
 	const flagJson = JSON.stringify(unknownFlag);
 
@@ -31,9 +38,7 @@ if (unknownFlag) {
 	process.exit(1);
 }
 
-const extraArgument = process.argv
-	.slice(2)
-	.filter((arg) => !arg.startsWith('--'))[1];
+const extraArgument = positionalArgs[1];
 
 // Ruling 74 A: a dropped argument would otherwise check without fixing
 if (extraArgument !== undefined) {
