@@ -857,3 +857,9 @@ logout call the provider that opened the session.
   `97b218ae99` (red: 3 unit starts, bb `GET /auth/login/corp` 429 vs 302), fix
   `8ec28957d6`, CI green except CodeQL #106 (same start-route false positive,
   dismissal needs jean's hand: auto mode refuses it).
+- **2026-12-02 (#772): the 3 "predating" dropped findings are gone on head
+  `43f6049e12`** — jean ruled them into #772; checked, none reproduces: a first
+  SSO login no longer creates a user (`loginSsoIdentity` refuses, 26 C), so no
+  race; `verifyPassword`'s skipped provider only matters for LDAP (oauth2/openid
+  `verify` refuses a passwordless account anyway) → #619 point 8; the email no
+  longer syncs to a unique column (`provider_email` not unique). Do not re-raise.
