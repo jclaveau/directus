@@ -97,6 +97,10 @@ vi.mock('../scoped-cache/index.js', () => {
 
 const { default: router, mountIdentityRouters } = await import('./users.js');
 
+const { default: checkRegistrationRateLimit } = await import(
+	'../middleware/rate-limiter-registration.js'
+);
+
 mountIdentityRouters();
 
 async function trackPage() {
@@ -488,6 +492,21 @@ describe('users controller provider identity routers', () => {
 		});
 
 		expect((layer?.handle as any)?.routedBy).toBe(routedBy);
+	});
+
+	// #782: every request that can create an account spends one budget per IP
+	test.each([
+		{ method: 'get', routePath: '/register/github/callback' },
+		{ method: 'get', routePath: '/register/okta/callback' },
+		{ method: 'post', routePath: '/register/ldap' },
+	])(oneLine`
+		spends the registration budget on $method $routePath before its router
+	`, ({ method, routePath }) => {
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === routePath && l.route.methods[method];
+		});
+
+		expect(layer?.route?.stack[0]?.handle).toBe(checkRegistrationRateLimit);
 	});
 });
 

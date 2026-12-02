@@ -34,6 +34,7 @@ function createFakeContext() {
 				};
 			},
 			respond: vi.fn(),
+			checkAuthRateLimit: vi.fn(),
 			isLoginRedirectAllowed: vi.fn(() => true),
 			readLinkSessionUser: vi.fn(() => 'user-1'),
 			FLOW_PURPOSES: ['login', 'link', 'register'],
@@ -71,6 +72,34 @@ describe('createSamlAuthRouter routes', () => {
 	});
 });
 
+// #782: a flow's start and the ACS spend the auth budget of the IP first
+describe('createSamlAuthRouter auth rate limit', () => {
+	test.each(['login', 'link', 'register'] as const)(
+		'a %s start spends the auth budget first',
+		(flowPurpose) => {
+			const fakeContext = createFakeContext();
+
+			// as any: the context stub carries only what the router reads
+			expect(createSamlAuthRouter(
+				fakeContext as any,
+				'saml',
+				flowPurpose,
+			).stack.find(
+				(layer: any) => layer.route?.path === '/' && layer.route.methods['get'],
+			)!.route!.stack[0]!.handle).toBe(fakeContext.auth.checkAuthRateLimit);
+		},
+	);
+
+	test('the ACS spends the auth budget first', () => {
+		const fakeContext = createFakeContext();
+
+		// as any: the context stub carries only what the router reads
+		expect(createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
+			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
+		)!.route!.stack[0]!.handle).toBe(fakeContext.auth.checkAuthRateLimit);
+	});
+});
+
 describe('createSamlAuthRouter / (point 29.2 A)', () => {
 	test('a link start signs its flow cookie, the nonce its RelayState', async () => {
 		const fakeContext = createFakeContext();
@@ -98,7 +127,7 @@ describe('createSamlAuthRouter / (point 29.2 A)', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'link').stack.find(
 			(layer: any) => layer.route?.path === '/' && layer.route.methods['get'],
-		)!.route!.stack[0]!.handle(
+		)!.route!.stack.at(-1)!.handle(
 			linkRequest as any,
 			{ cookie, redirect } as any,
 			vi.fn(),
@@ -152,7 +181,7 @@ describe('createSamlAuthRouter / (point 29.2 A)', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/' && layer.route.methods['get'],
-		)!.route!.stack[0]!.handle(
+		)!.route!.stack.at(-1)!.handle(
 			{ query: { redirect: '/admin/content' } } as any,
 			{ cookie: vi.fn(), redirect } as any,
 			vi.fn(),
@@ -191,7 +220,7 @@ describe('createSamlAuthRouter / (point 29.2 A)', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/' && layer.route.methods['get'],
-		)!.route!.stack[0]!.handle(
+		)!.route!.stack.at(-1)!.handle(
 			{ query: { redirect: 'https://evil.example.com' } } as any,
 			{ cookie: vi.fn(), redirect: vi.fn() } as any,
 			next,
@@ -363,7 +392,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
-		)!.route!.stack[1]!.handle(
+		)!.route!.stack.at(-2)!.handle(
 			{
 				body: { RelayState: 'YWJj' },
 				cookies: { 'saml.saml.link': 'flow-token' },
@@ -424,7 +453,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
-		)!.route!.stack[1]!.handle(
+		)!.route!.stack.at(-2)!.handle(
 			{
 				body: { RelayState: 'YWJj' },
 				cookies: { 'saml.saml.link': 'flow-token' },
@@ -472,7 +501,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
-		)!.route!.stack[1]!.handle(
+		)!.route!.stack.at(-2)!.handle(
 			{
 				body: { RelayState: 'YWJj' },
 				cookies: { 'saml.saml.link': 'flow-token' },
@@ -520,7 +549,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
-		)!.route!.stack[1]!.handle(
+		)!.route!.stack.at(-2)!.handle(
 			{
 				body: { RelayState: 'YWJj' },
 				cookies: { 'saml.saml.login': 'flow-token' },
@@ -566,7 +595,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
-		)!.route!.stack[1]!.handle(
+		)!.route!.stack.at(-2)!.handle(
 			{ body: { RelayState: 'YWJj' }, cookies: {}, schema: {} } as any,
 			{ redirect, locals: {} } as any,
 			next,
@@ -629,7 +658,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
-		)!.route!.stack[1]!.handle(
+		)!.route!.stack.at(-2)!.handle(
 			{
 				body: { RelayState: 'YWJj' },
 				cookies: {
@@ -700,7 +729,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
-		)!.route!.stack[1]!.handle(
+		)!.route!.stack.at(-2)!.handle(
 			{
 				body: { RelayState: 'YWJj' },
 				cookies: { 'saml.saml.register': 'flow-token' },
@@ -773,7 +802,7 @@ describe('createSamlAuthRouter /acs', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
-		)!.route!.stack[1]!.handle(
+		)!.route!.stack.at(-2)!.handle(
 			{
 				body: { RelayState: 'YWJj' },
 				cookies: { 'saml.saml.login': 'flow-token' },
@@ -824,7 +853,7 @@ describe('createSamlAuthRouter /acs', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
-		)!.route!.stack[1]!.handle(
+		)!.route!.stack.at(-2)!.handle(
 			{ cookies: {}, schema: {} } as any,
 			{ cookie, locals } as any,
 			next,
@@ -862,7 +891,7 @@ describe('createSamlAuthRouter /acs', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
-		)!.route!.stack[1]!.handle(
+		)!.route!.stack.at(-2)!.handle(
 			{ body: { RelayState: '/admin/content' }, cookies: {} } as any,
 			{ redirect, locals: {} } as any,
 			vi.fn(),
@@ -896,7 +925,7 @@ describe('createSamlAuthRouter /acs', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
-		)!.route!.stack[1]!.handle(
+		)!.route!.stack.at(-2)!.handle(
 			{
 				body: { RelayState: 'https://app.example.com/done?tab=1' },
 				cookies: {},
@@ -934,7 +963,7 @@ describe('createSamlAuthRouter /acs', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
-		)!.route!.stack[1]!.handle(
+		)!.route!.stack.at(-2)!.handle(
 			{ body: { RelayState: '//evil.example.com' }, cookies: {} } as any,
 			{ redirect, locals: {} } as any,
 			next,
@@ -966,7 +995,7 @@ describe('createSamlAuthRouter /acs', () => {
 		// handler reads
 		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
-		)!.route!.stack[1]!.handle(
+		)!.route!.stack.at(-2)!.handle(
 			{ body: { RelayState: 'https://evil.example.com/' }, cookies: {} } as any,
 			{ redirect, locals: {} } as any,
 			next,

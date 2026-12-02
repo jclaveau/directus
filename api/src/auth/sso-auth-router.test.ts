@@ -1,4 +1,8 @@
-import { ForbiddenError, InvalidTokenError } from '@directus/errors';
+import {
+	ForbiddenError,
+	HitRateLimitError,
+	InvalidTokenError,
+} from '@directus/errors';
 import { oneLine } from '@directus/utils';
 import jwt from 'jsonwebtoken';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -6,9 +10,15 @@ import { getAuthProvider } from '../auth.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { createSsoAuthRouter } from './sso-auth-router.js';
 
-const { mockEnv, mockLogin, mockLoggerWarn } = vi.hoisted(() => {
+const {
+	mockEnv,
+	mockLogin,
+	mockLoggerWarn,
+	mockConsume,
+} = vi.hoisted(() => {
 	return {
 		mockLoggerWarn: vi.fn(),
+		mockConsume: vi.fn(),
 		mockLogin: vi.fn(async () => {
 			return {
 				accessToken: 'access-token',
@@ -21,6 +31,9 @@ const { mockEnv, mockLogin, mockLoggerWarn } = vi.hoisted(() => {
 			PUBLIC_URL: 'http://localhost:8055',
 			SESSION_COOKIE_NAME: 'session_cookie',
 			REFRESH_TOKEN_COOKIE_NAME: 'refresh_cookie',
+			RATE_LIMITER_AUTH_ENABLED: true,
+			RATE_LIMITER_AUTH_POINTS: 2,
+			RATE_LIMITER_AUTH_DURATION: 60,
 		} as Record<string, unknown>,
 	};
 });
@@ -30,6 +43,10 @@ vi.mock('../auth.js', () => ({ getAuthProvider: vi.fn() }));
 vi.mock('../database/index.js', () => ({ default: vi.fn() }));
 vi.mock('../utils/get-secret.js', () => ({ getSecret: () => 'secret' }));
 vi.mock('../utils/jwt.js', () => ({ verifyJWT: vi.fn() }));
+
+vi.mock('../rate-limiter.js', () => {
+	return { createRateLimiter: () => ({ consume: mockConsume }) };
+});
 
 vi.mock('../logger/index.js', () => {
 	return { useLogger: () => ({ warn: mockLoggerWarn }) };
@@ -58,7 +75,51 @@ vi.mock('../services/notifications.js', () => {
 
 afterEach(() => {
 	delete mockEnv['AUTH_SSO_MODE'];
+	vi.useRealTimers();
 	vi.clearAllMocks();
+});
+
+describe('the auth rate limit of an sso flow (#782)', () => {
+	test.each([
+		{ flowPurpose: 'login', routePath: '/' },
+		{ flowPurpose: 'login', routePath: '/callback' },
+		{ flowPurpose: 'link', routePath: '/' },
+		{ flowPurpose: 'link', routePath: '/callback' },
+		{ flowPurpose: 'register', routePath: '/' },
+		{ flowPurpose: 'register', routePath: '/callback' },
+	] as const)(oneLine`
+		a $flowPurpose GET $routePath answers 429 past the auth budget
+	`, async ({ flowPurpose, routePath }) => {
+		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+		mockConsume.mockRejectedValueOnce({ msBeforeNext: 45_000 });
+
+		const responseSet = vi.fn();
+		const next = vi.fn();
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', flowPurpose).stack as any[])
+			.find((layer) => {
+				return layer.route?.path === routePath && layer.route.methods.get;
+			})
+			.route.stack[0].handle(
+				{
+					cookies: {},
+					ip: '203.0.113.7',
+					query: {},
+					get: () => undefined,
+				},
+				{ set: responseSet },
+				next,
+			);
+
+		expect(mockConsume).toHaveBeenCalledExactlyOnceWith('203.0.113.7', 1);
+		expect(responseSet).toHaveBeenCalledExactlyOnceWith('Retry-After', '45');
+
+		expect(next).toHaveBeenCalledExactlyOnceWith(new HitRateLimitError({
+			limit: 2,
+			reset: new Date(1_045_000),
+		}));
+	});
 });
 
 describe('the openid callback with a redirect', () => {
@@ -84,7 +145,7 @@ describe('the openid callback with a redirect', () => {
 			.find((layer) => {
 				return layer.route?.path === '/callback' && layer.route.methods.get;
 			})
-			.route.stack[0].handle(
+			.route.stack.at(-2).handle(
 				{
 					cookies: {},
 					ip: '127.0.0.1',
@@ -112,7 +173,7 @@ test('an openid cookie that fails to verify redirects to the login', async () =>
 		.find((layer) => {
 			return layer.route?.path === '/callback' && layer.route.methods.get;
 		})
-		.route.stack[0].handle(
+		.route.stack.at(-2).handle(
 			{ cookies: {}, ip: '127.0.0.1', query: {}, get: () => undefined },
 			res,
 			vi.fn(),
@@ -146,7 +207,7 @@ test(oneLine`
 		.find((layer) => {
 			return layer.route?.path === '/callback' && layer.route.methods.get;
 		})
-		.route.stack[0].handle(
+		.route.stack.at(-2).handle(
 			{
 				cookies: {},
 				ip: '127.0.0.1',
@@ -179,7 +240,7 @@ test('an openid login failing without a redirect passes the error on', async () 
 		.find((layer) => {
 			return layer.route?.path === '/callback' && layer.route.methods.get;
 		})
-		.route.stack[0].handle(
+		.route.stack.at(-2).handle(
 			{
 				cookies: {},
 				ip: '127.0.0.1',
@@ -219,7 +280,7 @@ describe('the openid link callback', () => {
 			.find((layer) => {
 				return layer.route?.path === '/callback' && layer.route.methods.get;
 			})
-			.route.stack[0].handle(
+			.route.stack.at(-2).handle(
 				{
 					cookies: {},
 					ip: '127.0.0.1',
@@ -266,7 +327,7 @@ describe('the openid link callback', () => {
 			.find((layer) => {
 				return layer.route?.path === '/callback' && layer.route.methods.get;
 			})
-			.route.stack[0].handle(
+			.route.stack.at(-2).handle(
 				{
 					cookies: {},
 					ip: '127.0.0.1',
@@ -290,7 +351,7 @@ test('an openid link started without a session is refused', async () => {
 		.find((layer) => {
 			return layer.route?.path === '/' && layer.route.methods.get;
 		})
-		.route.stack[0].handle({ cookies: {}, query: {} }, {}, next);
+		.route.stack.at(-2).handle({ cookies: {}, query: {} }, {}, next);
 
 	expect(next).toHaveBeenCalledWith(new ForbiddenError({
 		reason: 'Linking an identity requires a logged-in session',
@@ -311,7 +372,7 @@ test('an openid login start sends the browser to the provider', async () => {
 		.find((layer) => {
 			return layer.route?.path === '/' && layer.route.methods.get;
 		})
-		.route.stack[0].handle({ cookies: {}, query: {} }, res, vi.fn());
+		.route.stack.at(-2).handle({ cookies: {}, query: {} }, res, vi.fn());
 
 	expect(res.redirect).toHaveBeenCalledWith('https://idp.example.com/authorize');
 });
@@ -332,7 +393,7 @@ test('an openid login on a revoked token prompts again', async () => {
 		.find((layer) => {
 			return layer.route?.path === '/callback' && layer.route.methods.get;
 		})
-		.route.stack[0].handle(
+		.route.stack.at(-2).handle(
 			{
 				cookies: {},
 				ip: '127.0.0.1',
@@ -376,7 +437,7 @@ test(oneLine`
 		.find((layer) => {
 			return layer.route?.path === '/callback' && layer.route.methods.get;
 		})
-		.route.stack[0].handle(
+		.route.stack.at(-2).handle(
 			{
 				cookies: {},
 				ip: '127.0.0.1',
@@ -419,7 +480,7 @@ test('an oauth2 login start names its cookie after its protocol', async () => {
 		.find((layer) => {
 			return layer.route?.path === '/' && layer.route.methods.get;
 		})
-		.route.stack[0].handle({ cookies: {}, query: {} }, res, vi.fn());
+		.route.stack.at(-2).handle({ cookies: {}, query: {} }, res, vi.fn());
 
 	expect(res.cookie).toHaveBeenCalledWith(
 		'oauth2.sso.login',
@@ -445,7 +506,7 @@ test('an oauth2 cookie that fails to verify redirects to the login', async () =>
 		.find((layer) => {
 			return layer.route?.path === '/callback' && layer.route.methods.get;
 		})
-		.route.stack[0].handle(
+		.route.stack.at(-2).handle(
 			{ cookies: {}, ip: '127.0.0.1', query: {}, get: () => undefined },
 			res,
 			vi.fn(),
@@ -477,7 +538,7 @@ test('a login start whose auth URL fails redirects to the login', async () => {
 		.find((layer) => {
 			return layer.route?.path === '/' && layer.route.methods.get;
 		})
-		.route.stack[0].handle({ cookies: {}, query: {} }, res, vi.fn());
+		.route.stack.at(-2).handle({ cookies: {}, query: {} }, res, vi.fn());
 
 	expect(res.redirect).toHaveBeenCalledWith(
 		'http://localhost:8055/admin/login?reason=SERVICE_UNAVAILABLE',
