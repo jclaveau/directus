@@ -104,7 +104,7 @@ Feature: An IP past its sso or registration budget is refused
       | AUTH_CORP_ACCESS_URL                     | http://127.0.0.1:1/token     |
       | AUTH_CORP_PROFILE_URL                    | http://127.0.0.1:1/profile   |
       | AUTH_CORP_REQUIRE_VERIFIED_EMAIL         | false                        |
-      | RATE_LIMITER_REGISTRATION_ENABLED        | true                      |
+      | RATE_LIMITER_REGISTRATION_ENABLED        | true                         |
       | RATE_LIMITER_REGISTRATION_POINTS         | 1                            |
       | RATE_LIMITER_REGISTRATION_BLOCK_DURATION | 45                           |
     Then these requests get these responses:
@@ -127,7 +127,7 @@ Feature: An IP past its sso or registration budget is refused
     When an instance starts with these variables:
       | variable                                 | value      |
       | AUTH_PROVIDERS                           | email,saml |
-      | RATE_LIMITER_REGISTRATION_ENABLED        | true                      |
+      | RATE_LIMITER_REGISTRATION_ENABLED        | true       |
       | RATE_LIMITER_REGISTRATION_POINTS         | 1          |
       | RATE_LIMITER_REGISTRATION_BLOCK_DURATION | 45         |
     Then these requests get these responses:
@@ -147,6 +147,37 @@ Feature: An IP past its sso or registration budget is refused
       |                                   |       extensions:               |
       |                                   |         code: REQUESTS_EXCEEDED |
       |                                   |         limit: 1                |
+
+  Scenario: past the registration budget, the sso and SAML register callbacks redirect
+    When an instance starts with these variables:
+      | variable                                 | value                        |
+      | AUTH_PROVIDERS                           | email,saml,corp              |
+      | AUTH_CORP_PROTOCOL                       | oauth2                       |
+      | AUTH_CORP_CLIENT_ID                      | corp-client                  |
+      | AUTH_CORP_CLIENT_SECRET                  | corp-secret                  |
+      | AUTH_CORP_AUTHORIZE_URL                  | http://127.0.0.1:1/authorize |
+      | AUTH_CORP_ACCESS_URL                     | http://127.0.0.1:1/token     |
+      | AUTH_CORP_PROFILE_URL                    | http://127.0.0.1:1/profile   |
+      | AUTH_CORP_REQUIRE_VERIFIED_EMAIL         | false                        |
+      | RATE_LIMITER_REGISTRATION_ENABLED        | true                         |
+      | RATE_LIMITER_REGISTRATION_POINTS         | 1                            |
+      | RATE_LIMITER_REGISTRATION_BLOCK_DURATION | 45                           |
+    Then these requests get these responses:
+      | request                             | response                       |
+      | method: GET                         | code: 302                      |+
+      | path: /users/register/corp/callback |                                |
+      | method: GET                         | code: 302                      |+
+      | path: /users/register/corp/callback | headers:                       |
+      |                                     |   location:                    |
+      |                                     |     "$PUBLIC_URL/admin/login\  |
+      |                                     |     ?reason=REQUESTS_EXCEEDED" |
+      |                                     |   retry-after: '45'            |
+      | method: POST                        | code: 302                      |+
+      | path: /auth/login/saml/acs          | headers:                       |
+      | cookies:                            |   location:                    |
+      |   saml flow: register               |     "$PUBLIC_URL/admin/login\  |
+      |                                     |     ?reason=REQUESTS_EXCEEDED" |
+      |                                     |   retry-after: '45'            |
 
   Scenario: on a redis store, ordinary requests leave the registration budget whole
     When an instance starts with these variables:

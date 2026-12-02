@@ -1,5 +1,4 @@
 import {
-	HitRateLimitError,
 	InvalidCredentialsError,
 	InvalidPayloadError,
 } from '@directus/errors';
@@ -38,6 +37,7 @@ function createFakeContext() {
 			checkAuthRateLimit: vi.fn(),
 			checkCallbackRateLimit: vi.fn(),
 			spendRegistrationBudget: vi.fn(),
+			spendRegistrationBudgetOrRedirect: vi.fn(async () => false),
 			isLoginRedirectAllowed: vi.fn(() => true),
 			readLinkSessionUser: vi.fn(() => 'user-1'),
 			FLOW_PURPOSES: ['login', 'link', 'register'],
@@ -361,9 +361,10 @@ describe('createSamlAuthRouter /logout', () => {
 });
 
 // Point 64 A: a SAML register creates the account at the ACS, so it spends
-// the budget of `/users/register/email`, as the sso register callback does
+// the budget of `/users/register/email`, as the sso register callback does.
+// Ruling 68 A: past it, the kit redirects to the login page.
 describe('createSamlAuthRouter /acs registration budget (point 64 A)', () => {
-	test('a register past the budget answers 429, not its redirect', async () => {
+	test('a register past the budget ends at the kit\'s redirect', async () => {
 		const fakeContext = createFakeContext();
 
 		fakeContext.auth.verifyJWT.mockReturnValueOnce({
@@ -381,8 +382,8 @@ describe('createSamlAuthRouter /acs registration budget (point 64 A)', () => {
 			idp: {},
 		});
 
-		fakeContext.auth.spendRegistrationBudget.mockRejectedValueOnce(
-			new HitRateLimitError({ limit: 1, reset: new Date(1_045_000) }),
+		fakeContext.auth.spendRegistrationBudgetOrRedirect.mockResolvedValueOnce(
+			true,
 		);
 
 		const fakeRequest = {
@@ -400,15 +401,13 @@ describe('createSamlAuthRouter /acs registration budget (point 64 A)', () => {
 			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
 		)!.route!.stack.at(-2)!.handle(fakeRequest as any, fakeResponse as any, next);
 
-		expect(fakeContext.auth.spendRegistrationBudget)
+		expect(fakeContext.auth.spendRegistrationBudgetOrRedirect)
 			.toHaveBeenCalledExactlyOnceWith(fakeRequest, fakeResponse);
 
 		expect(parseLoginResponse).not.toHaveBeenCalled();
+		expect(fakeResponse.clearCookie).not.toHaveBeenCalled();
 		expect(fakeResponse.redirect).not.toHaveBeenCalled();
-
-		expect(next).toHaveBeenCalledExactlyOnceWith(
-			new HitRateLimitError({ limit: 1, reset: new Date(1_045_000) }),
-		);
+		expect(next).not.toHaveBeenCalled();
 	});
 
 	test('a login spends no registration budget', async () => {
@@ -447,7 +446,8 @@ describe('createSamlAuthRouter /acs registration budget (point 64 A)', () => {
 			vi.fn(),
 		);
 
-		expect(fakeContext.auth.spendRegistrationBudget).not.toHaveBeenCalled();
+		expect(fakeContext.auth.spendRegistrationBudgetOrRedirect)
+			.not.toHaveBeenCalled();
 
 		expect(redirect).toHaveBeenCalledExactlyOnceWith(
 			'/admin/login?reason=INVALID_CREDENTIALS',

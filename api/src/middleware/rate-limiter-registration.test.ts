@@ -156,3 +156,106 @@ describe('spendRegistrationBudget', () => {
 		}));
 	});
 });
+
+// Ruling 68 A: the sso register callback and the SAML ACS are where the
+// browser lands, so past the budget they redirect to the login page, as a
+// callback past the auth budget does (66 A); the API routes keep their 429
+describe('spendRegistrationBudgetOrRedirect', () => {
+	beforeEach(() => {
+		Object.assign(mockEnv, {
+			PUBLIC_URL: 'http://localhost:8055',
+			RATE_LIMITER_REGISTRATION_ENABLED: true,
+			RATE_LIMITER_REGISTRATION_POINTS: 1,
+			RATE_LIMITER_REGISTRATION_DURATION: 60,
+		});
+	});
+
+	test('spends one point and redirects nowhere within the budget', async () => {
+		mockConsume.mockResolvedValueOnce({});
+
+		const { spendRegistrationBudgetOrRedirect } = await import(
+			'./rate-limiter-registration.js'
+		);
+
+		const responseRedirect = vi.fn();
+
+		await expect(spendRegistrationBudgetOrRedirect(
+			{} as any,
+			{ redirect: responseRedirect } as any,
+		)).resolves.toBe(false);
+
+		expect(mockConsume).toHaveBeenCalledExactlyOnceWith('203.0.113.7', 1);
+		expect(responseRedirect).not.toHaveBeenCalled();
+	});
+
+	test('redirects to the login page past the budget', async () => {
+		mockConsume.mockRejectedValueOnce({ msBeforeNext: 45_000 });
+
+		const { spendRegistrationBudgetOrRedirect } = await import(
+			'./rate-limiter-registration.js'
+		);
+
+		const responseSet = vi.fn();
+		const responseRedirect = vi.fn();
+
+		await expect(spendRegistrationBudgetOrRedirect(
+			{} as any,
+			{ set: responseSet, redirect: responseRedirect } as any,
+		)).resolves.toBe(true);
+
+		expect(responseSet).toHaveBeenCalledExactlyOnceWith('Retry-After', '45');
+
+		expect(responseRedirect).toHaveBeenCalledExactlyOnceWith(
+			'http://localhost:8055/admin/login?reason=REQUESTS_EXCEEDED',
+		);
+	});
+
+	test('passes on an error of the limiter itself', async () => {
+		mockConsume.mockRejectedValueOnce(new Error('store unreachable'));
+
+		const { spendRegistrationBudgetOrRedirect } = await import(
+			'./rate-limiter-registration.js'
+		);
+
+		await expect(spendRegistrationBudgetOrRedirect({} as any, {} as any))
+			.rejects
+			.toStrictEqual(new Error('store unreachable'));
+	});
+
+	test('the callback middleware redirects past the budget', async () => {
+		mockConsume.mockRejectedValueOnce({ msBeforeNext: 45_000 });
+
+		const { checkRegistrationCallbackLimit } = await import(
+			'./rate-limiter-registration.js'
+		);
+
+		const responseRedirect = vi.fn();
+		const next = vi.fn();
+
+		await checkRegistrationCallbackLimit(
+			{} as any,
+			{ set: vi.fn(), redirect: responseRedirect } as any,
+			next,
+		);
+
+		expect(responseRedirect).toHaveBeenCalledExactlyOnceWith(
+			'http://localhost:8055/admin/login?reason=REQUESTS_EXCEEDED',
+		);
+
+		expect(next).not.toHaveBeenCalled();
+	});
+
+	test('the callback middleware passes a callback within the budget', async () => {
+		mockConsume.mockResolvedValueOnce({});
+
+		const { checkRegistrationCallbackLimit } = await import(
+			'./rate-limiter-registration.js'
+		);
+
+		const next = vi.fn();
+
+		await checkRegistrationCallbackLimit({} as any, {} as any, next);
+
+		expect(next).toHaveBeenCalledExactlyOnceWith();
+	});
+});

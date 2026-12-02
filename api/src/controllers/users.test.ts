@@ -86,7 +86,7 @@ vi.mock('../services/tfa.js', () => ({ TFAService: vi.fn() }));
 vi.mock('../middleware/respond.js', () => ({ respond: vi.fn() }));
 
 vi.mock('../middleware/rate-limiter-registration.js', () => {
-	return { default: vi.fn() };
+	return { default: vi.fn(), checkRegistrationCallbackLimit: vi.fn() };
 });
 
 const scopedCachePurgeEnabled = vi.fn();
@@ -97,9 +97,10 @@ vi.mock('../scoped-cache/index.js', () => {
 
 const { default: router, mountLinkAndRegisterRouters } = await import('./users.js');
 
-const { default: checkRegistrationRateLimit } = await import(
-	'../middleware/rate-limiter-registration.js'
-);
+const {
+	default: checkRegistrationRateLimit,
+	checkRegistrationCallbackLimit,
+} = await import('../middleware/rate-limiter-registration.js');
 
 mountLinkAndRegisterRouters();
 
@@ -495,19 +496,27 @@ describe('users controller provider identity routers', () => {
 	});
 
 	// #782: every request that can create an account spends one budget per IP
-	test.each([
-		{ method: 'get', routePath: '/register/github/callback' },
-		{ method: 'get', routePath: '/register/okta/callback' },
-		{ method: 'post', routePath: '/register/ldap' },
-	])(oneLine`
-		spends the registration budget on $method $routePath before its router
-	`, ({ method, routePath }) => {
+	test('spends the registration budget on post /register/ldap', () => {
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === routePath && l.route.methods[method];
+			return l.route?.path === '/register/ldap' && l.route.methods.post;
 		});
 
 		expect(layer?.route?.stack[0]?.handle).toBe(checkRegistrationRateLimit);
 	});
+
+	// Ruling 68 A: the browser lands on a callback, so past the budget it gets
+	// the login page instead of a JSON 429
+	test.each(['/register/github/callback', '/register/okta/callback'])(
+		'spends the registration budget on get %s, redirecting past it',
+		(routePath) => {
+			const layer = router.stack.find((l: any) => {
+				return l.route?.path === routePath && l.route.methods.get;
+			});
+
+			expect(layer?.route?.stack[0]?.handle)
+				.toBe(checkRegistrationCallbackLimit);
+		},
+	);
 });
 
 describe('users controller identity verification (point 20 A)', () => {
