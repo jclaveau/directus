@@ -191,11 +191,11 @@ export function filterPeriodPlans(
 }
 
 /**
- * The toggled period and each slider's own amount: the slider touched last,
- * or the card clicked last, sets the toggle to its period.
+ * Each slider's own amount and the period touched last, by its slider, its
+ * input or a card's period button: that period decides the pick.
  */
 export type BillingChoice = {
-	toggledPeriod: BillingPeriod;
+	touchedPeriod: BillingPeriod;
 	periodAmounts: Record<BillingPeriod, string>;
 };
 
@@ -205,7 +205,7 @@ export function slidePeriodAmount(
 	amountText: string,
 ): BillingChoice {
 	return {
-		toggledPeriod: billingPeriod,
+		touchedPeriod: billingPeriod,
 		periodAmounts: {
 			...billingChoice.periodAmounts,
 			[billingPeriod]: amountText,
@@ -213,7 +213,7 @@ export function slidePeriodAmount(
 	};
 }
 
-/** The clicked plan's slider moves to its price and toggles its period. */
+/** The clicked plan's slider moves to its price; its period is touched. */
 export function clickPeriodPlan(
 	billingChoice: BillingChoice,
 	examplesPlan: ExamplesPlan,
@@ -225,24 +225,63 @@ export function clickPeriodPlan(
 	);
 }
 
-export function toggleBillingPeriod(
-	billingChoice: BillingChoice,
-	billingPeriod: BillingPeriod,
-): BillingChoice {
-	return { ...billingChoice, toggledPeriod: billingPeriod };
-}
-
-/** The highest plan of the toggled period its slider's amount unlocks. */
-export function pickToggledPlan(
+/** The highest plan of the touched period its slider's amount unlocks. */
+export function pickTouchedPlan(
 	examplesPlans: ExamplesPlan[],
 	billingChoice: BillingChoice,
 ): AmountPick | null {
-	const { toggledPeriod, periodAmounts } = billingChoice;
+	const { touchedPeriod, periodAmounts } = billingChoice;
 
 	return pickAmountPlan(
-		filterPeriodPlans(examplesPlans, toggledPeriod),
-		readAmountCents(periodAmounts[toggledPeriod]),
+		filterPeriodPlans(examplesPlans, touchedPeriod),
+		readAmountCents(periodAmounts[touchedPeriod]),
 	);
+}
+
+/** One card per plan name, holding its plan of each period. */
+export type PlanCard = {
+	cardName: string;
+	periodPlans: Partial<Record<BillingPeriod, ExamplesPlan>>;
+};
+
+/** The cards in the order their names first come in the plans. */
+export function groupPlanCards(examplesPlans: ExamplesPlan[]): PlanCard[] {
+	const planCards: PlanCard[] = [];
+
+	for (const examplesPlan of examplesPlans) {
+		let planCard = planCards.find((namedCard) => {
+			return namedCard.cardName === examplesPlan.name;
+		});
+
+		if (planCard === undefined) {
+			planCard = { cardName: examplesPlan.name, periodPlans: {} };
+			planCards.push(planCard);
+		}
+
+		planCard.periodPlans[readBillingPeriod(examplesPlan)] = examplesPlan;
+	}
+
+	return planCards;
+}
+
+/**
+ * Where the hovered plan's needle sits on a period's slider, as a percent of
+ * the slider; null when no plan of that period is hovered.
+ */
+export function readHoverNeedlePercent(
+	hoveredPlan: ExamplesPlan | null,
+	billingPeriod: BillingPeriod,
+	sliderEndAmount: number,
+): number | null {
+	if (hoveredPlan === null
+		|| readBillingPeriod(hoveredPlan) !== billingPeriod
+		|| sliderEndAmount === 0) {
+		return null;
+	}
+
+	const hoveredAmount = readPlanCents(hoveredPlan) / 100;
+
+	return Math.min(hoveredAmount / sliderEndAmount, 1) * 100;
 }
 
 export const NO_PICK_LINE = 'No plan unlocked at this amount';
