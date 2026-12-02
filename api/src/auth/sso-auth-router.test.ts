@@ -1,0 +1,576 @@
+import {
+	ForbiddenError,
+	HitRateLimitError,
+	InvalidTokenError,
+} from '@directus/errors';
+import { oneLine } from '@directus/utils';
+import jwt from 'jsonwebtoken';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { getAuthProvider } from '../auth.js';
+import { verifyJWT } from '../utils/jwt.js';
+import { createSsoAuthRouter } from './sso-auth-router.js';
+
+const {
+	mockEnv,
+	mockLogin,
+	mockLoggerWarn,
+	mockConsume,
+} = vi.hoisted(() => {
+	return {
+		mockLoggerWarn: vi.fn(),
+		mockConsume: vi.fn(),
+		mockLogin: vi.fn(async () => {
+			return {
+				accessToken: 'access-token',
+				refreshToken: 'refresh-token',
+				expires: 1,
+			};
+		}),
+		mockEnv: {
+			AUTH_PROVIDERS: [],
+			PUBLIC_URL: 'http://localhost:8055',
+			SESSION_COOKIE_NAME: 'session_cookie',
+			REFRESH_TOKEN_COOKIE_NAME: 'refresh_cookie',
+			RATE_LIMITER_AUTH_ENABLED: true,
+			RATE_LIMITER_AUTH_POINTS: 2,
+			RATE_LIMITER_AUTH_DURATION: 60,
+		} as Record<string, unknown>,
+	};
+});
+
+vi.mock('@directus/env', () => ({ useEnv: () => mockEnv }));
+vi.mock('../auth.js', () => ({ getAuthProvider: vi.fn() }));
+vi.mock('../database/index.js', () => ({ default: vi.fn() }));
+vi.mock('../utils/get-secret.js', () => ({ getSecret: () => 'secret' }));
+vi.mock('../utils/jwt.js', () => ({ verifyJWT: vi.fn() }));
+
+vi.mock('../rate-limiter.js', () => {
+	return { createRateLimiter: () => ({ consume: mockConsume }) };
+});
+
+vi.mock('../logger/index.js', () => {
+	return { useLogger: () => ({ warn: mockLoggerWarn }) };
+});
+
+vi.mock('../services/authentication.js', () => {
+	return {
+		// A class, as the protocol calls it with new: vitest 4 refuses new on an
+		// arrow implementation.
+		AuthenticationService: class {
+			login = mockLogin;
+		},
+	};
+});
+
+vi.mock('../services/users.js', () => ({ UsersService: vi.fn() }));
+vi.mock('../services/mail/index.js', () => ({ MailService: vi.fn() }));
+
+// The real respond imports the services index, which loads app.ts and the
+// controllers back into respond: a cycle the callback route never needs.
+vi.mock('../middleware/respond.js', () => ({ respond: vi.fn() }));
+
+vi.mock('../services/notifications.js', () => {
+	return { NotificationsService: vi.fn() };
+});
+
+afterEach(() => {
+	delete mockEnv['AUTH_SSO_MODE'];
+	vi.useRealTimers();
+	vi.clearAllMocks();
+});
+
+describe('the auth rate limit of an sso flow (#782)', () => {
+	test.each(['login', 'link', 'register'] as const)(oneLine`
+		a %s start answers 429 past the auth budget
+	`, async (flowPurpose) => {
+		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+		mockConsume.mockRejectedValueOnce({ msBeforeNext: 45_000 });
+
+		const responseSet = vi.fn();
+		const next = vi.fn();
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', flowPurpose).stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/' && layer.route.methods.get;
+			})
+			.route.stack[0].handle(
+				{
+					cookies: {},
+					ip: '203.0.113.7',
+					query: {},
+					get: () => undefined,
+				},
+				{ set: responseSet },
+				next,
+			);
+
+		expect(mockConsume).toHaveBeenCalledExactlyOnceWith('203.0.113.7', 1);
+		expect(responseSet).toHaveBeenCalledExactlyOnceWith('Retry-After', '45');
+
+		expect(next).toHaveBeenCalledExactlyOnceWith(new HitRateLimitError({
+			limit: 2,
+			reset: new Date(1_045_000),
+		}));
+	});
+
+	// Ruling 66 A: the browser lands on the callback, so it gets the login page
+	// as for the callback's other failures, not a JSON 429.
+	test.each(['login', 'link', 'register'] as const)(oneLine`
+		a %s callback redirects to the login page past the auth budget
+	`, async (flowPurpose) => {
+		mockConsume.mockRejectedValueOnce({ msBeforeNext: 45_000 });
+
+		const responseSet = vi.fn();
+		const responseRedirect = vi.fn();
+		const next = vi.fn();
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', flowPurpose).stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/callback' && layer.route.methods.get;
+			})
+			.route.stack[0].handle(
+				{
+					cookies: {},
+					ip: '203.0.113.7',
+					query: {},
+					get: () => undefined,
+				},
+				{ set: responseSet, redirect: responseRedirect },
+				next,
+			);
+
+		expect(mockConsume).toHaveBeenCalledExactlyOnceWith('203.0.113.7', 1);
+		expect(responseSet).toHaveBeenCalledExactlyOnceWith('Retry-After', '45');
+
+		expect(responseRedirect).toHaveBeenCalledExactlyOnceWith(
+			'http://localhost:8055/admin/login?reason=REQUESTS_EXCEEDED',
+		);
+
+		expect(next).not.toHaveBeenCalled();
+	});
+});
+
+describe('the openid callback with a redirect', () => {
+	test.each([
+		{ mode: 'session', cookie: 'session_cookie', token: 'access-token' },
+		{ mode: 'json', cookie: 'refresh_cookie', token: 'refresh-token' },
+		{ mode: undefined, cookie: 'session_cookie', token: 'access-token' },
+	])(oneLine`
+		sets the $cookie cookie under AUTH_SSO_MODE $mode
+	`, async ({ mode, cookie, token }) => {
+		mockEnv['AUTH_SSO_MODE'] = mode;
+
+		vi.mocked(verifyJWT).mockReturnValue({
+			verifier: 'verifier',
+			redirect: 'http://localhost:8055/admin',
+			prompt: false,
+		});
+
+		const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/callback' && layer.route.methods.get;
+			})
+			.route.stack.at(-2).handle(
+				{
+					cookies: {},
+					ip: '127.0.0.1',
+					query: { code: 'code' },
+					get: () => undefined,
+				},
+				res,
+				vi.fn(),
+			);
+
+		expect(res.cookie).toHaveBeenCalledWith(cookie, token, expect.anything());
+		expect(res.redirect).toHaveBeenCalledWith('http://localhost:8055/admin');
+	});
+});
+
+test('an openid cookie that fails to verify redirects to the login', async () => {
+	vi.mocked(verifyJWT).mockImplementation(() => {
+		throw new Error('jwt expired');
+	});
+
+	const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/callback' && layer.route.methods.get;
+		})
+		.route.stack.at(-2).handle(
+			{ cookies: {}, ip: '127.0.0.1', query: {}, get: () => undefined },
+			res,
+			vi.fn(),
+		);
+
+	expect(res.redirect).toHaveBeenCalledWith(
+		'http://localhost:8055/admin/login?reason=INVALID_CREDENTIALS',
+	);
+
+	expect(mockLoggerWarn).toHaveBeenCalledExactlyOnceWith(
+		new Error('jwt expired'),
+		'[openid:sso] Couldn\'t verify the flow cookie',
+	);
+});
+
+test(oneLine`
+	an openid login failing unexpectedly goes back to its redirect
+`, async () => {
+	vi.mocked(verifyJWT).mockReturnValue({
+		verifier: 'verifier',
+		redirect: 'http://localhost:8055/admin?tab=1',
+		prompt: false,
+	});
+
+	mockLogin.mockRejectedValueOnce(new Error('database unreachable'));
+
+	const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/callback' && layer.route.methods.get;
+		})
+		.route.stack.at(-2).handle(
+			{
+				cookies: {},
+				ip: '127.0.0.1',
+				query: { code: 'code' },
+				get: () => undefined,
+			},
+			res,
+			vi.fn(),
+		);
+
+	expect(res.redirect).toHaveBeenCalledExactlyOnceWith(
+		'http://localhost:8055/admin?reason=UNKNOWN_EXCEPTION',
+	);
+
+	expect(mockLoggerWarn).toHaveBeenCalledExactlyOnceWith(
+		new Error('database unreachable'),
+		'[openid:sso] Unexpected error during the login',
+	);
+});
+
+test('an openid login failing without a redirect passes the error on', async () => {
+	vi.mocked(verifyJWT).mockReturnValue({ verifier: 'verifier', prompt: false });
+
+	mockLogin.mockRejectedValueOnce(new Error('database unreachable'));
+
+	const next = vi.fn();
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/callback' && layer.route.methods.get;
+		})
+		.route.stack.at(-2).handle(
+			{
+				cookies: {},
+				ip: '127.0.0.1',
+				query: { code: 'code' },
+				get: () => undefined,
+			},
+			{ cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() },
+			next,
+		);
+
+	expect(next).toHaveBeenCalledExactlyOnceWith(new Error('database unreachable'));
+
+	expect(mockLoggerWarn).toHaveBeenCalledExactlyOnceWith(
+		new Error('database unreachable'),
+		'[openid:sso] Unexpected error during the login',
+	);
+});
+
+describe('the openid link callback', () => {
+	test('adds the identity to the account and redirects', async () => {
+		vi.mocked(verifyJWT).mockReturnValue({
+			verifier: 'verifier',
+			redirect: 'http://localhost:8055/admin/users/me',
+			prompt: false,
+			linkUserId: 'user-1',
+		});
+
+		const getIdentity = vi.fn(async () => ({ id: 'identity-1' }));
+
+		// as: the route reads getIdentity only
+		vi.mocked(getAuthProvider).mockReturnValue({ getIdentity } as any);
+
+		const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', 'link').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/callback' && layer.route.methods.get;
+			})
+			.route.stack.at(-2).handle(
+				{
+					cookies: {},
+					ip: '127.0.0.1',
+					query: { code: 'code', state: 'state', iss: 'issuer' },
+					get: () => undefined,
+				},
+				res,
+				vi.fn(),
+			);
+
+		expect(getIdentity).toHaveBeenCalledWith(
+			{ code: 'code', codeVerifier: 'verifier', state: 'state', iss: 'issuer' },
+			{ purpose: 'link', linkUserId: 'user-1' },
+		);
+
+		expect(res.redirect).toHaveBeenCalledWith(
+			'http://localhost:8055/admin/users/me',
+		);
+	});
+
+	test('without a redirect answers the identity id', async () => {
+		vi.mocked(verifyJWT).mockReturnValue({
+			verifier: 'verifier',
+			prompt: false,
+			linkUserId: 'user-1',
+		});
+
+		// as: the route reads getIdentity only
+		vi.mocked(getAuthProvider).mockReturnValue({
+			getIdentity: async () => ({ id: 'identity-1' }),
+		} as any);
+
+		const res = {
+			cookie: vi.fn(),
+			clearCookie: vi.fn(),
+			redirect: vi.fn(),
+			locals: {},
+		};
+
+		const next = vi.fn();
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', 'link').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/callback' && layer.route.methods.get;
+			})
+			.route.stack.at(-2).handle(
+				{
+					cookies: {},
+					ip: '127.0.0.1',
+					query: { code: 'code' },
+					get: () => undefined,
+				},
+				res,
+				next,
+			);
+
+		expect(res.locals).toEqual({ payload: { data: { id: 'identity-1' } } });
+		expect(next).toHaveBeenCalledWith();
+	});
+});
+
+test('an openid link started without a session is refused', async () => {
+	const next = vi.fn();
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'openid', 'link').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/' && layer.route.methods.get;
+		})
+		.route.stack.at(-2).handle({ cookies: {}, query: {} }, {}, next);
+
+	expect(next).toHaveBeenCalledWith(new ForbiddenError({
+		reason: 'Linking an identity requires a logged-in session',
+	}));
+});
+
+test('an openid login start sends the browser to the provider', async () => {
+	// as: the route reads the two code-flow methods only
+	vi.mocked(getAuthProvider).mockReturnValue({
+		generateCodeVerifier: () => 'verifier',
+		generateAuthUrl: () => 'https://idp.example.com/authorize',
+	} as any);
+
+	const res = { cookie: vi.fn(), redirect: vi.fn() };
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/' && layer.route.methods.get;
+		})
+		.route.stack.at(-2).handle({ cookies: {}, query: {} }, res, vi.fn());
+
+	expect(res.redirect).toHaveBeenCalledWith('https://idp.example.com/authorize');
+});
+
+test('an openid login on a revoked token prompts again', async () => {
+	vi.mocked(verifyJWT).mockReturnValue({
+		verifier: 'verifier',
+		redirect: 'http://localhost:8055/admin',
+		prompt: false,
+	});
+
+	mockLogin.mockRejectedValueOnce(new InvalidTokenError());
+
+	const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/callback' && layer.route.methods.get;
+		})
+		.route.stack.at(-2).handle(
+			{
+				cookies: {},
+				ip: '127.0.0.1',
+				query: { code: 'code' },
+				get: () => undefined,
+			},
+			res,
+			vi.fn(),
+		);
+
+	expect(res.redirect).toHaveBeenCalledWith(
+		'./?redirect=http://localhost:8055/admin&prompt=true',
+	);
+});
+
+test(oneLine`
+	an openid link on a revoked token signs its cookie again (point 26 C)
+`, async () => {
+	vi.mocked(verifyJWT).mockReturnValue({
+		verifier: 'verifier',
+		redirect: 'http://localhost:8055/admin/users/me',
+		prompt: false,
+		linkUserId: 'user-1',
+	});
+
+	const generateAuthUrl = vi.fn(() => 'https://idp.example.com/authorize');
+
+	// as: the route reads the link and code-flow methods only
+	vi.mocked(getAuthProvider).mockReturnValue({
+		getIdentity: async () => {
+			throw new InvalidTokenError();
+		},
+		generateCodeVerifier: () => 'verifier-2',
+		generateAuthUrl,
+	} as any);
+
+	const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'openid', 'link').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/callback' && layer.route.methods.get;
+		})
+		.route.stack.at(-2).handle(
+			{
+				cookies: {},
+				ip: '127.0.0.1',
+				query: { code: 'code' },
+				get: () => undefined,
+			},
+			res,
+			vi.fn(),
+		);
+
+	expect(res.cookie).toHaveBeenCalledWith(
+		'openid.sso.link',
+		expect.any(String),
+		{ httpOnly: true, sameSite: 'lax' },
+	);
+
+	expect(jwt.decode(res.cookie.mock.calls[0]![1])).toMatchObject({
+		verifier: 'verifier-2',
+		redirect: 'http://localhost:8055/admin/users/me',
+		prompt: true,
+		linkUserId: 'user-1',
+	});
+
+	expect(generateAuthUrl).toHaveBeenCalledWith('verifier-2', true, 'link');
+	expect(res.redirect).toHaveBeenCalledWith('https://idp.example.com/authorize');
+});
+
+// Point 53 A: oauth2's router is openid's, its prefix naming the cookie
+test('an oauth2 login start names its cookie after its protocol', async () => {
+	// as: the route reads the two code-flow methods only
+	vi.mocked(getAuthProvider).mockReturnValue({
+		generateCodeVerifier: () => 'verifier',
+		generateAuthUrl: () => 'https://github.com/login/oauth/authorize',
+	} as any);
+
+	const res = { cookie: vi.fn(), redirect: vi.fn() };
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'oauth2', 'login').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/' && layer.route.methods.get;
+		})
+		.route.stack.at(-2).handle({ cookies: {}, query: {} }, res, vi.fn());
+
+	expect(res.cookie).toHaveBeenCalledWith(
+		'oauth2.sso.login',
+		expect.any(String),
+		{ httpOnly: true, sameSite: 'lax' },
+	);
+
+	expect(res.redirect).toHaveBeenCalledWith(
+		'https://github.com/login/oauth/authorize',
+	);
+});
+
+// Point 53 A: an oauth2 cookie refusal redirects as openid's does
+test('an oauth2 cookie that fails to verify redirects to the login', async () => {
+	vi.mocked(verifyJWT).mockImplementation(() => {
+		throw new Error('jwt expired');
+	});
+
+	const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'oauth2', 'login').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/callback' && layer.route.methods.get;
+		})
+		.route.stack.at(-2).handle(
+			{ cookies: {}, ip: '127.0.0.1', query: {}, get: () => undefined },
+			res,
+			vi.fn(),
+		);
+
+	expect(res.redirect).toHaveBeenCalledWith(
+		'http://localhost:8055/admin/login?reason=INVALID_CREDENTIALS',
+	);
+
+	expect(mockLoggerWarn).toHaveBeenCalledExactlyOnceWith(
+		new Error('jwt expired'),
+		'[oauth2:sso] Couldn\'t verify the flow cookie',
+	);
+});
+
+test('a login start whose auth URL fails redirects to the login', async () => {
+	// as: the route reads the two code-flow methods only
+	vi.mocked(getAuthProvider).mockReturnValue({
+		generateCodeVerifier: () => 'verifier',
+		generateAuthUrl: async () => {
+			throw new Error('issuer unreachable');
+		},
+	} as any);
+
+	const res = { cookie: vi.fn(), redirect: vi.fn() };
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'oauth2', 'login').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/' && layer.route.methods.get;
+		})
+		.route.stack.at(-2).handle({ cookies: {}, query: {} }, res, vi.fn());
+
+	expect(res.redirect).toHaveBeenCalledWith(
+		'http://localhost:8055/admin/login?reason=SERVICE_UNAVAILABLE',
+	);
+});

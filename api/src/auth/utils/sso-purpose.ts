@@ -31,9 +31,9 @@ export function toCallbackUrl(
  * `oauth2.github.link`.
  */
 export function toFlowCookieName(
-	protocolPrefix: string,
+	protocolName: string,
 	providerName: string,
 	flowPurpose: FlowPurpose,
 ): string {
-	return `${protocolPrefix}.${providerName}.${flowPurpose}`;
+	return `${protocolName}.${providerName}.${flowPurpose}`;
 }

@@ -12,6 +12,26 @@ Feature: The password login is the email provider, listed like any other
   - A Given request goes to the shared instance as the admin. Public
     registration is a setting every instance shares: the feature puts it back
     as it found it once its scenarios ran.
+  - An instance with the presets bundle installed loads the package
+    "@scalabus/auth-provider-presets", which brings the preset "google":
+    PROTOCOL "openid", ISSUER_URL "https://accounts.google.com", LABEL
+    "Google", ICON "google". A variable the env sets wins over the preset's.
+  - The protocols oauth2, openid, ldap and saml come from their bundles,
+    "@scalabus/auth-protocol-<name>": an instance loads them unless a scenario
+    says no protocol bundle is installed. Core keeps "password" alone.
+  - The image's bundles are the packages that
+    packages/core-extensions/image-bundles.json lists: the bundles the Docker
+    image ships. An instance with no other protocol bundle loads them alone.
+  - An instance with the ldap preset bundle installed loads the package
+    "ldap-preset-probe", which brings the preset "corp-ldap": PROTOCOL "ldap",
+    CLIENT_URL "ldap://127.0.0.1:1".
+  - An instance with "a preset bundle brings the preset" installed loads a
+    bundle bringing that preset alone, whose variables are the table's: each
+    value cell reads as YAML, so 'false' is a string and false a boolean.
+  - A warnings cell lists every message an instance logs at the warn level
+    from the step before the Then, in their order.
+  - A directus_settings row sets the settings every instance shares, put back
+    once the scenarios ran like a Given request's.
 
   Scenario: the email provider is listed like the others, and /auth/login is gone
     When an instance starts with these variables:
@@ -170,7 +190,7 @@ Feature: The password login is the email provider, listed like any other
       | errors                                                          |
       | - >-                                                            |+
       |   "AUTH_GOOGLE_PROTOCOL" is "OpenID", which no protocol is: use |
-      |   one of "password", "oauth2", "openid", "ldap", "saml".        |
+      |   one of "ldap", "oauth2", "openid", "password", "saml".        |
 
   Scenario: an instance listing a provider with no AUTH_<P>_PROTOCOL refuses to start
     When an instance starts with these variables:
@@ -181,3 +201,247 @@ Feature: The password login is the email provider, listed like any other
       | - >-                                                        |+
       |   AUTH_PROVIDERS lists "google", but "AUTH_GOOGLE_PROTOCOL" |
       |   is not set.                                               |
+
+  Scenario: an instance takes the protocol of the preset AUTH_<P>_PRESET names
+    Given the presets bundle is installed
+    When an instance starts with these variables:
+      | variable                                  | value              |
+      | AUTH_PROVIDERS                            | email,google       |
+      | AUTH_GOOGLE_PRESET                        | google             |
+      | AUTH_GOOGLE_ISSUER_URL                    | http://127.0.0.1:1 |
+      | AUTH_GOOGLE_CLIENT_ID                     | google-client      |
+      | AUTH_GOOGLE_CLIENT_SECRET                 | google-secret      |
+      | AUTH_GOOGLE_ISSUER_DISCOVERY_MUST_SUCCEED | false              |
+    Then these requests get these responses:
+      | request     | response                 |
+      | method: GET | code: 200                |+
+      | path: /auth | body:                    |
+      |             |   data:                  |
+      |             |     - name: email        |
+      |             |       protocol: password |
+      |             |     - name: google       |
+      |             |       protocol: openid   |
+      |             |       label: Google      |
+      |             |       icon: google       |
+
+  Scenario: an instance keeps a variable the env sets over its preset's
+    Given the presets bundle is installed
+    When an instance starts with these variables:
+      | variable                                  | value              |
+      | AUTH_PROVIDERS                            | email,google       |
+      | AUTH_GOOGLE_PRESET                        | google             |
+      | AUTH_GOOGLE_LABEL                         | Work account       |
+      | AUTH_GOOGLE_ISSUER_URL                    | http://127.0.0.1:1 |
+      | AUTH_GOOGLE_CLIENT_ID                     | google-client      |
+      | AUTH_GOOGLE_CLIENT_SECRET                 | google-secret      |
+      | AUTH_GOOGLE_ISSUER_DISCOVERY_MUST_SUCCEED | false              |
+    Then these requests get these responses:
+      | request     | response                  |
+      | method: GET | code: 200                 |+
+      | path: /auth | body:                     |
+      |             |   data:                   |
+      |             |     - name: email         |
+      |             |       protocol: password  |
+      |             |     - name: google        |
+      |             |       protocol: openid    |
+      |             |       label: Work account |
+      |             |       icon: google        |
+
+  Scenario: an instance mounts the routes of a provider its preset gives a protocol
+    Given the presets bundle is installed
+    When an instance starts with these variables:
+      | variable                                  | value              |
+      | AUTH_PROVIDERS                            | email,google       |
+      | AUTH_GOOGLE_PRESET                        | google             |
+      | AUTH_GOOGLE_ISSUER_URL                    | http://127.0.0.1:1 |
+      | AUTH_GOOGLE_CLIENT_ID                     | google-client      |
+      | AUTH_GOOGLE_CLIENT_SECRET                 | google-secret      |
+      | AUTH_GOOGLE_ISSUER_DISCOVERY_MUST_SUCCEED | false              |
+    Then these requests get these responses:
+      | request                           | response                            |
+      | method: GET                       | code: 302                           |+
+      | path: /auth/login/google          |                                     |
+      | method: GET                       | code: 403                           |+
+      | path: /users/me/identities/google | body:                               |
+      |                                   |   errors:                           |
+      |                                   |     - message: >-                   |
+      |                                   |         Linking an identity         |
+      |                                   |         requires a logged-in        |
+      |                                   |         session                     |
+
+  Scenario: an instance whose AUTH_<P>_PRESET names no preset refuses to start
+    Given the presets bundle is installed
+    When an instance starts with these variables:
+      | variable           | value        |
+      | AUTH_PROVIDERS     | email,google |
+      | AUTH_GOOGLE_PRESET | gogle        |
+    Then it exits with code 1, logging these errors:
+      | errors                                                      |
+      | - >-                                                        |+
+      |   "AUTH_GOOGLE_PRESET" is "gogle", which no preset is: use  |
+      |   one of "google".                                          |
+
+  Scenario: an instance with no protocol bundle refuses the oauth2 protocol
+    Given no protocol bundle is installed
+    When an instance starts with these variables:
+      | variable          | value     |
+      | AUTH_PROVIDERS    | email,hub |
+      | AUTH_HUB_PROTOCOL | oauth2    |
+    Then it exits with code 1, logging these errors:
+      | errors                                                       |
+      | - >-                                                         |+
+      |   "AUTH_HUB_PROTOCOL" is "oauth2", which no protocol is: use |
+      |   one of "password".                                         |
+
+  Scenario: an instance with no protocol bundle keeps the password login
+    Given no protocol bundle is installed
+    When an instance starts with these variables:
+      | variable       | value |
+      | AUTH_PROVIDERS | email |
+    Then these requests get these responses:
+      | request                 | response                                 |
+      | method: GET             | code: 200                                |+
+      | path: /auth             | body:                                    |
+      |                         |   data:                                  |
+      |                         |     - name: email                        |
+      |                         |       protocol: password                 |
+      | method: POST            | code: 401                                |+
+      | path: /auth/login/email | body:                                    |
+      | payload:                |   errors:                                |
+      |   email: a@example.com  |     - message: Invalid user credentials. |
+      |   password: any         |       extensions:                        |
+      |                         |         code: INVALID_CREDENTIALS        |
+
+  Scenario: an instance refuses an email provider off password before its database
+    When an instance starts with these variables:
+      | variable            | value  |
+      | DB_PORT             | 1      |
+      | AUTH_EMAIL_PROTOCOL | openid |
+    Then it exits with code 1, logging these errors:
+      | errors                                                        |
+      | - >-                                                          |+
+      |   "AUTH_EMAIL_PROTOCOL" is "openid", which is not "password": |
+      |   the "email" provider logs in with a password.               |
+
+  Scenario: an instance whose preset gives ldap it did not allow refuses to start
+    Given the ldap preset bundle is installed
+    When an instance starts with these variables:
+      | variable         | value      |
+      | AUTH_PROVIDERS   | email,corp |
+      | AUTH_CORP_PRESET | corp-ldap  |
+    Then it exits with code 1, logging these errors:
+      | errors                                                           |
+      | - >-                                                             |+
+      |   "AUTH_CORP_PROTOCOL" Environment Variable is "ldap", a feature |
+      |   out of the tested scope (#619): add "ldap" to                  |
+      |   OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.              |
+
+  Scenario: an instance with the image's bundles alone refuses the saml protocol
+    Given no protocol bundle is installed besides the image's
+    When an instance starts with these variables:
+      | variable           | value      |
+      | AUTH_PROVIDERS     | email,corp |
+      | AUTH_CORP_PROTOCOL | saml       |
+    Then it exits with code 1, logging these errors:
+      | errors                                                      |
+      | - >-                                                        |+
+      |   "AUTH_CORP_PROTOCOL" is "saml", which no protocol is: use |
+      |   one of "oauth2", "openid", "password".                    |
+
+  Scenario: an instance with the image's bundles alone lists an oauth2 provider
+    Given no protocol bundle is installed besides the image's
+    When an instance starts with these variables:
+      | variable                        | value                        |
+      | AUTH_PROVIDERS                  | email,hub                    |
+      | AUTH_HUB_PROTOCOL               | oauth2                       |
+      | AUTH_HUB_CLIENT_ID              | hub-client                   |
+      | AUTH_HUB_CLIENT_SECRET          | hub-secret                   |
+      | AUTH_HUB_AUTHORIZE_URL          | http://127.0.0.1:1/authorize |
+      | AUTH_HUB_ACCESS_URL             | http://127.0.0.1:1/token     |
+      | AUTH_HUB_PROFILE_URL            | http://127.0.0.1:1/userinfo  |
+      | AUTH_HUB_REQUIRE_VERIFIED_EMAIL | false                        |
+    Then these requests get these responses:
+      | request     | response                 |
+      | method: GET | code: 200                |+
+      | path: /auth | body:                    |
+      |             |   data:                  |
+      |             |     - name: email        |
+      |             |       protocol: password |
+      |             |     - name: hub          |
+      |             |       protocol: oauth2   |
+
+  Scenario: an instance with the image's bundles alone takes the google preset
+    Given no protocol bundle is installed besides the image's
+    When an instance starts with these variables:
+      | variable                                  | value              |
+      | AUTH_PROVIDERS                            | email,google       |
+      | AUTH_GOOGLE_PRESET                        | google             |
+      | AUTH_GOOGLE_ISSUER_URL                    | http://127.0.0.1:1 |
+      | AUTH_GOOGLE_CLIENT_ID                     | google-client      |
+      | AUTH_GOOGLE_CLIENT_SECRET                 | google-secret      |
+      | AUTH_GOOGLE_ISSUER_DISCOVERY_MUST_SUCCEED | false              |
+    Then these requests get these responses:
+      | request     | response                 |
+      | method: GET | code: 200                |+
+      | path: /auth | body:                    |
+      |             |   data:                  |
+      |             |     - name: email        |
+      |             |       protocol: password |
+      |             |     - name: google       |
+      |             |       protocol: openid   |
+      |             |       label: Google      |
+      |             |       icon: google       |
+
+  Scenario: an instance refuses an empty AUTH_<P>_PROTOCOL beside a preset
+    Given the presets bundle is installed
+    When an instance starts with these variables:
+      | variable             | value        |
+      | AUTH_PROVIDERS       | email,google |
+      | AUTH_GOOGLE_PRESET   | google       |
+      | AUTH_GOOGLE_PROTOCOL |              |
+    Then it exits with code 1, logging these errors:
+      | errors                                                  |
+      | - >-                                                    |+
+      |   "AUTH_GOOGLE_PROTOCOL" is empty: unset it to take the |
+      |   protocol of its preset "google".                      |
+
+  Scenario: an instance casts the strings of a preset like the env's
+    Given a preset bundle brings the preset "corp":
+      | variable                  | value   |
+      | PROTOCOL                  | openid  |
+      | ALLOW_PUBLIC_REGISTRATION | 'false' |
+    And these directus_settings rows:
+      | id | public_registration |
+      | 1  | true                |
+    When an instance starts with these variables:
+      | variable                                | value              |
+      | AUTH_PROVIDERS                          | email,corp         |
+      | AUTH_CORP_PRESET                        | corp               |
+      | AUTH_CORP_ISSUER_URL                    | http://127.0.0.1:1 |
+      | AUTH_CORP_CLIENT_ID                     | corp-client        |
+      | AUTH_CORP_CLIENT_SECRET                 | corp-secret        |
+      | AUTH_CORP_ISSUER_DISCOVERY_MUST_SUCCEED | false              |
+    Then these requests get these responses:
+      | request     | response                             |
+      | method: GET | code: 200                            |+
+      | path: /auth | body:                                |
+      |             |   data:                              |
+      |             |     - name: email                    |
+      |             |       allowPublicRegistration: true  |
+      |             |     - name: corp                     |
+      |             |       allowPublicRegistration: false |
+
+  Scenario: an instance prefixes its sso log lines with protocol and provider
+    Given the presets bundle is installed
+    When an instance starts with these variables:
+      | variable                                  | value              |
+      | AUTH_PROVIDERS                            | email,google       |
+      | AUTH_GOOGLE_PRESET                        | google             |
+      | AUTH_GOOGLE_ISSUER_URL                    | http://127.0.0.1:1 |
+      | AUTH_GOOGLE_CLIENT_ID                     | google-client      |
+      | AUTH_GOOGLE_CLIENT_SECRET                 | google-secret      |
+      | AUTH_GOOGLE_ISSUER_DISCOVERY_MUST_SUCCEED | false              |
+    And the callback of the provider "google" gets a cookie it cannot verify
+    Then the instance logs these warnings:
+      | warnings                                            |
+      | - "[openid:google] Couldn't verify the flow cookie" |

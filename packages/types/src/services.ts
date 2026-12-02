@@ -80,6 +80,8 @@ interface AuthenticationService {
 		options?: Partial<{
 			otp: string;
 			session: boolean;
+			/** A register creates the account the identity logs in */
+			purpose: 'login' | 'register';
 		}>,
 	): Promise<LoginResult>;
 	refresh(refreshToken: string, options?: Partial<{ session: boolean }>): Promise<LoginResult>;

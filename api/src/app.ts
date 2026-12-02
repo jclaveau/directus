@@ -13,7 +13,7 @@ import { registerAuthProviders } from './auth.js';
 import accessRouter from './controllers/access.js';
 import activityRouter from './controllers/activity.js';
 import assetsRouter from './controllers/assets.js';
-import authRouter from './controllers/auth.js';
+import authRouter, { mountLoginRouters } from './controllers/auth.js';
 import collectionsRouter from './controllers/collections.js';
 import commentsRouter from './controllers/comments.js';
 import dashboardsRouter from './controllers/dashboards.js';
@@ -42,7 +42,7 @@ import sharesRouter from './controllers/shares.js';
 import systemMcpRouter from './controllers/system-mcp.js';
 import translationsRouter from './controllers/translations.js';
 import tusRouter from './controllers/tus.js';
-import usersRouter from './controllers/users.js';
+import usersRouter, { mountLinkAndRegisterRouters } from './controllers/users.js';
 import utilsRouter from './controllers/utils.js';
 import versionsRouter from './controllers/versions.js';
 import webhooksRouter from './controllers/webhooks.js';
@@ -68,6 +68,7 @@ import {
 	validateDurationEnv,
 	validateHeaderNameEnv,
 	validateUnreadEnv,
+	validateAuthProtocolsEnv,
 	validateAuthProvidersEnv,
 	validateAutoMigrateEnv,
 	validateMarketplaceEnabledEnv,
@@ -140,10 +141,10 @@ export default async function createApp(): Promise<express.Application> {
 	validateChoiceEnv('DEFAULT_MUTATION_BATCHING', MutationBatchingModes);
 	validateCacheSettingsEnv();
 	validateUnreadEnv();
-	validateAuthProvidersEnv();
 	validateAutoMigrateEnv();
 	validateMarketplaceEnabledEnv();
 	validateOutOfScopeFeaturesEnv();
+	validateAuthProvidersEnv();
 
 	await validateDatabaseConnection();
 
@@ -176,12 +177,19 @@ export default async function createApp(): Promise<express.Application> {
 	assertScopedCacheStoreSupported();
 	warnFullPurgeDeprecated();
 
-	await registerAuthProviders();
-
 	const extensionManager = getExtensionManager();
 	const flowManager = getFlowManager();
 
 	await extensionManager.initialize();
+
+	// After the extensions, whose bundles register the presets (rule 7 A) and
+	// the protocols (point 50 A); point 52 A: a preset's protocol is checked too
+	validateAuthProtocolsEnv();
+	validateOutOfScopeFeaturesEnv();
+	await registerAuthProviders();
+	mountLoginRouters();
+	mountLinkAndRegisterRouters();
+
 	await flowManager.initialize();
 
 	// Extensions + core loaded; heal a redis cache left stale by a code-only deploy.

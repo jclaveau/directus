@@ -9,6 +9,7 @@ import vendors from '@common/get-dbs-to-test';
 import { freePortOfWorker } from '@utils/free-port-of-worker';
 import { sleep } from '@utils/sleep';
 import { stopSpawnedInstance } from '@utils/stop-spawned-instance';
+import { writeExtensionPackage } from '@utils/write-extension-package';
 import { type ChildProcess, spawn } from 'child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
 import { load as loadYaml } from 'js-yaml';
@@ -200,17 +201,12 @@ describe.each(vendors)('%s', (vendor) => {
 					/^the package "([\w-]+)" holds an endpoint answering "(\w+)"$/,
 					async (packageName: string, answer: string) => {
 						packageFolder = await mkdtemp(join(tmpdir(), 'out-of-scope-'));
-						const packagePath = join(packageFolder, 'node_modules', packageName);
+						const packagePath = join(packageFolder, 'sources', packageName);
 						await mkdir(packagePath, { recursive: true });
 
-						await writeFile(
-							join(packageFolder, 'package.json'),
-							JSON.stringify({
-								name: 'out-of-scope-reload',
-								private: true,
-								dependencies: { [packageName]: '0.0.0' },
-							}),
-						);
+						await writeExtensionPackage(packageFolder, {
+							[packageName]: packagePath,
+						});
 
 						await writeFile(
 							join(packagePath, 'package.json'),

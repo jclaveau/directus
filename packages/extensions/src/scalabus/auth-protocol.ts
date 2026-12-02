@@ -1,0 +1,232 @@
+import type {
+	Accountability,
+	ApiExtensionContext,
+	SchemaOverview,
+} from '@directus/types';
+import type {
+	CookieOptions,
+	Request,
+	RequestHandler,
+	Response,
+	Router,
+} from 'express';
+import type { Knex } from 'knex';
+
+export interface AuthProtocolOptions {
+	knex: Knex;
+	schema: SchemaOverview;
+}
+
+export interface UserIdentity {
+	id: string;
+	user: string;
+	/** `email`, or the name of the SSO provider that vouches for `value` */
+	kind: string;
+	value: string;
+	verified: boolean;
+	/** The identity the account is shown by; one per account at most */
+	primary: boolean;
+	date_created: string | Date;
+	/** On an SSO identity, the address its provider sent last */
+	provider_email: string | null;
+	auth_data: string | Record<string, unknown> | null;
+	user_info: string | Record<string, unknown> | null;
+	scope: string | null;
+}
+
+export interface User {
+	id: string;
+	first_name: string | null;
+	last_name: string | null;
+	password: string | null;
+	status: 'active' | 'suspended' | 'invited';
+	role: string | null;
+	/** The identity the login, or the session, was made with */
+	identity: UserIdentity | null;
+	app_access: boolean;
+	admin_access: boolean;
+}
+
+/**
+ * What an identity is looked up for: a login finds it, a link adds it to the
+ * session's account, a register creates its account
+ */
+export type FlowPurpose = 'login' | 'link' | 'register';
+
+export interface IdentityLookupOptions {
+	purpose: FlowPurpose;
+	/** The account a link adds the identity to, from the session it started in */
+	linkUserId: string | null;
+}
+
+/** What core's `AuthProtocol` gives the protocols extending it */
+export interface AuthProtocolInstance {
+	knex: Knex;
+	schema: SchemaOverview;
+	/** The `kind` of the identities this provider logs in with */
+	identityKind: string;
+	getIdentity(
+		payload: Record<string, any>,
+		options: IdentityLookupOptions,
+	): Promise<UserIdentity>;
+	verify(user: User, password?: string): Promise<void>;
+	login(user: User, payload: Record<string, any>): Promise<void>;
+	refresh(user: User): Promise<void>;
+	logout(user: User): Promise<void>;
+}
+
+export type AuthProtocolClass = new (
+	options: AuthProtocolOptions,
+	config: Record<string, any>,
+) => AuthProtocolInstance;
+
+/** What `createSsoAuthRouter` asks of the provider its flow logs in with */
+export interface SsoAuthProtocolInstance extends AuthProtocolInstance {
+	generateCodeVerifier(): string;
+	generateAuthUrl(
+		codeVerifier: string,
+		prompt: boolean,
+		flowPurpose: FlowPurpose,
+	): string | Promise<string>;
+}
+
+export type SsoProfile = {
+	/** The log prefix of the protocol, `[OpenID]` */
+	logPrefix: string;
+	provider: string;
+	identifier: string;
+	email: string | undefined;
+	/**
+	 * The email can't create an account: unverified, and the provider requires
+	 * a verified one
+	 */
+	emailUnverified: boolean;
+	userInfo: Record<string, unknown> | null;
+	scope: string | null;
+	/** Legacy `auth.update` payload, before its filter */
+	updatePayload: Record<string, unknown>;
+	/** Legacy `auth.create` payload, before its filter */
+	createPayload: Record<string, unknown>;
+	hookMeta: Record<string, unknown>;
+	/**
+	 * `AUTH_<P>_ALLOW_PUBLIC_REGISTRATION`: `false` closes registration for this
+	 * provider, any other value leaves the `public_registration` setting's call
+	 */
+	allowPublicRegistration: unknown;
+};
+
+export interface GetConfigFromEnvOptions {
+	omitPrefix?: string | string[];
+	omitKey?: string | string[];
+	type?: 'camelcase' | 'underscore';
+}
+
+export interface AuthRateLimiter {
+	points: number;
+	consume(limiterKey: string): Promise<unknown>;
+	delete(limiterKey: string): Promise<unknown>;
+}
+
+/**
+ * Point 50 A: every runtime name a protocol extension takes from core. A
+ * bundle copy of `@directus/env` would read `process.env` afresh and miss the
+ * variables a preset sets, so `getConfigFromEnv` reads core's own env.
+ */
+export interface AuthProtocolKit {
+	AuthProtocol: abstract new (
+		options: AuthProtocolOptions,
+		config: Record<string, any>,
+	) => AuthProtocolInstance;
+	PasswordAuthProtocol: AuthProtocolClass;
+	getAuthProvider(providerName: string): AuthProtocolInstance;
+	resolveSsoIdentity(
+		context: AuthProtocolOptions,
+		ssoProfile: SsoProfile,
+		options: IdentityLookupOptions,
+	): Promise<UserIdentity>;
+	updateIdentityAuthData(
+		context: AuthProtocolOptions,
+		identityId: string,
+		authData: string,
+	): Promise<void>;
+	readLinkSessionUser(req: Request): string;
+	readPublicRegistrationOrRefuse(
+		context: AuthProtocolOptions,
+		providerFlag: unknown,
+	): Promise<unknown>;
+	isEmailUnverified(
+		providerConfig: Record<string, any>,
+		verifiedFlag: unknown,
+	): boolean;
+	FLOW_PURPOSES: FlowPurpose[];
+	toCallbackUrl(providerName: string, flowPurpose: FlowPurpose): string;
+	toFlowCookieName(
+		protocolName: string,
+		providerName: string,
+		flowPurpose: FlowPurpose,
+	): string;
+	/** Point 53 A: the one login, link and register router of oauth2 and openid */
+	createSsoAuthRouter(
+		providerName: string,
+		protocolName: string,
+		flowPurpose: FlowPurpose,
+	): Router;
+	isLoginRedirectAllowed(redirect: unknown, providerName: string): boolean;
+	respond: RequestHandler;
+	/** #782: the per-IP RATE_LIMITER_AUTH budget of every sso start and return */
+	checkAuthRateLimit: RequestHandler;
+	/**
+	 * Ruling 66 A: the same budget on a route the provider sends the browser
+	 * back to, which past it redirects to the login page instead of a 429
+	 */
+	checkCallbackRateLimit: RequestHandler;
+	/**
+	 * Point 64 A: spends 1 point of the per-IP RATE_LIMITER_REGISTRATION
+	 * budget. Ruling 68 A: past it, redirects to the login page with its
+	 * Retry-After, and resolves true: the caller answers nothing more.
+	 */
+	spendRegistrationBudgetOrRedirect(
+		req: Request,
+		res: Response,
+	): Promise<boolean>;
+	asyncHandler(handler: RequestHandler): RequestHandler;
+	getIPFromReq(req: Request): string | null;
+	REFRESH_COOKIE_OPTIONS: CookieOptions;
+	SESSION_COOKIE_OPTIONS: CookieOptions;
+	getSecret(): string;
+	verifyJWT(token: string, secret: string): Record<string, unknown>;
+	getConfigFromEnv(
+		prefix: string,
+		options?: GetConfigFromEnvOptions,
+	): Record<string, any>;
+	createDefaultAccountability(
+		overrides?: Partial<Accountability>,
+	): Accountability;
+	createRateLimiter(
+		configPrefix: string,
+		configOverrides: Record<string, unknown>,
+	): AuthRateLimiter;
+	RateLimiterRes: abstract new (...args: never[]) => { msBeforeNext: number };
+	stall(stallTime: number, timeStart: number): Promise<void>;
+}
+
+export type AuthProtocolContext = ApiExtensionContext & {
+	auth: AuthProtocolKit;
+};
+
+/**
+ * What an `auth-protocol` entry gives core: the class `AUTH_<P>_PROTOCOL`
+ * builds, and the router of a provider and flow purpose. A protocol with no
+ * link or register flow gives none for them.
+ */
+export interface AuthProtocolConfig {
+	protocolClass: AuthProtocolClass;
+	createRouter(
+		providerName: string,
+		flowPurpose: FlowPurpose,
+	): Router | undefined;
+}
+
+export type AuthProtocolFactory = (
+	context: AuthProtocolContext,
+) => AuthProtocolConfig;

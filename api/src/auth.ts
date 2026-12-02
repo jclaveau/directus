@@ -1,20 +1,29 @@
 import { InvalidAuthProviderConfigError } from '@directus/errors';
 import type { AuthProtocol } from './auth/auth.js';
 import { describeUnverifiableEmail } from './auth/utils/verified-email.js';
-import { type AuthProtocolName } from './auth/protocol-names.js';
 import {
-	LDAPAuthProtocol,
+	findAuthProtocol,
+	registerAuthProtocol,
+} from './auth/protocol-registry.js';
+import {
+	createPasswordAuthRouter,
 	PasswordAuthProtocol,
-	OAuth2AuthProtocol,
-	OpenIDAuthProtocol,
-	SAMLAuthProtocol,
-} from './auth/protocols/index.js';
+} from './auth/protocols/password.js';
 import getDatabase from './database/index.js';
 import { useLogger } from './logger/index.js';
-import type { AuthProtocolOptions } from './types/index.js';
 import { getConfigFromEnv } from './utils/get-config-from-env.js';
 import { getSchema } from './utils/get-schema.js';
 import { listAuthProviderNames } from './utils/list-auth-provider-names.js';
+
+// Point 50 A: core keeps password, the other protocols are extensions
+registerAuthProtocol('password', {
+	protocolClass: PasswordAuthProtocol,
+	createRouter: (providerName, flowPurpose) => {
+		return flowPurpose === 'login'
+			? createPasswordAuthRouter(providerName)
+			: undefined;
+	},
+});
 
 const providers: Map<string, AuthProtocol> = new Map();
 
@@ -66,24 +75,19 @@ export async function registerAuthProviders(): Promise<void> {
 			process.exit(1);
 		}
 
-		// validateAuthProvidersEnv refused any other protocol at boot
-		const ProtocolClass = AUTH_PROTOCOL_CLASSES[protocol as AuthProtocolName];
+		const protocolConfig = findAuthProtocol(protocol);
+
+		if (protocolConfig === undefined) {
+			throw new Error(
+				`Provider ${JSON.stringify(name)} logs in with the protocol`
+					+ ` ${JSON.stringify(protocol)}, which no protocol is:`
+					+ ' validateAuthProtocolsEnv refuses it first.',
+			);
+		}
 
 		providers.set(
 			name,
-			new ProtocolClass(options, { provider: name, ...config }),
+			new protocolConfig.protocolClass(options, { provider: name, ...config }),
 		);
 	});
 }
-
-/** One class per name of AUTH_PROTOCOL_NAMES, the type checking none is left */
-const AUTH_PROTOCOL_CLASSES: Record<
-	AuthProtocolName,
-	new (options: AuthProtocolOptions, config: Record<string, any>) => AuthProtocol
-> = {
-	password: PasswordAuthProtocol,
-	oauth2: OAuth2AuthProtocol,
-	openid: OpenIDAuthProtocol,
-	ldap: LDAPAuthProtocol,
-	saml: SAMLAuthProtocol,
-};

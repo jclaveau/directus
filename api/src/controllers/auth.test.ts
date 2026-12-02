@@ -3,15 +3,7 @@ import { expect, test, vi } from 'vitest';
 
 const logout = vi.fn();
 
-vi.mock('../auth/protocols/index.js', () => {
-	return {
-		createLDAPAuthRouter: vi.fn(),
-		createPasswordAuthRouter: vi.fn(() => Router()),
-		createOAuth2AuthRouter: vi.fn(),
-		createOpenIDAuthRouter: vi.fn(),
-		createSAMLAuthRouter: vi.fn(),
-	};
-});
+vi.mock('../auth/protocol-registry.js', () => ({ findAuthProtocol: vi.fn() }));
 
 vi.mock('../utils/get-auth-providers.js', async (importOriginal) => {
 	return {
@@ -40,8 +32,10 @@ vi.mock('../services/authentication.js', () => {
 
 vi.mock('../middleware/respond.js', () => ({ respond: vi.fn() }));
 
-const { default: router } = await import('./auth.js');
+const { default: router, mountLoginRouters } = await import('./auth.js');
 const { getAuthProviders } = await import('../utils/get-auth-providers.js');
+
+const { findAuthProtocol } = await import('../auth/protocol-registry.js');
 
 const {
 	REFRESH_COOKIE_OPTIONS,
@@ -135,4 +129,69 @@ test('lists the email provider like the others', async () => {
 			],
 		},
 	});
+});
+
+// Point 50 A: the router comes from the protocol's registry entry
+test('mountLoginRouters mounts each provider router, skipping one not built', () => {
+	const passwordRouter = Router();
+	const oauth2Router = Router();
+	const samlRouter = Router();
+	const createPasswordRouter = vi.fn(() => passwordRouter);
+	const createOAuth2Router = vi.fn(() => oauth2Router);
+	const createLdapRouter = vi.fn(() => undefined);
+	const createSamlRouter = vi.fn(() => samlRouter);
+
+	vi.mocked(findAuthProtocol)
+		.mockReturnValueOnce({
+			protocolClass: vi.fn(),
+			createRouter: createPasswordRouter,
+		})
+		.mockReturnValueOnce({
+			protocolClass: vi.fn(),
+			createRouter: createOAuth2Router,
+		})
+		.mockReturnValueOnce(undefined)
+		.mockReturnValueOnce({
+			protocolClass: vi.fn(),
+			createRouter: createLdapRouter,
+		})
+		.mockReturnValueOnce({
+			protocolClass: vi.fn(),
+			createRouter: createSamlRouter,
+		});
+
+	vi.mocked(getAuthProviders).mockReturnValueOnce([
+		{ name: 'email', protocol: 'password' },
+		{ name: 'github', protocol: 'oauth2' },
+		{ name: 'google', protocol: 'openid' },
+		{ name: 'ldap', protocol: 'ldap' },
+		{ name: 'okta', protocol: 'saml' },
+	]);
+
+	mountLoginRouters();
+
+	expect(vi.mocked(findAuthProtocol).mock.calls).toEqual([
+		['password'],
+		['oauth2'],
+		['openid'],
+		['ldap'],
+		['saml'],
+	]);
+
+	expect(createPasswordRouter).toHaveBeenCalledExactlyOnceWith('email', 'login');
+	expect(createOAuth2Router).toHaveBeenCalledExactlyOnceWith('github', 'login');
+	expect(createLdapRouter).toHaveBeenCalledExactlyOnceWith('ldap', 'login');
+	expect(createSamlRouter).toHaveBeenCalledExactlyOnceWith('okta', 'login');
+
+	expect(router.stack.find((l: any) => l.match('/login/email'))?.handle)
+		.toBe(passwordRouter);
+
+	expect(router.stack.find((l: any) => l.match('/login/github'))?.handle)
+		.toBe(oauth2Router);
+
+	expect(router.stack.find((l: any) => l.match('/login/okta'))?.handle)
+		.toBe(samlRouter);
+
+	expect(router.stack.find((l: any) => l.match('/login/google'))).toBeUndefined();
+	expect(router.stack.find((l: any) => l.match('/login/ldap'))).toBeUndefined();
 });
