@@ -7,7 +7,7 @@ touches an area, read that file before concluding no rule exists. A new memory
 gets its line in the category's index file and bumps the count here, never a
 line appended below.
 
-## process (23) — how to work in this repo: tests, CI asks, review routing
+## process (24) — how to work in this repo: tests, CI asks, review routing
 `.agents/auto-memory/index/process.md`
 
 - [Run every test in CI, loop on the run](feedback_directus_ci_only_test_runs.md) — unit, typecheck, blackbox all in CI; no local vitest/tsc gate
@@ -18,8 +18,9 @@ line appended below.
 - [CI-triggering action needs its own approval](feedback_ci_trigger_needs_own_approval.md) — label/dispatch is its own ask; a likely-flake rerun is NOT (free runners) unless contended
 - [The admin preview is not a CI check](feedback_directus_ci_watch_skip_preview.md) — never wait on it, never mention it in a CI report
 - [New bb files are Gherkin](feedback_directus_blackbox_gherkin_standard.md) — `.feature` + step `.test.ts`
+- [Every PR stays non-oos](feedback_directus_non_oos_scope_every_pr.md) — SAML #777, LDAP #619, flows #651, shares #657, uploads #709, Redis cluster #646, non-PG #610 → filed in their issue, never built
 
-## settled (47) — per-PR accepted exceptions; read before reviewing that PR
+## settled (46) — per-PR accepted exceptions; read before reviewing that PR
 `.agents/auto-memory/index/settled.md`
 
 - [PR #607 accepted exceptions](project_directus_pr607_accepted_exceptions.md) — context.transaction on mutation filters; non-PG → #610

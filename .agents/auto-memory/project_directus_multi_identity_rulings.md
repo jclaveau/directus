@@ -846,3 +846,6 @@ logout call the provider that opened the session.
 - **2026-12-02, jean: #772 is "definitely not ready" to merge — stop asking.** No
   merge prompt, no "needs its own go" line in reports, until jean raises it.
   Same message: go for a scoped autoreview of the memory files left uncovered.
+- **Ruled 2026-12-02: 71 → wider than A** — every future PR sticks to non-oos
+  features, not only #782/#772; the #782 scope memory became
+  feedback_directus_non_oos_scope_every_pr.
