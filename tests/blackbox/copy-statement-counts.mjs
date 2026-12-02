@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const STATEMENT_STEP = 'on postgres the requests ran these statements:';
+const STATEMENT_COUNTS_STEP = 'on postgres the requests ran these statements:';
 const [logPath, givenRoot] = process.argv.slice(2);
 
 if (!logPath) {
@@ -44,7 +44,8 @@ if (failBlocks.length === 0) {
 	process.exit(1);
 }
 
-// The summary lists a failed test with no body: it takes the next block's.
+// vitest prints the FAIL headers of identical errors over one body, after the
+// last header: each header before it takes the next block's body.
 for (let blockIndex = failBlocks.length - 2; blockIndex >= 0; blockIndex--) {
 	const [blockHead, ...blockBody] = failBlocks[blockIndex].split('\n');
 
@@ -64,15 +65,16 @@ for (const failBlock of failBlocks) {
 	});
 
 	const testPath = headParts[0];
-	const scenarioName = headParts.at(-1);
+	const scenarioTitle = headParts.at(-1);
 
 	const skipScenario = (skipReason) => {
-		skippedScenarios.push(
-			`${JSON.stringify(testPath)} > ${JSON.stringify(scenarioName)}: ${skipReason}`,
-		);
+		skippedScenarios.push([
+			`${JSON.stringify(testPath)} > ${JSON.stringify(scenarioTitle)}:`,
+			skipReason,
+		].join(' '));
 	};
 
-	if (!failBlock.includes(`Failing step: "${STATEMENT_STEP}"`)) {
+	if (!failBlock.includes(`Failing step: "${STATEMENT_COUNTS_STEP}"`)) {
 		skipScenario('fails on another step');
 		continue;
 	}
@@ -106,7 +108,7 @@ for (const failBlock of failBlocks) {
 
 	const scenarioStart = featureLines.findIndex((featureLine) => {
 		return featureLine.trim().replace(/^Scenario(?: Outline)?: /, '')
-			=== scenarioName && /^\s*Scenario/.test(featureLine);
+			=== scenarioTitle && /^\s*Scenario/.test(featureLine);
 	});
 
 	if (scenarioStart === -1) {
@@ -125,7 +127,7 @@ for (const failBlock of failBlocks) {
 	let tableReplaced = false;
 
 	for (let stepIndex = scenarioStart; stepIndex < scenarioEnd; stepIndex++) {
-		if (!featureLines[stepIndex].includes(STATEMENT_STEP)) {
+		if (!featureLines[stepIndex].includes(STATEMENT_COUNTS_STEP)) {
 			continue;
 		}
 
@@ -135,7 +137,7 @@ for (const failBlock of failBlocks) {
 			tableEnd++;
 		}
 
-		const [headerCells, ...rowCells] = featureLines
+		const [headerCells, ...bodyRows] = featureLines
 			.slice(stepIndex + 1, tableEnd)
 			.map((tableLine) => {
 				return tableLine
@@ -147,9 +149,9 @@ for (const failBlock of failBlocks) {
 					});
 			});
 
-		const tableJson = JSON.stringify(rowCells.map((rowCell) => {
+		const tableJson = JSON.stringify(bodyRows.map((rowCells) => {
 			return Object.fromEntries(headerCells.map((headerCell, cellIndex) => {
-				return [headerCell, rowCell[cellIndex]];
+				return [headerCell, rowCells[cellIndex]];
 			}));
 		}));
 
