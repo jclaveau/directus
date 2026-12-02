@@ -125,8 +125,14 @@ function findPlanCard(page: Page, planName: string) {
 	});
 }
 
-function findAmountSlider(page: Page) {
-	return page.locator('.examples-slider input[type="range"]');
+function findAmountSlider(page: Page, billingPeriod = 'monthly') {
+	return page.locator(
+		`.examples-slider[data-period="${billingPeriod}"] input[type="range"]`,
+	);
+}
+
+function findToggledPeriod(page: Page) {
+	return page.locator('.examples-period-toggle [data-toggled="true"]');
 }
 
 /** Clicks the plan's card, or types the amount when one is given. */
@@ -143,12 +149,12 @@ async function subscribe(
 			.click();
 	}
 	else {
-		await page.getByLabel('Amount', { exact: true })
+		await page.getByLabel('Monthly amount', { exact: true })
 			.fill(typedAmount);
 	}
 
 	await expect(page.locator('.examples-pick'))
-		.toHaveText(new RegExp(`^${planName}(,|$)`), LINE_TIMEOUT);
+		.toHaveText(new RegExp(`^${planName} monthly(,|$)`), LINE_TIMEOUT);
 
 	await page.getByRole('button', { name: `Subscribe with ${providerName}` })
 		.click();
@@ -175,7 +181,9 @@ async function subscribePaid(page: Page, planName: string, providerName: string)
 function deleteExamplesSubscriptions(): void {
 	const examplesSubscriptions = 'SELECT subscriptions.id FROM subscriptions'
 		+ ' JOIN subscription_plans ON subscription_plans.id = subscriptions.plan'
-		+ " WHERE subscription_plans.code IN ('basic', 'team', 'yearly')";
+		+ ' WHERE subscription_plans.code IN'
+		+ " ('basic-month', 'basic-year', 'team-month', 'team-year',"
+		+ " 'pro-month', 'pro-year')";
 
 	const deleteStatements = [
 		`UPDATE subscriptions SET continues = NULL`
@@ -242,7 +250,7 @@ test('the module lists the sample plans at their price', async ({ page }) => {
 	await expect(page.locator('.examples-line')).toHaveText([
 		'Basic 10.00 EUR / month · 1 seat',
 		'Team 25.00 EUR / month · 3 seats',
-		'Yearly 100.00 EUR / year · 1 seat',
+		'Pro 50.00 EUR / month · 10 seats',
 		'You have no subscription',
 	], LINE_TIMEOUT);
 });
@@ -378,13 +386,13 @@ test.describe('the in-page Stripe checkout', () => {
 	});
 });
 
-// The price slider's scenarios, on the sample plans Basic 10, Team 25 and
-// Yearly 100: the slider ends at 120.
-test.describe('the price slider', () => {
+// The price sliders' scenarios, on the sample plans Basic 10, Team 25 and
+// Pro 50 a month, 100, 250 and 500 a year: the sliders end at 60 and 600.
+test.describe('the price sliders', () => {
 	test.beforeEach(async ({ page }) => {
 		await openModule(page);
 
-		await page.getByLabel('Amount', { exact: true })
+		await page.getByLabel('Monthly amount', { exact: true })
 			.fill('30');
 
 		await expect(findAmountSlider(page)).toHaveValue('30', LINE_TIMEOUT);
@@ -395,10 +403,12 @@ test.describe('the price slider', () => {
 			.hover();
 
 		await expect(findAmountSlider(page)).toHaveValue('25');
-		await expect(page.getByLabel('Amount', { exact: true })).toHaveValue('30');
+
+		await expect(page.getByLabel('Monthly amount', { exact: true }))
+			.toHaveValue('30');
 
 		await expect(page.locator('.examples-pick'))
-			.toHaveText('Team, with 5.00 EUR extra');
+			.toHaveText('Team monthly, with 5.00 EUR extra');
 	});
 
 	test('leaving the hovered plan puts the needle back', async ({ page }) => {
@@ -409,22 +419,27 @@ test.describe('the price slider', () => {
 			.hover();
 
 		await expect(findAmountSlider(page)).toHaveValue('30');
-		await expect(page.getByLabel('Amount', { exact: true })).toHaveValue('30');
+
+		await expect(page.getByLabel('Monthly amount', { exact: true }))
+			.toHaveValue('30');
 
 		await expect(page.locator('.examples-pick'))
-			.toHaveText('Team, with 5.00 EUR extra');
+			.toHaveText('Team monthly, with 5.00 EUR extra');
 	});
 
 	test('clicking a plan sets the amount to its price', async ({ page }) => {
-		await findPlanCard(page, 'Yearly')
+		await findPlanCard(page, 'Pro')
 			.click();
 
 		await page.locator('.examples-pick')
 			.hover();
 
-		await expect(findAmountSlider(page)).toHaveValue('100');
-		await expect(page.getByLabel('Amount', { exact: true })).toHaveValue('100');
-		await expect(page.locator('.examples-pick')).toHaveText('Yearly');
+		await expect(findAmountSlider(page)).toHaveValue('50');
+
+		await expect(page.getByLabel('Monthly amount', { exact: true }))
+			.toHaveValue('50');
+
+		await expect(page.locator('.examples-pick')).toHaveText('Pro monthly');
 
 		await expect(page.locator('.examples-plan[data-unlocked="true"]'))
 			.toHaveCount(3);
@@ -434,27 +449,28 @@ test.describe('the price slider', () => {
 		await findAmountSlider(page)
 			.fill('35');
 
-		await expect(page.getByLabel('Amount', { exact: true })).toHaveValue('35');
+		await expect(page.getByLabel('Monthly amount', { exact: true }))
+			.toHaveValue('35');
 
 		await expect(page.locator('.examples-pick'))
-			.toHaveText('Team, with 10.00 EUR extra');
+			.toHaveText('Team monthly, with 10.00 EUR extra');
 
 		await expect(page.locator('.examples-plan[data-unlocked="true"]'))
 			.toHaveCount(2);
 	});
 
 	test('typing past the end pins the needle there', async ({ page }) => {
-		await page.getByLabel('Amount', { exact: true })
+		await page.getByLabel('Monthly amount', { exact: true })
 			.fill('130');
 
-		await expect(findAmountSlider(page)).toHaveValue('120');
+		await expect(findAmountSlider(page)).toHaveValue('60');
 
 		await expect(page.locator('.examples-pick'))
-			.toHaveText('Yearly, with 30.00 EUR extra');
+			.toHaveText('Pro monthly, with 80.00 EUR extra');
 	});
 
 	test('typing under the cheapest plan disables checkout', async ({ page }) => {
-		await page.getByLabel('Amount', { exact: true })
+		await page.getByLabel('Monthly amount', { exact: true })
 			.fill('5');
 
 		await expect(findAmountSlider(page)).toHaveValue('5');
@@ -471,6 +487,63 @@ test.describe('the price slider', () => {
 		await expect(page.getByRole('button', { name: 'Subscribe with Stripe' }))
 			.toBeDisabled();
 	});
+
+	test('the monthly slider at 30 picks Team monthly', async ({ page }) => {
+		await findAmountSlider(page, 'yearly')
+			.fill('100');
+
+		await findAmountSlider(page)
+			.fill('30');
+
+		await expect(findToggledPeriod(page)).toHaveText('Monthly');
+
+		await expect(page.locator('.examples-pick'))
+			.toHaveText('Team monthly, with 5.00 EUR extra');
+	});
+
+	test('dragging the yearly slider to 300 toggles Yearly', async ({ page }) => {
+		await findAmountSlider(page, 'yearly')
+			.fill('300');
+
+		await expect(findToggledPeriod(page)).toHaveText('Yearly');
+
+		await expect(page.getByLabel('Yearly amount', { exact: true }))
+			.toHaveValue('300');
+
+		await expect(page.locator('.examples-pick'))
+			.toHaveText('Team yearly, with 50.00 EUR extra');
+	});
+
+	test('clicking Team on Yearly picks Team yearly', async ({ page }) => {
+		await page.getByRole('button', { name: 'Yearly', exact: true })
+			.click();
+
+		await findPlanCard(page, 'Team')
+			.click();
+
+		await page.locator('.examples-pick')
+			.hover();
+
+		await expect(findToggledPeriod(page)).toHaveText('Yearly');
+		await expect(findAmountSlider(page, 'yearly')).toHaveValue('250');
+		await expect(page.locator('.examples-pick')).toHaveText('Team yearly');
+
+		await expect(page.locator('.examples-line').first())
+			.toHaveText('Basic 100.00 EUR / year · 1 seat');
+	});
+
+	test('clicking Monthly picks from the monthly amount', async ({ page }) => {
+		await findAmountSlider(page, 'yearly')
+			.fill('300');
+
+		await page.getByRole('button', { name: 'Monthly', exact: true })
+			.click();
+
+		await expect(findToggledPeriod(page)).toHaveText('Monthly');
+
+		await expect(page.locator('.examples-pick'))
+			.toHaveText('Team monthly, with 5.00 EUR extra');
+	});
 });
 
 test(
@@ -482,7 +555,7 @@ test(
 		await expect(page.locator('.examples-line')).toHaveText([
 			'Basic 10.00 EUR / month · 1 seat',
 			'Team 25.00 EUR / month · 3 seats',
-			'Yearly 100.00 EUR / year · 1 seat',
+			'Pro 50.00 EUR / month · 10 seats',
 			'You have no subscription',
 		], LINE_TIMEOUT);
 	},
@@ -537,7 +610,10 @@ test('a full plan refuses one more seat', async ({ page }) => {
 	await addBeneficiary(page, FRIEND_EMAIL);
 
 	await expect(page.locator('.examples-error'))
-		.toHaveText('Plan "basic" allows 1 beneficiaries, all taken', LINE_TIMEOUT);
+		.toHaveText(
+			'Plan "basic-month" allows 1 beneficiaries, all taken',
+			LINE_TIMEOUT,
+		);
 });
 
 test(
