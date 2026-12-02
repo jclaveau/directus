@@ -63,7 +63,7 @@ async function callMollie(method, path, requestBody) {
 
 	if (!mollieResponse.ok) {
 		throw new Error(
-			`Mollie ${method} ${JSON.stringify(path)} answered`
+			`Mollie ${method} ${JSON.stringify(redactSecrets(path))} answered`
 			+ ` ${JSON.stringify(mollieResponse.status)}:`
 			+ ` ${JSON.stringify(redactSecrets(responseText))}`,
 		);
@@ -112,7 +112,6 @@ async function ensureSepaSubscription() {
 			amount: { currency: 'EUR', value: '1.00' },
 			interval: '1 day',
 			times: 5,
-			method: 'directdebit',
 			mandateId: sepaMandate.id,
 			description: sepaSubscriptionDescription,
 		},
