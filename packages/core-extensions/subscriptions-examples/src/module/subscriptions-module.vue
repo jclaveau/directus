@@ -62,6 +62,12 @@ const PROVIDER_SCRIPTS: Record<string, string> = {
  */
 const PAID_CHECKOUT_KEY = 'subscriptions-examples:checkout';
 
+/**
+ * Mollie's form goes back to this page with this fragment only: the browser
+ * stays on the same document instead of reloading it.
+ */
+const MOLLIE_PAID_HASH = '#mollie-paid';
+
 /** About 30 s of refreshes for the payment to turn paid after the redirect. */
 const CONFIRM_TRIES_MAX = 20;
 
@@ -393,7 +399,9 @@ function subscribePickedPlan(providerName: string): Promise<void> {
 			...amountPick.value.extraCents === 0
 				? {}
 				: { custom_amount: normalizeCustomAmount(toggledAmountText.value) },
-			redirect_url: window.location.href,
+			redirect_url: providerName === 'mollie'
+				? composeMollieRedirectUrl()
+				: window.location.href,
 		});
 
 		if ('url' in checkoutAnswer) {
@@ -409,6 +417,42 @@ function subscribePickedPlan(providerName: string): Promise<void> {
 
 		await mountInPageCheckout(providerName, checkoutAnswer);
 	});
+}
+
+function composeMollieRedirectUrl(): string {
+	const redirectUrl = new URL(window.location.href);
+
+	redirectUrl.hash = MOLLIE_PAID_HASH;
+
+	return redirectUrl.toString();
+}
+
+/**
+ * Paid in Mollie's form: confirmed the way Stripe's in-page payment is, then
+ * the fragment is dropped so a reload does not confirm it again.
+ */
+async function returnFromMollieForm(): Promise<void> {
+	if (window.location.hash !== MOLLIE_PAID_HASH) {
+		return;
+	}
+
+	window.removeEventListener('hashchange', handleMollieHashChange);
+
+	await runAction(async () => {
+		inPageProvider.value = null;
+		confirmTries = 0;
+		await confirmReturnedCheckout();
+	});
+
+	window.history.replaceState(
+		window.history.state,
+		'',
+		`${window.location.pathname}${window.location.search}`,
+	);
+}
+
+function handleMollieHashChange(): void {
+	void returnFromMollieForm();
 }
 
 async function postCheckout(
@@ -495,8 +539,10 @@ async function mountInPageCheckout(
 		throw new Error('Mollie.js loaded without its Mollie global');
 	}
 
-	// The component pays on its own and redirects to the checkout's
-	// redirect_url, this page.
+	// The component pays on its own and goes to the checkout's redirect_url,
+	// this page plus #mollie-paid: a same-document fragment navigation when it
+	// goes straight there, a fresh load after a 3-D Secure trip.
+	window.addEventListener('hashchange', handleMollieHashChange);
 
 	providerGlobals.Mollie.Checkout(clientToken, { locale: 'en-US' })
 		.create('methods-component')
@@ -534,6 +580,7 @@ function payWithStripe(): Promise<void> {
 }
 
 function closeInPageCheckout(): void {
+	window.removeEventListener('hashchange', handleMollieHashChange);
 	inPageProvider.value = null;
 	stripeCheckout = null;
 	sessionStorage.removeItem(PAID_CHECKOUT_KEY);
@@ -634,6 +681,8 @@ async function toggleInvoices(subscriptionId: number): Promise<void> {
 }
 
 onMounted(() => {
+	// Back from a 3-D Secure trip, the page loads fresh with the fragment.
+	void returnFromMollieForm();
 	runAction(loadProvidersMode);
 
 	// The webhooks land after the pay page redirected here, and the bundle
@@ -649,6 +698,7 @@ onMounted(() => {
 
 onUnmounted(() => {
 	clearInterval(refreshTimer);
+	window.removeEventListener('hashchange', handleMollieHashChange);
 });
 </script>
 
