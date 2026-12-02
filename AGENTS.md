@@ -88,5 +88,6 @@ changesets — the release/publish flow is parked (see issue #302). Add one only
 ## Pull Requests
 
 Before opening a PR into `v11.10.1-hhh-dev`, make the gates pass: `pnpm lint`,
-`pnpm lint:added-lines`, `pnpm lint:style` (`--fix` auto-fixes most). Use the template
-at `.github/pull_request_template.md` and reference the issue with `Fixes #<num>`.
+`pnpm lint:added-lines origin/v11.10.1-hhh-dev`, `pnpm lint:style` (`--fix` auto-fixes
+most). Use the template at `.github/pull_request_template.md` and reference the issue
+with `Fixes #<num>`.
