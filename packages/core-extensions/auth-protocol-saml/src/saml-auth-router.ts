@@ -125,7 +125,6 @@ export function createSamlAuthRouter(
 
 	router.get(
 		'/',
-		authKit.checkAuthRateLimit,
 		authKit.asyncHandler(async (req, res) => {
 			const redirect = req.query['redirect'];
 
@@ -219,7 +218,6 @@ export function createSamlAuthRouter(
 
 	router.post(
 		'/acs',
-		authKit.checkAuthRateLimit,
 		express.urlencoded({ extended: false }),
 		authKit.asyncHandler(async (req, res, next) => {
 			const relayState: unknown = req.body?.RelayState;
