@@ -23,7 +23,8 @@ Rulings by jean, 2026-12-02, for resubscribing after a cancel at period end
   payment's `createdAt` (its charge date): Mollie reschedules from the latest
   successful payment, and month-end clipping breaks `nextPaymentDate − interval`.
   Probe PR #785 (`probe_mode: schedule`) showed card createdAt/paidAt equal;
-  SEPA lag untested.
+  SEPA lag untested: jean 2026-12-02 "createdAt is fine (with a todo waiting
+  for the sepa probe)" — code gets a `TODO` naming the probe until it answers.
 
 credit = Σ paid invoices in [start, end] × (end − stopped_at)/(end − start)
        − Σ `credit_applied` amounts
