@@ -1,6 +1,6 @@
 ---
 name: project_directus_blackbox_run_and_logs
-description: Blackbox runs on every PR touching a non-doc file since 66e5e32501 (2026-08-05) — the Run Blackbox label only forces it and, added after the push, fires a second Check run that cancels the first; how to read its logs (REST job logs lack the containerized vitest output, use the run-logs ZIP).
+description: Blackbox runs on every PR touching a non-doc file since 66e5e32501 (2026-08-05) — the Run Blackbox label only forces it and, added after the push, fires a second Check run that cancels the first; how to read its logs (since 2026-12 the REST job log holds the vitest output; the run-logs ZIP still works).
 metadata:
   author: Jean Claveau
   type: project
@@ -27,7 +27,12 @@ the **PR head/merge ref** — so the head's suite runs regardless of base. Used 
 the upstream **`v11.10.1` tag** (pushed as branch `upstream-v11.10.1`) as a clean baseline — 87-file fork diff,
 full blackbox green, proving a SAML failure was the dep not the line.
 
-**Its logs are unreadable via REST.** The directus server + vitest run inside docker-compose containers, so the
+**Update 2026-12-02: the REST job log now holds vitest's output.** Measured on run
+46627186314, job 142572069652: `…/actions/jobs/<id>/logs` carries the vitest `✓` lines and
+the `FAIL |db|` blocks (#781's `copy-statement-counts` reads them). The two "REST log is
+empty" paragraphs below are historical.
+
+**(Historical) Its logs were unreadable via REST.** The directus server + vitest run inside docker-compose containers, so the
 job log fetched via `…/actions/jobs/<id>/logs` contains only the runner's checkout/setup/cleanup — the actual
 vitest failure isn't there (greps for the test name return nothing). The error IS in the **streamed** log: the
 server-startup throw / vitest summary sits just before `ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL` + `ELIFECYCLE`. Read
