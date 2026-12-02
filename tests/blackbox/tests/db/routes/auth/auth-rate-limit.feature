@@ -19,7 +19,7 @@ Feature: An IP past its sso or registration budget is refused
     its port.
   - Database 12 of the docker Redis is this feature's alone.
 
-  Scenario: the sso start past the auth budget gets 429, whatever its provider
+  Scenario: the sso start past the auth budget redirects to the login page
     When an instance starts with these variables:
       | variable                         | value                        |
       | AUTH_PROVIDERS                   | email,saml,corp              |
@@ -34,22 +34,26 @@ Feature: An IP past its sso or registration budget is refused
       | RATE_LIMITER_AUTH_POINTS         | 2                            |
       | RATE_LIMITER_AUTH_BLOCK_DURATION | 45                           |
     Then these requests get these responses:
-      | request                | response                        |
-      | method: GET            | code: 302                       |+
-      | path: /auth/login/corp |                                 |
-      | method: GET            | code: 302                       |+
-      | path: /auth/login/saml |                                 |
-      | method: GET            | code: 429                       |+
-      | path: /auth/login/corp | headers:                        |
-      |                        |   retry-after: '45'             |
-      |                        | body:                           |
-      |                        |   errors:                       |
-      |                        |     - message: >-               |
-      |                        |         Too many requests,      |
-      |                        |         retry after 45s.        |
-      |                        |       extensions:               |
-      |                        |         code: REQUESTS_EXCEEDED |
-      |                        |         limit: 2                |
+      | request                         | response                       |
+      | method: GET                     | code: 302                      |+
+      | path: /auth/login/corp          |                                |
+      | method: GET                     | code: 302                      |+
+      | path: /auth/login/saml          |                                |
+      | method: GET                     | code: 302                      |+
+      | path: /auth/login/corp          | headers:                       |
+      |                                 |   location:                    |
+      |                                 |     "$PUBLIC_URL/admin/login\  |
+      |                                 |     ?reason=REQUESTS_EXCEEDED" |
+      | method: GET                     | code: 302                      |+
+      | path: /users/me/identities/corp | headers:                       |
+      |                                 |   location:                    |
+      |                                 |     "$PUBLIC_URL/admin/login\  |
+      |                                 |     ?reason=REQUESTS_EXCEEDED" |
+      | method: GET                     | code: 302                      |+
+      | path: /users/register/corp      | headers:                       |
+      |                                 |   location:                    |
+      |                                 |     "$PUBLIC_URL/admin/login\  |
+      |                                 |     ?reason=REQUESTS_EXCEEDED" |
 
   Scenario: the sso callback past the auth budget redirects to the login page
     When an instance starts with these variables:

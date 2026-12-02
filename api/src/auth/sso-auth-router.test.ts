@@ -1,6 +1,5 @@
 import {
 	ForbiddenError,
-	HitRateLimitError,
 	InvalidTokenError,
 } from '@directus/errors';
 import { oneLine } from '@directus/utils';
@@ -80,13 +79,15 @@ afterEach(() => {
 });
 
 describe('the auth rate limit of an sso flow (#782)', () => {
+	// Ruling 70 A: the browser opens the start route from the SSO button, so
+	// past the budget it gets the login page, as the callback does (66 A).
 	test.each(['login', 'link', 'register'] as const)(oneLine`
-		a %s start answers 429 past the auth budget
+		a %s start redirects to the login page past the auth budget
 	`, async (flowPurpose) => {
-		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
 		mockConsume.mockRejectedValueOnce({ msBeforeNext: 45_000 });
 
 		const responseSet = vi.fn();
+		const responseRedirect = vi.fn();
 		const next = vi.fn();
 
 		// as: express types no layer's route, the test calls its handler
@@ -101,17 +102,18 @@ describe('the auth rate limit of an sso flow (#782)', () => {
 					query: {},
 					get: () => undefined,
 				},
-				{ set: responseSet },
+				{ set: responseSet, redirect: responseRedirect },
 				next,
 			);
 
 		expect(mockConsume).toHaveBeenCalledExactlyOnceWith('203.0.113.7', 1);
 		expect(responseSet).toHaveBeenCalledExactlyOnceWith('Retry-After', '45');
 
-		expect(next).toHaveBeenCalledExactlyOnceWith(new HitRateLimitError({
-			limit: 2,
-			reset: new Date(1_045_000),
-		}));
+		expect(responseRedirect).toHaveBeenCalledExactlyOnceWith(
+			'http://localhost:8055/admin/login?reason=REQUESTS_EXCEEDED',
+		);
+
+		expect(next).not.toHaveBeenCalled();
 	});
 
 	// Ruling 66 A: the browser lands on the callback, so it gets the login page
