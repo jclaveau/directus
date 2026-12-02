@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 
-const shouldFix = process.argv.includes('--fix');
+const isFixRequested = process.argv.includes('--fix');
 const base = process.argv.slice(2).find((arg) => !arg.startsWith('--')) || process.env['LINEWIDTH_BASE'];
 const maxFixPasses = 6;
 
@@ -116,67 +116,67 @@ function runEslintJson(paths) {
 }
 
 // Applies, in one file, every eslint fix whose whole range sits on added lines; returns the count.
-function fixAddedLinesOfFile(result, added) {
-	const fileText = readFileSync(result.filePath, 'utf8');
+function applyAddedLineFixes(eslintResult, addedLines) {
+	const fileText = readFileSync(eslintResult.filePath, 'utf8');
 	// eslint's fix ranges index the text after its leading BOM.
 	const bomPrefix = fileText.startsWith('\uFEFF') ? '\uFEFF' : '';
-	let text = fileText.slice(bomPrefix.length);
+	let fixedText = fileText.slice(bomPrefix.length);
 	const lineStarts = [0];
-	for (let offset = text.indexOf('\n'); offset !== -1; offset = text.indexOf('\n', offset + 1)) lineStarts.push(offset + 1);
+	for (let newlineOffset = fixedText.indexOf('\n'); newlineOffset !== -1; newlineOffset = fixedText.indexOf('\n', newlineOffset + 1)) lineStarts.push(newlineOffset + 1);
 
-	const lineOfOffset = (offset) => {
-		let low = 0;
-		let high = lineStarts.length - 1;
+	const lineOfOffset = (charOffset) => {
+		let lowIndex = 0;
+		let highIndex = lineStarts.length - 1;
 
-		while (low < high) {
-			const middle = Math.ceil((low + high) / 2);
-			if (lineStarts[middle] <= offset) low = middle;
-			else high = middle - 1;
+		while (lowIndex < highIndex) {
+			const middleIndex = Math.ceil((lowIndex + highIndex) / 2);
+			if (lineStarts[middleIndex] <= charOffset) lowIndex = middleIndex;
+			else highIndex = middleIndex - 1;
 		}
 
-		return low + 1;
+		return lowIndex + 1;
 	};
 
-	const fixes = result.messages
+	const addedLineFixes = eslintResult.messages
 		.filter((message) => message.fix)
 		.map((message) => message.fix)
-		.filter((fix) => {
-			for (let line = lineOfOffset(fix.range[0]); line <= lineOfOffset(fix.range[1]); line++) {
-				if (!added.has(line)) return false;
+		.filter((eslintFix) => {
+			for (let lineNumber = lineOfOffset(eslintFix.range[0]); lineNumber <= lineOfOffset(eslintFix.range[1]); lineNumber++) {
+				if (!addedLines.has(lineNumber)) return false;
 			}
 
 			return true;
 		})
-		.sort((left, right) => right.range[0] - left.range[0]);
+		.sort((leftFix, rightFix) => rightFix.range[0] - leftFix.range[0]);
 
-	let appliedCount = 0;
-	let previousStart = Infinity;
+	let appliedFixCount = 0;
+	let previousFixStart = Infinity;
 
-	for (const fix of fixes) {
-		if (fix.range[1] > previousStart) continue;
-		text = text.slice(0, fix.range[0]) + fix.text + text.slice(fix.range[1]);
-		previousStart = fix.range[0];
-		appliedCount++;
+	for (const eslintFix of addedLineFixes) {
+		if (eslintFix.range[1] > previousFixStart) continue;
+		fixedText = fixedText.slice(0, eslintFix.range[0]) + eslintFix.text + fixedText.slice(eslintFix.range[1]);
+		previousFixStart = eslintFix.range[0];
+		appliedFixCount++;
 	}
 
-	if (appliedCount > 0) writeFileSync(result.filePath, bomPrefix + text);
-	return appliedCount;
+	if (appliedFixCount > 0) writeFileSync(eslintResult.filePath, bomPrefix + fixedText);
+	return appliedFixCount;
 }
 
-if (shouldFix) {
-	for (let pass = 1; pass <= maxFixPasses; pass++) {
-		const passFiles = [...addedByFile.keys()].filter((f) => addedByFile.get(f).size > 0 && !isToolingPath(f));
-		if (passFiles.length === 0) break;
+if (isFixRequested) {
+	for (let passNumber = 1; passNumber <= maxFixPasses; passNumber++) {
+		const filesToFix = [...addedByFile.keys()].filter((filePath) => addedByFile.get(filePath).size > 0 && !isToolingPath(filePath));
+		if (filesToFix.length === 0) break;
 
-		let appliedTotal = 0;
+		let appliedFixTotal = 0;
 
-		for (const result of JSON.parse(runEslintJson(passFiles) || '[]')) {
-			const added = addedByFile.get(relative(process.cwd(), result.filePath));
-			if (added) appliedTotal += fixAddedLinesOfFile(result, added);
+		for (const eslintResult of JSON.parse(runEslintJson(filesToFix) || '[]')) {
+			const addedLines = addedByFile.get(relative(process.cwd(), eslintResult.filePath));
+			if (addedLines) appliedFixTotal += applyAddedLineFixes(eslintResult, addedLines);
 		}
 
-		console.log(`pass ${pass} applied ${appliedTotal}`);
-		if (appliedTotal === 0) break;
+		console.log(`pass ${passNumber} applied ${appliedFixTotal}`);
+		if (appliedFixTotal === 0) break;
 		addedByFile = collectAddedLines();
 	}
 }
