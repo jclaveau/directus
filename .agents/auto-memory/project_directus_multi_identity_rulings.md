@@ -1,6 +1,6 @@
 ---
 name: project_directus_multi_identity_rulings
-description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (open, not merged, 2026-12-01; ships registry + presets only, Rules 50-53 unruled); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
+description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (open, not merged, 2026-12-01; Rules 50-53 A + 60 A ruled and built, head 598462acdc; Rules 54 image-ships-bundles and 55 oauth2-takes-openid-callback unruled); 37 B + 38 A built in #772 (head bc5f5cdd42, 100%); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
 metadata:
   type: project
 ---
@@ -777,3 +777,52 @@ logout call the provider that opened the session.
   31 A) run after the extensions load; renames + email protocol stay before the
   DB. 52 A: the out-of-scope check runs again after the presets apply. 53 A: one
   `createSsoAuthRouter` for oauth2 + openid, built with 50 A (#622.3).
+- **Built 2026-12-01:** #772 head `bc5f5cdd42` (37 B + 38 A, 100%). #782 head
+  `598462acdc` (50-53 A, patch cov 98.38%; blackbox shard 2 red twice, builder
+  rerunning once). Open on #782: Rule 54 (Docker image ships the 4 protocol
+  bundles? now none / A all four), Rule 55 (53 A made oauth2 take openid's
+  callback: a bad flow cookie redirects INVALID_CREDENTIALS, was 401; A keeps 401).
+  Next: #772 Rule 39+, #782 builder 56+.
+- **Ruled 2026-12-01: 55 now** (#782): oauth2 keeps openid's callback behaviour
+  from the shared router (bad flow cookie → 302 `?reason=INVALID_CREDENTIALS`).
+  #782 head `ae20802e67` green but CodeQL (2 rate-limit alerts, same handlers).
+  54 reopened: jean needs google, discord, email, maybe apple = openid + oauth2 +
+  password only; proposed 54 B (image ships oauth2 + openid, saml/ldap opt-in).
+- **Ruled 2026-12-01: 54 B** (#782): the Docker image ships the oauth2 + openid
+  protocol bundles only; saml (#777) + ldap (#619) stay opt-in, installed by the
+  deploy. Sent to the #782 builder to build (red first).
+- **Built 2026-12-01:** #782 head `d787852559`: 54 B (image ships oauth2, openid +
+  presets bundles via `packages/core-extensions/image-bundles.json`, `link:` deps;
+  no CI builds the image, Dockerfile loop checked by hand only). Autoreview 100%
+  (comment 7328286632), fixed verifyPassword instanceof → isDirectusError across
+  bundles. CodeQL #102/#103 = moved #10/#11/#14/#15 (open on base); limiter off by
+  default, so #67's dismiss reason does not hold. Open: 56 (presets in image), 61
+  (empty AUTH_<P>_PROTOCOL beside a preset), 62 (preset string 'false'), 63 (log
+  text), 16 renames awaiting go. #627 gained points 5-6 (reload, partial bundle).
+- **Ruled 2026-12-01 (#782):** 56 now (image keeps the presets bundle), 61 B (empty
+  AUTH_<P>_PROTOCOL beside a preset refuses the boot by name), 62 A (preset strings
+  cast like env strings). Sent to the builder. 63 open: jean asked to name the
+  provider in the log; proposed 63 B = every SSO log line "[<protocol>:<provider>]".
+- **Ruled 2026-12-02 (#782): 63 B** — every log line of the shared SSO router and
+  the 4 protocol bundles starts "[<protocol>:<provider>]" (e.g. "[openid:google]
+  Couldn't verify the flow cookie"), lines without a prefix get one. Sent to builder.
+- **Go 2026-12-02 (#782): rate-limit the auth routes in #782 itself.** Registration
+  limiter (5/60 s per IP) on SSO register callback + POST /users/register/ldap, one
+  budget with /register/email; new RATE_LIMITER_AUTH_* (default on, 25/60 s) on SSO
+  start + callback (all purposes) and SAML. CodeQL #102/#103 stay undismissed.
+- **Ruled 2026-12-02 (#782): 64 A** — a SAML register at the login's ACS spends 1
+  token of the registration budget (shared per IP with /register/email and the
+  SSO register callback). Sent to the builder.
+- **Go 2026-12-02 (#782): finding 16, all 7 renames** — protocolPrefix→protocolName,
+  flowState→flowCookiePayload, knownNames→offeredNames,
+  mountIdentityRouters→mountLinkAndRegisterRouters,
+  PROTOCOL_BUNDLES_PATH→CORE_EXTENSIONS_PATH, awaitedFiles→awaitedBeforeFiles,
+  createOpenIDAuthConfig→createOpenIDAuthProtocol (oauth2 twin too if same shape).
+  To a Sonnet agent once the 64 A build and the fa02748c47 autoreview are done.
+- **Ruled 2026-12-02 (#782): 65 → 100, 66 A, 67 A** — RATE_LIMITER_AUTH_POINTS
+  defaults to 100; a callback past the auth budget redirects to
+  PUBLIC_URL/admin/login?reason=REQUESTS_EXCEEDED like its other failures;
+  RATE_LIMITER_REGISTRATION_KEY_PREFIX defaults to its own prefix
+  (rlflx-registration). Same message: sync #772 with hhh-dev, then MERGE #782
+  once fully autoreviewed (100%) and green — an explicit per-PR merge go for #782
+  only, not #772.
