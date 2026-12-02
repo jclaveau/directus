@@ -1,12 +1,19 @@
 import { useEnv } from '@directus/env';
-import { HitRateLimitError } from '@directus/errors';
-import type { RequestHandler } from 'express';
+import { ErrorCode, HitRateLimitError } from '@directus/errors';
+import type { Request, RequestHandler, Response } from 'express';
 import { createRateLimiter } from '../rate-limiter.js';
 import asyncHandler from '../utils/async-handler.js';
 import { getIPFromReq } from '../utils/get-ip-from-req.js';
+import { Url } from '../utils/url.js';
 import { validateCountEnv } from '../utils/validate-env.js';
 
 let checkAuthRateLimit: RequestHandler = (_req, _res, next) => next();
+
+/**
+ * The same budget on a route the browser lands on, so past it the browser
+ * gets the login page, as for the route's other failures (ruling 66 A)
+ */
+export let checkCallbackRateLimit: RequestHandler = checkAuthRateLimit;
 
 const env = useEnv();
 
@@ -17,7 +24,7 @@ if (env['RATE_LIMITER_AUTH_ENABLED'] === true) {
 
 	const authRateLimiter = createRateLimiter('RATE_LIMITER_AUTH');
 
-	checkAuthRateLimit = asyncHandler(async (req, res, next) => {
+	const spendAuthBudget = async (req: Request, res: Response) => {
 		const requestIp = getIPFromReq(req);
 
 		if (requestIp) {
@@ -40,6 +47,29 @@ if (env['RATE_LIMITER_AUTH_ENABLED'] === true) {
 					reset: new Date(Date.now() + rateLimiterRes.msBeforeNext),
 				});
 			}
+		}
+	};
+
+	checkAuthRateLimit = asyncHandler(async (req, res, next) => {
+		await spendAuthBudget(req, res);
+		next();
+	});
+
+	checkCallbackRateLimit = asyncHandler(async (req, res, next) => {
+		try {
+			await spendAuthBudget(req, res);
+		}
+		catch (spendError) {
+			if (spendError instanceof HitRateLimitError) {
+				return res.redirect(
+					new Url(env['PUBLIC_URL'])
+						.addPath('admin', 'login')
+						.setQuery('reason', ErrorCode.RequestsExceeded)
+						.toString(),
+				);
+			}
+
+			throw spendError;
 		}
 
 		next();

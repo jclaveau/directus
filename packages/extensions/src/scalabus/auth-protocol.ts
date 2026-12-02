@@ -176,6 +176,11 @@ export interface AuthProtocolKit {
 	/** #782: the per-IP RATE_LIMITER_AUTH budget of every sso start and return */
 	checkAuthRateLimit: RequestHandler;
 	/**
+	 * Ruling 66 A: the same budget on a route the provider sends the browser
+	 * back to, which past it redirects to the login page instead of a 429
+	 */
+	checkCallbackRateLimit: RequestHandler;
+	/**
 	 * Point 64 A: spends 1 point of the per-IP RATE_LIMITER_REGISTRATION
 	 * budget, or refuses past it with a 429 and its Retry-After
 	 */

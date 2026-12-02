@@ -141,7 +141,7 @@ export const ENV_VAR_DECLARATIONS = {
 	RATE_LIMITER_REGISTRATION_POINTS: { type: 'number', default: 5 },
 	RATE_LIMITER_REGISTRATION_DURATION: { type: 'number', default: 60 },
 	RATE_LIMITER_AUTH_ENABLED: { type: 'boolean', default: true },
-	RATE_LIMITER_AUTH_POINTS: { type: 'number', default: 25 },
+	RATE_LIMITER_AUTH_POINTS: { type: 'number', default: 100 },
 	RATE_LIMITER_AUTH_DURATION: { type: 'number', default: 60 },
 
 	IMPORT_IP_DENY_LIST: { type: 'string[]', default: ['0.0.0.0', '169.254.169.254'] },
@@ -545,7 +545,12 @@ export const ENV_VAR_DECLARATIONS = {
 	RATE_LIMITER_GLOBAL_EXEC_EVENLY_MIN_DELAY_MS: { type: 'number' },
 	RATE_LIMITER_GLOBAL_IN_MEMORY_BLOCK_ON_CONSUMED: { type: 'number' },
 	RATE_LIMITER_GLOBAL_IN_MEMORY_BLOCK_DURATION: { type: 'number' },
-	RATE_LIMITER_REGISTRATION_KEY_PREFIX: { type: 'string' },
+	// Its own key, as RATE_LIMITER_AUTH's below: on a redis store the shared
+	// `rlflx:<ip>` closed registration after 5 ordinary requests (ruling 67 A).
+	RATE_LIMITER_REGISTRATION_KEY_PREFIX: {
+		type: 'string',
+		default: 'rlflx-registration',
+	},
 	RATE_LIMITER_REGISTRATION_BLOCK_DURATION: { type: 'number' },
 	RATE_LIMITER_REGISTRATION_EXEC_EVENLY: { type: 'boolean' },
 	RATE_LIMITER_REGISTRATION_EXEC_EVENLY_MIN_DELAY_MS: { type: 'number' },
