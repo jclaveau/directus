@@ -551,7 +551,9 @@ export const ENV_VAR_DECLARATIONS = {
 	RATE_LIMITER_REGISTRATION_EXEC_EVENLY_MIN_DELAY_MS: { type: 'number' },
 	RATE_LIMITER_REGISTRATION_IN_MEMORY_BLOCK_ON_CONSUMED: { type: 'number' },
 	RATE_LIMITER_REGISTRATION_IN_MEMORY_BLOCK_DURATION: { type: 'number' },
-	RATE_LIMITER_AUTH_KEY_PREFIX: { type: 'string' },
+	// Its own key: rate-limiter-flexible keys every limiter `rlflx:<ip>` otherwise,
+	// so on a redis store it would count the per-IP RATE_LIMITER's requests too.
+	RATE_LIMITER_AUTH_KEY_PREFIX: { type: 'string', default: 'rlflx-auth' },
 	RATE_LIMITER_AUTH_BLOCK_DURATION: { type: 'number' },
 	RATE_LIMITER_AUTH_EXEC_EVENLY: { type: 'boolean' },
 	RATE_LIMITER_AUTH_EXEC_EVENLY_MIN_DELAY_MS: { type: 'number' },
