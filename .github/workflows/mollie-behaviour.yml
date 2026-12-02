@@ -16,6 +16,10 @@ on:
           - webhooks
           - schedule
         default: webhooks
+      create_sepa_subscription:
+        description: schedule mode only, first make sure a daily SEPA subscription runs
+        type: boolean
+        default: false
   schedule:
     - cron: '17 6 * * 1'
 
@@ -87,7 +91,9 @@ jobs:
         if: ${{ inputs.probe_mode == 'schedule' }}
         env:
           SUBSCRIPTIONS_MOLLIE_API_KEY: ${{ secrets.SUBSCRIPTIONS_MOLLIE_API_KEY }}
-        run: node scripts/mollie-behaviour/mollie-schedule-read.mjs
+        run: |
+          node scripts/mollie-behaviour/mollie-schedule-read.mjs \
+            ${{ inputs.create_sepa_subscription && '--create-sepa-subscription' || '' }}
 
       - name: Upload the captures
         if: always() && inputs.probe_mode != 'schedule'

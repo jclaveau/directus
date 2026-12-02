@@ -5,8 +5,15 @@
 // The subscriptions bundle stores a period start and needs to know which one
 // Mollie's schedule anchors on.
 //
+// With --create-sepa-subscription, it first makes sure one SEPA Direct Debit
+// subscription charges daily on the test account (customer, mandate on
+// Mollie's test IBAN, 1 EUR every day, 5 charges then done), so later runs
+// show how paidAt lags behind createdAt on SEPA. Its description does not
+// start with "scalabus probe ", so the webhook probe's cleanup leaves it.
+//
 // Usage:
-//   node scripts/mollie-behaviour/mollie-schedule-read.mjs
+//   node scripts/mollie-behaviour/mollie-schedule-read.mjs \
+//     [--create-sepa-subscription]
 //
 // Env:
 //   SUBSCRIPTIONS_MOLLIE_API_KEY  a test_ API key (subscriptions, payments)
@@ -17,6 +24,15 @@
 
 /* eslint-disable no-console -- a CLI, stdout is its output */
 import { appendFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+
+const { values: cliOptions } = parseArgs({
+	options: {
+		'create-sepa-subscription': { type: 'boolean', default: false },
+	},
+});
+
+const sepaSubscriptionDescription = 'scalabus sepa schedule probe';
 
 const apiKey = process.env.SUBSCRIPTIONS_MOLLIE_API_KEY ?? '';
 
@@ -31,22 +47,85 @@ function redactSecrets(rawText) {
 		.replace(/(test|live|access|org|pfl|cst)_[A-Za-z0-9]+/g, '$1_REDACTED');
 }
 
-async function readMollie(path) {
+async function callMollie(method, path, requestBody) {
 	const mollieResponse = await fetch(`https://api.mollie.com/v2${path}`, {
-		headers: { Authorization: `Bearer ${apiKey}` },
+		method,
+		headers: {
+			'Authorization': `Bearer ${apiKey}`,
+			'Content-Type': 'application/json',
+		},
+		body: requestBody === undefined
+			? undefined
+			: JSON.stringify(requestBody),
 	});
 
 	const responseText = await mollieResponse.text();
 
 	if (!mollieResponse.ok) {
 		throw new Error(
-			`Mollie GET ${JSON.stringify(path)} answered`
+			`Mollie ${method} ${JSON.stringify(path)} answered`
 			+ ` ${JSON.stringify(mollieResponse.status)}:`
 			+ ` ${JSON.stringify(redactSecrets(responseText))}`,
 		);
 	}
 
 	return JSON.parse(responseText);
+}
+
+function readMollie(path) {
+	return callMollie('GET', path);
+}
+
+async function ensureSepaSubscription() {
+	const existingList = await readMollie('/subscriptions?limit=250');
+
+	const runningSepaSubscription = existingList._embedded.subscriptions
+		.find((listedSubscription) => {
+			return listedSubscription.description === sepaSubscriptionDescription
+				&& listedSubscription.status === 'active';
+		});
+
+	if (runningSepaSubscription !== undefined) {
+		console.log(`SEPA subscription ${runningSepaSubscription.id} already runs`);
+		return;
+	}
+
+	const sepaCustomer = await callMollie('POST', '/customers', {
+		name: sepaSubscriptionDescription,
+	});
+
+	const sepaMandate = await callMollie(
+		'POST',
+		`/customers/${sepaCustomer.id}/mandates`,
+		{
+			method: 'directdebit',
+			consumerName: 'Scalabus Probe',
+			consumerAccount: 'NL55INGB0000000000',
+			consumerBic: 'INGBNL2A',
+		},
+	);
+
+	const sepaSubscription = await callMollie(
+		'POST',
+		`/customers/${sepaCustomer.id}/subscriptions`,
+		{
+			amount: { currency: 'EUR', value: '1.00' },
+			interval: '1 day',
+			times: 5,
+			method: 'directdebit',
+			mandateId: sepaMandate.id,
+			description: sepaSubscriptionDescription,
+		},
+	);
+
+	console.log(
+		`created SEPA subscription ${sepaSubscription.id},`
+		+ ` mandate ${sepaMandate.status}, first charge ${sepaSubscription.startDate}`,
+	);
+}
+
+if (cliOptions['create-sepa-subscription']) {
+	await ensureSepaSubscription();
 }
 
 const subscriptionList = await readMollie('/subscriptions?limit=250');
