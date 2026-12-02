@@ -22,6 +22,7 @@ Feature: An IP past its sso or registration budget gets 429
       | AUTH_CORP_AUTHORIZE_URL          | http://127.0.0.1:1/authorize |
       | AUTH_CORP_ACCESS_URL             | http://127.0.0.1:1/token     |
       | AUTH_CORP_PROFILE_URL            | http://127.0.0.1:1/profile   |
+      | AUTH_CORP_REQUIRE_VERIFIED_EMAIL | false                        |
       | RATE_LIMITER_AUTH_ENABLED        | true                         |
       | RATE_LIMITER_AUTH_POINTS         | 2                            |
       | RATE_LIMITER_AUTH_BLOCK_DURATION | 45                           |
@@ -53,6 +54,7 @@ Feature: An IP past its sso or registration budget gets 429
       | AUTH_CORP_AUTHORIZE_URL                  | http://127.0.0.1:1/authorize |
       | AUTH_CORP_ACCESS_URL                     | http://127.0.0.1:1/token     |
       | AUTH_CORP_PROFILE_URL                    | http://127.0.0.1:1/profile   |
+      | AUTH_CORP_REQUIRE_VERIFIED_EMAIL         | false                        |
       | RATE_LIMITER_REGISTRATION_ENABLED        | true                         |
       | RATE_LIMITER_REGISTRATION_POINTS         | 1                            |
       | RATE_LIMITER_REGISTRATION_BLOCK_DURATION | 45                           |

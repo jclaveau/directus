@@ -35,6 +35,7 @@ describe('bundle api', () => {
 			auth: {
 				PasswordAuthProtocol: FakePasswordAuthProtocol,
 				asyncHandler: vi.fn((routeHandler) => routeHandler),
+				checkAuthRateLimit: vi.fn(),
 			},
 		} as any);
 
