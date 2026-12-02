@@ -1,9 +1,9 @@
-Feature: An IP past its sso or registration budget gets 429
+Feature: An IP past its sso or registration budget is refused
 
   - An instance starts from the shared environment, which lists
-    AUTH_PROVIDERS "email,saml" and turns RATE_LIMITER_AUTH_ENABLED and
-    RATE_LIMITER_REGISTRATION_ENABLED off. The variables a scenario lists
-    override it.
+    AUTH_PROVIDERS "email,saml" and turns RATE_LIMITER_ENABLED,
+    RATE_LIMITER_AUTH_ENABLED and RATE_LIMITER_REGISTRATION_ENABLED off. The
+    variables a scenario lists override it.
   - The provider "corp" is an oauth2 provider whose URLs no server answers:
     its start redirects to its authorize URL, its callback without a flow
     cookie to the login page.
@@ -14,9 +14,12 @@ Feature: An IP past its sso or registration budget gets 429
     that GET /users/register/saml?redirect=/admin/login sets, with the
     RelayState of its redirect and no SAMLResponse: the ACS refuses that
     answer and redirects to /admin/login.
-  - A response cell states the keys it checks: code, headers and body.
+  - A response cell states the keys it checks: code, headers and body. In a
+    response, $PUBLIC_URL is the instance's PUBLIC_URL, http://127.0.0.1 and
+    its port.
+  - Database 12 of the docker Redis is this feature's alone.
 
-  Scenario: the sso request past the auth budget gets 429, whatever its provider
+  Scenario: the sso start past the auth budget gets 429, whatever its provider
     When an instance starts with these variables:
       | variable                         | value                        |
       | AUTH_PROVIDERS                   | email,saml,corp              |
@@ -31,22 +34,64 @@ Feature: An IP past its sso or registration budget gets 429
       | RATE_LIMITER_AUTH_POINTS         | 2                            |
       | RATE_LIMITER_AUTH_BLOCK_DURATION | 45                           |
     Then these requests get these responses:
-      | request                                  | response                        |
-      | method: GET                              | code: 302                       |+
-      | path: /auth/login/corp                   |                                 |
-      | method: GET                              | code: 302                       |+
-      | path: /auth/login/saml                   |                                 |
-      | method: GET                              | code: 429                       |+
-      | path: /users/me/identities/corp/callback | headers:                        |
-      |                                          |   retry-after: '45'             |
-      |                                          | body:                           |
-      |                                          |   errors:                       |
-      |                                          |     - message: >-               |
-      |                                          |         Too many requests,      |
-      |                                          |         retry after 45s.        |
-      |                                          |       extensions:               |
-      |                                          |         code: REQUESTS_EXCEEDED |
-      |                                          |         limit: 2                |
+      | request                | response                        |
+      | method: GET            | code: 302                       |+
+      | path: /auth/login/corp |                                 |
+      | method: GET            | code: 302                       |+
+      | path: /auth/login/saml |                                 |
+      | method: GET            | code: 429                       |+
+      | path: /auth/login/corp | headers:                        |
+      |                        |   retry-after: '45'             |
+      |                        | body:                           |
+      |                        |   errors:                       |
+      |                        |     - message: >-               |
+      |                        |         Too many requests,      |
+      |                        |         retry after 45s.        |
+      |                        |       extensions:               |
+      |                        |         code: REQUESTS_EXCEEDED |
+      |                        |         limit: 2                |
+
+  Scenario: the sso callback past the auth budget redirects to the login page
+    When an instance starts with these variables:
+      | variable                         | value                        |
+      | AUTH_PROVIDERS                   | email,saml,corp              |
+      | AUTH_CORP_PROTOCOL               | oauth2                       |
+      | AUTH_CORP_CLIENT_ID              | corp-client                  |
+      | AUTH_CORP_CLIENT_SECRET          | corp-secret                  |
+      | AUTH_CORP_AUTHORIZE_URL          | http://127.0.0.1:1/authorize |
+      | AUTH_CORP_ACCESS_URL             | http://127.0.0.1:1/token     |
+      | AUTH_CORP_PROFILE_URL            | http://127.0.0.1:1/profile   |
+      | AUTH_CORP_REQUIRE_VERIFIED_EMAIL | false                        |
+      | RATE_LIMITER_AUTH_ENABLED        | true                         |
+      | RATE_LIMITER_AUTH_POINTS         | 1                            |
+      | RATE_LIMITER_AUTH_BLOCK_DURATION | 45                           |
+    Then these requests get these responses:
+      | request                                  | response                         |
+      | method: GET                              | code: 302                        |+
+      | path: /auth/login/corp/callback          | headers:                         |
+      |                                          |   location:                      |
+      |                                          |     "$PUBLIC_URL/admin/login\    |
+      |                                          |     ?reason=INVALID_CREDENTIALS" |
+      | method: GET                              | code: 302                        |+
+      | path: /auth/login/corp/callback          | headers:                         |
+      |                                          |   location:                      |
+      |                                          |     "$PUBLIC_URL/admin/login\    |
+      |                                          |     ?reason=REQUESTS_EXCEEDED"   |
+      | method: GET                              | code: 302                        |+
+      | path: /users/me/identities/corp/callback | headers:                         |
+      |                                          |   location:                      |
+      |                                          |     "$PUBLIC_URL/admin/login\    |
+      |                                          |     ?reason=REQUESTS_EXCEEDED"   |
+      | method: GET                              | code: 302                        |+
+      | path: /users/register/corp/callback      | headers:                         |
+      |                                          |   location:                      |
+      |                                          |     "$PUBLIC_URL/admin/login\    |
+      |                                          |     ?reason=REQUESTS_EXCEEDED"   |
+      | method: POST                             | code: 302                        |+
+      | path: /auth/login/saml/acs               | headers:                         |
+      |                                          |   location:                      |
+      |                                          |     "$PUBLIC_URL/admin/login\    |
+      |                                          |     ?reason=REQUESTS_EXCEEDED"   |
 
   Scenario: an sso register spends the budget of the email register
     When an instance starts with these variables:
@@ -59,7 +104,7 @@ Feature: An IP past its sso or registration budget gets 429
       | AUTH_CORP_ACCESS_URL                     | http://127.0.0.1:1/token     |
       | AUTH_CORP_PROFILE_URL                    | http://127.0.0.1:1/profile   |
       | AUTH_CORP_REQUIRE_VERIFIED_EMAIL         | false                        |
-      | RATE_LIMITER_REGISTRATION_ENABLED        | true                         |
+      | RATE_LIMITER_REGISTRATION_ENABLED        | true                      |
       | RATE_LIMITER_REGISTRATION_POINTS         | 1                            |
       | RATE_LIMITER_REGISTRATION_BLOCK_DURATION | 45                           |
     Then these requests get these responses:
@@ -82,7 +127,7 @@ Feature: An IP past its sso or registration budget gets 429
     When an instance starts with these variables:
       | variable                                 | value      |
       | AUTH_PROVIDERS                           | email,saml |
-      | RATE_LIMITER_REGISTRATION_ENABLED        | true       |
+      | RATE_LIMITER_REGISTRATION_ENABLED        | true                      |
       | RATE_LIMITER_REGISTRATION_POINTS         | 1          |
       | RATE_LIMITER_REGISTRATION_BLOCK_DURATION | 45         |
     Then these requests get these responses:
@@ -102,3 +147,29 @@ Feature: An IP past its sso or registration budget gets 429
       |                                   |       extensions:               |
       |                                   |         code: REQUESTS_EXCEEDED |
       |                                   |         limit: 1                |
+
+  Scenario: on a redis store, ordinary requests leave the registration budget whole
+    When an instance starts with these variables:
+      | variable                          | value                     |
+      | REDIS                             | redis://localhost:6108/12 |
+      | RATE_LIMITER_ENABLED              | true                      |
+      | RATE_LIMITER_STORE                | redis                     |
+      | RATE_LIMITER_DURATION             | 60                        |
+      | RATE_LIMITER_REGISTRATION_ENABLED | true                      |
+    Then these requests get these responses:
+      | request                           | response                |
+      | method: GET                       | code: 200               |+
+      | path: /server/info                |                         |
+      | method: GET                       | code: 200               |+
+      | path: /server/info                |                         |
+      | method: GET                       | code: 200               |+
+      | path: /server/info                |                         |
+      | method: GET                       | code: 200               |+
+      | path: /server/info                |                         |
+      | method: GET                       | code: 200               |+
+      | path: /server/info                |                         |
+      | method: POST                      | code: 403               |+
+      | path: /users/register/email       | body:                   |
+      | payload:                          |   errors:               |
+      |   email: whole-budget@example.com |     - extensions:       |
+      |   password: any                   |         code: FORBIDDEN |

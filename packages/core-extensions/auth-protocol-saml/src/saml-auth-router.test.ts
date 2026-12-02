@@ -36,6 +36,7 @@ function createFakeContext() {
 			},
 			respond: vi.fn(),
 			checkAuthRateLimit: vi.fn(),
+			checkCallbackRateLimit: vi.fn(),
 			spendRegistrationBudget: vi.fn(),
 			isLoginRedirectAllowed: vi.fn(() => true),
 			readLinkSessionUser: vi.fn(() => 'user-1'),
@@ -92,13 +93,15 @@ describe('createSamlAuthRouter auth rate limit', () => {
 		},
 	);
 
-	test('the ACS spends the auth budget first', () => {
+	// Ruling 66 A: past the budget the ACS redirects to the login page, as a
+	// callback does, instead of a JSON 429.
+	test('the ACS spends the auth budget first, as a callback', () => {
 		const fakeContext = createFakeContext();
 
 		// as any: the context stub carries only what the router reads
 		expect(createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
 			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
-		)!.route!.stack[0]!.handle).toBe(fakeContext.auth.checkAuthRateLimit);
+		)!.route!.stack[0]!.handle).toBe(fakeContext.auth.checkCallbackRateLimit);
 	});
 });
 

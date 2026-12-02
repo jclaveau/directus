@@ -80,16 +80,9 @@ afterEach(() => {
 });
 
 describe('the auth rate limit of an sso flow (#782)', () => {
-	test.each([
-		{ flowPurpose: 'login', routePath: '/' },
-		{ flowPurpose: 'login', routePath: '/callback' },
-		{ flowPurpose: 'link', routePath: '/' },
-		{ flowPurpose: 'link', routePath: '/callback' },
-		{ flowPurpose: 'register', routePath: '/' },
-		{ flowPurpose: 'register', routePath: '/callback' },
-	] as const)(oneLine`
-		a $flowPurpose GET $routePath answers 429 past the auth budget
-	`, async ({ flowPurpose, routePath }) => {
+	test.each(['login', 'link', 'register'] as const)(oneLine`
+		a %s start answers 429 past the auth budget
+	`, async (flowPurpose) => {
 		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
 		mockConsume.mockRejectedValueOnce({ msBeforeNext: 45_000 });
 
@@ -99,7 +92,7 @@ describe('the auth rate limit of an sso flow (#782)', () => {
 		// as: express types no layer's route, the test calls its handler
 		await (createSsoAuthRouter('sso', 'openid', flowPurpose).stack as any[])
 			.find((layer) => {
-				return layer.route?.path === routePath && layer.route.methods.get;
+				return layer.route?.path === '/' && layer.route.methods.get;
 			})
 			.route.stack[0].handle(
 				{
@@ -119,6 +112,43 @@ describe('the auth rate limit of an sso flow (#782)', () => {
 			limit: 2,
 			reset: new Date(1_045_000),
 		}));
+	});
+
+	// Ruling 66 A: the browser lands on the callback, so it gets the login page
+	// as for the callback's other failures, not a JSON 429.
+	test.each(['login', 'link', 'register'] as const)(oneLine`
+		a %s callback redirects to the login page past the auth budget
+	`, async (flowPurpose) => {
+		mockConsume.mockRejectedValueOnce({ msBeforeNext: 45_000 });
+
+		const responseSet = vi.fn();
+		const responseRedirect = vi.fn();
+		const next = vi.fn();
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', flowPurpose).stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/callback' && layer.route.methods.get;
+			})
+			.route.stack[0].handle(
+				{
+					cookies: {},
+					ip: '203.0.113.7',
+					query: {},
+					get: () => undefined,
+				},
+				{ set: responseSet, redirect: responseRedirect },
+				next,
+			);
+
+		expect(mockConsume).toHaveBeenCalledExactlyOnceWith('203.0.113.7', 1);
+		expect(responseSet).toHaveBeenCalledExactlyOnceWith('Retry-After', '45');
+
+		expect(responseRedirect).toHaveBeenCalledExactlyOnceWith(
+			'http://localhost:8055/admin/login?reason=REQUESTS_EXCEEDED',
+		);
+
+		expect(next).not.toHaveBeenCalled();
 	});
 });
 
