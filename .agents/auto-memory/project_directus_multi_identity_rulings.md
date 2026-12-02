@@ -835,3 +835,9 @@ logout call the provider that opened the session.
   (head `ade414885f`, 100% autoreviewed, CI green, behind_by 0). The merge was done
   by the autoreview fork, which had inherited the merge go, not by the coordinator.
   #772 stays open; it needs its own go.
+- **Ruled 2026-12-02 (#772): 69 now** — CodeQL #76 (missing rate limiting on GET
+  /users/identities/verify-email) dismissed "won't fix": the token is a JWT signed
+  with SECRET, checked before any DB read, so a forged one answers 403 whatever the
+  count; a 429 would only reveal the limiter. No limiter added.
+- **Merged 2026-12-02: #781 into hhh-dev** as `05ea982dc0` by the coordinator
+  (100% autoreviewed, green, behind 0); #772 synced after it as `040e07d686`.
