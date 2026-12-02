@@ -813,3 +813,9 @@ logout call the provider that opened the session.
 - **Ruled 2026-12-02 (#782): 64 A** — a SAML register at the login's ACS spends 1
   token of the registration budget (shared per IP with /register/email and the
   SSO register callback). Sent to the builder.
+- **Go 2026-12-02 (#782): finding 16, all 7 renames** — protocolPrefix→protocolName,
+  flowState→flowCookiePayload, knownNames→offeredNames,
+  mountIdentityRouters→mountLinkAndRegisterRouters,
+  PROTOCOL_BUNDLES_PATH→CORE_EXTENSIONS_PATH, awaitedFiles→awaitedBeforeFiles,
+  createOpenIDAuthConfig→createOpenIDAuthProtocol (oauth2 twin too if same shape).
+  To a Sonnet agent once the 64 A build and the fa02748c47 autoreview are done.
