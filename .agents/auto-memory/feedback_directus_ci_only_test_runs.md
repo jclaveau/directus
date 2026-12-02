@@ -38,6 +38,6 @@ rider). Push and read CI; don't reintroduce a local tsc gate for them.
 - The blackbox layer was already CI-only ([[feedback_directus_bb_tests_in_ci]]); this
   extends the same rule to the unit and type layers, and retires that entry's "a local
   targeted `vitest` is still fine" exception.
-- `npx eslint <files>` and `node scripts/lint-style-changes.mjs origin/<base>` stay local:
+- `npx eslint <files>` and `node scripts/lint-added-lines.mjs origin/<base>` stay local:
   they are seconds, they shape the commit rather than verify it, and the hooks already
   run eslint on every edit.

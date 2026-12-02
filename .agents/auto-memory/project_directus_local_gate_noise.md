@@ -1,6 +1,6 @@
 ---
 name: project_directus_local_gate_noise
-description: on this directus fork `pnpm lint:style` (stylelint) fails locally with 6 pre-existing upstream errors while CI's Stylelint check is green — don't chase them; the gates that actually mean something are eslint + lint-style-changes
+description: on this directus fork `pnpm lint:style` (stylelint) fails locally with 6 pre-existing upstream errors while CI's Stylelint check is green — don't chase them; the gates that actually mean something are eslint + lint-added-lines
 metadata:
   author: Jean Claveau
   type: project
@@ -25,10 +25,10 @@ The gates worth running before a push, in order:
 
 ```bash
 npx eslint <changed files>                                   # base config, must be silent
-node scripts/lint-style-changes.mjs origin/v11.10.1-hhh-dev  # THE style gate, added lines only
+node scripts/lint-added-lines.mjs origin/v11.10.1-hhh-dev  # THE style gate, added lines only
 ```
 
-`lint:style:changes` prints `no base ref, skipping` **and exits 0** when given no argument —
+`lint:added-lines` prints `no base ref, skipping` **and exits 0** when given no argument —
 a skip that reads as a pass. Always pass the base ref explicitly.
 
 **Why:** I re-derived the stylelint verdict twice in one session before concluding it was
