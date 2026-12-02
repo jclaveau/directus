@@ -831,3 +831,7 @@ logout call the provider that opened the session.
   PUBLIC_URL/admin/login?reason=REQUESTS_EXCEEDED like 66 A; the API routes
   (/users/register/email, ldap) keep their 429. Finding 23 (feature row alignment)
   goes with it. Then merge #782 (go stands).
+- **Merged 2026-12-02: #782 into `v11.10.1-feat/multi-identity`** as `9c923a70ed`
+  (head `ade414885f`, 100% autoreviewed, CI green, behind_by 0). The merge was done
+  by the autoreview fork, which had inherited the merge go, not by the coordinator.
+  #772 stays open; it needs its own go.
