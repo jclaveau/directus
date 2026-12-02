@@ -14,19 +14,21 @@ import {
 	filterPeriodPlans,
 	isLiveSubscription,
 	isManaged,
+	groupPlanCards,
 	isUnlockedPlan,
 	type MineSubscription,
 	NO_INVOICE_LINE,
 	NO_SUBSCRIPTION_LINE,
 	normalizeCustomAmount,
-	pickToggledPlan,
+	pickTouchedPlan,
+	type PlanCard,
 	PROVIDER_ADVICE_LINE,
 	readAmountCents,
+	readHoverNeedlePercent,
 	readPlanCents,
 	readSliderEndAmount,
 	slidePeriodAmount,
 	type SubscriptionInvoice,
-	toggleBillingPeriod,
 } from './compose-module-lines.js';
 
 const PLAN_CODES = [
@@ -162,6 +164,20 @@ const MODULE_STYLES = {
 	},
 	checkoutForm: { minHeight: '200px' },
 	unlockedCard: { borderColor: 'var(--theme--primary)' },
+	pickedCard: { backgroundColor: 'var(--theme--primary-background)' },
+	hoveredCard: {
+		outline: '2px solid var(--theme--secondary)',
+		outlineOffset: '2px',
+	},
+	sliderCell: { position: 'relative', flex: '1 1 200px' },
+	hoverNeedle: {
+		position: 'absolute',
+		top: '0',
+		bottom: '0',
+		width: '2px',
+		backgroundColor: 'var(--theme--secondary)',
+		pointerEvents: 'none',
+	},
 	clickableCard: { cursor: 'pointer' },
 	amountRow: {
 		display: 'flex',
@@ -184,14 +200,14 @@ const directusApi = useApi();
 const examplesPlans = ref<ExamplesPlan[]>([]);
 const mineSubscriptions = ref<MineSubscription[]>([]);
 
-/** The toggled period and what each slider was typed or slid to. */
+/** What each slider was typed or slid to, and the period touched last. */
 const billingChoice = ref<BillingChoice>({
-	toggledPeriod: 'monthly',
+	touchedPeriod: 'monthly',
 	periodAmounts: { monthly: '', yearly: '' },
 });
 
-/** The price of the hovered plan card, which the slider shows meanwhile. */
-const hoveredPlanAmount = ref<number | null>(null);
+/** The hovered plan, shown by a second needle on its period's slider. */
+const hoveredPlan = ref<ExamplesPlan | null>(null);
 const beneficiaryEmails = ref<Record<number, string>>({});
 
 /** The invoices of each subscription whose list is open. */
@@ -219,24 +235,38 @@ const providersTooltip = computed(() => {
 		+ ' repository\'s owner starts on one of its own branches gets them.';
 });
 
-const toggledPlans = computed(() => {
-	return filterPeriodPlans(
-		examplesPlans.value,
-		billingChoice.value.toggledPeriod,
-	);
+const planCards = computed(() => groupPlanCards(examplesPlans.value));
+
+const touchedAmountText = computed(() => {
+	const { touchedPeriod, periodAmounts } = billingChoice.value;
+
+	return periodAmounts[touchedPeriod];
 });
 
-const toggledAmountText = computed(() => {
-	const { toggledPeriod, periodAmounts } = billingChoice.value;
-
-	return periodAmounts[toggledPeriod];
-});
-
-const amountCents = computed(() => readAmountCents(toggledAmountText.value));
+const amountCents = computed(() => readAmountCents(touchedAmountText.value));
 
 const amountPick = computed(() => {
-	return pickToggledPlan(examplesPlans.value, billingChoice.value);
+	return pickTouchedPlan(examplesPlans.value, billingChoice.value);
 });
+
+function readTouchedPlan(planCard: PlanCard): ExamplesPlan | null {
+	return planCard.periodPlans[billingChoice.value.touchedPeriod] ?? null;
+}
+
+/** A card is unlocked when its plan of the touched period is. */
+function isUnlockedCard(planCard: PlanCard): boolean {
+	const touchedPlan = readTouchedPlan(planCard);
+
+	return touchedPlan !== null && isUnlockedPlan(touchedPlan, amountCents.value);
+}
+
+function isPickedCard(planCard: PlanCard): boolean {
+	return amountPick.value?.pickedPlan.name === planCard.cardName;
+}
+
+function isHoveredCard(planCard: PlanCard): boolean {
+	return hoveredPlan.value?.name === planCard.cardName;
+}
 
 function readPeriodEndAmount(billingPeriod: BillingPeriod): number {
 	return readSliderEndAmount(
@@ -244,15 +274,10 @@ function readPeriodEndAmount(billingPeriod: BillingPeriod): number {
 	);
 }
 
-/** The hovered card's price moves the toggled period's needle only. */
+/** The picked needle: the period's own amount, never the hovered plan. */
 function readNeedleAmount(billingPeriod: BillingPeriod): number {
-	const { toggledPeriod, periodAmounts } = billingChoice.value;
-
-	if (billingPeriod === toggledPeriod && hoveredPlanAmount.value !== null) {
-		return hoveredPlanAmount.value;
-	}
-
-	const periodCents = readAmountCents(periodAmounts[billingPeriod]) ?? 0;
+	const periodAmountText = billingChoice.value.periodAmounts[billingPeriod];
+	const periodCents = readAmountCents(periodAmountText) ?? 0;
 
 	return Math.min(periodCents / 100, readPeriodEndAmount(billingPeriod));
 }
@@ -272,15 +297,24 @@ function typePeriodAmount(
 	);
 }
 
-function clickPlanCard(examplesPlan: ExamplesPlan): void {
+function clickPeriodButton(examplesPlan: ExamplesPlan): void {
 	billingChoice.value = clickPeriodPlan(billingChoice.value, examplesPlan);
 }
 
-function clickPeriodToggle(billingPeriod: BillingPeriod): void {
-	billingChoice.value = toggleBillingPeriod(
-		billingChoice.value,
+function readHoverNeedleStyle(
+	billingPeriod: BillingPeriod,
+): Record<string, string> | null {
+	const needlePercent = readHoverNeedlePercent(
+		hoveredPlan.value,
 		billingPeriod,
+		readPeriodEndAmount(billingPeriod),
 	);
+
+	if (needlePercent === null) {
+		return null;
+	}
+
+	return { ...MODULE_STYLES.hoverNeedle, left: `${needlePercent}%` };
 }
 
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
@@ -388,7 +422,7 @@ function subscribePickedPlan(providerName: string): Promise<void> {
 	return runAction(async () => {
 		if (amountPick.value === null) {
 			throw new Error(
-				`No plan is unlocked at ${JSON.stringify(toggledAmountText.value)}`,
+				`No plan is unlocked at ${JSON.stringify(touchedAmountText.value)}`,
 			);
 		}
 
@@ -398,7 +432,7 @@ function subscribePickedPlan(providerName: string): Promise<void> {
 			provider: providerName,
 			...amountPick.value.extraCents === 0
 				? {}
-				: { custom_amount: normalizeCustomAmount(toggledAmountText.value) },
+				: { custom_amount: normalizeCustomAmount(touchedAmountText.value) },
 			redirect_url: providerName === 'mollie'
 				? composeMollieRedirectUrl()
 				: window.location.href,
@@ -753,48 +787,64 @@ onUnmounted(() => {
 
       <template v-if="isLoaded && liveSubscriptions.length === 0">
         <div
-          class="examples-period-toggle"
-          :style="MODULE_STYLES.providersSwitch"
-        >
-          <v-button
-            v-for="billingPeriod in BILLING_PERIODS"
-            :key="billingPeriod"
-            small
-            :secondary="billingChoice.toggledPeriod !== billingPeriod"
-            :data-period="billingPeriod"
-            :data-toggled="billingChoice.toggledPeriod === billingPeriod"
-            @click="clickPeriodToggle(billingPeriod)"
-          >
-            {{ PERIOD_LABELS[billingPeriod] }}
-          </v-button>
-        </div>
-        <div
           class="examples-plans"
           :style="MODULE_STYLES.planGrid"
         >
           <div
-            v-for="examplesPlan in toggledPlans"
-            :key="examplesPlan.code"
+            v-for="planCard in planCards"
+            :key="planCard.cardName"
             class="examples-plan"
             :style="[
               MODULE_STYLES.cardBox,
-              MODULE_STYLES.clickableCard,
-              isUnlockedPlan(examplesPlan, amountCents)
+              isUnlockedCard(planCard)
                 ? MODULE_STYLES.unlockedCard
                 : {},
+              isPickedCard(planCard)
+                ? MODULE_STYLES.pickedCard
+                : {},
+              isHoveredCard(planCard)
+                ? MODULE_STYLES.hoveredCard
+                : {},
             ]"
-            :data-plan="examplesPlan.code"
-            :data-unlocked="isUnlockedPlan(examplesPlan, amountCents)"
-            @mouseenter="hoveredPlanAmount = readPlanCents(examplesPlan) / 100"
-            @mouseleave="hoveredPlanAmount = null"
-            @click="clickPlanCard(examplesPlan)"
+            :data-plan="planCard.cardName"
+            :data-unlocked="isUnlockedCard(planCard)"
+            :data-picked="isPickedCard(planCard)"
+            :data-hovered="isHoveredCard(planCard)"
+            @mouseenter="hoveredPlan = readTouchedPlan(planCard)"
+            @mouseleave="hoveredPlan = null"
           >
             <p
+              v-for="billingPeriod in BILLING_PERIODS"
+              :key="billingPeriod"
               class="examples-line"
               :style="MODULE_STYLES.cardTitle"
             >
-              {{ composePlanLine(examplesPlan) }}
+              <template v-if="planCard.periodPlans[billingPeriod] !== undefined">
+                {{ composePlanLine(planCard.periodPlans[billingPeriod]) }}
+              </template>
             </p>
+            <div :style="MODULE_STYLES.actionRow">
+              <template
+                v-for="billingPeriod in BILLING_PERIODS"
+                :key="billingPeriod"
+              >
+                <v-button
+                  v-if="planCard.periodPlans[billingPeriod] !== undefined"
+                  small
+                  :secondary="!isPickedCard(planCard)
+                    || billingChoice.touchedPeriod !== billingPeriod"
+                  :data-period="billingPeriod"
+                  @mouseenter="hoveredPlan
+                    = planCard.periodPlans[billingPeriod] ?? null"
+                  @mouseleave="hoveredPlan = readTouchedPlan(planCard)"
+                  @click="clickPeriodButton(
+                    planCard.periodPlans[billingPeriod] as ExamplesPlan,
+                  )"
+                >
+                  {{ PERIOD_LABELS[billingPeriod] }}
+                </v-button>
+              </template>
+            </div>
           </div>
         </div>
         <div
@@ -809,19 +859,27 @@ onUnmounted(() => {
             <span :style="MODULE_STYLES.periodLabel">
               {{ PERIOD_LABELS[billingPeriod] }}
             </span>
-            <v-slider
-              class="examples-slider"
-              :data-period="billingPeriod"
-              :style="MODULE_STYLES.growingCell"
-              :model-value="readNeedleAmount(billingPeriod)"
-              :min="0"
-              :max="readPeriodEndAmount(billingPeriod)"
-              :step="1"
-              @update:model-value="(slidAmount: number) => typePeriodAmount(
-                billingPeriod,
-                String(slidAmount),
-              )"
-            />
+            <div :style="MODULE_STYLES.sliderCell">
+              <v-slider
+                class="examples-slider"
+                :data-period="billingPeriod"
+                :model-value="readNeedleAmount(billingPeriod)"
+                :min="0"
+                :max="readPeriodEndAmount(billingPeriod)"
+                :step="1"
+                @update:model-value="(slidAmount: number) => typePeriodAmount(
+                  billingPeriod,
+                  String(slidAmount),
+                )"
+              />
+              <div
+                v-if="readHoverNeedleStyle(billingPeriod) !== null"
+                class="examples-hover-needle"
+                :data-period="billingPeriod"
+                :data-amount="readPlanCents(hoveredPlan as ExamplesPlan) / 100"
+                :style="readHoverNeedleStyle(billingPeriod) ?? undefined"
+              />
+            </div>
             <div :style="MODULE_STYLES.amountInput">
               <v-input
                 :model-value="billingChoice.periodAmounts[billingPeriod]"
