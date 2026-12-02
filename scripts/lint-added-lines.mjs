@@ -31,6 +31,22 @@ if (unknownFlag) {
 	process.exit(1);
 }
 
+const extraArgument = process.argv
+	.slice(2)
+	.filter((arg) => !arg.startsWith('--'))[1];
+
+// Ruling 74 A: a dropped argument would otherwise check without fixing
+if (extraArgument !== undefined) {
+	const argumentJson = JSON.stringify(extraArgument);
+
+	console.error(
+		`✗ lint:added-lines: unexpected argument ${argumentJson} `
+			+ '(usage: <baseRef> [--fix])',
+	);
+
+	process.exit(1);
+}
+
 // Ruling 72 A: a fix asked for and skipped would read as a pass
 if (!base && isFixRequested) {
 	console.error(
