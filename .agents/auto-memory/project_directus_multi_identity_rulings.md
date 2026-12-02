@@ -849,3 +849,9 @@ logout call the provider that opened the session.
 - **Ruled 2026-12-02: 71 → wider than A** — every future PR sticks to non-oos
   features, not only #782/#772; the #782 scope memory became
   feedback_directus_non_oos_scope_every_pr.
+- **Ruled 2026-12-02 (#772): 70 A** — an sso start route (`/auth/login/<p>`,
+  `/users/me/identities/<p>`, `/users/register/<p>`) past the auth budget redirects
+  to PUBLIC_URL/admin/login?reason=REQUESTS_EXCEEDED like the callbacks (66 A,
+  68 A): `sso-auth-router.ts:97` takes `checkCallbackRateLimit`. oauth2/openid
+  only; the SAML start route filed as #777 point 5 (ruling 71). Not built yet:
+  no build go.
