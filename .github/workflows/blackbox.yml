@@ -217,11 +217,12 @@ jobs:
             -C "$COMMIT_SHA"
 
       # branch-audit.mjs, in blackbox-pr.yml, merges every shard's report once the run ends.
+      # The attempt in the name keeps a rerun's report apart from the one it replaces.
       - name: Upload blackbox coverage
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: blackbox-coverage-common
+          name: blackbox-coverage-common-attempt-${{ github.run_attempt }}
           path: coverage/blackbox/coverage-final.json
           if-no-files-found: warn
           retention-days: 14
@@ -382,11 +383,12 @@ jobs:
             -C "$COMMIT_SHA"
 
       # branch-audit.mjs, in blackbox-pr.yml, merges every shard's report once the run ends.
+      # The attempt in the name keeps a rerun's report apart from the one it replaces.
       - name: Upload blackbox coverage
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: blackbox-coverage-${{ matrix.vendor }}-${{ matrix.shard }}
+          name: blackbox-coverage-${{ matrix.vendor }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: coverage/blackbox/coverage-final.json
           if-no-files-found: warn
           retention-days: 14

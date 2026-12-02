@@ -1,7 +1,8 @@
 import { describe, expect, test, vi } from 'vitest';
 
 const { mockEnv } = vi.hoisted(() => {
-	return { mockEnv: {} as Record<string, unknown> };
+	// AUTH_PROVIDERS: services/fields.js reads it on import
+	return { mockEnv: { AUTH_PROVIDERS: [] } as Record<string, unknown> };
 });
 
 vi.mock('@directus/env', () => ({ useEnv: () => mockEnv }));

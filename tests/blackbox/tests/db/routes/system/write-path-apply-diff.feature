@@ -154,3 +154,261 @@ Feature: An applied schema diff updates and deletes a relation
       |                                           |         test_wp_diff_owners       |
       |                                           |     meta:                         |
       |                                           |       one_deselect_action: delete |
+
+  Scenario: a diff turns aliases into o2m ones the relations it adds name
+    Given these requests are sent:
+      | request                           | response  |
+      | method: POST                      | code: 200 |+
+      | path: /collections                |           |
+      | payload:                          |           |
+      |   collection: diff_alias_owner    |           |
+      |   schema: {}                      |           |
+      |   meta: {}                        |           |
+      |   fields:                         |           |
+      |     - field: id                   |           |
+      |       type: integer               |           |
+      |       schema:                     |           |
+      |         is_primary_key: true      |           |
+      |         has_auto_increment: true  |           |
+      |     - field: items                |           |
+      |       type: alias                 |           |
+      |       meta:                       |           |
+      |         special:                  |           |
+      |           - alias                 |           |
+      |           - no-data               |           |
+      | method: POST                      | code: 200 |+
+      | path: /collections                |           |
+      | payload:                          |           |
+      |   collection: diff_alias_item     |           |
+      |   schema: {}                      |           |
+      |   meta: {}                        |           |
+      |   fields:                         |           |
+      |     - field: id                   |           |
+      |       type: integer               |           |
+      |       schema:                     |           |
+      |         is_primary_key: true      |           |
+      |         has_auto_increment: true  |           |
+      |     - field: owner                |           |
+      |       type: integer               |           |
+      |       schema: {}                  |           |
+      |       meta: {}                    |           |
+      |     - field: extra_owner          |           |
+      |       type: integer               |           |
+      |       schema: {}                  |           |
+      |       meta: {}                    |           |
+    Then these requests get these responses:
+      | request                                        | response                     |
+      | method: POST                                   | code: 200                    |+
+      | path: /schema/diff                             |                              |
+      | query:                                         |                              |
+      |   force: 'true'                                |                              |
+      | payload:                                       |                              |
+      |   version: 1                                   |                              |
+      |   directus: '0'                                |                              |
+      |   collections: []                              |                              |
+      |   fields: []                                   |                              |
+      |   relations: []                                |                              |
+      | remember:                                      |                              |
+      |   alias_hash: body.data.hash                   |                              |
+      | method: POST                                   | code: 204                    |+
+      | path: /schema/apply                            |                              |
+      | retry_stale_hash: alias_hash                   |                              |
+      | payload:                                       |                              |
+      |   hash: <alias_hash>                           |                              |
+      |   diff:                                        |                              |
+      |     collections:                               |                              |
+      |       - collection: diff_alias_new_owner       |                              |
+      |         diff:                                  |                              |
+      |           - kind: N                            |                              |
+      |             rhs:                               |                              |
+      |               collection: diff_alias_new_owner |                              |
+      |               meta: {}                         |                              |
+      |               schema:                          |                              |
+      |                 name: diff_alias_new_owner     |                              |
+      |     fields:                                    |                              |
+      |       - collection: diff_alias_new_owner       |                              |
+      |         field: id                              |                              |
+      |         diff:                                  |                              |
+      |           - kind: N                            |                              |
+      |             rhs:                               |                              |
+      |               collection: diff_alias_new_owner |                              |
+      |               field: id                        |                              |
+      |               type: integer                    |                              |
+      |               meta: null                       |                              |
+      |               schema:                          |                              |
+      |                 is_primary_key: true           |                              |
+      |                 has_auto_increment: true       |                              |
+      |       - collection: diff_alias_new_owner       |                              |
+      |         field: items                           |                              |
+      |         diff:                                  |                              |
+      |           - kind: N                            |                              |
+      |             rhs:                               |                              |
+      |               collection: diff_alias_new_owner |                              |
+      |               field: items                     |                              |
+      |               type: alias                      |                              |
+      |               meta:                            |                              |
+      |                 special:                       |                              |
+      |                   - o2m                        |                              |
+      |               schema: null                     |                              |
+      |       - collection: diff_alias_owner           |                              |
+      |         field: items                           |                              |
+      |         diff:                                  |                              |
+      |           - kind: E                            |                              |
+      |             path:                              |                              |
+      |               - meta                           |                              |
+      |               - special                        |                              |
+      |             lhs:                               |                              |
+      |               - alias                          |                              |
+      |               - no-data                        |                              |
+      |             rhs:                               |                              |
+      |               - o2m                            |                              |
+      |       - collection: diff_alias_owner           |                              |
+      |         field: extra_items                     |                              |
+      |         diff:                                  |                              |
+      |           - kind: N                            |                              |
+      |             rhs:                               |                              |
+      |               collection: diff_alias_owner     |                              |
+      |               field: extra_items               |                              |
+      |               type: alias                      |                              |
+      |               meta:                            |                              |
+      |                 special:                       |                              |
+      |                   - o2m                        |                              |
+      |               schema: null                     |                              |
+      |       - collection: diff_alias_item            |                              |
+      |         field: new_owner                       |                              |
+      |         diff:                                  |                              |
+      |           - kind: N                            |                              |
+      |             rhs:                               |                              |
+      |               collection: diff_alias_item      |                              |
+      |               field: new_owner                 |                              |
+      |               type: integer                    |                              |
+      |               meta: {}                         |                              |
+      |               schema: {}                       |                              |
+      |     relations:                                 |                              |
+      |       - collection: diff_alias_item            |                              |
+      |         field: owner                           |                              |
+      |         related_collection: diff_alias_owner   |                              |
+      |         diff:                                  |                              |
+      |           - kind: N                            |                              |
+      |             rhs:                               |                              |
+      |               related_collection: >-           |                              |
+      |                 diff_alias_owner               |                              |
+      |               meta:                            |                              |
+      |                 one_field: items               |                              |
+      |               schema:                          |                              |
+      |                 on_delete: SET NULL            |                              |
+      |       - collection: diff_alias_item            |                              |
+      |         field: extra_owner                     |                              |
+      |         related_collection: diff_alias_owner   |                              |
+      |         diff:                                  |                              |
+      |           - kind: N                            |                              |
+      |             rhs:                               |                              |
+      |               related_collection: >-           |                              |
+      |                 diff_alias_owner               |                              |
+      |               meta:                            |                              |
+      |                 one_field: extra_items         |                              |
+      |               schema:                          |                              |
+      |                 on_delete: SET NULL            |                              |
+      |       - collection: diff_alias_item            |                              |
+      |         field: new_owner                       |                              |
+      |         related_collection: >-                 |                              |
+      |           diff_alias_new_owner                 |                              |
+      |         diff:                                  |                              |
+      |           - kind: N                            |                              |
+      |             rhs:                               |                              |
+      |               related_collection: >-           |                              |
+      |                 diff_alias_new_owner           |                              |
+      |               meta:                            |                              |
+      |                 one_field: items               |                              |
+      |               schema:                          |                              |
+      |                 on_delete: SET NULL            |                              |
+      | method: GET                                    | code: 200                    |+
+      | path: /fields/diff_alias_owner/items           | body:                        |
+      |                                                |   data:                      |
+      |                                                |     meta:                    |
+      |                                                |       special:               |
+      |                                                |         - o2m                |
+      | method: GET                                    | code: 200                    |+
+      | path: /relations/diff_alias_item/owner         | body:                        |
+      |                                                |   data:                      |
+      |                                                |     meta:                    |
+      |                                                |       one_field: items       |
+      | method: GET                                    | code: 200                    |+
+      | path: /relations/diff_alias_item/extra_owner   | body:                        |
+      |                                                |   data:                      |
+      |                                                |     meta:                    |
+      |                                                |       one_field: extra_items |
+      | method: GET                                    | code: 200                    |+
+      | path: /relations/diff_alias_item/new_owner     | body:                        |
+      |                                                |   data:                      |
+      |                                                |     meta:                    |
+      |                                                |       one_field: items       |
+      | method: GET                                    | code: 200                    |+
+      | path: /items/diff_alias_new_owner              |                              |
+      | query:                                         |                              |
+      |   fields: items                                |                              |
+      | method: DELETE                                 | code: 204                    |+
+      | path: /collections/diff_alias_item             |                              |
+      | method: DELETE                                 | code: 204                    |+
+      | path: /collections/diff_alias_owner            |                              |
+      | method: DELETE                                 | code: 204                    |+
+      | path: /collections/diff_alias_new_owner        |                              |
+
+  Scenario: a diff creating a collection whose o2m alias no relation names is refused
+    Then these requests get these responses:
+      | request                                        | response                     |
+      | method: POST                                   | code: 200                    |+
+      | path: /schema/diff                             |                              |
+      | query:                                         |                              |
+      |   force: 'true'                                |                              |
+      | payload:                                       |                              |
+      |   version: 1                                   |                              |
+      |   directus: '0'                                |                              |
+      |   collections: []                              |                              |
+      |   fields: []                                   |                              |
+      |   relations: []                                |                              |
+      | remember:                                      |                              |
+      |   unnamed_hash: body.data.hash                 |                              |
+      | method: POST                                   | code: 400                    |+
+      | path: /schema/apply                            | body:                        |
+      | retry_stale_hash: unnamed_hash                 |   errors:                    |
+      | payload:                                       |     - message: >-            |
+      |   hash: <unnamed_hash>                         |         Invalid payload.     |
+      |   diff:                                        |         Field "items" of     |
+      |     collections:                               |         "diff_unnamed_owner" |
+      |       - collection: diff_unnamed_owner         |         is a relational      |
+      |         diff:                                  |         alias no relation    |
+      |           - kind: N                            |         names in one_field.  |
+      |             rhs:                               |                              |
+      |               collection: diff_unnamed_owner   |                              |
+      |               meta: {}                         |                              |
+      |               schema:                          |                              |
+      |                 name: diff_unnamed_owner       |                              |
+      |     fields:                                    |                              |
+      |       - collection: diff_unnamed_owner         |                              |
+      |         field: id                              |                              |
+      |         diff:                                  |                              |
+      |           - kind: N                            |                              |
+      |             rhs:                               |                              |
+      |               collection: diff_unnamed_owner   |                              |
+      |               field: id                        |                              |
+      |               type: integer                    |                              |
+      |               meta: null                       |                              |
+      |               schema:                          |                              |
+      |                 is_primary_key: true           |                              |
+      |                 has_auto_increment: true       |                              |
+      |       - collection: diff_unnamed_owner         |                              |
+      |         field: items                           |                              |
+      |         diff:                                  |                              |
+      |           - kind: N                            |                              |
+      |             rhs:                               |                              |
+      |               collection: diff_unnamed_owner   |                              |
+      |               field: items                     |                              |
+      |               type: alias                      |                              |
+      |               meta:                            |                              |
+      |                 special:                       |                              |
+      |                   - o2m                        |                              |
+      |               schema: null                     |                              |
+      |     relations: []                              |                              |
+      | method: GET                                    | code: 403                    |+
+      | path: /collections/diff_unnamed_owner          |                              |
