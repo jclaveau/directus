@@ -10,6 +10,10 @@ Feature: An IP past its sso or registration budget gets 429
   - Every request comes from the same IP and authenticates as nobody. A
     BLOCK_DURATION blocks the IP from its first request past the budget, so
     the 429 retries after that duration whatever the time the requests took.
+  - A request cell's "cookies: saml flow: register" posts the flow cookie
+    that GET /users/register/saml?redirect=/admin/login sets, with the
+    RelayState of its redirect and no SAMLResponse: the ACS refuses that
+    answer and redirects to /admin/login.
   - A response cell states the keys it checks: code, headers and body.
 
   Scenario: the sso request past the auth budget gets 429, whatever its provider
@@ -73,3 +77,28 @@ Feature: An IP past its sso or registration budget gets 429
       |                                     |       extensions:               |
       |                                     |         code: REQUESTS_EXCEEDED |
       |                                     |         limit: 1                |
+
+  Scenario: a SAML register, done at the login's ACS, spends the email register's budget
+    When an instance starts with these variables:
+      | variable                                 | value      |
+      | AUTH_PROVIDERS                           | email,saml |
+      | RATE_LIMITER_REGISTRATION_ENABLED        | true       |
+      | RATE_LIMITER_REGISTRATION_POINTS         | 1          |
+      | RATE_LIMITER_REGISTRATION_BLOCK_DURATION | 45         |
+    Then these requests get these responses:
+      | request                           | response                        |
+      | method: POST                      | code: 302                       |+
+      | path: /auth/login/saml/acs        |                                 |
+      | cookies:                          |                                 |
+      |   saml flow: register             |                                 |
+      | method: POST                      | code: 429                       |+
+      | path: /users/register/email       | headers:                        |
+      | payload:                          |   retry-after: '45'             |
+      |   email: rate-limited@example.com | body:                           |
+      |   password: any                   |   errors:                       |
+      |                                   |     - message: >-               |
+      |                                   |         Too many requests,      |
+      |                                   |         retry after 45s.        |
+      |                                   |       extensions:               |
+      |                                   |         code: REQUESTS_EXCEEDED |
+      |                                   |         limit: 1                |

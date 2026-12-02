@@ -1,4 +1,5 @@
 import {
+	HitRateLimitError,
 	InvalidCredentialsError,
 	InvalidPayloadError,
 } from '@directus/errors';
@@ -35,6 +36,7 @@ function createFakeContext() {
 			},
 			respond: vi.fn(),
 			checkAuthRateLimit: vi.fn(),
+			spendRegistrationBudget: vi.fn(),
 			isLoginRedirectAllowed: vi.fn(() => true),
 			readLinkSessionUser: vi.fn(() => 'user-1'),
 			FLOW_PURPOSES: ['login', 'link', 'register'],
@@ -352,6 +354,101 @@ describe('createSamlAuthRouter /logout', () => {
 		expect(logout).not.toHaveBeenCalled();
 		expect(clearCookie).not.toHaveBeenCalled();
 		expect(redirect).toHaveBeenCalledWith('https://idp.example.com/logout');
+	});
+});
+
+// Point 64 A: a SAML register creates the account at the ACS, so it spends
+// the budget of `/users/register/email`, as the sso register callback does
+describe('createSamlAuthRouter /acs registration budget (point 64 A)', () => {
+	test('a register past the budget answers 429, not its redirect', async () => {
+		const fakeContext = createFakeContext();
+
+		fakeContext.auth.verifyJWT.mockReturnValueOnce({
+			purpose: 'register',
+			linkUserId: null,
+			redirect: '/admin/login',
+			requestId: 'request-1',
+			nonce: 'YWJj',
+		});
+
+		const parseLoginResponse = vi.fn();
+
+		fakeContext.auth.getAuthProvider.mockReturnValue({
+			sp: { parseLoginResponse },
+			idp: {},
+		});
+
+		fakeContext.auth.spendRegistrationBudget.mockRejectedValueOnce(
+			new HitRateLimitError({ limit: 1, reset: new Date(1_045_000) }),
+		);
+
+		const fakeRequest = {
+			body: { RelayState: 'YWJj' },
+			cookies: { 'saml.saml.register': 'flow-token' },
+			schema: {},
+		};
+
+		const fakeResponse = { clearCookie: vi.fn(), redirect: vi.fn() };
+		const next = vi.fn();
+
+		// as any: the context, request and response stubs carry only what the
+		// handler reads
+		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
+			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
+		)!.route!.stack.at(-2)!.handle(fakeRequest as any, fakeResponse as any, next);
+
+		expect(fakeContext.auth.spendRegistrationBudget)
+			.toHaveBeenCalledExactlyOnceWith(fakeRequest, fakeResponse);
+
+		expect(parseLoginResponse).not.toHaveBeenCalled();
+		expect(fakeResponse.redirect).not.toHaveBeenCalled();
+
+		expect(next).toHaveBeenCalledExactlyOnceWith(
+			new HitRateLimitError({ limit: 1, reset: new Date(1_045_000) }),
+		);
+	});
+
+	test('a login spends no registration budget', async () => {
+		const fakeContext = createFakeContext();
+
+		fakeContext.auth.verifyJWT.mockReturnValueOnce({
+			purpose: 'login',
+			linkUserId: null,
+			redirect: '/admin/login',
+			requestId: 'request-1',
+			nonce: 'YWJj',
+		});
+
+		fakeContext.auth.getAuthProvider.mockReturnValue({
+			sp: {
+				parseLoginResponse: vi.fn(async () => {
+					throw new InvalidCredentialsError();
+				}),
+			},
+			idp: {},
+		});
+
+		const redirect = vi.fn();
+
+		// as any: the context, request and response stubs carry only what the
+		// handler reads
+		await createSamlAuthRouter(fakeContext as any, 'saml', 'login').stack.find(
+			(layer: any) => layer.route?.path === '/acs' && layer.route.methods['post'],
+		)!.route!.stack.at(-2)!.handle(
+			{
+				body: { RelayState: 'YWJj' },
+				cookies: { 'saml.saml.login': 'flow-token' },
+				schema: {},
+			} as any,
+			{ clearCookie: vi.fn(), redirect } as any,
+			vi.fn(),
+		);
+
+		expect(fakeContext.auth.spendRegistrationBudget).not.toHaveBeenCalled();
+
+		expect(redirect).toHaveBeenCalledExactlyOnceWith(
+			'/admin/login?reason=INVALID_CREDENTIALS',
+		);
 	});
 });
 

@@ -24,11 +24,12 @@ type RequestCell = {
 	method: 'GET' | 'POST';
 	path: string;
 	payload?: object;
+	cookies?: { 'saml flow'?: unknown };
 };
 
 type ResponseCell = { code?: number; headers?: object; body?: unknown };
 
-const REQUEST_CELL_KEYS = ['method', 'path', 'payload'] as const;
+const REQUEST_CELL_KEYS = ['method', 'path', 'payload', 'cookies'] as const;
 const RESPONSE_CELL_KEYS = ['code', 'headers', 'body'] as const;
 
 // An instance that neither answers its ping nor exits by then is left to the
@@ -111,6 +112,40 @@ describe.each(vendors)('%s', (vendor) => {
 		}
 	}
 
+	/**
+	 * The flow cookie and RelayState a SAML register start gives, so the ACS
+	 * reads that register's flow from the request
+	 */
+	async function startSamlRegister(cookieCell: object) {
+		const cookieNames = Object.keys(cookieCell);
+
+		if (
+			cookieNames.length !== 1
+			|| (cookieCell as { 'saml flow'?: unknown })['saml flow'] !== 'register'
+		) {
+			throw new Error(
+				`Unknown cookies cell ${JSON.stringify(cookieCell)} in`
+				+ ' auth-rate-limit.test.ts (known: "saml flow: register")',
+			);
+		}
+
+		const samlStart = await request(startedInstance!.url)
+			.get('/users/register/saml')
+			.query({ redirect: '/admin/login' })
+			.expect(302);
+
+		const flowCookie = samlStart
+			.get('Set-Cookie')!
+			.find((cookie) => cookie.startsWith('saml.saml.register='))!
+			.split(';')[0]!;
+
+		const relayState = new URL(String(samlStart.headers['location']))
+			.searchParams
+			.get('RelayState');
+
+		return { flowCookie, relayState };
+	}
+
 	defineFeature(feature, (scenario) => {
 		for (const { title } of feature.scenarios) {
 			scenario(title, ({ when, then }) => {
@@ -146,6 +181,21 @@ describe.each(vendors)('%s', (vendor) => {
 							const pendingRequest = requestCell.method === 'GET'
 								? request(instance.url).get(requestCell.path)
 								: request(instance.url).post(requestCell.path);
+
+							// A saml flow posts no SAMLResponse: the ACS refuses the
+							// answer once it has read the flow
+							if (requestCell.cookies !== undefined) {
+								const { flowCookie, relayState } = await startSamlRegister(
+									requestCell.cookies,
+								);
+
+								pendingRequest.set('Cookie', flowCookie);
+
+								requestCell.payload = {
+									...requestCell.payload,
+									RelayState: relayState,
+								};
+							}
 
 							const response = requestCell.payload === undefined
 								? await pendingRequest
