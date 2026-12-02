@@ -2,6 +2,7 @@ import { isObject } from '@directus/utils';
 import { type Knex } from 'knex';
 import getDatabase, { getDatabaseClient } from '../database/index.js';
 import { useLogger } from '../logger/index.js';
+import { unnamedAliasCommitError } from './relational-alias.js';
 import {
 	drainQueuedScopedCachePurges,
 	recordQueuedScopedCachePurges,
@@ -234,7 +235,13 @@ export const transaction = async <T = unknown>(
 		return handler(knex);
 	}
 
-	const { result, queuedTasks } = await commitWithRetries(knex, handler, onRetry);
+	const { result, queuedTasks } = await commitWithRetries(
+		knex,
+		handler,
+		onRetry,
+	).catch((commitError: unknown) => {
+		throw unnamedAliasCommitError(commitError);
+	});
 
 	await drainAfterSettle(knex, queuedTasks, 'commit');
 
