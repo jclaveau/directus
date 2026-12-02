@@ -810,3 +810,6 @@ logout call the provider that opened the session.
   limiter (5/60 s per IP) on SSO register callback + POST /users/register/ldap, one
   budget with /register/email; new RATE_LIMITER_AUTH_* (default on, 25/60 s) on SSO
   start + callback (all purposes) and SAML. CodeQL #102/#103 stay undismissed.
+- **Ruled 2026-12-02 (#782): 64 A** — a SAML register at the login's ACS spends 1
+  token of the registration budget (shared per IP with /register/email and the
+  SSO register callback). Sent to the builder.

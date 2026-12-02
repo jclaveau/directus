@@ -1,0 +1,19 @@
+---
+name: project_directus_codeql_rate_limiting_sso
+description: CodeQL js/missing-rate-limiting alerts on the SSO routes (#782 #102/#103, base #10/#11/#14/#15) — real on default env, never dismiss with #67's reason; the fix is a limiter in the PR, CodeQL may still not see it
+metadata:
+  author: Jean Claveau
+  type: project
+---
+
+CodeQL `js/missing-rate-limiting` fires on the SSO start + callback handlers. Moving them (53 A → `api/src/auth/sso-auth-router.ts`) makes the base's 4 open alerts (#10/#11 `oauth2.ts`, #14/#15 `openid.ts`) reappear as 2 "new" ones (#102/#103).
+
+**Why:** alert #67 was dismissed with "app.ts mounts rateLimiterGlobal and rateLimiter for every route". False for the default env: `RATE_LIMITER_ENABLED` and `RATE_LIMITER_GLOBAL_ENABLED` default `false` (`packages/env/src/constants/env-var-declarations.ts:129/137`), `app.ts:362/380` mounts only when enabled. I first recommended dismissing with #67's reason — wrong, caught only by reading the defaults.
+
+**How to apply:**
+- Never dismiss these alerts with #67's reason; check the env defaults first.
+- jean ruled (2026-12-02): close the gap IN the reviewed PR (#782), not a separate issue. Built: registration limiter on SSO/LDAP register routes (shared per-IP budget with `/register/email`), new `RATE_LIMITER_AUTH_*` (on, 25/60 s) on SSO start+callback and SAML; 429 `Too many requests, retry after <n>s.` + `Retry-After`; opt out `RATE_LIMITER_AUTH_ENABLED=false`.
+- CodeQL does not recognise the custom limiter middleware: #102/#103 stayed open after the fix (now `:89`/`:124`). Still not dismissed; PR body says so.
+- Existing limiters: `rate-limiter-registration.ts` (default on, 5/60 s, email register only before this) and `loginAttemptsLimiter` (per user id, suspends the account, not per IP) — neither covered SSO.
+- The consumer's own limiter settings are consumer data: never in this public repo ([[feedback_directus_no_consumer_data_in_fork_memories]]).
+- Rule 64 (SAML register at the ACS spends the registration budget, A recommended) open at the end of this window.
