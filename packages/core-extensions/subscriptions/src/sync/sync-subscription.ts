@@ -275,7 +275,7 @@ async function createContinuingSubscription({
 	const { resumedSubscriptionId } = providerSubscription;
 
 	const resumedSubscription: ChainRow | undefined = await trx('subscriptions')
-		.select('id', 'plan', 'provider_customer_id')
+		.select(CHAIN_ROW_FIELDS)
 		.where({
 			provider: providerName,
 			provider_subscription_id: resumedSubscriptionId,
@@ -298,6 +298,8 @@ async function createContinuingSubscription({
 		continues: chainTail.id,
 		provider: providerName,
 		provider_customer_id: chainTail.provider_customer_id,
+		payer: chainTail.payer,
+		custom_amount: chainTail.custom_amount,
 		provider_subscription_id: null,
 		status: 'pending',
 		current_period_end: null,
@@ -352,12 +354,22 @@ type ChainRow = {
 	id: number;
 	plan: number;
 	provider_customer_id: string | null;
+	payer: string | null;
+	custom_amount: number | string | null;
 };
+
+const CHAIN_ROW_FIELDS = [
+	'id',
+	'plan',
+	'provider_customer_id',
+	'payer',
+	'custom_amount',
+];
 
 /** A resume canceled before its first charge leaves the chain one row longer. */
 async function findChainTail(trx: Knex, chainRow: ChainRow): Promise<ChainRow> {
 	const nextRow: ChainRow | undefined = await trx('subscriptions')
-		.select('id', 'plan', 'provider_customer_id')
+		.select(CHAIN_ROW_FIELDS)
 		.where('continues', chainRow.id)
 		.first();
 
