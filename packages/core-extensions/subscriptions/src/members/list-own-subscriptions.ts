@@ -1,5 +1,6 @@
 import { ForbiddenError } from '@directus/errors';
 import type { Knex } from 'knex';
+import { findOngoingContinuation } from './subscription-chain.js';
 
 type SubscriptionRole = 'manager' | 'beneficiary';
 
@@ -10,6 +11,8 @@ export type OwnSubscription = {
 	status: string;
 	current_period_end: string | null;
 	cancel_at_period_end: boolean;
+	/** The row a Mollie resume carries on, listed in its place. */
+	continues: number | null;
 	roles: SubscriptionRole[];
 	amount?: string;
 	currency?: string;
@@ -21,7 +24,8 @@ const UNPAID_STATUSES = ['pending', 'expired'];
 
 /**
  * `GET /subscriptions/mine`: what the user manages or is seated on, newest
- * first. Only a manager sees the price and who is seated.
+ * first. Only a manager sees the price and who is seated. A row a Mollie
+ * resume carries on is listed as its continuation only.
  */
 export async function listOwnSubscriptions(
 	database: Knex,
@@ -47,6 +51,7 @@ export async function listOwnSubscriptions(
 			'subscriptions.status',
 			'subscriptions.current_period_end',
 			'subscriptions.cancel_at_period_end',
+			'subscriptions.continues',
 			'subscriptions.custom_amount',
 			'subscription_plans.code',
 			'subscription_plans.name',
@@ -56,6 +61,21 @@ export async function listOwnSubscriptions(
 		.whereIn('subscriptions.id', [...managedIds, ...seatedIds])
 		.whereNotIn('subscriptions.status', UNPAID_STATUSES)
 		.orderBy('subscriptions.id', 'desc');
+
+	const listedAt = new Date();
+	const shownRows = [];
+
+	for (const ownRow of ownRows) {
+		const continuationId = await findOngoingContinuation(
+			database,
+			ownRow.id,
+			listedAt,
+		);
+
+		if (continuationId === null) {
+			shownRows.push(ownRow);
+		}
+	}
 
 	const seatRows: { subscription: number; email: string }[] = await database(
 		'subscription_beneficiaries',
@@ -68,7 +88,7 @@ export async function listOwnSubscriptions(
 		.select('subscription_beneficiaries.subscription', 'directus_users.email')
 		.whereIn('subscription_beneficiaries.subscription', [...managedIds]);
 
-	return ownRows.map((ownRow): OwnSubscription => {
+	return shownRows.map((ownRow): OwnSubscription => {
 		const ownSubscription: OwnSubscription = {
 			id: ownRow.id,
 			plan: { code: ownRow.code, name: ownRow.name },
@@ -78,6 +98,7 @@ export async function listOwnSubscriptions(
 				? null
 				: new Date(ownRow.current_period_end).toISOString(),
 			cancel_at_period_end: Boolean(ownRow.cancel_at_period_end),
+			continues: ownRow.continues,
 			roles: [
 				...managedIds.has(ownRow.id)
 					? ['manager' as const]

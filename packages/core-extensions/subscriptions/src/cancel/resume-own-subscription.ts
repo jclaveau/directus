@@ -1,6 +1,5 @@
 import { ForbiddenError } from '@directus/errors';
 import type { Knex } from 'knex';
-import { TERMINAL_STATUSES } from '../constants.js';
 import {
 	ArchivedPlanResumeError,
 	NoSubscriptionToResumeError,
@@ -10,6 +9,10 @@ import { recordSubscriptionEvent } from '../events/record-subscription-event.js'
 import { findProvider } from '../providers/create-providers.js';
 import type { SubscriptionProviders } from '../providers/types.js';
 import { enqueueSync } from '../queue/sync-queue.js';
+import {
+	findOngoingContinuation,
+	refuseResumedSubscriptionWrite,
+} from '../members/subscription-chain.js';
 import { listManagedSubscriptions } from './list-managed-subscriptions.js';
 
 export type OwnSubscriptionResume = {
@@ -66,6 +69,7 @@ export async function resumeOwnSubscription({
 			.orderBy('subscriptions.id');
 
 		if (subscriptionId !== undefined) {
+			await refuseResumedSubscriptionWrite(trx, subscriptionId, userId);
 			canceledQuery.where('subscriptions.id', subscriptionId);
 		}
 
@@ -77,7 +81,13 @@ export async function resumeOwnSubscription({
 		const resumableSubscriptions = [];
 
 		for (const canceledRow of await canceledQuery) {
-			if (!await isContinuedOngoing(trx, canceledRow.id, resumedAt)) {
+			const continuationId = await findOngoingContinuation(
+				trx,
+				canceledRow.id,
+				resumedAt,
+			);
+
+			if (continuationId === null) {
 				resumableSubscriptions.push(canceledRow);
 			}
 		}
@@ -138,29 +148,4 @@ export async function resumeOwnSubscription({
 			recordedAt: resumedAt,
 		});
 	});
-}
-
-/**
- * A resume canceled before its first charge gives the row back: the user may
- * change their mind again without paying a day twice.
- */
-async function isContinuedOngoing(
-	trx: Knex,
-	subscriptionId: number,
-	resumedAt: Date,
-): Promise<boolean> {
-	const chainRow = await trx('subscriptions')
-		.select('id', 'status', 'current_period_end')
-		.where('continues', subscriptionId)
-		.first();
-
-	if (chainRow === undefined) {
-		return false;
-	}
-
-	const isOngoing = !TERMINAL_STATUSES.includes(chainRow.status)
-		|| (chainRow.current_period_end !== null
-			&& new Date(chainRow.current_period_end) > resumedAt);
-
-	return isOngoing || await isContinuedOngoing(trx, chainRow.id, resumedAt);
 }

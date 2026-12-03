@@ -106,6 +106,19 @@ export const SeveralSubscriptionsToResumeError = createError<{
 	409,
 );
 
+/** Its continuation, the row a Mollie resume created, takes the writes. */
+export const ResumedSubscriptionLockedError = createError<{
+	subscriptionId: number;
+	continuationId: number;
+}>(
+	'RESUMED_SUBSCRIPTION_LOCKED',
+	({ subscriptionId, continuationId }) => {
+		return `Subscription ${JSON.stringify(subscriptionId)}`
+			+ ` was resumed as ${JSON.stringify(continuationId)}`;
+	},
+	403,
+);
+
 export const ArchivedPlanResumeError = createError<{ planCode: string }>(
 	'ARCHIVED_PLAN_RESUME',
 	({ planCode }) => {

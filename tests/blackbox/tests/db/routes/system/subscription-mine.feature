@@ -47,6 +47,7 @@ Feature: A user lists the subscriptions it manages or benefits from
       |                           |       current_period_end: >-      |
       |                           |         2099-02-01T00:00:00.000Z  |
       |                           |       cancel_at_period_end: false |
+      |                           |       continues: null             |
       |                           |       roles:                      |
       |                           |         - manager                 |
       |                           |         - beneficiary             |
@@ -87,6 +88,7 @@ Feature: A user lists the subscriptions it manages or benefits from
       |                           |       current_period_end: >-      |
       |                           |         2099-02-01T00:00:00.000Z  |
       |                           |       cancel_at_period_end: false |
+      |                           |       continues: null             |
       |                           |       roles:                      |
       |                           |         - manager                 |
       |                           |       amount: "10.00"             |
@@ -129,6 +131,7 @@ Feature: A user lists the subscriptions it manages or benefits from
       |                           |       current_period_end: >-      |
       |                           |         2099-02-01T00:00:00.000Z  |
       |                           |       cancel_at_period_end: false |
+      |                           |       continues: null             |
       |                           |       roles:                      |
       |                           |         - beneficiary             |
 
@@ -164,6 +167,7 @@ Feature: A user lists the subscriptions it manages or benefits from
       |                           |       current_period_end: >-     |
       |                           |         2099-02-01T00:00:00.000Z |
       |                           |       cancel_at_period_end: true |
+      |                           |       continues: null            |
       |                           |       roles:                     |
       |                           |         - beneficiary            |
       |                           |     - id: 184                    |
@@ -175,6 +179,7 @@ Feature: A user lists the subscriptions it manages or benefits from
       |                           |       current_period_end: >-     |
       |                           |         2026-01-01T00:00:00.000Z |
       |                           |       cancel_at_period_end: true |
+      |                           |       continues: null            |
       |                           |       roles:                     |
       |                           |         - beneficiary            |
 

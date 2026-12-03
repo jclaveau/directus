@@ -1,5 +1,6 @@
 import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
 import type { Knex } from 'knex';
+import { listResumedChainIds } from './subscription-chain.js';
 
 export type OwnInvoice = {
 	id: number;
@@ -17,8 +18,8 @@ const SUBSCRIPTION_ID = /^[1-9]\d*$/;
 
 /**
  * `GET /subscriptions/:id/invoices`: what the providers billed for a
- * subscription the user manages, newest first. Anyone else gets 403, a
- * missing subscription too.
+ * subscription the user manages, newest first, with those of the rows a Mollie
+ * resume carries on. Anyone else gets 403, a missing subscription too.
  */
 export async function listOwnInvoices(
 	database: Knex,
@@ -58,7 +59,10 @@ export async function listOwnInvoices(
 			'hosted_url',
 			'pdf_url',
 		)
-		.where('subscription', subscriptionId)
+		.whereIn('subscription', [
+			subscriptionId,
+			...await listResumedChainIds(database, subscriptionId),
+		])
 		.orderBy([
 			{ column: 'date_issued', order: 'desc' },
 			{ column: 'id', order: 'desc' },
