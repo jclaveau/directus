@@ -610,6 +610,26 @@ test('an identity deleted through /items flushes the response cache', async () =
 	]);
 });
 
+test('a verified address flushes the cache (94 A verified_email)', async () => {
+	vi.spyOn(ItemsService.prototype, 'updateGroups')
+		.mockResolvedValue(['identity-own-email']);
+
+	const service = new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: null,
+	});
+
+	await service.updateGroups([
+		{ keys: ['identity-own-email'], data: { verified: true } },
+	]);
+
+	// A cached `$CURRENT_USER.identities.verified_email` still holds null
+	expect(vi.mocked(flushResponseCacheAfterCommit).mock.calls).toStrictEqual([
+		[db, service.cache, {}],
+	]);
+});
+
 test('an SSO login writing the stored address again flushes nothing', async () => {
 	vi.spyOn(ItemsService.prototype, 'updateGroups')
 		.mockResolvedValue(['identity-own-github']);
