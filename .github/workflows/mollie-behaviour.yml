@@ -8,6 +8,18 @@ name: Mollie behaviour
 
 on:
   workflow_dispatch:
+    inputs:
+      probe_mode:
+        description: webhooks (the baseline probe) or schedule (read-only charge dates)
+        type: choice
+        options:
+          - webhooks
+          - schedule
+        default: webhooks
+      create_sepa_subscription:
+        description: schedule mode only, first make sure a daily SEPA subscription runs
+        type: boolean
+        default: false
   schedule:
     - cron: '17 6 * * 1'
 
@@ -48,6 +60,7 @@ jobs:
             || { echo "::error::MOLLIE_PROBE_ACCESS_TOKEN is missing or not an access_ token"; exit 1; }
 
       - name: Install cloudflared
+        if: ${{ inputs.probe_mode != 'schedule' }}
         run: |
           curl -fsSL -o "$RUNNER_TEMP/cloudflared" \
             "https://github.com/cloudflare/cloudflared/releases/download/$CLOUDFLARED_VERSION/cloudflared-linux-amd64"
@@ -56,6 +69,7 @@ jobs:
           echo "CLOUDFLARED_BIN=$RUNNER_TEMP/cloudflared" >> "$GITHUB_ENV"
 
       - name: Install Playwright Chromium
+        if: ${{ inputs.probe_mode != 'schedule' }}
         run: |
           npm install --no-save --prefix "$RUNNER_TEMP/playwright" \
             "playwright-core@$PLAYWRIGHT_CORE_VERSION"
@@ -65,6 +79,7 @@ jobs:
             >> "$GITHUB_ENV"
 
       - name: Probe Mollie
+        if: ${{ inputs.probe_mode != 'schedule' }}
         env:
           SUBSCRIPTIONS_MOLLIE_API_KEY: ${{ secrets.SUBSCRIPTIONS_MOLLIE_API_KEY }}
           MOLLIE_PROBE_ACCESS_TOKEN: ${{ secrets.MOLLIE_PROBE_ACCESS_TOKEN }}
@@ -72,8 +87,16 @@ jobs:
           node scripts/mollie-behaviour/mollie-webhook-probe.mjs \
             --output-directory "$RUNNER_TEMP/mollie-behaviour"
 
+      - name: Read Mollie's charge schedule
+        if: ${{ inputs.probe_mode == 'schedule' }}
+        env:
+          SUBSCRIPTIONS_MOLLIE_API_KEY: ${{ secrets.SUBSCRIPTIONS_MOLLIE_API_KEY }}
+        run: |
+          node scripts/mollie-behaviour/mollie-schedule-read.mjs \
+            ${{ inputs.create_sepa_subscription && '--create-sepa-subscription' || '' }}
+
       - name: Upload the captures
-        if: always()
+        if: always() && inputs.probe_mode != 'schedule'
         uses: actions/upload-artifact@v4
         with:
           name: mollie-behaviour
