@@ -420,6 +420,95 @@ test.describe('the in-page Stripe checkout', () => {
 			return (window as unknown as { unreloadedPage?: boolean }).unreloadedPage;
 		})).toBe(true);
 	});
+
+	test('the activation dialog ticks its steps, then shows the card', async ({
+		page,
+	}) => {
+		await subscribe(page, 'Basic', 'Stripe');
+		await page.getByRole('button', { name: 'Pay', exact: true }).click();
+
+		await expect(page.locator('.examples-activation-step')).toHaveText([
+			'Payment received',
+			'Subscription being recorded',
+			'Subscription active',
+			'Access granted',
+		], LINE_TIMEOUT);
+
+		await expect(page.locator('.examples-activation')).toBeHidden(LINE_TIMEOUT);
+
+		await expect(page.locator('.examples-line').first())
+			.toHaveText(/^#\d+ Basic · active$/, LINE_TIMEOUT);
+	});
+
+	test('an unpaid checkout offers to pay again', async ({ page }) => {
+		await page.route(
+			'**/subscriptions/checkout/confirm',
+			async (confirmRoute) => {
+				const { subscription: confirmedSubscription } = confirmRoute.request()
+					.postDataJSON() as { subscription: number };
+
+				await confirmRoute.fulfill({
+					json: {
+						data: {
+							subscription: confirmedSubscription,
+							status: 'canceled',
+							sync_queued: false,
+						},
+					},
+				});
+			},
+		);
+
+		await subscribe(page, 'Basic', 'Stripe');
+		await page.getByRole('button', { name: 'Pay', exact: true }).click();
+
+		await expect(page.locator('.examples-activation-error'))
+			.toHaveText('The payment was not completed.', LINE_TIMEOUT);
+
+		await expect(page.locator('.examples-activation-step').first())
+			.toHaveAttribute('data-state', 'failed');
+
+		const activationDialog = page.locator('.examples-activation');
+
+		await expect(activationDialog.getByRole('button')).toHaveText([
+			'Pay again with Stripe',
+			'Pay with Mollie',
+			'Close',
+		]);
+
+		await activationDialog.getByRole('button', { name: 'Close' }).click();
+		await expect(activationDialog).toBeHidden();
+	});
+
+	test('a refused confirm shows its message and retries', async ({ page }) => {
+		await page.route(
+			'**/subscriptions/checkout/confirm',
+			(confirmRoute) => {
+				return confirmRoute.fulfill({
+					status: 500,
+					json: { errors: [{ message: 'The confirm is down' }] },
+				});
+			},
+		);
+
+		await subscribe(page, 'Basic', 'Stripe');
+		await page.getByRole('button', { name: 'Pay', exact: true }).click();
+
+		await expect(page.locator('.examples-activation-error'))
+			.toHaveText('The confirm is down', LINE_TIMEOUT);
+
+		const activationDialog = page.locator('.examples-activation');
+
+		await expect(activationDialog.getByRole('button'))
+			.toHaveText(['Retry', 'Close']);
+
+		await page.unroute('**/subscriptions/checkout/confirm');
+		await activationDialog.getByRole('button', { name: 'Retry' }).click();
+		await expect(activationDialog).toBeHidden(LINE_TIMEOUT);
+
+		await expect(page.locator('.examples-line').first())
+			.toHaveText(/^#\d+ Basic · active$/, LINE_TIMEOUT);
+	});
 });
 
 // The in-page Mollie form: the stub pays the payment on the fake pay route,
