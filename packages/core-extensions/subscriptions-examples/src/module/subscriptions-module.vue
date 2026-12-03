@@ -2,13 +2,16 @@
 import { useApi } from '@directus/extensions-sdk';
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import {
+	type ActivationProgress,
 	BILLING_PERIODS,
 	type BillingChoice,
 	clickPricePlan,
+	composeActivationSteps,
 	composeAmountUnit,
 	composeInvoiceLine,
 	composePickLine,
 	composePriceButtonLabel,
+	composeProviderLabel,
 	composeSubscriptionLines,
 	type ExamplesPlan,
 	filterPeriodPlans,
@@ -16,17 +19,24 @@ import {
 	isManaged,
 	groupPlanCards,
 	hasNoRenewingSubscription,
+	isActivationFinished,
 	isUnlockedPlan,
 	type MineSubscription,
 	NO_INVOICE_LINE,
 	NO_SUBSCRIPTION_LINE,
 	normalizeCustomAmount,
+	type PaidCheckout,
 	pickChosenPlan,
 	type PlanCard,
 	PROVIDER_ADVICE_LINE,
 	readAmountCents,
 	readBillingPeriod,
 	readCardFeatures,
+	readConfirmProgress,
+	readMineProgress,
+	readOtherProvider,
+	readPaidCheckout,
+	readTriedProgress,
 	readPeriodSliderEnd,
 	readMarkLeft,
 	readPriceMarks,
@@ -42,6 +52,13 @@ const PLAN_CODES = [
 	'pro-month',
 	'pro-year',
 ];
+
+const ACTIVATION_STEP_ICONS = {
+	waiting: 'radio_button_unchecked',
+	current: 'pending',
+	done: 'check_circle',
+	failed: 'error',
+};
 
 const TIP_TITLE = 'Promote this app with a tip';
 
@@ -64,9 +81,6 @@ const PAID_CHECKOUT_KEY = 'subscriptions-examples:checkout';
  * stays on the same document instead of reloading it.
  */
 const MOLLIE_PAID_HASH = '#mollie-paid';
-
-/** About 30 s of refreshes for the payment to turn paid after the redirect. */
-const CONFIRM_TRIES_MAX = 20;
 
 type CheckoutAnswer =
 	| { subscription: number; url: string }
@@ -249,7 +263,25 @@ const checkoutForm = ref<HTMLElement | null>(null);
 const unavailableProviders = ref<Record<string, string>>({});
 
 let stripeCheckout: StripeCheckout | null = null;
-let confirmTries = 0;
+
+/** The paid checkout the activation dialog follows, null while closed. */
+const activationCheckout = ref<PaidCheckout | null>(null);
+
+const activationProgress = ref<ActivationProgress>({
+	doneSteps: 0,
+	failure: null,
+});
+
+let activationTries = 0;
+
+/** Shut while the provider's form still waits for the payment. */
+const isActivationOpen = computed(() => {
+	return activationCheckout.value !== null && inPageProvider.value === null;
+});
+
+const activationSteps = computed(() => {
+	return composeActivationSteps(activationProgress.value);
+});
 
 const providersTooltip = computed(() => {
 	return isRealAvailable.value
@@ -427,7 +459,7 @@ function subscribePickedPlan(providerName: string): Promise<void> {
 		}
 
 		// The plan's price plus the extra, charged as one subscription amount.
-		const checkoutAnswer = await postCheckout({
+		await startCheckout({
 			plan: amountPick.value.pickedPlan.code,
 			provider: providerName,
 			...amountPick.value.extraCents === 0
@@ -435,23 +467,50 @@ function subscribePickedPlan(providerName: string): Promise<void> {
 				: {
 					custom_amount: normalizeCustomAmount(billingChoice.value.amountText),
 				},
-			redirect_url: providerName === 'mollie'
-				? composeMollieRedirectUrl()
-				: window.location.href,
 		});
+	});
+}
 
-		if ('url' in checkoutAnswer) {
-			window.location.assign(checkoutAnswer.url);
+async function startCheckout(
+	checkoutChoice: Omit<PaidCheckout, 'subscription'>,
+): Promise<void> {
+	const checkoutAnswer = await postCheckout({
+		...checkoutChoice,
+		redirect_url: checkoutChoice.provider === 'mollie'
+			? composeMollieRedirectUrl()
+			: window.location.href,
+	});
 
-			return;
-		}
+	if ('url' in checkoutAnswer) {
+		window.location.assign(checkoutAnswer.url);
 
-		sessionStorage.setItem(
-			PAID_CHECKOUT_KEY,
-			JSON.stringify(checkoutAnswer.subscription),
-		);
+		return;
+	}
 
-		await mountInPageCheckout(providerName, checkoutAnswer);
+	const paidCheckout: PaidCheckout = {
+		...checkoutChoice,
+		subscription: checkoutAnswer.subscription,
+	};
+
+	sessionStorage.setItem(PAID_CHECKOUT_KEY, JSON.stringify(paidCheckout));
+	await mountInPageCheckout(checkoutChoice.provider, checkoutAnswer);
+	openActivation();
+}
+
+/** The pending row stays for the bundle's sweep; a new checkout is paid. */
+function payAgain(providerName: string): Promise<void> {
+	const unpaidCheckout = activationCheckout.value as PaidCheckout;
+
+	closeActivation();
+
+	return runAction(() => {
+		return startCheckout({
+			plan: unpaidCheckout.plan,
+			provider: providerName,
+			...unpaidCheckout.custom_amount === undefined
+				? {}
+				: { custom_amount: unpaidCheckout.custom_amount },
+		});
 	});
 }
 
@@ -474,11 +533,8 @@ async function returnFromMollieForm(): Promise<void> {
 
 	window.removeEventListener('hashchange', handleMollieHashChange);
 
-	await runAction(async () => {
-		inPageProvider.value = null;
-		confirmTries = 0;
-		await confirmReturnedCheckout();
-	});
+	inPageProvider.value = null;
+	resumeActivation();
 
 	window.history.replaceState(
 		window.history.state,
@@ -598,7 +654,7 @@ function payWithStripe(): Promise<void> {
 		}
 
 		// A card pays here; a redirect method, 3-D Secure among them, still
-		// leaves for return_url and comes back to confirmReturnedCheckout.
+		// leaves for return_url and comes back to the activation dialog.
 		const confirmResult = await loadedActions.actions.confirm({
 			redirect: 'if_required',
 		});
@@ -607,11 +663,10 @@ function payWithStripe(): Promise<void> {
 			throw new Error(confirmResult.error.message);
 		}
 
-		// Paid with no redirect: confirmed the way a return is.
+		// Paid with no redirect: followed the way a return is.
 		inPageProvider.value = null;
 		stripeCheckout = null;
-		confirmTries = 0;
-		await confirmReturnedCheckout();
+		resumeActivation();
 	});
 }
 
@@ -619,40 +674,89 @@ function closeInPageCheckout(): void {
 	window.removeEventListener('hashchange', handleMollieHashChange);
 	inPageProvider.value = null;
 	stripeCheckout = null;
+	closeActivation();
+}
+
+/** Reopened by a reload while the tab's paid checkout is kept. */
+function openActivation(): void {
+	activationCheckout.value = readPaidCheckout(
+		sessionStorage.getItem(PAID_CHECKOUT_KEY),
+	);
+
+	resumeActivation();
+}
+
+/** Polls again from the failed step, with fresh tries. */
+function resumeActivation(): void {
+	activationProgress.value = {
+		doneSteps: activationProgress.value.doneSteps,
+		failure: null,
+	};
+
+	activationTries = 0;
+}
+
+function closeActivation(): void {
 	sessionStorage.removeItem(PAID_CHECKOUT_KEY);
+	activationCheckout.value = null;
+	activationProgress.value = { doneSteps: 0, failure: null };
 }
 
 /**
- * Mollie sends no webhook for an in-page payment: the module asks the bundle
- * to look the paid payment up, until it is found or the tries run out.
+ * Mollie sends no webhook for an in-page payment: the bundle is asked to look
+ * the paid payment up, then `/subscriptions/mine` to show it active.
  */
-async function confirmReturnedCheckout(): Promise<void> {
-	const storedSubscription = sessionStorage.getItem(PAID_CHECKOUT_KEY);
+async function advanceActivation(paidCheckout: PaidCheckout): Promise<void> {
+	activationTries += 1;
 
-	if (storedSubscription === null || inPageProvider.value !== null) {
+	try {
+		if (activationProgress.value.doneSteps < 2) {
+			const confirmResponse = await directusApi.post(
+				'/subscriptions/checkout/confirm',
+				{ subscription: paidCheckout.subscription },
+			);
+
+			activationProgress.value = readConfirmProgress(confirmResponse.data.data);
+		}
+
+		if (activationProgress.value.doneSteps >= 2) {
+			await loadSubscriptions();
+
+			activationProgress.value = readMineProgress(
+				mineSubscriptions.value,
+				paidCheckout.subscription,
+			);
+		}
+	}
+	catch (requestError) {
+		activationProgress.value = {
+			doneSteps: activationProgress.value.doneSteps,
+			failure: { kind: 'request', message: readErrorMessage(requestError) },
+		};
+
 		return;
 	}
 
-	confirmTries += 1;
-	let isConfirmDone = confirmTries >= CONFIRM_TRIES_MAX;
+	if (activationProgress.value.doneSteps === activationSteps.value.length) {
+		closeActivation();
 
-	try {
-		const confirmResponse = await directusApi.post(
-			'/subscriptions/checkout/confirm',
-			{ subscription: JSON.parse(storedSubscription) },
-		);
-
-		const { status: checkoutStatus, sync_queued: isSyncQueued }
-			= confirmResponse.data.data as { status: string; sync_queued: boolean };
-
-		isConfirmDone ||= checkoutStatus !== 'pending' || isSyncQueued;
+		return;
 	}
-	finally {
-		// A refusal is shown by the caller; the last try stops the retries.
-		if (isConfirmDone) {
-			sessionStorage.removeItem(PAID_CHECKOUT_KEY);
-		}
+
+	activationProgress.value = readTriedProgress(
+		activationProgress.value,
+		activationTries,
+	);
+}
+
+/** Polls the dialog's step until it finishes, else refreshes the page. */
+function refreshModule(): Promise<void> {
+	if (isActivationOpen.value
+		&& !isActivationFinished(activationProgress.value)) {
+		return advanceActivation(activationCheckout.value as PaidCheckout);
 	}
+
+	return loadSubscriptions();
 }
 
 function addBeneficiary(subscriptionId: number): Promise<void> {
@@ -727,13 +831,16 @@ onMounted(() => {
 	phoneMedia.addEventListener('change', readPhoneWidth);
 	// Back from a 3-D Secure trip, the page loads fresh with the fragment.
 	void returnFromMollieForm();
-	runAction(loadProvidersMode);
+
+	runAction(async () => {
+		await loadProvidersMode();
+		openActivation();
+	});
 
 	// The webhooks land after the pay page redirected here, and the bundle
 	// syncs them in the background.
 	refreshTimer = setInterval(() => {
-		confirmReturnedCheckout()
-			.then(loadSubscriptions)
+		refreshModule()
 			.catch((refreshError: unknown) => {
 				moduleError.value = readErrorMessage(refreshError);
 			});
@@ -1131,6 +1238,85 @@ onUnmounted(() => {
         </template>
       </div>
     </div>
+
+    <v-dialog
+      :model-value="isActivationOpen"
+      persistent
+    >
+      <v-card class="examples-activation">
+        <v-card-title>Activating your subscription</v-card-title>
+        <v-card-text>
+          <div
+            v-for="activationStep in activationSteps"
+            :key="activationStep.label"
+            class="examples-activation-step"
+            :data-state="activationStep.stepState"
+            :style="MODULE_STYLES.beneficiaryRow"
+          >
+            <v-progress-circular
+              v-if="activationStep.stepState === 'current'"
+              indeterminate
+              small
+            />
+            <v-icon
+              v-else
+              :name="ACTIVATION_STEP_ICONS[activationStep.stepState]"
+              small
+            />
+            <span>{{ activationStep.label }}</span>
+          </div>
+          <v-notice
+            v-if="activationProgress.failure !== null"
+            type="danger"
+          >
+            <span class="examples-activation-error">
+              {{ activationProgress.failure.message }}
+            </span>
+          </v-notice>
+        </v-card-text>
+        <v-card-actions v-if="activationCheckout !== null">
+          <template v-if="activationProgress.failure?.kind === 'unpaid'">
+            <span
+              v-for="payProvider in [
+                activationCheckout.provider,
+                readOtherProvider(activationCheckout.provider),
+              ]"
+              :key="payProvider"
+              v-tooltip="unavailableProviders[payProvider]"
+            >
+              <v-button
+                :disabled="unavailableProviders[payProvider] !== undefined"
+                @click="payAgain(payProvider)"
+              >
+                {{ payProvider === activationCheckout.provider
+                  ? 'Pay again with'
+                  : 'Pay with' }}
+                {{ composeProviderLabel(payProvider) }}
+              </v-button>
+            </span>
+          </template>
+          <v-button
+            v-else-if="activationProgress.failure?.kind === 'request'"
+            @click="resumeActivation"
+          >
+            Retry
+          </v-button>
+          <v-button
+            v-else-if="activationProgress.failure?.kind === 'slow'"
+            @click="resumeActivation"
+          >
+            Check again
+          </v-button>
+          <v-button
+            secondary
+            :disabled="!isActivationFinished(activationProgress)"
+            @click="closeActivation"
+          >
+            Close
+          </v-button>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </private-view>
 </template>
 

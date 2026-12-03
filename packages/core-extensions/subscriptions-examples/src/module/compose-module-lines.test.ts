@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'vitest';
 import {
 	clickPricePlan,
+	composeActivationSteps,
+	composeProviderLabel,
+	isActivationFinished,
+	readConfirmProgress,
+	readMineProgress,
+	readOtherProvider,
+	readPaidCheckout,
+	readTriedProgress,
 	composeAmountUnit,
 	composePriceButtonLabel,
 	composeInvoiceLine,
@@ -954,5 +962,187 @@ describe('hasNoRenewingSubscription', () => {
 				roles: ['manager'],
 			};
 		}))).toBe(isOffered);
+	});
+});
+
+describe('readPaidCheckout', () => {
+	test('nothing stored reads null', () => {
+		expect(readPaidCheckout(null)).toBe(null);
+	});
+
+	test('a stored checkout reads back', () => {
+		expect(readPaidCheckout(
+			'{"subscription":7,"provider":"mollie","plan":"team-month"'
+			+ ',"custom_amount":"30.00"}',
+		)).toEqual({
+			subscription: 7,
+			provider: 'mollie',
+			plan: 'team-month',
+			custom_amount: '30.00',
+		});
+	});
+
+	test('a bare subscription id is refused', () => {
+		expect(() => readPaidCheckout('7'))
+			.toThrow(new Error('Unreadable paid checkout "7"'));
+	});
+});
+
+describe('readConfirmProgress', () => {
+	test.each([
+		[{ status: 'pending', sync_queued: false }, { doneSteps: 0, failure: null }],
+		[{ status: 'pending', sync_queued: true }, { doneSteps: 2, failure: null }],
+		[{ status: 'active', sync_queued: false }, { doneSteps: 2, failure: null }],
+		[
+			{ status: 'expired', sync_queued: false },
+			{
+				doneSteps: 0,
+				failure: {
+					kind: 'unpaid',
+					message: 'The payment was not completed.',
+				},
+			},
+		],
+		[
+			{ status: 'canceled', sync_queued: false },
+			{
+				doneSteps: 0,
+				failure: {
+					kind: 'unpaid',
+					message: 'The payment was not completed.',
+				},
+			},
+		],
+	])('confirm %j: %j', (confirmAnswer, activationProgress) => {
+		expect(readConfirmProgress(confirmAnswer)).toEqual(activationProgress);
+	});
+});
+
+describe('readMineProgress', () => {
+	test.each([
+		[[], { doneSteps: 2, failure: null }],
+		[
+			[{ id: 7, status: 'pending', roles: ['manager'] }],
+			{ doneSteps: 2, failure: null },
+		],
+		[
+			[{ id: 8, status: 'active', roles: ['manager', 'beneficiary'] }],
+			{ doneSteps: 2, failure: null },
+		],
+		[
+			[{ id: 7, status: 'active', roles: ['manager'] }],
+			{ doneSteps: 3, failure: null },
+		],
+		[
+			[{ id: 7, status: 'active', roles: ['manager', 'beneficiary'] }],
+			{ doneSteps: 4, failure: null },
+		],
+	])('subscription 7 in /mine %j: %j', (mineRows, activationProgress) => {
+		expect(readMineProgress(mineRows.map((mineRow) => {
+			return {
+				...mineRow,
+				plan: { code: 'team-month', name: 'Team' },
+				provider: 'mollie',
+				current_period_end: null,
+				cancel_at_period_end: false,
+				roles: mineRow.roles as ('manager' | 'beneficiary')[],
+			};
+		}), 7)).toEqual(activationProgress);
+	});
+});
+
+describe('readTriedProgress', () => {
+	test.each([
+		[{ doneSteps: 2, failure: null }, 19, { doneSteps: 2, failure: null }],
+		[
+			{ doneSteps: 2, failure: null },
+			20,
+			{
+				doneSteps: 2,
+				failure: {
+					kind: 'slow',
+					message: 'Your payment is still being processed.'
+						+ ' Refresh this page in a few minutes.',
+				},
+			},
+		],
+		[{ doneSteps: 3, failure: null }, 20, { doneSteps: 3, failure: null }],
+		[
+			{ doneSteps: 0, failure: { kind: 'request', message: 'Down' } },
+			20,
+			{ doneSteps: 0, failure: { kind: 'request', message: 'Down' } },
+		],
+	] as const)('%j after %j tries: %j', (
+		activationProgress,
+		activationTries,
+		triedProgress,
+	) => {
+		expect(readTriedProgress(activationProgress, activationTries))
+			.toEqual(triedProgress);
+	});
+});
+
+describe('composeActivationSteps', () => {
+	test('the step after the done ones is current', () => {
+		expect(composeActivationSteps({ doneSteps: 2, failure: null })).toEqual([
+			{ label: 'Payment received', stepState: 'done' },
+			{ label: 'Subscription being recorded', stepState: 'done' },
+			{ label: 'Subscription active', stepState: 'current' },
+			{ label: 'Access granted', stepState: 'waiting' },
+		]);
+	});
+
+	test('a failure marks the current step failed', () => {
+		expect(composeActivationSteps({
+			doneSteps: 0,
+			failure: { kind: 'unpaid', message: 'The payment was not completed.' },
+		})).toEqual([
+			{ label: 'Payment received', stepState: 'failed' },
+			{ label: 'Subscription being recorded', stepState: 'waiting' },
+			{ label: 'Subscription active', stepState: 'waiting' },
+			{ label: 'Access granted', stepState: 'waiting' },
+		]);
+	});
+
+	test('four done steps leave none current', () => {
+		expect(composeActivationSteps({ doneSteps: 4, failure: null })).toEqual([
+			{ label: 'Payment received', stepState: 'done' },
+			{ label: 'Subscription being recorded', stepState: 'done' },
+			{ label: 'Subscription active', stepState: 'done' },
+			{ label: 'Access granted', stepState: 'done' },
+		]);
+	});
+});
+
+describe('isActivationFinished', () => {
+	test.each([
+		[{ doneSteps: 3, failure: null }, false],
+		[{ doneSteps: 4, failure: null }, true],
+		[{ doneSteps: 1, failure: { kind: 'slow', message: 'Slow' } }, true],
+	] as const)('%j: %j', (activationProgress, isFinished) => {
+		expect(isActivationFinished(activationProgress)).toBe(isFinished);
+	});
+});
+
+describe('composeProviderLabel', () => {
+	test.each([
+		['mollie', 'Mollie'],
+		['stripe', 'Stripe'],
+	])('%j: %j', (providerName, providerLabel) => {
+		expect(composeProviderLabel(providerName)).toBe(providerLabel);
+	});
+
+	test('an unknown provider is refused', () => {
+		expect(() => composeProviderLabel('paypal'))
+			.toThrow(new Error('Unknown provider "paypal"'));
+	});
+});
+
+describe('readOtherProvider', () => {
+	test.each([
+		['mollie', 'stripe'],
+		['stripe', 'mollie'],
+	])('%j: %j', (providerName, otherProvider) => {
+		expect(readOtherProvider(providerName)).toBe(otherProvider);
 	});
 });
