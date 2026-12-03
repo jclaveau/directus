@@ -19,9 +19,9 @@ import {
 	readAmountCents,
 	readBillingPeriod,
 	readCardFeatures,
-	readHoverNeedlePercent,
 	readPeriodSliderEnd,
 	readPlanFeatures,
+	readPriceMarks,
 	readSliderEndAmount,
 } from './compose-module-lines.js';
 
@@ -708,30 +708,70 @@ describe('groupPlanCards', () => {
 	});
 });
 
-describe('readHoverNeedlePercent', () => {
+describe('readPriceMarks', () => {
 	test.each([
-		['yearly', 500, 50],
-		['monthly', 60, null],
-		['yearly', 0, null],
-		['yearly', 200, 100],
-	])('puts Team yearly on the %s slider ending at %j: %j', (
-		billingPeriod,
-		sliderEndAmount,
-		needlePercent,
-	) => {
-		expect(readHoverNeedlePercent({
-			code: 'team-year',
-			name: 'Team',
-			amount: 250,
-			currency: 'EUR',
-			interval: '{"months":12}',
-			beneficiaries_max: 3,
-		}, billingPeriod as 'monthly' | 'yearly', sliderEndAmount))
-			.toBe(needlePercent);
+		[
+			'monthly',
+			[
+				{ markLabel: '10 €', markPercent: 10 / 60 * 100 },
+				{ markLabel: '50 €', markPercent: 50 / 60 * 100 },
+			],
+		],
+		[
+			'yearly',
+			[
+				{ markLabel: '100 €', markPercent: 100 / 600 * 100 },
+				{ markLabel: '500 €', markPercent: 500 / 600 * 100 },
+			],
+		],
+	])('marks the %s prices: %j', (billingPeriod, priceMarks) => {
+		expect(readPriceMarks([
+			{
+				code: 'basic-month',
+				name: 'Basic',
+				amount: 10,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 1,
+			},
+			{
+				code: 'basic-year',
+				name: 'Basic',
+				amount: 100,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 1,
+			},
+			{
+				code: 'pro-month',
+				name: 'Pro',
+				amount: 50,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 10,
+			},
+			{
+				code: 'pro-year',
+				name: 'Pro',
+				amount: 500,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 10,
+			},
+		], billingPeriod as 'monthly' | 'yearly')).toEqual(priceMarks);
 	});
 
-	test('shows no needle without a hovered plan', () => {
-		expect(readHoverNeedlePercent(null, 'monthly', 60)).toBeNull();
+	test('marks a free plan at the start of an empty slider', () => {
+		expect(readPriceMarks([
+			{
+				code: 'free-month',
+				name: 'Free',
+				amount: 0,
+				currency: 'CHF',
+				interval: '{"months":1}',
+				beneficiaries_max: 1,
+			},
+		], 'monthly')).toEqual([{ markLabel: '0 CHF', markPercent: 0 }]);
 	});
 });
 
