@@ -16,6 +16,13 @@ export class RevisionsService extends ItemsService {
 	async revert(pk: PrimaryKey): Promise<void> {
 		const revision = await super.readOne(pk);
 
+		// 80 C: a revert would write an identity past its service's guards
+		if (revision['collection'] === 'directus_user_identities') {
+			throw new InvalidPayloadError({
+				reason: `An identity revision can't be reverted`,
+			});
+		}
+
 		if (!revision['data']) throw new InvalidPayloadError({ reason: `Revision doesn't contain data to revert to` });
 
 		const service = new ItemsService(revision['collection'], {
