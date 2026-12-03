@@ -45,6 +45,8 @@ type PendingSubscriptionSeed = {
 	manager: number;
 	beneficiaries_max: number;
 	plan_status: string;
+	/** Sold above the plan's 10: Mollie must then hold the same amount. */
+	custom_amount?: number;
 };
 
 type StoredAccess = { user: string; policy: string; managed_by: string };
@@ -525,6 +527,7 @@ describe.each(vendors)('%s', (vendor) => {
 				plan: seedId,
 				provider: pendingSeed.provider,
 				status: 'pending',
+				custom_amount: pendingSeed.custom_amount ?? null,
 				date_created: seededAt,
 				date_updated: seededAt,
 			});

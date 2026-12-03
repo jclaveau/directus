@@ -710,6 +710,71 @@ describe('syncSubscription', () => {
 			.toEqual([{ id: 2, continues: 1, cancel_at_period_end: 1 }]);
 	});
 
+	test('carries the custom amount and payer of a resumed row', async () => {
+		await database('subscription_plans').insert({
+			code: 'monthly',
+			name: 'Monthly',
+			policy: 'policy-1',
+			amount: 50,
+			currency: 'EUR',
+			interval: '{"months":1}',
+		});
+
+		await database('subscriptions').insert({
+			plan: 1,
+			provider: 'mollie',
+			provider_customer_id: 'cst_1',
+			provider_subscription_id: 'sub_1',
+			status: 'canceled',
+			current_period_end: new Date('2026-12-01T00:00:00Z'),
+			cancel_at_period_end: true,
+			payer: 'user-1',
+			custom_amount: 53,
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+		});
+
+		const syncLogger = { warn: vi.fn(), error: vi.fn() };
+
+		await syncSubscription({
+			trx: database,
+			subscriptionProvider: {
+				cancelAtPeriodEnd: vi.fn(),
+				composeResourceId: vi.fn().mockReturnValue('cst_1/sub_2'),
+			} as unknown as SubscriptionProvider,
+			logger: syncLogger,
+			accessService: {} as AbstractService,
+			providerName: 'mollie',
+			providerSubscription: {
+				subscriptionId: 'sub_2',
+				customerId: 'cst_1',
+				status: 'active',
+				currentPeriodEnd: new Date('2027-01-01T00:00:00Z'),
+				cancelAtPeriodEnd: false,
+				directusSubscription: null,
+				billing: {
+					amountCents: 5300,
+					currency: 'EUR',
+					interval: { months: 1, days: 0 },
+				},
+				resumedSubscriptionId: 'sub_1',
+			},
+			syncedAt: new Date('2026-11-05T00:00:00Z'),
+		});
+
+		expect(syncLogger.error).not.toHaveBeenCalled();
+
+		expect(await database('subscriptions')
+			.select('id', 'payer', 'custom_amount', 'billing_mismatch')
+			.where('id', 2))
+			.toEqual([{
+				id: 2,
+				payer: 'user-1',
+				custom_amount: 53,
+				billing_mismatch: null,
+			}]);
+	});
+
 	test('keeps an access a resume shares when the resumed row ends', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
