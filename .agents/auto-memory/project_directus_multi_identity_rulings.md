@@ -920,7 +920,7 @@ logout call the provider that opened the session.
   - 91 A' BUILT 4cdd3f56f8. Choice 92 raised: verified vs date_verified
     disagreeing in an admin payload is not refused.
 
-## Ruling 93 B' (jean go 2026-12-03, not yet built)
+## Ruling 93 B' (jean go 2026-12-03, BUILT test ca5e25efa0 red, fix 6c79f26bc8; CI green c8c02904a1)
 
 - An SSO row's unvouched `email` joining `$CURRENT_USER.identities.email` is NOT a
   takeover (a link only attaches to eve's own account); the risk is read access via a
@@ -933,3 +933,6 @@ logout call the provider that opened the session.
 - Autoreview round 15 also fixed 79 B (`8505095614`): dropped `this.nested.length === 0`
   exemption, every non-admin create on `directus_user_identities` refused. A user delete
   runs 2 selects on that table (CASCADE `user` + SET NULL `user_verified`) by design.
+
+Seed lesson (c8c02904a1): 82 A' oldest-tie on same date_created falls to uuid order;
+a bb scenario flagging primary must seed verified rows or it flakes 50/50.
