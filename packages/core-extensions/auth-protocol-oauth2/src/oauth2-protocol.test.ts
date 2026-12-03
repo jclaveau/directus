@@ -481,6 +481,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 				identifier: 'Ada',
 				email: 'ada@example.com',
 				emailUnverified: false,
+				emailVerifiedClaim: true,
 				userInfo: {
 					login: 'Ada',
 					email: 'ada@example.com',

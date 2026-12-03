@@ -63,6 +63,11 @@ export type SsoProfile = {
 	 * a verified one
 	 */
 	emailUnverified: boolean;
+	/**
+	 * The provider's raw email-verified claim, absent when it sends none: the
+	 * register email filter reads it as `email_verified` (81 C)
+	 */
+	emailVerifiedClaim?: unknown;
 	userInfo: Record<string, unknown> | null;
 	scope: string | null;
 	/** Legacy `auth.update` payload, before its filter */

@@ -654,6 +654,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 				identifier: 'Ada',
 				email: 'ada@example.com',
 				emailUnverified: false,
+				emailVerifiedClaim: true,
 				userInfo: {
 					sub: 'Ada',
 					email: 'ada@example.com',

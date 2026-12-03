@@ -1550,6 +1550,25 @@ describe('Integration Tests', () => {
 				await expect(promise).rejects.toThrowError(ForbiddenError);
 				await expect(promise).rejects.toThrowError('Invalid payload');
 			});
+
+			it('mails a verification: email_verified true (81 C)', async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton').mockResolvedValueOnce(
+					withMeta({
+						public_registration: true,
+						public_registration_verify_email: true,
+						public_registration_email_filter: {
+							email_verified: { _neq: true },
+						},
+					}, { scopedCacheFingerprints: [] }),
+				);
+
+				await expect(service.registerUser({
+					email: 'user@example.com',
+					password: 'new-password',
+				})).rejects.toStrictEqual(new ForbiddenError({
+					reason: 'Invalid payload',
+				}));
+			});
 		});
 
 		describe('email uniqueness', () => {

@@ -303,13 +303,15 @@ export function createOAuth2AuthProtocol(
 					&& JSON.stringify({ refreshToken: tokenSet.refresh_token }),
 			};
 
+			const emailVerifiedClaim = emailVerifiedKey === undefined
+				? undefined
+				: userInfo[emailVerifiedKey];
+
 			// No email, nothing to verify: the account holds the SSO identity (8E)
 			const emailUnverified = profileEmail !== undefined
 				&& context.auth.isEmailUnverified(
 					this.providerConfig,
-					emailVerifiedKey === undefined
-						? undefined
-						: userInfo[emailVerifiedKey],
+					emailVerifiedClaim,
 				);
 
 			// The email stands in for the identifier, so it can't be unverified
@@ -348,6 +350,7 @@ export function createOAuth2AuthProtocol(
 					identifier: profileIdentifier,
 					email: profileEmail,
 					emailUnverified,
+					emailVerifiedClaim,
 					userInfo,
 					scope: tokenSet.scope ?? this.providerConfig['scope'] ?? DEFAULT_SCOPE,
 					updatePayload,

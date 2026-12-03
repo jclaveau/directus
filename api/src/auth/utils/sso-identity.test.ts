@@ -710,6 +710,41 @@ describe('resolveSsoIdentity for a register', () => {
 		)).resolves.toStrictEqual({ id: 'identity-1', user: 'ada' });
 	});
 
+	test('registers through a filter on the verified claim (81 C)', async () => {
+		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
+			public_registration_role: 'public-role',
+			public_registration_verify_email: false,
+			public_registration_email_filter: {
+				email_verified: { _eq: true },
+			},
+		});
+
+		mockedDeps.createUser.mockResolvedValueOnce('ada');
+
+		vi.mocked(fetchIdentityByKindValue)
+			.mockResolvedValueOnce(undefined)
+			.mockResolvedValueOnce({ id: 'identity-1', user: 'ada' } as any);
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: 'ada@corp.test',
+				emailUnverified: false,
+				emailVerifiedClaim: 'true',
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: { email: 'ada@corp.test' },
+				hookMeta: {},
+				allowPublicRegistration: undefined,
+			},
+			{ purpose: 'register', linkUserId: null },
+		)).resolves.toStrictEqual({ id: 'identity-1', user: 'ada' });
+	});
+
 	test('refuses an email another account logs in with', async () => {
 		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
 			public_registration_role: 'public-role',

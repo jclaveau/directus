@@ -430,6 +430,7 @@ export function createOpenIDAuthProtocol(
 					identifier,
 					email,
 					emailUnverified,
+					emailVerifiedClaim: flatUserInfo['email_verified'],
 					userInfo: flatUserInfo,
 					scope: tokenSet.scope ?? this.config['scope'] ?? DEFAULT_SCOPE,
 					updatePayload,
