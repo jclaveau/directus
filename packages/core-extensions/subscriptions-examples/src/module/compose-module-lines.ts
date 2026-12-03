@@ -411,6 +411,18 @@ export function isLiveSubscription(
 	return !ENDED_STATUSES.includes(mineSubscription.status);
 }
 
+/**
+ * The plans stay offered while every live subscription ends at its period
+ * end: a user who cancelled can subscribe again, charged now.
+ */
+export function hasNoRenewingSubscription(
+	liveSubscriptions: MineSubscription[],
+): boolean {
+	return liveSubscriptions.every((liveSubscription) => {
+		return liveSubscription.cancel_at_period_end;
+	});
+}
+
 export function isManaged(mineSubscription: MineSubscription): boolean {
 	return mineSubscription.roles.includes('manager');
 }

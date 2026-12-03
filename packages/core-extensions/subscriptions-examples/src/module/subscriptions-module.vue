@@ -15,6 +15,7 @@ import {
 	isLiveSubscription,
 	isManaged,
 	groupPlanCards,
+	hasNoRenewingSubscription,
 	isUnlockedPlan,
 	type MineSubscription,
 	NO_INVOICE_LINE,
@@ -803,7 +804,7 @@ onUnmounted(() => {
         <span class="examples-error">{{ moduleError }}</span>
       </v-notice>
 
-      <template v-if="isLoaded && liveSubscriptions.length === 0">
+      <template v-if="isLoaded && hasNoRenewingSubscription(liveSubscriptions)">
         <div
           class="examples-plans"
           :style="MODULE_STYLES.planGrid"
