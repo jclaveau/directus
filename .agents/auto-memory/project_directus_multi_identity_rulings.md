@@ -966,3 +966,9 @@ Autoreview round 16 (2026-12-03, head c9de8e02c1): 94 A follow-up, `verified` jo
 FLUSHING_IDENTITY_KEYS (test ce9568f949 red, fix b206904acf): a mailed verification
 or accepted invite wrote `verified` alone and flushed nothing, so a cached
 `$CURRENT_USER.identities.verified_email` filter context stayed null until TTL.
+
+## Ruling 95 now (jean 2026-12-04; kept as built, b206904acf + bb c2d53c3770)
+Accepting an invitation while a policy filters on `verified_email` flushes the
+response cache. Option A (keep the cached read, stale until TTL) is rejected for
+good: "stale until TTL" is never an acceptable option, see
+[[feedback-stale-cache-is-high-severity]] in `~/.agents`.
