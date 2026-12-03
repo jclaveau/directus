@@ -858,14 +858,17 @@ test('a create with no verified and a verifier is refused (92 C)', async () => {
 	);
 });
 
-test('an unverifying update with a date is refused (92 C)', async () => {
+test(oneLine`
+	a system update unverifying with a date is refused (92 C): only the system
+	patches "verified"
+`, async () => {
 	const superUpdateGroups = vi.spyOn(ItemsService.prototype, 'updateGroups')
 		.mockResolvedValue(['identity-ann']);
 
 	await new UserIdentitiesService({
 		knex: db,
 		schema,
-		accountability: { user: 'user-admin', role: 'admin', admin: true } as any,
+		accountability: null,
 	}).updateGroups([
 		{
 			keys: ['identity-ann'],
