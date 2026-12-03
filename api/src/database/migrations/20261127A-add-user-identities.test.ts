@@ -174,6 +174,46 @@ describe('up', () => {
 		]);
 	});
 
+	it(oneLine`
+		refuses a password user holding an external_identifier or auth_data,
+		before any change (84 A)
+	`, async () => {
+		tracker.on.select('directus_users').response([
+			{
+				id: 'bob',
+				email: 'bob@x.test',
+				provider: 'default',
+				external_identifier: 'bob-ldap',
+				auth_data: null,
+			},
+			{
+				id: 'ann',
+				email: 'ann@x.test',
+				provider: 'default',
+				external_identifier: null,
+				auth_data: '{"token":"ann"}',
+			},
+			{
+				id: 'ada',
+				email: 'ada@x.test',
+				provider: 'github',
+				external_identifier: '12345',
+				auth_data: '{"token":"ada"}',
+			},
+		]);
+
+		tracker.on.any(() => true).response([]);
+
+		await expect(up(db)).rejects.toStrictEqual(new Error(oneLine`
+			The password users ["bob","ann"] hold an external_identifier or
+			auth_data this migration drops: clear them, then migrate.
+		`));
+
+		expect(tracker.history.all.map((query) => query.sql)).not.toContainEqual(
+			expect.stringContaining('create table'),
+		);
+	});
+
 	it('gives a password user its email identity', async () => {
 		vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
 
