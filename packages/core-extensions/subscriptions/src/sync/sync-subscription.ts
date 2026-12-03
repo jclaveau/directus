@@ -12,6 +12,7 @@ import type {
 	ProviderSubscription,
 	SubscriptionProvider,
 } from '../providers/types.js';
+import { readResubscribeCredit } from '../members/read-resubscribe-credit.js';
 import { decideAccess } from './decide-access.js';
 
 export type SubscriptionSync = {
@@ -51,15 +52,18 @@ type StoredSubscription = {
 	provider_customer_id: string | null;
 	provider_subscription_id: string | null;
 	status: string;
+	current_period_start: Date | number | string | null;
 	current_period_end: Date | number | string | null;
 	cancel_at_period_end: boolean | number;
 	custom_amount: number | string | null;
+	checkout_credit: number | string | null;
 };
 
 type SubscriptionState = {
 	provider_customer_id?: string;
 	provider_subscription_id?: string;
 	status: string;
+	current_period_start?: Date | number | string | null;
 	current_period_end: Date | number | string | null;
 	cancel_at_period_end: boolean;
 };
@@ -80,9 +84,11 @@ const STORED_SUBSCRIPTION_FIELDS = [
 	'provider_customer_id',
 	'provider_subscription_id',
 	'status',
+	'current_period_start',
 	'current_period_end',
 	'cancel_at_period_end',
 	'custom_amount',
+	'checkout_credit',
 ];
 
 /**
@@ -151,7 +157,13 @@ export async function syncSubscription({
 		await requestProviderCancel(subscriptionProvider, providerSubscription);
 	}
 
-	const accessDecision = decideAccess(providerSubscription, syncedAt, logger);
+	const creditedSubscription = await capCreditedPeriod(
+		trx,
+		storedSubscription.id,
+		providerSubscription,
+	);
+
+	const accessDecision = decideAccess(creditedSubscription, syncedAt, logger);
 
 	const syncedAccess = accessDecision === 'keep'
 		? await keepBeneficiaryAccesses({
@@ -172,10 +184,13 @@ export async function syncSubscription({
 		subscriptionState: {
 			provider_customer_id: providerSubscription.customerId,
 			provider_subscription_id: providerSubscription.subscriptionId,
-			status: providerSubscription.status,
-			current_period_end: providerSubscription.currentPeriodEnd,
+			status: creditedSubscription.status,
+			...providerSubscription.currentPeriodStart === undefined
+				? {}
+				: { current_period_start: providerSubscription.currentPeriodStart },
+			current_period_end: creditedSubscription.currentPeriodEnd,
 			cancel_at_period_end: isCancelRequested
-				|| providerSubscription.cancelAtPeriodEnd,
+				|| creditedSubscription.cancelAtPeriodEnd,
 		},
 		eventSource: isCancelRequested
 			? 'user_deleted'
@@ -183,11 +198,130 @@ export async function syncSubscription({
 		writtenAt: syncedAt,
 	});
 
+	if (isFirstSync && storedSubscription.checkout_credit !== null) {
+		await applyCheckoutCredit({
+			trx,
+			accessService,
+			creditedSubscription: storedSubscription,
+			currency: subscribedPlan.currency,
+			appliedAt: syncedAt,
+		});
+	}
+
 	return {
 		subscription: storedSubscription.id,
-		status: providerSubscription.status,
+		status: creditedSubscription.status,
 		...syncedAccess,
 	};
+}
+
+/**
+ * A subscription whose unused time became a credit ended then: a later sync
+ * of its provider's state, still running to its period end, grants nothing.
+ */
+async function capCreditedPeriod(
+	trx: Knex,
+	subscriptionId: number,
+	providerSubscription: ProviderSubscription,
+): Promise<ProviderSubscription> {
+	const newestCredit = await trx('subscription_events')
+		.select('date_created')
+		.where({ subscription: subscriptionId, source: 'credit_applied' })
+		.orderBy('date_created', 'desc')
+		.first();
+
+	if (newestCredit === undefined) {
+		return providerSubscription;
+	}
+
+	const creditedEnd = new Date(newestCredit.date_created);
+	const { currentPeriodEnd } = providerSubscription;
+
+	return {
+		...providerSubscription,
+		status: 'canceled',
+		cancelAtPeriodEnd: true,
+		currentPeriodEnd: currentPeriodEnd !== null
+			&& currentPeriodEnd < creditedEnd
+			? currentPeriodEnd
+			: creditedEnd,
+	};
+}
+
+type CheckoutCreditApply = {
+	trx: Knex;
+	accessService: AbstractService;
+	creditedSubscription: StoredSubscription;
+	currency: string;
+	appliedAt: Date;
+};
+
+/**
+ * The checkout promised a credit; the paid subscription now takes it from the
+ * payer's ending subscriptions, oldest first, never past that promise. Each
+ * one ends now: its time is paid back.
+ */
+async function applyCheckoutCredit({
+	trx,
+	accessService,
+	creditedSubscription,
+	currency,
+	appliedAt,
+}: CheckoutCreditApply): Promise<void> {
+	const { payer } = await trx('subscriptions')
+		.select('payer')
+		.where('id', creditedSubscription.id)
+		.first();
+
+	// knex reads a null payer as `is null`: it would credit strangers' rows.
+	if (payer === null) {
+		return;
+	}
+
+	const { creditShares } = await readResubscribeCredit(trx, {
+		payerId: payer,
+		currency,
+		creditedAt: appliedAt,
+	});
+
+	let leftCents = Math.round(Number(creditedSubscription.checkout_credit) * 100);
+
+	for (const creditShare of creditShares) {
+		if (leftCents === 0 || creditShare.subscriptionId === creditedSubscription.id) {
+			continue;
+		}
+
+		const appliedCents = Math.min(leftCents, creditShare.creditCents);
+
+		leftCents -= appliedCents;
+
+		await revokeBeneficiaryAccesses({
+			trx,
+			accessService,
+			subscriptionId: creditShare.subscriptionId,
+		});
+
+		await trx('subscriptions')
+			.where('id', creditShare.subscriptionId)
+			.update({
+				status: 'canceled',
+				current_period_end: appliedAt,
+				cancel_at_period_end: true,
+				date_updated: appliedAt,
+				user_updated: null,
+			});
+
+		await recordSubscriptionEvent(trx, {
+			subscriptionId: creditShare.subscriptionId,
+			status: 'canceled',
+			currentPeriodEnd: appliedAt,
+			cancelAtPeriodEnd: true,
+			amount: (appliedCents / 100).toFixed(2),
+			source: 'credit_applied',
+			userId: null,
+			recordedAt: appliedAt,
+		});
+	}
 }
 
 /**
@@ -595,6 +729,7 @@ async function writeSubscriptionState({
 	await recordSubscriptionEvent(trx, {
 		subscriptionId: storedSubscription.id,
 		status: subscriptionState.status,
+		currentPeriodStart: subscriptionState.current_period_start,
 		currentPeriodEnd: subscriptionState.current_period_end,
 		cancelAtPeriodEnd: subscriptionState.cancel_at_period_end,
 		source: eventSource,
@@ -613,7 +748,8 @@ function holdsSubscriptionState(
 		];
 
 		// The database hands a date and a boolean back in its own type.
-		if (fieldName === 'current_period_end') {
+		if (fieldName === 'current_period_start'
+			|| fieldName === 'current_period_end') {
 			return readPeriodTime(storedValue) === readPeriodTime(fieldValue);
 		}
 

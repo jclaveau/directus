@@ -4,6 +4,8 @@ export type ProviderSubscription = {
 	subscriptionId: string;
 	customerId: string;
 	status: string;
+	/** Unset when the provider does not say: the stored one is kept. */
+	currentPeriodStart?: Date | null;
 	currentPeriodEnd: Date | null;
 	cancelAtPeriodEnd: boolean;
 	/** The `subscriptions.id` the checkout wrote into the provider's metadata. */
@@ -55,6 +57,8 @@ export type CheckoutStart = {
 	interval: BillingInterval;
 	planName: string;
 	redirectUrl: string;
+	/** The payer's unused time, taken off what they pay; unset without one. */
+	creditCents?: number;
 };
 
 /**
@@ -84,6 +88,8 @@ export type PaidCheckout = {
 	amount: CheckoutAmount;
 	directusSubscription: number;
 	interval: BillingInterval;
+	/** Periods the checkout's credit paid: the first charge falls after them. */
+	coveredPeriods?: number;
 };
 
 /** A bill the provider issued: a Stripe invoice, a Mollie payment. */

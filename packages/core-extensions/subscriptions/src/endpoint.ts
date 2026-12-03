@@ -14,6 +14,7 @@ import { confirmOwnCheckout } from './members/confirm-own-checkout.js';
 import { createCheckout } from './members/create-checkout.js';
 import { listOwnInvoices } from './members/list-own-invoices.js';
 import { listOwnSubscriptions } from './members/list-own-subscriptions.js';
+import { previewCheckout } from './members/preview-checkout.js';
 import { archivePlan } from './plans/archive-plan.js';
 import { createProviders } from './providers/create-providers.js';
 import type { SubscriptionProviders } from './providers/types.js';
@@ -109,6 +110,23 @@ export const subscriptionsEndpoint = defineEndpoint(
 					response.json({ data: createdCheckout });
 				}, next);
 		});
+
+		router.post(
+			'/checkout/preview',
+			(request: AccountableRequest, response, next) => {
+				Promise.resolve()
+					.then(() => {
+						return previewCheckout({
+							database,
+							userId: request.accountability?.user ?? null,
+							requestBody: request.body,
+						});
+					})
+					.then((checkoutPreview) => {
+						response.json({ data: checkoutPreview });
+					}, next);
+			},
+		);
 
 		router.post(
 			'/checkout/confirm',
