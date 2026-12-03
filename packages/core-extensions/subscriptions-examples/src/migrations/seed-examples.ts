@@ -67,7 +67,8 @@ export const EXAMPLES_PLANS = [
 	},
 ];
 
-const PLAN_FIELDS = 'code,name,amount,currency,interval,beneficiaries_max';
+const PLAN_FIELDS = 'code,name,amount,currency,interval,beneficiaries_max'
+	+ ',features';
 
 /**
  * The plans, the policy they grant and the user who tries them in the module.
