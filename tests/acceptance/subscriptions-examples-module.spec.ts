@@ -490,7 +490,10 @@ test.describe('the in-page Stripe checkout', () => {
 		await subscribe(page, 'Basic', 'Stripe');
 		await page.getByRole('button', { name: 'Pay', exact: true }).click();
 
-		await expect(page.locator('.examples-activation')).toBeHidden(LINE_TIMEOUT);
+		const activationDialog = page.locator('.examples-activation');
+
+		await expect(activationDialog).toBeVisible(LINE_TIMEOUT);
+		await expect(activationDialog).toBeHidden(LINE_TIMEOUT);
 		expect(mostPendingConfirms).toBe(1);
 	});
 
