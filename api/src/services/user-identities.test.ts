@@ -276,6 +276,32 @@ test('a non-admin create outside a users write is refused (79 B)', async () => {
 	);
 });
 
+test(oneLine`
+	a non-admin create nested in another collection's write is refused (79 B)
+`, async () => {
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-new']);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-eve', role: 'staff', admin: false } as any,
+		nested: ['identity'],
+	}).createMany([
+		{ user: 'user-admin', kind: 'github', value: 'eve-oauth' },
+	]);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[{ user: 'user-admin', kind: 'github', value: 'eve-oauth' }],
+		{
+			preMutationError: new InvalidPayloadError({
+				reason: 'Only the register, login and invite flows write an'
+					+ ' identity',
+			}),
+		},
+	);
+});
+
 test('an admin create outside a users write goes through (79 B)', async () => {
 	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 		.mockResolvedValue(['identity-new']);
