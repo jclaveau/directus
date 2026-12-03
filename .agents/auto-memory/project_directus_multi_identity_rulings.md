@@ -863,3 +863,19 @@ logout call the provider that opened the session.
   race; `verifyPassword`'s skipped provider only matters for LDAP (oauth2/openid
   `verify` refuses a passwordless account anyway) → #619 point 8; the email no
   longer syncs to a unique column (`provider_email` not unique). Do not re-raise.
+- **Ruled 2026-12-03 (#772, round 14 security choices): 79 B, 80 C, 82 A',
+  83 A, 84 A; 81 open.** Not built yet (a ruling is not a build go).
+  - 79 B — a non-admin create on directus_user_identities is refused outside a
+    nested users write. Why (jean): the user is the aggregate of its
+    identities (DDD), an identity is never written on its own.
+  - 80 C (jean's own) — no revert of a directus_user_identities revision at
+    all: `/utils/revert/<rev>` refuses it, whoever asks.
+  - 82 A' — the primary flag is refused on an unverified identity, unless the
+    account has no verified identity: then the first (oldest) one wins.
+  - 83 A — lookups compare LOWER(value) = LOWER(?), postgres folds both sides.
+  - 84 A — up() refuses, naming the password users holding an
+    external_identifier or auth_data the migration drops.
+  - 81 — jean's lean: with AUTH_<P>_REQUIRE_VERIFIED_EMAIL=false the consumer
+    developer owns the check; the filter input carries `email_verified: false`
+    so the filter can refuse it. Open: the password register path feeds the
+    same filter with an address proven only after the register.
