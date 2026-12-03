@@ -123,22 +123,16 @@ function findPlanCard(page: Page, planName: string) {
 	return page.locator(`.examples-plan[data-plan="${planName}"]`);
 }
 
-function findPeriodButton(page: Page, planName: string, periodLabel: string) {
+function findPriceButton(page: Page, planName: string, billingPeriod: string) {
 	return findPlanCard(page, planName)
-		.getByRole('button', { name: periodLabel, exact: true });
+		.locator(`.examples-price[data-period="${billingPeriod}"]`);
 }
 
-function findHoverNeedle(page: Page, billingPeriod: string) {
-	return page.locator(`.examples-hover-needle[data-period="${billingPeriod}"]`);
+function findAmountSlider(page: Page) {
+	return page.locator('.examples-slider input[type="range"]');
 }
 
-function findAmountSlider(page: Page, billingPeriod = 'monthly') {
-	return page.locator(
-		`.examples-slider[data-period="${billingPeriod}"] input[type="range"]`,
-	);
-}
-
-/** Clicks the plan's Monthly button, or types the amount when one is given. */
+/** Clicks the plan's monthly price, or types the amount when one is given. */
 async function subscribe(
 	page: Page,
 	planName: string,
@@ -148,11 +142,11 @@ async function subscribe(
 	await openModule(page);
 
 	if (typedAmount === undefined) {
-		await findPeriodButton(page, planName, 'Monthly')
+		await findPriceButton(page, planName, 'monthly')
 			.click();
 	}
 	else {
-		await page.getByLabel('Monthly amount', { exact: true })
+		await page.getByLabel('Amount', { exact: true })
 			.fill(typedAmount);
 	}
 
@@ -251,14 +245,50 @@ test('the module lists the sample plans at their price', async ({ page }) => {
 	await openModule(page);
 
 	await expect(page.locator('.examples-line')).toHaveText([
-		'Basic 10.00 EUR / month · 1 seat',
-		'Basic 100.00 EUR / year · 1 seat',
-		'Team 25.00 EUR / month · 3 seats',
-		'Team 250.00 EUR / year · 3 seats',
-		'Pro 50.00 EUR / month · 10 seats',
-		'Pro 500.00 EUR / year · 10 seats',
+		'Basic',
+		'Team',
+		'Pro',
 		'You have no subscription',
 	], LINE_TIMEOUT);
+
+	await expect(page.locator('.examples-price')).toHaveText([
+		'10 € / mo',
+		'100 € / yr',
+		'25 € / mo',
+		'250 € / yr',
+		'50 € / mo',
+		'500 € / yr',
+	]);
+});
+
+test('a plan card lists its features', async ({ page }) => {
+	await openModule(page);
+
+	await expect(findPlanCard(page, 'Team').locator('.examples-features li'))
+		.toHaveText(['3 seats', 'Shared workspace', 'Email support'], LINE_TIMEOUT);
+});
+
+test('a plan with no features shows no list', async ({ page }) => {
+	await callAdminApi('PATCH', '/items/subscription_plans', {
+		query: { filter: { name: { _eq: 'Pro' } } },
+		data: { features: null },
+	});
+
+	try {
+		await openModule(page);
+
+		await expect(findPlanCard(page, 'Pro')
+			.locator('.examples-price')).toHaveCount(2, LINE_TIMEOUT);
+
+		await expect(findPlanCard(page, 'Pro')
+			.locator('.examples-features')).toHaveCount(0);
+	}
+	finally {
+		await callAdminApi('PATCH', '/items/subscription_plans', {
+			query: { filter: { name: { _eq: 'Pro' } } },
+			data: { features: ['10 seats', 'Shared workspace', 'Priority support'] },
+		});
+	}
 });
 
 test('the module advises Stripe when Mollie fails', async ({ page }) => {
@@ -483,90 +513,92 @@ test.describe('the in-page Mollie checkout', () => {
 	});
 });
 
-// The price sliders' scenarios, on the sample plans Basic 10, Team 25 and
-// Pro 50 a month, 100, 250 and 500 a year: the sliders end at 60 and 600.
-// Each card holds a Monthly and a Yearly button; the slider, input or button
-// touched last decides the pick.
-test.describe('the price sliders', () => {
+// The price slider's scenarios, on the sample plans Basic 10, Team 25 and
+// Pro 50 a month, 100, 250 and 500 a year. Each card holds a monthly and a
+// yearly price button: a click picks its period, whose slider ends at 60 or
+// 600, and resets the amount to its price.
+test.describe('the price slider', () => {
 	test.beforeEach(async ({ page }) => {
 		await openModule(page);
 
-		await page.getByLabel('Monthly amount', { exact: true })
+		await page.getByLabel('Amount', { exact: true })
 			.fill('30');
 
 		await expect(findAmountSlider(page)).toHaveValue('30', LINE_TIMEOUT);
 	});
 
-	test('hovering a card adds a second needle at its price', async ({ page }) => {
-		await findPlanCard(page, 'Team')
-			.hover({ position: { x: 4, y: 4 } });
+	test('the slider starts monthly, ending at 60', async ({ page }) => {
+		await expect(page.locator('.examples-slider'))
+			.toHaveAttribute('data-period', 'monthly');
 
-		await expect(findHoverNeedle(page, 'monthly'))
-			.toHaveAttribute('data-amount', '25');
-
-		await expect(findAmountSlider(page)).toHaveValue('30');
-
-		await expect(page.locator('.examples-pick'))
-			.toHaveText('Team monthly, with 5.00 EUR extra');
+		await expect(findAmountSlider(page)).toHaveAttribute('max', '60');
+		await expect(page.locator('.examples-amount')).toContainText('€ / month');
 	});
 
-	test('leaving the hovered card removes its needle', async ({ page }) => {
-		await findPlanCard(page, 'Team')
-			.hover({ position: { x: 4, y: 4 } });
-
-		await page.locator('.examples-pick')
-			.hover();
-
-		await expect(findHoverNeedle(page, 'monthly')).toHaveCount(0);
-		await expect(findAmountSlider(page)).toHaveValue('30');
-	});
-
-	test('hovering a Yearly button needles the yearly slider', async ({ page }) => {
-		await findPeriodButton(page, 'Team', 'Yearly')
-			.hover();
-
-		await expect(findHoverNeedle(page, 'yearly'))
-			.toHaveAttribute('data-amount', '250');
-
-		await expect(findHoverNeedle(page, 'monthly')).toHaveCount(0);
-		await expect(findAmountSlider(page, 'yearly')).toHaveValue('100');
-	});
-
-	test('clicking a Monthly button sets that amount', async ({ page }) => {
-		await findPeriodButton(page, 'Pro', 'Monthly')
+	test('a monthly price picks its plan at its price', async ({ page }) => {
+		await findPriceButton(page, 'Pro', 'monthly')
 			.click();
-
-		await page.locator('.examples-pick')
-			.hover();
 
 		await expect(findAmountSlider(page)).toHaveValue('50');
 
-		await expect(page.getByLabel('Monthly amount', { exact: true }))
+		await expect(page.getByLabel('Amount', { exact: true }))
 			.toHaveValue('50');
 
 		await expect(page.locator('.examples-pick')).toHaveText('Pro monthly');
-
-		await expect(page.locator('.examples-plan[data-unlocked="true"]'))
-			.toHaveCount(3);
 	});
 
-	test('clicking Team Yearly picks Team yearly', async ({ page }) => {
-		await findPeriodButton(page, 'Team', 'Yearly')
+	test('a yearly price moves the slider to the year', async ({ page }) => {
+		await findPriceButton(page, 'Team', 'yearly')
 			.click();
+
+		await expect(page.locator('.examples-slider'))
+			.toHaveAttribute('data-period', 'yearly');
+
+		await expect(findAmountSlider(page)).toHaveAttribute('max', '600');
+		await expect(findAmountSlider(page)).toHaveValue('250');
+		await expect(page.locator('.examples-amount')).toContainText('€ / year');
+		await expect(page.locator('.examples-pick')).toHaveText('Team yearly');
+	});
+
+	test('hovering a price of the picked period adds a needle', async ({ page }) => {
+		await findPriceButton(page, 'Team', 'monthly')
+			.hover();
+
+		await expect(page.locator('.examples-hover-needle'))
+			.toHaveAttribute('data-amount', '25');
+
+		await expect(findAmountSlider(page)).toHaveValue('30');
+	});
+
+	test('leaving the hovered price removes its needle', async ({ page }) => {
+		await findPriceButton(page, 'Team', 'monthly')
+			.hover();
 
 		await page.locator('.examples-pick')
 			.hover();
 
-		await expect(findAmountSlider(page, 'yearly')).toHaveValue('250');
+		await expect(page.locator('.examples-hover-needle')).toHaveCount(0);
 		await expect(findAmountSlider(page)).toHaveValue('30');
-		await expect(page.locator('.examples-pick')).toHaveText('Team yearly');
+	});
+
+	test('hovering a price of the other period only highlights it', async ({
+		page,
+	}) => {
+		await findPriceButton(page, 'Team', 'yearly')
+			.hover();
+
+		await expect(findPriceButton(page, 'Team', 'yearly'))
+			.toHaveAttribute('data-hovered', 'true');
+
+		await expect(page.locator('.examples-hover-needle')).toHaveCount(0);
+		await expect(findAmountSlider(page)).toHaveValue('30');
 	});
 
 	test('dragging to 35 picks Team with 10 extra', async ({ page }) => {
 		await findAmountSlider(page)
 			.fill('35');
 
-		await expect(page.getByLabel('Monthly amount', { exact: true }))
+		await expect(page.getByLabel('Amount', { exact: true }))
 			.toHaveValue('35');
 
 		await expect(page.locator('.examples-pick'))
@@ -577,7 +609,7 @@ test.describe('the price sliders', () => {
 	});
 
 	test('typing past the end pins the needle there', async ({ page }) => {
-		await page.getByLabel('Monthly amount', { exact: true })
+		await page.getByLabel('Amount', { exact: true })
 			.fill('130');
 
 		await expect(findAmountSlider(page)).toHaveValue('60');
@@ -587,7 +619,7 @@ test.describe('the price sliders', () => {
 	});
 
 	test('typing under the cheapest plan disables checkout', async ({ page }) => {
-		await page.getByLabel('Monthly amount', { exact: true })
+		await page.getByLabel('Amount', { exact: true })
 			.fill('5');
 
 		await expect(findAmountSlider(page)).toHaveValue('5');
@@ -605,61 +637,38 @@ test.describe('the price sliders', () => {
 			.toBeDisabled();
 	});
 
-	test('the yearly slider at 300 picks Team yearly', async ({ page }) => {
-		await findAmountSlider(page, 'yearly')
-			.fill('300');
+	test('hovered, picked and unlocked prices differ', async ({ page }) => {
+		await findPriceButton(page, 'Pro', 'monthly')
+			.hover();
 
-		await expect(page.getByLabel('Yearly amount', { exact: true }))
-			.toHaveValue('300');
+		const basicPrice = findPriceButton(page, 'Basic', 'monthly');
+		const teamPrice = findPriceButton(page, 'Team', 'monthly');
+		const proPrice = findPriceButton(page, 'Pro', 'monthly');
 
-		await expect(page.locator('.examples-pick'))
-			.toHaveText('Team yearly, with 50.00 EUR extra');
-	});
+		await expect(basicPrice).toHaveAttribute('data-unlocked', 'true');
+		await expect(basicPrice).toHaveAttribute('data-picked', 'false');
+		await expect(teamPrice).toHaveAttribute('data-picked', 'true');
+		await expect(proPrice).toHaveAttribute('data-hovered', 'true');
+		await expect(proPrice).toHaveAttribute('data-unlocked', 'false');
 
-	test('the monthly slider touched last decides the pick', async ({ page }) => {
-		await findAmountSlider(page, 'yearly')
-			.fill('300');
-
-		await findAmountSlider(page)
-			.fill('30');
-
-		await expect(page.locator('.examples-pick'))
-			.toHaveText('Team monthly, with 5.00 EUR extra');
-	});
-
-	test('hovered, picked and unlocked cards differ', async ({ page }) => {
-		await findPlanCard(page, 'Pro')
-			.hover({ position: { x: 4, y: 4 } });
-
-		const basicCard = findPlanCard(page, 'Basic');
-		const teamCard = findPlanCard(page, 'Team');
-		const proCard = findPlanCard(page, 'Pro');
-
-		await expect(basicCard).toHaveAttribute('data-unlocked', 'true');
-		await expect(basicCard).toHaveAttribute('data-picked', 'false');
-		await expect(teamCard).toHaveAttribute('data-picked', 'true');
-		await expect(proCard).toHaveAttribute('data-hovered', 'true');
-		await expect(proCard).toHaveAttribute('data-unlocked', 'false');
-		await expect(proCard).toHaveCSS('outline-style', 'solid');
-		await expect(teamCard).toHaveCSS('outline-style', 'none');
-
-		const readBackground = (planCard: typeof basicCard) => {
-			return planCard.evaluate((cardElement) => {
-				return getComputedStyle(cardElement).backgroundColor;
+		const readOutlineColor = (priceButton: typeof basicPrice) => {
+			return priceButton.evaluate((buttonElement) => {
+				return getComputedStyle(buttonElement).outlineColor;
 			});
 		};
 
-		expect(await readBackground(teamCard))
-			.not.toBe(await readBackground(basicCard));
+		expect(await readOutlineColor(basicPrice))
+			.not.toBe(await readOutlineColor(proPrice));
 
-		const readBorder = (planCard: typeof basicCard) => {
-			return planCard.evaluate((cardElement) => {
-				return getComputedStyle(cardElement).borderTopColor;
-			});
+		const readBorderColor = (planName: string) => {
+			return findPlanCard(page, planName)
+				.evaluate((cardElement) => {
+					return getComputedStyle(cardElement).borderTopColor;
+				});
 		};
 
-		expect(await readBorder(basicCard))
-			.not.toBe(await readBorder(proCard));
+		expect(await readBorderColor('Basic'))
+			.not.toBe(await readBorderColor('Team'));
 	});
 });
 
@@ -670,12 +679,9 @@ test(
 		await pickOutcome(page, 'Mollie', 'canceled');
 
 		await expect(page.locator('.examples-line')).toHaveText([
-			'Basic 10.00 EUR / month · 1 seat',
-			'Basic 100.00 EUR / year · 1 seat',
-			'Team 25.00 EUR / month · 3 seats',
-			'Team 250.00 EUR / year · 3 seats',
-			'Pro 50.00 EUR / month · 10 seats',
-			'Pro 500.00 EUR / year · 10 seats',
+			'Basic',
+			'Team',
+			'Pro',
 			'You have no subscription',
 		], LINE_TIMEOUT);
 	},

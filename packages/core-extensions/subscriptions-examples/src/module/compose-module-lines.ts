@@ -5,6 +5,7 @@ export type ExamplesPlan = {
 	currency: string;
 	interval: string | Record<string, number>;
 	beneficiaries_max: number | null;
+	features?: unknown;
 };
 
 /** One row of `GET /subscriptions/mine`; managers also get the price. */
@@ -191,51 +192,102 @@ export function filterPeriodPlans(
 }
 
 /**
- * Each slider's own amount and the period touched last, by its slider, its
- * input or a card's period button: that period decides the pick.
+ * The period of the price button clicked last and the amount typed or slid:
+ * the slider follows that period, the pick reads only its plans.
  */
 export type BillingChoice = {
-	touchedPeriod: BillingPeriod;
-	periodAmounts: Record<BillingPeriod, string>;
+	pickedPeriod: BillingPeriod;
+	amountText: string;
 };
 
-export function slidePeriodAmount(
-	billingChoice: BillingChoice,
-	billingPeriod: BillingPeriod,
-	amountText: string,
-): BillingChoice {
+/** A price button picks its plan's period and resets the amount to its price. */
+export function clickPricePlan(examplesPlan: ExamplesPlan): BillingChoice {
 	return {
-		touchedPeriod: billingPeriod,
-		periodAmounts: {
-			...billingChoice.periodAmounts,
-			[billingPeriod]: amountText,
-		},
+		pickedPeriod: readBillingPeriod(examplesPlan),
+		amountText: String(readPlanCents(examplesPlan) / 100),
 	};
 }
 
-/** The clicked plan's slider moves to its price; its period is touched. */
-export function clickPeriodPlan(
-	billingChoice: BillingChoice,
-	examplesPlan: ExamplesPlan,
-): BillingChoice {
-	return slidePeriodAmount(
-		billingChoice,
-		readBillingPeriod(examplesPlan),
-		String(readPlanCents(examplesPlan) / 100),
-	);
-}
-
-/** The highest plan of the touched period its slider's amount unlocks. */
-export function pickTouchedPlan(
+/** The highest plan of the picked period the amount unlocks. */
+export function pickChosenPlan(
 	examplesPlans: ExamplesPlan[],
 	billingChoice: BillingChoice,
 ): AmountPick | null {
-	const { touchedPeriod, periodAmounts } = billingChoice;
-
 	return pickAmountPlan(
-		filterPeriodPlans(examplesPlans, touchedPeriod),
-		readAmountCents(periodAmounts[touchedPeriod]),
+		filterPeriodPlans(examplesPlans, billingChoice.pickedPeriod),
+		readAmountCents(billingChoice.amountText),
 	);
+}
+
+/** Monthly 50 € on top ends at 60, yearly 500 € at 600. */
+export function readPeriodSliderEnd(
+	examplesPlans: ExamplesPlan[],
+	billingPeriod: BillingPeriod,
+): number {
+	return readSliderEndAmount(filterPeriodPlans(examplesPlans, billingPeriod));
+}
+
+const CURRENCY_SIGNS: Record<string, string> = {
+	EUR: '€',
+	USD: '$',
+	GBP: '£',
+};
+
+/** `€` for EUR; a currency with no sign shows its code. */
+export function readCurrencySign(currencyCode: string): string {
+	return CURRENCY_SIGNS[currencyCode] ?? currencyCode;
+}
+
+const PERIOD_SHORT_UNITS: Record<BillingPeriod, string> = {
+	monthly: 'mo',
+	yearly: 'yr',
+};
+
+const PERIOD_LONG_UNITS: Record<BillingPeriod, string> = {
+	monthly: 'month',
+	yearly: 'year',
+};
+
+/** `25 € / mo`, `250 € / yr`: the cents only when the price has some. */
+export function composePriceButtonLabel(examplesPlan: ExamplesPlan): string {
+	const planCents = readPlanCents(examplesPlan);
+
+	const priceText = planCents % 100 === 0
+		? String(planCents / 100)
+		: formatAmount(planCents / 100);
+
+	return `${priceText} ${readCurrencySign(examplesPlan.currency)}`
+		+ ` / ${PERIOD_SHORT_UNITS[readBillingPeriod(examplesPlan)]}`;
+}
+
+/** What the amount input appends: `€ / month`, `€ / year`. */
+export function composeAmountUnit(
+	currencyCode: string,
+	billingPeriod: BillingPeriod,
+): string {
+	return `${readCurrencySign(currencyCode)}`
+		+ ` / ${PERIOD_LONG_UNITS[billingPeriod]}`;
+}
+
+/** A plan with no features lists none; any other shape is refused by name. */
+export function readPlanFeatures(examplesPlan: ExamplesPlan): string[] {
+	const planFeatures = examplesPlan.features;
+
+	if (planFeatures === undefined || planFeatures === null) {
+		return [];
+	}
+
+	const isFeatureList = Array.isArray(planFeatures)
+		&& planFeatures.every((planFeature) => typeof planFeature === 'string');
+
+	if (!isFeatureList) {
+		throw new Error(
+			`Plan ${JSON.stringify(examplesPlan.code)} lists features`
+			+ ` ${JSON.stringify(planFeatures)}, not an array of strings`,
+		);
+	}
+
+	return planFeatures;
 }
 
 /** One card per plan name, holding its plan of each period. */
@@ -264,9 +316,18 @@ export function groupPlanCards(examplesPlans: ExamplesPlan[]): PlanCard[] {
 	return planCards;
 }
 
+/** A card lists its monthly plan's features, or its yearly one's alone. */
+export function readCardFeatures(planCard: PlanCard): string[] {
+	const listedPlan = planCard.periodPlans.monthly ?? planCard.periodPlans.yearly;
+
+	return listedPlan === undefined
+		? []
+		: readPlanFeatures(listedPlan);
+}
+
 /**
- * Where the hovered plan's needle sits on a period's slider, as a percent of
- * the slider; null when no plan of that period is hovered.
+ * Where the hovered plan's needle sits on the slider of the picked period, as
+ * a percent of it; null when the hovered plan bills another period.
  */
 export function readHoverNeedlePercent(
 	hoveredPlan: ExamplesPlan | null,

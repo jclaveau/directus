@@ -123,12 +123,14 @@ describe('seedExamples', () => {
 			{
 				collection: 'subscription_plans',
 				action: 'read',
-				fields: 'code,name,amount,currency,interval,beneficiaries_max',
+				fields: 'code,name,amount,currency,interval,beneficiaries_max'
+					+ ',features',
 			},
 			{
 				collection: 'subscription_plans',
 				action: 'read',
-				fields: 'code,name,amount,currency,interval,beneficiaries_max',
+				fields: 'code,name,amount,currency,interval,beneficiaries_max'
+					+ ',features',
 			},
 			{ collection: 'directus_users', action: 'read', fields: 'id,email' },
 			{

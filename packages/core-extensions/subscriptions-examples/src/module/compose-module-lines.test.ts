@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import {
-	clickPeriodPlan,
+	clickPricePlan,
+	composeAmountUnit,
+	composePriceButtonLabel,
 	composeInvoiceLine,
 	composePlanLine,
 	composeSeatLine,
@@ -13,12 +15,14 @@ import {
 	groupPlanCards,
 	normalizeCustomAmount,
 	pickAmountPlan,
-	pickTouchedPlan,
+	pickChosenPlan,
 	readAmountCents,
 	readBillingPeriod,
+	readCardFeatures,
 	readHoverNeedlePercent,
+	readPeriodSliderEnd,
+	readPlanFeatures,
 	readSliderEndAmount,
-	slidePeriodAmount,
 } from './compose-module-lines.js';
 
 describe('formatInterval', () => {
@@ -505,43 +509,25 @@ describe('filterPeriodPlans', () => {
 	});
 });
 
-describe('slidePeriodAmount', () => {
-	test('the yearly slider is touched last and keeps the monthly amount', () => {
-		expect(slidePeriodAmount({
-			touchedPeriod: 'monthly',
-			periodAmounts: { monthly: '30', yearly: '100' },
-		}, 'yearly', '300')).toEqual({
-			touchedPeriod: 'yearly',
-			periodAmounts: { monthly: '30', yearly: '300' },
-		});
-	});
-});
-
-describe('clickPeriodPlan', () => {
-	test('a yearly card sets the yearly amount to its price', () => {
-		expect(clickPeriodPlan({
-			touchedPeriod: 'yearly',
-			periodAmounts: { monthly: '30', yearly: '100' },
-		}, {
+describe('clickPricePlan', () => {
+	test('a yearly price button picks yearly at its price', () => {
+		expect(clickPricePlan({
 			code: 'team-year',
 			name: 'Team',
 			amount: '250.00',
 			currency: 'EUR',
 			interval: '{"months":12}',
 			beneficiaries_max: 3,
-		})).toEqual({
-			touchedPeriod: 'yearly',
-			periodAmounts: { monthly: '30', yearly: '250' },
-		});
+		})).toEqual({ pickedPeriod: 'yearly', amountText: '250' });
 	});
 });
 
-describe('pickTouchedPlan', () => {
+describe('pickChosenPlan', () => {
 	test.each([
-		['monthly', { code: 'team-month', extraCents: 500 }],
+		['monthly', { code: 'pro-month', extraCents: 25000 }],
 		['yearly', { code: 'team-year', extraCents: 5000 }],
-	])('picks from the %s slider: %j', (touchedPeriod, expectedPick) => {
-		expect(pickTouchedPlan([
+	])('picks from the %s plans at 300: %j', (pickedPeriod, expectedPick) => {
+		expect(pickChosenPlan([
 			{
 				code: 'basic-month',
 				name: 'Basic',
@@ -591,16 +577,16 @@ describe('pickTouchedPlan', () => {
 				beneficiaries_max: 10,
 			},
 		], {
-			touchedPeriod: touchedPeriod as 'monthly' | 'yearly',
-			periodAmounts: { monthly: '30', yearly: '300' },
+			pickedPeriod: pickedPeriod as 'monthly' | 'yearly',
+			amountText: '300',
 		})).toMatchObject({
 			pickedPlan: { code: expectedPick.code },
 			extraCents: expectedPick.extraCents,
 		});
 	});
 
-	test('picks nothing under the touched period\'s cheapest plan', () => {
-		expect(pickTouchedPlan([
+	test('picks nothing under the picked period\'s cheapest plan', () => {
+		expect(pickChosenPlan([
 			{
 				code: 'basic-month',
 				name: 'Basic',
@@ -650,8 +636,8 @@ describe('pickTouchedPlan', () => {
 				beneficiaries_max: 10,
 			},
 		], {
-			touchedPeriod: 'yearly',
-			periodAmounts: { monthly: '30', yearly: '90' },
+			pickedPeriod: 'yearly',
+			amountText: '90',
 		})).toBeNull();
 	});
 });
@@ -746,5 +732,149 @@ describe('readHoverNeedlePercent', () => {
 
 	test('shows no needle without a hovered plan', () => {
 		expect(readHoverNeedlePercent(null, 'monthly', 60)).toBeNull();
+	});
+});
+
+describe('readPeriodSliderEnd', () => {
+	test.each([
+		['monthly', 60],
+		['yearly', 600],
+	])('ends the %s slider at %j', (billingPeriod, sliderEndAmount) => {
+		expect(readPeriodSliderEnd([
+			{
+				code: 'pro-month',
+				name: 'Pro',
+				amount: 50,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 10,
+			},
+			{
+				code: 'pro-year',
+				name: 'Pro',
+				amount: 500,
+				currency: 'EUR',
+				interval: '{"months":12}',
+				beneficiaries_max: 10,
+			},
+		], billingPeriod as 'monthly' | 'yearly')).toBe(sliderEndAmount);
+	});
+});
+
+describe('composePriceButtonLabel', () => {
+	test.each([
+		['25.00', 'EUR', '{"months":1}', '25 € / mo'],
+		['250', 'EUR', '{"months":12}', '250 € / yr'],
+		['24.90', 'USD', '{"months":1}', '24.90 $ / mo'],
+		['30', 'CHF', '{"months":12}', '30 CHF / yr'],
+	])('labels %j %s every %s: %j', (
+		planAmount,
+		currencyCode,
+		planInterval,
+		buttonLabel,
+	) => {
+		expect(composePriceButtonLabel({
+			code: 'team',
+			name: 'Team',
+			amount: planAmount,
+			currency: currencyCode,
+			interval: planInterval,
+			beneficiaries_max: 3,
+		})).toBe(buttonLabel);
+	});
+});
+
+describe('composeAmountUnit', () => {
+	test.each([
+		['monthly', '€ / month'],
+		['yearly', '€ / year'],
+	])('appends the %s unit: %j', (billingPeriod, amountUnit) => {
+		expect(composeAmountUnit('EUR', billingPeriod as 'monthly' | 'yearly'))
+			.toBe(amountUnit);
+	});
+});
+
+describe('readPlanFeatures', () => {
+	test.each([
+		[undefined, []],
+		[null, []],
+		[['1 seat', 'Email support'], ['1 seat', 'Email support']],
+	])('reads features %j as %j', (planFeatures, featureLines) => {
+		expect(readPlanFeatures({
+			code: 'basic-month',
+			name: 'Basic',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+			beneficiaries_max: 1,
+			features: planFeatures,
+		})).toEqual(featureLines);
+	});
+
+	test('refuses features that are not an array of strings', () => {
+		expect(() => {
+			return readPlanFeatures({
+				code: 'basic-month',
+				name: 'Basic',
+				amount: 10,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 1,
+				features: '["1 seat"]',
+			});
+		}).toThrow(new Error(
+			'Plan "basic-month" lists features "[\\"1 seat\\"]",'
+			+ ' not an array of strings',
+		));
+	});
+});
+
+describe('readCardFeatures', () => {
+	test('lists the monthly plan\'s features', () => {
+		expect(readCardFeatures({
+			cardName: 'Team',
+			periodPlans: {
+				monthly: {
+					code: 'team-month',
+					name: 'Team',
+					amount: 25,
+					currency: 'EUR',
+					interval: '{"months":1}',
+					beneficiaries_max: 3,
+					features: ['3 seats'],
+				},
+				yearly: {
+					code: 'team-year',
+					name: 'Team',
+					amount: 250,
+					currency: 'EUR',
+					interval: '{"months":12}',
+					beneficiaries_max: 3,
+					features: ['3 seats', 'Yearly only'],
+				},
+			},
+		})).toEqual(['3 seats']);
+	});
+
+	test('lists the yearly plan\'s features on a yearly-only card', () => {
+		expect(readCardFeatures({
+			cardName: 'Pro',
+			periodPlans: {
+				yearly: {
+					code: 'pro-year',
+					name: 'Pro',
+					amount: 500,
+					currency: 'EUR',
+					interval: '{"months":12}',
+					beneficiaries_max: 10,
+					features: ['10 seats'],
+				},
+			},
+		})).toEqual(['10 seats']);
+	});
+
+	test('lists nothing on a card with no plan', () => {
+		expect(readCardFeatures({ cardName: 'Gold', periodPlans: {} }))
+			.toEqual([]);
 	});
 });
