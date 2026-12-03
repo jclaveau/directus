@@ -1479,7 +1479,10 @@ fields:
     public_registration_role_note:
       This role is assigned to users who register using this method. Does not affect already registered users.
     public_registration_email_filter: Email Address Filter
-    public_registration_email_filter_note: Only email addresses matching this filter can register.
+    public_registration_email_filter_note: >-
+      Only email addresses matching this filter can register. The filter also reads
+      email_verified: true when the SSO provider proved the address, or when
+      registering sends a verification email.
     public_registration_verify_email: Verify Email
     public_registration_verify_email_note:
       Sends an email to the registering user asking them to click on a verification link before they can sign in.

@@ -714,7 +714,13 @@ export class UsersService extends ItemsService {
 			last_name,
 		};
 
-		if (emailFilter && validatePayload(emailFilter, { email: input.email }).length !== 0) {
+		// 81 C: a mailed verification proves the address before the first login
+		const filteredInput = {
+			email: input.email,
+			email_verified: hasEmailVerification,
+		};
+
+		if (emailFilter && validatePayload(emailFilter, filteredInput).length !== 0) {
 			await stall(STALL_TIME, timeStart);
 			throw new ForbiddenError({
 				reason: 'Invalid payload',

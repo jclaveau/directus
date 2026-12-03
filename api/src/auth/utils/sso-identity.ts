@@ -30,6 +30,7 @@ import {
 	IDENTITIES_COLLECTION,
 	EMAIL_IDENTITY_KIND,
 } from './user-identities.js';
+import { isEmailVouched } from './verified-email.js';
 
 /**
  * The keys of the `auth.create` / `auth.update` hook payloads that land on the
@@ -258,9 +259,13 @@ export async function registerSsoAccount(
 	const emailFilter = settings.public_registration_email_filter;
 
 	// Point 2 A: the filter the email register applies, on the address that
-	// lands on the account
-	if (emailFilter
-		&& validatePayload(emailFilter, { email: accountEmail }).length !== 0) {
+	// lands on the account; 81 C: and whether the provider proved it
+	const filteredInput = {
+		email: accountEmail,
+		email_verified: isEmailVouched(ssoProfile.emailVerifiedClaim),
+	};
+
+	if (emailFilter && validatePayload(emailFilter, filteredInput).length !== 0) {
 		throw new ForbiddenError({ reason: 'Invalid payload' });
 	}
 
