@@ -881,3 +881,16 @@ logout call the provider that opened the session.
     in: the consumer developer owns that check in the filter. Password:
     `public_registration_verify_email` (the mailed link proves it). Gotcha: a
     filter on a key the input lacks passes `_eq` — test the refusing case.
+- **Ruled 2026-12-03 (#772): 78 D, 90 now; 88 A' agreed in principle.**
+  - 78 D (jean: KISS) — `provider_email` becomes `email`, filled on every
+    row (an email row copies its value); the migration rewrites
+    `_eq $CURRENT_USER.email` → `_in $CURRENT_USER.identities.email`. An
+    unverified address matches too: filtering on verified addresses is OOS.
+    Why not a verified test: `$CURRENT_USER` is read by `readOne(user,
+    { fields })` (fetch-dynamic-variable-data.ts), a field list, no filter.
+  - 90 now — an admin `POST /users` may set `verified: true` (import flows
+    need it), as upstream let an admin set email/provider freely.
+  - 88 A' — a permission grant never writes an identity; the email kind's own
+    endpoints (register, /users/me/identities, invite) do, like the SSO
+    protocols. Invite is left alone: the multi-role PR reshapes it.
+  - 86 waits on 78/88 being built.
