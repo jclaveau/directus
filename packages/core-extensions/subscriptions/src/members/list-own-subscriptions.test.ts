@@ -156,6 +156,48 @@ describe('listOwnSubscriptions', () => {
 		]);
 	});
 
+	test('tells a beneficiary whether its seat holds its access', async () => {
+		await database('subscriptions').insert([1, 2].map(() => {
+			return {
+				plan: 1,
+				provider: 'stripe',
+				status: 'active',
+				date_created: '2026-11-01T00:00:00.000Z',
+				date_updated: '2026-11-01T00:00:00.000Z',
+			};
+		}));
+
+		await database('subscription_beneficiaries').insert([
+			{ subscription: 1, user: 'user-friend', access: 'access-1' },
+			{ subscription: 2, user: 'user-friend', access: null },
+		]);
+
+		expect(await listOwnSubscriptions(database, 'user-friend')).toEqual([
+			{
+				id: 2,
+				plan: { code: 'pro', name: 'Pro' },
+				provider: 'stripe',
+				status: 'active',
+				current_period_end: null,
+				cancel_at_period_end: false,
+				continues: null,
+				roles: ['beneficiary'],
+				access_granted: false,
+			},
+			{
+				id: 1,
+				plan: { code: 'pro', name: 'Pro' },
+				provider: 'stripe',
+				status: 'active',
+				current_period_end: null,
+				cancel_at_period_end: false,
+				continues: null,
+				roles: ['beneficiary'],
+				access_granted: true,
+			},
+		]);
+	});
+
 	test('lists a resumed row as its ongoing continuation only', async () => {
 		await database('subscriptions').insert([
 			{
