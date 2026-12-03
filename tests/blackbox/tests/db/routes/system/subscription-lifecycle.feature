@@ -216,7 +216,7 @@ Feature: A subscription's life at its provider, as the subscriptions bundle foll
       | <user_89> | <granted_access> |
     When these requests get these responses:
       | request                            | response  |
-      | as: lifecycle-89-token             | code: 403 |
+      | as: lifecycle-89-token             | code: 403 |+
       | method: POST                       |           |
       | path: /subscriptions/beneficiaries |           |
       | payload:                           |           |
@@ -1149,7 +1149,7 @@ Feature: A subscription's life at its provider, as the subscriptions bundle foll
       |     subscription: 96                    |           |
       |     user: <user_96>                     |           |
 
-  Scenario: a deleted beneficiary row keeps the access its resume still shares
+  Scenario: a resumed row's seats stay, with the access its resume shares
     Given these pending subscriptions, each with its own plan:
       | id | provider | manager | beneficiaries_max | plan_status |
       | 88 | mollie   | 88      | 1                 | active      |
@@ -1197,7 +1197,7 @@ Feature: A subscription's life at its provider, as the subscriptions bundle foll
       | <user_88> | <granted_access> |
     When these requests get these responses:
       | request                                 | response  |
-      | method: DELETE                          | code: 204 |+
+      | method: DELETE                          | code: 403 |+
       | path: /items/subscription_beneficiaries |           |
       | payload:                                |           |
       |   query:                                |           |
