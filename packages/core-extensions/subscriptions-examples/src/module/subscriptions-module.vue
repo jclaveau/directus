@@ -998,7 +998,10 @@ onUnmounted(() => {
         <v-notice type="info">
           <span class="examples-advice">{{ PROVIDER_ADVICE_LINE }}</span>
         </v-notice>
-        <v-notice type="info">
+        <v-notice
+          v-if="liveSubscriptions.length === 0"
+          type="info"
+        >
           <span class="examples-line">{{ NO_SUBSCRIPTION_LINE }}</span>
         </v-notice>
       </template>
