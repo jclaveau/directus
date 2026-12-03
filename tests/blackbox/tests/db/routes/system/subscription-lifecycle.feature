@@ -169,6 +169,60 @@ Feature: A subscription's life at its provider, as the subscriptions bundle foll
       |                             |       extensions:                       |
       |                             |         code: NO_SUBSCRIPTION_TO_RESUME |
 
+  Scenario: a resumed Mollie row is locked, a remove from its continuation revokes
+    Given these pending subscriptions, each with its own plan:
+      | id | provider | manager | beneficiaries_max | plan_status |
+      | 89 | mollie   | 89      | 2                 | active      |
+    And Mollie holds this subscription:
+      | column                | value      |
+      | payment               | tr_chain   |
+      | customer              | cst_chain  |
+      | subscription          | sub_chain  |
+      | directus_subscription | 89         |
+      | status                | canceled   |
+      | paid_at               | 2099-01-01 |
+    And Mollie holds this mandate:
+      | column   | value     |
+      | mandate  | mdt_chain |
+      | customer | cst_chain |
+      | status   | valid     |
+    When Mollie sends these events:
+      | type         | entity   |
+      | payment.paid | tr_chain |
+    Then subscription sub_chain is eventually stored:
+      | status   | cancel_at_period_end | current_period_end       |
+      | canceled | true                 | 2099-02-01T00:00:00.000Z |
+    When these requests get these responses:
+      | request                     | response  |
+      | as: lifecycle-89-token      | code: 204 |+
+      | method: POST                |           |
+      | path: /subscriptions/resume |           |
+    Then subscription sub_chain_2 eventually continues sub_chain
+    And the beneficiaries of subscription sub_chain_2 are eventually:
+      | user      | access           |
+      | <user_89> | <granted_access> |
+    When these requests get these responses:
+      | request                            | response  |
+      | as: lifecycle-89-token             | code: 403 |
+      | method: POST                       |           |
+      | path: /subscriptions/beneficiaries |           |
+      | payload:                           |           |
+      |   subscription: 89                 |           |
+      |   email: friend-89@example.com     |           |
+    And these requests get these responses:
+      | request                                 | response  |
+      | method: DELETE                          | code: 204 |+
+      | path: /items/subscription_beneficiaries |           |
+      | payload:                                |           |
+      |   query:                                |           |
+      |     filter:                             |           |
+      |       subscription:                     |           |
+      |         provider_subscription_id:       |           |
+      |           _eq: sub_chain_2              |           |
+    Then this user eventually holds no access:
+      | user      |
+      | <user_89> |
+
   Scenario: a user cancels their resume, then resumes the period still paid again
     Given these pending subscriptions, each with its own plan:
       | id | provider | manager | beneficiaries_max | plan_status |

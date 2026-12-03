@@ -4,6 +4,7 @@ import {
 	createSubscriptionTables,
 } from '../migrations/create-subscription-tables.js';
 import {
+	listResumedChainSeatKeys,
 	revokeDeletedBeneficiaryAccesses,
 } from './revoke-deleted-beneficiary-accesses.js';
 
@@ -118,5 +119,27 @@ describe('revokeDeletedBeneficiaryAccesses', () => {
 		});
 
 		expect(accessService.deleteOne.mock.calls).toEqual([]);
+	});
+});
+
+describe('listResumedChainSeatKeys', () => {
+	test('lists the seats of the same user on the resumed row', async () => {
+		await database('subscription_beneficiaries').insert([
+			{ subscription: 1, user: 'user-1', access: 'access-1' },
+			{ subscription: 1, user: 'user-2', access: 'access-2' },
+			{ subscription: 2, user: 'user-1', access: 'access-1' },
+			{ subscription: 2, user: 'user-2', access: 'access-2' },
+		]);
+
+		expect(await listResumedChainSeatKeys(database, [3])).toEqual([1]);
+	});
+
+	test('lists none for a row no resume carries on', async () => {
+		await database('subscription_beneficiaries').insert([
+			{ subscription: 1, user: 'user-1', access: 'access-1' },
+			{ subscription: 2, user: 'user-1', access: 'access-1' },
+		]);
+
+		expect(await listResumedChainSeatKeys(database, [1])).toEqual([]);
 	});
 });

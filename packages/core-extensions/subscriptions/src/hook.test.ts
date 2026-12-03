@@ -2,6 +2,7 @@ import { ForbiddenError } from '@directus/errors';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { subscriptionsHook } from './hook.js';
 import {
+	listResumedChainSeatKeys,
 	revokeDeletedBeneficiaryAccesses,
 } from './members/revoke-deleted-beneficiary-accesses.js';
 import {
@@ -172,6 +173,7 @@ describe('subscriptionsHook', () => {
 	});
 
 	test('a beneficiary delete checks the access, then revokes', async () => {
+		vi.mocked(listResumedChainSeatKeys).mockResolvedValue([]);
 		const filter = vi.fn();
 		const validateAccess = vi.fn();
 		const accessService = { deleteOne: vi.fn() };
@@ -215,6 +217,57 @@ describe('subscriptionsHook', () => {
 			trx: 'filter database',
 			accessService,
 			beneficiaryKeys: [1],
+		});
+	});
+
+	test('a beneficiary delete takes its resumed rows\' seats', async () => {
+		vi.mocked(listResumedChainSeatKeys).mockResolvedValue([7]);
+		const filter = vi.fn();
+		const accessService = { deleteOne: vi.fn() };
+		const itemsService = { deleteMany: vi.fn() };
+
+		const AccessService = vi.fn(function () {
+			return accessService;
+		});
+
+		const ItemsService = vi.fn(function () {
+			return itemsService;
+		});
+
+		(subscriptionsHook.config as (...args: unknown[]) => void)(
+			{ filter, init: vi.fn(), schedule: vi.fn() },
+			{
+				env: { MAX_PAYLOAD_SIZE: '1mb' },
+				database: 'database',
+				services: { AccessService, ItemsService },
+				validateAccess: vi.fn(),
+			},
+		);
+
+		expect(await filter.mock.calls[8]?.[1]([1], {}, {
+			database: 'filter database',
+			schema: 'schema',
+			accountability: { user: 'user-1' },
+		})).toEqual([1]);
+
+		expect(listResumedChainSeatKeys).toHaveBeenCalledWith(
+			'filter database',
+			[1],
+		);
+
+		expect(revokeDeletedBeneficiaryAccesses).toHaveBeenCalledWith({
+			trx: 'filter database',
+			accessService,
+			beneficiaryKeys: [1, 7],
+		});
+
+		expect(ItemsService).toHaveBeenCalledWith('subscription_beneficiaries', {
+			knex: 'filter database',
+			schema: 'schema',
+		});
+
+		expect(itemsService.deleteMany).toHaveBeenCalledWith([7], {
+			emitEvents: false,
 		});
 	});
 
