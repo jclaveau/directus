@@ -208,7 +208,7 @@ Feature: A user's role, status and deletion purge the cache as today
       | 1       | directus_users           | 3      | 0      | 0      | 1      |
       | 1       | directus_versions        | 2      | 0      | 0      | 0      |
 
-  Scenario: an invitation accepted with its token keeps the cached read
+  Scenario: an invitation accepted with its token drops the cached read
     Given the rows of directus_roles:
       | id             | name          |
       | <invitee-role> | invitee-<run> |
@@ -228,24 +228,25 @@ Feature: A user's role, status and deletion purge the cache as today
       | query:                               |   x-cache-status: HIT |
       |   fields: label                      |                       |
     Then these requests get these responses:
-      | request                              | response                                |
-      | method: POST                         | code: 204                               |+
-      | path: /users/invite/accept           | headers:                                |
-      | payload:                             |   x-scoped-cache-purged-tags: >-        |
-      |   token: !jwt                        |     directus_users,                     |
-      |     email: accept-<run>@example.com  |     directus_users:id=<invitee>,        |
-      |     scope: invite                    |     directus_user_identities,           |
-      |   password: accepted-password        |     directus_user_identities:id=<email> |
-      | method: GET                          | code: 200                               |+
-      | path: /items/cache_user_accept_notes | headers:                                |
-      | query:                               |   x-cache-status: HIT                   |
-      |   fields: label                      |                                         |
+      | request                              | response                           |
+      | method: POST                         | code: 204                          |+
+      | path: /users/invite/accept           | headers:                           |
+      | payload:                             |   x-scoped-cache-purged-tags: null |
+      |   token: !jwt                        |                                    |
+      |     email: accept-<run>@example.com  |                                    |
+      |     scope: invite                    |                                    |
+      |   password: accepted-password        |                                    |
+      | method: GET                          | code: 200                          |+
+      | path: /items/cache_user_accept_notes | headers:                           |
+      | query:                               |   x-cache-status: MISS             |
+      |   fields: label                      |                                    |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
       | 1       | directus_sessions        | 0      | 0      | 0      | 1      |
       | 1       | directus_settings        | 1      | 0      | 0      | 0      |
       | 1       | directus_user_identities | 1      | 0      | 1      | 0      |
       | 1       | directus_users           | 2      | 0      | 1      | 0      |
+      | 2       | cache_user_accept_notes  | 1      | 0      | 0      | 0      |
       | 2       | directus_users           | 1      | 0      | 0      | 0      |
 
   Scenario: a user invited again into the same role keeps the cached read

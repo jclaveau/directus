@@ -961,3 +961,8 @@ identities.email + verified, sets verified_email = verified ? email : null. Only
 variable sees it (a plain read of the field is refused). C (email null until proven)
 rejected by jean: it would depend on REQUIRE_VERIFIED_EMAIL. SSO rows are verified:
 true, so their verified_email still follows 93 B' (env on -> null for unvouched).
+
+Autoreview round 16 (2026-12-03, head c9de8e02c1): 94 A follow-up, `verified` joined
+FLUSHING_IDENTITY_KEYS (test ce9568f949 red, fix b206904acf): a mailed verification
+or accepted invite wrote `verified` alone and flushed nothing, so a cached
+`$CURRENT_USER.identities.verified_email` filter context stayed null until TTL.
