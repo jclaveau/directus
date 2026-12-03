@@ -1,5 +1,6 @@
 import type { AbstractService, PrimaryKey } from '@directus/types';
 import type { Knex } from 'knex';
+import { listResumedChainIds } from './subscription-chain.js';
 
 type DeletedBeneficiaries = {
 	trx: Knex;
@@ -32,4 +33,39 @@ export async function revokeDeletedBeneficiaryAccesses({
 			await accessService.deleteOne(deletedAccess);
 		}
 	}
+}
+
+/**
+ * The seats the same users hold on the rows a Mollie resume carries on: a
+ * beneficiary removed from the listed row leaves the whole chain, or the
+ * access its resumed row shares would outlive the remove.
+ */
+export async function listResumedChainSeatKeys(
+	trx: Knex,
+	beneficiaryKeys: PrimaryKey[],
+): Promise<number[]> {
+	const deletedSeats = await trx('subscription_beneficiaries')
+		.select('subscription', 'user')
+		.whereIn('id', beneficiaryKeys)
+		.whereNotNull('user')
+		.orderBy('id');
+
+	const chainSeatKeys: number[] = [];
+
+	for (const deletedSeat of deletedSeats) {
+		const resumedIds = await listResumedChainIds(trx, deletedSeat.subscription);
+
+		if (resumedIds.length === 0) {
+			continue;
+		}
+
+		chainSeatKeys.push(...await trx('subscription_beneficiaries')
+			.whereIn('subscription', resumedIds)
+			.where('user', deletedSeat.user)
+			.whereNotIn('id', beneficiaryKeys)
+			.orderBy('id')
+			.pluck('id'));
+	}
+
+	return chainSeatKeys;
 }

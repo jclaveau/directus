@@ -10,6 +10,7 @@ import {
 	readSubscriptionsConfig,
 } from './config/read-subscriptions-config.js';
 import {
+	listResumedChainSeatKeys,
 	revokeDeletedBeneficiaryAccesses,
 } from './members/revoke-deleted-beneficiary-accesses.js';
 import {
@@ -247,14 +248,27 @@ export const subscriptionsHook = defineHook(
 					filterContext,
 				);
 
+				const chainSeatKeys = await listResumedChainSeatKeys(
+					filterContext.database,
+					beneficiaryKeys,
+				);
+
 				await revokeDeletedBeneficiaryAccesses({
 					trx: filterContext.database,
 					accessService: new services.AccessService({
 						knex: filterContext.database,
 						schema: filterContext.schema!,
 					}),
-					beneficiaryKeys,
+					beneficiaryKeys: [...beneficiaryKeys, ...chainSeatKeys],
 				});
+
+				if (chainSeatKeys.length > 0) {
+					await new services.ItemsService('subscription_beneficiaries', {
+						knex: filterContext.database,
+						schema: filterContext.schema!,
+					})
+						.deleteMany(chainSeatKeys, { emitEvents: false });
+				}
 
 				return beneficiaryKeys;
 			},
