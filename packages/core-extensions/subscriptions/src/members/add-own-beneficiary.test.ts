@@ -174,6 +174,7 @@ describe('addOwnBeneficiary', () => {
 				status: 'active',
 				current_period_end: new Date('2027-01-03T00:00:00Z'),
 				continues: 1,
+				cancel_at_period_end: false,
 				date_created: new Date('2026-11-01T00:00:00Z'),
 				date_updated: new Date('2026-11-01T00:00:00Z'),
 			},
