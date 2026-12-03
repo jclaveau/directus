@@ -350,6 +350,16 @@ export function readPriceMarks(
 	});
 }
 
+/** The range thumb's width: its center runs from half of it to W minus half. */
+const THUMB_WIDTH = 8;
+
+/** Where a needle at that percent sits: `thumb/2 + percent × (100% − thumb)`. */
+export function readMarkLeft(markPercent: number): string {
+	const thumbOffset = THUMB_WIDTH / 2 - markPercent * THUMB_WIDTH / 100;
+
+	return `calc(${markPercent}% + ${thumbOffset}px)`;
+}
+
 export const NO_PICK_LINE = 'No plan unlocked at this amount';
 
 /** `Team monthly, with 10.00 EUR extra`, or the plan alone at its price. */
