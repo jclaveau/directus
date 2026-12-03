@@ -864,7 +864,7 @@ logout call the provider that opened the session.
   `verify` refuses a passwordless account anyway) → #619 point 8; the email no
   longer syncs to a unique column (`provider_email` not unique). Do not re-raise.
 - **Ruled 2026-12-03 (#772, round 14 security choices): 79 B, 80 C, 82 A',
-  83 A, 84 A; 81 open.** Not built yet (a ruling is not a build go).
+  83 A, 84 A; 81 C (go + built).** Others not built yet (a ruling is not a build go).
   - 79 B — a non-admin create on directus_user_identities is refused outside a
     nested users write. Why (jean): the user is the aggregate of its
     identities (DDD), an identity is never written on its own.
@@ -875,7 +875,9 @@ logout call the provider that opened the session.
   - 83 A — lookups compare LOWER(value) = LOWER(?), postgres folds both sides.
   - 84 A — up() refuses, naming the password users holding an
     external_identifier or auth_data the migration drops.
-  - 81 — jean's lean: with AUTH_<P>_REQUIRE_VERIFIED_EMAIL=false the consumer
-    developer owns the check; the filter input carries `email_verified: false`
-    so the filter can refuse it. Open: the password register path feeds the
-    same filter with an address proven only after the register.
+  - 81 C (ruled 2026-12-03, BUILT 4d45ee6626) — the register email filter
+    input is `{ email, email_verified }`. SSO: isEmailVouched(raw claim), so
+    false when AUTH_<P>_REQUIRE_VERIFIED_EMAIL=false let an unproven address
+    in: the consumer developer owns that check in the filter. Password:
+    `public_registration_verify_email` (the mailed link proves it). Gotcha: a
+    filter on a key the input lacks passes `_eq` — test the refusing case.
