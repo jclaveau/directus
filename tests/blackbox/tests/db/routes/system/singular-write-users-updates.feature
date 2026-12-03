@@ -642,24 +642,22 @@ Feature: Users are updated by query, by themselves and in their sessions
     And the rows of directus_user_identities:
       | id        | user         | kind  | value                  | verified | primary |
       | <removed> | <owner-user> | email | gone-<run>@example.com | true     | false   |
-    And these requests are sent:
-      | request                           | response  |
-      | method: POST                      | code: 200 |+
-      | path: /auth/login/email           |           |
-      | payload:                          |           |
-      |   email: kept-<run>@example.com   |           |
-      |   password: user-password         |           |
-      |   mode: session                   |           |
-      | remember_session: kept-session    |           |
-      | method: POST                      | code: 200 |+
-      | path: /auth/login/email           |           |
-      | payload:                          |           |
-      |   email: gone-<run>@example.com   |           |
-      |   password: user-password         |           |
-      |   mode: session                   |           |
-      | remember_session: removed-session |           |
     Then these requests get these responses:
       | request                              | response                              |
+      | method: POST                         | code: 200                             |+
+      | path: /auth/login/email              |                                       |
+      | payload:                             |                                       |
+      |   email: kept-<run>@example.com      |                                       |
+      |   password: user-password            |                                       |
+      |   mode: session                      |                                       |
+      | remember_session: kept-session       |                                       |
+      | method: POST                         | code: 200                             |+
+      | path: /auth/login/email              |                                       |
+      | payload:                             |                                       |
+      |   email: gone-<run>@example.com      |                                       |
+      |   password: user-password            |                                       |
+      |   mode: session                      |                                       |
+      | remember_session: removed-session    |                                       |
       | as: <kept-session>                   | code: 204                             |+
       | method: DELETE                       |                                       |
       | path: /users/me/identities/<removed> |                                       |
