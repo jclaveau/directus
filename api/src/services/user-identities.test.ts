@@ -134,9 +134,15 @@ test('an address another account holds, case aside, is refused', async () => {
 		},
 	);
 
+	// 83 A: postgres folds both sides, not JavaScript
+	expect(tracker.history.select[0]!.sql).toBe(
+		'select "value" from "directus_user_identities"'
+		+ ' where "kind" = $1 and LOWER("value") IN (LOWER($2))',
+	);
+
 	expect(tracker.history.select[0]!.bindings).toEqual([
 		'email',
-		'own@example.com',
+		'Own@Example.com',
 	]);
 });
 
@@ -399,13 +405,14 @@ test('readPasswordLoginIdentity reads the account in one statement', async () =>
 	expect(tracker.history.select[0]!.sql).toBe(
 		'select * from "directus_user_identities" where "user" in'
 		+ ' (select "user" from "directus_user_identities"'
-		+ ' where "kind" = $1 and LOWER("value") = $2)'
+		+ ' where "kind" = $1 and LOWER("value") = LOWER($2))'
 		+ ' order by "primary" desc, "date_created" asc, "id" asc',
 	);
 
+	// 83 A: postgres folds both sides, not JavaScript
 	expect(tracker.history.select[0]!.bindings).toEqual([
 		'email',
-		'own@example.com',
+		'Own@Example.com',
 	]);
 });
 
