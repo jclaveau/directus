@@ -138,7 +138,7 @@ describe('a comment mention in its caller\'s transaction', () => {
 			.response([{
 				kind: 'email',
 				value: 'jane@example.com',
-				email: null,
+				email: 'jane@example.com',
 			}]);
 
 		vi.mocked(UsersService.prototype.readByQuery).mockResolvedValue(withMeta([{

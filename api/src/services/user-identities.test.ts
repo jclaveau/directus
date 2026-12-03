@@ -717,7 +717,10 @@ test(oneLine`
 test('a verified identity records when and by whom (91 A\')', async () => {
 	vi.useFakeTimers({ toFake: ['Date'] });
 	vi.setSystemTime(new Date('2026-12-03T10:00:00.000Z'));
-	onTestFinished(() => vi.useRealTimers());
+
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
 
 	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 		.mockResolvedValue(['identity-new']);
@@ -768,7 +771,10 @@ test(oneLine`
 `, async () => {
 	vi.useFakeTimers({ toFake: ['Date'] });
 	vi.setSystemTime(new Date('2026-12-03T10:00:00.000Z'));
-	onTestFinished(() => vi.useRealTimers());
+
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
 
 	const superUpdateGroups = vi.spyOn(ItemsService.prototype, 'updateGroups')
 		.mockResolvedValue(['identity-own', 'identity-old']);

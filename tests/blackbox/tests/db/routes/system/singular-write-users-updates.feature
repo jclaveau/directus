@@ -460,10 +460,10 @@ Feature: Users are updated by query, by themselves and in their sessions
       | <own-user>   | <own-token>   |
       | <other-user> | <other-token> |
     And the rows of directus_user_identities:
-      | id      | user         | kind  | value                   | primary |
-      | <own>   | <own-user>   | email | own-<run>@example.com   | true    |
-      | <added> | <own-user>   | email | added-<run>@example.com | false   |
-      | <other> | <other-user> | email | other-<run>@example.com | true    |
+      | id      | user         | kind  | value                   | primary | verified |
+      | <own>   | <own-user>   | email | own-<run>@example.com   | true    | true     |
+      | <added> | <own-user>   | email | added-<run>@example.com | false   | true     |
+      | <other> | <other-user> | email | other-<run>@example.com | true    | true     |
     Then these requests get these responses:
       | request                            | response                                |
       | as: public                         | code: 401                               |+

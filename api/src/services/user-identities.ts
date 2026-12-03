@@ -268,7 +268,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 				: identityRow;
 
 			return stampedRow.kind === EMAIL_IDENTITY_KIND
-				? { ...stampedRow, email: stampedRow.value }
+				? { ...stampedRow, email: stampedRow.value ?? null }
 				: stampedRow;
 		});
 

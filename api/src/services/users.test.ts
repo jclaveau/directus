@@ -1427,6 +1427,12 @@ describe('Integration Tests', () => {
 			});
 
 			it('verifies the invited address (point 1.7 A)', async () => {
+				vi.useFakeTimers({ now: 1_764_460_800_000, toFake: ['Date'] });
+
+				onTestFinished(() => {
+					vi.useRealTimers();
+				});
+
 				vi.mocked(verifyJWT).mockReturnValue({
 					email: 'ann@example.com',
 					scope: 'invite',
@@ -1452,7 +1458,11 @@ describe('Integration Tests', () => {
 				expect(superUpdateGroupsSpy).toHaveBeenNthCalledWith(
 					2,
 					[{
-						data: { verified: true },
+						data: {
+							verified: true,
+							date_verified: new Date(1_764_460_800_000),
+							user_verified: null,
+						},
 						keys: ['8e2b4c10-5d3a-4f6e-9a7b-0000000000b1'],
 					}],
 					expect.anything(),
@@ -1746,11 +1756,11 @@ describe('Integration Tests', () => {
 
 				expect(tracker.history.select[0]?.sql).toBe(oneLine`
 					select "value" from "directus_user_identities"
-					where "kind" = ? and LOWER("value") IN (?)
+					where "kind" = ? and LOWER("value") IN (LOWER(?))
 				`);
 
 				expect(tracker.history.select[0]?.bindings)
-					.toStrictEqual(['email', 'ada@example.com']);
+					.toStrictEqual(['email', 'Ada@Example.com']);
 			});
 		});
 
@@ -1998,6 +2008,12 @@ describe('Integration Tests', () => {
 
 		describe('verifyRegistration by email', () => {
 			it('activates the user and verifies the registered email', async () => {
+				vi.useFakeTimers({ now: 1_764_460_800_000, toFake: ['Date'] });
+
+				onTestFinished(() => {
+					vi.useRealTimers();
+				});
+
 				vi.mocked(verifyJWT).mockReturnValue({
 					email: 'Ada@Example.com',
 					scope: 'pending-registration',
@@ -2019,7 +2035,7 @@ describe('Integration Tests', () => {
 					.resolves.toBe('8e2b4c10-5d3a-4f6e-9a7b-000000000042');
 
 				expect(tracker.history.select[0]?.bindings)
-					.toStrictEqual(['email', 'ada@example.com', 1]);
+					.toStrictEqual(['email', 'Ada@Example.com', 1]);
 
 				expect(tracker.history.select[1]?.bindings)
 					.toStrictEqual(['8e2b4c10-5d3a-4f6e-9a7b-000000000042', 1]);
@@ -2036,7 +2052,11 @@ describe('Integration Tests', () => {
 				expect(superUpdateGroupsSpy).toHaveBeenNthCalledWith(
 					2,
 					[{
-						data: { verified: true },
+						data: {
+							verified: true,
+							date_verified: new Date(1_764_460_800_000),
+							user_verified: null,
+						},
 						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000043'],
 					}],
 					expect.anything(),
@@ -2471,6 +2491,12 @@ describe('Integration Tests', () => {
 			});
 
 			it('marks the reset address verified with the password', async () => {
+				vi.useFakeTimers({ now: 1_764_460_800_000, toFake: ['Date'] });
+
+				onTestFinished(() => {
+					vi.useRealTimers();
+				});
+
 				vi.mocked(verifyJWT).mockReturnValue({
 					email: 'ada@example.com',
 					scope: 'password-reset',
@@ -2501,7 +2527,11 @@ describe('Integration Tests', () => {
 				expect(superUpdateGroupsSpy).toHaveBeenNthCalledWith(
 					2,
 					[{
-						data: { verified: true },
+						data: {
+							verified: true,
+							date_verified: new Date(1_764_460_800_000),
+							user_verified: null,
+						},
 						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000083'],
 					}],
 					expect.anything(),
