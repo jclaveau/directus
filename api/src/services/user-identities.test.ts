@@ -1,5 +1,6 @@
 import { InvalidPayloadError, RecordNotUniqueError } from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
+import { oneLine } from '@directus/utils';
 import { FailedValidationError } from '@directus/validation';
 import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
@@ -613,8 +614,10 @@ test('a rotated refresh token flushes nothing', async () => {
 });
 
 test('an identity flagged primary unflags the account\'s other ones', async () => {
-	tracker.on.select('directus_user_identities')
-		.response([{ id: 'identity-own-email' }]);
+	tracker.on.select('directus_user_identities').response([
+		{ id: 'identity-own-email', primary: true, verified: true },
+		{ id: 'identity-own-github', primary: false, verified: true },
+	]);
 
 	const updateMany = vi.spyOn(UserIdentitiesService.prototype, 'updateMany')
 		.mockResolvedValue(['identity-own-email']);
@@ -629,5 +632,77 @@ test('an identity flagged primary unflags the account\'s other ones', async () =
 	expect(updateMany).toHaveBeenCalledWith(
 		['identity-own-email'],
 		{ primary: false },
+	);
+});
+
+test('an unverified identity flagged primary is refused (82 A\')', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ id: 'identity-own', primary: true, verified: false },
+		{ id: 'identity-added', primary: false, verified: false },
+	]);
+
+	const updateMany = vi.spyOn(UserIdentitiesService.prototype, 'updateMany')
+		.mockResolvedValue(['identity-own']);
+
+	await expect(new UserIdentitiesService({ knex: db, schema })[
+		'validateGroupsToUpdate'
+	](
+		[{ keys: ['identity-added'], data: { primary: true } }],
+		db,
+	)).rejects.toStrictEqual(new InvalidPayloadError({
+		reason: 'The identity "identity-added" is not verified',
+	}));
+
+	expect(updateMany).not.toHaveBeenCalled();
+});
+
+test(oneLine`
+	the oldest identity of an account holding a verified one is refused
+	primary while unverified (82 A')
+`, async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ id: 'identity-own', primary: false, verified: false },
+		{ id: 'identity-github', primary: true, verified: true },
+	]);
+
+	vi.spyOn(UserIdentitiesService.prototype, 'updateMany')
+		.mockResolvedValue(['identity-github']);
+
+	await expect(new UserIdentitiesService({ knex: db, schema })[
+		'validateGroupsToUpdate'
+	](
+		[{ keys: ['identity-own'], data: { primary: true } }],
+		db,
+	)).rejects.toStrictEqual(new InvalidPayloadError({
+		reason: 'The identity "identity-own" is not verified',
+	}));
+});
+
+test(oneLine`
+	the oldest identity of an account holding no verified one is flagged
+	primary (82 A')
+`, async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ id: 'identity-own', primary: false, verified: false },
+		{ id: 'identity-added', primary: true, verified: false },
+	]);
+
+	const updateMany = vi.spyOn(UserIdentitiesService.prototype, 'updateMany')
+		.mockResolvedValue(['identity-added']);
+
+	await new UserIdentitiesService({ knex: db, schema })['validateGroupsToUpdate'](
+		[{ keys: ['identity-own'], data: { primary: true } }],
+		db,
+	);
+
+	expect(updateMany).toHaveBeenCalledWith(
+		['identity-added'],
+		{ primary: false },
+	);
+
+	expect(tracker.history.select[0]!.sql).toBe(
+		'select "id", "user", "primary", "verified" from "directus_user_identities"'
+		+ ' where "user" in (select "user" from "directus_user_identities"'
+		+ ' where "id" in ($1)) order by "date_created" asc, "id" asc',
 	);
 });
