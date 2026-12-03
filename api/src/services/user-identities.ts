@@ -308,24 +308,24 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		groups: UpdateGroup<UserIdentity>[],
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
-		// The api's own writes, with no accountability, set `verified` and the
-		// SSO fields
-		if (this.accountability !== null) {
-			for (const { data, keys } of groups) {
-				try {
+		for (const { data, keys } of groups) {
+			try {
+				// The api's own writes, with no accountability, set `verified` and
+				// the SSO fields
+				if (this.accountability !== null) {
 					refuseUnpatchableIdentityKeys([data]);
-
-					if (data.verified === false) {
-						refuseUnverifiedVerificationRecord([data]);
-					}
 				}
-				catch (error: any) {
-					opts.preMutationErrorsByKey ??= new Map();
 
-					for (const key of keys) {
-						if (!opts.preMutationErrorsByKey.has(String(key))) {
-							opts.preMutationErrorsByKey.set(String(key), error);
-						}
+				if (data.verified === false) {
+					refuseUnverifiedVerificationRecord([data]);
+				}
+			}
+			catch (error: any) {
+				opts.preMutationErrorsByKey ??= new Map();
+
+				for (const key of keys) {
+					if (!opts.preMutationErrorsByKey.has(String(key))) {
+						opts.preMutationErrorsByKey.set(String(key), error);
 					}
 				}
 			}
