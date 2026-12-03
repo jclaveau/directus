@@ -200,3 +200,38 @@ Feature: A user lists the subscriptions it manages or benefits from
       |                           |         access this.                 |
       |                           |       extensions:                    |
       |                           |         code: FORBIDDEN              |
+
+  Scenario: a beneficiary sees whether its seat was granted its access yet
+    Given the rows of directus_policies:
+      | id          | name     |
+      | <policy187> | Mine 187 |
+    And the rows of directus_users:
+      | id          | email                 | token           |
+      | <payer_187> | payer-187@example.com | payer-187-token |
+    And the rows of subscription_plans:
+      | id  | code   | name | policy      | amount | currency | interval     | status |
+      | 187 | pro187 | Pro  | <policy187> | 10     | EUR      | {"months":1} | active |
+    And the rows of subscriptions:
+      | id  | plan | provider | status | current_period_end |
+      | 187 | 187  | stripe   | active | 2099-02-01         |
+      | 188 | 187  | stripe   | active | 2099-02-01         |
+    And the rows of directus_access:
+      | id           | user        | policy      |
+      | <access_187> | <payer_187> | <policy187> |
+    And the rows of subscription_beneficiaries:
+      | subscription | user        | access       |
+      | 187          | <payer_187> | <access_187> |
+      | 188          | <payer_187> |              |
+    Then these requests get these responses:
+      | request                   | response                    |
+      | as: payer-187-token       | code: 200                   |+
+      | method: GET               | body:                       |
+      | path: /subscriptions/mine |   data:                     |
+      |                           |     - id: 188               |
+      |                           |       roles:                |
+      |                           |         - beneficiary       |
+      |                           |       access_granted: false |
+      |                           |     - id: 187               |
+      |                           |       roles:                |
+      |                           |         - beneficiary       |
+      |                           |       access_granted: true  |
