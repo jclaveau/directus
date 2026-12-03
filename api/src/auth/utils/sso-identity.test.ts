@@ -710,7 +710,7 @@ describe('resolveSsoIdentity for a register', () => {
 		)).resolves.toStrictEqual({ id: 'identity-1', user: 'ada' });
 	});
 
-	test('registers through a filter on the verified claim (81 C)', async () => {
+	test('refuses an unproven address the filter wants verified (81 C)', async () => {
 		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
 			public_registration_role: 'public-role',
 			public_registration_verify_email: false,
@@ -719,30 +719,26 @@ describe('resolveSsoIdentity for a register', () => {
 			},
 		});
 
-		mockedDeps.createUser.mockResolvedValueOnce('ada');
-
-		vi.mocked(fetchIdentityByKindValue)
-			.mockResolvedValueOnce(undefined)
-			.mockResolvedValueOnce({ id: 'identity-1', user: 'ada' } as any);
-
 		await expect(resolveSsoIdentity(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				logPrefix: '[OAuth2]',
 				provider: 'github',
-				identifier: 'ada-sub',
-				email: 'ada@corp.test',
+				identifier: 'eve-sub',
+				email: 'eve@corp.test',
 				emailUnverified: false,
-				emailVerifiedClaim: 'true',
+				emailVerifiedClaim: 'false',
 				userInfo: null,
 				scope: null,
 				updatePayload: {},
-				createPayload: { email: 'ada@corp.test' },
+				createPayload: { email: 'eve@corp.test' },
 				hookMeta: {},
 				allowPublicRegistration: undefined,
 			},
 			{ purpose: 'register', linkUserId: null },
-		)).resolves.toStrictEqual({ id: 'identity-1', user: 'ada' });
+		)).rejects.toStrictEqual(new ForbiddenError({ reason: 'Invalid payload' }));
+
+		expect(mockedDeps.createUser).not.toHaveBeenCalled();
 	});
 
 	test('refuses an email another account logs in with', async () => {
