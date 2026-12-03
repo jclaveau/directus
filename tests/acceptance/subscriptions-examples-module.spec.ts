@@ -439,6 +439,61 @@ test.describe('the in-page Stripe checkout', () => {
 			.toHaveText(/^#\d+ Basic · active$/, LINE_TIMEOUT);
 	});
 
+	test('a seat not granted its access yet leaves the last step waiting', async ({
+		page,
+	}) => {
+		await page.route('**/subscriptions/mine', async (mineRoute) => {
+			const mineResponse = await mineRoute.fetch();
+			const mineBody = await mineResponse.json();
+
+			return mineRoute.fulfill({
+				response: mineResponse,
+				json: {
+					data: mineBody.data.map((mineRow: object) => {
+						return { ...mineRow, access_granted: false };
+					}),
+				},
+			});
+		});
+
+		await subscribe(page, 'Basic', 'Stripe');
+		await page.getByRole('button', { name: 'Pay', exact: true }).click();
+
+		const activationSteps = page.locator('.examples-activation-step');
+
+		await expect(activationSteps.nth(1))
+			.toHaveAttribute('data-state', 'done', LINE_TIMEOUT);
+
+		await expect(activationSteps.nth(2))
+			.toHaveAttribute('data-state', 'current');
+
+		await expect(page.locator('.examples-activation')).toBeVisible();
+	});
+
+	test('a slow confirm is never sent again while it runs', async ({ page }) => {
+		let pendingConfirms = 0;
+		let mostPendingConfirms = 0;
+
+		await page.route(
+			'**/subscriptions/checkout/confirm',
+			async (confirmRoute) => {
+				pendingConfirms += 1;
+				mostPendingConfirms = Math.max(mostPendingConfirms, pendingConfirms);
+				await new Promise((resolveDelay) => setTimeout(resolveDelay, 5000));
+				const confirmResponse = await confirmRoute.fetch();
+				pendingConfirms -= 1;
+
+				return confirmRoute.fulfill({ response: confirmResponse });
+			},
+		);
+
+		await subscribe(page, 'Basic', 'Stripe');
+		await page.getByRole('button', { name: 'Pay', exact: true }).click();
+
+		await expect(page.locator('.examples-activation')).toBeHidden(LINE_TIMEOUT);
+		expect(mostPendingConfirms).toBe(1);
+	});
+
 	test('an unpaid checkout offers to pay again', async ({ page }) => {
 		await page.route(
 			'**/subscriptions/checkout/confirm',

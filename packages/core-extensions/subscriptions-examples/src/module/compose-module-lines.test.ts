@@ -1034,7 +1034,21 @@ describe('readMineProgress', () => {
 			{ doneSteps: 2, failure: null },
 		],
 		[
-			[{ id: 7, status: 'active', roles: ['manager', 'beneficiary'] }],
+			[{
+				id: 7,
+				status: 'active',
+				roles: ['manager', 'beneficiary'],
+				access_granted: false,
+			}],
+			{ doneSteps: 2, failure: null },
+		],
+		[
+			[{
+				id: 7,
+				status: 'active',
+				roles: ['manager', 'beneficiary'],
+				access_granted: true,
+			}],
 			{ doneSteps: 3, failure: null },
 		],
 	])('subscription 7 in /mine %j: %j', (mineRows, activationProgress) => {
