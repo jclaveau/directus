@@ -77,6 +77,7 @@ describe('listOwnSubscriptions', () => {
 			cancel_at_period_end: false,
 			continues: null,
 			roles: ['manager', 'beneficiary'],
+			access_granted: false,
 			amount: '14.90',
 			currency: 'EUR',
 			beneficiaries: ['friend@example.com', 'payer@example.com'],
@@ -142,6 +143,7 @@ describe('listOwnSubscriptions', () => {
 				cancel_at_period_end: false,
 				continues: null,
 				roles: ['beneficiary'],
+				access_granted: false,
 			},
 			{
 				id: 1,
@@ -152,6 +154,7 @@ describe('listOwnSubscriptions', () => {
 				cancel_at_period_end: false,
 				continues: null,
 				roles: ['beneficiary'],
+				access_granted: false,
 			},
 		]);
 	});

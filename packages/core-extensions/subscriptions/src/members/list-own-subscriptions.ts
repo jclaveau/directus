@@ -14,6 +14,8 @@ export type OwnSubscription = {
 	/** The row a Mollie resume carries on, listed in its place. */
 	continues: number | null;
 	roles: SubscriptionRole[];
+	/** On a seat of the user's: whether the sync linked its access yet. */
+	access_granted?: boolean;
 	amount?: string;
 	currency?: string;
 	beneficiaries?: string[];
@@ -39,9 +41,15 @@ export async function listOwnSubscriptions(
 		.where('user', userId)
 		.pluck('subscription'));
 
-	const seatedIds = new Set(await database('subscription_beneficiaries')
+	const ownSeats = await database('subscription_beneficiaries')
 		.where('user', userId)
-		.pluck('subscription'));
+		.select('subscription', 'access');
+
+	const seatedIds = new Set(ownSeats.map((ownSeat) => ownSeat.subscription));
+
+	const grantedIds = new Set(ownSeats
+		.filter((ownSeat) => ownSeat.access !== null)
+		.map((ownSeat) => ownSeat.subscription));
 
 	const ownRows = await database('subscriptions')
 		.join('subscription_plans', 'subscription_plans.id', 'subscriptions.plan')
@@ -107,6 +115,9 @@ export async function listOwnSubscriptions(
 					? ['beneficiary' as const]
 					: [],
 			],
+			...seatedIds.has(ownRow.id)
+				? { access_granted: grantedIds.has(ownRow.id) }
+				: {},
 		};
 
 		if (!managedIds.has(ownRow.id)) {
