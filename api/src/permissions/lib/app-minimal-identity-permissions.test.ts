@@ -1,8 +1,8 @@
 import { appAccessMinimalPermissions } from '@directus/system-data';
 import { expect, test } from 'vitest';
 
-// Point 30 A: the app reads and filters an SSO identity on `provider_email`
-test('the app reads the provider_email of its own SSO identities', () => {
+// Point 30 A: the app reads and filters an SSO identity on `email`
+test('the app reads the email of its own SSO identities', () => {
 	expect(appAccessMinimalPermissions).toContainEqual({
 		policy: null,
 		validation: null,
@@ -23,7 +23,7 @@ test('the app reads the provider_email of its own SSO identities', () => {
 			'verified',
 			'primary',
 			'date_created',
-			'provider_email',
+			'email',
 			'scope',
 		],
 	});

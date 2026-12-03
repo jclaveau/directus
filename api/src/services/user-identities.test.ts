@@ -118,7 +118,12 @@ test('an address another account holds, case aside, is refused', async () => {
 	]);
 
 	expect(superCreateMany).toHaveBeenCalledWith(
-		[{ user: 'user-other', kind: 'email', value: 'Own@Example.com' }],
+		[{
+			user: 'user-other',
+			kind: 'email',
+			value: 'Own@Example.com',
+			email: 'Own@Example.com',
+		}],
 		{
 			preMutationError: new RecordNotUniqueError({
 				collection: 'directus_user_identities',
@@ -145,8 +150,18 @@ test('one address sent twice is refused', async () => {
 
 	expect(superCreateMany).toHaveBeenCalledWith(
 		[
-			{ user: 'user-own', kind: 'email', value: 'new@example.com' },
-			{ user: 'user-other', kind: 'email', value: 'NEW@example.com' },
+			{
+				user: 'user-own',
+				kind: 'email',
+				value: 'new@example.com',
+				email: 'new@example.com',
+			},
+			{
+				user: 'user-other',
+				kind: 'email',
+				value: 'NEW@example.com',
+				email: 'NEW@example.com',
+			},
 		],
 		{
 			preMutationError: new RecordNotUniqueError({
@@ -167,7 +182,12 @@ test('an email identity holding no address is refused', async () => {
 	]);
 
 	expect(superCreateMany).toHaveBeenCalledWith(
-		[{ user: 'user-own', kind: 'email', value: 'not-an-address' }],
+		[{
+			user: 'user-own',
+			kind: 'email',
+			value: 'not-an-address',
+			email: 'not-an-address',
+		}],
 		{
 			preMutationError: new FailedValidationError({
 				field: 'value',
@@ -178,6 +198,36 @@ test('an email identity holding no address is refused', async () => {
 	);
 
 	expect(tracker.history.select).toEqual([]);
+});
+
+test('an email identity stores its address as its email (78 D)', async () => {
+	tracker.on.select('directus_user_identities').response([]);
+
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-new']);
+
+	await new UserIdentitiesService({ knex: db, schema }).createMany([
+		{ user: 'user-own', kind: 'email', value: 'Own@Example.com' },
+		{ user: 'user-own', kind: 'github', value: '12345', email: 'own@x.test' },
+	]);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[
+			{
+				user: 'user-own',
+				kind: 'email',
+				value: 'Own@Example.com',
+				email: 'Own@Example.com',
+			},
+			{
+				user: 'user-own',
+				kind: 'github',
+				value: '12345',
+				email: 'own@x.test',
+			},
+		],
+		{},
+	);
 });
 
 test('an SSO identity is created unchecked', async () => {
@@ -379,7 +429,7 @@ test('readPasswordLoginIdentity refuses an unverified later address', async () =
 
 test('readPasswordAddress is null for an account without an email', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{ kind: 'github', value: '12345', provider_email: null },
+		{ email: null },
 	]);
 
 	expect(await new UserIdentitiesService({ knex: db, schema })
@@ -388,8 +438,8 @@ test('readPasswordAddress is null for an account without an email', async () => 
 
 test('readPasswordAddress returns the email shown first', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{ kind: 'email', value: 'own@example.com', provider_email: null },
-		{ kind: 'email', value: 'own.old@example.com', provider_email: null },
+		{ email: 'own@example.com' },
+		{ email: 'own.old@example.com' },
 	]);
 
 	expect(await new UserIdentitiesService({ knex: db, schema })
@@ -398,8 +448,8 @@ test('readPasswordAddress returns the email shown first', async () => {
 
 test('readPasswordAddress takes an SSO row email (point 8 A)', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{ kind: 'github', value: '12345', provider_email: 'own@example.com' },
-		{ kind: 'email', value: 'own.old@example.com', provider_email: null },
+		{ email: 'own@example.com' },
+		{ email: 'own.old@example.com' },
 	]);
 
 	expect(await new UserIdentitiesService({ knex: db, schema })
@@ -408,8 +458,8 @@ test('readPasswordAddress takes an SSO row email (point 8 A)', async () => {
 
 test('readPasswordAddress skips an SSO row with no email (point 8 A)', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{ kind: 'github', value: '12345', provider_email: null },
-		{ kind: 'email', value: 'own@example.com', provider_email: null },
+		{ email: null },
+		{ email: 'own@example.com' },
 	]);
 
 	expect(await new UserIdentitiesService({ knex: db, schema })
@@ -423,7 +473,7 @@ test('readPasswordAddress orders the flagged row, then the oldest', async () => 
 		.readPasswordAddress('user-own');
 
 	expect(tracker.history.select[0]!.sql).toBe(
-		'select "kind", "value", "provider_email" from "directus_user_identities"'
+		'select "email" from "directus_user_identities"'
 		+ ' where "user" = $1'
 		+ ' order by "primary" desc, "date_created" asc, "id" asc',
 	);
@@ -494,7 +544,7 @@ test('an SSO login writing the stored address again flushes nothing', async () =
 			{
 				keys: ['identity-own-github'],
 				data: {
-					provider_email: 'ada@example.com',
+					email: 'ada@example.com',
 					user_info: { sub: 'ada-sub' },
 					scope: 'read:user',
 					auth_data: '{"refreshToken":"next"}',

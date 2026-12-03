@@ -33,7 +33,7 @@ Feature: A link adds an identity to an active account only
       |     - identities.value             |       value: fay-oauth  |
       |   filter:                          |     - kind: mockopenid  |
       |     identities:                    |       value: fay-openid |
-      |       provider_email:              |                         |
+      |       email:                       |                         |
       |         _eq: >-                    |                         |
       |           fay@sso-link.example.com |                         |
       |   deep:                            |                         |
@@ -72,6 +72,6 @@ Feature: A link adds an identity to an active account only
       |     - identities.value             |       value: eve-openid      |
       |   filter:                          |                              |
       |     identities:                    |                              |
-      |       provider_email:              |                              |
+      |       email:                       |                              |
       |         _eq: >-                    |                              |
       |           eve@sso-link.example.com |                              |

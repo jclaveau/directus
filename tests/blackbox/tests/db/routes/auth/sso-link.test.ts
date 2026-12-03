@@ -48,7 +48,7 @@ defineSsoFeature(
 					fields: 'id',
 					filter: JSON.stringify({
 						identities: {
-							provider_email: { _ends_with: '@sso-link.example.com' },
+							email: { _ends_with: '@sso-link.example.com' },
 						},
 					}),
 				})

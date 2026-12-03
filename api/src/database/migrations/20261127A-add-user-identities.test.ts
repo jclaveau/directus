@@ -55,10 +55,10 @@ describe('up', () => {
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
 			null,
 			new Date(1_764_460_800_000),
+			'ada@x.test',
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			'github',
 			true,
-			'ada@x.test',
 			'ada',
 			'12345',
 			true,
@@ -113,13 +113,13 @@ describe('up', () => {
 			[
 				'read',
 				'directus_user_identities',
-				'kind,value',
+				'kind,value,email',
 				'{"_and":[{"user":{"id":{"_eq":"$CURRENT_USER"}}},'
 				+ '{"kind":{"_eq":"email"}}]}',
 				'editor',
 				'read',
 				'directus_user_identities',
-				'kind,provider_email',
+				'kind,email',
 				'{"_and":[{"user":{"id":{"_eq":"$CURRENT_USER"}}},'
 				+ '{"kind":{"_neq":"email"}}]}',
 				'editor',
@@ -127,15 +127,50 @@ describe('up', () => {
 			[
 				'read',
 				'directus_user_identities',
-				'kind,value',
+				'kind,value,email',
 				'{"kind":{"_eq":"email"}}',
 				'viewer',
 				'read',
 				'directus_user_identities',
-				'kind,provider_email',
+				'kind,email',
 				'{"kind":{"_neq":"email"}}',
 				'viewer',
 			],
+		]);
+	});
+
+	it(oneLine`
+		rewrites a rule on $CURRENT_USER.email to the user's identity emails
+		(78 D)
+	`, async () => {
+		tracker.on.select('directus_permissions').response([
+			{
+				id: 7,
+				policy: 'customer',
+				action: 'read',
+				permissions: { owner_email: { _eq: '$CURRENT_USER.email' } },
+				validation: null,
+				fields: 'id',
+			},
+			{
+				id: 8,
+				policy: 'customer',
+				action: 'update',
+				permissions: null,
+				validation: '{"owner_email":{"_eq":"$CURRENT_USER.email"}}',
+				fields: 'id',
+			},
+		]);
+
+		tracker.on.select('directus_users').response([]);
+		tracker.on.update('directus_permissions').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
+			['{"owner_email":{"_in":"$CURRENT_USER.identities.email"}}', 7],
+			['{"owner_email":{"_in":"$CURRENT_USER.identities.email"}}', 8],
 		]);
 	});
 
@@ -158,10 +193,10 @@ describe('up', () => {
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
 			null,
 			new Date(1_764_460_800_000),
+			'bob@x.test',
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			'email',
 			true,
-			null,
 			'bob',
 			'bob@x.test',
 			false,
@@ -198,19 +233,19 @@ describe('up', () => {
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
 			null,
 			new Date(1_764_460_800_000),
+			'own@x.test',
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			'email',
 			true,
-			null,
 			'own',
 			'own@x.test',
 			false,
 			null,
 			new Date(1_764_460_800_000),
+			'old@x.test',
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			'email',
 			true,
-			null,
 			'old',
 			'old@x.test',
 			false,
@@ -239,10 +274,10 @@ describe('up', () => {
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
 			null,
 			new Date(1_764_460_800_000),
+			'boss@x.test',
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			'email',
 			true,
-			null,
 			'boss',
 			'boss@x.test',
 			false,
@@ -300,7 +335,7 @@ describe('down', () => {
 			user: 'ada',
 			kind: 'github',
 			value: '12345',
-			provider_email: 'ada@x.test',
+			email: 'ada@x.test',
 			auth_data: null,
 		}]);
 
@@ -322,14 +357,14 @@ describe('down', () => {
 				user: 'ada',
 				kind: 'github',
 				value: '12345',
-				provider_email: 'ada@x.test',
+				email: 'ada@x.test',
 				auth_data: null,
 			},
 			{
 				user: 'bob',
 				kind: 'email',
 				value: 'ada@x.test',
-				provider_email: null,
+				email: 'ada@x.test',
 				auth_data: null,
 			},
 		]);
@@ -350,14 +385,14 @@ describe('down', () => {
 				user: 'ada',
 				kind: 'github',
 				value: '12345',
-				provider_email: null,
+				email: null,
 				auth_data: null,
 			},
 			{
 				user: 'bob',
 				kind: 'google',
 				value: '12345',
-				provider_email: null,
+				email: null,
 				auth_data: null,
 			},
 		]);
@@ -377,7 +412,7 @@ describe('down', () => {
 			user: 'ann',
 			kind: 'email',
 			value: `${'a'.repeat(200)}@x.test`,
-			provider_email: null,
+			email: `${'a'.repeat(200)}@x.test`,
 			auth_data: null,
 		}]);
 

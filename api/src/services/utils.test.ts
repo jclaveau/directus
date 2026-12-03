@@ -942,7 +942,11 @@ describe('Services / Utils', () => {
 
 			tracker.on.select('directus_user_identities')
 				.response([
-					{ kind: 'email', value: 'ann@example.com', provider_email: null },
+					{
+						kind: 'email',
+						value: 'ann@example.com',
+						email: 'ann@example.com',
+					},
 				]);
 
 			await expect(service(admin).readAutoscaleConfig()).resolves.toMatchObject({
@@ -982,7 +986,11 @@ describe('Services / Utils', () => {
 
 			tracker.on.select('directus_user_identities')
 				.response([
-					{ kind: 'email', value: 'ann@example.com', provider_email: null },
+					{
+						kind: 'email',
+						value: 'ann@example.com',
+						email: 'ann@example.com',
+					},
 				]);
 
 			await service(admin).updateAutoscaleConfig({ maxWorkers: 8 }, 'mcp');
@@ -1063,7 +1071,11 @@ describe('Services / Utils', () => {
 
 			tracker.on.select('directus_user_identities')
 				.response([
-					{ kind: 'email', value: 'ann@example.com', provider_email: null },
+					{
+						kind: 'email',
+						value: 'ann@example.com',
+						email: 'ann@example.com',
+					},
 				]);
 
 			const answer = await service(admin).updateCacheSettings({
@@ -1112,7 +1124,11 @@ describe('Services / Utils', () => {
 
 			tracker.on.select('directus_user_identities')
 				.response([
-					{ kind: 'email', value: 'ann@example.com', provider_email: null },
+					{
+						kind: 'email',
+						value: 'ann@example.com',
+						email: 'ann@example.com',
+					},
 				]);
 
 			const answer = await service(admin)
@@ -1180,7 +1196,11 @@ describe('Services / Utils', () => {
 
 			tracker.on.select('directus_user_identities')
 				.response([
-					{ kind: 'email', value: 'ann@example.com', provider_email: null },
+					{
+						kind: 'email',
+						value: 'ann@example.com',
+						email: 'ann@example.com',
+					},
 				]);
 
 			await expect(service(admin).readCacheSettings()).resolves.toMatchObject({
@@ -1422,7 +1442,11 @@ describe('Services / Utils', () => {
 		it('stamps the surface the change came in through', async () => {
 			tracker.on.select('directus_user_identities')
 				.response([
-					{ kind: 'email', value: 'ann@example.com', provider_email: null },
+					{
+						kind: 'email',
+						value: 'ann@example.com',
+						email: 'ann@example.com',
+					},
 				]);
 
 			await expect(service(admin).updateSupervisorConfig(

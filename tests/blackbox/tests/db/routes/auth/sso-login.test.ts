@@ -78,7 +78,7 @@ defineSsoFeature(
 				.query({
 					fields: 'id',
 					filter: JSON.stringify({
-						identities: { provider_email: { _ends_with: '@sso.example.com' } },
+						identities: { email: { _ends_with: '@sso.example.com' } },
 					}),
 				})
 				.set('Authorization', AUTH);

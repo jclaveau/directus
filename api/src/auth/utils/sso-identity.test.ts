@@ -243,7 +243,7 @@ describe('resolveSsoIdentity for a login', () => {
 		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
 			'identity-1',
 			{
-				provider_email: 'ada@example.com',
+				email: 'ada@example.com',
 				user_info: { sub: 'ada-sub' },
 				scope: 'read:user',
 				auth_data: '{"refreshToken":"next"}',
@@ -306,7 +306,7 @@ describe('resolveSsoIdentity for a login', () => {
 			user: 'known-user',
 			kind: 'github',
 			value: 'ada-sub',
-			provider_email: 'ada@example.com',
+			email: 'ada@example.com',
 		} as any);
 
 		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
@@ -378,7 +378,7 @@ describe('resolveSsoIdentity for a login', () => {
 
 		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
 			'identity-2',
-			{ provider_email: null, user_info: null, scope: null },
+			{ email: null, user_info: null, scope: null },
 		]]);
 	});
 });
@@ -522,7 +522,7 @@ describe('resolveSsoIdentity for a link', () => {
 			value: 'ada-sub',
 			verified: true,
 			primary: false,
-			provider_email: 'ada@example.com',
+			email: 'ada@example.com',
 			auth_data: '{"refreshToken":"first"}',
 			user_info: { sub: 'ada-sub' },
 			scope: 'read:user',
@@ -573,7 +573,7 @@ describe('resolveSsoIdentity for a link', () => {
 
 		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
 			'identity-2',
-			{ provider_email: null, user_info: null, scope: null },
+			{ email: null, user_info: null, scope: null },
 		]]);
 
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
@@ -840,7 +840,7 @@ describe('resolveSsoIdentity for a register', () => {
 				value: 'ada-sub',
 				verified: true,
 				primary: true,
-				provider_email: 'ada@example.com',
+				email: 'ada@example.com',
 				auth_data: '{"refreshToken":"first"}',
 				user_info: { sub: 'ada-sub' },
 				scope: 'read:user',
@@ -889,7 +889,7 @@ describe('resolveSsoIdentity for a register', () => {
 				value: 'ada-sub',
 				verified: true,
 				primary: true,
-				provider_email: null,
+				email: null,
 				auth_data: null,
 				user_info: null,
 				scope: null,
@@ -984,7 +984,7 @@ describe('resolveSsoIdentity for a register', () => {
 				value: 'cn=john,ou=users,dc=example',
 				verified: true,
 				primary: true,
-				provider_email: null,
+				email: null,
 				auth_data: null,
 				user_info: null,
 				scope: null,

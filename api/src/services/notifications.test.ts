@@ -111,7 +111,11 @@ describe('notification emails', () => {
 
 		tracker.on.select('directus_user_identities')
 			.response([
-				{ kind: 'email', value: 'user-a@example.com', provider_email: null },
+				{
+					kind: 'email',
+					value: 'user-a@example.com',
+					email: 'user-a@example.com',
+				},
 			]);
 
 		await new NotificationsService({ knex: database, schema })
@@ -124,7 +128,7 @@ describe('notification emails', () => {
 
 		expect(tracker.history.select).toMatchObject([{
 			sql: oneLine`
-				select "kind", "value", "provider_email" from "directus_user_identities"
+				select "email" from "directus_user_identities"
 				where "user" = ?
 				order by "primary" desc, "date_created" asc, "id" asc
 			`,
@@ -160,7 +164,11 @@ describe('notification emails', () => {
 
 		tracker.on.select('directus_user_identities')
 			.response([
-				{ kind: 'email', value: 'user-a@example.com', provider_email: null },
+				{
+					kind: 'email',
+					value: 'user-a@example.com',
+					email: 'user-a@example.com',
+				},
 			]);
 
 		await transaction(database, async (trx) => {
@@ -185,7 +193,11 @@ describe('notification emails', () => {
 
 		tracker.on.select('directus_user_identities')
 			.response([
-				{ kind: 'email', value: 'user-b@example.com', provider_email: null },
+				{
+					kind: 'email',
+					value: 'user-b@example.com',
+					email: 'user-b@example.com',
+				},
 			]);
 
 		const reshapeRows = () => {
@@ -241,7 +253,11 @@ describe('notification emails', () => {
 
 		tracker.on.select('directus_user_identities')
 			.response([
-				{ kind: 'email', value: 'user-b@example.com', provider_email: null },
+				{
+					kind: 'email',
+					value: 'user-b@example.com',
+					email: 'user-b@example.com',
+				},
 			]);
 
 		const readError = new Error('user-a deleted');
@@ -284,7 +300,11 @@ describe('notification emails', () => {
 
 		tracker.on.select('directus_user_identities')
 			.response([
-				{ kind: 'email', value: 'user-a@example.com', provider_email: null },
+				{
+					kind: 'email',
+					value: 'user-a@example.com',
+					email: 'user-a@example.com',
+				},
 			]);
 
 		await new NotificationsService({ knex: database, schema })
@@ -320,7 +340,11 @@ describe('notification emails', () => {
 	`, async () => {
 		tracker.on.select('directus_user_identities')
 			.response([
-				{ kind: 'email', value: 'user-a@example.com', provider_email: null },
+				{
+					kind: 'email',
+					value: 'user-a@example.com',
+					email: 'user-a@example.com',
+				},
 			]);
 
 		await emitter.emitWrittenFilter(
