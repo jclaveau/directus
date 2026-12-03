@@ -936,3 +936,14 @@ logout call the provider that opened the session.
 
 Seed lesson (c8c02904a1): 82 A' oldest-tie on same date_created falls to uuid order;
 a bb scenario flagging primary must seed verified rows or it flakes 50/50.
+
+## Ruling 92 C (jean 2026-12-03, not yet built)
+A payload with verified: false and a date_verified (or user_verified) is refused 400:
+"Invalid payload. An unverified identity holds no \"date_verified\"." Admin included.
+
+## Ruling 88 invite A (jean 2026-12-03, not yet built)
+A non-admin invite's system write logs its directus_activity (and revision) under
+the inviter, as a create by <inviter>.
+
+CodeQL #84 #85 #86 #88 (js/missing-rate-limiting) dismissed false positive on
+jean's go 2026-12-03: limiters mounted app-wide in app.ts before /auth, /users.
