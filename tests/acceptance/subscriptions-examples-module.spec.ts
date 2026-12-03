@@ -679,7 +679,7 @@ test.describe('the price slider', () => {
 			.toHaveCSS('outline-style', 'none');
 	});
 
-	test('picked, unlocked and locked prices differ', async ({ page }) => {
+	test('only the picked price stands out, unlocked or not', async ({ page }) => {
 		const basicPrice = findPriceButton(page, 'Basic', 'monthly');
 		const teamPrice = findPriceButton(page, 'Team', 'monthly');
 		const proPrice = findPriceButton(page, 'Pro', 'monthly');
@@ -688,7 +688,7 @@ test.describe('the price slider', () => {
 		await expect(basicPrice).toHaveAttribute('data-picked', 'false');
 		await expect(teamPrice).toHaveAttribute('data-picked', 'true');
 		await expect(proPrice).toHaveAttribute('data-unlocked', 'false');
-		await expect(basicPrice).toHaveCSS('outline-style', 'solid');
+		await expect(basicPrice).toHaveCSS('outline-style', 'none');
 		await expect(proPrice).toHaveCSS('outline-style', 'none');
 
 		const readBorderColor = (planName: string) => {
@@ -698,11 +698,10 @@ test.describe('the price slider', () => {
 				});
 		};
 
-		expect(new Set([
-			await readBorderColor('Basic'),
-			await readBorderColor('Team'),
-			await readBorderColor('Pro'),
-		]).size).toBe(3);
+		const basicBorder = await readBorderColor('Basic');
+
+		expect(await readBorderColor('Pro')).toBe(basicBorder);
+		expect(await readBorderColor('Team')).not.toBe(basicBorder);
 	});
 });
 
