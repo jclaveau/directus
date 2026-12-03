@@ -4,6 +4,7 @@ import { subscriptionsEndpoint } from './endpoint.js';
 import { subscriptionsHook } from './hook.js';
 import { subscriptionsEnv } from './subscriptions-env.js';
 import { addCheckoutColumns } from './migrations/add-checkout-columns.js';
+import { addPlanFeatures } from './migrations/add-plan-features.js';
 import { createInvitesTable } from './migrations/create-invites-table.js';
 import {
 	createInvoicesTable,
@@ -27,6 +28,7 @@ export default defineBundleApi({
 		addCheckoutColumns,
 		createInvitesTable,
 		createInvoicesTable,
+		addPlanFeatures,
 		subscriptionsCliHook,
 		subscriptionsHook,
 		subscriptionsEndpoint,

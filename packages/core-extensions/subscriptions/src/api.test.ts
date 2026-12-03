@@ -12,6 +12,7 @@ describe('bundle api', () => {
 			'20261121A-add-checkout-columns',
 			'20261122A-create-invites-table',
 			'20261123A-create-invoices-table',
+			'20261203A-add-plan-features',
 			'subscriptions-cli',
 			'subscriptions-sync',
 			'subscriptions',
@@ -20,7 +21,7 @@ describe('bundle api', () => {
 
 	test('declares the subscriptions variables on every entry', () => {
 		expect(bundleApi.entries.map((bundleEntry) => bundleEntry.env)).toEqual(
-			Array(9).fill({
+			Array(10).fill({
 				prefix: 'SUBSCRIPTIONS_',
 				vars: {
 					SUBSCRIPTIONS_STRIPE_SECRET_KEY: { type: 'string' },
