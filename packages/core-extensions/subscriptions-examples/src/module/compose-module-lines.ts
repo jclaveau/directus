@@ -489,3 +489,172 @@ export function composeInvoiceLine(
 		+ ` · ${formatAmount(subscriptionInvoice.amount)}`
 		+ ` ${subscriptionInvoice.currency} · ${subscriptionInvoice.status}`;
 }
+
+/** The checkout this tab paid, kept in sessionStorage until access shows. */
+export type PaidCheckout = {
+	subscription: number;
+	provider: string;
+	plan: string;
+	custom_amount?: string;
+};
+
+export function readPaidCheckout(storedText: string | null): PaidCheckout | null {
+	if (storedText === null) {
+		return null;
+	}
+
+	const paidCheckout = JSON.parse(storedText) as Partial<PaidCheckout>;
+
+	if (typeof paidCheckout?.subscription !== 'number'
+		|| typeof paidCheckout.provider !== 'string'
+		|| typeof paidCheckout.plan !== 'string') {
+		throw new Error(`Unreadable paid checkout ${JSON.stringify(storedText)}`);
+	}
+
+	return paidCheckout as PaidCheckout;
+}
+
+export const ACTIVATION_STEP_LABELS = [
+	'Payment received',
+	'Subscription being recorded',
+	'Subscription active',
+	'Access granted',
+];
+
+export const UNPAID_ACTIVATION_LINE = 'The payment was not completed.';
+
+export const SLOW_ACTIVATION_LINE = 'Your payment is still being processed.'
+	+ ' Refresh this page in a few minutes.';
+
+/** About 30 s of polls for the subscription to turn active. */
+export const ACTIVATION_TRIES_MAX = 20;
+
+export type ActivationFailure = {
+	kind: 'unpaid' | 'request' | 'slow';
+	message: string;
+};
+
+/** How many of the four steps are done, and the current one's failure. */
+export type ActivationProgress = {
+	doneSteps: number;
+	failure: ActivationFailure | null;
+};
+
+const UNPAID_CHECKOUT_STATUSES = ['expired', 'canceled'];
+
+/**
+ * A paid payment found and queued, or a row the webhook already synced: both
+ * the payment and its recording are done.
+ */
+export function readConfirmProgress(confirmAnswer: {
+	status: string;
+	sync_queued: boolean;
+}): ActivationProgress {
+	if (UNPAID_CHECKOUT_STATUSES.includes(confirmAnswer.status)) {
+		return {
+			doneSteps: 0,
+			failure: { kind: 'unpaid', message: UNPAID_ACTIVATION_LINE },
+		};
+	}
+
+	return {
+		doneSteps: confirmAnswer.status !== 'pending' || confirmAnswer.sync_queued
+			? 2
+			: 0,
+		failure: null,
+	};
+}
+
+export function readMineProgress(
+	mineSubscriptions: MineSubscription[],
+	subscriptionId: number,
+): ActivationProgress {
+	const paidSubscription = mineSubscriptions.find((mineSubscription) => {
+		return mineSubscription.id === subscriptionId
+			&& mineSubscription.status === 'active';
+	});
+
+	if (paidSubscription === undefined) {
+		return { doneSteps: 2, failure: null };
+	}
+
+	return {
+		doneSteps: paidSubscription.roles.includes('beneficiary')
+			? 4
+			: 3,
+		failure: null,
+	};
+}
+
+/** Out of tries before the subscription shows active: the slow failure. */
+export function readTriedProgress(
+	activationProgress: ActivationProgress,
+	activationTries: number,
+): ActivationProgress {
+	if (activationProgress.failure !== null
+		|| activationProgress.doneSteps >= 3
+		|| activationTries < ACTIVATION_TRIES_MAX) {
+		return activationProgress;
+	}
+
+	return {
+		doneSteps: activationProgress.doneSteps,
+		failure: { kind: 'slow', message: SLOW_ACTIVATION_LINE },
+	};
+}
+
+export type ActivationStep = {
+	label: string;
+	stepState: 'waiting' | 'current' | 'done' | 'failed';
+};
+
+export function composeActivationSteps(
+	activationProgress: ActivationProgress,
+): ActivationStep[] {
+	return ACTIVATION_STEP_LABELS.map((stepLabel, stepIndex) => {
+		if (stepIndex < activationProgress.doneSteps) {
+			return { label: stepLabel, stepState: 'done' };
+		}
+
+		if (stepIndex > activationProgress.doneSteps) {
+			return { label: stepLabel, stepState: 'waiting' };
+		}
+
+		return {
+			label: stepLabel,
+			stepState: activationProgress.failure === null
+				? 'current'
+				: 'failed',
+		};
+	});
+}
+
+export function isActivationFinished(
+	activationProgress: ActivationProgress,
+): boolean {
+	return activationProgress.failure !== null
+		|| activationProgress.doneSteps === ACTIVATION_STEP_LABELS.length;
+}
+
+const PROVIDER_LABELS: Record<string, string> = {
+	mollie: 'Mollie',
+	stripe: 'Stripe',
+};
+
+export function composeProviderLabel(providerName: string): string {
+	const providerLabel = PROVIDER_LABELS[providerName];
+
+	if (providerLabel === undefined) {
+		throw new Error(`Unknown provider ${JSON.stringify(providerName)}`);
+	}
+
+	return providerLabel;
+}
+
+export function readOtherProvider(providerName: string): string {
+	composeProviderLabel(providerName);
+
+	return providerName === 'mollie'
+		? 'stripe'
+		: 'mollie';
+}
