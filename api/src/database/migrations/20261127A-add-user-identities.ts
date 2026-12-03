@@ -51,6 +51,9 @@ export async function up(knex: Knex): Promise<void> {
 		.from('directus_users');
 
 	const passwordProviders = listPasswordProviders();
+
+	refuseDroppedPasswordUserData(legacyRows, passwordProviders);
+
 	const identityRows = toIdentityRows(legacyRows, passwordProviders);
 
 	refuseUsersWithoutIdentity(legacyRows, identityRows);
@@ -428,6 +431,34 @@ function refuseUsersWithoutIdentity(
 			`The users ${JSON.stringify(userIds)} hold no email, and no external`
 			+ ` identifier of an SSO provider: give each one, then run the`
 			+ ` migrations again.`,
+		);
+	}
+}
+
+/**
+ * 84 A: a password user's external_identifier and auth_data have no identity
+ * to move to, unlike an SSO user's.
+ */
+function refuseDroppedPasswordUserData(
+	legacyRows: LegacyUserRow[],
+	passwordProviders: string[],
+): void {
+	const userIds = legacyRows
+		.filter((legacyRow) => {
+			const logsInByPassword = !legacyRow.provider
+				|| passwordProviders.includes(legacyRow.provider);
+
+			return logsInByPassword
+				&& (legacyRow.external_identifier !== null
+					|| legacyRow.auth_data !== null);
+		})
+		.map((legacyRow) => legacyRow.id);
+
+	if (userIds.length > 0) {
+		throw new Error(
+			`The password users ${JSON.stringify(userIds)} hold an`
+			+ ` external_identifier or auth_data this migration drops: clear`
+			+ ` them, then migrate.`,
 		);
 	}
 }
