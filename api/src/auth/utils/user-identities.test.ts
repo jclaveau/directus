@@ -4,7 +4,7 @@ import { createTracker, MockClient } from 'knex-mock-client';
 import { afterEach, expect, test } from 'vitest';
 import { fetchIdentityByKindValue } from './user-identities.js';
 
-const db = knex.default({ client: MockClient });
+const db = knex.default({ client: MockClient, dialect: 'pg' });
 const tracker = createTracker(db);
 
 afterEach(() => {
