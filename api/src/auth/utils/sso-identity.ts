@@ -191,7 +191,7 @@ export async function linkSsoIdentity(
 			value: ssoProfile.identifier,
 			verified: true,
 			primary: false,
-			email: ssoProfile.email ?? null,
+			email: toVouchedEmail(ssoProfile),
 			auth_data: (updatedPayload['auth_data'] ?? null) as
 				UserIdentity['auth_data'],
 			user_info: toStoredUserInfo(ssoProfile.userInfo),
@@ -388,7 +388,7 @@ async function updateSsoIdentity(
 
 	// Point 14 A: the address the provider sent is kept on its row, never a login
 	const identityFields: Partial<UserIdentity> = {
-		email: ssoProfile.email ?? null,
+		email: toVouchedEmail(ssoProfile),
 		user_info: toStoredUserInfo(ssoProfile.userInfo),
 		scope: ssoProfile.scope,
 	};
@@ -407,6 +407,19 @@ async function updateSsoIdentity(
 	}
 
 	return (await fetchIdentityById(context.knex, knownIdentity.id))!;
+}
+
+/**
+ * 93 B': the address a link or a login stores on its row. One the provider
+ * does not vouch for is dropped while REQUIRE_VERIFIED_EMAIL is on, so a
+ * `$CURRENT_USER.identities.email` filter never matches an unproven claim.
+ */
+function toVouchedEmail(ssoProfile: SsoProfile): string | null {
+	if (ssoProfile.emailUnverified) {
+		return null;
+	}
+
+	return ssoProfile.email ?? null;
 }
 
 async function emitAuthUpdate(
