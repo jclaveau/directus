@@ -3,6 +3,8 @@ import type { AbstractService } from '@directus/types';
 import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
+import { addCreditColumns } from '../migrations/add-credit-columns.js';
+import { createInvoicesTable } from '../migrations/create-invoices-table.js';
 import {
 	createSubscriptionTables,
 } from '../migrations/create-subscription-tables.js';
@@ -31,6 +33,8 @@ beforeEach(async () => {
 
 	await createSubscriptionTables.config.up(database);
 	await addCheckoutColumns.config.up(database);
+	await addCreditColumns.config.up(database);
+	await createInvoicesTable.config.up(database);
 });
 
 afterEach(async () => {
@@ -130,6 +134,8 @@ describe('syncSubscription', () => {
 			id: 1,
 			subscription: 1,
 			status: 'active',
+			current_period_start: null,
+			amount: null,
 			current_period_end: 1_796_083_200_000,
 			cancel_at_period_end: 0,
 			source: 'sync',
@@ -146,6 +152,8 @@ describe('syncSubscription', () => {
 			provider_customer_id: 'cus_1',
 			provider_subscription_id: 'sub_1',
 			status: 'active',
+			current_period_start: null,
+			checkout_credit: null,
 			current_period_end: 1_796_083_200_000,
 			cancel_at_period_end: 0,
 			user_updated: null,
@@ -231,6 +239,8 @@ describe('syncSubscription', () => {
 			provider_customer_id: 'cus_1',
 			provider_subscription_id: 'sub_1',
 			status: 'past_due',
+			current_period_start: null,
+			checkout_credit: null,
 			current_period_end: 1_796_083_200_000,
 			cancel_at_period_end: 0,
 			user_updated: null,
@@ -456,6 +466,8 @@ describe('syncSubscription', () => {
 			id: 1,
 			subscription: 1,
 			status: 'canceled',
+			current_period_start: null,
+			amount: null,
 			current_period_end: 1_793_491_200_000,
 			cancel_at_period_end: 0,
 			source: 'sync',
@@ -1232,6 +1244,8 @@ describe('syncSubscription', () => {
 			id: 1,
 			subscription: 1,
 			status: 'active',
+			current_period_start: null,
+			amount: null,
 			current_period_end: 1_796_083_200_000,
 			cancel_at_period_end: 1,
 			source: 'sync',
@@ -1697,6 +1711,8 @@ describe('syncSubscription', () => {
 			id: 1,
 			subscription: 1,
 			status: 'active',
+			current_period_start: null,
+			amount: null,
 			current_period_end: 1_796_083_200_000,
 			cancel_at_period_end: 1,
 			source: 'user_deleted',
@@ -1878,6 +1894,195 @@ describe('syncSubscription', () => {
 	});
 });
 
+describe('syncSubscription with a checkout credit', () => {
+	test('ends the subscription whose unused time the checkout credited', async () => {
+		await database('subscription_plans').insert({
+			code: 'pro',
+			name: 'Pro',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+			beneficiaries_max: 1,
+		});
+
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				payer: 'user-1',
+				provider: 'stripe',
+				provider_subscription_id: 'sub_old',
+				status: 'active',
+				cancel_at_period_end: true,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				payer: 'user-1',
+				provider: 'mollie',
+				status: 'pending',
+				checkout_credit: '6.00',
+			},
+		]);
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 10,
+			currency: 'EUR',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await database('subscription_managers').insert([
+			{ subscription: 1, user: 'user-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		await database('subscription_beneficiaries').insert([
+			{ subscription: 1, user: 'user-1', access: 'access-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		const accessService = {
+			createOne: vi.fn().mockResolvedValue('access-2'),
+			deleteOne: vi.fn(),
+		};
+
+		await syncSubscription({
+			trx: database,
+			subscriptionProvider: {} as SubscriptionProvider,
+			logger: { warn: vi.fn(), error: vi.fn() },
+			accessService: accessService as unknown as AbstractService,
+			providerName: 'mollie',
+			providerSubscription: {
+				subscriptionId: 'sub_new',
+				customerId: 'cst_1',
+				status: 'active',
+				currentPeriodStart: new Date('2026-11-13T00:00:00Z'),
+				currentPeriodEnd: new Date('2026-12-13T00:00:00Z'),
+				cancelAtPeriodEnd: false,
+				directusSubscription: 2,
+				billing: {
+					amountCents: 1000,
+					currency: 'EUR',
+					interval: { months: 1, days: 0 },
+				},
+			},
+			syncedAt: new Date('2026-11-13T00:00:00Z'),
+		});
+
+		expect(accessService.deleteOne).toHaveBeenCalledWith('access-1');
+
+		expect(await database('subscription_events')
+			.select('subscription', 'status', 'source', 'amount')
+			.orderBy('id'))
+			.toEqual([
+				{ subscription: 2, status: 'active', source: 'sync', amount: null },
+				{
+					subscription: 1,
+					status: 'canceled',
+					source: 'credit_applied',
+					amount: 6,
+				},
+			]);
+
+		expect(await database('subscriptions')
+			.select('id', 'status', 'current_period_start', 'current_period_end')
+			.orderBy('id'))
+			.toEqual([
+				{
+					id: 1,
+					status: 'canceled',
+					current_period_start: 1_793_491_200_000,
+					current_period_end: 1_794_528_000_000,
+				},
+				{
+					id: 2,
+					status: 'active',
+					current_period_start: 1_794_528_000_000,
+					current_period_end: 1_797_120_000_000,
+				},
+			]);
+	});
+
+	test(oneLine`
+		keeps a credited subscription ended when its provider still runs
+		it
+	`, async () => {
+		await database('subscription_plans').insert({
+			code: 'pro',
+			name: 'Pro',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+			beneficiaries_max: 1,
+		});
+
+		await database('subscriptions').insert({
+			plan: 1,
+			payer: 'user-1',
+			provider: 'stripe',
+			provider_subscription_id: 'sub_old',
+			status: 'canceled',
+			cancel_at_period_end: true,
+			current_period_start: new Date('2026-11-01T00:00:00Z'),
+			current_period_end: new Date('2026-11-13T00:00:00Z'),
+		});
+
+		await database('subscription_events').insert({
+			subscription: 1,
+			status: 'canceled',
+			cancel_at_period_end: true,
+			current_period_end: new Date('2026-11-13T00:00:00Z'),
+			source: 'credit_applied',
+			amount: '6.00',
+			date_created: new Date('2026-11-13T00:00:00Z'),
+		});
+
+		await database('subscription_managers')
+			.insert({ subscription: 1, user: 'user-1' });
+
+		await database('subscription_beneficiaries')
+			.insert({ subscription: 1, user: 'user-1' });
+
+		const accessService = { createOne: vi.fn(), deleteOne: vi.fn() };
+
+		await expect(syncSubscription({
+			trx: database,
+			subscriptionProvider: {} as SubscriptionProvider,
+			logger: { warn: vi.fn(), error: vi.fn() },
+			accessService: accessService as unknown as AbstractService,
+			providerName: 'stripe',
+			providerSubscription: {
+				subscriptionId: 'sub_old',
+				customerId: 'cus_1',
+				status: 'active',
+				currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
+				cancelAtPeriodEnd: true,
+				directusSubscription: 1,
+				billing: {
+					amountCents: 1000,
+					currency: 'EUR',
+					interval: { months: 1, days: 0 },
+				},
+			},
+			syncedAt: new Date('2026-11-20T00:00:00Z'),
+		})).resolves.toEqual({
+			subscription: 1,
+			status: 'canceled',
+			access: 'unchanged',
+			granted: [],
+			revoked: [],
+		});
+
+		expect(accessService.createOne).not.toHaveBeenCalled();
+	});
+});
+
 describe('closeMissingSubscription', () => {
 	test('marks the row canceled, revokes it, and keeps its history', async () => {
 		await database('subscription_plans').insert({
@@ -1931,6 +2136,8 @@ describe('closeMissingSubscription', () => {
 			id: 1,
 			subscription: 1,
 			status: 'canceled',
+			current_period_start: null,
+			amount: null,
 			current_period_end: 1_796_083_200_000,
 			cancel_at_period_end: 0,
 			source: 'provider_missing',
@@ -1964,8 +2171,9 @@ describe('selectStoredSubscription', () => {
 			.toEqual({
 				sql: 'select "id", "plan", "provider_customer_id",'
 					+ ' "provider_subscription_id", "status",'
-					+ ' "current_period_end", "cancel_at_period_end",'
-					+ ' "custom_amount" from "subscriptions"'
+					+ ' "current_period_start", "current_period_end",'
+					+ ' "cancel_at_period_end", "custom_amount",'
+					+ ' "checkout_credit" from "subscriptions"'
 					+ ' where "provider" = $1 and "provider_subscription_id" = $2'
 					+ ' limit $3 for update',
 				bindings: ['mollie', 'sub_1', 1],

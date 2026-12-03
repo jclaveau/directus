@@ -10,6 +10,7 @@ import { confirmOwnCheckout } from './members/confirm-own-checkout.js';
 import { createCheckout } from './members/create-checkout.js';
 import { listOwnInvoices } from './members/list-own-invoices.js';
 import { listOwnSubscriptions } from './members/list-own-subscriptions.js';
+import { previewCheckout } from './members/preview-checkout.js';
 import { archivePlan } from './plans/archive-plan.js';
 import { receiveWebhook } from './webhook/receive-webhook.js';
 
@@ -20,6 +21,7 @@ vi.mock('./members/confirm-own-checkout.js');
 vi.mock('./members/create-checkout.js');
 vi.mock('./members/list-own-invoices.js');
 vi.mock('./members/list-own-subscriptions.js');
+vi.mock('./members/preview-checkout.js');
 vi.mock('./plans/archive-plan.js');
 vi.mock('./webhook/receive-webhook.js');
 
@@ -663,6 +665,60 @@ describe('subscriptionsEndpoint', () => {
 			userId: 'user-1',
 			requestBody: { plan: 'pro', provider: 'stripe' },
 			logger: 'logger',
+		});
+	});
+
+	test('previews the requesting user\'s checkout', async () => {
+		vi.mocked(previewCheckout).mockResolvedValue({
+			currency: 'EUR',
+			lines: [{ label: 'Pro', amount: '4.00' }],
+			due_today: '4.00',
+		});
+
+		const expressApp = express();
+		const subscriptionsRouter = express.Router();
+
+		expressApp.use((request, _response, next) => {
+			Object.assign(request, { accountability: { user: 'user-1' } });
+			next();
+		});
+
+		expressApp.use(express.json());
+		expressApp.use('/subscriptions', subscriptionsRouter);
+
+		(subscriptionsEndpoint.config as (...args: unknown[]) => void)(
+			subscriptionsRouter,
+			{ env: {}, database: 'database' },
+		);
+
+		const httpServer = expressApp.listen(0);
+		const { port } = httpServer.address() as AddressInfo;
+
+		const previewResponse = await fetch(
+			`http://127.0.0.1:${port}/subscriptions/checkout/preview`,
+			{
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: '{"plan":"pro","provider":"mollie"}',
+			},
+		);
+
+		httpServer.close();
+
+		expect(previewResponse.status).toBe(200);
+
+		expect(await previewResponse.json()).toEqual({
+			data: {
+				currency: 'EUR',
+				lines: [{ label: 'Pro', amount: '4.00' }],
+				due_today: '4.00',
+			},
+		});
+
+		expect(previewCheckout).toHaveBeenCalledWith({
+			database: 'database',
+			userId: 'user-1',
+			requestBody: { plan: 'pro', provider: 'mollie' },
 		});
 	});
 
