@@ -17,6 +17,7 @@ export type MineSubscription = {
 	current_period_end: string | null;
 	cancel_at_period_end: boolean;
 	roles: string[];
+	access_granted?: boolean;
 	amount?: string;
 	currency?: string;
 	beneficiaries?: string[];
@@ -575,7 +576,7 @@ export function readMineProgress(
 	}
 
 	return {
-		doneSteps: paidSubscription.roles.includes('beneficiary')
+		doneSteps: paidSubscription.access_granted === true
 			? 3
 			: 2,
 		failure: null,

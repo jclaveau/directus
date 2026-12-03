@@ -749,11 +749,29 @@ async function advanceActivation(paidCheckout: PaidCheckout): Promise<void> {
 	);
 }
 
-/** Polls the dialog's step until it finishes, else refreshes the page. */
-function refreshModule(): Promise<void> {
+let isActivationPolling = false;
+
+/**
+ * Polls the dialog's step until it finishes, else refreshes the page. A tick
+ * landing while a poll still runs is skipped, so no confirm is sent twice.
+ */
+async function refreshModule(): Promise<void> {
 	if (isActivationOpen.value
 		&& !isActivationFinished(activationProgress.value)) {
-		return advanceActivation(activationCheckout.value as PaidCheckout);
+		if (isActivationPolling) {
+			return;
+		}
+
+		isActivationPolling = true;
+
+		try {
+			await advanceActivation(activationCheckout.value as PaidCheckout);
+		}
+		finally {
+			isActivationPolling = false;
+		}
+
+		return;
 	}
 
 	return loadSubscriptions();
