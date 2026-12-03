@@ -991,8 +991,8 @@ describe('readPaidCheckout', () => {
 describe('readConfirmProgress', () => {
 	test.each([
 		[{ status: 'pending', sync_queued: false }, { doneSteps: 0, failure: null }],
-		[{ status: 'pending', sync_queued: true }, { doneSteps: 2, failure: null }],
-		[{ status: 'active', sync_queued: false }, { doneSteps: 2, failure: null }],
+		[{ status: 'pending', sync_queued: true }, { doneSteps: 1, failure: null }],
+		[{ status: 'active', sync_queued: false }, { doneSteps: 1, failure: null }],
 		[
 			{ status: 'expired', sync_queued: false },
 			{
@@ -1020,22 +1020,22 @@ describe('readConfirmProgress', () => {
 
 describe('readMineProgress', () => {
 	test.each([
-		[[], { doneSteps: 2, failure: null }],
+		[[], { doneSteps: 1, failure: null }],
 		[
 			[{ id: 7, status: 'pending', roles: ['manager'] }],
-			{ doneSteps: 2, failure: null },
+			{ doneSteps: 1, failure: null },
 		],
 		[
 			[{ id: 8, status: 'active', roles: ['manager', 'beneficiary'] }],
-			{ doneSteps: 2, failure: null },
+			{ doneSteps: 1, failure: null },
 		],
 		[
 			[{ id: 7, status: 'active', roles: ['manager'] }],
-			{ doneSteps: 3, failure: null },
+			{ doneSteps: 2, failure: null },
 		],
 		[
 			[{ id: 7, status: 'active', roles: ['manager', 'beneficiary'] }],
-			{ doneSteps: 4, failure: null },
+			{ doneSteps: 3, failure: null },
 		],
 	])('subscription 7 in /mine %j: %j', (mineRows, activationProgress) => {
 		expect(readMineProgress(mineRows.map((mineRow) => {
@@ -1053,12 +1053,12 @@ describe('readMineProgress', () => {
 
 describe('readTriedProgress', () => {
 	test.each([
-		[{ doneSteps: 2, failure: null }, 19, { doneSteps: 2, failure: null }],
+		[{ doneSteps: 1, failure: null }, 19, { doneSteps: 1, failure: null }],
 		[
-			{ doneSteps: 2, failure: null },
+			{ doneSteps: 1, failure: null },
 			20,
 			{
-				doneSteps: 2,
+				doneSteps: 1,
 				failure: {
 					kind: 'slow',
 					message: 'Your payment is still being processed.'
@@ -1066,7 +1066,7 @@ describe('readTriedProgress', () => {
 				},
 			},
 		],
-		[{ doneSteps: 3, failure: null }, 20, { doneSteps: 3, failure: null }],
+		[{ doneSteps: 2, failure: null }, 20, { doneSteps: 2, failure: null }],
 		[
 			{ doneSteps: 0, failure: { kind: 'request', message: 'Down' } },
 			20,
@@ -1084,9 +1084,8 @@ describe('readTriedProgress', () => {
 
 describe('composeActivationSteps', () => {
 	test('the step after the done ones is current', () => {
-		expect(composeActivationSteps({ doneSteps: 2, failure: null })).toEqual([
+		expect(composeActivationSteps({ doneSteps: 1, failure: null })).toEqual([
 			{ label: 'Payment received', stepState: 'done' },
-			{ label: 'Subscription being recorded', stepState: 'done' },
 			{ label: 'Subscription active', stepState: 'current' },
 			{ label: 'Access granted', stepState: 'waiting' },
 		]);
@@ -1098,16 +1097,14 @@ describe('composeActivationSteps', () => {
 			failure: { kind: 'unpaid', message: 'The payment was not completed.' },
 		})).toEqual([
 			{ label: 'Payment received', stepState: 'failed' },
-			{ label: 'Subscription being recorded', stepState: 'waiting' },
 			{ label: 'Subscription active', stepState: 'waiting' },
 			{ label: 'Access granted', stepState: 'waiting' },
 		]);
 	});
 
-	test('four done steps leave none current', () => {
-		expect(composeActivationSteps({ doneSteps: 4, failure: null })).toEqual([
+	test('three done steps leave none current', () => {
+		expect(composeActivationSteps({ doneSteps: 3, failure: null })).toEqual([
 			{ label: 'Payment received', stepState: 'done' },
-			{ label: 'Subscription being recorded', stepState: 'done' },
 			{ label: 'Subscription active', stepState: 'done' },
 			{ label: 'Access granted', stepState: 'done' },
 		]);
@@ -1116,8 +1113,8 @@ describe('composeActivationSteps', () => {
 
 describe('isActivationFinished', () => {
 	test.each([
-		[{ doneSteps: 3, failure: null }, false],
-		[{ doneSteps: 4, failure: null }, true],
+		[{ doneSteps: 2, failure: null }, false],
+		[{ doneSteps: 3, failure: null }, true],
 		[{ doneSteps: 1, failure: { kind: 'slow', message: 'Slow' } }, true],
 	] as const)('%j: %j', (activationProgress, isFinished) => {
 		expect(isActivationFinished(activationProgress)).toBe(isFinished);

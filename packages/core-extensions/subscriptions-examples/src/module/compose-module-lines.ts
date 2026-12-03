@@ -516,7 +516,6 @@ export function readPaidCheckout(storedText: string | null): PaidCheckout | null
 
 export const ACTIVATION_STEP_LABELS = [
 	'Payment received',
-	'Subscription being recorded',
 	'Subscription active',
 	'Access granted',
 ];
@@ -542,10 +541,7 @@ export type ActivationProgress = {
 
 const UNPAID_CHECKOUT_STATUSES = ['expired', 'canceled'];
 
-/**
- * A paid payment found and queued, or a row the webhook already synced: both
- * the payment and its recording are done.
- */
+/** A paid payment found and queued, or a row the webhook already synced. */
 export function readConfirmProgress(confirmAnswer: {
 	status: string;
 	sync_queued: boolean;
@@ -559,7 +555,7 @@ export function readConfirmProgress(confirmAnswer: {
 
 	return {
 		doneSteps: confirmAnswer.status !== 'pending' || confirmAnswer.sync_queued
-			? 2
+			? 1
 			: 0,
 		failure: null,
 	};
@@ -575,13 +571,13 @@ export function readMineProgress(
 	});
 
 	if (paidSubscription === undefined) {
-		return { doneSteps: 2, failure: null };
+		return { doneSteps: 1, failure: null };
 	}
 
 	return {
 		doneSteps: paidSubscription.roles.includes('beneficiary')
-			? 4
-			: 3,
+			? 3
+			: 2,
 		failure: null,
 	};
 }
@@ -592,7 +588,7 @@ export function readTriedProgress(
 	activationTries: number,
 ): ActivationProgress {
 	if (activationProgress.failure !== null
-		|| activationProgress.doneSteps >= 3
+		|| activationProgress.doneSteps >= 2
 		|| activationTries < ACTIVATION_TRIES_MAX) {
 		return activationProgress;
 	}

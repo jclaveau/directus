@@ -429,7 +429,6 @@ test.describe('the in-page Stripe checkout', () => {
 
 		await expect(page.locator('.examples-activation-step')).toHaveText([
 			'Payment received',
-			'Subscription being recorded',
 			'Subscription active',
 			'Access granted',
 		], LINE_TIMEOUT);
@@ -809,10 +808,41 @@ test.describe('the price slider on a phone', () => {
 });
 
 test(
-	'a payment canceled on the fake page leaves no subscription',
+	'a payment paid on the fake page is followed in the activation dialog',
+	async ({ page }) => {
+		await subscribe(page, 'Basic', 'Mollie');
+		await pickOutcome(page, 'Mollie', 'paid');
+
+		const activationDialog = page.locator('.examples-activation');
+
+		await expect(activationDialog).toBeVisible(LINE_TIMEOUT);
+		await expect(activationDialog).toBeHidden(LINE_TIMEOUT);
+
+		await expect(page.locator('.examples-line').first())
+			.toHaveText(/^#\d+ Basic · active$/, LINE_TIMEOUT);
+	},
+);
+
+test(
+	'a payment canceled on the fake page offers to pay again',
 	async ({ page }) => {
 		await subscribe(page, 'Basic', 'Mollie');
 		await pickOutcome(page, 'Mollie', 'canceled');
+
+		const activationDialog = page.locator('.examples-activation');
+
+		// The canceled payment expires its row; the dialog polls for 30 s.
+		await expect(page.locator('.examples-activation-error'))
+			.toHaveText('The payment was not completed.', { timeout: 30_000 });
+
+		await expect(activationDialog.getByRole('button')).toHaveText([
+			'Pay again with Mollie',
+			'Pay with Stripe',
+			'Close',
+		]);
+
+		await activationDialog.getByRole('button', { name: 'Close' }).click();
+		await expect(activationDialog).toBeHidden();
 
 		await expect(page.locator('.examples-line')).toHaveText([
 			'Basic',
