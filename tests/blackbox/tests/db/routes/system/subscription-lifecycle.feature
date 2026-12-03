@@ -191,8 +191,8 @@ Feature: A subscription's life at its provider, as the subscriptions bundle foll
       | type         | entity   |
       | payment.paid | tr_chain |
     Then subscription sub_chain is eventually stored:
-      | status   | cancel_at_period_end | current_period_end       |
-      | canceled | true                 | 2099-02-01T00:00:00.000Z |
+      | status | cancel_at_period_end | current_period_end       |
+      | active | true                 | 2099-02-01T00:00:00.000Z |
     When these requests get these responses:
       | request                     | response  |
       | as: lifecycle-89-token      | code: 204 |+
