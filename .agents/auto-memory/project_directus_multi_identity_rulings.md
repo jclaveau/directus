@@ -919,3 +919,17 @@ logout call the provider that opened the session.
     a non-admin's role+status go through processPayload, the system writes.
   - 91 A' BUILT 4cdd3f56f8. Choice 92 raised: verified vs date_verified
     disagreeing in an admin payload is not refused.
+
+## Ruling 93 B' (jean go 2026-12-03, not yet built)
+
+- An SSO row's unvouched `email` joining `$CURRENT_USER.identities.email` is NOT a
+  takeover (a link only attaches to eve's own account); the risk is read access via a
+  consumer's email filter. jean pushed back on severity; verified-email filtering stays
+  non-critical.
+- **Ruled B':** the existing `AUTH_<PROVIDER>_REQUIRE_VERIFIED_EMAIL` (default on, today
+  gates only the register at `sso-identity.ts:230`) also decides what a link (`:194`)
+  and a login (`:391`) store: on → unvouched email stored null; off → stored as today.
+  No new setting.
+- Autoreview round 15 also fixed 79 B (`8505095614`): dropped `this.nested.length === 0`
+  exemption, every non-admin create on `directus_user_identities` refused. A user delete
+  runs 2 selects on that table (CASCADE `user` + SET NULL `user_verified`) by design.
