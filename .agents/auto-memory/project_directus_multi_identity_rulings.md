@@ -937,14 +937,16 @@ logout call the provider that opened the session.
 Seed lesson (c8c02904a1): 82 A' oldest-tie on same date_created falls to uuid order;
 a bb scenario flagging primary must seed verified rows or it flakes 50/50.
 
-## Ruling 92 C (jean 2026-12-03, BUILT test 8541d09cac red, fix b6b9220fea)
+## Ruling 92 C (jean 2026-12-03, BUILT test 8541d09cac red, fix b6b9220fea; update path test 0c4a20e621 red, fix e8ad17b173, CI green)
 A payload with verified: false and a date_verified (or user_verified) is refused 400:
 "Invalid payload. An unverified identity holds no \"date_verified\"." Admin included.
 Built as `refuseUnverifiedVerificationRecord` in user-identities.ts: create refuses a
 row with verified !== true; update refuses only when the payload sends verified false.
+Update check runs for every caller: an accountable update is already refused for
+sending "verified" (only "primary" patchable), so 92 C there guards the system write.
 Payload-level only: an update sending date_verified alone onto an unverified row passes.
 
-## Ruling 88 invite A (jean 2026-12-03, BUILT test 8541d09cac red, fix b6b9220fea)
+## Ruling 88 invite A (jean 2026-12-03, BUILT test 8541d09cac red, fix b6b9220fea, CI green e8ad17b173)
 A non-admin invite's system write logs its directus_activity (and revision) under
 the inviter, as a create by <inviter>. Built: createInvitedUser writes with
 `{ ...this.accountability, admin: true }` instead of null, after processPayload.
