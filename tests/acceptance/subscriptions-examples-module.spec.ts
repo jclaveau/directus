@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 
 // The scenarios of subscriptions-examples-module.feature, one test each, against
@@ -516,7 +516,8 @@ test.describe('the in-page Mollie checkout', () => {
 // The price slider's scenarios, on the sample plans Basic 10, Team 25 and
 // Pro 50 a month, 100, 250 and 500 a year. Each card holds a monthly and a
 // yearly price button: a click picks its period, whose slider ends at 60 or
-// 600, and resets the amount to its price.
+// 600 with a grey mark at each of its prices, and resets the amount to its
+// price. Hovering changes nothing.
 test.describe('the price slider', () => {
 	test.beforeEach(async ({ page }) => {
 		await openModule(page);
@@ -558,40 +559,6 @@ test.describe('the price slider', () => {
 		await expect(findAmountSlider(page)).toHaveValue('250');
 		await expect(page.locator('.examples-amount')).toContainText('€ / year');
 		await expect(page.locator('.examples-pick')).toHaveText('Team yearly');
-	});
-
-	test('hovering a price of the picked period adds a needle', async ({ page }) => {
-		await findPriceButton(page, 'Team', 'monthly')
-			.hover();
-
-		await expect(page.locator('.examples-hover-needle'))
-			.toHaveAttribute('data-amount', '25');
-
-		await expect(findAmountSlider(page)).toHaveValue('30');
-	});
-
-	test('leaving the hovered price removes its needle', async ({ page }) => {
-		await findPriceButton(page, 'Team', 'monthly')
-			.hover();
-
-		await page.locator('.examples-pick')
-			.hover();
-
-		await expect(page.locator('.examples-hover-needle')).toHaveCount(0);
-		await expect(findAmountSlider(page)).toHaveValue('30');
-	});
-
-	test('hovering a price of the other period only highlights it', async ({
-		page,
-	}) => {
-		await findPriceButton(page, 'Team', 'yearly')
-			.hover();
-
-		await expect(findPriceButton(page, 'Team', 'yearly'))
-			.toHaveAttribute('data-hovered', 'true');
-
-		await expect(page.locator('.examples-hover-needle')).toHaveCount(0);
-		await expect(findAmountSlider(page)).toHaveValue('30');
 	});
 
 	test('dragging to 35 picks Team with 10 extra', async ({ page }) => {
@@ -637,10 +604,67 @@ test.describe('the price slider', () => {
 			.toBeDisabled();
 	});
 
-	test('hovered, picked and unlocked prices differ', async ({ page }) => {
+	test('the slider is titled as a tip', async ({ page }) => {
+		await expect(page.locator('.examples-tip-title'))
+			.toHaveText('Promote this app with a tip');
+	});
+
+	test('a grey mark sits behind the slider at each monthly price', async ({
+		page,
+	}) => {
+		await expect(page.locator('.examples-mark-label'))
+			.toHaveText(['10 €', '25 €', '50 €']);
+
+		await expect(page.locator('.examples-price-mark')).toHaveCount(3);
+
+		await expect(page.locator('.examples-price-mark').first())
+			.toHaveCSS('z-index', '0');
+	});
+
+	test('a yearly price switches the marks to the yearly prices', async ({
+		page,
+	}) => {
+		await findPriceButton(page, 'Team', 'yearly')
+			.click();
+
+		await expect(page.locator('.examples-mark-label'))
+			.toHaveText(['100 €', '250 €', '500 €']);
+	});
+
+	test('a clicked price puts the needle on its mark', async ({ page }) => {
+		await findPriceButton(page, 'Team', 'monthly')
+			.click();
+
+		const readCenterX = async (centeredElement: Locator) => {
+			const elementBox = await centeredElement.boundingBox();
+
+			return elementBox!.x + elementBox!.width / 2;
+		};
+
+		const sliderBox = await findAmountSlider(page).boundingBox();
+
+		// The thumb sits half a thumb in from each end of the input.
+		const needleX = sliderBox!.x + 4 + (sliderBox!.width - 8) * 25 / 60;
+
+		expect(Math.abs(await readCenterX(
+			page.locator('.examples-price-mark[data-label="25 €"]'),
+		) - needleX)).toBeLessThan(1);
+	});
+
+	test('hovering a price changes nothing', async ({ page }) => {
 		await findPriceButton(page, 'Pro', 'monthly')
 			.hover();
 
+		await expect(findAmountSlider(page)).toHaveValue('30');
+
+		await expect(page.locator('.examples-pick'))
+			.toHaveText('Team monthly, with 5.00 EUR extra');
+
+		await expect(findPriceButton(page, 'Pro', 'monthly'))
+			.toHaveCSS('outline-style', 'none');
+	});
+
+	test('picked, unlocked and locked prices differ', async ({ page }) => {
 		const basicPrice = findPriceButton(page, 'Basic', 'monthly');
 		const teamPrice = findPriceButton(page, 'Team', 'monthly');
 		const proPrice = findPriceButton(page, 'Pro', 'monthly');
@@ -648,17 +672,9 @@ test.describe('the price slider', () => {
 		await expect(basicPrice).toHaveAttribute('data-unlocked', 'true');
 		await expect(basicPrice).toHaveAttribute('data-picked', 'false');
 		await expect(teamPrice).toHaveAttribute('data-picked', 'true');
-		await expect(proPrice).toHaveAttribute('data-hovered', 'true');
 		await expect(proPrice).toHaveAttribute('data-unlocked', 'false');
-
-		const readOutlineColor = (priceButton: typeof basicPrice) => {
-			return priceButton.evaluate((buttonElement) => {
-				return getComputedStyle(buttonElement).outlineColor;
-			});
-		};
-
-		expect(await readOutlineColor(basicPrice))
-			.not.toBe(await readOutlineColor(proPrice));
+		await expect(basicPrice).toHaveCSS('outline-style', 'solid');
+		await expect(proPrice).toHaveCSS('outline-style', 'none');
 
 		const readBorderColor = (planName: string) => {
 			return findPlanCard(page, planName)
@@ -667,9 +683,26 @@ test.describe('the price slider', () => {
 				});
 		};
 
-		expect(await readBorderColor('Basic'))
-			.not.toBe(await readBorderColor('Team'));
+		expect(new Set([
+			await readBorderColor('Basic'),
+			await readBorderColor('Team'),
+			await readBorderColor('Pro'),
+		]).size).toBe(3);
 	});
+});
+
+test.describe('the price slider on a phone', () => {
+	test.use({ viewport: { width: 390, height: 844 } });
+
+	test('keeps the marks, not their labels', async ({ page }) => {
+		await openModule(page);
+
+		await expect(page.locator('.examples-price-mark'))
+			.toHaveCount(3, LINE_TIMEOUT);
+
+		await expect(page.locator('.examples-mark-label')).toHaveCount(0);
+	});
+
 });
 
 test(
