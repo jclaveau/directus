@@ -208,6 +208,9 @@ Feature: A subscription's life at its provider, as the subscriptions bundle foll
       |   filter:                     |                              |
       |     provider_subscription_id: |                              |
       |       _eq: sub_chain_2        |                              |
+    And this access is eventually stored:
+      | user      | policy      | managed_by              |
+      | <user_89> | <policy_89> | @scalabus/subscriptions |
     And the beneficiaries of subscription sub_chain_2 are eventually:
       | user      | access           |
       | <user_89> | <granted_access> |
