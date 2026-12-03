@@ -1361,7 +1361,7 @@ describe('Integration Tests', () => {
 		describe('invite by a non-admin (88 A\')', () => {
 			it(oneLine`
 				checks the inviter's users create permission, then writes the
-				identity as the system
+				identity under the inviter, past its permissions (88 invite A)
 			`, async () => {
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce(undefined);
@@ -1407,8 +1407,10 @@ describe('Integration Tests', () => {
 					{},
 				);
 
-				expect(superCreateOneSpy.mock.contexts[0])
-					.toMatchObject({ accountability: null });
+				// 88 invite A: the activity and revisions name the inviter
+				expect(superCreateOneSpy.mock.contexts[0]).toMatchObject({
+					accountability: { user: 'user-eve', role: 'staff', admin: true },
+				});
 			});
 		});
 

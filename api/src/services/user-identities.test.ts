@@ -792,6 +792,103 @@ test('a verified identity records when and by whom (91 A\')', async () => {
 	);
 });
 
+test('an unverified create with a verification date is refused (92 C)', async () => {
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-new']);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', role: 'admin', admin: true } as any,
+	}).createMany([
+		{
+			user: 'user-ann',
+			kind: 'github',
+			value: 'ann-oauth',
+			verified: false,
+			date_verified: '2026-11-02T09:00:00.000Z',
+		},
+	]);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[{
+			user: 'user-ann',
+			kind: 'github',
+			value: 'ann-oauth',
+			verified: false,
+			date_verified: '2026-11-02T09:00:00.000Z',
+		}],
+		{
+			preMutationError: new InvalidPayloadError({
+				reason: 'An unverified identity holds no "date_verified"',
+			}),
+		},
+	);
+});
+
+test('a create with no verified and a verifier is refused (92 C)', async () => {
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-new']);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', role: 'admin', admin: true } as any,
+	}).createMany([
+		{
+			user: 'user-ann',
+			kind: 'github',
+			value: 'ann-oauth',
+			user_verified: 'user-admin',
+		},
+	]);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[{
+			user: 'user-ann',
+			kind: 'github',
+			value: 'ann-oauth',
+			user_verified: 'user-admin',
+		}],
+		{
+			preMutationError: new InvalidPayloadError({
+				reason: 'An unverified identity holds no "user_verified"',
+			}),
+		},
+	);
+});
+
+test('an unverifying update with a date is refused (92 C)', async () => {
+	const superUpdateGroups = vi.spyOn(ItemsService.prototype, 'updateGroups')
+		.mockResolvedValue(['identity-ann']);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', role: 'admin', admin: true } as any,
+	}).updateGroups([
+		{
+			keys: ['identity-ann'],
+			data: { verified: false, date_verified: '2026-11-02T09:00:00.000Z' },
+		},
+	]);
+
+	expect(superUpdateGroups).toHaveBeenCalledWith(
+		[{
+			keys: ['identity-ann'],
+			data: { verified: false, date_verified: null, user_verified: null },
+		}],
+		{
+			preMutationErrorsByKey: new Map([[
+				'identity-ann',
+				new InvalidPayloadError({
+					reason: 'An unverified identity holds no "date_verified"',
+				}),
+			]]),
+		},
+	);
+});
+
 test(oneLine`
 	an identity the system verifies records when, by no user (91 A')
 `, async () => {
