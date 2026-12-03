@@ -23,6 +23,10 @@ export type UserIdentity = {
 	/** The identity the account is shown by; with none flagged, the oldest */
 	primary: boolean;
 	date_created: string;
+	/** When the identity was verified; null while unverified */
+	date_verified: string | null;
+	/** Who verified it; null for the api's flows or a deleted user */
+	user_verified: string | null;
 	/** An email identity's address; an SSO one's as its provider sent it */
 	email: string | null;
 	auth_data: Record<string, any> | null;

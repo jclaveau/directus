@@ -31,6 +31,7 @@ type IdentityRow = {
 	verified: boolean;
 	primary: boolean;
 	date_created: Date;
+	date_verified: Date | null;
 	email: string | null;
 	auth_data: unknown;
 };
@@ -88,6 +89,14 @@ export async function up(knex: Knex): Promise<void> {
 		table.timestamp('date_created', { useTz: true })
 			.notNullable()
 			.defaultTo(knex.fn.now());
+
+		// 91 A': who verified an identity, null for the api's own flows
+		table.timestamp('date_verified', { useTz: true });
+
+		table.uuid('user_verified')
+			.references('id')
+			.inTable('directus_users')
+			.onDelete('SET NULL');
 
 		table.string('email', 255);
 		table.json('auth_data');
@@ -456,6 +465,7 @@ function toIdentityRows(
 				verified: false,
 				primary: true,
 				date_created: new Date(migratedAt),
+				date_verified: null,
 				email: legacyRow.email,
 				auth_data: null,
 			});
@@ -474,6 +484,7 @@ function toIdentityRows(
 				verified: true,
 				primary: true,
 				date_created: new Date(migratedAt),
+				date_verified: new Date(migratedAt),
 				email: legacyRow.email,
 				auth_data: legacyRow.auth_data ?? null,
 			});

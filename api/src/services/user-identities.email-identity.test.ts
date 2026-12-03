@@ -367,6 +367,9 @@ describe('requestIdentityVerification (point 20 A)', () => {
 
 describe('verifyEmailIdentity (point 20 A)', () => {
 	it('verifies the identity the token names', async () => {
+		vi.useFakeTimers({ now: 1_764_460_800_000, toFake: ['Date'] });
+		onTestFinished(() => vi.useRealTimers());
+
 		vi.mocked(verifyJWT).mockReturnValueOnce({
 			identity: '8e2b4c10-5d3a-4f6e-9a7b-0000000000d1',
 			scope: 'identity-verification',
@@ -379,7 +382,12 @@ describe('verifyEmailIdentity (point 20 A)', () => {
 
 		expect(superUpdateGroupsSpy).toHaveBeenCalledWith(
 			[{
-				data: { verified: true },
+				// 91 A': the system verifies it, no user
+				data: {
+					verified: true,
+					date_verified: new Date(1_764_460_800_000),
+					user_verified: null,
+				},
 				keys: ['8e2b4c10-5d3a-4f6e-9a7b-0000000000d1'],
 			}],
 			expect.anything(),

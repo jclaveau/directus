@@ -75,10 +75,17 @@ const IDENTITY_PAYLOAD_KEYS = [
 ] as const;
 
 /** Point 28 A: the keys a users payload may send for an identity it creates */
-const CREATABLE_IDENTITY_KEYS = ['kind', 'value', 'primary', 'verified'];
+const CREATABLE_IDENTITY_KEYS = [
+	'kind',
+	'value',
+	'primary',
+	'verified',
+	'date_verified',
+	'user_verified',
+];
 
 const UNCREATABLE_IDENTITY_REASON = 'A new identity takes "kind", "value",'
-	+ ' "primary" and "verified" only';
+	+ ' "primary", "verified", "date_verified" and "user_verified" only';
 
 type NestedIdentities = {
 	created: Partial<UserIdentity>[];

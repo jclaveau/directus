@@ -39,6 +39,18 @@ fields:
       - date-created
     interface: datetime
     readonly: true
+  - field: date_verified
+    width: half
+    special:
+      - cast-timestamp
+    interface: datetime
+    readonly: true
+  - field: user_verified
+    width: half
+    special:
+      - m2o
+    display: user
+    readonly: true
   - field: email
     width: half
     interface: input

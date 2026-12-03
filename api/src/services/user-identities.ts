@@ -262,9 +262,14 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 		// 78 D: an email identity's address is its email
 		const addressedData = data.map((identityRow) => {
-			return identityRow.kind === EMAIL_IDENTITY_KIND
-				? { ...identityRow, email: identityRow.value }
+			// 91 A': a new row is unverified unless it says so: nothing to clear
+			const stampedRow = identityRow.verified === true
+				? this.stampVerification(identityRow)
 				: identityRow;
+
+			return stampedRow.kind === EMAIL_IDENTITY_KIND
+				? { ...stampedRow, email: stampedRow.value }
+				: stampedRow;
 		});
 
 		const writtenKeys = await super.createMany(addressedData, opts);
@@ -298,7 +303,11 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			}
 		}
 
-		const writtenKeys = await super.updateGroups(groups, opts);
+		const stampedGroups = groups.map(({ keys, data }) => {
+			return { keys, data: this.stampVerification(data) };
+		});
+
+		const writtenKeys = await super.updateGroups(stampedGroups, opts);
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
 		if (groups.some(({ data }) => {
@@ -310,6 +319,32 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		}
 
 		return writtenKeys;
+	}
+
+	/**
+	 * 91 A': a verified write records when and by whom, unless it sends them;
+	 * an unverified one clears them.
+	 */
+	private stampVerification(
+		identityRow: Partial<UserIdentity>,
+	): Partial<UserIdentity> {
+		if (identityRow.verified === false) {
+			return { ...identityRow, date_verified: null, user_verified: null };
+		}
+
+		if (identityRow.verified !== true) {
+			return identityRow;
+		}
+
+		return {
+			...identityRow,
+			date_verified: identityRow.date_verified === undefined
+				? new Date()
+				: identityRow.date_verified,
+			user_verified: identityRow.user_verified === undefined
+				? this.accountability?.user ?? null
+				: identityRow.user_verified,
+		};
 	}
 
 	/**

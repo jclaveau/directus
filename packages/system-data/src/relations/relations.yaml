@@ -178,6 +178,9 @@ data:
     one_collection: directus_users
     one_field: identities
     one_deselect_action: delete
+  - many_collection: directus_user_identities
+    many_field: user_verified
+    one_collection: directus_users
 
   ### Dashboards
   - many_collection: directus_dashboards
