@@ -791,12 +791,16 @@ test('a full plan refuses one more seat', async ({ page }) => {
 });
 
 test(
-	'a subscription cancelled at period end says when it ends',
+	'a subscription cancelled at period end says when it ends, the plans'
+		+ ' offered again',
 	async ({ page }) => {
 		await subscribePaid(page, 'Basic', 'Stripe');
 		await page.getByRole('button', { name: 'Cancel at period end' }).click();
 
 		await expect(page.locator('.examples-line')).toHaveText([
+			'Basic',
+			'Team',
+			'Pro',
 			/^#\d+ Basic · active$/,
 			'10.00 EUR / month',
 			`Ends on ${readTodayPlusMonth()}`,
