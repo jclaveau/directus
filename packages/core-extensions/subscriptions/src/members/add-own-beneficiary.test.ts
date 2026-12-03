@@ -5,7 +5,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
 	createSubscriptionTables,
 } from '../migrations/create-subscription-tables.js';
-import { BeneficiariesMaxReachedError } from '../errors.js';
+import {
+	BeneficiariesMaxReachedError,
+	ResumedSubscriptionLockedError,
+} from '../errors.js';
 import { createInvitesTable } from '../migrations/create-invites-table.js';
 import { createStripeProvider } from '../providers/stripe-provider.js';
 import { addOwnBeneficiary } from './add-own-beneficiary.js';
@@ -152,6 +155,50 @@ describe('addOwnBeneficiary', () => {
 
 		expect(await database('subscription_beneficiaries').count({ seats: '*' }))
 			.toEqual([{ seats: 1 }]);
+	});
+
+	test('refuses seating anyone on a row a Mollie resume carries on', async () => {
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				provider: 'mollie',
+				status: 'active',
+				current_period_end: new Date('2027-01-03T00:00:00Z'),
+				cancel_at_period_end: true,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				provider: 'mollie',
+				status: 'active',
+				current_period_end: new Date('2027-01-03T00:00:00Z'),
+				continues: 1,
+				date_created: new Date('2026-11-01T00:00:00Z'),
+				date_updated: new Date('2026-11-01T00:00:00Z'),
+			},
+		]);
+
+		await database('subscription_managers').insert([
+			{ subscription: 1, user: 'user-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		await expect(addOwnBeneficiary({
+			database,
+			enabledProviders: new Map(),
+			userId: 'user-1',
+			requestBody: {
+				subscription: 1,
+				user: '6f9619ff-8b86-d011-b42d-00c04fc964ff',
+			},
+			inviteUser: vi.fn(),
+		})).rejects.toThrow(new ResumedSubscriptionLockedError({
+			subscriptionId: 1,
+			continuationId: 2,
+		}));
+
+		expect(await database('subscription_beneficiaries')).toEqual([]);
 	});
 
 	test('refuses seating a user that does not exist', async () => {

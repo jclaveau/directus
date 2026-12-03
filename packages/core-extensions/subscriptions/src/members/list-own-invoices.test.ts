@@ -119,6 +119,70 @@ describe('listOwnInvoices', () => {
 		]);
 	});
 
+	test('lists the invoices of the row a Mollie resume carries on', async () => {
+		await database('subscriptions').insert({
+			plan: 1,
+			provider: 'mollie',
+			status: 'active',
+			continues: 1,
+			date_created: '2026-12-01T00:00:00.000Z',
+			date_updated: '2026-12-01T00:00:00.000Z',
+		});
+
+		await database('subscription_managers')
+			.insert({ subscription: 2, user: 'user-payer' });
+
+		await database('subscription_invoices').insert([
+			{
+				subscription: 1,
+				provider: 'mollie',
+				provider_reference: 'tr_1',
+				status: 'paid',
+				amount: 53,
+				currency: 'EUR',
+				date_issued: new Date('2026-11-03T10:00:00Z'),
+				date_paid: new Date('2026-11-03T10:01:00Z'),
+				date_updated: new Date('2026-11-03T10:02:00Z'),
+			},
+			{
+				subscription: 2,
+				provider: 'mollie',
+				provider_reference: 'tr_2',
+				status: 'open',
+				amount: 50,
+				currency: 'EUR',
+				date_issued: new Date('2027-01-03T10:00:00Z'),
+				date_paid: null,
+				date_updated: new Date('2027-01-03T10:02:00Z'),
+			},
+		]);
+
+		expect(await listOwnInvoices(database, 'user-payer', '2')).toEqual([
+			{
+				id: 2,
+				provider_reference: 'tr_2',
+				status: 'open',
+				amount: '50.00',
+				currency: 'EUR',
+				date_issued: '2027-01-03T10:00:00.000Z',
+				date_paid: null,
+				hosted_url: null,
+				pdf_url: null,
+			},
+			{
+				id: 1,
+				provider_reference: 'tr_1',
+				status: 'paid',
+				amount: '53.00',
+				currency: 'EUR',
+				date_issued: '2026-11-03T10:00:00.000Z',
+				date_paid: '2026-11-03T10:01:00.000Z',
+				hosted_url: null,
+				pdf_url: null,
+			},
+		]);
+	});
+
 	test('answers an empty list before the first invoice', async () => {
 		expect(await listOwnInvoices(database, 'user-payer', '1')).toEqual([]);
 	});

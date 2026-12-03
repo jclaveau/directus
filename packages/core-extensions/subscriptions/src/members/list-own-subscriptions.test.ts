@@ -75,6 +75,7 @@ describe('listOwnSubscriptions', () => {
 			status: 'active',
 			current_period_end: '2099-02-01T00:00:00.000Z',
 			cancel_at_period_end: false,
+			continues: null,
 			roles: ['manager', 'beneficiary'],
 			amount: '14.90',
 			currency: 'EUR',
@@ -102,6 +103,7 @@ describe('listOwnSubscriptions', () => {
 			status: 'canceled',
 			current_period_end: null,
 			cancel_at_period_end: true,
+			continues: null,
 			roles: ['manager'],
 			amount: '10.00',
 			currency: 'EUR',
@@ -138,6 +140,7 @@ describe('listOwnSubscriptions', () => {
 				status: 'past_due',
 				current_period_end: null,
 				cancel_at_period_end: false,
+				continues: null,
 				roles: ['beneficiary'],
 			},
 			{
@@ -147,9 +150,91 @@ describe('listOwnSubscriptions', () => {
 				status: 'active',
 				current_period_end: null,
 				cancel_at_period_end: false,
+				continues: null,
 				roles: ['beneficiary'],
 			},
 		]);
+	});
+
+	test('lists a resumed row as its ongoing continuation only', async () => {
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				provider: 'mollie',
+				status: 'active',
+				current_period_end: '2099-02-01T00:00:00.000Z',
+				cancel_at_period_end: true,
+				date_created: '2026-11-01T00:00:00.000Z',
+				date_updated: '2026-11-01T00:00:00.000Z',
+			},
+			{
+				plan: 1,
+				provider: 'mollie',
+				status: 'active',
+				current_period_end: '2099-02-01T00:00:00.000Z',
+				continues: 1,
+				date_created: '2026-11-02T00:00:00.000Z',
+				date_updated: '2026-11-02T00:00:00.000Z',
+			},
+		]);
+
+		await database('subscription_managers').insert([
+			{ subscription: 1, user: 'user-payer' },
+			{ subscription: 2, user: 'user-payer' },
+		]);
+
+		expect(await listOwnSubscriptions(database, 'user-payer')).toEqual([{
+			id: 2,
+			plan: { code: 'pro', name: 'Pro' },
+			provider: 'mollie',
+			status: 'active',
+			current_period_end: '2099-02-01T00:00:00.000Z',
+			cancel_at_period_end: false,
+			continues: 1,
+			roles: ['manager'],
+			amount: '10.00',
+			currency: 'EUR',
+			beneficiaries: [],
+		}]);
+	});
+
+	test('lists a resumed row whose resume was canceled unpaid', async () => {
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				provider: 'mollie',
+				status: 'active',
+				current_period_end: '2099-02-01T00:00:00.000Z',
+				cancel_at_period_end: true,
+				date_created: '2026-11-01T00:00:00.000Z',
+				date_updated: '2026-11-01T00:00:00.000Z',
+			},
+			{
+				plan: 1,
+				provider: 'mollie',
+				status: 'canceled',
+				continues: 1,
+				date_created: '2026-11-02T00:00:00.000Z',
+				date_updated: '2026-11-02T00:00:00.000Z',
+			},
+		]);
+
+		await database('subscription_managers')
+			.insert({ subscription: 1, user: 'user-payer' });
+
+		expect(await listOwnSubscriptions(database, 'user-payer')).toEqual([{
+			id: 1,
+			plan: { code: 'pro', name: 'Pro' },
+			provider: 'mollie',
+			status: 'active',
+			current_period_end: '2099-02-01T00:00:00.000Z',
+			cancel_at_period_end: true,
+			continues: null,
+			roles: ['manager'],
+			amount: '10.00',
+			currency: 'EUR',
+			beneficiaries: [],
+		}]);
 	});
 
 	test('lists nothing for a user with no subscription', async () => {

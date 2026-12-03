@@ -5,6 +5,9 @@ import {
 	NoSubscriptionToCancelError,
 	SeveralSubscriptionsToCancelError,
 } from '../errors.js';
+import {
+	refuseResumedSubscriptionWrite,
+} from '../members/subscription-chain.js';
 import { findProvider } from '../providers/create-providers.js';
 import type { SubscriptionProviders } from '../providers/types.js';
 import { enqueueSync } from '../queue/sync-queue.js';
@@ -44,6 +47,12 @@ export async function cancelOwnSubscription({
 		.whereNotIn('subscriptions.status', TERMINAL_STATUSES);
 
 	if (subscriptionId !== undefined) {
+		await refuseResumedSubscriptionWrite(
+			database,
+			subscriptionId,
+			userId,
+		);
+
 		ongoingQuery.where('subscriptions.id', subscriptionId);
 	}
 

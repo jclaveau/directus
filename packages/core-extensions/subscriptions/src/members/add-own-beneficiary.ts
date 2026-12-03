@@ -5,6 +5,9 @@ import { findProvider } from '../providers/create-providers.js';
 import type { SubscriptionProviders } from '../providers/types.js';
 import { enqueueSync } from '../queue/sync-queue.js';
 import { addBeneficiary } from './add-beneficiary.js';
+import {
+	refuseResumedSubscriptionWrite,
+} from './subscription-chain.js';
 
 export type OwnBeneficiaryAdd = {
 	database: Knex;
@@ -64,6 +67,8 @@ export async function addOwnBeneficiary({
 		if (managedSubscription === undefined) {
 			throw new ForbiddenError();
 		}
+
+		await refuseResumedSubscriptionWrite(trx, subscription, userId);
 
 		let user: string;
 
