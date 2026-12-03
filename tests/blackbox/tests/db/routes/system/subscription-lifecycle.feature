@@ -171,14 +171,15 @@ Feature: A subscription's life at its provider, as the subscriptions bundle foll
 
   Scenario: a resumed Mollie row is locked, a remove from its continuation revokes
     Given these pending subscriptions, each with its own plan:
-      | id | provider | manager | beneficiaries_max | plan_status |
-      | 89 | mollie   | 89      | 2                 | active      |
+      | id | provider | manager | beneficiaries_max | plan_status | custom_amount |
+      | 89 | mollie   | 89      | 2                 | active      | 13            |
     And Mollie holds this subscription:
       | column                | value      |
       | payment               | tr_chain   |
       | customer              | cst_chain  |
       | subscription          | sub_chain  |
       | directus_subscription | 89         |
+      | amount                | 13.00      |
       | status                | canceled   |
       | paid_at               | 2099-01-01 |
     And Mollie holds this mandate:
@@ -198,6 +199,15 @@ Feature: A subscription's life at its provider, as the subscriptions bundle foll
       | method: POST                |           |
       | path: /subscriptions/resume |           |
     Then subscription sub_chain_2 eventually continues sub_chain
+    And these requests get these responses:
+      | request                       | response                     |
+      | method: GET                   | code: 200                    |+
+      | path: /items/subscriptions    | body:                        |
+      | query:                        |   data:                      |
+      |   fields: custom_amount       |     - custom_amount: "13.00" |
+      |   filter:                     |                              |
+      |     provider_subscription_id: |                              |
+      |       _eq: sub_chain_2        |                              |
     And the beneficiaries of subscription sub_chain_2 are eventually:
       | user      | access           |
       | <user_89> | <granted_access> |
