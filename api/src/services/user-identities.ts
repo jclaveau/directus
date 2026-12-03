@@ -104,6 +104,26 @@ export function refuseNonBooleanPrimary(
 	}
 }
 
+const VERIFICATION_RECORD_KEYS = ['date_verified', 'user_verified'] as const;
+
+/** 92 C: an unverified identity holds no record of who verified it, nor when */
+export function refuseUnverifiedVerificationRecord(
+	unverifiedRows: Partial<UserIdentity>[],
+): void {
+	for (const identityRow of unverifiedRows) {
+		const recordKey = VERIFICATION_RECORD_KEYS.find((verificationKey) => {
+			return identityRow[verificationKey] !== undefined
+				&& identityRow[verificationKey] !== null;
+		});
+
+		if (recordKey !== undefined) {
+			throw new InvalidPayloadError({
+				reason: `An unverified identity holds no ${JSON.stringify(recordKey)}`,
+			});
+		}
+	}
+}
+
 /** Point 19 A: the address is the identity's `value` */
 export function refuseInvalidEmails(emailAddresses: string[]): void {
 	const emailSchema = Joi.string().email()
@@ -246,6 +266,11 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 			refuseNonBooleanPrimary(data);
 
+			// A new row is unverified unless it says so
+			refuseUnverifiedVerificationRecord(data.filter((identityRow) => {
+				return identityRow.verified !== true;
+			}));
+
 			const emailAddresses = data
 				.filter((identityRow) => identityRow.kind === EMAIL_IDENTITY_KIND)
 				.map((identityRow) => identityRow.value!);
@@ -289,6 +314,10 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			for (const { data, keys } of groups) {
 				try {
 					refuseUnpatchableIdentityKeys([data]);
+
+					if (data.verified === false) {
+						refuseUnverifiedVerificationRecord([data]);
+					}
 				}
 				catch (error: any) {
 					opts.preMutationErrorsByKey ??= new Map();

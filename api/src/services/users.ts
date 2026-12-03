@@ -650,7 +650,7 @@ export class UsersService extends ItemsService {
 
 	/**
 	 * 88 A': a non-admin inviter's users create permission checks the role and
-	 * status; the system writes the identity, which only an invite flow may.
+	 * status; the identity is written past it, which only an invite flow may.
 	 */
 	private async createInvitedUser(
 		email: string,
@@ -682,10 +682,12 @@ export class UsersService extends ItemsService {
 			nested: [],
 		}, { knex: this.knex, schema: this.schema });
 
+		// 88 invite A: past the inviter's permissions, the payload checked above,
+		// but under its name, so the activity and revisions say who invited
 		await new UsersService({
 			knex: this.knex,
 			schema: this.schema,
-			accountability: null,
+			accountability: { ...this.accountability, admin: true },
 		}).createOne({ ...permittedPayload, identities: identityRows }, opts);
 	}
 
