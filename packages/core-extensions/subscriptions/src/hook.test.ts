@@ -5,6 +5,7 @@ import {
 	listResumedChainSeatKeys,
 	revokeDeletedBeneficiaryAccesses,
 } from './members/revoke-deleted-beneficiary-accesses.js';
+import { refuseResumedSeatDelete } from './members/subscription-chain.js';
 import {
 	refuseBeneficiaryMove,
 	refuseFrozenPlanUpdate,
@@ -21,6 +22,7 @@ import { runSyncBatch } from './sync/run-sync-batch.js';
 import { mountRawBody } from './webhook/mount-raw-body.js';
 
 vi.mock('./members/revoke-deleted-beneficiary-accesses.js');
+vi.mock('./members/subscription-chain.js');
 vi.mock('./plans/refuse-direct-writes.js');
 vi.mock('./sync/enqueue-reconcile.js');
 vi.mock('./sync/run-sync-batch.js');
@@ -269,6 +271,37 @@ describe('subscriptionsHook', () => {
 		expect(itemsService.deleteMany).toHaveBeenCalledWith([7], {
 			emitEvents: false,
 		});
+	});
+
+	test('a requested beneficiary delete is refused on a resumed row', async () => {
+		vi.mocked(listResumedChainSeatKeys).mockResolvedValue([]);
+		const filter = vi.fn();
+
+		(subscriptionsHook.config as (...args: unknown[]) => void)(
+			{ filter, init: vi.fn(), schedule: vi.fn() },
+			{
+				env: { MAX_PAYLOAD_SIZE: '1mb' },
+				database: 'database',
+				services: { AccessService: vi.fn(), ItemsService: vi.fn() },
+				validateAccess: vi.fn(),
+			},
+		);
+
+		await filter.mock.calls[8]?.[1]([1], {}, {
+			database: 'filter database',
+			schema: 'schema',
+			accountability: { user: 'user-1' },
+		});
+
+		await filter.mock.calls[8]?.[1]([2], {}, {
+			database: 'filter database',
+			schema: 'schema',
+			accountability: null,
+		});
+
+		expect(vi.mocked(refuseResumedSeatDelete).mock.calls).toEqual([
+			['filter database', [1]],
+		]);
 	});
 
 	test('a beneficiary delete answers 403 before any revoke', async () => {

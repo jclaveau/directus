@@ -220,6 +220,22 @@ Feature: A subscription's life at its provider, as the subscriptions bundle foll
       |   subscription: 89                 |           |
       |   email: friend-89@example.com     |           |
     And these requests get these responses:
+      | request                                 | response                          |
+      | method: GET                             | code: 200                         |+
+      | path: /items/subscriptions              | body:                             |
+      | query:                                  |   data:                           |
+      |   fields: id                            |     - id: <continuation_89>       |
+      |   filter:                               |                                   |
+      |     provider_subscription_id:           |                                   |
+      |       _eq: sub_chain_2                  |                                   |
+      | method: DELETE                          | code: 403                         |+
+      | path: /items/subscription_beneficiaries | body:                             |
+      | payload:                                |   errors:                         |
+      |   query:                                |     - message: >-                 |
+      |     filter:                             |         Subscription 89 was       |
+      |       subscription:                     |         resumed as                |
+      |         _eq: 89                         |         <continuation_89>         |
+    And these requests get these responses:
       | request                                 | response  |
       | method: DELETE                          | code: 204 |+
       | path: /items/subscription_beneficiaries |           |

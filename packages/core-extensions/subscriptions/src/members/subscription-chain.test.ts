@@ -7,6 +7,7 @@ import {
 import {
 	findOngoingContinuation,
 	listResumedChainIds,
+	refuseResumedSeatDelete,
 	refuseResumedSubscriptionWrite,
 } from './subscription-chain.js';
 
@@ -165,6 +166,69 @@ describe('refuseResumedSubscriptionWrite', () => {
 		]);
 
 		await expect(refuseResumedSubscriptionWrite(database, 1, 'user-2'))
+			.resolves
+			.toEqual(undefined);
+	});
+});
+
+describe('refuseResumedSeatDelete', () => {
+	test('refuses deleting a seat of a resumed row', async () => {
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				provider: 'mollie',
+				status: 'active',
+				date_created: '2026-11-01T00:00:00.000Z',
+				date_updated: '2026-11-01T00:00:00.000Z',
+			},
+			{
+				plan: 1,
+				provider: 'mollie',
+				status: 'active',
+				continues: 1,
+				date_created: '2026-11-01T00:00:00.000Z',
+				date_updated: '2026-11-01T00:00:00.000Z',
+			},
+		]);
+
+		await database('subscription_beneficiaries').insert([
+			{ subscription: 1, user: 'user-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		await expect(refuseResumedSeatDelete(database, [2, 1]))
+			.rejects
+			.toThrow(new ResumedSubscriptionLockedError({
+				subscriptionId: 1,
+				continuationId: 2,
+			}));
+	});
+
+	test('lets a seat of the newest row go', async () => {
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				provider: 'mollie',
+				status: 'active',
+				date_created: '2026-11-01T00:00:00.000Z',
+				date_updated: '2026-11-01T00:00:00.000Z',
+			},
+			{
+				plan: 1,
+				provider: 'mollie',
+				status: 'active',
+				continues: 1,
+				date_created: '2026-11-01T00:00:00.000Z',
+				date_updated: '2026-11-01T00:00:00.000Z',
+			},
+		]);
+
+		await database('subscription_beneficiaries').insert([
+			{ subscription: 1, user: 'user-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		await expect(refuseResumedSeatDelete(database, [2]))
 			.resolves
 			.toEqual(undefined);
 	});
