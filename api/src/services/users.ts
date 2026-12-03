@@ -27,6 +27,9 @@ import { EMAIL_AUTH_PROVIDER } from '../constants.js';
 import getDatabase from '../database/index.js';
 import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';
+import {
+	processPayload,
+} from '../permissions/modules/process-payload/process-payload.js';
 import { validateRemainingAdminUsers } from '../permissions/modules/validate-remaining-admin/validate-remaining-admin-users.js';
 import { createDefaultAccountability } from '../permissions/utils/create-default-accountability.js';
 import {
@@ -51,6 +54,7 @@ import { transaction } from '../utils/transaction.js';
 import { MailService } from './mail/index.js';
 import { SettingsService } from './settings.js';
 import {
+	IDENTITY_WRITE_FLOWS_REASON,
 	systemIdentitiesService,
 	refuseNonBooleanPrimary,
 	refuseUnpatchableIdentityKeys,
@@ -337,6 +341,8 @@ export class UsersService extends ItemsService {
 					throw new InvalidPayloadError({ reason: UNCREATABLE_IDENTITY_REASON });
 				}
 
+				this.refuseNonAdminIdentityCreate(nestedIdentities.created);
+
 				// The api's own logic writes with no accountability and stores the
 				// SSO fields of a registered identity
 				if (this.accountability !== null) {
@@ -392,6 +398,7 @@ export class UsersService extends ItemsService {
 				const nestedIdentities = toNestedIdentities(data);
 
 				refuseUnpatchableIdentityKeys(nestedIdentities.updated);
+				this.refuseNonAdminIdentityCreate(nestedIdentities.created);
 
 				if (this.accountability !== null) {
 					refuseUncreatableIdentityKeys(nestedIdentities.created);
@@ -434,6 +441,17 @@ export class UsersService extends ItemsService {
 		}
 
 		return await super.updateGroups(groups, opts);
+	}
+
+	/** 88 A': a non-admin's identities come from the register, login, invite */
+	private refuseNonAdminIdentityCreate(
+		createdIdentities: Partial<UserIdentity>[],
+	): void {
+		if (this.accountability !== null
+			&& this.accountability.admin !== true
+			&& createdIdentities.length > 0) {
+			throw new InvalidPayloadError({ reason: IDENTITY_WRITE_FLOWS_REASON });
+		}
 	}
 
 	protected override requiredIntegrityChecks(
@@ -590,15 +608,7 @@ export class UsersService extends ItemsService {
 
 			// Create user first to verify uniqueness if unknown
 			if (isEmpty(user)) {
-				await this.createOne({
-					identities: [{
-						kind: EMAIL_IDENTITY_KIND,
-						value: email,
-						primary: true,
-					}],
-					role,
-					status: 'invited',
-				}, opts);
+				await this.createInvitedUser(email, role, opts);
 
 				// For known users update role if changed
 			} else if (user.status === 'invited' && user.role !== role) {
@@ -629,6 +639,46 @@ export class UsersService extends ItemsService {
 					});
 			}
 		}
+	}
+
+	/**
+	 * 88 A': the inviter's users create permission checks the role and status;
+	 * the system writes the identity, which only an invite flow may.
+	 */
+	private async createInvitedUser(
+		email: string,
+		role: string,
+		opts: MutationOptions,
+	): Promise<void> {
+		const identityRows = [{
+			kind: EMAIL_IDENTITY_KIND,
+			value: email,
+			primary: true,
+		}];
+
+		if (this.accountability === null) {
+			await this.createOne({
+				identities: identityRows,
+				role,
+				status: 'invited',
+			}, opts);
+
+			return;
+		}
+
+		const permittedPayload = await processPayload({
+			accountability: this.accountability,
+			action: 'create',
+			collection: 'directus_users',
+			payload: { role, status: 'invited' },
+			nested: [],
+		}, { knex: this.knex, schema: this.schema });
+
+		await new UsersService({
+			knex: this.knex,
+			schema: this.schema,
+			accountability: null,
+		}).createOne({ ...permittedPayload, identities: identityRows }, opts);
 	}
 
 	async acceptInvite(token: string, password: string): Promise<void> {
