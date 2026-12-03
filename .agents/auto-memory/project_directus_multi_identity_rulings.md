@@ -894,3 +894,16 @@ logout call the provider that opened the session.
     endpoints (register, /users/me/identities, invite) do, like the SSO
     protocols. Invite is left alone: the multi-role PR reshapes it.
   - 86 waits on 78/88 being built.
+- **Ruled 2026-12-03 (#772): 91 A', 86 C'.** Not built (no build go).
+  - 91 A' — directus_user_identities gains `date_verified` + `user_verified`
+    (the system trail words date_<verb>/user_<verb>). The api fills them
+    (now, the requester; null for a flow: mail link, SSO login) only when the
+    payload leaves them out: an admin import may send both, null included.
+    Why (jean): forcing the importing admin would overwrite the old system's
+    proof; the importer is in directus_activity anyway. `verified` stays,
+    kept consistent with `date_verified`.
+  - 86 C' — up() moves a directus_users read rule on "email" onto
+    `{"identities":{"_some":{"email":<rule>}}}`, and refuses while a create
+    rule on "email" remains, naming the permission ("drop the rule, then
+    migrate"): under 88 A' a non-admin sends no identities, so it is dead.
+    Consumer effect: a public POST /users register moves to /users/register.
