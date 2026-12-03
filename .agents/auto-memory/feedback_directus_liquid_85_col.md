@@ -18,7 +18,7 @@ any over-85 source line. He wants them held to the same bar as ts/js/vue.
   rules: { 'max-len': [85, tabWidth 2, comments 85] } }` block. espree can't parse Liquid,
   but `max-len` is line-based (reads `sourceCode.lines`), so the empty AST is enough. ONLY
   `max-len` on `.liquid` — no JS style rules (it's a template, not code).
-- `scripts/lint-style-changes.mjs` — `*.liquid` added to BOTH globs (diff + untracked), so
+- `scripts/lint-added-lines.mjs` — `*.liquid` added to BOTH globs (diff + untracked), so
   the diff-scoped gate reports over-length ADDED liquid lines.
 - Full-file eslint on a `.liquid` shows many pre-existing >85 hits; the gate only flags
   your added lines, same as every other file.

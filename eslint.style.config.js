@@ -102,7 +102,7 @@ export const eslintBaseConfig = defineConfig([
       '@typescript-eslint/no-unused-vars': `off`,
 
       // Preset (js/tseslint recommended) QUALITY rules that aren't style — turned off so the
-      // diff-scoped gate (scripts/lint-style-changes.mjs) reports only this config's style rules.
+      // diff-scoped gate (scripts/lint-added-lines.mjs) reports only this config's style rules.
       // directus leans on `any`; intentional interface merges trip no-redeclare.
       '@typescript-eslint/no-explicit-any': `off`,
       'no-redeclare': `off`,
