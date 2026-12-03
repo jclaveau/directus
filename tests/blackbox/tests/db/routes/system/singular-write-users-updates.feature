@@ -626,3 +626,98 @@ Feature: Users are updated by query, by themselves and in their sessions
       | payload:                     |     - message: >-                      |
       |   password: any-password     |         Invalid user credentials.      |
 
+
+  Scenario: removing an identity ends the sessions logged in through it
+    Given these requests are sent:
+      | request                               | response  |
+      | method: POST                          | code: 200 |+
+      | path: /users                          |           |
+      | payload:                              |           |
+      |   id: <removal-user>                  |           |
+      |   password: user-password             |           |
+      |   identities:                         |           |
+      |     - kind: email                     |           |
+      |       value: kept-<run>@example.com   |           |
+      | method: POST                          | code: 200 |+
+      | path: /items/directus_user_identities |           |
+      | payload:                              |           |
+      |   user: <removal-user>                |           |
+      |   kind: email                         |           |
+      |   value: removed-<run>@example.com    |           |
+      |   verified: true                      |           |
+      | remember: removed                     |           |
+      | method: POST                          | code: 200 |+
+      | path: /auth/login/email               |           |
+      | payload:                              |           |
+      |   email: kept-<run>@example.com       |           |
+      |   password: user-password             |           |
+      |   mode: session                       |           |
+      | remember_session: kept-session        |           |
+      | method: POST                          | code: 200 |+
+      | path: /auth/login/email               |           |
+      | payload:                              |           |
+      |   email: removed-<run>@example.com    |           |
+      |   password: user-password             |           |
+      |   mode: session                       |           |
+      | remember_session: removed-session     |           |
+    Then these requests get these responses:
+      | request                              | response                              |
+      | as: <kept-session>                   | code: 204                             |+
+      | method: DELETE                       |                                       |
+      | path: /users/me/identities/<removed> |                                       |
+      | as: <removed-session>                | code: 401                             |+
+      | method: GET                          | body:                                 |
+      | path: /users/me                      |   errors:                             |
+      |                                      |     - message: >-                     |
+      |                                      |         Invalid user credentials.     |
+      | as: <kept-session>                   | code: 200                             |+
+      | method: GET                          | body:                                 |
+      | path: /users/me                      |   data:                               |
+      | query:                               |     identities:                       |
+      |   fields: identities.value           |       - value: kept-<run>@example.com |
+
+  Scenario: an app user reads an SSO identity without its subject, creates none
+    Given these requests are sent:
+      | request                                 | response  |
+      | method: POST                            | code: 200 |+
+      | path: /policies                         |           |
+      | payload:                                |           |
+      |   id: <reader-policy>                   |           |
+      |   name: reader-<run>                    |           |
+      |   app_access: true                      |           |
+      |   admin_access: false                   |           |
+      | method: POST                            | code: 200 |+
+      | path: /users                            |           |
+      | payload:                                |           |
+      |   id: <reader-user>                     |           |
+      |   token: <reader-token>                 |           |
+      |   identities:                           |           |
+      |     - kind: email                       |           |
+      |       value: reader-<run>@example.com   |           |
+      |   policies:                             |           |
+      |     - policy: <reader-policy>           |           |
+      | method: POST                            | code: 200 |+
+      | path: /items/directus_user_identities   |           |
+      | payload:                                |           |
+      |   user: <reader-user>                   |           |
+      |   kind: mockoauth                       |           |
+      |   value: subject-<run>                  |           |
+      |   provider_email: sso-<run>@example.com |           |
+    Then these requests get these responses:
+      | request                               | response                              |
+      | as: <reader-token>                    | code: 200                             |+
+      | method: GET                           | body:                                 |
+      | path: /items/directus_user_identities |   data:                               |
+      | query:                                |     - kind: email                     |
+      |   fields:                             |       value: reader-<run>@example.com |
+      |     - kind                            |     - kind: mockoauth                 |
+      |     - value                           |       value: null                     |
+      |   sort: kind                          |                                       |
+      | as: <reader-token>                    | code: 403                             |+
+      | method: POST                          | body:                                 |
+      | path: /items/directus_user_identities |   errors:                             |
+      | payload:                              |     - message: >-                     |
+      |   user: <reader-user>                 |         You don't have permission to  |
+      |   kind: email                         |         "create" from collection      |
+      |   value: added-<run>@example.com      |         "directus_user_identities"    |
+      |   verified: true                      |         or it does not exist.         |
