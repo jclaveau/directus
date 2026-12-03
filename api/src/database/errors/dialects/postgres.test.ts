@@ -68,6 +68,27 @@ describe('unique violation (23505)', () => {
 		});
 	});
 
+	it('names the primary field of the one-primary-per-user index', () => {
+		const result = extractError(
+			pgError({
+				code: '23505',
+				table: 'directus_user_identities',
+				constraint: 'directus_user_identities_user_primary_unique',
+				detail: oneLine`
+					Key ("user")=(8e2b4c10-5d3a-4f6e-9a7b-0000000000c1) already
+					exists.
+				`,
+			}),
+			{ primary: true },
+		);
+
+		expect((result as any).extensions).toStrictEqual({
+			collection: 'directus_user_identities',
+			field: 'primary',
+			value: true,
+		});
+	});
+
 	it('returns the raw error when detail has no parenthesised group', () => {
 		const error = pgError({ code: '23505', detail: 'no parens here' });
 

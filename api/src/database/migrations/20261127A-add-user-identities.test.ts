@@ -8,10 +8,11 @@ vi.mock('@directus/env', () => {
 	return {
 		useEnv: () => {
 			return {
-				AUTH_PROVIDERS: 'github,own,old',
+				AUTH_PROVIDERS: 'github,own,old,staff',
 				AUTH_GITHUB_PROTOCOL: 'oauth2',
 				AUTH_OWN_PROTOCOL: 'password',
 				AUTH_OLD_PROTOCOL: 'local',
+				AUTH_STAFF_DRIVER: 'local',
 			};
 		},
 	};
@@ -212,6 +213,38 @@ describe('up', () => {
 			null,
 			'old',
 			'old@x.test',
+			false,
+		]);
+	});
+
+	it(oneLine`
+		gives a user of an upstream AUTH_<P>_DRIVER=local provider its email
+		identity, as bootstrap migrates before the boot refuses the key
+	`, async () => {
+		vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
+
+		tracker.on.select('directus_users').response([{
+			id: 'boss',
+			email: 'boss@x.test',
+			provider: 'staff',
+			external_identifier: null,
+			auth_data: null,
+		}]);
+
+		tracker.on.insert('directus_user_identities').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
+			null,
+			new Date(1_764_460_800_000),
+			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
+			'email',
+			true,
+			null,
+			'boss',
+			'boss@x.test',
 			false,
 		]);
 	});
