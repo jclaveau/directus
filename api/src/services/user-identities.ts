@@ -238,10 +238,9 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
 		try {
-			// 79 B: a non-admin writes an identity through its user only
+			// 79 B, 88 A': a non-admin's grant never writes an identity, nested or not
 			if (this.accountability !== null
-				&& this.accountability.admin !== true
-				&& this.nested.length === 0) {
+				&& this.accountability.admin !== true) {
 				throw new InvalidPayloadError({ reason: IDENTITY_WRITE_FLOWS_REASON });
 			}
 
