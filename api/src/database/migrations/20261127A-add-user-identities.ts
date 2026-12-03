@@ -289,9 +289,11 @@ function listPasswordProviders(): string[] {
 			const envPrefix = `AUTH_${providerName.toUpperCase()}`;
 
 			return [`${envPrefix}_PROTOCOL`, `${envPrefix}_DRIVER`]
-				.some((protocolKey) => PASSWORD_PROTOCOLS.includes(
-					String(env[protocolKey as keyof typeof env]),
-				));
+				.some((protocolKey) => {
+					return PASSWORD_PROTOCOLS.includes(
+						String(env[protocolKey as keyof typeof env]),
+					);
+				});
 		});
 
 	return [UPSTREAM_DEFAULT_PROVIDER, ...configuredProviders];
