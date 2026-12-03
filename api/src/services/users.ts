@@ -683,7 +683,8 @@ export class UsersService extends ItemsService {
 		}, { knex: this.knex, schema: this.schema });
 
 		// 88 invite A: past the inviter's permissions, the payload checked above,
-		// but under its name, so the activity and revisions say who invited
+		// but under its name, so the activity and revisions say who invited; the
+		// users.create hooks see the inviter with admin: true
 		await new UsersService({
 			knex: this.knex,
 			schema: this.schema,

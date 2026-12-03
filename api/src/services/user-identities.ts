@@ -62,9 +62,9 @@ const PATCHABLE_IDENTITY_KEYS = ['primary'];
 /**
  * Rule 15 B: the keys a write changes the account's identities by; the SSO
  * fields and a rotated refresh token flush nothing, sso-identity flushing on
- * a changed address itself.
+ * a changed address itself. 94 A: `verified` decides `verified_email`.
  */
-const FLUSHING_IDENTITY_KEYS = ['kind', 'value', 'primary', 'user'];
+const FLUSHING_IDENTITY_KEYS = ['kind', 'value', 'primary', 'user', 'verified'];
 
 /** 79 B, 88 A': the user is the aggregate of its identities */
 export const IDENTITY_WRITE_FLOWS_REASON = 'Only the register, login and'
