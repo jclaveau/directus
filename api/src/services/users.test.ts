@@ -18,6 +18,9 @@ import { MockClient, createTracker } from 'knex-mock-client';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { clearSystemCache } from '../cache.js';
 import { validateRemainingAdminUsers } from '../permissions/modules/validate-remaining-admin/validate-remaining-admin-users.js';
+import {
+	processPayload,
+} from '../permissions/modules/process-payload/process-payload.js';
 import { getDatabaseClient } from '../database/index.js';
 import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';
@@ -77,6 +80,17 @@ vi.mock('../cache.js', async (importOriginal) => {
 vi.mock('../utils/jwt.js', () => ({
 	verifyJWT: vi.fn(),
 }));
+
+vi.mock(
+	'../permissions/modules/process-payload/process-payload.js',
+	async (importOriginal) => {
+		const processModule = await importOriginal<
+			typeof import('../permissions/modules/process-payload/process-payload.js')
+		>();
+
+		return { processPayload: vi.fn(processModule.processPayload) };
+	},
+);
 
 vi.mock('../utils/stall.js', () => ({
 	stall: vi.fn().mockResolvedValue(undefined),
@@ -353,6 +367,27 @@ describe('Integration Tests', () => {
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
 					reason: 'A new identity takes "kind", "value", "primary" and'
 						+ ' "verified" only',
+				}));
+			});
+
+			it('refuses a non-admin creating an identity (88 A\')', async () => {
+				const opts: MutationOptions = {};
+
+				await new UsersService({
+					knex: db,
+					schema,
+					accountability: {
+						user: 'user-eve',
+						role: 'staff',
+						admin: false,
+					} as Accountability,
+				}).createMany([
+					{ identities: [{ kind: 'email', value: 'ann@example.com' }] },
+				], opts);
+
+				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
+					reason: 'Only the register, login and invite flows write an'
+						+ ' identity',
 				}));
 			});
 
@@ -737,6 +772,36 @@ describe('Integration Tests', () => {
 					new InvalidPayloadError({
 						reason: 'A new identity takes "kind", "value", "primary" and'
 							+ ' "verified" only',
+					}),
+				]]));
+			});
+
+			it('refuses a non-admin nested identity create (88 A\')', async () => {
+				const opts: MutationOptions = {};
+
+				await new UsersService({
+					knex: db,
+					schema,
+					accountability: {
+						user: 'user-eve',
+						role: 'staff',
+						admin: false,
+					} as Accountability,
+				}).updateMany(
+					['user-id-64'],
+					{
+						identities: {
+							create: [{ kind: 'email', value: 'ann@example.com' }],
+						},
+					},
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+					'user-id-64',
+					new InvalidPayloadError({
+						reason: 'Only the register, login and invite flows write an'
+							+ ' identity',
 					}),
 				]]));
 			});
@@ -1268,6 +1333,60 @@ describe('Integration Tests', () => {
 					}));
 				},
 			);
+		});
+
+		describe('invite by a non-admin (88 A\')', () => {
+			it(oneLine`
+				checks the inviter's users create permission, then writes the
+				identity as the system
+			`, async () => {
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce(undefined);
+
+				vi.mocked(processPayload).mockResolvedValueOnce({
+					role: 'invite-role',
+					status: 'invited',
+				});
+
+				const inviterAccountability = {
+					user: 'user-eve',
+					role: 'staff',
+					admin: false,
+				} as Accountability;
+
+				await new UsersService({
+					knex: db,
+					schema,
+					accountability: inviterAccountability,
+				}).inviteUser('ann@example.com', 'invite-role', null);
+
+				expect(processPayload).toHaveBeenCalledWith(
+					{
+						accountability: inviterAccountability,
+						action: 'create',
+						collection: 'directus_users',
+						payload: { role: 'invite-role', status: 'invited' },
+						nested: [],
+					},
+					{ knex: db, schema },
+				);
+
+				expect(superCreateOneSpy).toHaveBeenCalledWith(
+					{
+						role: 'invite-role',
+						status: 'invited',
+						identities: [{
+							kind: 'email',
+							value: 'ann@example.com',
+							primary: true,
+						}],
+					},
+					{},
+				);
+
+				expect(superCreateOneSpy.mock.contexts[0])
+					.toMatchObject({ accountability: null });
+			});
 		});
 
 		describe('acceptInvite', () => {
