@@ -534,9 +534,9 @@ Feature: Users are updated by query, by themselves and in their sessions
       | id         |
       | <own-user> |
     And the rows of directus_user_identities:
-      | id      | user       | kind  | value                   | primary |
-      | <own>   | <own-user> | email | own-<run>@example.com   | true    |
-      | <added> | <own-user> | email | added-<run>@example.com | false   |
+      | id      | user       | kind  | value                   | primary | verified |
+      | <own>   | <own-user> | email | own-<run>@example.com   | true    | true     |
+      | <added> | <own-user> | email | added-<run>@example.com | false   | true     |
     Then these requests get these responses:
       | request                  | response             |
       | method: PATCH            | code: 200            |+
