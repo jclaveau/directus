@@ -191,7 +191,7 @@ export async function linkSsoIdentity(
 			value: ssoProfile.identifier,
 			verified: true,
 			primary: false,
-			provider_email: ssoProfile.email ?? null,
+			email: ssoProfile.email ?? null,
 			auth_data: (updatedPayload['auth_data'] ?? null) as
 				UserIdentity['auth_data'],
 			user_info: toStoredUserInfo(ssoProfile.userInfo),
@@ -300,7 +300,7 @@ export async function registerSsoAccount(
 						value: identityValue,
 						verified: true,
 						primary: true,
-						provider_email: accountEmail,
+						email: accountEmail,
 						auth_data: (createdPayload['auth_data'] ?? null) as
 							UserIdentity['auth_data'],
 						user_info: toStoredUserInfo(ssoProfile.userInfo),
@@ -388,7 +388,7 @@ async function updateSsoIdentity(
 
 	// Point 14 A: the address the provider sent is kept on its row, never a login
 	const identityFields: Partial<UserIdentity> = {
-		provider_email: ssoProfile.email ?? null,
+		email: ssoProfile.email ?? null,
 		user_info: toStoredUserInfo(ssoProfile.userInfo),
 		scope: ssoProfile.scope,
 	};
@@ -402,7 +402,7 @@ async function updateSsoIdentity(
 
 	// Point 3 A: only a changed address can change what a filter context read;
 	// a login rewrites its tokens every time
-	if (knownIdentity.provider_email !== identityFields.provider_email) {
+	if (knownIdentity.email !== identityFields.email) {
 		await flushResponseCacheAfterCommit(context.knex, getCache().cache);
 	}
 

@@ -15,7 +15,7 @@ type ShownIdentity = Pick<
 	| 'id'
 	| 'kind'
 	| 'value'
-	| 'provider_email'
+	| 'email'
 	| 'verified'
 	| 'primary'
 	| 'date_created'
@@ -83,7 +83,7 @@ const removalAddress = computed(() => {
 		return null;
 	}
 
-	return pendingRemoval.value.provider_email
+	return pendingRemoval.value.email
 		?? pendingRemoval.value.value
 		?? identityKindName(pendingRemoval.value.kind);
 });
@@ -110,7 +110,7 @@ async function fetchIdentities() {
 					'identities.id',
 					'identities.kind',
 					'identities.value',
-					'identities.provider_email',
+					'identities.email',
 					'identities.verified',
 					'identities.primary',
 					'identities.date_created',

@@ -23,8 +23,8 @@ export type UserIdentity = {
 	/** The identity the account is shown by; with none flagged, the oldest */
 	primary: boolean;
 	date_created: string;
-	/** The address an SSO provider sent, never a login */
-	provider_email: string | null;
+	/** An email identity's address; an SSO one's as its provider sent it */
+	email: string | null;
 	auth_data: Record<string, any> | null;
 	user_info: Record<string, unknown> | null;
 	scope: string | null;

@@ -39,7 +39,7 @@ fields:
       - date-created
     interface: datetime
     readonly: true
-  - field: provider_email
+  - field: email
     width: half
     interface: input
     readonly: true

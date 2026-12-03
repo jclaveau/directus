@@ -27,8 +27,8 @@ export interface UserIdentity {
 	/** The identity the account is shown by; one per account at most */
 	primary: boolean;
 	date_created: string | Date;
-	/** On an SSO identity, the address its provider sent last */
-	provider_email: string | null;
+	/** An email identity's address; an SSO one's as its provider sent it last */
+	email: string | null;
 	auth_data: string | Record<string, unknown> | null;
 	user_info: string | Record<string, unknown> | null;
 	scope: string | null;

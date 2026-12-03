@@ -139,29 +139,18 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 	/**
 	 * Point 8 A: the address an account is mailed at, from its first identity
-	 * holding one. An email identity's address is its value, an SSO one's the
-	 * `email` its provider sent.
+	 * holding one: 78 D, an identity's `email`.
 	 */
 	async readPasswordAddress(userId: string): Promise<string | null> {
-		type AddressRow = Pick<UserIdentity, 'kind' | 'value' | 'provider_email'>;
-
-		const identityRows: AddressRow[] = await this.knex
-			.select('kind', 'value', 'provider_email')
+		const identityRows: Pick<UserIdentity, 'email'>[] = await this.knex
+			.select('email')
 			.from(IDENTITIES_COLLECTION)
 			.where('user', userId)
 			.orderBy(FIRST_IDENTITY_ORDER);
 
-		for (const identityRow of identityRows) {
-			const identityAddress = identityRow.kind === EMAIL_IDENTITY_KIND
-				? identityRow.value
-				: identityRow.provider_email;
+		const addressRow = identityRows.find((identityRow) => identityRow.email);
 
-			if (identityAddress) {
-				return identityAddress;
-			}
-		}
-
-		return null;
+		return addressRow?.email ?? null;
 	}
 
 	/**
@@ -260,7 +249,14 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			opts.preMutationError ??= error;
 		}
 
-		const writtenKeys = await super.createMany(data, opts);
+		// 78 D: an email identity's address is its email
+		const addressedData = data.map((identityRow) => {
+			return identityRow.kind === EMAIL_IDENTITY_KIND
+				? { ...identityRow, email: identityRow.value }
+				: identityRow;
+		});
+
+		const writtenKeys = await super.createMany(addressedData, opts);
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
 		await flushResponseCacheAfterCommit(this.knex, this.cache, opts);

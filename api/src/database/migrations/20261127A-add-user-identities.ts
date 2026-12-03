@@ -7,7 +7,7 @@ import { getDatabaseClient } from '../index.js';
 const IDENTITIES_TABLE = 'directus_user_identities';
 const UNIQUE_INDEX_NAME = 'directus_user_identities_kind_value_unique';
 const PRIMARY_INDEX_NAME = 'directus_user_identities_user_primary_unique';
-const SSO_EMAIL_INDEX_NAME = 'directus_user_identities_provider_email';
+const EMAIL_INDEX_NAME = 'directus_user_identities_email';
 const CONFLICTS_VIEW = 'directus_user_identity_conflicts';
 const UPSTREAM_DEFAULT_PROVIDER = 'default';
 const EMAIL_KIND = 'email';
@@ -31,7 +31,7 @@ type IdentityRow = {
 	verified: boolean;
 	primary: boolean;
 	date_created: Date;
-	provider_email: string | null;
+	email: string | null;
 	auth_data: unknown;
 };
 
@@ -79,7 +79,7 @@ export async function up(knex: Knex): Promise<void> {
 			.notNullable()
 			.defaultTo(knex.fn.now());
 
-		table.string('provider_email', 255);
+		table.string('email', 255);
 		table.json('auth_data');
 		table.jsonb('user_info');
 		table.text('scope');
@@ -122,6 +122,7 @@ export async function up(knex: Knex): Promise<void> {
 	});
 
 	await migratePermissionFields(knex);
+	await rewriteCurrentUserEmailRules(knex);
 
 	await knex.schema.alterTable('directus_users', (table) => {
 		table.dropColumn('email');
@@ -179,7 +180,7 @@ type PermissionRow = {
  * Point 11 A: a permission listing `email` on directus_users lists the
  * `identities` alias instead, and each policy reading users' addresses reads
  * the identities of the users it may read. Point 37 B: an email row by its
- * value, any other by its `provider_email`, the SSO subject staying hidden.
+ * value, any other by its `email`, the SSO subject staying hidden.
  */
 async function migratePermissionFields(knex: Knex): Promise<void> {
 	const userPermissions: PermissionRow[] = await knex
@@ -233,17 +234,79 @@ async function migratePermissionFields(knex: Knex): Promise<void> {
 				collection: IDENTITIES_TABLE,
 				action: 'read',
 				permissions: toIdentityFilter({ _eq: EMAIL_KIND }),
-				fields: 'kind,value',
+				fields: 'kind,value,email',
 			},
 			{
 				policy: permissionRow.policy,
 				collection: IDENTITIES_TABLE,
 				action: 'read',
 				permissions: toIdentityFilter({ _neq: EMAIL_KIND }),
-				fields: 'kind,provider_email',
+				fields: 'kind,email',
 			},
 		]);
 	}
+}
+
+const CURRENT_USER_EMAIL_RULE = { _eq: '$CURRENT_USER.email' };
+const CURRENT_USER_EMAILS_RULE = { _in: '$CURRENT_USER.identities.email' };
+
+type RuleRow = {
+	id: number;
+	permissions: string | Record<string, unknown> | null;
+	validation: string | Record<string, unknown> | null;
+};
+
+/**
+ * 78 D: `$CURRENT_USER.email` reads a dropped column; a rule comparing to it
+ * compares to the addresses of the user's identities instead.
+ */
+async function rewriteCurrentUserEmailRules(knex: Knex): Promise<void> {
+	const ruleRows: RuleRow[] = await knex
+		.select('id', 'permissions', 'validation')
+		.from('directus_permissions');
+
+	for (const ruleRow of ruleRows) {
+		const rewrittenRules: Partial<Record<keyof RuleRow, string>> = {};
+
+		for (const ruleColumn of ['permissions', 'validation'] as const) {
+			const storedRule = ruleRow[ruleColumn];
+
+			const parsedRule = typeof storedRule === 'string'
+				? JSON.parse(storedRule)
+				: storedRule;
+
+			const rewrittenRule = JSON.stringify(rewriteEmailRule(parsedRule));
+
+			if (rewrittenRule !== JSON.stringify(parsedRule)) {
+				rewrittenRules[ruleColumn] = rewrittenRule;
+			}
+		}
+
+		if (Object.keys(rewrittenRules).length > 0) {
+			await knex('directus_permissions').update(rewrittenRules)
+				.where('id', ruleRow.id);
+		}
+	}
+}
+
+function rewriteEmailRule(ruleNode: unknown): unknown {
+	if (Array.isArray(ruleNode)) {
+		return ruleNode.map(rewriteEmailRule);
+	}
+
+	if (ruleNode === null || typeof ruleNode !== 'object') {
+		return ruleNode;
+	}
+
+	if (JSON.stringify(ruleNode) === JSON.stringify(CURRENT_USER_EMAIL_RULE)) {
+		return CURRENT_USER_EMAILS_RULE;
+	}
+
+	return Object.fromEntries(
+		Object.entries(ruleNode).map(([ruleKey, ruleValue]) => {
+			return [ruleKey, rewriteEmailRule(ruleValue)];
+		}),
+	);
 }
 
 async function revertPermissionFields(knex: Knex): Promise<void> {
@@ -323,7 +386,7 @@ function toIdentityRows(
 				verified: false,
 				primary: true,
 				date_created: new Date(migratedAt),
-				provider_email: null,
+				email: legacyRow.email,
 				auth_data: null,
 			});
 		}
@@ -341,7 +404,7 @@ function toIdentityRows(
 				verified: true,
 				primary: true,
 				date_created: new Date(migratedAt),
-				provider_email: legacyRow.email,
+				email: legacyRow.email,
 				auth_data: legacyRow.auth_data ?? null,
 			});
 		}
@@ -536,7 +599,7 @@ function toLegacyRows(
 			legacyRow.provider = identityRow.kind;
 			legacyRow.external_identifier = identityRow.value;
 			legacyRow.auth_data = identityRow.auth_data;
-			legacyRow.email = legacyRow.email ?? identityRow.provider_email;
+			legacyRow.email = legacyRow.email ?? identityRow.email;
 		}
 
 		legacyByUser.set(identityRow.user, legacyRow);
@@ -557,7 +620,7 @@ async function createConflictsView(knex: Knex): Promise<void> {
 
 	await knex.raw(
 		`CREATE INDEX ?? ON ?? ((lower(??)))`,
-		[SSO_EMAIL_INDEX_NAME, IDENTITIES_TABLE, 'provider_email'],
+		[EMAIL_INDEX_NAME, IDENTITIES_TABLE, 'email'],
 	);
 
 	// A view takes no bound value: the email kind is written into its SQL
@@ -567,13 +630,13 @@ async function createConflictsView(knex: Knex): Promise<void> {
 			sso.id AS identity,
 			sso."user" AS "user",
 			sso.kind AS kind,
-			sso.provider_email AS provider_email,
+			sso.email AS email,
 			held.id AS held_identity,
 			held."user" AS held_user
 		FROM ?? AS sso
 		INNER JOIN ?? AS held
 			ON held.kind = '${EMAIL_KIND}'
-			AND lower(held.value) = lower(sso.provider_email)
+			AND lower(held.value) = lower(sso.email)
 			AND held."user" <> sso."user"
 		WHERE sso.kind <> '${EMAIL_KIND}'`,
 		[CONFLICTS_VIEW, IDENTITIES_TABLE, IDENTITIES_TABLE],
@@ -586,5 +649,5 @@ async function dropConflictsView(knex: Knex): Promise<void> {
 	}
 
 	await knex.raw(`DROP VIEW IF EXISTS ??`, [CONFLICTS_VIEW]);
-	await knex.raw(`DROP INDEX IF EXISTS ??`, [SSO_EMAIL_INDEX_NAME]);
+	await knex.raw(`DROP INDEX IF EXISTS ??`, [EMAIL_INDEX_NAME]);
 }
