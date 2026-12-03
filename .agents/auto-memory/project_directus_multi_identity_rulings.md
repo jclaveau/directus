@@ -947,3 +947,10 @@ the inviter, as a create by <inviter>.
 
 CodeQL #84 #85 #86 #88 (js/missing-rate-limiting) dismissed false positive on
 jean's go 2026-12-03: limiters mounted app-wide in app.ts before /auth, /users.
+
+## Ruling 94 A (jean go 2026-12-03, BUILT test 0cd53f2977 red, fix e201f61e4c, CI green 913f60bdcb)
+$CURRENT_USER.identities.verified_email: no column; fetch-dynamic-variable-data reads
+identities.email + verified, sets verified_email = verified ? email : null. Only the
+variable sees it (a plain read of the field is refused). C (email null until proven)
+rejected by jean: it would depend on REQUIRE_VERIFIED_EMAIL. SSO rows are verified:
+true, so their verified_email still follows 93 B' (env on -> null for unvouched).
