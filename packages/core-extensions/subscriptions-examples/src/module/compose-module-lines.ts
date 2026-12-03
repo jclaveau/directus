@@ -533,7 +533,7 @@ export type ActivationFailure = {
 	message: string;
 };
 
-/** How many of the four steps are done, and the current one's failure. */
+/** How many of the three steps are done, and the current one's failure. */
 export type ActivationProgress = {
 	doneSteps: number;
 	failure: ActivationFailure | null;
