@@ -649,8 +649,8 @@ export class UsersService extends ItemsService {
 	}
 
 	/**
-	 * 88 A': the inviter's users create permission checks the role and status;
-	 * the system writes the identity, which only an invite flow may.
+	 * 88 A': a non-admin inviter's users create permission checks the role and
+	 * status; the system writes the identity, which only an invite flow may.
 	 */
 	private async createInvitedUser(
 		email: string,
@@ -663,7 +663,8 @@ export class UsersService extends ItemsService {
 			primary: true,
 		}];
 
-		if (this.accountability === null) {
+		// An admin's invite keeps its activity and revisions
+		if (this.accountability === null || this.accountability.admin === true) {
 			await this.createOne({
 				identities: identityRows,
 				role,
