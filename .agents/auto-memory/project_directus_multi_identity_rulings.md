@@ -907,3 +907,15 @@ logout call the provider that opened the session.
     rule on "email" remains, naming the permission ("drop the rule, then
     migrate"): under 88 A' a non-admin sends no identities, so it is dead.
     Consumer effect: a public POST /users register moves to /users/register.
+- **BUILT 2026-12-03 (#772 build go): one red test commit, then one fix
+  commit per ruling.**
+  - 78 D BUILT f30c4d22fa — the rewrite matches only the exact
+    `{"_eq":"$CURRENT_USER.email"}` node; other `$CURRENT_USER.email` uses stay.
+  - 79 B BUILT 08d2fcb11c — reason "Only the register, login and invite
+    flows write an identity" (shared with 88 A').
+  - 80 C BUILT 212ff7cc24. 82 A' BUILT 7ec5198a6b. 83 A BUILT 29fdc71c98.
+  - 84 A BUILT 040d54836a. 86 C' BUILT 26103d4821 (read rules only move).
+  - 88 A' BUILT 28c10f6eb9 — invite was built after all (build directive):
+    a non-admin's role+status go through processPayload, the system writes.
+  - 91 A' BUILT 4cdd3f56f8. Choice 92 raised: verified vs date_verified
+    disagreeing in an admin payload is not refused.
