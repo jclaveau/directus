@@ -937,13 +937,18 @@ logout call the provider that opened the session.
 Seed lesson (c8c02904a1): 82 A' oldest-tie on same date_created falls to uuid order;
 a bb scenario flagging primary must seed verified rows or it flakes 50/50.
 
-## Ruling 92 C (jean 2026-12-03, not yet built)
+## Ruling 92 C (jean 2026-12-03, BUILT test 8541d09cac red, fix b6b9220fea)
 A payload with verified: false and a date_verified (or user_verified) is refused 400:
 "Invalid payload. An unverified identity holds no \"date_verified\"." Admin included.
+Built as `refuseUnverifiedVerificationRecord` in user-identities.ts: create refuses a
+row with verified !== true; update refuses only when the payload sends verified false.
+Payload-level only: an update sending date_verified alone onto an unverified row passes.
 
-## Ruling 88 invite A (jean 2026-12-03, not yet built)
+## Ruling 88 invite A (jean 2026-12-03, BUILT test 8541d09cac red, fix b6b9220fea)
 A non-admin invite's system write logs its directus_activity (and revision) under
-the inviter, as a create by <inviter>.
+the inviter, as a create by <inviter>. Built: createInvitedUser writes with
+`{ ...this.accountability, admin: true }` instead of null, after processPayload.
+A red unit job also fails "Blackbox branch audit" (no api-unit-coverage artifact).
 
 CodeQL #84 #85 #86 #88 (js/missing-rate-limiting) dismissed false positive on
 jean's go 2026-12-03: limiters mounted app-wide in app.ts before /auth, /users.
