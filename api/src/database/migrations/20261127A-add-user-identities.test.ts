@@ -55,6 +55,7 @@ describe('up', () => {
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
 			null,
 			new Date(1_764_460_800_000),
+			new Date(1_764_460_800_000),
 			'ada@x.test',
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			'github',
@@ -334,6 +335,22 @@ describe('up', () => {
 		);
 	});
 
+	it(oneLine`
+		links the user who verified an identity, unlinked on their delete (91 A')
+	`, async () => {
+		tracker.on.select('directus_users').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.all.map((query) => query.sql)).toContain(
+			'alter table "directus_user_identities" add constraint'
+			+ ' "directus_user_identities_user_verified_foreign" foreign key'
+			+ ' ("user_verified") references "directus_users" ("id")'
+			+ ' on delete SET NULL',
+		);
+	});
+
 	it('gives a password user its email identity', async () => {
 		vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
 
@@ -353,6 +370,7 @@ describe('up', () => {
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
 			null,
 			new Date(1_764_460_800_000),
+			null,
 			'bob@x.test',
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			'email',
@@ -393,6 +411,7 @@ describe('up', () => {
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
 			null,
 			new Date(1_764_460_800_000),
+			null,
 			'own@x.test',
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			'email',
@@ -402,6 +421,7 @@ describe('up', () => {
 			false,
 			null,
 			new Date(1_764_460_800_000),
+			null,
 			'old@x.test',
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			'email',
@@ -434,6 +454,7 @@ describe('up', () => {
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
 			null,
 			new Date(1_764_460_800_000),
+			null,
 			'boss@x.test',
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			'email',

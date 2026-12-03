@@ -347,8 +347,8 @@ describe('Integration Tests', () => {
 				);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'A new identity takes "kind", "value", "primary" and'
-						+ ' "verified" only',
+					reason: 'A new identity takes "kind", "value", "primary",'
+						+ ' "verified", "date_verified" and "user_verified" only',
 				}));
 			});
 
@@ -365,9 +365,32 @@ describe('Integration Tests', () => {
 				);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'A new identity takes "kind", "value", "primary" and'
-						+ ' "verified" only',
+					reason: 'A new identity takes "kind", "value", "primary",'
+						+ ' "verified", "date_verified" and "user_verified" only',
 				}));
+			});
+
+			it(oneLine`
+				lets an admin create an identity verified on a date, by a user
+				(91 A')
+			`, async () => {
+				const opts: MutationOptions = {};
+
+				await new UsersService({
+					knex: db,
+					schema,
+					accountability: { admin: true } as Accountability,
+				}).createMany([{
+					identities: [{
+						kind: 'email',
+						value: 'ann@example.com',
+						verified: true,
+						date_verified: '2026-11-02T09:00:00.000Z',
+						user_verified: 'user-admin',
+					}],
+				}], opts);
+
+				expect(opts.preMutationError).toBe(undefined);
 			});
 
 			it('refuses a non-admin creating an identity (88 A\')', async () => {
@@ -770,8 +793,8 @@ describe('Integration Tests', () => {
 				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
 					'user-id-62',
 					new InvalidPayloadError({
-						reason: 'A new identity takes "kind", "value", "primary" and'
-							+ ' "verified" only',
+						reason: 'A new identity takes "kind", "value", "primary",'
+							+ ' "verified", "date_verified" and "user_verified" only',
 					}),
 				]]));
 			});

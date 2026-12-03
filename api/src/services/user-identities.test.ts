@@ -4,7 +4,7 @@ import { oneLine } from '@directus/utils';
 import { FailedValidationError } from '@directus/validation';
 import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
@@ -711,5 +711,89 @@ test(oneLine`
 		'select "id", "user", "primary", "verified" from "directus_user_identities"'
 		+ ' where "user" in (select "user" from "directus_user_identities"'
 		+ ' where "id" in ($1)) order by "date_created" asc, "id" asc',
+	);
+});
+
+test('a verified identity records when and by whom (91 A\')', async () => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(new Date('2026-12-03T10:00:00.000Z'));
+	onTestFinished(() => vi.useRealTimers());
+
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-new']);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', role: 'admin', admin: true } as any,
+	}).createMany([
+		{ user: 'user-ada', kind: 'github', value: 'ada-oauth', verified: true },
+		{
+			user: 'user-ada',
+			kind: 'gitlab',
+			value: 'ada-lab',
+			verified: true,
+			date_verified: '2026-11-02T09:00:00.000Z',
+			user_verified: null,
+		},
+		{ user: 'user-ada', kind: 'google', value: 'ada-google' },
+	]);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[
+			{
+				user: 'user-ada',
+				kind: 'github',
+				value: 'ada-oauth',
+				verified: true,
+				date_verified: new Date('2026-12-03T10:00:00.000Z'),
+				user_verified: 'user-admin',
+			},
+			{
+				user: 'user-ada',
+				kind: 'gitlab',
+				value: 'ada-lab',
+				verified: true,
+				date_verified: '2026-11-02T09:00:00.000Z',
+				user_verified: null,
+			},
+			{ user: 'user-ada', kind: 'google', value: 'ada-google' },
+		],
+		{},
+	);
+});
+
+test(oneLine`
+	an identity the system verifies records when, by no user (91 A')
+`, async () => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(new Date('2026-12-03T10:00:00.000Z'));
+	onTestFinished(() => vi.useRealTimers());
+
+	const superUpdateGroups = vi.spyOn(ItemsService.prototype, 'updateGroups')
+		.mockResolvedValue(['identity-own', 'identity-old']);
+
+	await new UserIdentitiesService({ knex: db, schema, accountability: null })
+		.updateGroups([
+			{ keys: ['identity-own'], data: { verified: true } },
+			{ keys: ['identity-old'], data: { verified: false } },
+		]);
+
+	expect(superUpdateGroups).toHaveBeenCalledWith(
+		[
+			{
+				keys: ['identity-own'],
+				data: {
+					verified: true,
+					date_verified: new Date('2026-12-03T10:00:00.000Z'),
+					user_verified: null,
+				},
+			},
+			{
+				keys: ['identity-old'],
+				data: { verified: false, date_verified: null, user_verified: null },
+			},
+		],
+		{},
 	);
 });
