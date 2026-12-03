@@ -66,6 +66,10 @@ const PATCHABLE_IDENTITY_KEYS = ['primary'];
  */
 const FLUSHING_IDENTITY_KEYS = ['kind', 'value', 'primary', 'user'];
 
+/** 79 B, 88 A': the user is the aggregate of its identities */
+export const IDENTITY_WRITE_FLOWS_REASON = 'Only the register, login and'
+	+ ' invite flows write an identity';
+
 /** Point 6 C: a nested or direct identity update writes `primary` only */
 export function refuseUnpatchableIdentityKeys(
 	identityRows: Partial<UserIdentity>[],
@@ -234,6 +238,13 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
 		try {
+			// 79 B: a non-admin writes an identity through its user only
+			if (this.accountability !== null
+				&& this.accountability.admin !== true
+				&& this.nested.length === 0) {
+				throw new InvalidPayloadError({ reason: IDENTITY_WRITE_FLOWS_REASON });
+			}
+
 			refuseNonBooleanPrimary(data);
 
 			const emailAddresses = data
