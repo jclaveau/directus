@@ -59,6 +59,13 @@ export async function up(knex: Knex): Promise<void> {
 	refuseUsersWithoutIdentity(legacyRows, identityRows);
 	refuseDuplicateIdentities(identityRows);
 
+	const userPermissions: PermissionRow[] = await knex
+		.select('id', 'policy', 'action', 'permissions', 'validation', 'fields')
+		.from('directus_permissions')
+		.where('collection', 'directus_users');
+
+	refuseUserCreateEmailRules(userPermissions);
+
 	await knex.schema.createTable(IDENTITIES_TABLE, (table) => {
 		table.uuid('id').primary()
 			.notNullable();
@@ -124,7 +131,7 @@ export async function up(knex: Knex): Promise<void> {
 		table.dropNullable('identity');
 	});
 
-	await migratePermissionFields(knex);
+	await migratePermissionFields(knex, userPermissions);
 	await rewriteCurrentUserEmailRules(knex);
 
 	await knex.schema.alterTable('directus_users', (table) => {
@@ -176,6 +183,7 @@ type PermissionRow = {
 	policy: string;
 	action: string;
 	permissions: string | Record<string, unknown> | null;
+	validation: string | Record<string, unknown> | null;
 	fields: string | null;
 };
 
@@ -183,14 +191,13 @@ type PermissionRow = {
  * Point 11 A: a permission listing `email` on directus_users lists the
  * `identities` alias instead, and each policy reading users' addresses reads
  * the identities of the users it may read. Point 37 B: an email row by its
- * value, any other by its `email`, the SSO subject staying hidden.
+ * value, any other by its `email`, the SSO subject staying hidden. 86 C': a
+ * read rule on `email` reads the user's identities' `email` instead.
  */
-async function migratePermissionFields(knex: Knex): Promise<void> {
-	const userPermissions: PermissionRow[] = await knex
-		.select('id', 'policy', 'action', 'permissions', 'fields')
-		.from('directus_permissions')
-		.where('collection', 'directus_users');
-
+async function migratePermissionFields(
+	knex: Knex,
+	userPermissions: PermissionRow[],
+): Promise<void> {
 	const identityReadPolicies = new Set<string>();
 
 	for (const permissionRow of userPermissions) {
@@ -209,6 +216,16 @@ async function migratePermissionFields(knex: Knex): Promise<void> {
 				.where('id', permissionRow.id);
 		}
 
+		const storedFilter = parseStoredRule(permissionRow.permissions);
+		const userFilter = moveEmailRules(storedFilter);
+
+		if (permissionRow.action === 'read'
+			&& JSON.stringify(userFilter) !== JSON.stringify(storedFilter)) {
+			await knex('directus_permissions')
+				.update({ permissions: JSON.stringify(userFilter) })
+				.where('id', permissionRow.id);
+		}
+
 		const readsAllFields = permissionFields.includes('*');
 
 		if (permissionRow.action !== 'read' || (!readsEmail && !readsAllFields)) {
@@ -220,10 +237,6 @@ async function migratePermissionFields(knex: Knex): Promise<void> {
 		}
 
 		identityReadPolicies.add(permissionRow.policy);
-
-		const userFilter = typeof permissionRow.permissions === 'string'
-			? JSON.parse(permissionRow.permissions)
-			: permissionRow.permissions;
 
 		const toIdentityFilter = (kindFilter: Record<string, unknown>) => {
 			return JSON.stringify(userFilter
@@ -250,6 +263,64 @@ async function migratePermissionFields(knex: Knex): Promise<void> {
 	}
 }
 
+function parseStoredRule(storedRule: PermissionRow['permissions']): unknown {
+	return typeof storedRule === 'string'
+		? JSON.parse(storedRule)
+		: storedRule;
+}
+
+/** 86 C': `{"email":R}` becomes `{"identities":{"_some":{"email":R}}}` */
+function moveEmailRules(ruleNode: unknown): unknown {
+	if (Array.isArray(ruleNode)) {
+		return ruleNode.map(moveEmailRules);
+	}
+
+	if (ruleNode === null || typeof ruleNode !== 'object') {
+		return ruleNode;
+	}
+
+	return Object.fromEntries(
+		Object.entries(ruleNode).map(([ruleKey, ruleValue]) => {
+			if (ruleKey === 'email') {
+				return ['identities', { _some: { email: ruleValue } }];
+			}
+
+			return [ruleKey, ruleKey === '_and' || ruleKey === '_or'
+				? moveEmailRules(ruleValue)
+				: ruleValue];
+		}),
+	);
+}
+
+/**
+ * 86 C': a users create validating `email` would test a field no payload
+ * holds any more; whoever wrote the rule drops it.
+ */
+function refuseUserCreateEmailRules(userPermissions: PermissionRow[]): void {
+	const permissionIds = userPermissions
+		.filter((permissionRow) => {
+			const storedRules = [
+				parseStoredRule(permissionRow.permissions),
+				parseStoredRule(permissionRow.validation),
+			];
+
+			return permissionRow.action === 'create'
+				&& storedRules.some((storedRule) => {
+					return JSON.stringify(moveEmailRules(storedRule))
+						!== JSON.stringify(storedRule);
+				});
+		})
+		.map((permissionRow) => permissionRow.id);
+
+	if (permissionIds.length > 0) {
+		throw new Error(
+			`The permissions ${JSON.stringify(permissionIds)} validate "email" on`
+			+ ` a directus_users create, which identities replace: drop the rule,`
+			+ ` then migrate.`,
+		);
+	}
+}
+
 const CURRENT_USER_EMAIL_RULE = { _eq: '$CURRENT_USER.email' };
 const CURRENT_USER_EMAILS_RULE = { _in: '$CURRENT_USER.identities.email' };
 
@@ -272,11 +343,7 @@ async function rewriteCurrentUserEmailRules(knex: Knex): Promise<void> {
 		const rewrittenRules: Partial<Record<keyof RuleRow, string>> = {};
 
 		for (const ruleColumn of ['permissions', 'validation'] as const) {
-			const storedRule = ruleRow[ruleColumn];
-
-			const parsedRule = typeof storedRule === 'string'
-				? JSON.parse(storedRule)
-				: storedRule;
+			const parsedRule = parseStoredRule(ruleRow[ruleColumn]);
 
 			const rewrittenRule = JSON.stringify(rewriteEmailRule(parsedRule));
 
