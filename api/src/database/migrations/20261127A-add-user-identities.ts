@@ -278,17 +278,20 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
  * The providers whose users log in with a password: upstream's `default`, and
  * every provider configured with the `password` protocol, or upstream's `local`
  * as an instance not yet configured for this build names it, whatever its name.
+ * Upstream's key `AUTH_<P>_DRIVER` counts too: bootstrap and `database
+ * migrate:latest` run this migration before the boot refuses that key.
  */
 function listPasswordProviders(): string[] {
 	const env = useEnv();
 
 	const configuredProviders = listAuthProviderNames()
 		.filter((providerName) => {
-			const protocolKey = `AUTH_${providerName.toUpperCase()}_PROTOCOL`;
+			const envPrefix = `AUTH_${providerName.toUpperCase()}`;
 
-			return PASSWORD_PROTOCOLS.includes(
-				String(env[protocolKey as keyof typeof env]),
-			);
+			return [`${envPrefix}_PROTOCOL`, `${envPrefix}_DRIVER`]
+				.some((protocolKey) => PASSWORD_PROTOCOLS.includes(
+					String(env[protocolKey as keyof typeof env]),
+				));
 		});
 
 	return [UPSTREAM_DEFAULT_PROVIDER, ...configuredProviders];
