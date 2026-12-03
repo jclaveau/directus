@@ -64,6 +64,69 @@ test('Returns filter context for current user', async () => {
 	expect(UsersService.prototype.readOne).toHaveBeenCalledWith('user', { fields: ['email'] });
 });
 
+test('computes identities.verified_email (94 A)', async () => {
+	vi.mocked(UsersService.prototype.readOne).mockResolvedValue({
+		identities: [
+			{ email: 'ada@x.test', verified: true },
+			{ email: 'guest@x.test', verified: false },
+			{ email: null, verified: true },
+		],
+	});
+
+	const res = await fetchDynamicVariableData(
+		{
+			accountability: { user: 'user', roles: [] as string[] } as Accountability,
+			policies: [],
+			dynamicVariableContext: {
+				$CURRENT_USER: new Set(['identities.verified_email']),
+				$CURRENT_ROLE: new Set(),
+				$CURRENT_ROLES: new Set(),
+				$CURRENT_POLICIES: new Set(),
+			},
+		},
+		{} as Context,
+	);
+
+	expect(UsersService.prototype.readOne).toHaveBeenCalledWith('user', {
+		fields: ['identities.email', 'identities.verified'],
+	});
+
+	expect(res['$CURRENT_USER']).toStrictEqual({
+		identities: [
+			{ email: 'ada@x.test', verified: true, verified_email: 'ada@x.test' },
+			{ email: 'guest@x.test', verified: false, verified_email: null },
+			{ email: null, verified: true, verified_email: null },
+		],
+	});
+});
+
+test('reads identities.email once beside verified_email (94 A)', async () => {
+	vi.mocked(UsersService.prototype.readOne).mockResolvedValue({
+		identities: [],
+	});
+
+	await fetchDynamicVariableData(
+		{
+			accountability: { user: 'user', roles: [] as string[] } as Accountability,
+			policies: [],
+			dynamicVariableContext: {
+				$CURRENT_USER: new Set([
+					'identities.email',
+					'identities.verified_email',
+				]),
+				$CURRENT_ROLE: new Set(),
+				$CURRENT_ROLES: new Set(),
+				$CURRENT_POLICIES: new Set(),
+			},
+		},
+		{} as Context,
+	);
+
+	expect(UsersService.prototype.readOne).toHaveBeenCalledWith('user', {
+		fields: ['identities.email', 'identities.verified'],
+	});
+});
+
 test('Returns filter context for current role', async () => {
 	const role = withMeta({}, { scopedCacheFingerprints: [] });
 
