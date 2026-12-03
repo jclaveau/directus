@@ -65,13 +65,13 @@ test('Returns filter context for current user', async () => {
 });
 
 test('computes identities.verified_email (94 A)', async () => {
-	vi.mocked(UsersService.prototype.readOne).mockResolvedValue({
+	vi.mocked(UsersService.prototype.readOne).mockResolvedValue(withMeta({
 		identities: [
 			{ email: 'ada@x.test', verified: true },
 			{ email: 'guest@x.test', verified: false },
 			{ email: null, verified: true },
 		],
-	});
+	}, { scopedCacheFingerprints: [] }));
 
 	const res = await fetchDynamicVariableData(
 		{
@@ -101,9 +101,9 @@ test('computes identities.verified_email (94 A)', async () => {
 });
 
 test('reads identities.email once beside verified_email (94 A)', async () => {
-	vi.mocked(UsersService.prototype.readOne).mockResolvedValue({
+	vi.mocked(UsersService.prototype.readOne).mockResolvedValue(withMeta({
 		identities: [],
-	});
+	}, { scopedCacheFingerprints: [] }));
 
 	await fetchDynamicVariableData(
 		{
