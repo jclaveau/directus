@@ -481,18 +481,18 @@ async function startCheckout(
 			: window.location.href,
 	});
 
+	// Kept before a redirect too: the return opens the activation dialog.
+	sessionStorage.setItem(PAID_CHECKOUT_KEY, JSON.stringify({
+		...checkoutChoice,
+		subscription: checkoutAnswer.subscription,
+	}));
+
 	if ('url' in checkoutAnswer) {
 		window.location.assign(checkoutAnswer.url);
 
 		return;
 	}
 
-	const paidCheckout: PaidCheckout = {
-		...checkoutChoice,
-		subscription: checkoutAnswer.subscription,
-	};
-
-	sessionStorage.setItem(PAID_CHECKOUT_KEY, JSON.stringify(paidCheckout));
 	await mountInPageCheckout(checkoutChoice.provider, checkoutAnswer);
 	openActivation();
 }
@@ -710,7 +710,7 @@ async function advanceActivation(paidCheckout: PaidCheckout): Promise<void> {
 	activationTries += 1;
 
 	try {
-		if (activationProgress.value.doneSteps < 2) {
+		if (activationProgress.value.doneSteps < 1) {
 			const confirmResponse = await directusApi.post(
 				'/subscriptions/checkout/confirm',
 				{ subscription: paidCheckout.subscription },
@@ -719,7 +719,7 @@ async function advanceActivation(paidCheckout: PaidCheckout): Promise<void> {
 			activationProgress.value = readConfirmProgress(confirmResponse.data.data);
 		}
 
-		if (activationProgress.value.doneSteps >= 2) {
+		if (activationProgress.value.doneSteps >= 1) {
 			await loadSubscriptions();
 
 			activationProgress.value = readMineProgress(
