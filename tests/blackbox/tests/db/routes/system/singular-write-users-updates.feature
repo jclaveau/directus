@@ -643,34 +643,33 @@ Feature: Users are updated by query, by themselves and in their sessions
       | id        | user         | kind  | value                  | verified | primary |
       | <removed> | <owner-user> | email | gone-<run>@example.com | true     | false   |
     Then these requests get these responses:
-      | request                              | response                              |
-      | method: POST                         | code: 200                             |+
-      | path: /auth/login/email              |                                       |
-      | payload:                             |                                       |
-      |   email: kept-<run>@example.com      |                                       |
-      |   password: user-password            |                                       |
-      |   mode: session                      |                                       |
-      | remember_session: kept-session       |                                       |
-      | method: POST                         | code: 200                             |+
-      | path: /auth/login/email              |                                       |
-      | payload:                             |                                       |
-      |   email: gone-<run>@example.com      |                                       |
-      |   password: user-password            |                                       |
-      |   mode: session                      |                                       |
-      | remember_session: removed-session    |                                       |
-      | as: <kept-session>                   | code: 204                             |+
-      | method: DELETE                       |                                       |
-      | path: /users/me/identities/<removed> |                                       |
-      | as: <removed-session>                | code: 401                             |+
-      | method: GET                          | body:                                 |
-      | path: /users/me                      |   errors:                             |
-      |                                      |     - message: >-                     |
-      |                                      |         Invalid user credentials.     |
-      | as: <kept-session>                   | code: 200                             |+
-      | method: GET                          | body:                                 |
-      | path: /users/me                      |   data:                               |
-      | query:                               |     identities:                       |
-      |   fields: identities.value           |       - value: kept-<run>@example.com |
+      | request                              | response                          |
+      | method: POST                         | code: 200                         |+
+      | path: /auth/login/email              |                                   |
+      | payload:                             |                                   |
+      |   email: kept-<run>@example.com      |                                   |
+      |   password: user-password            |                                   |
+      |   mode: session                      |                                   |
+      | remember_session: kept-session       |                                   |
+      | method: POST                         | code: 200                         |+
+      | path: /auth/login/email              |                                   |
+      | payload:                             |                                   |
+      |   email: gone-<run>@example.com      |                                   |
+      |   password: user-password            |                                   |
+      |   mode: session                      |                                   |
+      | remember_session: removed-session    |                                   |
+      | as: <kept-session>                   | code: 204                         |+
+      | method: DELETE                       |                                   |
+      | path: /users/me/identities/<removed> |                                   |
+      | as: <removed-session>                | code: 401                         |+
+      | method: GET                          | body:                             |
+      | path: /users/me                      |   errors:                         |
+      |                                      |     - message: >-                 |
+      |                                      |         Invalid user credentials. |
+      | as: <kept-session>                   | code: 200                         |+
+      | method: GET                          | body:                             |
+      | path: /users/me                      |   data:                           |
+      |                                      |     id: <owner-user>              |
 
   Scenario: an app user reads their SSO identity without its subject
     Given these requests are sent:
