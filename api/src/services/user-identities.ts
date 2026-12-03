@@ -315,7 +315,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	/**
 	 * Rule 17 A: an identity flagged primary unflags the account's other ones,
 	 * in the update's transaction, whoever writes it: the partial unique index
-	 * holds one primary per account.
+	 * holds one primary per account. 82 A': a flagged identity is verified,
+	 * unless its account holds none, then it is the account's oldest.
 	 */
 	protected override async validateGroupsToUpdate(
 		groups: UpdateGroup<UserIdentity>[],
@@ -329,16 +330,44 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			return;
 		}
 
-		const otherPrimaryRows: { id: string }[] = await trx
-			.select('id')
+		type AccountRow = Pick<UserIdentity, 'id' | 'user' | 'primary' | 'verified'>;
+
+		const accountRows: AccountRow[] = await trx
+			.select('id', 'user', 'primary', 'verified')
 			.from(IDENTITIES_COLLECTION)
-			.where('primary', true)
-			.whereNotIn('id', flaggedKeys)
 			.whereIn(
 				'user',
 				trx.select('user').from(IDENTITIES_COLLECTION)
 					.whereIn('id', flaggedKeys),
-			);
+			)
+			.orderBy([
+				{ column: 'date_created', order: 'asc' },
+				{ column: 'id', order: 'asc' },
+			]);
+
+		const flaggedIds = flaggedKeys.map(String);
+
+		for (const flaggedRow of accountRows) {
+			if (!flaggedIds.includes(String(flaggedRow.id)) || flaggedRow.verified) {
+				continue;
+			}
+
+			const ownRows = accountRows.filter((accountRow) => {
+				return accountRow.user === flaggedRow.user;
+			});
+
+			const holdsVerified = ownRows.some((accountRow) => accountRow.verified);
+
+			if (holdsVerified || ownRows[0] !== flaggedRow) {
+				throw new InvalidPayloadError({
+					reason: `The identity ${JSON.stringify(flaggedRow.id)} is not verified`,
+				});
+			}
+		}
+
+		const otherPrimaryRows = accountRows.filter((accountRow) => {
+			return accountRow.primary && !flaggedIds.includes(String(accountRow.id));
+		});
 
 		if (otherPrimaryRows.length === 0) {
 			return;
