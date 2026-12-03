@@ -82,3 +82,35 @@ export async function listResumedChainIds(
 		...await listResumedChainIds(trx, chainRow.continues),
 	];
 }
+
+/**
+ * A request deleting seats of a resumed row is refused like the other member
+ * writes: the seats are removed on its continuation, which takes the older
+ * rows' along.
+ */
+export async function refuseResumedSeatDelete(
+	trx: Knex,
+	beneficiaryKeys: (string | number)[],
+): Promise<void> {
+	const seatRows: { subscription: number }[] = await trx(
+		'subscription_beneficiaries',
+	)
+		.distinct('subscription')
+		.whereIn('id', beneficiaryKeys)
+		.orderBy('subscription');
+
+	for (const { subscription: subscriptionId } of seatRows) {
+		const continuationId = await findOngoingContinuation(
+			trx,
+			subscriptionId,
+			new Date(),
+		);
+
+		if (continuationId !== null) {
+			throw new ResumedSubscriptionLockedError({
+				subscriptionId,
+				continuationId,
+			});
+		}
+	}
+}

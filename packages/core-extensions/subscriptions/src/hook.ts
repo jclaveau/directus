@@ -24,6 +24,7 @@ import {
 	refuseSubscriptionInvoiceWrite,
 	refuseSubscriptionStateUpdate,
 } from './plans/refuse-direct-writes.js';
+import { refuseResumedSeatDelete } from './members/subscription-chain.js';
 import { createProviders } from './providers/create-providers.js';
 import type { SubscriptionProviders } from './providers/types.js';
 import { enqueueReconcile } from './sync/enqueue-reconcile.js';
@@ -247,6 +248,14 @@ export const subscriptionsHook = defineHook(
 					},
 					filterContext,
 				);
+
+				// A sync or the chain's own cascade deletes with no request.
+				if (filterContext.accountability !== null) {
+					await refuseResumedSeatDelete(
+						filterContext.database,
+						beneficiaryKeys,
+					);
+				}
 
 				const chainSeatKeys = await listResumedChainSeatKeys(
 					filterContext.database,
