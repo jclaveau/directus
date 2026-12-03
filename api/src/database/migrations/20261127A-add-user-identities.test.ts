@@ -214,6 +214,126 @@ describe('up', () => {
 		);
 	});
 
+	it(oneLine`
+		moves a users read rule on "email" onto the user's identities, at the
+		top or inside _and/_or (86 C')
+	`, async () => {
+		tracker.on.select('directus_permissions').response([
+			{
+				id: 5,
+				policy: 'staff',
+				action: 'read',
+				permissions: { email: { _ends_with: '@x.test' } },
+				validation: null,
+				fields: 'id',
+			},
+			{
+				id: 6,
+				policy: 'staff',
+				action: 'read',
+				permissions: '{"_and":[{"status":{"_eq":"active"}},'
+					+ '{"_or":[{"email":{"_eq":"boss@x.test"}}]}]}',
+				validation: null,
+				fields: 'id',
+			},
+		]);
+
+		tracker.on.select('directus_users').response([]);
+		tracker.on.update('directus_permissions').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
+			['{"identities":{"_some":{"email":{"_ends_with":"@x.test"}}}}', 5],
+			[
+				'{"_and":[{"status":{"_eq":"active"}},'
+				+ '{"_or":[{"identities":{"_some":{"email":{"_eq":"boss@x.test"}}}}]}]}',
+				6,
+			],
+		]);
+	});
+
+	it(oneLine`
+		filters the identities a policy reads by its moved users rule (86 C')
+	`, async () => {
+		tracker.on.select('directus_permissions').response([{
+			id: 5,
+			policy: 'staff',
+			action: 'read',
+			permissions: { email: { _ends_with: '@x.test' } },
+			validation: null,
+			fields: '*',
+		}]);
+
+		tracker.on.select('directus_users').response([]);
+		tracker.on.update('directus_permissions').response([]);
+		tracker.on.insert('directus_permissions').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.insert.map((query) => query.bindings)).toStrictEqual([
+			[
+				'read',
+				'directus_user_identities',
+				'kind,value,email',
+				'{"_and":[{"user":{"identities":{"_some":{"email":'
+				+ '{"_ends_with":"@x.test"}}}}},{"kind":{"_eq":"email"}}]}',
+				'staff',
+				'read',
+				'directus_user_identities',
+				'kind,email',
+				'{"_and":[{"user":{"identities":{"_some":{"email":'
+				+ '{"_ends_with":"@x.test"}}}}},{"kind":{"_neq":"email"}}]}',
+				'staff',
+			],
+		]);
+	});
+
+	it(oneLine`
+		refuses a users create rule on "email", before any change (86 C')
+	`, async () => {
+		tracker.on.select('directus_permissions').response([
+			{
+				id: 4854,
+				policy: 'public',
+				action: 'create',
+				permissions: null,
+				validation: '{"email":{"_regex":"^[^@]+@[^@]+$"}}',
+				fields: 'email,password',
+			},
+			{
+				id: 4855,
+				policy: 'staff',
+				action: 'create',
+				permissions: { _and: [{ email: { _ends_with: '@x.test' } }] },
+				validation: null,
+				fields: '*',
+			},
+			{
+				id: 4856,
+				policy: 'staff',
+				action: 'read',
+				permissions: { email: { _ends_with: '@x.test' } },
+				validation: null,
+				fields: '*',
+			},
+		]);
+
+		tracker.on.select('directus_users').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await expect(up(db)).rejects.toStrictEqual(new Error(oneLine`
+			The permissions [4854,4855] validate "email" on a directus_users
+			create, which identities replace: drop the rule, then migrate.
+		`));
+
+		expect(tracker.history.all.map((query) => query.sql)).not.toContainEqual(
+			expect.stringContaining('create table'),
+		);
+	});
+
 	it('gives a password user its email identity', async () => {
 		vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
 
