@@ -17,7 +17,8 @@ export async function fetchIdentityByKindValue(
 		.select<UserIdentity>('*')
 		.from(IDENTITIES_COLLECTION)
 		.where('kind', identityKind)
-		.andWhereRaw('LOWER(??) = ?', ['value', identityValue.toLowerCase()])
+		// 83 A: the database folds both sides, as its unique-address check does
+		.andWhereRaw('LOWER(??) = LOWER(?)', ['value', identityValue])
 		.first();
 }
 

@@ -176,7 +176,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 					.select('user')
 					.from(IDENTITIES_COLLECTION)
 					.where('kind', EMAIL_IDENTITY_KIND)
-					.andWhereRaw('LOWER(??) = ?', ['value', loweredAddress]),
+					.andWhereRaw('LOWER(??) = LOWER(?)', ['value', emailAddress]),
 			)
 			.orderBy(FIRST_IDENTITY_ORDER);
 
@@ -220,8 +220,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			.from(IDENTITIES_COLLECTION)
 			.where('kind', EMAIL_IDENTITY_KIND)
 			.whereRaw(
-				`LOWER(??) IN (${loweredAddresses.map(() => '?')})`,
-				['value', ...loweredAddresses],
+				`LOWER(??) IN (${emailAddresses.map(() => 'LOWER(?)')})`,
+				['value', ...emailAddresses],
 			);
 
 		if (heldRows.length) {
