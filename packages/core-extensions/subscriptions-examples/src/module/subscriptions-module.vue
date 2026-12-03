@@ -26,8 +26,8 @@ import {
 	readAmountCents,
 	readBillingPeriod,
 	readCardFeatures,
-	readHoverNeedlePercent,
 	readPeriodSliderEnd,
+	readPriceMarks,
 	readPlanCents,
 	type SubscriptionInvoice,
 } from './compose-module-lines.js';
@@ -40,6 +40,8 @@ const PLAN_CODES = [
 	'pro-month',
 	'pro-year',
 ];
+
+const TIP_TITLE = 'Promote this app with a tip';
 
 const REFRESH_MILLISECONDS = 1500;
 
@@ -166,14 +168,38 @@ const MODULE_STYLES = {
 		gap: '8px',
 	},
 	unlockedPrice: { outline: '2px solid var(--theme--success)' },
-	hoveredPrice: { outline: '2px solid var(--theme--secondary)' },
-	sliderCell: { position: 'relative', flex: '1 1 200px' },
-	hoverNeedle: {
+	tipTitle: { fontWeight: '600' },
+	sliderCell: {
+		position: 'relative',
+		flex: '1 1 200px',
+		paddingBottom: '16px',
+	},
+	// The slider's input paints the page background: cleared, the marks behind
+	// it show through its track.
+	clearSlider: {
+		'position': 'relative',
+		'zIndex': '1',
+		'--theme--background': 'transparent',
+	},
+	// The needle's own shape, an 8px ring of 4px, in grey.
+	priceMark: {
 		position: 'absolute',
-		top: '0',
-		bottom: '0',
-		width: '2px',
-		backgroundColor: 'var(--theme--secondary)',
+		top: '6px',
+		width: '8px',
+		height: '8px',
+		marginLeft: '-4px',
+		borderRadius: '50%',
+		boxShadow: '0 0 0 4px var(--theme--foreground-subdued)',
+		zIndex: '0',
+		pointerEvents: 'none',
+	},
+	markLabel: {
+		position: 'absolute',
+		top: '26px',
+		transform: 'translateX(-50%)',
+		fontSize: '12px',
+		color: 'var(--theme--foreground-subdued)',
+		whiteSpace: 'nowrap',
 		pointerEvents: 'none',
 	},
 	amountRow: {
@@ -202,8 +228,10 @@ const billingChoice = ref<BillingChoice>({
 	amountText: '',
 });
 
-/** The plan whose price button is hovered, a needle when of the picked period. */
-const hoveredPlan = ref<ExamplesPlan | null>(null);
+/** Under this width the marks keep no price label. */
+const PHONE_QUERY = '(max-width: 600px)';
+
+const isPhoneWidth = ref(false);
 const beneficiaryEmails = ref<Record<number, string>>({});
 
 /** The invoices of each subscription whose list is open. */
@@ -248,7 +276,7 @@ const sliderEndAmount = computed(() => {
 	);
 });
 
-/** The picked needle: the typed or slid amount, never the hovered plan. */
+/** The one needle: the typed or slid amount, pinned at the slider's end. */
 const pickedNeedleAmount = computed(() => {
 	return Math.min((amountCents.value ?? 0) / 100, sliderEndAmount.value);
 });
@@ -257,19 +285,14 @@ const amountCurrency = computed(() => {
 	return examplesPlans.value[0]?.currency ?? '';
 });
 
-const hoverNeedleStyle = computed(() => {
-	const needlePercent = readHoverNeedlePercent(
-		hoveredPlan.value,
-		billingChoice.value.pickedPeriod,
-		sliderEndAmount.value,
-	);
-
-	if (needlePercent === null) {
-		return null;
-	}
-
-	return { ...MODULE_STYLES.hoverNeedle, left: `${needlePercent}%` };
+const priceMarks = computed(() => {
+	return readPriceMarks(examplesPlans.value, billingChoice.value.pickedPeriod);
 });
+
+/** Where a needle at that percent sits: the input's ends are half a thumb in. */
+function readMarkLeft(markPercent: number): string {
+	return `calc(${markPercent}% + ${4 - markPercent * 0.08}px)`;
+}
 
 function readPickedPeriodPlan(planCard: PlanCard): ExamplesPlan | null {
 	return planCard.periodPlans[billingChoice.value.pickedPeriod] ?? null;
@@ -298,10 +321,6 @@ function isPickedCard(planCard: PlanCard): boolean {
 }
 
 function readPriceButtonStyle(examplesPlan: ExamplesPlan) {
-	if (hoveredPlan.value?.code === examplesPlan.code) {
-		return MODULE_STYLES.hoveredPrice;
-	}
-
 	return isUnlockedPrice(examplesPlan) && !isPickedPrice(examplesPlan)
 		? MODULE_STYLES.unlockedPrice
 		: {};
@@ -708,7 +727,15 @@ async function toggleInvoices(subscriptionId: number): Promise<void> {
 	}
 }
 
+function readPhoneWidth(phoneQuery: MediaQueryList | MediaQueryListEvent) {
+	isPhoneWidth.value = phoneQuery.matches;
+}
+
+const phoneMedia = window.matchMedia(PHONE_QUERY);
+
 onMounted(() => {
+	readPhoneWidth(phoneMedia);
+	phoneMedia.addEventListener('change', readPhoneWidth);
 	// Back from a 3-D Secure trip, the page loads fresh with the fragment.
 	void returnFromMollieForm();
 	runAction(loadProvidersMode);
@@ -726,6 +753,7 @@ onMounted(() => {
 
 onUnmounted(() => {
 	clearInterval(refreshTimer);
+	phoneMedia.removeEventListener('change', readPhoneWidth);
 	window.removeEventListener('hashchange', handleMollieHashChange);
 });
 </script>
@@ -841,11 +869,6 @@ onUnmounted(() => {
                   :data-picked="isPickedPrice(
                     planCard.periodPlans[billingPeriod] as ExamplesPlan,
                   )"
-                  :data-hovered="hoveredPlan?.code
-                    === planCard.periodPlans[billingPeriod]?.code"
-                  @mouseenter="hoveredPlan
-                    = planCard.periodPlans[billingPeriod] ?? null"
-                  @mouseleave="hoveredPlan = null"
                   @click="clickPriceButton(
                     planCard.periodPlans[billingPeriod] as ExamplesPlan,
                   )"
@@ -862,10 +885,40 @@ onUnmounted(() => {
           class="examples-amount"
           :style="MODULE_STYLES.cardBox"
         >
+          <p
+            class="examples-tip-title"
+            :style="MODULE_STYLES.tipTitle"
+          >
+            {{ TIP_TITLE }}
+          </p>
           <div :style="MODULE_STYLES.amountRow">
             <div :style="MODULE_STYLES.sliderCell">
+              <template
+                v-for="priceMark in priceMarks"
+                :key="priceMark.markLabel"
+              >
+                <div
+                  class="examples-price-mark"
+                  :data-label="priceMark.markLabel"
+                  :style="{
+                    ...MODULE_STYLES.priceMark,
+                    left: readMarkLeft(priceMark.markPercent),
+                  }"
+                />
+                <span
+                  v-if="!isPhoneWidth"
+                  class="examples-mark-label"
+                  :style="{
+                    ...MODULE_STYLES.markLabel,
+                    left: readMarkLeft(priceMark.markPercent),
+                  }"
+                >
+                  {{ priceMark.markLabel }}
+                </span>
+              </template>
               <v-slider
                 class="examples-slider"
+                :style="MODULE_STYLES.clearSlider"
                 :data-period="billingChoice.pickedPeriod"
                 :model-value="pickedNeedleAmount"
                 :min="0"
@@ -874,12 +927,6 @@ onUnmounted(() => {
                 @update:model-value="(slidAmount: number) => typeAmount(
                   String(slidAmount),
                 )"
-              />
-              <div
-                v-if="hoverNeedleStyle !== null && hoveredPlan !== null"
-                class="examples-hover-needle"
-                :data-amount="readPlanCents(hoveredPlan) / 100"
-                :style="hoverNeedleStyle"
               />
             </div>
             <div :style="MODULE_STYLES.amountInput">

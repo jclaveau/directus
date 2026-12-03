@@ -325,24 +325,29 @@ export function readCardFeatures(planCard: PlanCard): string[] {
 		: readPlanFeatures(listedPlan);
 }
 
-/**
- * Where the hovered plan's needle sits on the slider of the picked period, as
- * a percent of it; null when the hovered plan bills another period.
- */
-export function readHoverNeedlePercent(
-	hoveredPlan: ExamplesPlan | null,
+/** A grey mark behind the slider at a plan price, its label under it. */
+export type PriceMark = {
+	markLabel: string;
+	markPercent: number;
+};
+
+/** One mark per plan price of the picked period, where its needle would sit. */
+export function readPriceMarks(
+	examplesPlans: ExamplesPlan[],
 	billingPeriod: BillingPeriod,
-	sliderEndAmount: number,
-): number | null {
-	if (hoveredPlan === null
-		|| readBillingPeriod(hoveredPlan) !== billingPeriod
-		|| sliderEndAmount === 0) {
-		return null;
-	}
+): PriceMark[] {
+	const sliderEndAmount = readPeriodSliderEnd(examplesPlans, billingPeriod);
 
-	const hoveredAmount = readPlanCents(hoveredPlan) / 100;
+	return filterPeriodPlans(examplesPlans, billingPeriod).map((examplesPlan) => {
+		const markAmount = readPlanCents(examplesPlan) / 100;
 
-	return Math.min(hoveredAmount / sliderEndAmount, 1) * 100;
+		return {
+			markLabel: `${markAmount} ${readCurrencySign(examplesPlan.currency)}`,
+			markPercent: sliderEndAmount === 0
+				? 0
+				: Math.min(markAmount / sliderEndAmount, 1) * 100,
+		};
+	});
 }
 
 export const NO_PICK_LINE = 'No plan unlocked at this amount';
