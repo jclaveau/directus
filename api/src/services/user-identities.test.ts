@@ -246,6 +246,47 @@ test('an SSO identity is created unchecked', async () => {
 	expect(tracker.history.select).toEqual([]);
 });
 
+test('a non-admin create outside a users write is refused (79 B)', async () => {
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-new']);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-eve', role: 'staff', admin: false } as any,
+	}).createMany([
+		{ user: 'user-admin', kind: 'github', value: 'eve-oauth' },
+	]);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[{ user: 'user-admin', kind: 'github', value: 'eve-oauth' }],
+		{
+			preMutationError: new InvalidPayloadError({
+				reason: 'Only the register, login and invite flows write an'
+					+ ' identity',
+			}),
+		},
+	);
+});
+
+test('an admin create outside a users write goes through (79 B)', async () => {
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-new']);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', role: 'admin', admin: true } as any,
+	}).createMany([
+		{ user: 'user-ada', kind: 'github', value: 'ada-oauth' },
+	]);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[{ user: 'user-ada', kind: 'github', value: 'ada-oauth' }],
+		{},
+	);
+});
+
 test('a "primary" other than a boolean is refused', async () => {
 	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 		.mockResolvedValue([]);
