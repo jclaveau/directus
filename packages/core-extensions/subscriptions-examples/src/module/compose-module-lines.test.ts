@@ -21,6 +21,7 @@ import {
 	readCardFeatures,
 	readPeriodSliderEnd,
 	readPlanFeatures,
+	readMarkLeft,
 	readPriceMarks,
 	readSliderEndAmount,
 } from './compose-module-lines.js';
@@ -916,5 +917,15 @@ describe('readCardFeatures', () => {
 	test('lists nothing on a card with no plan', () => {
 		expect(readCardFeatures({ cardName: 'Gold', periodPlans: {} }))
 			.toEqual([]);
+	});
+});
+
+describe('readMarkLeft', () => {
+	test.each([
+		[0, 'calc(0% + 4px)'],
+		[50, 'calc(50% + 0px)'],
+		[100, 'calc(100% + -4px)'],
+	])('puts the %j%% mark under the thumb: %j', (markPercent, markLeft) => {
+		expect(readMarkLeft(markPercent)).toBe(markLeft);
 	});
 });

@@ -27,6 +27,7 @@ import {
 	readBillingPeriod,
 	readCardFeatures,
 	readPeriodSliderEnd,
+	readMarkLeft,
 	readPriceMarks,
 	readPlanCents,
 	type SubscriptionInvoice,
@@ -288,11 +289,6 @@ const amountCurrency = computed(() => {
 const priceMarks = computed(() => {
 	return readPriceMarks(examplesPlans.value, billingChoice.value.pickedPeriod);
 });
-
-/** Where a needle at that percent sits: the input's ends are half a thumb in. */
-function readMarkLeft(markPercent: number): string {
-	return `calc(${markPercent}% + ${4 - markPercent * 0.08}px)`;
-}
 
 function readPickedPeriodPlan(planCard: PlanCard): ExamplesPlan | null {
 	return planCard.periodPlans[billingChoice.value.pickedPeriod] ?? null;
@@ -917,6 +913,7 @@ onUnmounted(() => {
                 </span>
               </template>
               <v-slider
+                :key="billingChoice.pickedPeriod"
                 class="examples-slider"
                 :style="MODULE_STYLES.clearSlider"
                 :data-period="billingChoice.pickedPeriod"

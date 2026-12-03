@@ -631,6 +631,21 @@ test.describe('the price slider', () => {
 			.toHaveText(['100 €', '250 €', '500 €']);
 	});
 
+	test('a yearly price clicked from 60 a month moves the needle to it', async ({
+		page,
+	}) => {
+		await page.getByLabel('Amount', { exact: true })
+			.fill('60');
+
+		await expect(findAmountSlider(page)).toHaveValue('60');
+
+		await findPriceButton(page, 'Basic', 'yearly')
+			.click();
+
+		await expect(findAmountSlider(page)).toHaveAttribute('max', '600');
+		await expect(findAmountSlider(page)).toHaveValue('100');
+	});
+
 	test('a clicked price puts the needle on its mark', async ({ page }) => {
 		await findPriceButton(page, 'Team', 'monthly')
 			.click();
