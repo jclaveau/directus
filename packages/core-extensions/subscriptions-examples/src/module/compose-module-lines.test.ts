@@ -13,6 +13,7 @@ import {
 	isUnlockedPlan,
 	filterPeriodPlans,
 	groupPlanCards,
+	hasNoRenewingSubscription,
 	normalizeCustomAmount,
 	pickAmountPlan,
 	pickChosenPlan,
@@ -927,5 +928,31 @@ describe('readMarkLeft', () => {
 		[100, 'calc(100% + -4px)'],
 	])('puts the %j%% mark under the thumb: %j', (markPercent, markLeft) => {
 		expect(readMarkLeft(markPercent)).toBe(markLeft);
+	});
+});
+
+describe('hasNoRenewingSubscription', () => {
+	test.each([
+		[[], true],
+		[[true], true],
+		[[false], false],
+		[[true, false], false],
+	])('live subscriptions cancelling at period end %j: %j', (
+		cancelFlags,
+		isOffered,
+	) => {
+		expect(hasNoRenewingSubscription(cancelFlags.map((cancelFlag, rowIndex) => {
+			return {
+				id: rowIndex + 1,
+				plan: { code: 'team-month', name: 'Team' },
+				provider: 'mollie',
+				status: cancelFlag
+					? 'canceled'
+					: 'active',
+				current_period_end: '2026-12-24T00:00:00Z',
+				cancel_at_period_end: cancelFlag,
+				roles: ['manager'],
+			};
+		}))).toBe(isOffered);
 	});
 });
