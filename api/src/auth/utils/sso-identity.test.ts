@@ -257,6 +257,50 @@ describe('resolveSsoIdentity for a login', () => {
 		]);
 	});
 
+	test('stores no address the provider does not vouch for (93 B\')', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'known-user',
+			kind: 'github',
+			value: 'eve-sub',
+		} as any);
+
+		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'known-user',
+		} as any);
+
+		knexTracker.on.select('directus_user_identities')
+			.response({ id: 'identity-1' });
+
+		await resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'eve-sub',
+				email: 'ann@example.com',
+				emailUnverified: true,
+				userInfo: { sub: 'eve-sub' },
+				scope: 'read:user',
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'login', linkUserId: null },
+		);
+
+		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
+			'identity-1',
+			{
+				email: null,
+				user_info: { sub: 'eve-sub' },
+				scope: 'read:user',
+			},
+		]]);
+	});
+
 	test('updates with what the auth.update hook returns', async () => {
 		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
 			id: 'identity-1',
@@ -533,6 +577,48 @@ describe('resolveSsoIdentity for a link', () => {
 		]);
 
 		expect(fetchIdentityById).toHaveBeenCalledWith(mockedKnex, 'identity-2');
+	});
+
+	test('links with no address its provider does not vouch (93 B\')', async () => {
+		knexTracker.on.select('directus_users').response({ status: 'active' });
+
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+		mockedDeps.createIdentity.mockResolvedValueOnce('identity-2');
+
+		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
+			id: 'identity-2',
+			user: 'session-user',
+		} as any);
+
+		await resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'eve-sub',
+				email: 'ann@example.com',
+				emailUnverified: true,
+				userInfo: { sub: 'eve-sub' },
+				scope: 'read:user',
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'link', linkUserId: 'session-user' },
+		);
+
+		expect(mockedDeps.createIdentity.mock.calls).toStrictEqual([[{
+			user: 'session-user',
+			kind: 'github',
+			value: 'eve-sub',
+			verified: true,
+			primary: false,
+			email: null,
+			auth_data: null,
+			user_info: { sub: 'eve-sub' },
+			scope: 'read:user',
+		}]]);
 	});
 
 	test('syncs an identity the session account already holds', async () => {
