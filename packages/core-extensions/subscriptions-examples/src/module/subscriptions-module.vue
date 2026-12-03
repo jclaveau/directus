@@ -158,7 +158,6 @@ const MODULE_STYLES = {
 		gap: '4px',
 	},
 	checkoutForm: { minHeight: '200px' },
-	unlockedCard: { borderColor: 'var(--theme--success)' },
 	pickedCard: {
 		borderColor: 'var(--theme--primary)',
 		backgroundColor: 'var(--theme--primary-background)',
@@ -169,7 +168,6 @@ const MODULE_STYLES = {
 		flexDirection: 'column',
 		gap: '8px',
 	},
-	unlockedPrice: { outline: '2px solid var(--theme--success)' },
 	tipTitle: { fontWeight: '600' },
 	sliderCell: {
 		position: 'relative',
@@ -315,12 +313,6 @@ function isPickedCard(planCard: PlanCard): boolean {
 	const periodPlan = readPickedPeriodPlan(planCard);
 
 	return periodPlan !== null && isPickedPrice(periodPlan);
-}
-
-function readPriceButtonStyle(examplesPlan: ExamplesPlan) {
-	return isUnlockedPrice(examplesPlan) && !isPickedPrice(examplesPlan)
-		? MODULE_STYLES.unlockedPrice
-		: {};
 }
 
 function typeAmount(amountText: string): void {
@@ -815,9 +807,6 @@ onUnmounted(() => {
             class="examples-plan"
             :style="[
               MODULE_STYLES.cardBox,
-              isUnlockedCard(planCard)
-                ? MODULE_STYLES.unlockedCard
-                : {},
               isPickedCard(planCard)
                 ? MODULE_STYLES.pickedCard
                 : {},
@@ -854,9 +843,6 @@ onUnmounted(() => {
                   small
                   class="examples-price"
                   :secondary="!isPickedPrice(
-                    planCard.periodPlans[billingPeriod] as ExamplesPlan,
-                  )"
-                  :style="readPriceButtonStyle(
                     planCard.periodPlans[billingPeriod] as ExamplesPlan,
                   )"
                   :data-period="billingPeriod"
