@@ -127,6 +127,10 @@ const checkoutFeature = loadFeature(
 	'./tests/db/routes/system/subscription-checkout.feature',
 );
 
+const creditFeature = loadFeature(
+	'./tests/db/routes/system/subscription-resubscribe-credit.feature',
+);
+
 const invitesFeature = loadFeature(
 	'./tests/db/routes/system/subscription-beneficiary-invites.feature',
 );
@@ -1089,6 +1093,7 @@ describe.each(vendors)('%s', (vendor) => {
 			seedPendingSubscriptions,
 		],
 		[/^the rows of (\w+):$/, seedRows],
+		[/^this row of (\w+):$/, seedColumnRow],
 		[/^Mollie holds this subscription:$/, holdSubscription],
 		[/^Mollie holds this mandate:$/, holdMandate],
 		[/^Mollie holds this first payment:$/, holdFirstPayment],
@@ -1283,6 +1288,7 @@ describe.each(vendors)('%s', (vendor) => {
 	defineLifecycleFeature(lifecycleFeature);
 	defineLifecycleFeature(mineFeature);
 	defineLifecycleFeature(checkoutFeature);
+	defineLifecycleFeature(creditFeature);
 	defineLifecycleFeature(invitesFeature);
 
 	// Last: the apply drops the sync queue every scenario above relies on.

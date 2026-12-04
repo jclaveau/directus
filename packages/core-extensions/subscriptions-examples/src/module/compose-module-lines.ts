@@ -655,3 +655,29 @@ export function readOtherProvider(providerName: string): string {
 		? 'stripe'
 		: 'mollie';
 }
+
+export type CheckoutPreview = {
+	currency: string;
+	lines: { label: string; amount: string }[];
+	due_today: string;
+};
+
+/**
+ * What the user sees before leaving for the provider: the plan's first
+ * period, each ending subscription's unused time, then what is due today.
+ */
+export function composePreviewLines(
+	checkoutPreview: CheckoutPreview,
+): { label: string; amountText: string }[] {
+	const currencySign = readCurrencySign(checkoutPreview.currency);
+
+	return [
+		...checkoutPreview.lines,
+		{ label: 'Due today', amount: checkoutPreview.due_today },
+	].map((previewLine) => {
+		return {
+			label: previewLine.label,
+			amountText: `${previewLine.amount} ${currencySign}`,
+		};
+	});
+}

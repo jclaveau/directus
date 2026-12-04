@@ -155,6 +155,13 @@ async function subscribe(
 
 	await page.getByRole('button', { name: `Subscribe with ${providerName}` })
 		.click();
+
+	// No ending subscription: the first period is all there is to pay.
+	await expect(page.locator('.examples-preview-line').last())
+		.toContainText('Due today', LINE_TIMEOUT);
+
+	await page.getByRole('button', { name: `Continue to ${providerName}` })
+		.click();
 }
 
 async function pickOutcome(page: Page, providerName: string, payOutcome: string) {

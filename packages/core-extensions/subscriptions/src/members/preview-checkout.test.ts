@@ -1,0 +1,119 @@
+import { InvalidPayloadError } from '@directus/errors';
+import knex, { type Knex } from 'knex';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
+import { addCreditColumns } from '../migrations/add-credit-columns.js';
+import { createInvoicesTable } from '../migrations/create-invoices-table.js';
+import {
+	createSubscriptionTables,
+} from '../migrations/create-subscription-tables.js';
+import { previewCheckout } from './preview-checkout.js';
+
+let database: Knex;
+
+beforeEach(async () => {
+	vi.useFakeTimers({ now: new Date('2026-11-13T00:00:00Z'), toFake: ['Date'] });
+
+	database = knex({
+		client: 'sqlite3',
+		connection: { filename: ':memory:' },
+		useNullAsDefault: true,
+		pool: { min: 1, max: 1 },
+	});
+
+	await database.schema.createTable('directus_collections', (table) => {
+		table.string('collection');
+		table.string('icon');
+		table.boolean('hidden');
+		table.integer('sort');
+		table.string('group');
+	});
+
+	await createSubscriptionTables.config.up(database);
+	await addCheckoutColumns.config.up(database);
+	await addCreditColumns.config.up(database);
+	await createInvoicesTable.config.up(database);
+
+	await database('subscription_plans').insert([
+		{
+			code: 'basic',
+			name: 'Basic',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'eur',
+			interval: '{"months":1}',
+			status: 'active',
+		},
+		{
+			code: 'pro',
+			name: 'Pro',
+			policy: 'policy-1',
+			amount: 4,
+			currency: 'eur',
+			interval: '{"months":1}',
+			status: 'active',
+		},
+	]);
+
+	await database('subscriptions').insert({
+		plan: 1,
+		date_created: new Date('2026-10-01T00:00:00Z'),
+		date_updated: new Date('2026-10-01T00:00:00Z'),
+		payer: 'user-1',
+		provider: 'stripe',
+		provider_subscription_id: 'sub_1',
+		status: 'active',
+		cancel_at_period_end: true,
+		current_period_start: new Date('2026-11-01T00:00:00Z'),
+		current_period_end: new Date('2026-12-01T00:00:00Z'),
+	});
+
+	await database('subscription_invoices').insert({
+		subscription: 1,
+		provider: 'stripe',
+		provider_reference: 'in_1',
+		status: 'paid',
+		amount: 10,
+		currency: 'EUR',
+		date_issued: new Date('2026-11-01T00:00:00Z'),
+		date_updated: new Date('2026-11-01T00:00:00Z'),
+	});
+});
+
+afterEach(async () => {
+	vi.useRealTimers();
+	await database.destroy();
+});
+
+describe('previewCheckout', () => {
+	test.each([
+		['mollie', '2.00'],
+		['stripe', '0.00'],
+	])('charges %j %j today once the unused time comes off', async (
+		providerName,
+		dueToday,
+	) => {
+		await expect(previewCheckout({
+			database,
+			userId: 'user-1',
+			requestBody: { plan: 'pro', provider: providerName },
+		})).resolves.toEqual({
+			currency: 'EUR',
+			lines: [
+				{ label: 'Pro', amount: '4.00' },
+				{ label: 'Unused time of plan Basic', amount: '-6.00' },
+			],
+			due_today: dueToday,
+		});
+	});
+
+	test('refuses a provider it does not know', async () => {
+		await expect(previewCheckout({
+			database,
+			userId: 'user-1',
+			requestBody: { plan: 'pro', provider: 'paypal' },
+		})).rejects.toThrow(new InvalidPayloadError({
+			reason: '"provider" must be "mollie" or "stripe", got "paypal"',
+		}));
+	});
+});
