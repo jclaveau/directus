@@ -107,6 +107,79 @@ describe('previewCheckout', () => {
 		});
 	});
 
+	test.each([
+		[
+			vi.fn().mockResolvedValue({
+				rateDate: '2026-11-12',
+				eurRates: { EUR: 1, USD: 1.25 },
+			}),
+			{ label: 'Unused time of plan Old (6.00 USD at 0.8000)', amount: '-4.80' },
+			'0.00',
+		],
+		[
+			vi.fn().mockRejectedValue(new Error('socket hang up')),
+			{
+				label: 'Unused time of plan Old not credited:'
+					+ ' The ECB exchange rates could not be read: "socket hang up"',
+				amount: '0.00',
+			},
+			'0.00',
+		],
+	])('converts a credit in another currency, or says why not: %#', async (
+		readEcbRates,
+		foreignLine,
+		dueToday,
+	) => {
+		await database('subscription_plans').insert({
+			code: 'old',
+			name: 'Old',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'usd',
+			interval: '{"months":1}',
+			status: 'active',
+		});
+
+		await database('subscriptions').insert({
+			plan: 3,
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+			payer: 'user-1',
+			provider: 'stripe',
+			provider_subscription_id: 'sub_2',
+			status: 'canceled',
+			cancel_at_period_end: true,
+			current_period_start: new Date('2026-11-01T00:00:00Z'),
+			current_period_end: new Date('2026-12-01T00:00:00Z'),
+		});
+
+		await database('subscription_invoices').insert({
+			subscription: 2,
+			provider: 'stripe',
+			provider_reference: 'in_2',
+			status: 'paid',
+			amount: 10,
+			currency: 'USD',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await expect(previewCheckout({
+			database,
+			userId: 'user-1',
+			requestBody: { plan: 'pro', provider: 'stripe' },
+			readEcbRates,
+		})).resolves.toEqual({
+			currency: 'EUR',
+			lines: [
+				{ label: 'Pro', amount: '4.00' },
+				{ label: 'Unused time of plan Basic', amount: '-6.00' },
+				foreignLine,
+			],
+			due_today: dueToday,
+		});
+	});
+
 	test('refuses a provider it does not know', async () => {
 		await expect(previewCheckout({
 			database,

@@ -4,6 +4,9 @@ import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
 import { addCreditColumns } from '../migrations/add-credit-columns.js';
+import {
+	addCreditExchangeRateColumns,
+} from '../migrations/add-credit-exchange-rate-columns.js';
 import { createInvoicesTable } from '../migrations/create-invoices-table.js';
 import {
 	createSubscriptionTables,
@@ -42,6 +45,7 @@ beforeEach(async () => {
 	await createSubscriptionTables.config.up(database);
 	await addCheckoutColumns.config.up(database);
 	await addCreditColumns.config.up(database);
+	await addCreditExchangeRateColumns.config.up(database);
 	await createInvoicesTable.config.up(database);
 });
 
@@ -2020,6 +2024,120 @@ describe('syncSubscription with a checkout credit', () => {
 					status: 'active',
 					current_period_start: 1_794_528_000_000,
 					current_period_end: 1_797_120_000_000,
+				},
+			]);
+	});
+
+	test(oneLine`
+		records the exchange rate of a credit taken from another
+		currency
+	`, async () => {
+		await database('subscription_plans').insert([
+			{
+				code: 'pro',
+				name: 'Pro',
+				policy: 'policy-1',
+				amount: 10,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 1,
+			},
+			{
+				code: 'old',
+				name: 'Old',
+				policy: 'policy-1',
+				amount: 10,
+				currency: 'USD',
+				interval: '{"months":1}',
+				beneficiaries_max: 1,
+			},
+		]);
+
+		await database('subscriptions').insert([
+			{
+				plan: 2,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'stripe',
+				provider_subscription_id: 'sub_old',
+				status: 'active',
+				cancel_at_period_end: true,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'mollie',
+				status: 'pending',
+				checkout_credit: '4.80',
+				cancel_at_period_end: false,
+			},
+		]);
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 10,
+			currency: 'USD',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await database('subscription_managers').insert([
+			{ subscription: 1, user: 'user-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		await database('subscription_beneficiaries').insert([
+			{ subscription: 1, user: 'user-1', access: 'access-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		await syncSubscription({
+			trx: database,
+			subscriptionProvider: {} as SubscriptionProvider,
+			logger: { warn: vi.fn(), error: vi.fn() },
+			accessService: {
+				createOne: vi.fn().mockResolvedValue('access-2'),
+				deleteOne: vi.fn(),
+			} as unknown as AbstractService,
+			providerName: 'mollie',
+			providerSubscription: {
+				subscriptionId: 'sub_new',
+				customerId: 'cst_1',
+				status: 'active',
+				currentPeriodStart: new Date('2026-11-13T00:00:00Z'),
+				currentPeriodEnd: new Date('2026-12-13T00:00:00Z'),
+				cancelAtPeriodEnd: false,
+				directusSubscription: 2,
+				billing: {
+					amountCents: 1000,
+					currency: 'EUR',
+					interval: { months: 1, days: 0 },
+				},
+			},
+			syncedAt: new Date('2026-11-13T00:00:00Z'),
+			readEcbRates: vi.fn().mockResolvedValue({
+				rateDate: '2026-11-12',
+				eurRates: { EUR: 1, USD: 1.25 },
+			}),
+		});
+
+		expect(await database('subscription_events')
+			.select('subscription', 'amount', 'exchange_rate', 'exchange_rate_date')
+			.where('source', 'credit_applied'))
+			.toEqual([
+				{
+					subscription: 1,
+					amount: 6,
+					exchange_rate: 0.8,
+					exchange_rate_date: '2026-11-12',
 				},
 			]);
 	});
