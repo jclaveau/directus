@@ -1102,3 +1102,11 @@ random `id` tiebreak (equal `date_created`) → ~50% "Invalid user credentials".
 Recommended, unruled.
 
 112 A, 113 A, 114 B built, green at c41cfdf541.
+
+Ruling 117 (jean 2026-12-04 "117 => you're right. go now"): now.
+`POST /users/me/identities` Joi schema takes only kind/value/password, so
+`primary: true` → 400 `Invalid payload. "primary" is not allowed.` before 114 B
+runs. 117 A (accept `primary`, answer the 114 B text) rejected: a second way to
+do what PATCH `/users/me/identities/<id>` already does. Nothing to build.
+Memory-only push 8c46319ec2 went green after one rerun of the known
+`assets/concurrency.test.ts` flake.
