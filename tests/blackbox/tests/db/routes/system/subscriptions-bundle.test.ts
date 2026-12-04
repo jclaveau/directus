@@ -1028,13 +1028,15 @@ describe.each(vendors)('%s', (vendor) => {
 			.toEqual({ accessRows: [], syncErrors: [], unansweredPaths: [] });
 	}
 
-	let cliRun: ReturnType<typeof spawnSync> | undefined;
+	let cliRun: { status: number | null; stdout: string; stderr: string }
+		| undefined;
 
-	function runCli(
+	// Not spawnSync: the fake providers a command calls answer from this process.
+	async function runCli(
 		cliArguments: string,
 		variablesTable: { variable: string; value: string }[],
 	) {
-		cliRun = spawnSync('node', [paths.cli, ...cliArguments.split(' ')], {
+		const cliProcess = spawn('node', [paths.cli, ...cliArguments.split(' ')], {
 			cwd: paths.cwd,
 			env: {
 				...vendorEnv,
@@ -1044,13 +1046,37 @@ describe.each(vendors)('%s', (vendor) => {
 			},
 			timeout: 60_000,
 		});
+
+		const stdoutChunks: Buffer[] = [];
+		const stderrChunks: Buffer[] = [];
+
+		cliProcess.stdout.on('data', (outputChunk: Buffer) => {
+			stdoutChunks.push(outputChunk);
+		});
+
+		cliProcess.stderr.on('data', (outputChunk: Buffer) => {
+			stderrChunks.push(outputChunk);
+		});
+
+		const exitStatus = await new Promise<number | null>((resolve, reject) => {
+			cliProcess.on('error', reject);
+			cliProcess.on('close', resolve);
+		});
+
+		cliRun = {
+			status: exitStatus,
+			stdout: Buffer.concat(stdoutChunks)
+				.toString(),
+			stderr: Buffer.concat(stderrChunks)
+				.toString(),
+		};
 	}
 
 	function expectCliExit(exitStatus: string, loggedDocString: string) {
 		expect({
 			status: cliRun?.status,
 			// stderr too: a refused command logs its error there.
-			messages: `${String(cliRun?.stdout)}\n${String(cliRun?.stderr)}`
+			messages: `${cliRun?.stdout}\n${cliRun?.stderr}`
 				.split('\n')
 				.map(readLogMessage),
 		})
