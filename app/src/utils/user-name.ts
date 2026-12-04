@@ -1,6 +1,6 @@
 import { i18n } from '@/lang';
 import { User } from '@directus/types';
-import { userEmail } from '@/utils/user-email';
+import { findPrimaryIdentifier } from '@directus/utils';
 
 export function userName(user?: Partial<User>): string {
 	if (!user) {
@@ -15,10 +15,10 @@ export function userName(user?: Partial<User>): string {
 		return user.first_name;
 	}
 
-	const primaryEmail = userEmail(user);
+	const primaryIdentifier = findPrimaryIdentifier(user.identities ?? []);
 
-	if (primaryEmail) {
-		return primaryEmail;
+	if (primaryIdentifier) {
+		return primaryIdentifier;
 	}
 
 	return i18n.global.t('unknown_user') as string;

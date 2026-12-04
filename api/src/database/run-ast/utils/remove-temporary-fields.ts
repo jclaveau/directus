@@ -2,6 +2,9 @@ import type { Item, SchemaOverview } from '@directus/types';
 import { toArray } from '@directus/utils';
 import type { AST, NestedCollectionNode } from '../../../types/ast.js';
 import { cloneDeep, pick } from '../../../utils/lodash-es-used.js';
+import {
+	PRIMARY_IDENTITY_ROWS_KEY,
+} from '../../../utils/primary-identity-fields.js';
 import { applyFunctionToColumnName } from './apply-function-to-column-name.js';
 
 export function removeTemporaryFields(
@@ -33,6 +36,11 @@ export function removeTemporaryFields(
 			if (!nestedCollectionNodes[relatedCollection]) nestedCollectionNodes[relatedCollection] = [];
 
 			for (const child of ast.children[relatedCollection]!) {
+				// The rows computed fields were filled from, dropped by then
+				if (child.fieldKey === PRIMARY_IDENTITY_ROWS_KEY) {
+					continue;
+				}
+
 				if (child.type === 'field' || child.type === 'functionField') {
 					fields[relatedCollection]!.push(child.name);
 				} else {
@@ -73,6 +81,11 @@ export function removeTemporaryFields(
 		const nestedCollectionNodes: NestedCollectionNode[] = [];
 
 		for (const child of ast.children) {
+			// The rows computed fields were filled from, dropped by then
+			if (child.fieldKey === PRIMARY_IDENTITY_ROWS_KEY) {
+				continue;
+			}
+
 			if ('alias' in child && child.alias === true) {
 				aliasFields.push(child.fieldKey);
 			} else {

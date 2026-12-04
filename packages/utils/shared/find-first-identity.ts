@@ -1,14 +1,14 @@
 import type { UserIdentity } from '@directus/types';
 
 /**
- * The identity an account is shown and mailed by: the one flagged `primary`,
- * else the oldest, the smaller id first on a tie, as the SQL read of
- * `UserIdentitiesService.readFirstIdentity` orders them. Identities read as
- * their keys are skipped: a reader reads its own identities only.
+ * Identities in the order an account is shown and mailed by: the one flagged
+ * `primary` first, then the oldest, the smaller id first on a tie, as the SQL
+ * read of `UserIdentitiesService.readFirstIdentity` orders them. Identities
+ * read as their keys are skipped: a reader reads its own identities only.
  */
-export function findFirstIdentity(
+export function sortIdentities(
 	identities: (string | Partial<UserIdentity> | null)[],
-): Partial<UserIdentity> | undefined {
+): Partial<UserIdentity>[] {
 	const identityRows = identities.filter((identity) => {
 		return typeof identity === 'object' && identity !== null;
 	}) as Partial<UserIdentity>[];
@@ -32,5 +32,12 @@ export function findFirstIdentity(
 		return String(left.id ?? '') < String(right.id ?? '')
 			? -1
 			: 1;
-	})[0];
+	});
+}
+
+/** The first identity in `sortIdentities` order */
+export function findFirstIdentity(
+	identities: (string | Partial<UserIdentity> | null)[],
+): Partial<UserIdentity> | undefined {
+	return sortIdentities(identities)[0];
 }

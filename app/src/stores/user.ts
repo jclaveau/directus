@@ -72,8 +72,10 @@ export const useUserStore = defineStore('userStore', () => {
 				'role.id',
 				'identities.kind',
 				'identities.value',
+				'identities.email',
 				'identities.primary',
 				'identities.date_created',
+				'identities.id',
 			];
 
 			const [{ data: user }, { data: globals }, { data: roles }] = await Promise.all([

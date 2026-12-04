@@ -473,8 +473,10 @@ export class ExportService {
 						'last_name',
 						'identities.kind',
 						'identities.value',
+						'identities.email',
 						'identities.primary',
 						'identities.date_created',
+						'identities.id',
 					],
 				});
 

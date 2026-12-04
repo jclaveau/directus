@@ -33,8 +33,10 @@ async function fetchUser() {
 				fields: [
 					'identities.kind',
 					'identities.value',
+					'identities.email',
 					'identities.primary',
 					'identities.date_created',
+					'identities.id',
 					'first_name',
 					'last_name',
 					'last_page',

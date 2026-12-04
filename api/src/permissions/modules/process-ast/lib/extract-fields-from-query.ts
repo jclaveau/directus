@@ -1,5 +1,9 @@
+import { InvalidQueryError } from '@directus/errors';
 import type { Query, SchemaOverview } from '@directus/types';
 import { parseFilterKey } from '../../../../utils/parse-filter-key.js';
+import {
+	isPrimaryIdentityField,
+} from '../../../../utils/primary-identity-fields.js';
 import type { CollectionKey, FieldKey, FieldMap } from '../types.js';
 import { extractPathsFromQuery } from '../utils/extract-paths-from-query.js';
 import { findRelatedCollection } from '../utils/find-related-collection.js';
@@ -53,6 +57,8 @@ export function extractFieldsFromQuery(
 					// Don't add this implicit relation field to fields, as it will be accounted for in the reverse direction
 				} else {
 					const { fieldName } = parseFilterKey(part);
+
+					assertNotComputed(collectionContext, fieldName);
 					info.fields.add(fieldName);
 				}
 
@@ -69,4 +75,22 @@ export function extractFieldsFromQuery(
 			}
 		}
 	}
+}
+
+/**
+ * The fields computed from a user's identities are filled after the read, so
+ * no SQL clause can name them
+ */
+function assertNotComputed(collection: string, fieldName: string) {
+	if (collection !== 'directus_users' || !isPrimaryIdentityField(fieldName)) {
+		return;
+	}
+
+	const fieldLabel = JSON.stringify(fieldName);
+	const collectionLabel = JSON.stringify(collection);
+
+	throw new InvalidQueryError({
+		reason: `${fieldLabel} of ${collectionLabel} is computed after the read,`
+			+ ` so it can't be filtered, sorted, grouped or aggregated`,
+	});
 }

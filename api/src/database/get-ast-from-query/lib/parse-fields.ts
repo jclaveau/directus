@@ -6,6 +6,14 @@ import { fetchPermissions } from '../../../permissions/lib/fetch-permissions.js'
 import { fetchPolicies } from '../../../permissions/lib/fetch-policies.js';
 import type { FieldNode, FunctionFieldNode, NestedCollectionNode, O2MNode } from '../../../types/index.js';
 import { getRelationType } from '../../../utils/get-relation-type.js';
+import {
+	isPrimaryIdentityField,
+	PRIMARY_IDENTITY_ROW_FIELDS,
+	PRIMARY_IDENTITY_ROWS_KEY,
+} from '../../../utils/primary-identity-fields.js';
+import {
+	fetchAllowedFields,
+} from '../../../permissions/modules/fetch-allowed-fields/fetch-allowed-fields.js';
 import { isEmpty } from '../../../utils/lodash-es-used.js';
 import { getAllowedSort } from '../utils/get-allowed-sort.js';
 import { getDeepQuery } from '../utils/get-deep-query.js';
@@ -296,6 +304,12 @@ export async function parseFields(
 		}
 	}
 
+	const identityRowsNode = await buildIdentityRowsNode(options, context, children);
+
+	if (identityRowsNode) {
+		children.push(identityRowsNode);
+	}
+
 	// Deduplicate any children fields that are included both as a regular field, and as a nested m2o field
 	const nestedCollectionNodes = children.filter((childNode) => childNode.type !== 'field');
 
@@ -308,6 +322,114 @@ export async function parseFields(
 
 		return true;
 	});
+}
+
+/**
+ * The identities `primary_email` and `primary_identifier` are computed from,
+ * read as a nested o2m under the reader's own permissions: rows or columns it
+ * may not read are absent. None when the reader may not read the relation,
+ * nor the columns ordering the rows, so the computed fields read null.
+ */
+async function buildIdentityRowsNode(
+	options: ParseFieldsOptions,
+	context: ParseFieldsContext,
+	children: (NestedCollectionNode | FieldNode | FunctionFieldNode)[],
+): Promise<O2MNode | null> {
+	if (options.parentCollection !== 'directus_users') {
+		return null;
+	}
+
+	const asksComputedField = children.some((child) => {
+		return child.type === 'field' && isPrimaryIdentityField(child.name);
+	});
+
+	if (!asksComputedField) {
+		return null;
+	}
+
+	const relation = getRelation(
+		context.schema.relations,
+		'directus_users',
+		'identities',
+	);
+
+	if (!relation) {
+		return null;
+	}
+
+	const identityCollection = relation.collection;
+	let rowFields: string[] = [...PRIMARY_IDENTITY_ROW_FIELDS];
+
+	if (options.accountability && options.accountability.admin === false) {
+		const allowedUserFields = await fetchAllowedFields(
+			{
+				collection: 'directus_users',
+				action: 'read',
+				accountability: options.accountability,
+			},
+			context,
+		);
+
+		const readsIdentities = allowedUserFields.includes('*')
+			|| allowedUserFields.includes('identities');
+
+		if (!readsIdentities) {
+			return null;
+		}
+
+		const allowedIdentityFields = await fetchAllowedFields(
+			{
+				collection: identityCollection,
+				action: 'read',
+				accountability: options.accountability,
+			},
+			context,
+		);
+
+		if (!allowedIdentityFields.includes('*')) {
+			rowFields = rowFields.filter((rowField) => {
+				return allowedIdentityFields.includes(rowField);
+			});
+		}
+
+		const readsOrder = rowFields.includes('primary')
+			&& rowFields.includes('date_created');
+
+		if (!readsOrder) {
+			return null;
+		}
+	}
+
+	return {
+		type: 'o2m',
+		name: identityCollection,
+		fieldKey: PRIMARY_IDENTITY_ROWS_KEY,
+		parentKey: context.schema.collections['directus_users']!.primary,
+		relatedKey: context.schema.collections[identityCollection]!.primary,
+		relation,
+		query: {
+			sort: await getAllowedSort(
+				{
+					collection: identityCollection,
+					relation,
+					accountability: options.accountability,
+				},
+				context,
+			),
+			limit: -1,
+		},
+		children: rowFields.map((rowField): FieldNode => {
+			return {
+				type: 'field',
+				name: rowField,
+				fieldKey: rowField,
+				whenCase: [],
+				alias: false,
+			};
+		}),
+		cases: [],
+		whenCase: [],
+	};
 }
 
 export function isO2MNode(node: NestedCollectionNode | null): node is O2MNode {

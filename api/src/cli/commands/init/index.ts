@@ -123,6 +123,7 @@ export default async function init(): Promise<void> {
 		user: adminId,
 		kind: EMAIL_IDENTITY_KIND,
 		value: firstUser.email.trim(),
+		email: firstUser.email.trim(),
 		verified: false,
 		primary: true,
 		date_created: new Date(),

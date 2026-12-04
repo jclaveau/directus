@@ -231,3 +231,18 @@ fields:
     options:
       template: '{{kind}}: {{value}}'
     width: full
+
+  # 103 A: no column, computed at read time from the identities
+  - field: primary_email
+    special:
+      - alias
+    readonly: true
+    hidden: true
+    width: half
+
+  - field: primary_identifier
+    special:
+      - alias
+    readonly: true
+    hidden: true
+    width: half
