@@ -2221,6 +2221,136 @@ describe('syncSubscription with a checkout credit', () => {
 
 		expect(accessService.createOne).not.toHaveBeenCalled();
 	});
+
+	test(oneLine`
+		moves the beneficiaries of the credited subscription to the one
+		paying for them
+	`, async () => {
+		await database('subscription_plans').insert([
+			{
+				code: 'old',
+				name: 'Old',
+				policy: 'policy-1',
+				amount: 10,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 3,
+			},
+			{
+				code: 'pro',
+				name: 'Pro',
+				policy: 'policy-2',
+				amount: 10,
+				currency: 'EUR',
+				interval: '{"months":1}',
+				beneficiaries_max: 3,
+			},
+		]);
+
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'stripe',
+				provider_subscription_id: 'sub_old',
+				status: 'active',
+				cancel_at_period_end: true,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+			},
+			{
+				plan: 2,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'mollie',
+				status: 'pending',
+				checkout_credit: '6.00',
+				cancel_at_period_end: false,
+			},
+		]);
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 10,
+			currency: 'EUR',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await database('subscription_managers').insert([
+			{ subscription: 1, user: 'user-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		await database('subscription_beneficiaries').insert([
+			{ subscription: 1, user: 'user-1', access: 'access-1' },
+			{ subscription: 1, user: 'user-2', access: 'access-3' },
+			{ subscription: 1, user: null, access: null },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		await database('directus_access').insert([
+			{ id: 'access-1', user: 'user-1', policy: 'policy-1' },
+			{ id: 'access-3', user: 'user-2', policy: 'policy-1' },
+		]);
+
+		const accessService = {
+			createOne: vi.fn().mockResolvedValue('access-2'),
+			updateOne: vi.fn(),
+			deleteOne: vi.fn(),
+		};
+
+		await expect(syncSubscription({
+			trx: database,
+			subscriptionProvider: {} as SubscriptionProvider,
+			logger: { warn: vi.fn(), error: vi.fn() },
+			accessService: accessService as unknown as AbstractService,
+			providerName: 'mollie',
+			providerSubscription: {
+				subscriptionId: 'sub_new',
+				customerId: 'cst_1',
+				status: 'active',
+				currentPeriodStart: new Date('2026-11-13T00:00:00Z'),
+				currentPeriodEnd: new Date('2026-12-13T00:00:00Z'),
+				cancelAtPeriodEnd: false,
+				directusSubscription: 2,
+				billing: {
+					amountCents: 1000,
+					currency: 'EUR',
+					interval: { months: 1, days: 0 },
+				},
+			},
+			syncedAt: new Date('2026-11-13T00:00:00Z'),
+		})).resolves.toEqual({
+			subscription: 2,
+			status: 'active',
+			access: 'granted',
+			granted: ['user-1'],
+			revoked: [],
+		});
+
+		expect(accessService.updateOne.mock.calls).toEqual([
+			['access-3', { user: 'user-2', policy: 'policy-2' }],
+		]);
+
+		expect(accessService.deleteOne.mock.calls).toEqual([['access-1']]);
+
+		expect(await database('subscription_beneficiaries')
+			.select('id', 'subscription', 'user', 'access')
+			.orderBy('id'))
+			.toEqual([
+				{ id: 1, subscription: 1, user: 'user-1', access: null },
+				{ id: 2, subscription: 2, user: 'user-2', access: 'access-3' },
+				{ id: 3, subscription: 1, user: null, access: null },
+				{ id: 4, subscription: 2, user: 'user-1', access: 'access-2' },
+			]);
+	});
 });
 
 describe('closeMissingSubscription', () => {

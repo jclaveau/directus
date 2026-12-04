@@ -275,3 +275,106 @@ Feature: A user's ending subscription credits its unused time to the next one
       |                                          |       rate_date: "2000-01-03" |
       |                                          |       currency: USD           |
       |                                          |       rate: "1.10000000"      |
+
+  Scenario: a second checkout of the credit an open one takes is refused
+    Given the rows of directus_policies:
+      | id          | name                |
+      | <policy210> | Checkout credit 210 |
+    And the rows of directus_users:
+      | id          | email                 | token           |
+      | <payer_210> | payer-210@example.com | payer-210-token |
+    And the rows of subscription_plans:
+      | id  | code   | name | policy      | amount | currency | interval     |
+      | 210 | pro210 | Pro  | <policy210> | 0.03   | EUR      | {"months":1} |
+      | 211 | o211   | Old  | <policy210> | 0.10   | EUR      | {"months":1} |
+    And this row of subscriptions:
+      | column                   | value          |
+      | id                       | 211            |
+      | plan                     | 211            |
+      | payer                    | <payer_210>    |
+      | provider                 | stripe         |
+      | provider_subscription_id | sub_credit_211 |
+      | status                   | canceled       |
+      | cancel_at_period_end     | true           |
+      | current_period_start     | 2000-01-01     |
+      | current_period_end       | 2100-01-01     |
+    And this row of subscriptions:
+      | column               | value       |
+      | id                   | 212         |
+      | plan                 | 210         |
+      | payer                | <payer_210> |
+      | provider             | mollie      |
+      | status               | pending     |
+      | cancel_at_period_end | false       |
+      | checkout_credit      | 0.07        |
+    And this row of subscription_invoices:
+      | column             | value         |
+      | subscription       | 211           |
+      | provider           | stripe        |
+      | provider_reference | in_credit_211 |
+      | status             | paid          |
+      | amount             | 0.10          |
+      | currency           | EUR           |
+      | date_issued        | 2000-01-01    |
+      | date_updated       | 2000-01-01    |
+    Then these requests get these responses:
+      | request                         | response                              |
+      | as: payer-210-token             | code: 400                             |+
+      | method: POST                    | body:                                 |
+      | path: /subscriptions/checkout   |   errors:                             |
+      | payload:                        |     - message: >-                     |
+      |   plan: pro210                  |         Invalid payload. Checkout 212 |
+      |   provider: stripe              |         already takes the credit of   |
+      |   redirect_url: >-              |         subscription 211.             |
+      |     https://shop.example.com/ok |       extensions:                     |
+      |                                 |         code: INVALID_PAYLOAD         |
+
+  Scenario: a plan seating fewer than the credited subscription is refused
+    Given the rows of directus_policies:
+      | id          | name                |
+      | <policy213> | Checkout credit 213 |
+    And the rows of directus_users:
+      | id           | email                  | token           |
+      | <payer_213>  | payer-213@example.com  | payer-213-token |
+      | <friend_213> | friend-213@example.com |                 |
+    And the rows of subscription_plans:
+      | id  | code   | name | policy      | amount | currency | interval     |
+      | 213 | pro213 | Pro  | <policy213> | 0.03   | EUR      | {"months":1} |
+      | 214 | o214   | Old  | <policy213> | 0.10   | EUR      | {"months":1} |
+    And this row of subscriptions:
+      | column                   | value          |
+      | id                       | 214            |
+      | plan                     | 214            |
+      | payer                    | <payer_213>    |
+      | provider                 | stripe         |
+      | provider_subscription_id | sub_credit_214 |
+      | status                   | canceled       |
+      | cancel_at_period_end     | true           |
+      | current_period_start     | 2000-01-01     |
+      | current_period_end       | 2100-01-01     |
+    And the rows of subscription_beneficiaries:
+      | subscription | user         |
+      | 214          | <payer_213>  |
+      | 214          | <friend_213> |
+    And this row of subscription_invoices:
+      | column             | value         |
+      | subscription       | 214           |
+      | provider           | stripe        |
+      | provider_reference | in_credit_214 |
+      | status             | paid          |
+      | amount             | 0.10          |
+      | currency           | EUR           |
+      | date_issued        | 2000-01-01    |
+      | date_updated       | 2000-01-01    |
+    Then these requests get these responses:
+      | request                         | response                              |
+      | as: payer-213-token             | code: 400                             |+
+      | method: POST                    | body:                                 |
+      | path: /subscriptions/checkout   |   errors:                             |
+      | payload:                        |     - message: >-                     |
+      |   plan: pro213                  |         Invalid payload. Plan         |
+      |   provider: stripe              |         "pro213" allows 1             |
+      |   redirect_url: >-              |         beneficiaries, subscriptions  |
+      |     https://shop.example.com/ok |         [214] seat 2.                 |
+      |                                 |       extensions:                     |
+      |                                 |         code: INVALID_PAYLOAD         |
