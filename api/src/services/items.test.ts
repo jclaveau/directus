@@ -726,8 +726,8 @@ describe('Integration Tests', () => {
 
 				expect(processO2MSpy).toHaveBeenCalledExactlyOnceWith(
 					[
-						{ data: { name: 'a' }, key: 10 },
-						{ data: { name: 'b' }, key: 20 },
+						{ data: { id: 10, name: 'a' }, key: 10 },
+						{ data: { id: 20, name: 'b' }, key: 20 },
 					],
 					expect.any(Object),
 					[10, 20],

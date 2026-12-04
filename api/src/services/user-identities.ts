@@ -326,7 +326,10 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 				await this.checkUniqueEmails(emailAddresses);
 			}
 
-			firstIdentityRows = await this.readFirstIdentityRows(data);
+			firstIdentityRows = await this.readFirstIdentityRows(
+				data,
+				opts.createdParentKeys ?? [],
+			);
 		}
 		catch (error: any) {
 			opts.preMutationError ??= error;
@@ -360,13 +363,24 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	/**
 	 * 102 B: the created rows each account flags one of. An account flagging
 	 * none is read: holding no identity yet, its one row is flagged primary.
+	 * 121 A: an account the same create inserted holds none, so is not read.
 	 *
 	 * @throws InvalidPayloadError naming an account flagging two rows, or an
 	 * empty account given several rows none flagged
 	 */
 	private async readFirstIdentityRows(
 		createdRows: Partial<UserIdentity>[],
+		createdAccountKeys: PrimaryKey[],
 	): Promise<Partial<UserIdentity>[]> {
+		// a uuid names one account in any case
+		const createdAccounts = createdAccountKeys.map((accountKey) => {
+			return String(accountKey).toLowerCase();
+		});
+
+		const isStoredAccount = (accountKey: string) => {
+			return !createdAccounts.includes(accountKey.toLowerCase());
+		};
+
 		const rowsByAccount = new Map<string, Partial<UserIdentity>[]>();
 
 		for (const createdRow of createdRows) {
@@ -386,17 +400,18 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			refuseDoublyFlaggedPrimary(accountRows);
 		}
 
-		const flaggedAccounts = [...rowsByAccount.entries()]
+		const flaggedStoredAccounts = [...rowsByAccount.entries()]
 			.filter(([, accountRows]) => {
 				return accountRows.some(({ primary }) => primary === true);
 			})
-			.map(([accountKey]) => accountKey);
+			.map(([accountKey]) => accountKey)
+			.filter(isStoredAccount);
 
-		if (flaggedAccounts.length > 0) {
+		if (flaggedStoredAccounts.length > 0) {
 			const flaggedHolders: { user: string }[] = await this.knex
 				.distinct('user')
 				.from(IDENTITIES_COLLECTION)
-				.whereIn('user', flaggedAccounts)
+				.whereIn('user', flaggedStoredAccounts)
 				.where('primary', true);
 
 			if (flaggedHolders.length > 0) {
@@ -414,10 +429,14 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			return [];
 		}
 
-		const heldRows: { user: string }[] = await this.knex
-			.distinct('user')
-			.from(IDENTITIES_COLLECTION)
-			.whereIn('user', unflaggedAccounts);
+		const unflaggedStoredAccounts = unflaggedAccounts.filter(isStoredAccount);
+
+		const heldRows: { user: string }[] = unflaggedStoredAccounts.length > 0
+			? await this.knex
+				.distinct('user')
+				.from(IDENTITIES_COLLECTION)
+				.whereIn('user', unflaggedStoredAccounts)
+			: [];
 
 		// Postgres matches a uuid in any case and returns it lower-case
 		const heldAccounts = heldRows.map(({ user }) => {
