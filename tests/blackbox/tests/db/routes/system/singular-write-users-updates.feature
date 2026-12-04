@@ -572,6 +572,67 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     identities:          |       primary: false |
       |       _sort: value       |                      |
 
+  Scenario: an account's identities hold exactly one flagged primary
+    Given the rows of directus_policies:
+      | id           | name      | app_access | admin_access |
+      | <own-policy> | own-<run> | false      | false        |
+    And the rows of directus_permissions:
+      | policy       | collection     | action | fields   |
+      | <own-policy> | directus_users | update | password |
+      | <own-policy> | directus_users | read   | id       |
+    And the rows of directus_users:
+      | id         | token       |
+      | <own-user> | <own-token> |
+    And the rows of directus_access:
+      | id           | user       | policy       |
+      | <own-access> | <own-user> | <own-policy> |
+    Then these requests get these responses:
+      | request                             | response                              |
+      | method: POST                        | code: 400                             |+
+      | path: /users                        | body:                                 |
+      | payload:                            |   errors:                             |
+      |   identities:                       |     - message: >-                     |
+      |     - kind: email                   |         Invalid payload. An account   |
+      |       value: none-<run>@example.com |         with several identities flags |
+      |     - kind: mockoauth               |         one of them "primary".        |
+      |       value: none-<run>             |                                       |
+      | method: POST                        | code: 400                             |+
+      | path: /users                        | body:                                 |
+      | payload:                            |   errors:                             |
+      |   identities:                       |     - message: >-                     |
+      |     - kind: email                   |         Invalid payload. An account   |
+      |       value: both-<run>@example.com |         flags only one of its         |
+      |       primary: true                 |         identities "primary".         |
+      |     - kind: mockoauth               |                                       |
+      |       value: both-<run>             |                                       |
+      |       primary: true                 |                                       |
+      | method: POST                        | code: 200                             |+
+      | path: /users                        |                                       |
+      | payload:                            |                                       |
+      |   id: <single-user>                 |                                       |
+      |   identities:                       |                                       |
+      |     - kind: mockoauth               |                                       |
+      |       value: single-<run>           |                                       |
+      |       primary: false                |                                       |
+      | method: GET                         | code: 200                             |+
+      | path: /users/<single-user>          | body:                                 |
+      | query:                              |   data:                               |
+      |   fields:                           |     identities:                       |
+      |     - identities.primary            |       - primary: true                 |
+      | as: <own-token>                     | code: 200                             |+
+      | method: POST                        |                                       |
+      | path: /users/me/identities          |                                       |
+      | payload:                            |                                       |
+      |   kind: email                       |                                       |
+      |   value: first-<run>@example.com    |                                       |
+      | method: GET                         | code: 200                             |+
+      | path: /users/<own-user>             | body:                                 |
+      | query:                              |   data:                               |
+      |   fields:                           |     identities:                       |
+      |     - identities.value              |       - value: >-                     |
+      |     - identities.primary            |           first-<run>@example.com     |
+      |                                     |         primary: true                 |
+
   Scenario: a users PATCH emptying the identities is refused by the identity rule
     Given the rows of directus_users:
       | id         |
@@ -691,7 +752,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | path: /users/me                      |   data:                           |
       |                                      |     id: <owner-user>              |
 
-  Scenario: an app user reads their SSO identity without its subject
+  Scenario: an app user reads their SSO identity with its subject
     Given these requests are sent:
       | request                               | response  |
       | method: POST                          | code: 200 |+
@@ -723,6 +784,6 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   fields:              |       - kind: email                     |
       |     - identities.kind  |         value: reader-<run>@example.com |
       |     - identities.value |       - kind: mockoauth                 |
-      |   deep:                |         value: null                     |
+      |   deep:                |         value: subject-<run>            |
       |     identities:        |                                         |
       |       _sort: kind      |                                         |

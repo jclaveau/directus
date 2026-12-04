@@ -443,5 +443,5 @@ test('keeps the computed fields, not their identity rows', () => {
 		[{ id: 1, primary_email: 'ada@example.com' }],
 		usersAst,
 		'id',
-	)).toEqual([{ primary_email: 'ada@example.com' }]);
+	)).toStrictEqual([{ primary_email: 'ada@example.com' }]);
 });

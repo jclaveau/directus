@@ -194,7 +194,9 @@ describe('Integration Tests', () => {
 
 				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
 					[{
-						identities: [{ kind: 'email', value: 'test@example.com' }],
+						identities: [
+							{ kind: 'email', value: 'test@example.com', primary: true },
+						],
 						password: 'testpassword',
 					}],
 					{ userIntegrityCheckFlags: UserIntegrityCheckFlag.UserLimits },
@@ -211,7 +213,11 @@ describe('Integration Tests', () => {
 				expect(opts.preMutationError).toBe(undefined);
 
 				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
-					[{ identities: [{ kind: 'email', value: 'ann@example.com' }] }],
+					[{
+						identities: [
+							{ kind: 'email', value: 'ann@example.com', primary: true },
+						],
+					}],
 					{ userIntegrityCheckFlags: UserIntegrityCheckFlag.UserLimits },
 				);
 			});
@@ -231,7 +237,9 @@ describe('Integration Tests', () => {
 				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
 					[{
 						identities: {
-							create: [{ kind: 'email', value: 'ada@example.com' }],
+							create: [
+								{ kind: 'email', value: 'ada@example.com', primary: true },
+							],
 						},
 						password: 'testpassword',
 					}],
@@ -308,6 +316,82 @@ describe('Integration Tests', () => {
 						+ ' itself',
 				}));
 			});
+
+			it('flags a single identity primary, whatever it sends (102 B)', async () => {
+				await service.createMany([{
+					identities: [{ kind: 'github', value: 'octocat', primary: false }],
+				}]);
+
+				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
+					[{
+						identities: [{ kind: 'github', value: 'octocat', primary: true }],
+					}],
+					{ userIntegrityCheckFlags: UserIntegrityCheckFlag.UserLimits },
+				);
+			});
+
+			it('refuses several identities none flagged primary (102 B)', async () => {
+				const opts: MutationOptions = {};
+
+				await service.createMany([{
+					identities: [
+						{ kind: 'email', value: 'ada@example.com' },
+						{ kind: 'github', value: 'octocat', primary: false },
+					],
+				}], opts);
+
+				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
+					reason: 'An account with several identities flags one of them'
+						+ ' "primary"',
+				}));
+			});
+
+			it('refuses several identities flagged primary (102 B)', async () => {
+				const opts: MutationOptions = {};
+
+				await service.createMany([{
+					identities: {
+						create: [
+							{ kind: 'email', value: 'ada@example.com', primary: true },
+							{ kind: 'github', value: 'octocat', primary: true },
+						],
+					},
+				}], opts);
+
+				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
+					reason: 'An account flags only one of its identities "primary"',
+				}));
+			});
+
+			it('passes several identities one flagged primary (102 B)', async () => {
+				const opts: MutationOptions = {};
+
+				await service.createMany([{
+					identities: [
+						{ kind: 'email', value: 'ada@example.com', primary: true },
+						{ kind: 'github', value: 'octocat' },
+					],
+				}], opts);
+
+				expect(opts.preMutationError).toBe(undefined);
+			});
+
+			it.each(['primary_email', 'primary_identifier'])(
+				'refuses writing the computed %s',
+				async (computedField) => {
+					const opts: MutationOptions = {};
+
+					await service.createMany([{
+						identities: [{ kind: 'email', value: 'ada@example.com' }],
+						[computedField]: 'ada@example.com',
+					}], opts);
+
+					expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
+						reason: `"${computedField}" of "directus_users" is computed from`
+							+ ' the identities, so it can\'t be written',
+					}));
+				},
+			);
 
 			it('refuses a user without an identity (point 23 A)', async () => {
 				const opts: MutationOptions = {};
@@ -742,6 +826,57 @@ describe('Integration Tests', () => {
 					}),
 				]]));
 			});
+
+			it('refuses two nested identities flagged primary (102 B)', async () => {
+				tracker.on.select('directus_user_identities').response([
+					{ id: 'identity-id-8', user: 'user-id-65', primary: false },
+				]);
+
+				const opts: MutationOptions = {};
+
+				await new UsersService({
+					knex: db,
+					schema,
+					accountability: { admin: true } as Accountability,
+				}).updateMany(
+					['user-id-65'],
+					{
+						identities: {
+							create: [{ kind: 'github', value: '12345', primary: true }],
+							update: [{ id: 'identity-id-8', primary: true }],
+						},
+					},
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+					'user-id-65',
+					new InvalidPayloadError({
+						reason: 'An account flags only one of its identities "primary"',
+					}),
+				]]));
+			});
+
+			it.each(['primary_email', 'primary_identifier'])(
+				'refuses updating the computed %s',
+				async (computedField) => {
+					const opts: MutationOptions = {};
+
+					await service.updateMany(
+						['user-id-66'],
+						{ [computedField]: 'ada@example.com' },
+						opts,
+					);
+
+					expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+						'user-id-66',
+						new InvalidPayloadError({
+							reason: `"${computedField}" of "directus_users" is computed`
+								+ ' from the identities, so it can\'t be written',
+						}),
+					]]));
+				},
+			);
 
 			it('refuses naming one identity for several users (point 28 A)', async () => {
 				tracker.on.select('directus_user_identities').response([

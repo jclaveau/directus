@@ -202,3 +202,105 @@ Feature: A user's primary email and identifier are computed from their identitie
       |                          |         does not exist. Queried in root.    |
       |                          |       extensions:                           |
       |                          |         code: FORBIDDEN                     |
+
+  Scenario: an app user holding only an SSO identity reads their own identifier
+    Given the rows of directus_policies:
+      | id           | name      | app_access | admin_access |
+      | <own-policy> | own-<run> | true       | false        |
+    And the rows of directus_users:
+      | id     | token       |
+      | <user> | <own-token> |
+    And the rows of directus_access:
+      | id           | user   | policy       |
+      | <own-access> | <user> | <own-policy> |
+    And the rows of directus_user_identities:
+      | id    | user   | kind   | value         | email | primary |
+      | <sso> | <user> | github | octocat-<run> | null  | true    |
+    Then these requests get these responses:
+      | request                  | response                   |
+      | as: <own-token>          | code: 200                  |+
+      | method: GET              | body:                      |
+      | path: /users/me          |   data:                    |
+      | query:                   |     primary_email: null    |
+      |   fields:                |     primary_identifier: >- |
+      |     - primary_email      |       github:octocat-<run> |
+      |     - primary_identifier |                            |
+
+  Scenario: a write of a computed field is refused
+    Given the rows of directus_users:
+      | id     |
+      | <user> |
+    And the rows of directus_user_identities:
+      | id     | user   | kind  | value            | email            | primary |
+      | <mail> | <user> | email | ada-<run>@x.test | ada-<run>@x.test | true    |
+    Then these requests get these responses:
+      | request                  | response                        |
+      | method: PATCH            | code: 400                       |+
+      | path: /users/<user>      | body:                           |
+      | payload:                 |   errors:                       |
+      |   primary_email: >-      |     - message: >-               |
+      |     eve-<run>@x.test     |         Invalid payload.        |
+      |                          |         "primary_email" of      |
+      |                          |         "directus_users" is     |
+      |                          |         computed from the       |
+      |                          |         identities, so it can't |
+      |                          |         be written.             |
+      | method: PATCH            | code: 400                       |+
+      | path: /users/<user>      | body:                           |
+      | payload:                 |   errors:                       |
+      |   primary_identifier: >- |     - message: >-               |
+      |     eve-<run>@x.test     |         Invalid payload.        |
+      |                          |         "primary_identifier" of |
+      |                          |         "directus_users" is     |
+      |                          |         computed from the       |
+      |                          |         identities, so it can't |
+      |                          |         be written.             |
+      | method: GET              | code: 200                       |+
+      | path: /users/<user>      | body:                           |
+      | query:                   |   data:                         |
+      |   fields:                |     primary_email: >-           |
+      |     - primary_email      |       ada-<run>@x.test          |
+
+  Scenario: a permission filtering on a computed field is refused
+    Given the rows of directus_users:
+      | id     |
+      | <user> |
+    And a user whose token is <reader-token> may read:
+      | collection     | fields | permissions                            |
+      | directus_users | id     | primary_email: {_eq: ada-<run>@x.test} |
+    Then these requests get these responses:
+      | request            | response                         |
+      | as: <reader-token> | code: 400                        |+
+      | method: GET        | body:                            |
+      | path: /users       |   errors:                        |
+      | query:             |     - message: >-                |
+      |   fields: id       |         Invalid query.           |
+      |                    |         "primary_email" of       |
+      |                    |         "directus_users" is      |
+      |                    |         computed after the read, |
+      |                    |         so it can't be filtered, |
+      |                    |         sorted, grouped or       |
+      |                    |         aggregated.              |
+      |                    |       extensions:                |
+      |                    |         code: INVALID_QUERY      |
+
+  Scenario: the computed fields are read in one statement on the identities
+    Given the rows of directus_users:
+      | id     |
+      | <user> |
+    And the rows of directus_user_identities:
+      | id     | user   | kind   | value            | email            | primary |
+      | <sso>  | <user> | github | octocat-<run>    | null             | true    |
+      | <mail> | <user> | email  | ada-<run>@x.test | ada-<run>@x.test | false   |
+    Then these requests get these responses:
+      | request                  | response                            |
+      | method: GET              | code: 200                           |+
+      | path: /users/<user>      | body:                               |
+      | query:                   |   data:                             |
+      |   fields:                |     primary_email: ada-<run>@x.test |
+      |     - primary_email      |     primary_identifier: >-          |
+      |     - primary_identifier |       ada-<run>@x.test              |
+    And on postgres the requests ran these statements:
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 1      | 0      | 0      | 0      |

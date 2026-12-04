@@ -264,7 +264,12 @@ test('an email identity stores its address as its email (78 D)', async () => {
 		.mockResolvedValue(['identity-new']);
 
 	await new UserIdentitiesService({ knex: db, schema }).createMany([
-		{ user: 'user-own', kind: 'email', value: 'Own@Example.com' },
+		{
+			user: 'user-own',
+			kind: 'email',
+			value: 'Own@Example.com',
+			primary: true,
+		},
 		{ user: 'user-own', kind: 'github', value: '12345', email: 'own@x.test' },
 	]);
 
@@ -274,6 +279,7 @@ test('an email identity stores its address as its email (78 D)', async () => {
 				user: 'user-own',
 				kind: 'email',
 				value: 'Own@Example.com',
+				primary: true,
 				email: 'Own@Example.com',
 			},
 			{
@@ -288,6 +294,10 @@ test('an email identity stores its address as its email (78 D)', async () => {
 });
 
 test('an SSO identity is created unchecked', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ user: 'user-own' },
+	]);
+
 	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 		.mockResolvedValue(['identity-new']);
 
@@ -300,7 +310,83 @@ test('an SSO identity is created unchecked', async () => {
 		{},
 	);
 
-	expect(tracker.history.select).toEqual([]);
+	// 102 B: only whether the account holds an identity already
+	expect(tracker.history.select).toMatchObject([{
+		sql: 'select distinct "user" from "directus_user_identities"'
+			+ ' where "user" in ($1)',
+		bindings: ['user-own'],
+	}]);
+});
+
+test('an account\'s first identity is flagged primary (102 B)', async () => {
+	tracker.on.select('directus_user_identities').response([]);
+
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-new']);
+
+	await new UserIdentitiesService({ knex: db, schema }).createMany([
+		{ user: 'user-new', kind: 'github', value: '12345', primary: false },
+	]);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[{ user: 'user-new', kind: 'github', value: '12345', primary: true }],
+		{},
+	);
+});
+
+test(oneLine`
+	an empty account given two unflagged identities
+	is refused (102 B)
+`, async () => {
+	tracker.on.select('directus_user_identities').response([]);
+
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue([]);
+
+	await new UserIdentitiesService({ knex: db, schema }).createMany([
+		{ user: 'user-new', kind: 'github', value: '12345' },
+		{ user: 'user-new', kind: 'gitlab', value: '67890' },
+	]);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[
+			{ user: 'user-new', kind: 'github', value: '12345' },
+			{ user: 'user-new', kind: 'gitlab', value: '67890' },
+		],
+		{
+			preMutationError: new InvalidPayloadError({
+				reason: 'An account with several identities flags one of them'
+					+ ' "primary"',
+			}),
+		},
+	);
+});
+
+test(oneLine`
+	two identities of one account flagged primary
+	are refused (102 B)
+`, async () => {
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue([]);
+
+	await new UserIdentitiesService({ knex: db, schema }).createMany([
+		{ user: 'user-own', kind: 'github', value: '12345', primary: true },
+		{ user: 'user-own', kind: 'gitlab', value: '67890', primary: true },
+	]);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[
+			{ user: 'user-own', kind: 'github', value: '12345', primary: true },
+			{ user: 'user-own', kind: 'gitlab', value: '67890', primary: true },
+		],
+		{
+			preMutationError: new InvalidPayloadError({
+				reason: 'An account flags only one of its identities "primary"',
+			}),
+		},
+	);
+
+	expect(tracker.history.select).toStrictEqual([]);
 });
 
 test('a non-admin create outside a users write is refused (79 B)', async () => {
@@ -353,6 +439,10 @@ test(oneLine`
 });
 
 test('an admin create outside a users write goes through (79 B)', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ user: 'user-ada' },
+	]);
+
 	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 		.mockResolvedValue(['identity-new']);
 
@@ -607,6 +697,10 @@ test('readPasswordAddress orders the flagged row, then the oldest', async () => 
 });
 
 test('an identity created through /items flushes the response cache', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ user: 'user-own' },
+	]);
+
 	vi.spyOn(ItemsService.prototype, 'createMany')
 		.mockResolvedValue(['identity-new']);
 
@@ -738,6 +832,56 @@ test('an identity flagged primary unflags the account\'s other ones', async () =
 	);
 });
 
+test(oneLine`
+	two identities of one account flagged primary at
+	once are refused (102 B)
+`, async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ id: 'identity-own-email', user: 'user-own', primary: true, verified: true },
+		{ id: 'identity-own-github', user: 'user-own', primary: false, verified: true },
+		{ id: 'identity-own-gitlab', user: 'user-own', primary: false, verified: true },
+	]);
+
+	const updateMany = vi.spyOn(UserIdentitiesService.prototype, 'updateMany')
+		.mockResolvedValue(['identity-own-email']);
+
+	await expect(new UserIdentitiesService({ knex: db, schema })[
+		'validateGroupsToUpdate'
+	](
+		[{
+			keys: ['identity-own-github', 'identity-own-gitlab'],
+			data: { primary: true },
+		}],
+		db,
+	)).rejects.toStrictEqual(new InvalidPayloadError({
+		reason: 'An account flags only one of its identities "primary"',
+	}));
+
+	expect(updateMany).not.toHaveBeenCalled();
+});
+
+test(oneLine`
+	an admin unflagging the account's primary identity
+	is refused (102 B)
+`, async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ id: 'identity-own-email', user: 'user-own', primary: true, verified: true },
+		{ id: 'identity-own-github', user: 'user-own', primary: false, verified: true },
+	]);
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', role: 'admin', admin: true } as any,
+	})['validateGroupsToUpdate'](
+		[{ keys: ['identity-own-email'], data: { primary: false } }],
+		db,
+	)).rejects.toStrictEqual(new InvalidPayloadError({
+		reason: 'The identity "identity-own-email" is the account\'s primary'
+			+ ' identity: flag another one primary instead',
+	}));
+});
+
 test('an unverified identity flagged primary is refused (82 A\')', async () => {
 	tracker.on.select('directus_user_identities').response([
 		{ id: 'identity-own', primary: true, verified: false },
@@ -811,6 +955,10 @@ test(oneLine`
 });
 
 test('a verified identity records when and by whom (91 A\')', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ user: 'user-ada' },
+	]);
+
 	vi.useFakeTimers({ toFake: ['Date'] });
 	vi.setSystemTime(new Date('2026-12-03T10:00:00.000Z'));
 
