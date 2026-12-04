@@ -791,7 +791,7 @@ test('primary_email reads only the identity columns allowed', async () => {
 			fieldKey: '__primary_identity_rows',
 			name: 'directus_user_identities',
 			parentKey: 'id',
-			query: { sort: ['id'], limit: -1 },
+			query: { sort: ['kind'], limit: -1 },
 			relatedKey: 'id',
 			relation: getRelation(
 				schemaIdentities.relations,
