@@ -32,3 +32,5 @@ credit = Σ paid invoices in [start, end] × (end − stopped_at)/(end − start
 **Why:** settled through a design Q&A; avoid re-deriving.
 **How to apply:** open points before code — charge now vs at old period end;
 gherkin scenarios; issue vs #680 change (ask). See [[project_directus_issue652_subscriptions_stripe_survey]].
+
+**ECB rates (2026-12-04, #790 folded into #758):** rates live in `subscription_exchange_rates`, synced + swept hourly by the bundle. Event and checkout point at a row by FK (RESTRICT). The sweep keeps a referenced row's WHOLE day: ECB rates are EUR-based, so a USD→GBP conversion reads both currencies' rows of that day. jean ruled "now" over per-row sweep, which would need a second FK for the other currency. A rate older than 5 days gives no credit, with a preview line naming its date. #789's 3.3 backfill dropped: #680 never landed, so no row lacks `current_period_start`.
