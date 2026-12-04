@@ -259,7 +259,9 @@ type CheckoutCreditApply = {
 /**
  * The checkout promised a credit; the paid subscription now takes it from the
  * payer's ending subscriptions, oldest first, never past that promise. Each
- * one ends now: its time is paid back.
+ * one ends now: its time is paid back. The promise was priced at checkout:
+ * the time used between checkout and this first sync (minutes, days on a
+ * slow payment) is not charged again.
  */
 async function applyCheckoutCredit({
 	trx,
