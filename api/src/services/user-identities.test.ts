@@ -101,6 +101,35 @@ test(oneLine`
 	}));
 });
 
+test.each([
+	{
+		rows: [{ id: 'identity-own-email', user: 'user-own', primary: false }],
+		reason: 'The identity "identity-own-email" is the account\'s last identity',
+	},
+	{
+		rows: [
+			{ id: 'identity-own-email', user: 'user-own', primary: true },
+			{ id: 'identity-own-github', user: 'user-own', primary: false },
+		],
+		reason: 'The identity "identity-own-email" is the account\'s primary'
+			+ ' identity: flag another one primary first',
+	},
+])('an upper-case key is refused like the stored one: $reason', async ({
+	rows,
+	reason,
+}) => {
+	tracker.on.select('directus_user_identities').response(rows);
+
+	const service = new UserIdentitiesService({ knex: db, schema });
+
+	// Postgres matches a uuid in any case and returns it lower-case
+	await expect(service['validateKeysToDelete'](
+		['IDENTITY-OWN-EMAIL'],
+		{},
+		db,
+	)).rejects.toStrictEqual(new InvalidPayloadError({ reason }));
+});
+
 test('an identity of an account holding others is deleted', async () => {
 	tracker.on.select('directus_user_identities').response([
 		{ id: 'identity-own-email', user: 'user-own' },
