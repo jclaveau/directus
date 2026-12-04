@@ -69,7 +69,10 @@ async function callMollie(method, path, requestBody) {
 		);
 	}
 
-	return JSON.parse(responseText);
+	// A DELETE answers 204 with no body.
+	return responseText === ''
+		? null
+		: JSON.parse(responseText);
 }
 
 function readMollie(path) {
@@ -94,33 +97,51 @@ async function ensureSepaSubscription() {
 		name: sepaSubscriptionDescription,
 	});
 
-	const sepaMandate = await callMollie(
-		'POST',
-		`/customers/${sepaCustomer.id}/mandates`,
-		{
-			method: 'directdebit',
-			consumerName: 'Scalabus Probe',
-			consumerAccount: 'NL55INGB0000000000',
-			consumerBic: 'INGBNL2A',
-		},
-	);
+	// A customer left without its mandate would pile up at every failed run:
+	// it is deleted, and the error that stopped the run is the one thrown.
+	try {
+		const sepaMandate = await callMollie(
+			'POST',
+			`/customers/${sepaCustomer.id}/mandates`,
+			{
+				method: 'directdebit',
+				consumerName: 'Scalabus Probe',
+				consumerAccount: 'NL55INGB0000000000',
+				consumerBic: 'INGBNL2A',
+			},
+		);
 
-	const sepaSubscription = await callMollie(
-		'POST',
-		`/customers/${sepaCustomer.id}/subscriptions`,
-		{
-			amount: { currency: 'EUR', value: '1.00' },
-			interval: '1 day',
-			times: 5,
-			mandateId: sepaMandate.id,
-			description: sepaSubscriptionDescription,
-		},
-	);
+		const sepaSubscription = await callMollie(
+			'POST',
+			`/customers/${sepaCustomer.id}/subscriptions`,
+			{
+				amount: { currency: 'EUR', value: '1.00' },
+				interval: '1 day',
+				times: 5,
+				mandateId: sepaMandate.id,
+				description: sepaSubscriptionDescription,
+			},
+		);
 
-	console.log(
-		`created SEPA subscription ${sepaSubscription.id},`
-		+ ` mandate ${sepaMandate.status}, first charge ${sepaSubscription.startDate}`,
-	);
+		console.log(
+			`created SEPA subscription ${sepaSubscription.id},`
+			+ ` mandate ${sepaMandate.status},`
+			+ ` first charge ${sepaSubscription.startDate}`,
+		);
+	}
+	catch (subscribeError) {
+		try {
+			await callMollie('DELETE', `/customers/${sepaCustomer.id}`);
+		}
+		catch (deleteError) {
+			throw new Error(
+				`${JSON.stringify(subscribeError.message)}, then deleting the`
+				+ ` customer failed: ${JSON.stringify(deleteError.message)}`,
+			);
+		}
+
+		throw subscribeError;
+	}
 }
 
 if (cliOptions['create-sepa-subscription']) {
