@@ -1029,3 +1029,12 @@ grant exposes only `kind,email` of an SSO identity to others). `userName` (api +
 falls back to it in place of "Unknown User", overturning "an SSO identity's value is
 never shown". `primary_email` stays for mailing. Name kept despite `IDENTIFIER_KEY` /
 `external_identifier` meaning the provider subject: pairs with `primary_email`.
+
+## 103 A built (dcb0c4d12c tests, febbdf6a0f feat, 0c14d589aa fixes; CI green) + 104 now
+104 now (jean 2026-12-04): `fields=*` on directus_users leaves `primary_email` /
+`primary_identifier` out (a join per listed user otherwise). Open: 105 (migration identity
+grant gains `id,primary,date_created`; reco now), 106 (app access grant hides an own SSO
+identity's `value`, so a non-admin owner reads own `primary_identifier` null: 103 A wrong
+for owners; bb ran as admin; reco A = owner reads own value), the 400 text, gaps: writes
+drop the fields silently, policy filter on them 500, search ignores them, one test never red,
+20261127A grants identities from a policy's FIRST users read permission only (l.251).
