@@ -10,7 +10,11 @@ import {
 	isPrimaryIdentityField,
 	PRIMARY_IDENTITY_ROW_FIELDS,
 	PRIMARY_IDENTITY_ROWS_KEY,
+	refuseUnreadableComputedFields,
 } from '../../../utils/primary-identity-fields.js';
+import {
+	formatA2oKey,
+} from '../../../permissions/modules/process-ast/utils/format-a2o-key.js';
 import {
 	fetchAllowedFields,
 } from '../../../permissions/modules/fetch-allowed-fields/fetch-allowed-fields.js';
@@ -36,6 +40,8 @@ export interface ParseFieldsContext {
 	schema: SchemaOverview;
 	knex: Knex;
 	parentRelation?: Relation;
+	/** The field keys leading to the fields parsed, as an error names them */
+	queryPath?: string[];
 }
 
 export async function parseFields(
@@ -230,7 +236,14 @@ export async function parseFields(
 						deep: options.deep?.[`${fieldKey}:${relatedCollection}`],
 						accountability: options.accountability,
 					},
-					{ ...context, parentRelation: relation },
+					{
+						...context,
+						parentRelation: relation,
+						queryPath: [
+							...context.queryPath ?? [],
+							formatA2oKey(fieldKey, relatedCollection),
+						],
+					},
 				);
 
 				child.query[relatedCollection] = getDeepQuery(options.deep?.[`${fieldKey}:${relatedCollection}`] || {});
@@ -279,7 +292,11 @@ export async function parseFields(
 						deep: options.deep?.[fieldKey] || {},
 						accountability: options.accountability,
 					},
-					{ ...context, parentRelation: relation },
+					{
+						...context,
+						parentRelation: relation,
+						queryPath: [...context.queryPath ?? [], fieldKey],
+					},
 				),
 				cases: [],
 				whenCase: [],
@@ -326,9 +343,10 @@ export async function parseFields(
 
 /**
  * The identities `primary_email` and `primary_identifier` are computed from,
- * read as a nested o2m under the reader's own permissions: rows or columns it
- * may not read are absent. None when the reader may not read the relation,
- * nor the columns ordering the rows, so the computed fields read null.
+ * read as a nested o2m under the reader's own permissions: rows it may not
+ * read are absent. 110 B: a reader who may not read the relation, or an
+ * identity column the asked field is computed from, is refused that field,
+ * as any field it may not read.
  */
 async function buildIdentityRowsNode(
 	options: ParseFieldsOptions,
@@ -339,11 +357,15 @@ async function buildIdentityRowsNode(
 		return null;
 	}
 
-	const asksComputedField = children.some((child) => {
-		return child.type === 'field' && isPrimaryIdentityField(child.name);
-	});
+	const askedComputedFields = [
+		...new Set(children.flatMap((child) => {
+			return child.type === 'field' && isPrimaryIdentityField(child.name)
+				? [child.name]
+				: [];
+		})),
+	];
 
-	if (!asksComputedField) {
+	if (askedComputedFields.length === 0) {
 		return null;
 	}
 
@@ -373,18 +395,16 @@ async function buildIdentityRowsNode(
 		const readsIdentities = allowedUserFields.includes('*')
 			|| allowedUserFields.includes('identities');
 
-		if (!readsIdentities) {
-			return null;
-		}
-
-		const allowedIdentityFields = await fetchAllowedFields(
-			{
-				collection: identityCollection,
-				action: 'read',
-				accountability: options.accountability,
-			},
-			context,
-		);
+		const allowedIdentityFields = readsIdentities
+			? await fetchAllowedFields(
+				{
+					collection: identityCollection,
+					action: 'read',
+					accountability: options.accountability,
+				},
+				context,
+			)
+			: [];
 
 		if (!allowedIdentityFields.includes('*')) {
 			rowFields = rowFields.filter((rowField) => {
@@ -392,12 +412,13 @@ async function buildIdentityRowsNode(
 			});
 		}
 
-		const readsOrder = rowFields.includes('primary')
-			&& rowFields.includes('date_created');
-
-		if (!readsOrder) {
-			return null;
-		}
+		refuseUnreadableComputedFields(
+			askedComputedFields,
+			readsIdentities
+				? rowFields
+				: null,
+			context.queryPath ?? [],
+		);
 	}
 
 	return {

@@ -15,6 +15,22 @@ const PASSWORD_PROTOCOLS = ['password', 'local'];
 const INSERT_CHUNK_SIZE = 1000;
 const LEGACY_EMAIL_LENGTH = 128;
 
+const DROPPED_USER_COLUMNS = ['email', 'external_identifier', 'provider'];
+
+// The order a grant lists its identity columns in
+const IDENTITY_GRANT_FIELDS = [
+	'id',
+	'kind',
+	'value',
+	'email',
+	'primary',
+	'date_created',
+];
+
+// 105: the columns ordering a user's identities, which the computed fields
+// read
+const IDENTITY_BASE_FIELDS = ['id', 'kind', 'primary', 'date_created'];
+
 type LegacyUserRow = {
 	id: string;
 	email: string | null;
@@ -198,33 +214,45 @@ type PermissionRow = {
 
 /**
  * Point 11 A: a permission listing `email` on directus_users lists the
- * `identities` alias instead, and each policy reading users' addresses reads
- * the identities of the users it may read. Point 37 B: an email row by its
- * value, any other by its `email`, the SSO subject staying hidden. 86 C': a
- * read rule on `email` reads the user's identities' `email` instead. 103 A:
- * a read of `email` reads the computed `primary_email` and
- * `primary_identifier` too, and the identity grants read the columns ordering
- * a user's identities, which the computed fields are taken from.
+ * `identities` alias instead. 86 C': a read rule on `email` reads the user's
+ * identities' `email` instead. 109 B: each users read permission maps each
+ * dropped column it reads on its own, see `mapReadColumns`, its identity
+ * grants filtered by its own users rule.
  */
 async function migratePermissionFields(
 	knex: Knex,
 	userPermissions: PermissionRow[],
 ): Promise<void> {
-	const identityReadPolicies = new Set<string>();
+	const insertedGrantKeys = new Set<string>();
 
 	for (const permissionRow of userPermissions) {
 		const permissionFields = (permissionRow.fields ?? '').split(',');
-		const readsEmail = permissionFields.includes('email');
+		const readsAllFields = permissionFields.includes('*');
 
-		if (readsEmail) {
+		const droppedColumns = readsAllFields
+			? [...DROPPED_USER_COLUMNS]
+			: DROPPED_USER_COLUMNS.filter((droppedColumn) => {
+				return permissionFields.includes(droppedColumn);
+			});
+
+		const columnMapping = permissionRow.action === 'read'
+			? mapReadColumns(droppedColumns)
+			: mapWriteColumns(droppedColumns);
+
+		const firstDroppedColumn = permissionFields.find((permissionField) => {
+			return DROPPED_USER_COLUMNS.includes(permissionField);
+		});
+
+		if (!readsAllFields && firstDroppedColumn) {
+			// The first dropped column's place takes the fields mapped
 			const migratedFields = permissionFields.flatMap((permissionField) => {
-				if (permissionField !== 'email') {
+				if (!DROPPED_USER_COLUMNS.includes(permissionField)) {
 					return [permissionField];
 				}
 
-				return permissionRow.action === 'read'
-					? ['identities', 'primary_email', 'primary_identifier']
-					: ['identities'];
+				return permissionField === firstDroppedColumn
+					? columnMapping.userFields
+					: [];
 			});
 
 			await knex('directus_permissions')
@@ -242,41 +270,148 @@ async function migratePermissionFields(
 				.where('id', permissionRow.id);
 		}
 
-		const readsAllFields = permissionFields.includes('*');
+		const identityGrants = toIdentityGrants(
+			columnMapping,
+			userFilter,
+		).filter((identityGrant) => {
+			const grantKey = JSON.stringify([permissionRow.policy, identityGrant]);
+			const isNewGrant = !insertedGrantKeys.has(grantKey);
 
-		if (permissionRow.action !== 'read' || (!readsEmail && !readsAllFields)) {
+			insertedGrantKeys.add(grantKey);
+
+			return isNewGrant;
+		});
+
+		if (identityGrants.length === 0) {
 			continue;
 		}
 
-		if (identityReadPolicies.has(permissionRow.policy)) {
-			continue;
-		}
-
-		identityReadPolicies.add(permissionRow.policy);
-
-		const toIdentityFilter = (kindFilter: Record<string, unknown>) => {
-			return JSON.stringify(userFilter
-				? { _and: [{ user: userFilter }, { kind: kindFilter }] }
-				: { kind: kindFilter });
-		};
-
-		await knex('directus_permissions').insert([
-			{
-				policy: permissionRow.policy,
-				collection: IDENTITIES_TABLE,
-				action: 'read',
-				permissions: toIdentityFilter({ _eq: EMAIL_KIND }),
-				fields: 'id,kind,value,email,primary,date_created',
-			},
-			{
-				policy: permissionRow.policy,
-				collection: IDENTITIES_TABLE,
-				action: 'read',
-				permissions: toIdentityFilter({ _neq: EMAIL_KIND }),
-				fields: 'id,kind,email,primary,date_created',
-			},
-		]);
+		await knex('directus_permissions').insert(
+			identityGrants.map((identityGrant) => {
+				return {
+					policy: permissionRow.policy,
+					collection: IDENTITIES_TABLE,
+					action: 'read',
+					...identityGrant,
+				};
+			}),
+		);
 	}
+}
+
+type ColumnMapping = {
+	userFields: string[];
+	emailKindFields: string[] | null;
+	otherKindFields: string[] | null;
+};
+
+/**
+ * 109 B, for a users read reading the dropped columns `readColumns`:
+ * - `email`: `identities` and `primary_email`; an email identity's value and
+ *   email, any other's email
+ * - `external_identifier`: `identities`; a non-email identity's value
+ * - `provider`: `identities`; any identity's kind
+ * - `email` and `external_identifier`: `primary_identifier` too
+ */
+function mapReadColumns(readColumns: string[]): ColumnMapping {
+	if (readColumns.length === 0) {
+		return { userFields: [], emailKindFields: null, otherKindFields: null };
+	}
+
+	const readsEmail = readColumns.includes('email');
+	const readsIdentifier = readColumns.includes('external_identifier');
+	const userFields = ['identities'];
+	const otherKindFields = [...IDENTITY_BASE_FIELDS];
+
+	let emailKindFields = readColumns.includes('provider')
+		? [...IDENTITY_BASE_FIELDS]
+		: null;
+
+	if (readsEmail) {
+		userFields.push('primary_email');
+		emailKindFields = [...IDENTITY_BASE_FIELDS, 'value', 'email'];
+		otherKindFields.push('email');
+	}
+
+	if (readsIdentifier) {
+		otherKindFields.push('value');
+	}
+
+	if (readsEmail && readsIdentifier) {
+		userFields.push('primary_identifier');
+	}
+
+	return { userFields, emailKindFields, otherKindFields };
+}
+
+/** A users create or update writing `email` writes `identities` instead */
+function mapWriteColumns(writtenColumns: string[]): ColumnMapping {
+	return {
+		userFields: writtenColumns.includes('email')
+			? ['identities']
+			: [],
+		emailKindFields: null,
+		otherKindFields: null,
+	};
+}
+
+type IdentityGrant = {
+	permissions: string;
+	fields: string;
+};
+
+/**
+ * One grant per kind of identity read, or a single one for both when they
+ * read the same columns, each filtered by the users rule it comes from.
+ */
+function toIdentityGrants(
+	columnMapping: ColumnMapping,
+	userFilter: unknown,
+): IdentityGrant[] {
+	const toGrant = (
+		grantFields: string[],
+		kindFilter: Record<string, unknown> | null,
+	): IdentityGrant => {
+		const grantRules: Record<string, unknown>[] = [];
+
+		if (userFilter) {
+			grantRules.push({ user: userFilter });
+		}
+
+		if (kindFilter) {
+			grantRules.push({ kind: kindFilter });
+		}
+
+		return {
+			permissions: JSON.stringify(grantRules.length > 1
+				? { _and: grantRules }
+				: grantRules[0] ?? {}),
+			fields: IDENTITY_GRANT_FIELDS.filter((grantField) => {
+				return grantFields.includes(grantField);
+			}).join(','),
+		};
+	};
+
+	const { emailKindFields, otherKindFields } = columnMapping;
+	const identityGrants: IdentityGrant[] = [];
+
+	if (emailKindFields) {
+		identityGrants.push(toGrant(emailKindFields, { _eq: EMAIL_KIND }));
+	}
+
+	if (otherKindFields) {
+		identityGrants.push(toGrant(otherKindFields, { _neq: EMAIL_KIND }));
+	}
+
+	const [emailKindGrant, otherKindGrant] = identityGrants;
+
+	// Both kinds read the same columns: one grant reads every identity
+	if (emailKindFields && otherKindGrant
+		&& emailKindGrant?.fields === otherKindGrant.fields) {
+		return [toGrant(emailKindFields, null)];
+	}
+
+	return identityGrants;
 }
 
 function parseStoredRule(storedRule: PermissionRow['permissions']): unknown {
