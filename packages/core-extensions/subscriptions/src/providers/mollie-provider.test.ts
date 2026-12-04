@@ -207,6 +207,7 @@ describe('fetchSubscription', () => {
 				subscriptionId: 'sub_1',
 				customerId: 'cst_1',
 				status: storedStatus,
+				currentPeriodStart: new Date('2027-01-28T00:00:00Z'),
 				currentPeriodEnd: new Date('2027-02-28T00:00:00Z'),
 				cancelAtPeriodEnd: true,
 				directusSubscription: 1,
@@ -239,6 +240,11 @@ describe('fetchSubscription', () => {
 					metadata: { directus_subscription: '1' },
 				}),
 			},
+			subscriptionPayments: {
+				iterate: vi.fn().mockReturnValue({
+					find: vi.fn().mockResolvedValue(undefined),
+				}),
+			},
 		};
 
 		await expect(createMollieProvider(
@@ -249,6 +255,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cst_1',
 			status: 'active',
+			currentPeriodStart: new Date('2026-11-01T00:00:00Z'),
 			currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
 			cancelAtPeriodEnd: false,
 			directusSubscription: 1,
@@ -385,6 +392,7 @@ describe('fetchSubscription', () => {
 				iterate: vi.fn().mockReturnValue({
 					find: vi.fn().mockResolvedValue({
 						status: 'paid',
+						createdAt: '2027-01-31T09:59:00Z',
 						paidAt: '2027-01-31T10:00:00Z',
 					}),
 				}),
@@ -394,6 +402,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cst_1',
 			status: 'active',
+			currentPeriodStart: new Date('2027-01-31T09:59:00Z'),
 			currentPeriodEnd: new Date('2027-02-28T10:00:00Z'),
 			cancelAtPeriodEnd: true,
 			directusSubscription: 1,
@@ -418,6 +427,11 @@ describe('fetchSubscription', () => {
 					metadata: { directus_subscription: '1' },
 				}),
 			},
+			subscriptionPayments: {
+				iterate: vi.fn().mockReturnValue({
+					find: vi.fn().mockResolvedValue(undefined),
+				}),
+			},
 		};
 
 		await expect(createMollieProvider(
@@ -428,6 +442,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cst_1',
 			status: 'active',
+			currentPeriodStart: new Date('2026-11-01T00:00:00Z'),
 			currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
 			cancelAtPeriodEnd: false,
 			directusSubscription: 1,
@@ -461,7 +476,11 @@ describe('fetchSubscription', () => {
 					find: (isWanted: (molliePayment: object) => boolean) => {
 						return Promise.resolve([
 							{ status: 'failed' },
-							{ status: 'paid', paidAt: '2026-10-15T10:00:00Z' },
+							{
+								status: 'paid',
+								createdAt: '2026-10-15T09:59:00Z',
+								paidAt: '2026-10-15T10:00:00Z',
+							},
 						].find(isWanted));
 					},
 				}),
@@ -476,6 +495,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cst_1',
 			status: 'canceled',
+			currentPeriodStart: new Date('2026-10-15T09:59:00Z'),
 			currentPeriodEnd: new Date('2026-11-15T10:00:00Z'),
 			cancelAtPeriodEnd: true,
 			directusSubscription: 1,
@@ -506,6 +526,7 @@ describe('fetchSubscription', () => {
 				iterate: vi.fn().mockReturnValue({
 					find: vi.fn().mockResolvedValue({
 						status: 'paid',
+						createdAt: '2026-10-15T09:59:00Z',
 						paidAt: '2026-10-15T10:00:00Z',
 					}),
 				}),
@@ -520,6 +541,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cst_1',
 			status: 'suspended',
+			currentPeriodStart: new Date('2026-10-15T09:59:00Z'),
 			currentPeriodEnd: new Date('2026-10-29T10:00:00Z'),
 			cancelAtPeriodEnd: false,
 			directusSubscription: 1,
@@ -549,6 +571,7 @@ describe('fetchSubscription', () => {
 				iterate: vi.fn().mockReturnValue({
 					find: vi.fn().mockResolvedValue({
 						status: 'paid',
+						createdAt: '2026-10-15T09:59:00Z',
 						paidAt: '2026-10-15T10:00:00Z',
 					}),
 				}),
@@ -563,6 +586,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cst_1',
 			status: 'expired',
+			currentPeriodStart: new Date('2026-10-15T09:59:00Z'),
 			currentPeriodEnd: new Date('2026-10-25T10:00:00Z'),
 			cancelAtPeriodEnd: false,
 			directusSubscription: 1,
@@ -591,6 +615,7 @@ describe('fetchSubscription', () => {
 				iterate: vi.fn().mockReturnValue({
 					find: vi.fn().mockResolvedValue({
 						status: 'paid',
+						createdAt: '2026-10-15T09:59:00Z',
 						paidAt: '2026-10-15T10:00:00Z',
 					}),
 				}),
@@ -600,6 +625,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cst_1',
 			status: 'canceled',
+			currentPeriodStart: new Date('2026-10-15T09:59:00Z'),
 			currentPeriodEnd: new Date('2026-11-15T10:00:00Z'),
 			cancelAtPeriodEnd: true,
 			directusSubscription: 1,
@@ -634,6 +660,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cst_1',
 			status: 'active',
+			currentPeriodStart: new Date('2026-11-23T00:00:00Z'),
 			currentPeriodEnd: new Date('2026-12-23T00:00:00Z'),
 			cancelAtPeriodEnd: true,
 			directusSubscription: 1,
@@ -672,6 +699,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cst_1',
 			status: 'pending',
+			currentPeriodStart: null,
 			currentPeriodEnd: null,
 			cancelAtPeriodEnd: false,
 			directusSubscription: 1,
@@ -699,6 +727,7 @@ describe('fetchSubscription', () => {
 				iterate: vi.fn().mockReturnValue({
 					find: vi.fn().mockResolvedValue({
 						status: 'paid',
+						createdAt: '2026-10-15T09:59:00Z',
 						paidAt: '2026-10-15T10:00:00Z',
 					}),
 				}),
@@ -727,6 +756,11 @@ describe('fetchSubscription', () => {
 					metadata: { directus_subscription: '1' },
 				}),
 			},
+			subscriptionPayments: {
+				iterate: vi.fn().mockReturnValue({
+					find: vi.fn().mockResolvedValue(undefined),
+				}),
+			},
 		};
 
 		await expect(createMollieProvider(
@@ -737,6 +771,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cst_1',
 			status: 'on_hold',
+			currentPeriodStart: new Date('2026-11-01T00:00:00Z'),
 			currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
 			cancelAtPeriodEnd: false,
 			directusSubscription: 1,
@@ -767,6 +802,11 @@ describe('fetchSubscription', () => {
 					metadata,
 				}),
 			},
+			subscriptionPayments: {
+				iterate: vi.fn().mockReturnValue({
+					find: vi.fn().mockResolvedValue(undefined),
+				}),
+			},
 		};
 
 		await expect(createMollieProvider(
@@ -792,6 +832,11 @@ describe('fetchSubscription', () => {
 					metadata: { directus_subscription: '1', resumes: 'sub_1' },
 				}),
 			},
+			subscriptionPayments: {
+				iterate: vi.fn().mockReturnValue({
+					find: vi.fn().mockResolvedValue(undefined),
+				}),
+			},
 		};
 
 		await expect(createMollieProvider(
@@ -802,6 +847,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_2',
 			customerId: 'cst_1',
 			status: 'active',
+			currentPeriodStart: new Date('2026-11-01T00:00:00Z'),
 			currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
 			cancelAtPeriodEnd: false,
 			directusSubscription: 1,
@@ -1272,6 +1318,49 @@ describe('createCheckout', () => {
 		});
 	});
 
+	test.each([
+		['4.95', '9.95'],
+		['29.80', '14.90'],
+		['31.00', '13.70'],
+	])(oneLine`
+		takes a credit of %s off a 14.90 first payment, charging %s
+	`, async (creditValue, chargedValue) => {
+		const mollieClient = {
+			customers: {
+				create: vi.fn().mockResolvedValue({ id: 'cst_5' }),
+			},
+			payments: {
+				create: vi.fn().mockResolvedValue({
+					id: 'tr_5',
+					getCheckoutUrl: () => 'https://www.mollie.com/checkout/tr_5',
+				}),
+			},
+		};
+
+		await createMollieProvider(
+			mollieClient as unknown as MollieClient,
+			['mollie_secret_1'],
+		)
+			.createCheckout({
+				directusSubscription: 5,
+				payerEmail: 'payer@example.com',
+				amount: { currency: 'EUR', value: '14.90' },
+				interval: { months: 1, days: 0 },
+				planName: 'Pro',
+				redirectUrl: 'https://shop.example.com/ok',
+				creditCents: Math.round(Number(creditValue) * 100),
+			});
+
+		expect(mollieClient.payments.create).toHaveBeenCalledWith({
+			amount: { currency: 'EUR', value: chargedValue },
+			customerId: 'cst_5',
+			sequenceType: 'first',
+			description: 'Subscription 5',
+			redirectUrl: 'https://shop.example.com/ok',
+			metadata: { directus_subscription: '5' },
+		});
+	});
+
 	test('opens the in-page form on a session of the customer', async () => {
 		const mollieClient = {
 			customers: {
@@ -1530,6 +1619,41 @@ describe('startPaidCheckout', () => {
 			description: 'Subscription 5',
 			mandateId: 'mdt_5',
 			startDate,
+			metadata: { directus_subscription: '5' },
+			idempotencyKey: 'checkout-tr_5',
+		});
+	});
+
+	test('pushes the first charge past the periods a credit paid', async () => {
+		const mollieClient = {
+			customerSubscriptions: {
+				iterate: vi.fn().mockReturnValue((async function* () {})()),
+				create: vi.fn().mockResolvedValue({ id: 'sub_5' }),
+			},
+		};
+
+		await createMollieProvider(
+			mollieClient as unknown as MollieClient,
+			['mollie_secret_1'],
+		)
+			.startPaidCheckout({
+				paymentId: 'tr_5',
+				customerId: 'cst_5',
+				mandateId: 'mdt_5',
+				paidAt: '2026-11-05T10:00:00+00:00',
+				amount: { currency: 'EUR', value: '14.90' },
+				directusSubscription: 5,
+				interval: { months: 1, days: 0 },
+				coveredPeriods: 2,
+			});
+
+		expect(mollieClient.customerSubscriptions.create).toHaveBeenCalledWith({
+			customerId: 'cst_5',
+			amount: { currency: 'EUR', value: '14.90' },
+			interval: '1 month',
+			description: 'Subscription 5',
+			mandateId: 'mdt_5',
+			startDate: '2027-02-05',
 			metadata: { directus_subscription: '5' },
 			idempotencyKey: 'checkout-tr_5',
 		});

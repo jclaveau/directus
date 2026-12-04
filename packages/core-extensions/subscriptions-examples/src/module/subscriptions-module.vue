@@ -42,6 +42,7 @@ import {
 	readPriceMarks,
 	readPlanCents,
 	type SubscriptionInvoice,
+	composePreviewLines,
 } from './compose-module-lines.js';
 
 const PLAN_CODES = [
@@ -264,6 +265,14 @@ const unavailableProviders = ref<Record<string, string>>({});
 
 let stripeCheckout: StripeCheckout | null = null;
 
+type PreviewedCheckout = {
+	checkoutChoice: Omit<PaidCheckout, 'subscription'>;
+	previewLines: { label: string; amountText: string }[];
+};
+
+/** The checkout the user is reading the charge of, null while closed. */
+const previewedCheckout = ref<PreviewedCheckout | null>(null);
+
 /** The paid checkout the activation dialog follows, null while closed. */
 const activationCheckout = ref<PaidCheckout | null>(null);
 
@@ -459,7 +468,7 @@ function subscribePickedPlan(providerName: string): Promise<void> {
 		}
 
 		// The plan's price plus the extra, charged as one subscription amount.
-		await startCheckout({
+		const checkoutChoice = {
 			plan: amountPick.value.pickedPlan.code,
 			provider: providerName,
 			...amountPick.value.extraCents === 0
@@ -467,8 +476,27 @@ function subscribePickedPlan(providerName: string): Promise<void> {
 				: {
 					custom_amount: normalizeCustomAmount(billingChoice.value.amountText),
 				},
-		});
+		};
+
+		const previewResponse = await directusApi.post(
+			'/subscriptions/checkout/preview',
+			checkoutChoice,
+		);
+
+		previewedCheckout.value = {
+			checkoutChoice,
+			previewLines: composePreviewLines(previewResponse.data.data),
+		};
 	});
+}
+
+/** The user saw what is due today: on to the provider's page. */
+function continuePreviewedCheckout(): Promise<void> {
+	const { checkoutChoice } = previewedCheckout.value as PreviewedCheckout;
+
+	previewedCheckout.value = null;
+
+	return runAction(() => startCheckout(checkoutChoice));
 }
 
 async function startCheckout(
@@ -1256,6 +1284,41 @@ onUnmounted(() => {
         </template>
       </div>
     </div>
+
+    <v-dialog
+      :model-value="previewedCheckout !== null"
+      persistent
+    >
+      <v-card
+        v-if="previewedCheckout !== null"
+        class="examples-preview"
+      >
+        <v-card-title>Your first payment</v-card-title>
+        <v-card-text>
+          <div
+            v-for="previewLine in previewedCheckout.previewLines"
+            :key="previewLine.label"
+            class="examples-preview-line"
+            :style="MODULE_STYLES.beneficiaryRow"
+          >
+            <span>{{ previewLine.label }}</span>
+            <span>{{ previewLine.amountText }}</span>
+          </div>
+        </v-card-text>
+        <v-card-actions>
+          <v-button
+            secondary
+            @click="previewedCheckout = null"
+          >
+            Cancel
+          </v-button>
+          <v-button @click="continuePreviewedCheckout">
+            Continue to
+            {{ composeProviderLabel(previewedCheckout.checkoutChoice.provider) }}
+          </v-button>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <v-dialog
       :model-value="isActivationOpen"

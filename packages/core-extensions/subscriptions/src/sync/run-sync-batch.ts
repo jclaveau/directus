@@ -6,8 +6,11 @@ import {
 	PaidCheckoutError,
 	UnboundProviderSubscriptionError,
 } from '../errors.js';
+import { splitCheckoutCredit } from '../members/read-resubscribe-credit.js';
 import { findProvider } from '../providers/create-providers.js';
 import type {
+	CheckoutAmount,
+	PaidCheckout,
 	ProviderSubscription,
 	SubscriptionProvider,
 	SubscriptionProviders,
@@ -263,23 +266,32 @@ async function fetchLeasedSubscription(
 
 		const startedResourceId = await subscriptionProvider.startPaidCheckout({
 			...paidCheckout,
-			interval: await readCheckoutInterval(
-				database,
-				paidCheckout.directusSubscription,
-			),
+			...await readCheckoutTerms(database, paidCheckout),
 		});
 
 		return await subscriptionProvider.fetchSubscription(startedResourceId);
 	}
 }
 
-async function readCheckoutInterval(
+/**
+ * The subscription bills the price sold, not the first payment a credit cut:
+ * the periods that credit paid push its first charge.
+ */
+async function readCheckoutTerms(
 	database: Knex,
-	directusSubscription: number,
-) {
+	paidCheckout: { directusSubscription: number; amount: CheckoutAmount },
+): Promise<Pick<PaidCheckout, 'amount' | 'interval' | 'coveredPeriods'>> {
+	const { directusSubscription } = paidCheckout;
+
 	const soldPlan = await database('subscriptions')
 		.join('subscription_plans', 'subscription_plans.id', 'subscriptions.plan')
-		.select('subscription_plans.code', 'subscription_plans.interval')
+		.select(
+			'subscription_plans.code',
+			'subscription_plans.interval',
+			'subscription_plans.amount',
+			'subscriptions.custom_amount',
+			'subscriptions.checkout_credit',
+		)
 		.where('subscriptions.id', directusSubscription)
 		.first();
 
@@ -290,7 +302,29 @@ async function readCheckoutInterval(
 		);
 	}
 
-	return readPlanInterval(soldPlan);
+	const interval = readPlanInterval(soldPlan);
+
+	if (soldPlan.checkout_credit === null) {
+		return { amount: paidCheckout.amount, interval };
+	}
+
+	const soldCents = Math.round(
+		Number(soldPlan.custom_amount ?? soldPlan.amount) * 100,
+	);
+
+	const { coveredPeriods } = splitCheckoutCredit({
+		soldCents,
+		creditCents: Math.round(Number(soldPlan.checkout_credit) * 100),
+	});
+
+	return {
+		amount: {
+			currency: paidCheckout.amount.currency,
+			value: (soldCents / 100).toFixed(2),
+		},
+		interval,
+		coveredPeriods,
+	};
 }
 
 /** Only a row no payment bound yet: a paid one keeps the provider's status. */

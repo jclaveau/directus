@@ -96,6 +96,7 @@ export function createStripeProvider(
 					? stripeCustomer
 					: stripeCustomer.id,
 				status: stripeSubscription.status,
+				currentPeriodStart: new Date(firstItem.current_period_start * 1000),
 				currentPeriodEnd: new Date(firstItem.current_period_end * 1000),
 				// Stripe's `canceled` is over, even past a scheduled end: its flag
 				// would otherwise keep the access until the period end.
@@ -144,6 +145,7 @@ export function createStripeProvider(
 			interval,
 			planName,
 			redirectUrl,
+			creditCents,
 		}) {
 			const checkoutMetadata = {
 				directus_subscription: String(directusSubscription),
@@ -151,7 +153,15 @@ export function createStripeProvider(
 
 			const sessionParams: Stripe.Checkout.SessionCreateParams = {
 				mode: 'subscription',
-				customer_email: payerEmail,
+				...creditCents === undefined
+					? { customer_email: payerEmail }
+					: {
+						customer: await createCreditedCustomer(stripeClient, {
+							payerEmail,
+							creditCents,
+							checkoutMetadata,
+						}),
+					},
 				line_items: [{
 					quantity: 1,
 					price_data: {
@@ -391,4 +401,27 @@ function raiseStripeUnavailable(callError: unknown): never {
 	}
 
 	throw callError;
+}
+
+/**
+ * A negative balance is Stripe's credit: its invoices draw on it before they
+ * charge, the first one and, past its amount, the next ones.
+ */
+async function createCreditedCustomer(
+	stripeClient: Stripe,
+	creditedCustomer: {
+		payerEmail: string;
+		creditCents: number;
+		checkoutMetadata: Record<string, string>;
+	},
+): Promise<string> {
+	const stripeCustomer = await stripeClient.customers
+		.create({
+			email: creditedCustomer.payerEmail,
+			balance: -creditedCustomer.creditCents,
+			metadata: creditedCustomer.checkoutMetadata,
+		})
+		.catch(raiseStripeUnavailable);
+
+	return stripeCustomer.id;
 }

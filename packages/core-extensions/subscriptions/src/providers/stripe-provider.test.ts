@@ -261,6 +261,7 @@ describe('fetchSubscription', () => {
 			metadata: { directus_subscription: '7' },
 			items: {
 				data: [{
+					current_period_start: 1_793_491_200,
 					current_period_end: 1_796_083_200,
 					price: {
 						id: 'price_1',
@@ -277,6 +278,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cus_1',
 			status: 'active',
+			currentPeriodStart: new Date('2026-11-01T00:00:00Z'),
 			currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
 			cancelAtPeriodEnd: false,
 			directusSubscription: 7,
@@ -301,6 +303,7 @@ describe('fetchSubscription', () => {
 			metadata: {},
 			items: {
 				data: [{
+					current_period_start: 1_793_491_200,
 					current_period_end: 1_796_083_200,
 					price: {
 						id: 'price_1',
@@ -317,6 +320,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cus_2',
 			status: 'canceled',
+			currentPeriodStart: new Date('2026-11-01T00:00:00Z'),
 			currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
 			// Ended at Stripe, even when a cancel at period end was scheduled.
 			cancelAtPeriodEnd: false,
@@ -357,6 +361,7 @@ describe('fetchSubscription', () => {
 			metadata: { directus_subscription: '7' },
 			items: {
 				data: [{
+					current_period_start: 1_793_491_200,
 					current_period_end: 1_796_083_200,
 					price: {
 						id: 'price_1',
@@ -373,6 +378,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cus_1',
 			status: 'active',
+			currentPeriodStart: new Date('2026-11-01T00:00:00Z'),
 			currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
 			cancelAtPeriodEnd: false,
 			directusSubscription: 7,
@@ -405,7 +411,11 @@ describe('fetchSubscription', () => {
 			metadata: { directus_subscription: '7' },
 			items: {
 				data: [
-					{ current_period_end: 1_796_083_200, price: { id: 'price_1' } },
+					{
+						current_period_start: 1_793_491_200,
+						current_period_end: 1_796_083_200,
+						price: { id: 'price_1' },
+					},
 					{ current_period_end: 1_796_083_200, price: { id: 'price_2' } },
 				],
 			},
@@ -416,6 +426,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cus_1',
 			status: 'unpaid',
+			currentPeriodStart: new Date(1_793_491_200_000),
 			currentPeriodEnd: new Date(1_796_083_200_000),
 			cancelAtPeriodEnd: false,
 			directusSubscription: 7,
@@ -634,6 +645,54 @@ describe('checkout', () => {
 					currency: 'eur',
 					unit_amount: 1490,
 					recurring,
+					product_data: { name: 'Pro' },
+				},
+			}],
+			subscription_data: { metadata: { directus_subscription: '5' } },
+			metadata: { directus_subscription: '5' },
+			success_url: 'https://shop.example.com/ok',
+			cancel_url: 'https://shop.example.com/ok',
+		});
+	});
+
+	test('credits the payer\'s unused time as the customer\'s balance', async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.customers, 'create').mockResolvedValue({
+			id: 'cus_5',
+		} as never);
+
+		vi.spyOn(stripeClient.checkout.sessions, 'create').mockResolvedValue({
+			id: 'cs_5',
+			url: 'https://checkout.stripe.com/c/pay/cs_5',
+		} as never);
+
+		await createStripeProvider(stripeClient, 'whsec_1')
+			.createCheckout({
+				directusSubscription: 5,
+				payerEmail: 'payer@example.com',
+				amount: { currency: 'EUR', value: '14.90' },
+				interval: { months: 1, days: 0 },
+				planName: 'Pro',
+				redirectUrl: 'https://shop.example.com/ok',
+				creditCents: 495,
+			});
+
+		expect(stripeClient.customers.create).toHaveBeenCalledWith({
+			email: 'payer@example.com',
+			balance: -495,
+			metadata: { directus_subscription: '5' },
+		});
+
+		expect(stripeClient.checkout.sessions.create).toHaveBeenCalledWith({
+			mode: 'subscription',
+			customer: 'cus_5',
+			line_items: [{
+				quantity: 1,
+				price_data: {
+					currency: 'eur',
+					unit_amount: 1490,
+					recurring: { interval: 'month', interval_count: 1 },
 					product_data: { name: 'Pro' },
 				},
 			}],
@@ -934,6 +993,7 @@ describe('recorded Stripe events', () => {
 			subscriptionId: 'sub_recorded1',
 			customerId: 'cus_recorded1',
 			status: 'active',
+			currentPeriodStart: new Date('2026-11-19T10:15:17Z'),
 			currentPeriodEnd: new Date('2026-12-19T10:15:17Z'),
 			cancelAtPeriodEnd: true,
 			directusSubscription: 424242,
@@ -957,6 +1017,7 @@ describe('recorded Stripe events', () => {
 			subscriptionId: 'sub_recorded1',
 			customerId: 'cus_recorded1',
 			status: 'canceled',
+			currentPeriodStart: new Date('2026-12-19T10:15:17Z'),
 			currentPeriodEnd: new Date('2027-01-19T10:15:17Z'),
 			cancelAtPeriodEnd: false,
 			directusSubscription: 424242,
