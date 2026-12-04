@@ -1038,3 +1038,13 @@ identity's `value`, so a non-admin owner reads own `primary_identifier` null: 10
 for owners; bb ran as admin; reco A = owner reads own value), the 400 text, gaps: writes
 drop the fields silently, policy filter on them 500, search ignores them, one test never red,
 20261127A grants identities from a policy's FIRST users read permission only (l.251).
+
+## 109 B + 110 B, build go (jean 2026-12-04)
+107 A (no identity grant for any non-admin) dropped: jean wants identities readable by
+policies that had the matching column, not by everyone. 109 B: 20261127A maps each old
+users read column on its own: `email` → identities + `primary_email` + email-kind rows
+(value,email) + other kinds without value; `external_identifier` → identities + other
+kinds' `value`; `provider` → identities `kind`; `primary_identifier` only when email AND
+external_identifier were read. 110 B: a computed field whose identity fields the reader
+lacks is 403, never a silent null. 105 follows (id,primary,date_created granted: the
+order needs them). 108 moot. Still open: 106 (owner's own SSO value), the 400 text, gaps.
