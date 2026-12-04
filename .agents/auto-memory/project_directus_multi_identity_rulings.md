@@ -972,3 +972,18 @@ Accepting an invitation while a policy filters on `verified_email` flushes the
 response cache. Option A (keep the cached read, stale until TTL) is rejected for
 good: "stale until TTL" is never an acceptable option, see
 [[feedback-stale-cache-is-high-severity]] in `~/.agents`.
+
+## Ruling 101 A (jean 2026-12-04; built, tests 0db4dc7948)
+An account with identities always keeps exactly one flagged `primary`: deleting the
+primary identity AND unflagging it (`PATCH primary:false`) are both refused 400,
+"flag another one primary first". Switching = PATCH `primary:true` on the new one
+(Rule 17 A unflags the old). Jean's reason: "more strict and more consistent". Still
+allowed: user delete (FK cascade), Planner delete_my_account (generic ItemsService,
+0 identities is valid), no DB guard. Makes the "no primary -> oldest" fallback dead
+code (82 A' clause, `user-identities.ts` ~381/709): remove it.
+
+## Open 99/100 (jean 2026-12-04, unruled)
+99: `primary_email` would be a COMPUTED read-time field on directus_users, never a
+column (jean's view). Needs cache tag on directus_user_identities, 400 in filter/sort,
+read access on identities.email. 100 (null vs first identity holding an email when the
+primary has none) awaits a ruling. Not a build go.
