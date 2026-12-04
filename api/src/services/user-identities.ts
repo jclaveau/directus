@@ -548,7 +548,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		});
 
 		refusePrimaryUnflag(unreplacedRows, unflaggedKeys.map((unflaggedKey) => {
-			return { id: unflaggedKey, primary: false };
+			return { id: String(unflaggedKey), primary: false };
 		}));
 
 		for (const flaggedRow of accountRows) {
