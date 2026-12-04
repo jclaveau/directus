@@ -578,6 +578,20 @@ export async function startFakeProviders() {
 			});
 		}
 
+		if (`${requestMethod} ${requestPath}`
+			=== 'GET /stats/eurofxref/eurofxref-daily.xml') {
+			providerResponse.writeHead(200, { 'Content-Type': 'text/xml' });
+
+			providerResponse.end([
+				'<?xml version="1.0" encoding="UTF-8"?>',
+				'<gesmes:Envelope><Cube><Cube time=\'2026-12-04\'>',
+				'<Cube currency=\'USD\' rate=\'1.25\'/>',
+				'</Cube></Cube></gesmes:Envelope>',
+			].join('\n'));
+
+			return;
+		}
+
 		const fakeAnswer = answerProvider(requestMethod, requestPath, requestBody);
 
 		if (fakeAnswer === undefined) {
