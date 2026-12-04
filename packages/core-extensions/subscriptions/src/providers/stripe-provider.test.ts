@@ -667,7 +667,7 @@ describe('checkout', () => {
 			url: 'https://checkout.stripe.com/c/pay/cs_5',
 		} as never);
 
-		await createStripeProvider(stripeClient, 'whsec_1')
+		await expect(createStripeProvider(stripeClient, 'whsec_1')
 			.createCheckout({
 				directusSubscription: 5,
 				payerEmail: 'payer@example.com',
@@ -676,6 +676,11 @@ describe('checkout', () => {
 				planName: 'Pro',
 				redirectUrl: 'https://shop.example.com/ok',
 				creditCents: 495,
+			}))
+			.resolves.toEqual({
+				url: 'https://checkout.stripe.com/c/pay/cs_5',
+				inPageRefusal: null,
+				providerCustomerId: 'cus_5',
 			});
 
 		expect(stripeClient.customers.create).toHaveBeenCalledWith({
