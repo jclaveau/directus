@@ -1092,3 +1092,13 @@ new identity created `primary: true` on an account holding a primary → 400
 written. 115 now: unflagging the only primary keeps the 101 A text `Invalid
 payload. The identity "<id>" is the account's primary identity: flag another one
 primary instead.` (jean first said 115 A, corrected to now).
+
+## Build go 112 A, 113 A, 114 B (jean 2026-12-04 "build => go")
+Tests pushed first, red in CI, then the fix. Open choice 116: a downstream
+consumer pins a dist build older than 102 B, where an account created with two
+identities has none flagged and a password login picks the email identity by a
+random `id` tiebreak (equal `date_created`) → ~50% "Invalid user credentials".
+116 A: repin to the newest dist build (flags the first identity sent primary).
+Recommended, unruled.
+
+112 A, 113 A, 114 B built, green at c41cfdf541.
