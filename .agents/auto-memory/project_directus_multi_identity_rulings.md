@@ -974,13 +974,14 @@ good: "stale until TTL" is never an acceptable option, see
 [[feedback-stale-cache-is-high-severity]] in `~/.agents`.
 
 ## Ruling 101 A (jean 2026-12-04; built, tests 0db4dc7948)
-An account with identities always keeps exactly one flagged `primary`: deleting the
-primary identity AND unflagging it (`PATCH primary:false`) are both refused 400,
-"flag another one primary first". Switching = PATCH `primary:true` on the new one
-(Rule 17 A unflags the old). Jean's reason: "more strict and more consistent". Still
-allowed: user delete (FK cascade), Planner delete_my_account (generic ItemsService,
-0 identities is valid), no DB guard. Makes the "no primary -> oldest" fallback dead
-code (82 A' clause, `user-identities.ts` ~381/709): remove it.
+An account's flagged `primary` identity is never dropped: deleting it is refused 400
+"...: flag another one primary first", unflagging it (`PATCH primary:false`) 400
+"...: flag another one primary instead". Switching = PATCH `primary:true` on the new
+one (Rule 17 A unflags the old). Jean's reason: "more strict and more consistent".
+Still allowed: user delete (FK cascade), a consumer deleting identities through a
+generic ItemsService (0 identities is valid), no DB guard. Creation flags none by
+itself, so an account may hold identities and no primary: the "no primary -> oldest"
+fallback (`FIRST_IDENTITY_ORDER`, `findFirstIdentity`) stays live.
 
 ## Open 99/100 (jean 2026-12-04, unruled)
 99: `primary_email` would be a COMPUTED read-time field on directus_users, never a
