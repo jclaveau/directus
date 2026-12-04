@@ -21,6 +21,14 @@ beforeEach(async () => {
 		pool: { min: 1, max: 1 },
 	});
 
+	await database.schema.createTable('directus_collections', (table) => {
+		table.string('collection');
+		table.string('icon');
+		table.boolean('hidden');
+		table.integer('sort');
+		table.string('group');
+	});
+
 	await createSubscriptionTables.config.up(database);
 	await addCheckoutColumns.config.up(database);
 	await addCreditColumns.config.up(database);

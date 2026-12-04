@@ -251,6 +251,7 @@ export async function startFakeProviders() {
 								resource: 'payment',
 								id: mollieHolding.payment,
 								status: 'paid',
+								createdAt: mollieHolding.paid_at,
 								paidAt: mollieHolding.paid_at,
 							}],
 					},
