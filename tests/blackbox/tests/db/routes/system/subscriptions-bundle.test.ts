@@ -1049,7 +1049,8 @@ describe.each(vendors)('%s', (vendor) => {
 	function expectCliExit(exitStatus: string, loggedDocString: string) {
 		expect({
 			status: cliRun?.status,
-			messages: String(cliRun?.stdout)
+			// stderr too: a refused command logs its error there.
+			messages: `${String(cliRun?.stdout)}\n${String(cliRun?.stderr)}`
 				.split('\n')
 				.map(readLogMessage),
 		})
