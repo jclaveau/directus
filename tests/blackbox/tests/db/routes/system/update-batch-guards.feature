@@ -39,30 +39,34 @@ Feature: A batch update of a system collection is checked as a single update is
       | ann | ann        | [{"kind": "password", "value": "ann-<run>@example.com"}] |
       | bob | bob        | [{"kind": "password", "value": "bob-<run>@example.com"}] |
     Then these requests get these responses:
-      | request                               | response                        |
-      | method: PATCH                         | code: 400                       |+
-      | path: /users                          | body:                           |
-      | payload:                              |   errors:                       |
-      |   - id: <ann>                         |     - extensions:               |
-      |     identities:                       |         code:                   |
-      |       - kind: email                   |           RECORD_NOT_UNIQUE     |
-      |         value: same-<run>@example.com |                                 |
-      |   - id: <bob>                         |                                 |
-      |     identities:                       |                                 |
-      |       - kind: email                   |                                 |
-      |         value: same-<run>@example.com |                                 |
-      | method: GET                           | code: 200                       |+
-      | path: /users/<ann>                    | body:                           |
-      | query:                                |   data:                         |
-      |   fields: identities.value            |     identities:                 |
-      |                                       |       - value: >-               |
-      |                                       |           ann-<run>@example.com |
-      | method: GET                           | code: 200                       |+
-      | path: /users/<bob>                    | body:                           |
-      | query:                                |   data:                         |
-      |   fields: identities.value            |     identities:                 |
-      |                                       |       - value: >-               |
-      |                                       |           bob-<run>@example.com |
+      | request                            | response                        |
+      | method: PATCH                      | code: 400                       |+
+      | path: /users                       | body:                           |
+      | payload:                           |   errors:                       |
+      |   - id: <ann>                      |     - extensions:               |
+      |     identities:                    |         code:                   |
+      |       create:                      |           RECORD_NOT_UNIQUE     |
+      |         - kind: email              |                                 |
+      |           value: >-                |                                 |
+      |             same-<run>@example.com |                                 |
+      |   - id: <bob>                      |                                 |
+      |     identities:                    |                                 |
+      |       create:                      |                                 |
+      |         - kind: email              |                                 |
+      |           value: >-                |                                 |
+      |             same-<run>@example.com |                                 |
+      | method: GET                        | code: 200                       |+
+      | path: /users/<ann>                 | body:                           |
+      | query:                             |   data:                         |
+      |   fields: identities.value         |     identities:                 |
+      |                                    |       - value: >-               |
+      |                                    |           ann-<run>@example.com |
+      | method: GET                        | code: 200                       |+
+      | path: /users/<bob>                 | body:                           |
+      | query:                             |   data:                         |
+      |   fields: identities.value         |     identities:                 |
+      |                                    |       - value: >-               |
+      |                                    |           bob-<run>@example.com |
 
   Scenario: a batch naming a user its sender may not update is forbidden
     Given the rows of /users:
