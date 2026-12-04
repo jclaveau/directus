@@ -327,6 +327,7 @@ describe('createCheckout', () => {
 				payer: 'user-1',
 				provider: 'mollie',
 				status: 'pending',
+				cancel_at_period_end: false,
 				checkout_credit: 8.58,
 			},
 		]);
@@ -393,6 +394,7 @@ describe('createCheckout', () => {
 				payer: 'user-1',
 				provider: 'stripe',
 				status: 'pending',
+				cancel_at_period_end: false,
 				checkout_credit: 8.58,
 			},
 		]);
