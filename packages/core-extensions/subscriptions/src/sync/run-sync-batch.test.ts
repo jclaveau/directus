@@ -66,6 +66,7 @@ afterEach(async () => {
 describe('runSyncBatch', () => {
 	test('claims nothing from an empty queue', async () => {
 		expect(await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map(),
 			createAccessService: vi.fn(),
@@ -126,6 +127,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		expect(await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -232,6 +234,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		expect(await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -305,6 +308,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -370,6 +374,7 @@ describe('runSyncBatch', () => {
 		});
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'mollie',
@@ -463,6 +468,7 @@ describe('runSyncBatch', () => {
 		const logger = { warn: vi.fn(), error: vi.fn() };
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'mollie',
@@ -559,6 +565,7 @@ describe('runSyncBatch', () => {
 		const logger = { warn: vi.fn(), error: vi.fn() };
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'mollie',
@@ -610,6 +617,7 @@ describe('runSyncBatch', () => {
 		const startPaidCheckout = vi.fn();
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'mollie',
@@ -679,6 +687,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -718,6 +727,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		expect(await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -763,6 +773,7 @@ describe('runSyncBatch', () => {
 		const logger = { warn: vi.fn(), error: vi.fn() };
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'mollie',
@@ -823,6 +834,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -879,6 +891,7 @@ describe('runSyncBatch', () => {
 		const logger = { warn: vi.fn(), error: vi.fn() };
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -922,6 +935,7 @@ describe('runSyncBatch', () => {
 		});
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -960,6 +974,7 @@ describe('runSyncBatch', () => {
 		});
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -1001,6 +1016,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		expect(await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -1043,6 +1059,7 @@ describe('runSyncBatch', () => {
 		});
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map(),
 			createAccessService: vi.fn(),
@@ -1074,6 +1091,7 @@ describe('runSyncBatch', () => {
 		const logger = { warn: vi.fn(), error: vi.fn() };
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'mollie',
@@ -1116,6 +1134,7 @@ describe('runSyncBatch', () => {
 		const logger = { warn: vi.fn(), error: vi.fn() };
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'mollie',
@@ -1156,6 +1175,7 @@ describe('runSyncBatch', () => {
 		const leasedRows: unknown[] = [];
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -1190,6 +1210,7 @@ describe('runSyncBatch', () => {
 			.mockRejectedValue(new MollieApiError('Too many', { statusCode: 429 }));
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'mollie',
@@ -1237,6 +1258,7 @@ describe('runSyncBatch', () => {
 		});
 
 		void runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -1253,6 +1275,7 @@ describe('runSyncBatch', () => {
 			.mockRejectedValue(new Error('Stripe is down'));
 
 		const retakingContext = {
+			creditTimeUnit: 'day' as const,
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -1312,6 +1335,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		expect(await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -1367,6 +1391,7 @@ describe('runSyncBatch', () => {
 			.mockRejectedValue(new Error('connection lost'));
 
 		await expect(runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map(),
 			createAccessService: vi.fn(),
@@ -1391,6 +1416,7 @@ describe('runSyncBatch', () => {
 		));
 
 		expect(await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map(),
 			createAccessService: vi.fn(),

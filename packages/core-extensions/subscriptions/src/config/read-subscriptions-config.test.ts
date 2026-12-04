@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
 	readCheckoutUrlAllowList,
+	readCreditTimeUnit,
 	readMollieAccessToken,
 	readReconcileCron,
 	readSubscriptionsConfig,
@@ -176,6 +177,26 @@ describe('readSubscriptionsConfig', () => {
 		expect(() => readSubscriptionsConfig({ SUBSCRIPTIONS_MOLLIE_API_KEY: 12 }))
 			.toThrow(new Error(
 				'"SUBSCRIPTIONS_MOLLIE_API_KEY" must be a non-empty string, got 12',
+			));
+	});
+});
+
+describe('readCreditTimeUnit', () => {
+	test('counts the unused time in whole days by default', () => {
+		expect(readCreditTimeUnit({})).toBe('day');
+	});
+
+	test.each(['second', 'minute', 'hour', 'day'])('reads %j', (creditTimeUnit) => {
+		expect(readCreditTimeUnit({
+			SUBSCRIPTIONS_CREDIT_TIME_UNIT: creditTimeUnit,
+		})).toBe(creditTimeUnit);
+	});
+
+	test('refuses a unit it does not know', () => {
+		expect(() => readCreditTimeUnit({ SUBSCRIPTIONS_CREDIT_TIME_UNIT: 'week' }))
+			.toThrow(new Error(
+				'"SUBSCRIPTIONS_CREDIT_TIME_UNIT" must be one of'
+				+ ' ["second","minute","hour","day"], got "week"',
 			));
 	});
 });

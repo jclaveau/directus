@@ -674,6 +674,21 @@ describe('validateSubscriptionsEnv', () => {
 		expect(process.exit).toHaveBeenCalledWith(1);
 	});
 
+	test('exits on a credit time unit it does not know', () => {
+		vi.mocked(useEnvVarRawValues).mockReturnValueOnce({
+			SUBSCRIPTIONS_CREDIT_TIME_UNIT: 'week',
+		});
+
+		validateSubscriptionsEnv();
+
+		expect(mockLogger.error).toHaveBeenCalledWith(
+			'"SUBSCRIPTIONS_CREDIT_TIME_UNIT" must be one of'
+			+ ' ["second","minute","hour","day"], got "week".',
+		);
+
+		expect(process.exit).toHaveBeenCalledWith(1);
+	});
+
 	test('exits on a stripe key without its webhook secret', () => {
 		vi.mocked(useEnvVarRawValues).mockReturnValueOnce({
 			SUBSCRIPTIONS_STRIPE_SECRET_KEY: 'sk_1',

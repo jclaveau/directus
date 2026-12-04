@@ -137,6 +137,7 @@ describe('readResubscribeCredit', () => {
 		]);
 
 		await expect(readResubscribeCredit(database, {
+			creditTimeUnit: 'day',
 			payerId: 'user-1',
 			currency: 'eur',
 			creditedAt: new Date('2026-11-13T00:00:00Z'),
@@ -151,6 +152,8 @@ describe('readResubscribeCredit', () => {
 					sourceCurrency: 'EUR',
 					exchangeRate: null,
 					exchangeRateId: null,
+					unusedUnits: 18,
+					periodUnits: 30,
 				},
 				{
 					subscriptionId: 3,
@@ -160,6 +163,71 @@ describe('readResubscribeCredit', () => {
 					sourceCurrency: 'USD',
 					exchangeRate: 0.8,
 					exchangeRateId: 3,
+					unusedUnits: 18,
+					periodUnits: 30,
+				},
+			],
+			uncreditedShares: [],
+		});
+	});
+
+	test.each([
+		['second', '2026-12-04T10:12:00Z', 998, 2_674_080, 2_678_400],
+		['second', '2026-12-20T10:00:00Z', 482, 1_292_400, 2_678_400],
+		['minute', '2026-12-04T10:12:00Z', 998, 44_568, 44_640],
+		['hour', '2026-12-04T10:12:00Z', 998, 743, 744],
+		['hour', '2026-12-20T10:00:00Z', 482, 359, 744],
+		['day', '2026-12-04T10:12:00Z', 1000, 31, 31],
+		['day', '2026-12-20T10:00:00Z', 483, 15, 31],
+	] as const)('counts the whole %j gone by at %j as used', async (
+		creditTimeUnit,
+		creditedAt,
+		creditCents,
+		unusedUnits,
+		periodUnits,
+	) => {
+		await database('subscriptions').insert({
+			plan: 1,
+			date_created: new Date('2026-12-04T09:00:00Z'),
+			date_updated: new Date('2026-12-04T09:00:00Z'),
+			payer: 'user-1',
+			provider: 'stripe',
+			provider_subscription_id: 'sub_1',
+			status: 'canceled',
+			cancel_at_period_end: true,
+			current_period_start: new Date('2026-12-04T09:00:00Z'),
+			current_period_end: new Date('2027-01-04T09:00:00Z'),
+		});
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 10,
+			currency: 'EUR',
+			date_issued: new Date('2026-12-04T09:00:00Z'),
+			date_updated: new Date('2026-12-04T09:00:00Z'),
+		});
+
+		await expect(readResubscribeCredit(database, {
+			creditTimeUnit,
+			payerId: 'user-1',
+			currency: 'EUR',
+			creditedAt: new Date(creditedAt),
+		})).resolves.toEqual({
+			creditCents,
+			creditShares: [
+				{
+					subscriptionId: 1,
+					planName: 'Pro',
+					creditCents,
+					sourceCents: creditCents,
+					sourceCurrency: 'EUR',
+					exchangeRate: null,
+					exchangeRateId: null,
+					unusedUnits,
+					periodUnits,
 				},
 			],
 			uncreditedShares: [],
@@ -192,6 +260,7 @@ describe('readResubscribeCredit', () => {
 		});
 
 		await expect(readResubscribeCredit(database, {
+			creditTimeUnit: 'day',
 			payerId: 'user-1',
 			currency: 'EUR',
 			creditedAt: new Date('2026-11-13T00:00:00Z'),
@@ -206,6 +275,8 @@ describe('readResubscribeCredit', () => {
 					sourceCurrency: 'EUR',
 					exchangeRate: null,
 					exchangeRateId: null,
+					unusedUnits: 18,
+					periodUnits: 30,
 				},
 			],
 			uncreditedShares: [],
@@ -245,6 +316,7 @@ describe('readResubscribeCredit', () => {
 		]);
 
 		await expect(readResubscribeCredit(database, {
+			creditTimeUnit: 'day',
 			payerId: 'user-1',
 			currency: 'EUR',
 			creditedAt: new Date('2026-11-13T00:00:00Z'),
@@ -260,6 +332,8 @@ describe('readResubscribeCredit', () => {
 					sourceCurrency: 'USD',
 					exchangeRate: 0.8333333333333334,
 					exchangeRateId: 1,
+					unusedUnits: 18,
+					periodUnits: 30,
 				},
 			],
 			uncreditedShares: [],
@@ -292,6 +366,7 @@ describe('readResubscribeCredit', () => {
 		});
 
 		await expect(readResubscribeCredit(database, {
+			creditTimeUnit: 'day',
 			payerId: 'user-1',
 			currency: 'EUR',
 			creditedAt: new Date('2026-11-13T00:00:00Z'),
@@ -362,6 +437,7 @@ describe('readResubscribeCredit', () => {
 		await database('subscription_exchange_rates').insert(storedRates);
 
 		await expect(readResubscribeCredit(database, {
+			creditTimeUnit: 'day',
 			payerId: 'user-1',
 			currency: 'EUR',
 			creditedAt: new Date('2026-11-13T00:00:00Z'),
@@ -389,6 +465,7 @@ describe('readResubscribeCredit', () => {
 		});
 
 		await expect(readResubscribeCredit(database, {
+			creditTimeUnit: 'day',
 			payerId: 'user-1',
 			currency: 'EUR',
 			creditedAt: new Date('2026-11-13T00:00:00Z'),

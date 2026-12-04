@@ -78,6 +78,7 @@ describe('subscriptionsHook', () => {
 		await schedule.mock.calls[0]?.[1]();
 
 		expect(runSyncBatch).toHaveBeenCalledWith({
+			creditTimeUnit: 'day',
 			database: 'database',
 			enabledProviders: new Map(),
 			logger,

@@ -92,6 +92,7 @@ describe('syncSubscription', () => {
 		const logger = { warn: vi.fn(), error: vi.fn() };
 
 		const syncedSubscription = await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger,
@@ -216,6 +217,7 @@ describe('syncSubscription', () => {
 		};
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -300,6 +302,7 @@ describe('syncSubscription', () => {
 		const accessService = { createOne: vi.fn(), updateOne: vi.fn() };
 
 		const syncedSubscription = await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -370,6 +373,7 @@ describe('syncSubscription', () => {
 		const accessService = { createOne: vi.fn(), updateOne: vi.fn() };
 
 		const syncedSubscription = await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -439,6 +443,7 @@ describe('syncSubscription', () => {
 		const accessService = { createOne: vi.fn(), deleteOne: vi.fn() };
 
 		const syncedSubscription = await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -520,6 +525,7 @@ describe('syncSubscription', () => {
 		const accessService = { createOne: vi.fn(), deleteOne: vi.fn() };
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -617,6 +623,7 @@ describe('syncSubscription', () => {
 		};
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -706,6 +713,7 @@ describe('syncSubscription', () => {
 		};
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider:
 				subscriptionProvider as unknown as SubscriptionProvider,
@@ -768,6 +776,7 @@ describe('syncSubscription', () => {
 		const syncLogger = { warn: vi.fn(), error: vi.fn() };
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {
 				cancelAtPeriodEnd: vi.fn(),
@@ -855,6 +864,7 @@ describe('syncSubscription', () => {
 		const accessService = { deleteOne: vi.fn() };
 
 		const syncedSubscription = await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -946,6 +956,7 @@ describe('syncSubscription', () => {
 		const accessService = { createOne: vi.fn(), updateOne: vi.fn() };
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -1031,6 +1042,7 @@ describe('syncSubscription', () => {
 		const accessService = { createOne: vi.fn(), updateOne: vi.fn() };
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -1064,6 +1076,7 @@ describe('syncSubscription', () => {
 
 	test('refuses a resume of a row not stored', async () => {
 		const syncing = syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -1115,6 +1128,7 @@ describe('syncSubscription', () => {
 			});
 
 			const syncing = syncSubscription({
+				creditTimeUnit: 'day',
 				trx: database,
 				subscriptionProvider: {} as SubscriptionProvider,
 				logger: { warn: vi.fn(), error: vi.fn() },
@@ -1173,6 +1187,7 @@ describe('syncSubscription', () => {
 			.insert({ id: 'access-1', user: 'user-1', policy: 'policy-1' });
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -1230,6 +1245,7 @@ describe('syncSubscription', () => {
 			.insert({ subscription: 1, user: 'user-1' });
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -1338,6 +1354,7 @@ describe('syncSubscription', () => {
 			const logger = { warn: vi.fn(), error: vi.fn() };
 
 			await syncSubscription({
+				creditTimeUnit: 'day',
 				trx: database,
 				subscriptionProvider: {} as SubscriptionProvider,
 				logger,
@@ -1404,6 +1421,7 @@ describe('syncSubscription', () => {
 			const logger = { warn: vi.fn(), error: vi.fn() };
 
 			await syncSubscription({
+				creditTimeUnit: 'day',
 				trx: database,
 				subscriptionProvider: {} as SubscriptionProvider,
 				logger,
@@ -1456,6 +1474,7 @@ describe('syncSubscription', () => {
 		const logger = { warn: vi.fn(), error: vi.fn() };
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger,
@@ -1502,6 +1521,7 @@ describe('syncSubscription', () => {
 		});
 
 		const syncing = syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -1561,6 +1581,7 @@ describe('syncSubscription', () => {
 		const logger = { warn: vi.fn(), error: vi.fn() };
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger,
@@ -1624,6 +1645,7 @@ describe('syncSubscription', () => {
 		};
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -1691,6 +1713,7 @@ describe('syncSubscription', () => {
 		const accessService = { deleteOne: vi.fn() };
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider:
 				subscriptionProvider as unknown as SubscriptionProvider,
@@ -1767,6 +1790,7 @@ describe('syncSubscription', () => {
 		const subscriptionProvider = { cancelAtPeriodEnd: vi.fn() };
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider:
 				subscriptionProvider as unknown as SubscriptionProvider,
@@ -1827,6 +1851,7 @@ describe('syncSubscription', () => {
 		const accessService = { deleteOne: vi.fn() };
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider:
 				subscriptionProvider as unknown as SubscriptionProvider,
@@ -1886,6 +1911,7 @@ describe('syncSubscription', () => {
 		const subscriptionProvider = { cancelAtPeriodEnd: vi.fn() };
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider:
 				subscriptionProvider as unknown as SubscriptionProvider,
@@ -1979,6 +2005,7 @@ describe('syncSubscription with a checkout credit', () => {
 		};
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -2032,6 +2059,99 @@ describe('syncSubscription with a checkout credit', () => {
 					current_period_start: 1_794_528_000_000,
 					current_period_end: 1_797_120_000_000,
 				},
+			]);
+	});
+
+	test.each([
+		['day', 6],
+		['second', 5.83],
+	] as const)('applies the unused time in whole %j: %j', async (
+		creditTimeUnit,
+		appliedAmount,
+	) => {
+		await database('subscription_plans').insert({
+			code: 'pro',
+			name: 'Pro',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+			beneficiaries_max: 1,
+		});
+
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'stripe',
+				provider_subscription_id: 'sub_old',
+				status: 'active',
+				cancel_at_period_end: true,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'mollie',
+				status: 'pending',
+				checkout_credit: '6.00',
+				cancel_at_period_end: false,
+			},
+		]);
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 10,
+			currency: 'EUR',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await database('subscription_beneficiaries').insert([
+			{ subscription: 1, user: 'user-1', access: 'access-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		await syncSubscription({
+			creditTimeUnit,
+			trx: database,
+			subscriptionProvider: {} as SubscriptionProvider,
+			logger: { warn: vi.fn(), error: vi.fn() },
+			accessService: {
+				createOne: vi.fn().mockResolvedValue('access-2'),
+				deleteOne: vi.fn(),
+			} as unknown as AbstractService,
+			providerName: 'mollie',
+			providerSubscription: {
+				subscriptionId: 'sub_new',
+				customerId: 'cst_1',
+				status: 'active',
+				currentPeriodStart: new Date('2026-11-13T12:00:00Z'),
+				currentPeriodEnd: new Date('2026-12-13T12:00:00Z'),
+				cancelAtPeriodEnd: false,
+				directusSubscription: 2,
+				billing: {
+					amountCents: 1000,
+					currency: 'EUR',
+					interval: { months: 1, days: 0 },
+				},
+			},
+			syncedAt: new Date('2026-11-13T12:00:00Z'),
+		});
+
+		expect(await database('subscription_events')
+			.select('subscription', 'source', 'amount')
+			.where('source', 'credit_applied'))
+			.toEqual([
+				{ subscription: 1, source: 'credit_applied', amount: appliedAmount },
 			]);
 	});
 
@@ -2115,6 +2235,7 @@ describe('syncSubscription with a checkout credit', () => {
 		]);
 
 		await syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -2192,6 +2313,7 @@ describe('syncSubscription with a checkout credit', () => {
 		const accessService = { createOne: vi.fn(), deleteOne: vi.fn() };
 
 		await expect(syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },
@@ -2307,6 +2429,7 @@ describe('syncSubscription with a checkout credit', () => {
 		};
 
 		await expect(syncSubscription({
+			creditTimeUnit: 'day',
 			trx: database,
 			subscriptionProvider: {} as SubscriptionProvider,
 			logger: { warn: vi.fn(), error: vi.fn() },

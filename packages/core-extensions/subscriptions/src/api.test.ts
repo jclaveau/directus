@@ -30,6 +30,7 @@ describe('bundle api', () => {
 					SUBSCRIPTIONS_STRIPE_WEBHOOK_SECRET: { type: 'string' },
 					SUBSCRIPTIONS_STRIPE_PUBLISHABLE_KEY: { type: 'string' },
 					SUBSCRIPTIONS_CHECKOUT_UI: { type: 'string' },
+					SUBSCRIPTIONS_CREDIT_TIME_UNIT: { type: 'string' },
 					SUBSCRIPTIONS_MOLLIE_API_KEY: { type: 'string' },
 					SUBSCRIPTIONS_MOLLIE_WEBHOOK_SECRETS: { type: 'string' },
 					SUBSCRIPTIONS_MOLLIE_ACCESS_TOKEN: { type: 'string' },

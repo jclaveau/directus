@@ -659,6 +659,7 @@ describe('subscriptionsEndpoint', () => {
 		});
 
 		expect(createCheckout).toHaveBeenCalledWith({
+			creditTimeUnit: 'day',
 			database: 'database',
 			enabledProviders: new Map(),
 			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
@@ -716,6 +717,7 @@ describe('subscriptionsEndpoint', () => {
 		});
 
 		expect(previewCheckout).toHaveBeenCalledWith({
+			creditTimeUnit: 'day',
 			database: 'database',
 			userId: 'user-1',
 			requestBody: { plan: 'pro', provider: 'mollie' },
@@ -808,6 +810,7 @@ describe('subscriptionsEndpoint', () => {
 		expect(checkoutResponse.status).toBe(403);
 
 		expect(createCheckout).toHaveBeenCalledWith({
+			creditTimeUnit: 'day',
 			database: 'database',
 			enabledProviders: new Map(),
 			checkoutUrlAllowList: [],

@@ -94,6 +94,7 @@ describe('createCheckout', () => {
 			});
 
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -184,6 +185,7 @@ describe('createCheckout', () => {
 		]);
 
 		await createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -238,6 +240,7 @@ describe('createCheckout', () => {
 			});
 
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['mollie', {
@@ -282,6 +285,7 @@ describe('createCheckout', () => {
 		['9.90', null],
 	])('stores a custom_amount of %j as %j', async (customAmount, storedAmount) => {
 		await createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -346,6 +350,7 @@ describe('createCheckout', () => {
 		const stripeCheckout = vi.fn();
 
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -411,6 +416,7 @@ describe('createCheckout', () => {
 		});
 
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -483,6 +489,7 @@ describe('createCheckout', () => {
 		const stripeCheckout = vi.fn();
 
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -553,6 +560,7 @@ describe('createCheckout', () => {
 		]);
 
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -578,6 +586,7 @@ describe('createCheckout', () => {
 
 	test('hands the in-page form its client token', async () => {
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -604,6 +613,7 @@ describe('createCheckout', () => {
 
 	test('stores the customer the checkout\'s payment is listed under', async () => {
 		await createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['mollie', {
@@ -633,6 +643,7 @@ describe('createCheckout', () => {
 		const checkoutLogger = { warn: vi.fn() };
 
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['mollie', {
@@ -663,6 +674,7 @@ describe('createCheckout', () => {
 
 	test('refuses the public', async () => {
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map(),
 			checkoutUrlAllowList: [],
@@ -760,6 +772,7 @@ describe('createCheckout', () => {
 		const stripeCheckout = vi.fn();
 
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -779,6 +792,7 @@ describe('createCheckout', () => {
 
 	test('reads a body that is no object as an empty one', async () => {
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map(),
 			checkoutUrlAllowList: [],
