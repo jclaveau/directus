@@ -1,3 +1,4 @@
+import { InvalidQueryError } from '@directus/errors';
 import type { DeepPartial, Query, SchemaOverview } from '@directus/types';
 import { expect, test } from 'vitest';
 import { extractFieldsFromQuery } from './extract-fields-from-query.js';
@@ -191,10 +192,10 @@ test('Refuses a filter on a field of directus_users computed after the read', ()
 			fieldMap,
 			{ relations: [] } as unknown as SchemaOverview,
 		);
-	}).toThrow(new Error(
-		'Invalid query. "primary_email" of "directus_users" is computed after the'
-		+ ' read, so it can\'t be filtered, sorted, grouped or aggregated.',
-	));
+	}).toThrow(new InvalidQueryError({
+		reason: '"primary_email" of "directus_users" is computed after the'
+			+ ' read, so it can\'t be filtered, sorted, grouped or aggregated',
+	}));
 });
 
 test('Refuses a sort on a field of directus_users computed after the read', () => {
@@ -207,10 +208,10 @@ test('Refuses a sort on a field of directus_users computed after the read', () =
 			fieldMap,
 			{ relations: [] } as unknown as SchemaOverview,
 		);
-	}).toThrow(new Error(
-		'Invalid query. "primary_identifier" of "directus_users" is computed after'
-		+ ' the read, so it can\'t be filtered, sorted, grouped or aggregated.',
-	));
+	}).toThrow(new InvalidQueryError({
+		reason: '"primary_identifier" of "directus_users" is computed after'
+			+ ' the read, so it can\'t be filtered, sorted, grouped or aggregated',
+	}));
 });
 
 test('Refuses a group on a field of directus_users computed after the read', () => {
@@ -223,10 +224,10 @@ test('Refuses a group on a field of directus_users computed after the read', () 
 			fieldMap,
 			{ relations: [] } as unknown as SchemaOverview,
 		);
-	}).toThrow(new Error(
-		'Invalid query. "primary_identifier" of "directus_users" is computed after'
-		+ ' the read, so it can\'t be filtered, sorted, grouped or aggregated.',
-	));
+	}).toThrow(new InvalidQueryError({
+		reason: '"primary_identifier" of "directus_users" is computed after'
+			+ ' the read, so it can\'t be filtered, sorted, grouped or aggregated',
+	}));
 });
 
 test('Refuses a filter on a computed field of directus_users via an m2o', () => {
@@ -247,10 +248,10 @@ test('Refuses a filter on a computed field of directus_users via an m2o', () => 
 				],
 			} as unknown as SchemaOverview,
 		);
-	}).toThrow(new Error(
-		'Invalid query. "primary_email" of "directus_users" is computed after the'
-		+ ' read, so it can\'t be filtered, sorted, grouped or aggregated.',
-	));
+	}).toThrow(new InvalidQueryError({
+		reason: '"primary_email" of "directus_users" is computed after the'
+			+ ' read, so it can\'t be filtered, sorted, grouped or aggregated',
+	}));
 });
 
 test('Reads a field named primary_email outside directus_users', () => {

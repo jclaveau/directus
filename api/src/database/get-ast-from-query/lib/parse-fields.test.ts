@@ -1,6 +1,6 @@
 import { SchemaBuilder } from '@directus/schema-builder';
 
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { Client_SQLite3 } from '../../run-ast/lib/apply-query/mock.js';
 import { fetchAllowedFields } from '../../../permissions/modules/fetch-allowed-fields/fetch-allowed-fields.js';
 import { fetchPolicies } from '../../../permissions/lib/fetch-policies.js';
@@ -13,6 +13,11 @@ vi.mock('../../../permissions/modules/fetch-allowed-fields/fetch-allowed-fields.
 vi.mock('../../../permissions/lib/fetch-policies.js');
 
 const fetchAllowedFieldsMock = vi.mocked(fetchAllowedFields);
+
+// An admin test's unconsumed mockResolvedValueOnce would feed the next test.
+beforeEach(() => {
+	fetchAllowedFieldsMock.mockReset();
+});
 
 const accountability = {
 	admin: true,

@@ -99,8 +99,8 @@ Feature: A user's primary email and identifier are computed from their identitie
       | <mail> | <mail-user> | email  | ada-<run>@x.test | ada-<run>@x.test | true    |
     And a user whose token is <reader-token> may read:
       | collection               | fields                          | permissions         |
-      | directus_users           | *                               | {}                  |
-      | directus_user_identities | *                               | kind: {_eq: email}  |
+      | directus_users           | '*'                             | {}                  |
+      | directus_user_identities | '*'                             | kind: {_eq: email}  |
       | directus_user_identities | kind,email,primary,date_created | kind: {_neq: email} |
     Then these requests get these responses:
       | request                  | response                                 |

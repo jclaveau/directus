@@ -2556,7 +2556,7 @@ describe('listCacheEntries', () => {
 		];
 
 		await expect(listCacheEntries()).resolves.toMatchObject([
-			{ user: { id: 'u-k1', email: null, name: 'Unknown User' } },
+			{ user: { id: 'u-k1', email: null, name: 'github:12345' } },
 			{ user: { id: 'u-k2', email: null, name: 'Unknown User' } },
 		]);
 	});

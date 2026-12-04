@@ -3005,17 +3005,24 @@ function toCacheEntryUser(
 	const identityKind = (row['user_identity_kind'] as string | null) ?? null;
 	const identityValue = (row['user_identity_value'] as string | null) ?? null;
 
+	const identityEmail = identityKind === EMAIL_IDENTITY_KIND
+		? identityValue
+		: null;
+
 	return {
 		id: userId,
-		email: identityKind === EMAIL_IDENTITY_KIND
-			? identityValue
-			: null,
+		email: identityEmail,
 		name: userName({
 			first_name: (row['user_first_name'] as string | null) ?? null,
 			last_name: (row['user_last_name'] as string | null) ?? null,
 			identities: identityKind === null
 				? []
-				: [{ kind: identityKind, value: identityValue ?? '', primary: true }] as any,
+				: [{
+					kind: identityKind,
+					value: identityValue ?? '',
+					email: identityEmail,
+					primary: true,
+				}] as any,
 		}),
 	};
 }
