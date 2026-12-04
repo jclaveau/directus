@@ -148,3 +148,57 @@ Feature: A user's primary email and identifier are computed from their identitie
       |                                  |         aggregated.              |
       |                                  |       extensions:                |
       |                                  |         code: INVALID_QUERY      |
+
+  Scenario: a reader who may not read the identities is refused the computed fields
+    Given the rows of directus_users:
+      | id     |
+      | <user> |
+    And the rows of directus_user_identities:
+      | id     | user   | kind  | value            | email            | primary |
+      | <mail> | <user> | email | ada-<run>@x.test | ada-<run>@x.test | true    |
+    And a user whose token is <reader-token> may read:
+      | collection               | fields                                | permissions |
+      | directus_users           | id,primary_email,primary_identifier   | {}          |
+      | directus_user_identities | '*'                                   | {}          |
+    Then these requests get these responses:
+      | request                  | response                                  |
+      | as: <reader-token>       | code: 403                                 |+
+      | method: GET              | body:                                     |
+      | path: /users/<user>      |   errors:                                 |
+      | query:                   |     - message: >-                         |
+      |   fields:                |         You don't have permission to      |
+      |     - primary_email      |         access field "primary_email" in   |
+      |                          |         collection "directus_users" or it |
+      |                          |         does not exist. Queried in root.  |
+      |                          |       extensions:                         |
+      |                          |         code: FORBIDDEN                   |
+
+  Scenario: a reader who may not read the identities' value is refused the identifier
+    Given the rows of directus_users:
+      | id     |
+      | <user> |
+    And the rows of directus_user_identities:
+      | id     | user   | kind  | value            | email            | primary |
+      | <mail> | <user> | email | ada-<run>@x.test | ada-<run>@x.test | true    |
+    And a user whose token is <reader-token> may read:
+      | collection               | fields                          | permissions |
+      | directus_users           | '*'                             | {}          |
+      | directus_user_identities | kind,email,primary,date_created | {}          |
+    Then these requests get these responses:
+      | request                  | response                                    |
+      | as: <reader-token>       | code: 200                                   |+
+      | method: GET              | body:                                       |
+      | path: /users/<user>      |   data:                                     |
+      | query:                   |     primary_email: ada-<run>@x.test         |
+      |   fields:                |                                             |
+      |     - primary_email      |                                             |
+      | as: <reader-token>       | code: 403                                   |+
+      | method: GET              | body:                                       |
+      | path: /users/<user>      |   errors:                                   |
+      | query:                   |     - message: >-                           |
+      |   fields:                |         You don't have permission to access |
+      |     - primary_identifier |         field "primary_identifier" in       |
+      |                          |         collection "directus_users" or it   |
+      |                          |         does not exist. Queried in root.    |
+      |                          |       extensions:                           |
+      |                          |         code: FORBIDDEN                     |

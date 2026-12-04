@@ -66,7 +66,10 @@ describe('up', () => {
 		]);
 	});
 
-	it('rewrites the users permissions naming email (11 A, 37 B, 103 A)', async () => {
+	it(oneLine`
+		maps each dropped column a users read lists on its own, each permission
+		with its own rule (11 A, 37 B, 103 A, 109 B)
+	`, async () => {
 		tracker.on.select('directus_permissions').response([
 			{
 				id: 1,
@@ -76,25 +79,53 @@ describe('up', () => {
 				fields: 'first_name,email',
 			},
 			{
-				id: 2,
+				id: 3,
 				policy: 'editor',
-				action: 'update',
-				permissions: null,
+				action: 'read',
+				permissions: { status: { _eq: 'active' } },
 				fields: 'email',
 			},
 			{
-				id: 3,
+				id: 4,
 				policy: 'viewer',
 				action: 'read',
 				permissions: null,
 				fields: '*',
 			},
 			{
-				id: 4,
+				id: 5,
 				policy: 'guest',
 				action: 'read',
 				permissions: null,
 				fields: 'first_name',
+			},
+			{
+				id: 6,
+				policy: 'support',
+				action: 'read',
+				permissions: null,
+				fields: 'id,external_identifier',
+			},
+			{
+				id: 7,
+				policy: 'auditor',
+				action: 'read',
+				permissions: null,
+				fields: 'provider,id',
+			},
+			{
+				id: 8,
+				policy: 'mailer',
+				action: 'read',
+				permissions: null,
+				fields: 'email,first_name,external_identifier',
+			},
+			{
+				id: 9,
+				policy: 'linker',
+				action: 'read',
+				permissions: null,
+				fields: 'external_identifier,provider',
 			},
 		]);
 
@@ -106,8 +137,12 @@ describe('up', () => {
 		await up(db);
 
 		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
-			['first_name,identities,primary_email,primary_identifier', 1],
-			['identities', 2],
+			['first_name,identities,primary_email', 1],
+			['identities,primary_email', 3],
+			['id,identities', 6],
+			['identities,id', 7],
+			['identities,primary_email,primary_identifier,first_name', 8],
+			['identities', 9],
 		]);
 
 		expect(tracker.history.insert.map((query) => query.bindings)).toStrictEqual([
@@ -129,13 +164,129 @@ describe('up', () => {
 				'read',
 				'directus_user_identities',
 				'id,kind,value,email,primary,date_created',
-				'{"kind":{"_eq":"email"}}',
-				'viewer',
+				'{"_and":[{"user":{"status":{"_eq":"active"}}},'
+				+ '{"kind":{"_eq":"email"}}]}',
+				'editor',
 				'read',
 				'directus_user_identities',
 				'id,kind,email,primary,date_created',
-				'{"kind":{"_neq":"email"}}',
+				'{"_and":[{"user":{"status":{"_eq":"active"}}},'
+				+ '{"kind":{"_neq":"email"}}]}',
+				'editor',
+			],
+			[
+				'read',
+				'directus_user_identities',
+				'id,kind,value,email,primary,date_created',
+				'{}',
 				'viewer',
+			],
+			[
+				'read',
+				'directus_user_identities',
+				'id,kind,value,primary,date_created',
+				'{"kind":{"_neq":"email"}}',
+				'support',
+			],
+			[
+				'read',
+				'directus_user_identities',
+				'id,kind,primary,date_created',
+				'{}',
+				'auditor',
+			],
+			[
+				'read',
+				'directus_user_identities',
+				'id,kind,value,email,primary,date_created',
+				'{}',
+				'mailer',
+			],
+			[
+				'read',
+				'directus_user_identities',
+				'id,kind,primary,date_created',
+				'{"kind":{"_eq":"email"}}',
+				'linker',
+				'read',
+				'directus_user_identities',
+				'id,kind,value,primary,date_created',
+				'{"kind":{"_neq":"email"}}',
+				'linker',
+			],
+		]);
+	});
+
+	it(oneLine`
+		drops external_identifier and provider from a users write, its email
+		becoming identities (11 A, 109 B)
+	`, async () => {
+		tracker.on.select('directus_permissions').response([
+			{
+				id: 2,
+				policy: 'editor',
+				action: 'update',
+				permissions: null,
+				fields: 'email',
+			},
+			{
+				id: 10,
+				policy: 'linker',
+				action: 'update',
+				permissions: null,
+				fields: 'first_name,external_identifier,provider',
+			},
+		]);
+
+		tracker.on.select('directus_users').response([]);
+		tracker.on.update('directus_permissions').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
+			['identities', 2],
+			['first_name', 10],
+		]);
+
+		expect(tracker.history.insert).toStrictEqual([]);
+	});
+
+	it(oneLine`
+		grants a policy an identity read once when two of its users reads map
+		to it (109 B)
+	`, async () => {
+		tracker.on.select('directus_permissions').response([
+			{
+				id: 7,
+				policy: 'auditor',
+				action: 'read',
+				permissions: null,
+				fields: 'provider,id',
+			},
+			{
+				id: 11,
+				policy: 'auditor',
+				action: 'read',
+				permissions: null,
+				fields: 'provider',
+			},
+		]);
+
+		tracker.on.select('directus_users').response([]);
+		tracker.on.update('directus_permissions').response([]);
+		tracker.on.insert('directus_permissions').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.insert.map((query) => query.bindings)).toStrictEqual([
+			[
+				'read',
+				'directus_user_identities',
+				'id,kind,primary,date_created',
+				'{}',
+				'auditor',
 			],
 		]);
 	});
@@ -279,14 +430,8 @@ describe('up', () => {
 				'read',
 				'directus_user_identities',
 				'id,kind,value,email,primary,date_created',
-				'{"_and":[{"user":{"identities":{"_some":{"email":'
-				+ '{"_ends_with":"@x.test"}}}}},{"kind":{"_eq":"email"}}]}',
-				'staff',
-				'read',
-				'directus_user_identities',
-				'id,kind,email,primary,date_created',
-				'{"_and":[{"user":{"identities":{"_some":{"email":'
-				+ '{"_ends_with":"@x.test"}}}}},{"kind":{"_neq":"email"}}]}',
+				'{"user":{"identities":{"_some":{"email":'
+				+ '{"_ends_with":"@x.test"}}}}}',
 				'staff',
 			],
 		]);
