@@ -167,6 +167,7 @@ describe('syncSubscription', () => {
 			status: 'active',
 			current_period_start: null,
 			checkout_credit: null,
+			checkout_exchange_rate: null,
 			current_period_end: 1_796_083_200_000,
 			cancel_at_period_end: 0,
 			user_updated: null,
@@ -254,6 +255,7 @@ describe('syncSubscription', () => {
 			status: 'past_due',
 			current_period_start: null,
 			checkout_credit: null,
+			checkout_exchange_rate: null,
 			current_period_end: 1_796_083_200_000,
 			cancel_at_period_end: 0,
 			user_updated: null,
@@ -659,6 +661,7 @@ describe('syncSubscription', () => {
 			custom_amount: null,
 			billing_mismatch: null,
 			checkout_credit: null,
+			checkout_exchange_rate: null,
 		}]);
 
 		expect(await database('subscription_managers').where('subscription', 3))
@@ -2313,7 +2316,8 @@ describe('selectStoredSubscription', () => {
 					+ ' "provider_subscription_id", "status",'
 					+ ' "current_period_start", "current_period_end",'
 					+ ' "cancel_at_period_end", "custom_amount",'
-					+ ' "checkout_credit" from "subscriptions"'
+					+ ' "checkout_credit", "checkout_exchange_rate"'
+					+ ' from "subscriptions"'
 					+ ' where "provider" = $1 and "provider_subscription_id" = $2'
 					+ ' limit $3 for update',
 				bindings: ['mollie', 'sub_1', 1],
