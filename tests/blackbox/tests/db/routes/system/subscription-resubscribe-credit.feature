@@ -44,6 +44,7 @@ Feature: A user's ending subscription credits its unused time to the next one
       | amount             | 0.10            |
       | currency           | EUR             |
       | date_issued        | 2000-01-01      |
+      | date_updated       | 2000-01-01      |
     When these requests get these responses:
       | request                               | response                         |
       | as: payer-<id>-token                  | code: 200                        |+

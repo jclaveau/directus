@@ -68,6 +68,7 @@ describe('readResubscribeCredit', () => {
 			{
 				plan: 1,
 				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
 				payer: 'user-1',
 				provider: 'stripe',
 				provider_subscription_id: 'sub_1',
@@ -79,6 +80,7 @@ describe('readResubscribeCredit', () => {
 			{
 				plan: 1,
 				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
 				payer: 'user-1',
 				provider: 'mollie',
 				provider_subscription_id: 'sub_2',
@@ -90,6 +92,7 @@ describe('readResubscribeCredit', () => {
 			{
 				plan: 2,
 				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
 				payer: 'user-1',
 				provider: 'stripe',
 				provider_subscription_id: 'sub_3',
@@ -109,6 +112,7 @@ describe('readResubscribeCredit', () => {
 				amount: 10,
 				currency: 'EUR',
 				date_issued: new Date('2026-11-01T00:00:00Z'),
+				date_updated: new Date('2026-11-01T00:00:00Z'),
 			};
 		}));
 
@@ -135,6 +139,7 @@ describe('readResubscribeCredit', () => {
 		await database('subscriptions').insert({
 			plan: 1,
 			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
 			payer: 'user-1',
 			provider: 'stripe',
 			provider_subscription_id: 'sub_1',

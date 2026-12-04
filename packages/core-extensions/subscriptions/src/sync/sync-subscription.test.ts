@@ -1920,6 +1920,7 @@ describe('syncSubscription with a checkout credit', () => {
 			{
 				plan: 1,
 				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
 				payer: 'user-1',
 				provider: 'stripe',
 				provider_subscription_id: 'sub_old',
@@ -1931,6 +1932,7 @@ describe('syncSubscription with a checkout credit', () => {
 			{
 				plan: 1,
 				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
 				payer: 'user-1',
 				provider: 'mollie',
 				status: 'pending',
@@ -1946,6 +1948,7 @@ describe('syncSubscription with a checkout credit', () => {
 			amount: 10,
 			currency: 'EUR',
 			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
 		});
 
 		await database('subscription_managers').insert([
@@ -2037,6 +2040,7 @@ describe('syncSubscription with a checkout credit', () => {
 		await database('subscriptions').insert({
 			plan: 1,
 			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
 			payer: 'user-1',
 			provider: 'stripe',
 			provider_subscription_id: 'sub_old',
@@ -2110,6 +2114,7 @@ describe('closeMissingSubscription', () => {
 		await database('subscriptions').insert({
 			plan: 1,
 			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
 			provider: 'stripe',
 			provider_customer_id: 'cus_1',
 			provider_subscription_id: 'sub_1',
