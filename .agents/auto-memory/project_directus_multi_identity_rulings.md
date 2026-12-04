@@ -1008,3 +1008,15 @@ of 101 A only serves legacy rows and generic-ItemsService writes.
 If 99 A is built, a relational template in a consumer collection should target
 `{{user.primary_email}}` instead, while the users list keeps `identities.email` (jean:
 "multiple addresses shown in the users lists, primary_email enough in consumer models").
+
+## Rulings 99 A + 100 B (jean 2026-12-04; settled, NOT a build go)
+99 A: `directus_users.primary_email` is computed at read time, no column (filled like
+`withVerifiedEmail`; cache tag on `directus_user_identities`; refused in filter/sort
+with a 400 naming it; read gated on `identities.email`). Users lists keep
+`identities.email` (all addresses); consumer models use `primary_email`.
+100 B: `primary_email` = the first identity holding an email, primary first
+(`FIRST_IDENTITY_ORDER`), so an email-less SSO primary (GitHub private email, Discord
+phone account) does not null it. Null left only for an account with no email at all
+(0 identities only reachable through a consumer's soft delete; 23 A refuses create).
+Rejected for core: dropping identities on `status: archived` (archive is reversible;
+an unarchived 0-identity account is a bug per 23). Asked next: 103 primary_identifier.
