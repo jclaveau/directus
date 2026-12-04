@@ -508,7 +508,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 				)
 				.forUpdate();
 
-		const deletedIds = keys.map((key) => String(key));
+		// Postgres matches a uuid key in any case and returns it lower-case
+		const deletedIds = keys.map((key) => String(key).toLowerCase());
 
 		const lastRow = accountRows.find((accountRow) => {
 			return deletedIds.includes(accountRow.id)
@@ -525,14 +526,14 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			});
 		}
 
-		const primaryRow = accountRows.find((accountRow) => {
+		const deletedPrimaryRow = accountRows.find((accountRow) => {
 			return accountRow.primary && deletedIds.includes(accountRow.id);
 		});
 
-		if (primaryRow !== undefined) {
+		if (deletedPrimaryRow !== undefined) {
 			throw new InvalidPayloadError({
-				reason: `The identity ${JSON.stringify(primaryRow.id)} is the account's`
-					+ ' primary identity: flag another one primary first',
+				reason: `The identity ${JSON.stringify(deletedPrimaryRow.id)} is the`
+					+ ' account\'s primary identity: flag another one primary first',
 			});
 		}
 	}

@@ -312,6 +312,8 @@ export class UsersService extends ItemsService {
 			});
 		}
 
+		// Read unlocked before the users' transaction: an identity flagged primary
+		// meanwhile is unflagged by this write, leaving the account none
 		refusePrimaryUnflag(namedRows, nestedIdentities.updated);
 	}
 
