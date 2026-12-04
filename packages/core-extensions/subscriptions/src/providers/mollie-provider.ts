@@ -15,6 +15,7 @@ import {
 	WebhookSignatureError,
 	WebhookUnreadableError,
 } from '../errors.js';
+import { splitCheckoutCredit } from '../members/read-resubscribe-credit.js';
 import type { MollieSessionCreator } from './create-mollie-session.js';
 import { readDirectusSubscription } from './read-directus-subscription.js';
 import { readThrownMessage } from './read-thrown-message.js';
@@ -108,7 +109,7 @@ export function createMollieProvider(
 				{ customerId, subscriptionId },
 			);
 
-			const currentPeriodEnd = await readPeriodEnd(
+			const { currentPeriodStart, currentPeriodEnd } = await readPeriodBounds(
 				mollieClient,
 				mollieSubscription,
 			);
@@ -116,6 +117,7 @@ export function createMollieProvider(
 			return {
 				subscriptionId,
 				customerId,
+				currentPeriodStart,
 				status: normalizeMollieStatus(
 					mollieSubscription.status,
 					currentPeriodEnd,
@@ -223,10 +225,13 @@ export function createMollieProvider(
 		async createCheckout({
 			directusSubscription,
 			payerEmail,
-			amount,
+			amount: soldAmount,
 			planName,
 			redirectUrl,
+			creditCents,
 		}) {
+			const amount = takeCreditOff(soldAmount, creditCents);
+
 			const checkoutMetadata = {
 				directus_subscription: String(directusSubscription),
 			};
@@ -312,6 +317,7 @@ export function createMollieProvider(
 			amount,
 			directusSubscription,
 			interval,
+			coveredPeriods,
 		}) {
 			for await (const customerSubscription of mollieClient
 				.customerSubscriptions.iterate({ customerId })) {
@@ -334,7 +340,11 @@ export function createMollieProvider(
 					interval: mollieInterval,
 					description: `Subscription ${directusSubscription}`,
 					mandateId,
-					startDate: addMollieInterval(new Date(paidAt), mollieInterval)
+					startDate: addMollieInterval(
+						new Date(paidAt),
+						mollieInterval,
+						1 + (coveredPeriods ?? 0),
+					)
 						.toISOString()
 						.slice(0, 10),
 					metadata: { directus_subscription: String(directusSubscription) },
@@ -723,21 +733,47 @@ function mapMollieNotFound(
  * runs, else the newest paid payment plus one interval. A subscription canceled
  * before its first charge ends at its start date: the checkout's first payment
  * or the resumed subscription paid up to it. With neither, null.
+ *
+ * The period starts at the newest paid charge's creation, else one interval
+ * before its end: the checkout's first payment, on no subscription, paid it.
+ * TODO(#785): the SEPA schedule probe says whether Mollie anchors on createdAt
+ * or on paidAt; createdAt stands till it answers.
  */
-async function readPeriodEnd(
+async function readPeriodBounds(
 	mollieClient: MollieClient,
 	mollieSubscription: MollieSubscription,
-): Promise<Date | null> {
-	if (typeof mollieSubscription.nextPaymentDate === 'string') {
-		return new Date(`${mollieSubscription.nextPaymentDate}T00:00:00Z`);
-	}
-
+): Promise<{ currentPeriodStart: Date | null; currentPeriodEnd: Date | null }> {
 	const newestPaidPayment = await mollieClient.subscriptionPayments
 		.iterate({
 			customerId: mollieSubscription.customerId,
 			subscriptionId: mollieSubscription.id,
 		})
 		.find((molliePayment) => molliePayment.status === 'paid');
+
+	const currentPeriodEnd = readPeriodEnd(mollieSubscription, newestPaidPayment);
+
+	if (newestPaidPayment !== undefined) {
+		return {
+			currentPeriodStart: new Date(newestPaidPayment.createdAt),
+			currentPeriodEnd,
+		};
+	}
+
+	return {
+		currentPeriodStart: currentPeriodEnd === null
+			? null
+			: addMollieInterval(currentPeriodEnd, mollieSubscription.interval, -1),
+		currentPeriodEnd,
+	};
+}
+
+function readPeriodEnd(
+	mollieSubscription: MollieSubscription,
+	newestPaidPayment: { paidAt?: string } | undefined,
+): Date | null {
+	if (typeof mollieSubscription.nextPaymentDate === 'string') {
+		return new Date(`${mollieSubscription.nextPaymentDate}T00:00:00Z`);
+	}
 
 	if (newestPaidPayment?.paidAt === undefined) {
 		return typeof mollieSubscription.startDate === 'string'
@@ -748,7 +784,28 @@ async function readPeriodEnd(
 	return addMollieInterval(
 		new Date(newestPaidPayment.paidAt),
 		mollieSubscription.interval,
+		1,
 	);
+}
+
+/** Mollie sets the mandate up on a first payment above zero. */
+function takeCreditOff(
+	soldAmount: { currency: string; value: string },
+	creditCents: number | undefined,
+): { currency: string; value: string } {
+	if (creditCents === undefined) {
+		return soldAmount;
+	}
+
+	const { firstPaymentCents } = splitCheckoutCredit({
+		soldCents: Math.round(Number(soldAmount.value) * 100),
+		creditCents,
+	});
+
+	return {
+		currency: soldAmount.currency,
+		value: (firstPaymentCents / 100).toFixed(2),
+	};
 }
 
 function readMollieBilling(
@@ -789,8 +846,15 @@ function parseMollieInterval(mollieInterval: string) {
 	};
 }
 
-function addMollieInterval(startDate: Date, mollieInterval: string): Date {
-	const { intervalCount, intervalUnit } = parseMollieInterval(mollieInterval);
+/** `intervalTimes` intervals on: negative ones go back. */
+function addMollieInterval(
+	startDate: Date,
+	mollieInterval: string,
+	intervalTimes: number,
+): Date {
+	const parsedInterval = parseMollieInterval(mollieInterval);
+	const intervalUnit = parsedInterval.intervalUnit;
+	const intervalCount = parsedInterval.intervalCount * intervalTimes;
 	const endDate = new Date(startDate);
 
 	if (intervalUnit === 'month') {

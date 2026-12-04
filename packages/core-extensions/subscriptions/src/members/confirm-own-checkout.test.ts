@@ -2,6 +2,7 @@ import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
 import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
+import { addCreditColumns } from '../migrations/add-credit-columns.js';
 import {
 	createSubscriptionTables,
 } from '../migrations/create-subscription-tables.js';
@@ -25,6 +26,7 @@ beforeEach(async () => {
 	await database('directus_users').insert([{ id: 'user-1' }, { id: 'user-2' }]);
 	await createSubscriptionTables.config.up(database);
 	await addCheckoutColumns.config.up(database);
+	await addCreditColumns.config.up(database);
 
 	await database('subscription_plans').insert({
 		code: 'monthly',

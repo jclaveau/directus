@@ -18,6 +18,7 @@ import {
 	formatInterval,
 	isLiveSubscription,
 	composePickLine,
+	composePreviewLines,
 	isUnlockedPlan,
 	filterPeriodPlans,
 	groupPlanCards,
@@ -1155,5 +1156,22 @@ describe('readOtherProvider', () => {
 		['stripe', 'mollie'],
 	])('%j: %j', (providerName, otherProvider) => {
 		expect(readOtherProvider(providerName)).toBe(otherProvider);
+	});
+});
+
+describe('composePreviewLines', () => {
+	test('lists the first period, the unused time, then what is due today', () => {
+		expect(composePreviewLines({
+			currency: 'EUR',
+			lines: [
+				{ label: 'Pro', amount: '4.00' },
+				{ label: 'Unused time of plan Basic', amount: '-6.00' },
+			],
+			due_today: '2.00',
+		})).toEqual([
+			{ label: 'Pro', amountText: '4.00 €' },
+			{ label: 'Unused time of plan Basic', amountText: '-6.00 €' },
+			{ label: 'Due today', amountText: '2.00 €' },
+		]);
 	});
 });

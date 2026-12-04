@@ -251,6 +251,7 @@ export async function startFakeProviders() {
 								resource: 'payment',
 								id: mollieHolding.payment,
 								status: 'paid',
+								createdAt: mollieHolding.paid_at,
 								paidAt: mollieHolding.paid_at,
 							}],
 					},
@@ -451,6 +452,17 @@ export async function startFakeProviders() {
 		return { code: 200, body: composeStripeSession(stripeSession) };
 	}
 
+	// The customer a credited checkout opens, carrying its negative balance.
+	function createStripeCustomer(requestBody: string | null): FakeAnswer {
+		const directusSubscription = new URLSearchParams(requestBody ?? '')
+			.get('metadata[directus_subscription]')!;
+
+		return {
+			code: 200,
+			body: { id: `cus_credit_${directusSubscription}`, object: 'customer' },
+		};
+	}
+
 	function composeStripeSession(stripeSession: StripeSession) {
 		return {
 			id: stripeSession.session,
@@ -478,6 +490,10 @@ export async function startFakeProviders() {
 
 		if (checkoutMatch !== null && requestMethod === 'POST') {
 			return createMollieCheckout(checkoutMatch[1]!, requestBody);
+		}
+
+		if (requestPath === '/v1/customers' && requestMethod === 'POST') {
+			return createStripeCustomer(requestBody as string | null);
 		}
 
 		if (requestPath === '/v1/checkout/sessions' && requestMethod === 'POST') {

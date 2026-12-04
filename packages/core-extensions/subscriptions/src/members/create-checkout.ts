@@ -9,6 +9,7 @@ import { readPlanInterval } from '../sync/sync-subscription.js';
 import { addBeneficiary } from './add-beneficiary.js';
 import { addManager } from './add-manager.js';
 import { createPendingSubscription } from './create-pending-subscription.js';
+import { readResubscribeCredit } from './read-resubscribe-credit.js';
 
 export type CheckoutCreate = {
 	database: Knex;
@@ -214,6 +215,18 @@ async function storePendingCheckout(
 		.where('id', userId)
 		.first();
 
+	// What a subscription ending at its period end still owes the payer comes
+	// off this one; the activation ends that subscription.
+	const { creditCents } = await readResubscribeCredit(trx, {
+		payerId: userId,
+		currency: soldPlan.currency,
+		creditedAt: new Date(),
+	});
+
+	const checkoutCredit = creditCents === 0
+		? null
+		: formatAmountCents(creditCents);
+
 	const pendingRow = await trx('subscriptions')
 		.select('id')
 		.where({
@@ -231,7 +244,11 @@ async function storePendingCheckout(
 		directusSubscription = await createPendingSubscription(trx, {
 			plan: soldPlan.id,
 			provider: providerName,
-			checkoutColumns: { payer: userId, custom_amount: storedAmount },
+			checkoutColumns: {
+				payer: userId,
+				custom_amount: storedAmount,
+				checkout_credit: checkoutCredit,
+			},
 		});
 
 		await addManager(trx, { subscription: directusSubscription, user: userId });
@@ -246,7 +263,11 @@ async function storePendingCheckout(
 
 		await trx('subscriptions')
 			.where('id', directusSubscription)
-			.update({ custom_amount: storedAmount, date_updated: new Date() });
+			.update({
+				custom_amount: storedAmount,
+				checkout_credit: checkoutCredit,
+				date_updated: new Date(),
+			});
 	}
 
 	return {
@@ -259,10 +280,13 @@ async function storePendingCheckout(
 		interval: readPlanInterval(soldPlan),
 		planName: soldPlan.name,
 		redirectUrl,
+		...creditCents === 0
+			? {}
+			: { creditCents },
 	};
 }
 
-async function readSoldPlan(trx: Knex, planCode: unknown): Promise<SoldPlan> {
+export async function readSoldPlan(trx: Knex, planCode: unknown): Promise<SoldPlan> {
 	const soldPlan: SoldPlan | undefined = typeof planCode === 'string'
 		? await trx('subscription_plans')
 			.select('id', 'code', 'name', 'status', 'amount', 'currency', 'interval')
