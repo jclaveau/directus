@@ -1069,3 +1069,16 @@ read, so it can't be filtered, sorted, grouped or aggregated.` SQL-subquery supp
 filed as #792. 102 B texts ruled: none flagged → `Invalid payload. An account with
 several identities flags one of them "primary".`; two flagged → `Invalid payload. An
 account flags only one of its identities "primary".`
+
+## Build go 102 B + 106 A + gaps (jean 2026-12-04 "go for 1, 2, 3")
+Go given for 102 B, 106 A and gaps 1,2,4,5, queued behind the 109 B + 110 B build
+(tests pushed `c6e823d4e9`, CI red expected until the fix lands). Gap 1: a write
+carrying a computed field → 400, text proposed `Invalid payload. "primary_email" of
+"directus_users" is computed from the identities, so it can't be written.` (unruled).
+Gap 2: policy filter naming a computed field → the ruled 400, not 500. Gap 3 `search`
+needs jean's choice: now (no address match) vs A (also matches `identities.email`).
+Gap 5: `User` type gets both fields; bb statement-count scenario if countable.
+Built and green on 694dd12d96 (2026-12-04). Open after the build: 112 the gap 1
+(C1) text, 113 search vs identities.email, 114 a new identity flagged primary on an
+account holding one (now RECORD_NOT_UNIQUE), 115 unflagging the only primary (101 A
+text vs 102 B text).
