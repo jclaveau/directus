@@ -1048,3 +1048,8 @@ kinds' `value`; `provider` → identities `kind`; `primary_identifier` only when
 external_identifier were read. 110 B: a computed field whose identity fields the reader
 lacks is 403, never a silent null. 105 follows (id,primary,date_created granted: the
 order needs them). 108 moot. Still open: 106 (owner's own SSO value), the 400 text, gaps.
+
+## Ruling 106 A (jean 2026-12-04; settled, NOT a build go yet)
+The app-access system grant reads `value` on the owner's own non-email identities too
+(own SSO login visible to the owner; others still per 37 B / 109 B), so a non-admin
+SSO-primary owner reads their own `primary_identifier`.
