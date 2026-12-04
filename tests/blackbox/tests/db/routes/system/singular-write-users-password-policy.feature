@@ -43,7 +43,7 @@ Feature: A single user's password is checked against the password policy
       | 3       | directus_activity        | 0      | 2      | 0      | 0      |
       | 3       | directus_revisions       | 0      | 2      | 1      | 0      |
       | 3       | directus_settings        | 1      | 0      | 0      | 0      |
-      | 3       | directus_user_identities | 3      | 1      | 0      | 0      |
+      | 3       | directus_user_identities | 4      | 1      | 0      | 0      |
       | 3       | directus_users           | 2      | 1      | 0      | 0      |
 
   Scenario: a user created with a held address and a refused password names the password

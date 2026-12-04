@@ -6464,7 +6464,10 @@ describe('ScopedCacheReadPlan.fieldsByCollection', () => {
 		const plan = new ScopedCacheReadPlan('directus_users', schema, {
 			type: 'root',
 			name: 'directus_users',
-			query: { search: 'ada@x.test' },
+			query: {
+				search: 'ada@x.test',
+				filter: { first_name: { _eq: 'Ada' } },
+			},
 			cases: [],
 			children: [
 				{ type: 'field', name: 'id', fieldKey: 'id', whenCase: [] },
@@ -6473,7 +6476,7 @@ describe('ScopedCacheReadPlan.fieldsByCollection', () => {
 
 		expect(plan.fieldsByCollection()).toEqual(new Map([
 			['directus_users', ['first_name', 'id', 'identities']],
-			['directus_user_identities', ['email']],
+			['directus_user_identities', ['email', 'user']],
 		]));
 
 		expect([...plan.beyondNestedRows]).toContain('directus_user_identities');

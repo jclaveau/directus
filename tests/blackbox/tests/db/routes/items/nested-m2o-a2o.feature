@@ -395,7 +395,7 @@ Feature: A nested many-to-one or any-to-one object writes its related row
       | 2       | directus_activity        | 0      | 3      | 0      | 0      |
       | 2       | directus_revisions       | 0      | 3      | 2      | 0      |
       | 2       | directus_settings        | 1      | 0      | 0      | 0      |
-      | 2       | directus_user_identities | 3      | 1      | 0      | 0      |
+      | 2       | directus_user_identities | 4      | 1      | 0      | 0      |
       | 2       | directus_users           | 2      | 1      | 0      | 0      |
       | 2       | test_nested_m2o_task     | 2      | 0      | 1      | 0      |
 
