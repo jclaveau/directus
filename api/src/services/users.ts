@@ -57,6 +57,7 @@ import {
 	IDENTITY_WRITE_FLOWS_REASON,
 	systemIdentitiesService,
 	refuseNonBooleanPrimary,
+	refusePrimaryUnflag,
 	refuseUnpatchableIdentityKeys,
 } from './user-identities.js';
 
@@ -274,9 +275,11 @@ export class UsersService extends ItemsService {
 
 	/**
 	 * Point 28 A: a row a users payload names by id is linked to that user, so
-	 * a row of another account would move to it.
+	 * a row of another account would move to it. 101 A: the account's primary
+	 * identity stays flagged.
 	 *
 	 * @throws ForbiddenError naming the first row the users don't hold
+	 * @throws InvalidPayloadError naming the primary identity the payload unflags
 	 */
 	private async refuseForeignNestedIdentities(
 		keys: PrimaryKey[],
@@ -286,10 +289,11 @@ export class UsersService extends ItemsService {
 			return;
 		}
 
-		const namedRows: { id: string; user: string }[] = await this.knex
-			.select('id', 'user')
-			.from(IDENTITIES_COLLECTION)
-			.whereIn('id', nestedIdentities.namedIds);
+		const namedRows: { id: string; user: string; primary: boolean }[]
+			= await this.knex
+				.select('id', 'user', 'primary')
+				.from(IDENTITIES_COLLECTION)
+				.whereIn('id', nestedIdentities.namedIds);
 
 		// One row named for several users would end up on the last of them
 		const ownedIds = keys.length === 1
@@ -307,6 +311,8 @@ export class UsersService extends ItemsService {
 					+ ' account\'s',
 			});
 		}
+
+		refusePrimaryUnflag(namedRows, nestedIdentities.updated);
 	}
 
 	/**

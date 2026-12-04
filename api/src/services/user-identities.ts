@@ -104,6 +104,31 @@ export function refuseNonBooleanPrimary(
 	}
 }
 
+/**
+ * 101 A: an account holding identities keeps one flagged primary; flagging
+ * another identity primary unflags it.
+ *
+ * @throws InvalidPayloadError naming the primary identity a row unflags
+ */
+export function refusePrimaryUnflag(
+	storedRows: Pick<UserIdentity, 'id' | 'primary'>[],
+	updatedRows: Partial<UserIdentity>[],
+): void {
+	const unflaggedRow = storedRows.find((storedRow) => {
+		return storedRow.primary && updatedRows.some((updatedRow) => {
+			return String(updatedRow.id) === String(storedRow.id)
+				&& updatedRow.primary === false;
+		});
+	});
+
+	if (unflaggedRow !== undefined) {
+		throw new InvalidPayloadError({
+			reason: `The identity ${JSON.stringify(unflaggedRow.id)} is the account's`
+				+ ' primary identity: flag another one primary instead',
+		});
+	}
+}
+
 const VERIFICATION_RECORD_KEYS = ['date_verified', 'user_verified'] as const;
 
 /** 92 C: an unverified identity holds no record of who verified it, nor when */
@@ -458,11 +483,12 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	}
 
 	/**
-	 * Point 6 A: an account keeps at least one identity. Rule 14 A: its rows
-	 * are locked in the delete's transaction, so of two deletes of an account's
-	 * last two identities, the one committing second is refused.
+	 * Point 6 A: an account keeps at least one identity, 101 A its primary
+	 * one. Rule 14 A: its rows are locked in the delete's transaction, so of
+	 * two deletes of an account's last two identities, the one committing
+	 * second is refused.
 	 *
-	 * @throws InvalidPayloadError naming the account's last identity
+	 * @throws InvalidPayloadError naming the account's last or primary identity
 	 */
 	protected override async validateKeysToDelete(
 		keys: PrimaryKey[],
@@ -471,15 +497,16 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	): Promise<void> {
 		// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent deletes of one
 		// account's identities both read the rows before either deletes
-		const accountRows: { id: string; user: string }[] = await trx
-			.select('id', 'user')
-			.from(IDENTITIES_COLLECTION)
-			.whereIn(
-				'user',
-				trx.select('user').from(IDENTITIES_COLLECTION)
-					.whereIn('id', keys),
-			)
-			.forUpdate();
+		const accountRows: { id: string; user: string; primary: boolean }[]
+			= await trx
+				.select('id', 'user', 'primary')
+				.from(IDENTITIES_COLLECTION)
+				.whereIn(
+					'user',
+					trx.select('user').from(IDENTITIES_COLLECTION)
+						.whereIn('id', keys),
+				)
+				.forUpdate();
 
 		const deletedIds = keys.map((key) => String(key));
 
@@ -495,6 +522,17 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			throw new InvalidPayloadError({
 				reason: `The identity ${JSON.stringify(lastRow.id)} is the account's`
 					+ ' last identity',
+			});
+		}
+
+		const primaryRow = accountRows.find((accountRow) => {
+			return accountRow.primary && deletedIds.includes(accountRow.id);
+		});
+
+		if (primaryRow !== undefined) {
+			throw new InvalidPayloadError({
+				reason: `The identity ${JSON.stringify(primaryRow.id)} is the account's`
+					+ ' primary identity: flag another one primary first',
 			});
 		}
 	}
@@ -682,7 +720,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	 * account's other identity flagged `primary` loses the flag.
 	 *
 	 * @throws ForbiddenError when the identity isn't the account's
-	 * @throws InvalidPayloadError on any key but `primary`
+	 * @throws InvalidPayloadError on any key but `primary`, or unflagging the
+	 * account's primary identity (101 A)
 	 */
 	async updateAccountIdentity(
 		userId: string,
@@ -692,11 +731,17 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		refuseUnpatchableIdentityKeys([data]);
 
 		await transaction(this.knex, async (trx) => {
-			await this.lockAccountIdentity(trx, userId, identityId);
+			const userIdentities = await this.lockAccountIdentity(
+				trx,
+				userId,
+				identityId,
+			);
 
 			if (data.primary === undefined) {
 				return;
 			}
+
+			refusePrimaryUnflag(userIdentities, [{ ...data, id: identityId }]);
 
 			// Rule 17 A: the service unflags the account's other identities
 			await systemIdentitiesService({ knex: trx, schema: this.schema })
@@ -706,11 +751,11 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 	/**
 	 * Point 4: removes one of the account's identities and the sessions it
-	 * opened. An account left with no identity flagged `primary` is shown by
-	 * its oldest.
+	 * opened.
 	 *
 	 * @throws ForbiddenError when the identity isn't the account's
-	 * @throws InvalidPayloadError when it is the account's last identity
+	 * @throws InvalidPayloadError when it is the account's last or primary
+	 * identity (101 A)
 	 */
 	async removeAccountIdentity(
 		userId: string,
@@ -735,16 +780,18 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		trx: Knex,
 		userId: string,
 		identityId: string,
-	): Promise<void> {
+	): Promise<Pick<UserIdentity, 'id' | 'primary'>[]> {
 		// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent writes of one
 		// account's identities both read the rows before either writes
-		const userIdentities: { id: string }[] = await trx
-			.select('id')
+		const userIdentities: Pick<UserIdentity, 'id' | 'primary'>[] = await trx
+			.select('id', 'primary')
 			.from(IDENTITIES_COLLECTION)
 			.where('user', userId)
 			.forUpdate();
 
 		refuseForeignIdentity(userIdentities, identityId);
+
+		return userIdentities;
 	}
 }
 
