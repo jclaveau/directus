@@ -386,6 +386,24 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			refuseDoublyFlaggedPrimary(accountRows);
 		}
 
+		const flaggedAccounts = [...rowsByAccount.entries()]
+			.filter(([, accountRows]) => {
+				return accountRows.some(({ primary }) => primary === true);
+			})
+			.map(([accountKey]) => accountKey);
+
+		if (flaggedAccounts.length > 0) {
+			const flaggedHolders: { user: string }[] = await this.knex
+				.distinct('user')
+				.from(IDENTITIES_COLLECTION)
+				.whereIn('user', flaggedAccounts)
+				.where('primary', true);
+
+			if (flaggedHolders.length > 0) {
+				throw new InvalidPayloadError({ reason: DOUBLY_FLAGGED_REASON });
+			}
+		}
+
 		const unflaggedAccounts = [...rowsByAccount.entries()]
 			.filter(([, accountRows]) => {
 				return !accountRows.some(({ primary }) => primary === true);

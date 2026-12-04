@@ -4,6 +4,10 @@ import { isIn } from '@directus/utils/values';
 import type { Knex } from 'knex';
 import { getCases } from '../../../../permissions/modules/process-ast/lib/get-cases.js';
 import type { AliasMap } from '../../../../utils/get-column-path.js';
+import {
+	IDENTITIES_ALIAS_FIELD,
+	identityEmailSearchFilter,
+} from '../../../../utils/identity-email-search.js';
 import { isValidUuid } from '../../../../utils/is-valid-uuid.js';
 import { parseNumericString } from '../../../../utils/parse-numeric-string.js';
 import { getHelpers } from '../../../helpers/index.js';
@@ -68,6 +72,41 @@ export function applySearch(
 				addSearchCondition(queryBuilder, name, fieldType, 'or');
 			}
 		});
+
+		const identityEmailFilter = identityEmailSearchFilter(
+			collection,
+			searchQuery,
+			permissions,
+		);
+
+		const identitiesReadable = cases.length === 0
+			|| allowedFields.has('*')
+			|| allowedFields.has(IDENTITIES_ALIAS_FIELD);
+
+		if (identityEmailFilter !== null && identitiesReadable) {
+			needsFallbackCondition = false;
+
+			const identitiesCases = cases.length === 0 || allowedFields.has('*')
+				? []
+				: (caseMap[IDENTITIES_ALIAS_FIELD] ?? [])
+					.map((caseIndex) => cases[caseIndex]!);
+
+			queryBuilder.orWhere((subQuery) => {
+				applyFilter(
+					knex,
+					schema,
+					subQuery,
+					identitiesCases.length === 0
+						? identityEmailFilter
+						: { _and: [identityEmailFilter, { _or: identitiesCases }] },
+					collection,
+					aliasMap,
+					cases,
+					permissions,
+					generateAlias,
+				);
+			});
+		}
 
 		if (needsFallbackCondition) {
 			queryBuilder.orWhereRaw('1 = 0');

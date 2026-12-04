@@ -282,7 +282,7 @@ export class UsersService extends ItemsService {
 			throw new InvalidPayloadError({
 				reason: `${JSON.stringify(computedField)} of`
 					+ ` ${JSON.stringify(this.collection)} is computed from the`
-					+ ' identities, so it can\'t be written',
+					+ ' identities: write the primary identity instead',
 			});
 		}
 	}

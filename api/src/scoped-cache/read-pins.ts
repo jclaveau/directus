@@ -17,6 +17,7 @@ import {
 	getInfoForPath,
 } from '../permissions/modules/process-ast/utils/get-info-for-path.js';
 import type { AST, M2ONode, O2MNode } from '../types/ast.js';
+import { identityEmailSearchFilter } from '../utils/identity-email-search.js';
 import { parseFilterKey } from '../utils/parse-filter-key.js';
 import {
 	getRelationInfo,
@@ -442,6 +443,27 @@ export function scopedCacheNestedRowBindings(
 	return boundFieldsByCollection;
 }
 
+/**
+ * 113 A: a users search also matches the email of their identities, which the
+ * query's own filter never names.
+ */
+function withIdentityEmailSearch(collection: CollectionKey, query: Query): Query {
+	const identityEmailFilter = query.search
+		? identityEmailSearchFilter(collection, query.search, [])
+		: null;
+
+	if (identityEmailFilter === null) {
+		return query;
+	}
+
+	return {
+		...query,
+		filter: query.filter
+			? { _and: [query.filter, identityEmailFilter] }
+			: identityEmailFilter,
+	};
+}
+
 const SEARCHABLE_TYPES: readonly Type[] = [
 	'string',
 	'text',
@@ -501,6 +523,20 @@ export function scopedCacheViewFieldsBeyondFieldMap(
 					searchedFields.add(fieldName);
 				}
 			}
+		}
+
+		const identityEmailFilter = query.search
+			? identityEmailSearchFilter(collection, query.search, [])
+			: null;
+
+		if (identityEmailFilter !== null) {
+			extractFieldsFromQuery(
+				collection,
+				{ filter: identityEmailFilter },
+				viewFieldMap,
+				schema,
+				path,
+			);
 		}
 
 		const casesFilter = joinFilterWithCases(null, cases);
@@ -754,7 +790,7 @@ export function scopedCacheCollectionsBeyondNestedRows(
 
 	const addCollectionsQueriedBy = (
 		collection: CollectionKey,
-		query: Query,
+		nodeQuery: Query,
 		cases: Filter[],
 		// A to-many node pinned by its parent's key: every write to a row of the
 		// slice emits that pin, so what its own columns decide is covered and
@@ -763,6 +799,8 @@ export function scopedCacheCollectionsBeyondNestedRows(
 		// The aliased path of a to-many node, whose sort may be deferred to the rows.
 		nodePath: string[] | null = null,
 	): void => {
+		const query = withIdentityEmailSearch(collection, nodeQuery);
+
 		const ownColumn = (
 			[path, entry]: [string, { collection: CollectionKey }],
 		): boolean => {
