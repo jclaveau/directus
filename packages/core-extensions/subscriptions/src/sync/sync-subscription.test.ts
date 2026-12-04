@@ -2115,6 +2115,11 @@ describe('syncSubscription with a checkout credit', () => {
 			date_updated: new Date('2026-11-01T00:00:00Z'),
 		});
 
+		await database('subscription_managers').insert([
+			{ subscription: 1, user: 'user-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
 		await database('subscription_beneficiaries').insert([
 			{ subscription: 1, user: 'user-1', access: 'access-1' },
 			{ subscription: 2, user: 'user-1' },
