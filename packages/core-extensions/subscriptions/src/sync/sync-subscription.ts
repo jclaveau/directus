@@ -12,7 +12,11 @@ import type {
 	ProviderSubscription,
 	SubscriptionProvider,
 } from '../providers/types.js';
-import { readResubscribeCredit } from '../members/read-resubscribe-credit.js';
+import type { EcbRatesReader } from '../members/ecb-exchange-rates.js';
+import {
+	type CreditShare,
+	readResubscribeCredit,
+} from '../members/read-resubscribe-credit.js';
 import { decideAccess } from './decide-access.js';
 
 export type SubscriptionSync = {
@@ -26,6 +30,7 @@ export type SubscriptionSync = {
 		warn: (message: string) => void;
 		error: (message: string) => void;
 	};
+	readEcbRates?: EcbRatesReader;
 };
 
 export type AccessChange = 'granted' | 'revoked' | 'unchanged';
@@ -104,6 +109,7 @@ export async function syncSubscription({
 	providerSubscription,
 	syncedAt,
 	logger,
+	readEcbRates,
 }: SubscriptionSync): Promise<SyncedSubscription> {
 	const storedSubscription = await bindStoredSubscription(
 		trx,
@@ -205,6 +211,9 @@ export async function syncSubscription({
 			creditedSubscription: storedSubscription,
 			currency: subscribedPlan.currency,
 			appliedAt: syncedAt,
+			...(readEcbRates === undefined
+				? {}
+				: { readEcbRates }),
 		});
 	}
 
@@ -254,6 +263,7 @@ type CheckoutCreditApply = {
 	creditedSubscription: StoredSubscription;
 	currency: string;
 	appliedAt: Date;
+	readEcbRates?: EcbRatesReader;
 };
 
 /**
@@ -269,6 +279,7 @@ async function applyCheckoutCredit({
 	creditedSubscription,
 	currency,
 	appliedAt,
+	readEcbRates,
 }: CheckoutCreditApply): Promise<void> {
 	const { payer } = await trx('subscriptions')
 		.select('payer')
@@ -284,6 +295,9 @@ async function applyCheckoutCredit({
 		payerId: payer,
 		currency,
 		creditedAt: appliedAt,
+		...(readEcbRates === undefined
+			? {}
+			: { readEcbRates }),
 	});
 
 	let leftCents = Math.round(Number(creditedSubscription.checkout_credit) * 100);
@@ -296,6 +310,11 @@ async function applyCheckoutCredit({
 		const appliedCents = Math.min(leftCents, creditShare.creditCents);
 
 		leftCents -= appliedCents;
+
+		// The event holds the credit in the ended subscription's own currency,
+		// which its next credit is read against; partly taken, its share is
+		// rounded up so a later credit never gives a cent twice.
+		const sourceAppliedCents = readSourceAppliedCents(creditShare, appliedCents);
 
 		await revokeBeneficiaryAccesses({
 			trx,
@@ -318,12 +337,36 @@ async function applyCheckoutCredit({
 			status: 'canceled',
 			currentPeriodEnd: appliedAt,
 			cancelAtPeriodEnd: true,
-			amount: (appliedCents / 100).toFixed(2),
+			amount: (sourceAppliedCents / 100).toFixed(2),
+			...(creditShare.exchangeRate === null
+				? {}
+				: {
+					exchangeRate: creditShare.exchangeRate,
+					exchangeRateDate: creditShare.rateDate!,
+				}),
 			source: 'credit_applied',
 			userId: null,
 			recordedAt: appliedAt,
 		});
 	}
+}
+
+function readSourceAppliedCents(
+	creditShare: CreditShare,
+	appliedCents: number,
+): number {
+	if (creditShare.exchangeRate === null) {
+		return appliedCents;
+	}
+
+	if (appliedCents === creditShare.creditCents) {
+		return creditShare.sourceCents;
+	}
+
+	return Math.min(
+		creditShare.sourceCents,
+		Math.ceil(appliedCents / creditShare.exchangeRate),
+	);
 }
 
 /**

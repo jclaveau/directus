@@ -1,20 +1,43 @@
 import type { Knex } from 'knex';
+import {
+	convertCreditCents,
+	type EcbRates,
+	type EcbRatesReader,
+	readEcbDailyRates,
+} from './ecb-exchange-rates.js';
 
-/** What one ending subscription of the payer still owes them. */
+/**
+ * What one ending subscription of the payer still owes them: `sourceCents` in
+ * its own plan's currency, `creditCents` in the sold plan's, at the ECB's
+ * `exchangeRate` of `rateDate` when the two differ.
+ */
 export type CreditShare = {
 	subscriptionId: number;
 	planName: string;
 	creditCents: number;
+	sourceCents: number;
+	sourceCurrency: string;
+	exchangeRate: number | null;
+	rateDate: string | null;
+};
+
+/** An ending subscription's unused time the sold currency cannot take. */
+export type UncreditedShare = {
+	subscriptionId: number;
+	planName: string;
+	refusalReason: string;
 };
 
 export type ResubscribeCredit = {
 	creditCents: number;
 	creditShares: CreditShare[];
+	uncreditedShares: UncreditedShare[];
 };
 
 type CreditedRow = {
 	id: number;
 	plan_name: string;
+	plan_currency: string;
 	current_period_start: Date | number | string;
 	current_period_end: Date | number | string;
 };
@@ -24,26 +47,38 @@ type CreditedRow = {
  * at their period end, in the sold plan's currency: each one's paid invoices
  * of its period, times the share of the period left, less the credit it
  * already gave. A subscription that still renews gives none: it is not ended
- * behind its payer's back.
+ * behind its payer's back. One paid in another currency is converted at the
+ * ECB's daily rate, read only then; a share it cannot convert gives no credit
+ * and says why.
  */
 export async function readResubscribeCredit(
 	database: Knex,
-	creditQuery: { payerId: string; currency: string; creditedAt: Date },
+	creditQuery: {
+		payerId: string;
+		currency: string;
+		creditedAt: Date;
+		readEcbRates?: EcbRatesReader;
+	},
 ): Promise<ResubscribeCredit> {
-	const { payerId, currency, creditedAt } = creditQuery;
+	const {
+		payerId,
+		currency,
+		creditedAt,
+		readEcbRates = readEcbDailyRates,
+	} = creditQuery;
+
+	const soldCurrency = currency.toUpperCase();
 
 	const creditedRows: CreditedRow[] = await database('subscriptions')
 		.join('subscription_plans', 'subscription_plans.id', 'subscriptions.plan')
 		.select(
 			'subscriptions.id',
 			'subscription_plans.name as plan_name',
+			'subscription_plans.currency as plan_currency',
 			'subscriptions.current_period_start',
 			'subscriptions.current_period_end',
 		)
 		.where('subscriptions.payer', payerId)
-		.whereRaw('upper(subscription_plans.currency) = ?', [
-			currency.toUpperCase(),
-		])
 		.whereNotNull('subscriptions.provider_subscription_id')
 		.whereNotNull('subscriptions.current_period_start')
 		.where('subscriptions.current_period_end', '>', creditedAt)
@@ -54,15 +89,78 @@ export async function readResubscribeCredit(
 		.orderBy('subscriptions.id');
 
 	const creditShares: CreditShare[] = [];
+	const uncreditedShares: UncreditedShare[] = [];
+	let ecbRatesRead: Promise<EcbRates> | undefined;
 
 	for (const creditedRow of creditedRows) {
-		const creditCents = await readRowCredit(database, creditedRow, creditedAt);
+		const sourceCents = await readRowCredit(database, creditedRow, creditedAt);
+		const sourceCurrency = creditedRow.plan_currency.toUpperCase();
 
-		if (creditCents > 0) {
+		if (sourceCents <= 0) {
+			continue;
+		}
+
+		if (sourceCurrency === soldCurrency) {
 			creditShares.push({
 				subscriptionId: creditedRow.id,
 				planName: creditedRow.plan_name,
-				creditCents,
+				creditCents: sourceCents,
+				sourceCents,
+				sourceCurrency,
+				exchangeRate: null,
+				rateDate: null,
+			});
+
+			continue;
+		}
+
+		ecbRatesRead ??= readEcbRates(creditedAt);
+
+		let ecbRates: EcbRates;
+
+		try {
+			ecbRates = await ecbRatesRead;
+		}
+		catch (readError) {
+			uncreditedShares.push({
+				subscriptionId: creditedRow.id,
+				planName: creditedRow.plan_name,
+				refusalReason: `The ECB exchange rates could not be read: ${
+					JSON.stringify((readError as Error).message)
+				}`,
+			});
+
+			continue;
+		}
+
+		try {
+			const { convertedCents, exchangeRate } = convertCreditCents({
+				sourceCents,
+				sourceCurrency,
+				soldCurrency,
+				ecbRates,
+			});
+
+			// Less than a cent once converted, like a same-currency share of none.
+			if (convertedCents <= 0) {
+				continue;
+			}
+
+			creditShares.push({
+				subscriptionId: creditedRow.id,
+				planName: creditedRow.plan_name,
+				creditCents: convertedCents,
+				sourceCents,
+				sourceCurrency,
+				exchangeRate,
+				rateDate: ecbRates.rateDate,
+			});
+		}
+		catch (convertError) {
+			uncreditedShares.push({
+				subscriptionId: creditedRow.id,
+				planName: creditedRow.plan_name,
+				refusalReason: (convertError as Error).message,
 			});
 		}
 	}
@@ -72,6 +170,7 @@ export async function readResubscribeCredit(
 			return creditSum + creditShare.creditCents;
 		}, 0),
 		creditShares,
+		uncreditedShares,
 	};
 }
 
