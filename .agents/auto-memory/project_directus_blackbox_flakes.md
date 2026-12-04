@@ -268,3 +268,6 @@ Run 37846335608 (2026-10-08, shard 8, slot "one") and run 42213640914 (2026-11-0
 
 ## 2026-11-24 (#758 shard 3): cache-user-role-writes purged tags
 - `routes/users/cache-user-role-writes` "a deleted inviter keeps t…": DELETE /users/<inviter> `x-scoped-cache-purged-tags` got an extra `test_nested_m2o_task`, a collection another spec in the shard left with an FK to `directus_users`. PR #758 touches only subscriptions packages (run 45376962870, job 138385830881). Seen once; a new push reran it.
+
+## 2026-12-04 (#790): subscription invite 174 fails on scenario 193's Stripe sync
+- The subscriptions bb invite scenario 174 failed with sync errors from another scenario: "Invalid JSON received from the Stripe API" on `/v1/subscriptions/sub_credit_193` (resubscribe-credit scenario 193's fake Stripe subscription). Neither scenario changed in #790; 174 had passed on that PR's earlier runs. Run 47339697957: attempt 1 red, `rerun --failed` green. Seen once: rerun once; a second hit means 193's leftover sync should be isolated.
