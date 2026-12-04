@@ -389,6 +389,62 @@ test(oneLine`
 	expect(tracker.history.select).toStrictEqual([]);
 });
 
+test(oneLine`
+	a new identity flagged primary on an account holding a primary one
+	is refused (114 B)
+`, async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ user: 'user-own' },
+	]);
+
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue([]);
+
+	await new UserIdentitiesService({ knex: db, schema }).createMany([
+		{ user: 'user-own', kind: 'github', value: '12345', primary: true },
+	]);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[{ user: 'user-own', kind: 'github', value: '12345', primary: true }],
+		{
+			preMutationError: new InvalidPayloadError({
+				reason: 'An account flags only one of its identities "primary"',
+			}),
+		},
+	);
+
+	expect(tracker.history.select).toMatchObject([{
+		sql: 'select distinct "user" from "directus_user_identities"'
+			+ ' where "user" in ($1) and "primary" = $2',
+		bindings: ['user-own', true],
+	}]);
+});
+
+test(oneLine`
+	a new identity flagged primary on an account holding no primary one
+	goes through (114 B)
+`, async () => {
+	tracker.on.select('directus_user_identities').response([]);
+
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-new']);
+
+	await new UserIdentitiesService({ knex: db, schema }).createMany([
+		{ user: 'user-new', kind: 'github', value: '12345', primary: true },
+	]);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[{ user: 'user-new', kind: 'github', value: '12345', primary: true }],
+		{},
+	);
+
+	expect(tracker.history.select).toMatchObject([{
+		sql: 'select distinct "user" from "directus_user_identities"'
+			+ ' where "user" in ($1) and "primary" = $2',
+		bindings: ['user-new', true],
+	}]);
+});
+
 test('a non-admin create outside a users write is refused (79 B)', async () => {
 	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 		.mockResolvedValue(['identity-new']);

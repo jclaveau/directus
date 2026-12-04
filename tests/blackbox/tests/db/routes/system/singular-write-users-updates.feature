@@ -633,6 +633,38 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     - identities.primary            |           first-<run>@example.com     |
       |                                     |         primary: true                 |
 
+  Scenario: a new identity flagged primary beside the account's primary is refused
+    Given the rows of directus_users:
+      | id         |
+      | <own-user> |
+    And the rows of directus_user_identities:
+      | id    | user       | kind  | value                 | primary |
+      | <own> | <own-user> | email | own-<run>@example.com | true    |
+    Then these requests get these responses:
+      | request                          | response                            |
+      | method: PATCH                    | code: 400                           |+
+      | path: /users/<own-user>          | body:                               |
+      | payload:                         |   errors:                           |
+      |   identities:                    |     - message: >-                   |
+      |     create:                      |         Invalid payload. An account |
+      |       - kind: mockoauth          |         flags only one of its       |
+      |         value: second-<run>      |         identities "primary".       |
+      |         primary: true            |                                     |
+      | method: PATCH                    | code: 400                           |+
+      | path: /users/<own-user>          | body:                               |
+      | payload:                         |   errors:                           |
+      |   identities:                    |     - message: >-                   |
+      |     - id: <own>                  |         Invalid payload. An account |
+      |     - kind: mockoauth            |         flags only one of its       |
+      |       value: listed-<run>        |         identities "primary".       |
+      |       primary: true              |                                     |
+      | method: GET                      | code: 200                           |+
+      | path: /users/<own-user>          | body:                               |
+      | query:                           |   data:                             |
+      |   fields:                        |     identities:                     |
+      |     - identities.id              |       - id: <own>                   |
+      |     - identities.primary         |         primary: true               |
+
   Scenario: a users PATCH emptying the identities is refused by the identity rule
     Given the rows of directus_users:
       | id         |

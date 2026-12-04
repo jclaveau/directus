@@ -1,4 +1,5 @@
 import { SchemaBuilder } from '@directus/schema-builder';
+import { oneLine } from '@directus/utils';
 import type { Permission } from '@directus/types';
 import knex from 'knex';
 import { expect, test, vi } from 'vitest';
@@ -206,4 +207,188 @@ test(`All field(s) are searched for admin`, async () => {
 	);
 
 	expect(rawQuery.bindings).toEqual(['%1%', '%1%', 1, 1]);
+});
+
+test('a users search matches the email of their identities (113 A)', async () => {
+	const db = knex.default({ client: Client_SQLite3 });
+	const queryBuilder = db.queryBuilder();
+
+	const schema = new SchemaBuilder()
+		.collection('directus_users', (c) => {
+			c.field('id').id();
+			c.field('first_name').string();
+			c.field('identities').o2m('directus_user_identities', 'user');
+		})
+		.collection('directus_user_identities', (c) => {
+			c.field('id').id();
+			c.field('kind').string();
+			c.field('email').string();
+		})
+		.build();
+
+	applySearch(
+		db as any,
+		schema,
+		queryBuilder,
+		'Ada@x.test',
+		'directus_users',
+		{},
+		[],
+		aliasFn,
+	);
+
+	const rawQuery = queryBuilder.toSQL();
+
+	expect(rawQuery.sql).toEqual(oneLine`
+		select * where (LOWER("directus_users"."first_name") LIKE ?
+		or ("directus_users"."id" in (select "directus_user_identities"."user"
+		as "user" from "directus_user_identities"
+		where "directus_user_identities"."user" is not null
+		and LOWER("directus_user_identities"."email") LIKE ?)))
+	`);
+
+	expect(rawQuery.bindings).toEqual(['%ada@x.test%', '%ada@x.test%']);
+});
+
+test(oneLine`
+	a users search matches the identities' email only in the rows a reader
+	may read it in (113 A)
+`, async () => {
+	const db = knex.default({ client: Client_SQLite3 });
+	const queryBuilder = db.queryBuilder();
+
+	const schema = new SchemaBuilder()
+		.collection('directus_users', (c) => {
+			c.field('id').id();
+			c.field('first_name').string();
+			c.field('identities').o2m('directus_user_identities', 'user');
+		})
+		.collection('directus_user_identities', (c) => {
+			c.field('id').id();
+			c.field('kind').string();
+			c.field('email').string();
+		})
+		.build();
+
+	applySearch(db as any, schema, queryBuilder, 'ada@x.test', 'directus_users', {}, [
+		{
+			collection: 'directus_users',
+			action: 'read',
+			fields: ['*'],
+			permissions: {},
+		},
+		{
+			collection: 'directus_user_identities',
+			action: 'read',
+			fields: ['email'],
+			permissions: { kind: { _eq: 'email' } },
+		},
+	] as unknown as Permission[], aliasFn);
+
+	const rawQuery = queryBuilder.toSQL();
+
+	expect(rawQuery.sql).toEqual(oneLine`
+		select * where (LOWER("directus_users"."first_name") LIKE ?
+		or ("directus_users"."id" in (select "directus_user_identities"."user"
+		as "user" from "directus_user_identities"
+		where "directus_user_identities"."user" is not null
+		and ((LOWER("directus_user_identities"."email") LIKE ?
+		and ("directus_user_identities"."kind" = ?))
+		and ("directus_user_identities"."kind" = ?)))))
+	`);
+
+	expect(rawQuery.bindings).toEqual([
+		'%ada@x.test%',
+		'%ada@x.test%',
+		'email',
+		'email',
+	]);
+});
+
+test(oneLine`
+	a users search leaves out the identities' email a reader may not read
+	(113 A)
+`, async () => {
+	const db = knex.default({ client: Client_SQLite3 });
+	const queryBuilder = db.queryBuilder();
+
+	const schema = new SchemaBuilder()
+		.collection('directus_users', (c) => {
+			c.field('id').id();
+			c.field('first_name').string();
+			c.field('identities').o2m('directus_user_identities', 'user');
+		})
+		.collection('directus_user_identities', (c) => {
+			c.field('id').id();
+			c.field('kind').string();
+			c.field('email').string();
+		})
+		.build();
+
+	applySearch(db as any, schema, queryBuilder, 'ada@x.test', 'directus_users', {}, [
+		{
+			collection: 'directus_users',
+			action: 'read',
+			fields: ['*'],
+			permissions: {},
+		},
+		{
+			collection: 'directus_user_identities',
+			action: 'read',
+			fields: ['kind'],
+			permissions: {},
+		},
+	] as unknown as Permission[], aliasFn);
+
+	const rawQuery = queryBuilder.toSQL();
+
+	expect(rawQuery.sql).toEqual(
+		'select * where (LOWER("directus_users"."first_name") LIKE ?)',
+	);
+
+	expect(rawQuery.bindings).toEqual(['%ada@x.test%']);
+});
+
+test(oneLine`
+	a users search leaves out the identities of a reader who may not read
+	the users' identities (113 A)
+`, async () => {
+	const db = knex.default({ client: Client_SQLite3 });
+	const queryBuilder = db.queryBuilder();
+
+	const schema = new SchemaBuilder()
+		.collection('directus_users', (c) => {
+			c.field('id').id();
+			c.field('first_name').string();
+			c.field('identities').o2m('directus_user_identities', 'user');
+		})
+		.collection('directus_user_identities', (c) => {
+			c.field('id').id();
+			c.field('kind').string();
+			c.field('email').string();
+		})
+		.build();
+
+	applySearch(db as any, schema, queryBuilder, 'ada@x.test', 'directus_users', {}, [
+		{
+			collection: 'directus_users',
+			action: 'read',
+			fields: ['first_name'],
+			permissions: {},
+		},
+		{
+			collection: 'directus_user_identities',
+			action: 'read',
+			fields: ['*'],
+			permissions: {},
+		},
+	] as unknown as Permission[], aliasFn);
+
+	const rawQuery = queryBuilder.toSQL();
+
+	expect(rawQuery.sql).toEqual(
+		'select * where ((LOWER("directus_users"."first_name") LIKE ?))',
+	);
+
+	expect(rawQuery.bindings).toEqual(['%ada@x.test%']);
 });

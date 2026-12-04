@@ -234,32 +234,32 @@ Feature: A user's primary email and identifier are computed from their identitie
       | id     | user   | kind  | value            | email            | primary |
       | <mail> | <user> | email | ada-<run>@x.test | ada-<run>@x.test | true    |
     Then these requests get these responses:
-      | request                  | response                        |
-      | method: PATCH            | code: 400                       |+
-      | path: /users/<user>      | body:                           |
-      | payload:                 |   errors:                       |
-      |   primary_email: >-      |     - message: >-               |
-      |     eve-<run>@x.test     |         Invalid payload.        |
-      |                          |         "primary_email" of      |
-      |                          |         "directus_users" is     |
-      |                          |         computed from the       |
-      |                          |         identities, so it can't |
-      |                          |         be written.             |
-      | method: PATCH            | code: 400                       |+
-      | path: /users/<user>      | body:                           |
-      | payload:                 |   errors:                       |
-      |   primary_identifier: >- |     - message: >-               |
-      |     eve-<run>@x.test     |         Invalid payload.        |
-      |                          |         "primary_identifier" of |
-      |                          |         "directus_users" is     |
-      |                          |         computed from the       |
-      |                          |         identities, so it can't |
-      |                          |         be written.             |
-      | method: GET              | code: 200                       |+
-      | path: /users/<user>      | body:                           |
-      | query:                   |   data:                         |
-      |   fields:                |     primary_email: >-           |
-      |     - primary_email      |       ada-<run>@x.test          |
+      | request                  | response                          |
+      | method: PATCH            | code: 400                         |+
+      | path: /users/<user>      | body:                             |
+      | payload:                 |   errors:                         |
+      |   primary_email: >-      |     - message: >-                 |
+      |     eve-<run>@x.test     |         Invalid payload.          |
+      |                          |         "primary_email" of        |
+      |                          |         "directus_users" is       |
+      |                          |         computed from the         |
+      |                          |         identities: write the     |
+      |                          |         primary identity instead. |
+      | method: PATCH            | code: 400                         |+
+      | path: /users/<user>      | body:                             |
+      | payload:                 |   errors:                         |
+      |   primary_identifier: >- |     - message: >-                 |
+      |     eve-<run>@x.test     |         Invalid payload.          |
+      |                          |         "primary_identifier" of   |
+      |                          |         "directus_users" is       |
+      |                          |         computed from the         |
+      |                          |         identities: write the     |
+      |                          |         primary identity instead. |
+      | method: GET              | code: 200                         |+
+      | path: /users/<user>      | body:                             |
+      | query:                   |   data:                           |
+      |   fields:                |     primary_email: >-             |
+      |     - primary_email      |       ada-<run>@x.test            |
 
   Scenario: a permission filtering on a computed field is refused
     Given the rows of directus_users:

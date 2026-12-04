@@ -388,7 +388,7 @@ describe('Integration Tests', () => {
 
 					expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
 						reason: `"${computedField}" of "directus_users" is computed from`
-							+ ' the identities, so it can\'t be written',
+							+ ' the identities: write the primary identity instead',
 					}));
 				},
 			);
@@ -872,7 +872,7 @@ describe('Integration Tests', () => {
 						'user-id-66',
 						new InvalidPayloadError({
 							reason: `"${computedField}" of "directus_users" is computed`
-								+ ' from the identities, so it can\'t be written',
+								+ ' from the identities: write the primary identity instead',
 						}),
 					]]));
 				},
