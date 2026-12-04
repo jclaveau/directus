@@ -1082,3 +1082,12 @@ Built and green on 694dd12d96 (2026-12-04). Open after the build: 112 the gap 1
 (C1) text, 113 search vs identities.email, 114 a new identity flagged primary on an
 account holding one (now RECORD_NOT_UNIQUE), 115 unflagging the only primary (101 A
 text vs 102 B text).
+
+## Rulings 112-115 (jean 2026-12-04 "112 => A. 113 => A. 114 => B. 115 => A.")
+Not a build go. 112 A: C1 text `Invalid payload. "primary_email" of "directus_users"
+is computed from the identities: write the primary identity instead.` 113 A:
+`?search=` on users also matches `identities.email` (value not ruled). 114 B: a
+new identity created `primary: true` on an account holding a primary → 400
+`Invalid payload. An account flags only one of its identities "primary".`, nothing
+written. 115 A: unflagging the only primary → 400 `Invalid payload. An account with
+several identities flags one of them "primary".` (not the 101 A text).
