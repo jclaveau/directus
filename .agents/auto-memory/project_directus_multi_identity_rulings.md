@@ -988,3 +988,15 @@ fallback (`FIRST_IDENTITY_ORDER`, `findFirstIdentity`) stays live.
 column (jean's view). Needs cache tag on directus_user_identities, 400 in filter/sort,
 read access on identities.email. 100 (null vs first identity holding an email when the
 primary has none) awaits a ruling. Not a build go.
+
+## Ruling 102 B (jean 2026-12-04; settled, NOT a build go yet)
+An account holding identities holds exactly one flagged `primary`, checked on every
+write, not only on create. Payload with 2+ identities and none flagged -> 400 (the
+admin/import/extension sending it is responsible); 2 flagged -> 400 with an own
+message, not the partial-index error. A single identity in the payload is flagged
+by the server (jean: "respects idempotency"), and so is the first identity added to
+an empty account (`POST /users/me/identities` writes `primary: false` today; SSO link
+`sso-identity.ts:188` to check). Server create paths (invite, register, SSO register,
+CLI) already flag theirs. Blast radius: bb fixtures posting 2+ nested identities with
+no `primary`. Message text unruled. Once built, the "no primary -> oldest" fallback
+of 101 A only serves legacy rows and generic-ItemsService writes.
