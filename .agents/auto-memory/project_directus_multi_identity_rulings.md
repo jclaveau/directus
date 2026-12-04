@@ -1020,3 +1020,12 @@ phone account) does not null it. Null left only for an account with no email at 
 (0 identities only reachable through a consumer's soft delete; 23 A refuses create).
 Rejected for core: dropping identities on `status: archived` (archive is reversible;
 an unarchived 0-identity account is a bug per 23). Asked next: 103 primary_identifier.
+
+## Ruling 103 A (jean 2026-12-04; BUILD GO)
+`directus_users.primary_identifier`, computed at read time like 99 A: `primary_email`
+(100 B) else `<kind>:<value>` of the first identity (`FIRST_IDENTITY_ORDER`), e.g.
+`github:octocat`. Null when the reader can't read that identity's `value` (the migrated
+grant exposes only `kind,email` of an SSO identity to others). `userName` (api + app)
+falls back to it in place of "Unknown User", overturning "an SSO identity's value is
+never shown". `primary_email` stays for mailing. Name kept despite `IDENTIFIER_KEY` /
+`external_identifier` meaning the provider subject: pairs with `primary_email`.
