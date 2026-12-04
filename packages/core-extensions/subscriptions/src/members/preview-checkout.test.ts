@@ -57,6 +57,7 @@ beforeEach(async () => {
 
 	await database('subscriptions').insert({
 		plan: 1,
+		date_created: new Date('2026-10-01T00:00:00Z'),
 		payer: 'user-1',
 		provider: 'stripe',
 		provider_subscription_id: 'sub_1',

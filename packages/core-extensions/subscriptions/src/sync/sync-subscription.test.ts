@@ -643,6 +643,7 @@ describe('syncSubscription', () => {
 			provider_customer_id: 'cst_1',
 			provider_subscription_id: 'sub_3',
 			status: 'active',
+			current_period_start: null,
 			current_period_end: 1_798_761_600_000,
 			cancel_at_period_end: 0,
 			user_updated: null,
@@ -651,6 +652,7 @@ describe('syncSubscription', () => {
 			payer: null,
 			custom_amount: null,
 			billing_mismatch: null,
+			checkout_credit: null,
 		}]);
 
 		expect(await database('subscription_managers').where('subscription', 3))
@@ -1917,6 +1919,7 @@ describe('syncSubscription with a checkout credit', () => {
 		await database('subscriptions').insert([
 			{
 				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
 				payer: 'user-1',
 				provider: 'stripe',
 				provider_subscription_id: 'sub_old',
@@ -1927,6 +1930,7 @@ describe('syncSubscription with a checkout credit', () => {
 			},
 			{
 				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
 				payer: 'user-1',
 				provider: 'mollie',
 				status: 'pending',
@@ -2032,6 +2036,7 @@ describe('syncSubscription with a checkout credit', () => {
 
 		await database('subscriptions').insert({
 			plan: 1,
+			date_created: new Date('2026-10-01T00:00:00Z'),
 			payer: 'user-1',
 			provider: 'stripe',
 			provider_subscription_id: 'sub_old',
@@ -2104,6 +2109,7 @@ describe('closeMissingSubscription', () => {
 
 		await database('subscriptions').insert({
 			plan: 1,
+			date_created: new Date('2026-10-01T00:00:00Z'),
 			provider: 'stripe',
 			provider_customer_id: 'cus_1',
 			provider_subscription_id: 'sub_1',
