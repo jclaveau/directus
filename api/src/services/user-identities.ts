@@ -129,6 +129,25 @@ export function refusePrimaryUnflag(
 	}
 }
 
+/** 102 B: an account holding several identities flags one of them */
+export const UNFLAGGED_ACCOUNT_REASON = 'An account with several identities'
+	+ ' flags one of them "primary"';
+
+/** 102 B: an account flags one identity primary, never two */
+export const DOUBLY_FLAGGED_REASON = 'An account flags only one of its'
+	+ ' identities "primary"';
+
+/** 102 B: the identity rows of one account flag at most one primary */
+export function refuseDoublyFlaggedPrimary(
+	accountRows: Partial<UserIdentity>[],
+): void {
+	const flaggedRows = accountRows.filter(({ primary }) => primary === true);
+
+	if (flaggedRows.length > 1) {
+		throw new InvalidPayloadError({ reason: DOUBLY_FLAGGED_REASON });
+	}
+}
+
 const VERIFICATION_RECORD_KEYS = ['date_verified', 'user_verified'] as const;
 
 /** 92 C: an unverified identity holds no record of who verified it, nor when */
@@ -282,6 +301,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		data: Partial<UserIdentity>[],
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
+		let firstIdentityRows: Partial<UserIdentity>[] = [];
+
 		try {
 			// 79 B, 88 A': a non-admin's grant never writes an identity, nested or not
 			if (this.accountability !== null
@@ -304,13 +325,20 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 				refuseInvalidEmails(emailAddresses);
 				await this.checkUniqueEmails(emailAddresses);
 			}
+
+			firstIdentityRows = await this.readFirstIdentityRows(data);
 		}
 		catch (error: any) {
 			opts.preMutationError ??= error;
 		}
 
 		// 78 D: an email identity's address is its email
-		const addressedData = data.map((identityRow) => {
+		const addressedData = data.map((sentRow) => {
+			// 102 B: an account's first identity is its primary one
+			const identityRow = firstIdentityRows.includes(sentRow)
+				? { ...sentRow, primary: true }
+				: sentRow;
+
 			// 91 A': a new row is unverified unless it says so: nothing to clear
 			const stampedRow = identityRow.verified === true
 				? this.stampVerification(identityRow)
@@ -327,6 +355,70 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
 
 		return writtenKeys;
+	}
+
+	/**
+	 * 102 B: the created rows each account flags one of. An account flagging
+	 * none is read: holding no identity yet, its one row is flagged primary.
+	 *
+	 * @throws InvalidPayloadError naming an account flagging two rows, or an
+	 * empty account given several rows none flagged
+	 */
+	private async readFirstIdentityRows(
+		createdRows: Partial<UserIdentity>[],
+	): Promise<Partial<UserIdentity>[]> {
+		const rowsByAccount = new Map<string, Partial<UserIdentity>[]>();
+
+		for (const createdRow of createdRows) {
+			if (createdRow.user === undefined || createdRow.user === null) {
+				continue;
+			}
+
+			const accountKey = String(createdRow.user);
+
+			rowsByAccount.set(accountKey, [
+				...rowsByAccount.get(accountKey) ?? [],
+				createdRow,
+			]);
+		}
+
+		for (const accountRows of rowsByAccount.values()) {
+			refuseDoublyFlaggedPrimary(accountRows);
+		}
+
+		const unflaggedAccounts = [...rowsByAccount.entries()]
+			.filter(([, accountRows]) => {
+				return !accountRows.some(({ primary }) => primary === true);
+			})
+			.map(([accountKey]) => accountKey);
+
+		if (unflaggedAccounts.length === 0) {
+			return [];
+		}
+
+		const heldRows: { user: string }[] = await this.knex
+			.distinct('user')
+			.from(IDENTITIES_COLLECTION)
+			.whereIn('user', unflaggedAccounts);
+
+		// Postgres matches a uuid in any case and returns it lower-case
+		const heldAccounts = heldRows.map(({ user }) => {
+			return String(user).toLowerCase();
+		});
+
+		return unflaggedAccounts
+			.filter((accountKey) => {
+				return !heldAccounts.includes(accountKey.toLowerCase());
+			})
+			.map((accountKey) => {
+				const [onlyRow, ...otherRows] = rowsByAccount.get(accountKey)!;
+
+				if (otherRows.length > 0) {
+					throw new InvalidPayloadError({ reason: UNFLAGGED_ACCOUNT_REASON });
+				}
+
+				return onlyRow!;
+			});
 	}
 
 	override async updateGroups(
@@ -414,7 +506,14 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			.filter(({ data }) => data.primary === true)
 			.flatMap(({ keys }) => keys);
 
-		if (flaggedKeys.length === 0) {
+		// 101 A, 102 B: the api's own writes unflag the rows a flagged one replaces
+		const unflaggedKeys = this.accountability === null
+			? []
+			: groups
+				.filter(({ data }) => data.primary === false)
+				.flatMap(({ keys }) => keys);
+
+		if (flaggedKeys.length === 0 && unflaggedKeys.length === 0) {
 			return;
 		}
 
@@ -426,7 +525,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			.whereIn(
 				'user',
 				trx.select('user').from(IDENTITIES_COLLECTION)
-					.whereIn('id', flaggedKeys),
+					.whereIn('id', [...flaggedKeys, ...unflaggedKeys]),
 			)
 			.orderBy([
 				{ column: 'date_created', order: 'asc' },
@@ -434,6 +533,23 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			]);
 
 		const flaggedIds = flaggedKeys.map(String);
+
+		const flaggedAccounts = accountRows
+			.filter((accountRow) => flaggedIds.includes(String(accountRow.id)))
+			.map(({ user }) => user);
+
+		if (new Set(flaggedAccounts).size < flaggedAccounts.length) {
+			throw new InvalidPayloadError({ reason: DOUBLY_FLAGGED_REASON });
+		}
+
+		// An account flagging another row in the same write hands its flag over
+		const unreplacedRows = accountRows.filter((accountRow) => {
+			return !flaggedAccounts.includes(accountRow.user);
+		});
+
+		refusePrimaryUnflag(unreplacedRows, unflaggedKeys.map((unflaggedKey) => {
+			return { id: unflaggedKey, primary: false };
+		}));
 
 		for (const flaggedRow of accountRows) {
 			if (!flaggedIds.includes(String(flaggedRow.id)) || flaggedRow.verified) {
@@ -454,7 +570,9 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		}
 
 		const otherPrimaryRows = accountRows.filter((accountRow) => {
-			return accountRow.primary && !flaggedIds.includes(String(accountRow.id));
+			return accountRow.primary
+				&& flaggedAccounts.includes(accountRow.user)
+				&& !flaggedIds.includes(String(accountRow.id));
 		});
 
 		if (otherPrimaryRows.length === 0) {

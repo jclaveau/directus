@@ -134,6 +134,7 @@
     - id
     - user
     - kind
+    - value
     - verified
     - primary
     - date_created

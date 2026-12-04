@@ -1,5 +1,5 @@
 import { InvalidQueryError } from '@directus/errors';
-import type { Query, SchemaOverview } from '@directus/types';
+import type { Permission, Query, SchemaOverview } from '@directus/types';
 import { parseFilterKey } from '../../../../utils/parse-filter-key.js';
 import {
 	isPrimaryIdentityField,
@@ -72,6 +72,45 @@ export function extractFieldsFromQuery(
 					collectionContext = relatedCollection;
 					stack.push(part);
 				}
+			}
+		}
+	}
+}
+
+/**
+ * A permission's filter is a SQL clause of the read too: one naming a computed
+ * user field, directly or through a relation, is refused as a query's filter is.
+ *
+ * @throws InvalidQueryError naming the computed field
+ */
+export function refuseComputedPermissionFilters(
+	permissions: Permission[],
+	schema: SchemaOverview,
+) {
+	for (const permission of permissions) {
+		if (!permission.permissions) {
+			continue;
+		}
+
+		const { readOnlyPaths } = extractPathsFromQuery({
+			filter: permission.permissions,
+		});
+
+		for (const filterPath of readOnlyPaths) {
+			let collectionContext: string | null = permission.collection;
+
+			for (const pathPart of filterPath) {
+				if (collectionContext === null) {
+					break;
+				}
+
+				assertNotComputed(collectionContext, parseFilterKey(pathPart).fieldName);
+
+				collectionContext = findRelatedCollection(
+					collectionContext,
+					pathPart,
+					schema,
+				);
 			}
 		}
 	}

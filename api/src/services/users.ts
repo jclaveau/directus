@@ -50,15 +50,18 @@ import {
 	EMAIL_IDENTITY_KIND,
 } from '../auth/utils/user-identities.js';
 import type { UserIdentity } from '../types/index.js';
+import { PRIMARY_IDENTITY_FIELDS } from '../utils/primary-identity-fields.js';
 import { transaction } from '../utils/transaction.js';
 import { MailService } from './mail/index.js';
 import { SettingsService } from './settings.js';
 import {
 	IDENTITY_WRITE_FLOWS_REASON,
 	systemIdentitiesService,
+	refuseDoublyFlaggedPrimary,
 	refuseNonBooleanPrimary,
 	refusePrimaryUnflag,
 	refuseUnpatchableIdentityKeys,
+	UNFLAGGED_ACCOUNT_REASON,
 } from './user-identities.js';
 
 const env = useEnv();
@@ -271,6 +274,17 @@ export class UsersService extends ItemsService {
 					+ ' identity itself',
 			});
 		}
+
+		const computedField = PRIMARY_IDENTITY_FIELDS
+			.find((fieldName) => fieldName in data);
+
+		if (computedField !== undefined) {
+			throw new InvalidPayloadError({
+				reason: `${JSON.stringify(computedField)} of`
+					+ ` ${JSON.stringify(this.collection)} is computed from the`
+					+ ' identities, so it can\'t be written',
+			});
+		}
 	}
 
 	/**
@@ -369,6 +383,18 @@ export class UsersService extends ItemsService {
 				if (nestedIdentities.created.length === 0) {
 					throw new InvalidPayloadError({ reason: 'A user needs an identity' });
 				}
+
+				// 102 B: a new account's identities hold one flagged primary
+				refuseDoublyFlaggedPrimary(nestedIdentities.created);
+
+				const [onlyIdentity, ...otherIdentities] = nestedIdentities.created;
+
+				if (otherIdentities.length === 0) {
+					onlyIdentity!.primary = true;
+				}
+				else if (!nestedIdentities.created.some(({ primary }) => primary)) {
+					throw new InvalidPayloadError({ reason: UNFLAGGED_ACCOUNT_REASON });
+				}
 			}
 
 			// Point 11 A: the nested UserIdentitiesService checks the addresses
@@ -414,6 +440,12 @@ export class UsersService extends ItemsService {
 
 				refuseUnpatchableIdentityKeys(nestedIdentities.updated);
 				this.refuseNonAdminIdentityCreate(nestedIdentities.created);
+
+				// 102 B: the stored rows' flags are checked by the identities' update
+				refuseDoublyFlaggedPrimary([
+					...nestedIdentities.created,
+					...nestedIdentities.updated,
+				]);
 
 				if (this.accountability !== null) {
 					refuseUncreatableIdentityKeys(nestedIdentities.created);

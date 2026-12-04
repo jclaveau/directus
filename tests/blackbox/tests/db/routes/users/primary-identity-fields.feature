@@ -302,5 +302,7 @@ Feature: A user's primary email and identifier are computed from their identitie
       |     - primary_identifier |       ada-<run>@x.test              |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
+      | 1       | directus_access          | 2      | 0      | 0      | 0      |
+      | 1       | directus_roles           | 1      | 0      | 0      | 0      |
       | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
-      | 1       | directus_users           | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 2      | 0      | 0      | 0      |

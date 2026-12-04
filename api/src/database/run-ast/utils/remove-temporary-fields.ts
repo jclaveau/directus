@@ -81,6 +81,11 @@ export function removeTemporaryFields(
 		const nestedCollectionNodes: NestedCollectionNode[] = [];
 
 		for (const child of ast.children) {
+			// The rows computed fields were filled from, dropped by then
+			if (child.fieldKey === PRIMARY_IDENTITY_ROWS_KEY) {
+				continue;
+			}
+
 			if ('alias' in child && child.alias === true) {
 				aliasFields.push(child.fieldKey);
 			} else {

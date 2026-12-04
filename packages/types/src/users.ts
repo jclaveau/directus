@@ -40,6 +40,10 @@ export type User = {
 	first_name: string | null;
 	last_name: string | null;
 	identities: (string | UserIdentity)[];
+	/** Computed from the identities: the primary email identity's address */
+	primary_email?: string | null;
+	/** Computed from the identities: the primary email, else `kind:value` */
+	primary_identifier?: string | null;
 	password: string | null;
 	token: string | null;
 	last_access: string | null;
