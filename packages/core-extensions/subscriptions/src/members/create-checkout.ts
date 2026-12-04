@@ -97,7 +97,8 @@ export async function createCheckout({
 
 	const checkoutPage = await subscriptionProvider.createCheckout(checkoutStart);
 
-	// The confirm and the reconcile find the payment among this customer's.
+	// The confirm and the reconcile find the payment among this customer's, and
+	// a second checkout of the credit sees this one reached its provider.
 	if (checkoutPage.providerCustomerId !== undefined) {
 		await database('subscriptions')
 			.where('id', checkoutStart.directusSubscription)
@@ -333,7 +334,8 @@ async function storePendingCheckout(
 
 /**
  * Two open checkouts would each promise the same unused time: the second
- * waits until the first is paid, or expired.
+ * waits until the first is paid, or expired. One whose provider call failed
+ * holds no provider customer: it never reached a payment page, so takes none.
  */
 async function refuseTakenCredit(
 	trx: Knex,
@@ -343,6 +345,7 @@ async function refuseTakenCredit(
 		.select('id')
 		.where({ payer: payerId, status: 'pending' })
 		.whereNull('provider_subscription_id')
+		.whereNotNull('provider_customer_id')
 		.whereNotNull('checkout_credit')
 		.whereNotIn(
 			'id',

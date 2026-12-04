@@ -70,7 +70,10 @@ export type CheckoutPage = (
 	| { url: string; inPageRefusal: string | null }
 	| { clientToken: string; publishableKey: string | null }
 ) & {
-	/** Mollie: the customer whose payments `findCheckoutPayment` reads. */
+	/**
+	 * Mollie: the customer whose payments `findCheckoutPayment` reads; Stripe:
+	 * the customer holding a credit. Stored, it says the checkout reached them.
+	 */
 	providerCustomerId?: string;
 };
 

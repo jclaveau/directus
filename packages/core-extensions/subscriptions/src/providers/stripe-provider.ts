@@ -151,17 +151,25 @@ export function createStripeProvider(
 				directus_subscription: String(directusSubscription),
 			};
 
+			// The customer holding the credit: stored, it tells the checkout
+			// reached Stripe, so the credit stays taken.
+			const creditedCustomerId = creditCents === undefined
+				? undefined
+				: await createCreditedCustomer(stripeClient, {
+					payerEmail,
+					creditCents,
+					checkoutMetadata,
+				});
+
+			const customerFields = creditedCustomerId === undefined
+				? {}
+				: { providerCustomerId: creditedCustomerId };
+
 			const sessionParams: Stripe.Checkout.SessionCreateParams = {
 				mode: 'subscription',
-				...creditCents === undefined
+				...creditedCustomerId === undefined
 					? { customer_email: payerEmail }
-					: {
-						customer: await createCreditedCustomer(stripeClient, {
-							payerEmail,
-							creditCents,
-							checkoutMetadata,
-						}),
-					},
+					: { customer: creditedCustomerId },
 				line_items: [{
 					quantity: 1,
 					price_data: {
@@ -192,7 +200,11 @@ export function createStripeProvider(
 						);
 					}
 
-					return { clientToken: inPageSession.client_secret, publishableKey };
+					return {
+						clientToken: inPageSession.client_secret,
+						publishableKey,
+						...customerFields,
+					};
 				}
 				catch (sessionError) {
 					inPageRefusal = readThrownMessage(sessionError);
@@ -214,7 +226,7 @@ export function createStripeProvider(
 				);
 			}
 
-			return { url: checkoutSession.url, inPageRefusal };
+			return { url: checkoutSession.url, inPageRefusal, ...customerFields };
 		},
 
 		async startPaidCheckout({ paymentId }) {
