@@ -1000,3 +1000,11 @@ an empty account (`POST /users/me/identities` writes `primary: false` today; SSO
 CLI) already flag theirs. Blast radius: bb fixtures posting 2+ nested identities with
 no `primary`. Message text unruled. Once built, the "no primary -> oldest" fallback
 of 101 A only serves legacy rows and generic-ItemsService writes.
+
+## Ruling 98 C (jean 2026-12-04; settled, NOT a build go yet)
+20261127A rewrites display templates on the dropped `directus_users.email`
+(`{{email}}`, `{{user.email}}` in `directus_fields` display options) to
+`{{…identities.email}}`, not `.value` (an SSO identity's value is its subject id).
+If 99 A is built, a relational template in a consumer collection should target
+`{{user.primary_email}}` instead, while the users list keeps `identities.email` (jean:
+"multiple addresses shown in the users lists, primary_email enough in consumer models").
