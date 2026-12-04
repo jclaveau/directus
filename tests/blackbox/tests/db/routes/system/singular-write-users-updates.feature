@@ -483,6 +483,22 @@ Feature: Users are updated by query, by themselves and in their sessions
       | payload:                           |     - message: >-                       |
       |   primary: true                    |         The identity "<other>"          |
       |                                    |         isn't one of the account's      |
+      | as: <own-token>                    | code: 400                               |+
+      | method: DELETE                     | body:                                   |
+      | path: /users/me/identities/<own>   |   errors:                               |
+      |                                    |     - message: >-                       |
+      |                                    |         Invalid payload. The identity   |
+      |                                    |         "<own>" is the account's        |
+      |                                    |         primary identity: flag another  |
+      |                                    |         one primary first.              |
+      | as: <own-token>                    | code: 400                               |+
+      | method: PATCH                      | body:                                   |
+      | path: /users/me/identities/<own>   |   errors:                               |
+      | payload:                           |     - message: >-                       |
+      |   primary: false                   |         Invalid payload. The identity   |
+      |                                    |         "<own>" is the account's        |
+      |                                    |         primary identity: flag another  |
+      |                                    |         one primary instead.            |
       | as: <own-token>                    | code: 204                               |+
       | method: PATCH                      |                                         |
       | path: /users/me/identities/<added> |                                         |
@@ -572,17 +588,21 @@ Feature: Users are updated by query, by themselves and in their sessions
       |                              |         Invalid payload. The     |
       |                              |         identity "<own>" is the  |
       |                              |         account's last identity. |
-      | method: PATCH                | code: 200                        |+
-      | path: /users/<own-user>      |                                  |
-      | payload:                     |                                  |
-      |   identities:                |                                  |
-      |     - kind: email            |                                  |
-      |       value: new-<run>@e.com |                                  |
+      | method: PATCH                | code: 400                        |+
+      | path: /users/<own-user>      | body:                            |
+      | payload:                     |   errors:                        |
+      |   identities:                |     - message: >-                |
+      |     - kind: email            |         Invalid payload. The     |
+      |       value: new-<run>@e.com |         identity "<own>" is the  |
+      |                              |         account's primary        |
+      |                              |         identity: flag another   |
+      |                              |         one primary first.       |
       | method: GET                  | code: 200                        |+
       | path: /users/<own-user>      | body:                            |
       | query:                       |   data:                          |
       |   fields:                    |     identities:                  |
-      |     - identities.value       |     - value: new-<run>@e.com     |
+      |     - identities.value       |     - value:                     |
+      |                              |         own-<run>@example.com    |
 
   Scenario: a two-factor secret is generated against the account's password
     Given these requests are sent:

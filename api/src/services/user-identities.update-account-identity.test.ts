@@ -135,14 +135,31 @@ test('flags an identity primary, the service unflagging the others', async () =>
 	);
 });
 
-test('unflags an identity and leaves the others', async () => {
+test('refuses unflagging the account\'s primary identity (101 A)', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b1', primary: true },
+		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b1', primary: false },
 		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b2', primary: true },
 	]);
 
-	const updateMany = vi.spyOn(ItemsService.prototype, 'updateMany')
-		.mockResolvedValue([]);
+	const updateOne = vi.spyOn(ItemsService.prototype, 'updateOne');
+
+	await expect(service.updateAccountIdentity(
+		'user-id-1',
+		'8e2b4c10-5d3a-4f6e-9a7b-0000000000b2',
+		{ primary: false },
+	)).rejects.toStrictEqual(new InvalidPayloadError({
+		reason: 'The identity "8e2b4c10-5d3a-4f6e-9a7b-0000000000b2" is the'
+			+ ' account\'s primary identity: flag another one primary instead',
+	}));
+
+	expect(updateOne).not.toHaveBeenCalled();
+});
+
+test('unflags an identity not flagged primary', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b1', primary: true },
+		{ id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b2', primary: false },
+	]);
 
 	const updateOne = vi.spyOn(ItemsService.prototype, 'updateOne')
 		.mockResolvedValue('8e2b4c10-5d3a-4f6e-9a7b-0000000000b2');
@@ -152,8 +169,6 @@ test('unflags an identity and leaves the others', async () => {
 		'8e2b4c10-5d3a-4f6e-9a7b-0000000000b2',
 		{ primary: false },
 	);
-
-	expect(updateMany).not.toHaveBeenCalled();
 
 	expect(updateOne).toHaveBeenCalledWith(
 		'8e2b4c10-5d3a-4f6e-9a7b-0000000000b2',

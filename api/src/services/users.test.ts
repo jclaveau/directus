@@ -721,6 +721,28 @@ describe('Integration Tests', () => {
 				]]));
 			});
 
+			it('refuses unflagging the account\'s primary identity (101 A)', async () => {
+				tracker.on.select('directus_user_identities').response([
+					{ id: 'identity-id-7', user: 'user-id-59', primary: true },
+				]);
+
+				const opts: MutationOptions = {};
+
+				await service.updateMany(
+					['user-id-59'],
+					{ identities: { update: [{ id: 'identity-id-7', primary: false }] } },
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+					'user-id-59',
+					new InvalidPayloadError({
+						reason: 'The identity "identity-id-7" is the account\'s primary'
+							+ ' identity: flag another one primary instead',
+					}),
+				]]));
+			});
+
 			it('refuses naming one identity for several users (point 28 A)', async () => {
 				tracker.on.select('directus_user_identities').response([
 					{ id: 'identity-id-6', user: 'user-id-57' },

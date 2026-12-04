@@ -72,12 +72,33 @@ test('an extension deleting the account\'s last identity is refused', async () =
 	// Rule 14 A: the delete committing second reads the first one's commit
 	expect(tracker.history.select).toMatchObject([
 		{
-			sql: 'select "id", "user" from "directus_user_identities"'
+			sql: 'select "id", "user", "primary" from "directus_user_identities"'
 				+ ' where "user" in (select "user" from "directus_user_identities"'
 				+ ' where "id" in ($1)) for update',
 			bindings: ['identity-own-email'],
 		},
 	]);
+});
+
+test(oneLine`
+	an extension deleting the account's primary identity is refused
+`, async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ id: 'identity-own-email', user: 'user-own', primary: true },
+		{ id: 'identity-own-github', user: 'user-own', primary: false },
+	]);
+
+	const service = new UserIdentitiesService({ knex: db, schema });
+
+	// 101 A: an account holding identities keeps one flagged primary
+	await expect(service['validateKeysToDelete'](
+		['identity-own-email'],
+		{},
+		db,
+	)).rejects.toStrictEqual(new InvalidPayloadError({
+		reason: 'The identity "identity-own-email" is the account\'s primary'
+			+ ' identity: flag another one primary first',
+	}));
 });
 
 test('an identity of an account holding others is deleted', async () => {
