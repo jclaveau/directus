@@ -1937,6 +1937,7 @@ describe('syncSubscription with a checkout credit', () => {
 				provider: 'mollie',
 				status: 'pending',
 				checkout_credit: '6.00',
+				cancel_at_period_end: false,
 			},
 		]);
 
