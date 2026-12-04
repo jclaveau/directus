@@ -330,6 +330,7 @@ describe('createCheckout', () => {
 				date_updated: new Date('2026-11-04T00:00:00Z'),
 				payer: 'user-1',
 				provider: 'mollie',
+				provider_customer_id: 'cst_2',
 				status: 'pending',
 				cancel_at_period_end: false,
 				checkout_credit: 8.58,
@@ -376,6 +377,68 @@ describe('createCheckout', () => {
 				{ id: 1, status: 'canceled' },
 				{ id: 2, status: 'pending' },
 			]);
+	});
+
+	test('leaves the credit to a checkout whose provider call failed', async () => {
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'stripe',
+				provider_subscription_id: 'sub_1',
+				status: 'canceled',
+				cancel_at_period_end: true,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				date_created: new Date('2026-11-04T00:00:00Z'),
+				date_updated: new Date('2026-11-04T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'mollie',
+				status: 'pending',
+				cancel_at_period_end: false,
+				checkout_credit: 8.58,
+			},
+		]);
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 9.9,
+			currency: 'EUR',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await expect(createCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['stripe', {
+					createCheckout: vi.fn().mockResolvedValue({
+						url: 'https://checkout.stripe.com/c/pay/cs_3',
+						inPageRefusal: null,
+					}),
+				} as unknown as SubscriptionProvider],
+			]),
+			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
+			userId: 'user-1',
+			logger: { warn: vi.fn() },
+			requestBody: {
+				plan: 'pro',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+			},
+		})).resolves.toEqual({
+			subscription: 3,
+			url: 'https://checkout.stripe.com/c/pay/cs_3',
+		});
 	});
 
 	test('takes the credit again on the pending row it reuses', async () => {

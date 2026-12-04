@@ -299,14 +299,15 @@ Feature: A user's ending subscription credits its unused time to the next one
       | current_period_start     | 2000-01-01     |
       | current_period_end       | 2100-01-01     |
     And this row of subscriptions:
-      | column               | value       |
-      | id                   | 212         |
-      | plan                 | 210         |
-      | payer                | <payer_210> |
-      | provider             | mollie      |
-      | status               | pending     |
-      | cancel_at_period_end | false       |
-      | checkout_credit      | 0.07        |
+      | column               | value          |
+      | id                   | 212            |
+      | plan                 | 210            |
+      | payer                | <payer_210>    |
+      | provider             | mollie         |
+      | provider_customer_id | cst_credit_212 |
+      | status               | pending        |
+      | cancel_at_period_end | false          |
+      | checkout_credit      | 0.07           |
     And this row of subscription_invoices:
       | column             | value         |
       | subscription       | 211           |
@@ -328,6 +329,65 @@ Feature: A user's ending subscription credits its unused time to the next one
       |   redirect_url: >-              |         subscription 211.             |
       |     https://shop.example.com/ok |       extensions:                     |
       |                                 |         code: INVALID_PAYLOAD         |
+
+  Scenario: a checkout whose provider call failed leaves the credit to the next
+    Given the rows of directus_policies:
+      | id          | name                |
+      | <policy215> | Checkout credit 215 |
+    And the rows of directus_users:
+      | id          | email                 | token           |
+      | <payer_215> | payer-215@example.com | payer-215-token |
+    And the rows of subscription_plans:
+      | id  | code   | name | policy      | amount | currency | interval     |
+      | 215 | pro215 | Pro  | <policy215> | 0.03   | EUR      | {"months":1} |
+      | 216 | o216   | Old  | <policy215> | 0.10   | EUR      | {"months":1} |
+    And this row of subscriptions:
+      | column                   | value          |
+      | id                       | 216            |
+      | plan                     | 216            |
+      | payer                    | <payer_215>    |
+      | provider                 | stripe         |
+      | provider_subscription_id | sub_credit_216 |
+      | status                   | canceled       |
+      | cancel_at_period_end     | true           |
+      | current_period_start     | 2000-01-01     |
+      | current_period_end       | 2100-01-01     |
+    And this row of subscriptions:
+      | column               | value       |
+      | id                   | 217         |
+      | plan                 | 215         |
+      | payer                | <payer_215> |
+      | provider             | mollie      |
+      | status               | pending     |
+      | cancel_at_period_end | false       |
+      | checkout_credit      | 0.07        |
+    And this row of subscription_invoices:
+      | column             | value         |
+      | subscription       | 216           |
+      | provider           | stripe        |
+      | provider_reference | in_credit_216 |
+      | status             | paid          |
+      | amount             | 0.10          |
+      | currency           | EUR           |
+      | date_issued        | 2000-01-01    |
+      | date_updated       | 2000-01-01    |
+    When these requests get these responses:
+      | request                         | response                                |
+      | as: payer-215-token             | code: 200                               |+
+      | method: POST                    | body:                                   |
+      | path: /subscriptions/checkout   |   data:                                 |
+      | payload:                        |     subscription: <checkout>            |
+      |   plan: pro215                  |     url: <stripe_page><checkout>        |
+      |   provider: stripe              |                                         |
+      |   redirect_url: >-              |                                         |
+      |     https://shop.example.com/ok |                                         |
+    Then these requests get these responses:
+      | request                               | response                    |
+      | method: GET                           | code: 200                   |+
+      | path: /items/subscriptions/<checkout> | body:                       |
+      | query:                                |   data:                     |
+      |   fields: status,checkout_credit      |     status: pending         |
+      |                                       |     checkout_credit: "0.07" |
 
   Scenario: a plan seating fewer than the credited subscription is refused
     Given the rows of directus_policies:
