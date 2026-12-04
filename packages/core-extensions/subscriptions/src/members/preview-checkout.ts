@@ -1,8 +1,11 @@
 import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
 import type { Knex } from 'knex';
+import { addBillingInterval } from '../providers/add-billing-interval.js';
+import { readPlanInterval } from '../sync/sync-subscription.js';
 import { readSoldPlan } from './create-checkout.js';
 import {
 	type CreditShare,
+	type CreditTimeUnit,
 	readResubscribeCredit,
 	splitCheckoutCredit,
 } from './read-resubscribe-credit.js';
@@ -13,6 +16,7 @@ export type CheckoutPreview = {
 	currency: string;
 	lines: CheckoutLine[];
 	due_today: string;
+	due_today_period: { start: string; end: string };
 };
 
 /**
@@ -22,10 +26,12 @@ export type CheckoutPreview = {
  * while the balance covers the invoice.
  */
 export async function previewCheckout({
+	creditTimeUnit,
 	database,
 	userId,
 	requestBody,
 }: {
+	creditTimeUnit: CreditTimeUnit;
 	database: Knex;
 	userId: string | null;
 	requestBody: unknown;
@@ -55,14 +61,23 @@ export async function previewCheckout({
 		creditShares,
 		uncreditedShares,
 	} = await readResubscribeCredit(database, {
+		creditTimeUnit,
 		payerId: userId,
 		currency: soldPlan.currency,
 		creditedAt: new Date(),
 	});
 
-	const dueCents = providerName === 'mollie' && creditCents > 0
-		? splitCheckoutCredit({ soldCents, creditCents }).firstPaymentCents
-		: Math.max(0, soldCents - creditCents);
+	// Mollie charges today the first period the credit does not cover.
+	const { coveredPeriods, firstPaymentCents } = providerName === 'mollie'
+		&& creditCents > 0
+		? splitCheckoutCredit({ soldCents, creditCents })
+		: {
+			coveredPeriods: 0,
+			firstPaymentCents: Math.max(0, soldCents - creditCents),
+		};
+
+	const planInterval = readPlanInterval(soldPlan);
+	const dueStart = addBillingInterval(new Date(), planInterval, coveredPeriods);
 
 	return {
 		currency: soldPlan.currency.toUpperCase(),
@@ -70,7 +85,7 @@ export async function previewCheckout({
 			{ label: soldPlan.name, amount: formatCents(soldCents) },
 			...creditShares.map((creditShare) => {
 				return {
-					label: labelCreditShare(creditShare),
+					label: labelCreditShare(creditShare, creditTimeUnit),
 					amount: formatCents(-creditShare.creditCents),
 				};
 			}),
@@ -82,21 +97,55 @@ export async function previewCheckout({
 				};
 			}),
 		],
-		due_today: formatCents(dueCents),
+		due_today: formatCents(firstPaymentCents),
+		due_today_period: {
+			start: formatDay(dueStart),
+			end: formatDay(addBillingInterval(dueStart, planInterval, 1)),
+		},
 	};
 }
 
-// A credit converted from another currency shows what it was and at what rate.
-function labelCreditShare(creditShare: CreditShare): string {
-	const shareLabel = `Unused time of plan ${creditShare.planName}`;
+// Minutes and seconds would print counts too long to read.
+const COUNTED_UNIT_NAMES: Partial<Record<CreditTimeUnit, string>> = {
+	hour: 'hours',
+	day: 'days',
+};
 
-	if (creditShare.exchangeRate === null) {
-		return shareLabel;
+/**
+ * Days and hours show the unused count; a credit converted from another
+ * currency shows what it was and at what rate.
+ */
+function labelCreditShare(
+	creditShare: CreditShare,
+	creditTimeUnit: CreditTimeUnit,
+): string {
+	const labelParts: string[] = [];
+	const countedUnitName = COUNTED_UNIT_NAMES[creditTimeUnit];
+
+	if (countedUnitName !== undefined) {
+		labelParts.push(
+			`${creditShare.unusedUnits} of ${creditShare.periodUnits}`
+			+ ` ${countedUnitName}`,
+		);
 	}
 
-	return `${shareLabel} (${formatCents(creditShare.sourceCents)}`
-		+ ` ${creditShare.sourceCurrency}`
-		+ ` at ${creditShare.exchangeRate.toFixed(4)})`;
+	if (creditShare.exchangeRate !== null) {
+		labelParts.push(
+			`${formatCents(creditShare.sourceCents)}`
+			+ ` ${creditShare.sourceCurrency}`
+			+ ` at ${creditShare.exchangeRate.toFixed(4)}`,
+		);
+	}
+
+	const shareLabel = `Unused time of plan ${creditShare.planName}`;
+
+	return labelParts.length === 0
+		? shareLabel
+		: `${shareLabel} (${labelParts.join(', ')})`;
+}
+
+function formatDay(periodDate: Date): string {
+	return periodDate.toISOString().slice(0, 10);
 }
 
 function formatCents(amountCents: number): string {

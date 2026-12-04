@@ -14,11 +14,13 @@ import type {
 } from '../providers/types.js';
 import {
 	type CreditShare,
+	type CreditTimeUnit,
 	readResubscribeCredit,
 } from '../members/read-resubscribe-credit.js';
 import { decideAccess } from './decide-access.js';
 
 export type SubscriptionSync = {
+	creditTimeUnit: CreditTimeUnit;
 	trx: Knex;
 	accessService: AbstractService;
 	subscriptionProvider: SubscriptionProvider;
@@ -102,6 +104,7 @@ const STORED_SUBSCRIPTION_FIELDS = [
  * `user_updated` keep naming the last real change.
  */
 export async function syncSubscription({
+	creditTimeUnit,
 	trx,
 	accessService,
 	subscriptionProvider,
@@ -170,6 +173,7 @@ export async function syncSubscription({
 
 	const creditTakes = isFirstSync && storedSubscription.checkout_credit !== null
 		? await readCreditTakes({
+			creditTimeUnit,
 			trx,
 			creditedSubscription: storedSubscription,
 			currency: subscribedPlan.currency,
@@ -298,6 +302,7 @@ async function capCreditedPeriod(
 }
 
 type CheckoutCreditRead = {
+	creditTimeUnit: CreditTimeUnit;
 	trx: Knex;
 	creditedSubscription: StoredSubscription;
 	currency: string;
@@ -316,6 +321,7 @@ type CreditTake = {
  * first sync (minutes, days on a slow payment) is not charged again.
  */
 async function readCreditTakes({
+	creditTimeUnit,
 	trx,
 	creditedSubscription,
 	currency,
@@ -332,6 +338,7 @@ async function readCreditTakes({
 	}
 
 	const { creditShares } = await readResubscribeCredit(trx, {
+		creditTimeUnit,
 		payerId: payer,
 		currency,
 		creditedAt: appliedAt,

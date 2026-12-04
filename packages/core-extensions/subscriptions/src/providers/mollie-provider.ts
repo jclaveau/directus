@@ -16,6 +16,7 @@ import {
 	WebhookUnreadableError,
 } from '../errors.js';
 import { splitCheckoutCredit } from '../members/read-resubscribe-credit.js';
+import { addBillingInterval } from './add-billing-interval.js';
 import type { MollieSessionCreator } from './create-mollie-session.js';
 import { readDirectusSubscription } from './read-directus-subscription.js';
 import { readThrownMessage } from './read-thrown-message.js';
@@ -811,23 +812,25 @@ function takeCreditOff(
 function readMollieBilling(
 	mollieSubscription: MollieSubscription,
 ): ProviderBilling {
-	const { intervalCount, intervalUnit } = parseMollieInterval(
-		mollieSubscription.interval,
-	);
-
 	return {
 		// Mollie's value is a decimal string, "10.00" for 10 euros.
 		amountCents: Math.round(Number(mollieSubscription.amount.value) * 100),
 		currency: mollieSubscription.amount.currency.toUpperCase(),
-		interval: intervalUnit === 'month'
-			? { months: intervalCount, days: 0 }
-			: {
-				months: 0,
-				days: intervalUnit === 'week'
-					? 7 * intervalCount
-					: intervalCount,
-			},
+		interval: readMollieBillingInterval(mollieSubscription.interval),
 	};
+}
+
+function readMollieBillingInterval(mollieInterval: string): BillingInterval {
+	const { intervalCount, intervalUnit } = parseMollieInterval(mollieInterval);
+
+	return intervalUnit === 'month'
+		? { months: intervalCount, days: 0 }
+		: {
+			months: 0,
+			days: intervalUnit === 'week'
+				? 7 * intervalCount
+				: intervalCount,
+		};
 }
 
 function parseMollieInterval(mollieInterval: string) {
@@ -852,27 +855,11 @@ function addMollieInterval(
 	mollieInterval: string,
 	intervalTimes: number,
 ): Date {
-	const parsedInterval = parseMollieInterval(mollieInterval);
-	const intervalUnit = parsedInterval.intervalUnit;
-	const intervalCount = parsedInterval.intervalCount * intervalTimes;
-	const endDate = new Date(startDate);
-
-	if (intervalUnit === 'month') {
-		endDate.setUTCMonth(endDate.getUTCMonth() + intervalCount);
-
-		// Jan 31 rolled over to March: a paid month ends on the last day of Feb.
-		if (endDate.getUTCDate() !== startDate.getUTCDate()) {
-			endDate.setUTCDate(0);
-		}
-	}
-	else if (intervalUnit === 'week') {
-		endDate.setUTCDate(endDate.getUTCDate() + 7 * intervalCount);
-	}
-	else {
-		endDate.setUTCDate(endDate.getUTCDate() + intervalCount);
-	}
-
-	return endDate;
+	return addBillingInterval(
+		startDate,
+		readMollieBillingInterval(mollieInterval),
+		intervalTimes,
+	);
 }
 
 function readMetadataObject(

@@ -210,6 +210,7 @@ describe.each(vendors)('%s', (vendor) => {
 			SUBSCRIPTIONS_STRIPE_WEBHOOK_SECRET: STRIPE_WEBHOOK_SECRET,
 			// The scenarios pay on the fake pay page; unit tests cover the in-page form.
 			SUBSCRIPTIONS_CHECKOUT_UI: 'hosted',
+			SUBSCRIPTIONS_CREDIT_TIME_UNIT: 'second',
 			BLACKBOX_PROVIDERS_PORT: String(fakeProviders.listeningPort),
 			SUBSCRIPTIONS_CHECKOUT_URL_ALLOW_LIST: 'https://shop.example.com/ok',
 			EMAIL_TRANSPORT: 'smtp',

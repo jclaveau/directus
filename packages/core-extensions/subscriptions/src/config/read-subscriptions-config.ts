@@ -1,3 +1,8 @@
+import {
+	CREDIT_TIME_UNITS,
+	type CreditTimeUnit,
+} from '../members/read-resubscribe-credit.js';
+
 export type CheckoutUi = 'in_page' | 'hosted';
 
 export type SubscriptionsConfig = {
@@ -112,6 +117,23 @@ function readCheckoutUi(env: Record<string, unknown>): CheckoutUi {
 	}
 
 	return checkoutUi as CheckoutUi;
+}
+
+/** Unset, only whole days gone by count as used. */
+export function readCreditTimeUnit(
+	env: Record<string, unknown>,
+): CreditTimeUnit {
+	const creditTimeUnit = env['SUBSCRIPTIONS_CREDIT_TIME_UNIT'] ?? 'day';
+
+	if (!CREDIT_TIME_UNITS.includes(creditTimeUnit as CreditTimeUnit)) {
+		throw new Error(
+			'"SUBSCRIPTIONS_CREDIT_TIME_UNIT" must be one of'
+			+ ` ${JSON.stringify(CREDIT_TIME_UNITS)},`
+			+ ` got ${JSON.stringify(creditTimeUnit)}`,
+		);
+	}
+
+	return creditTimeUnit as CreditTimeUnit;
 }
 
 export function readReconcileCron(env: Record<string, unknown>): string {

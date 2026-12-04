@@ -6,7 +6,10 @@ import {
 	PaidCheckoutError,
 	UnboundProviderSubscriptionError,
 } from '../errors.js';
-import { splitCheckoutCredit } from '../members/read-resubscribe-credit.js';
+import {
+	type CreditTimeUnit,
+	splitCheckoutCredit,
+} from '../members/read-resubscribe-credit.js';
 import { findProvider } from '../providers/create-providers.js';
 import type {
 	CheckoutAmount,
@@ -46,6 +49,7 @@ export type SyncedAction = {
 } & SyncedAccess;
 
 export type SyncBatchContext = {
+	creditTimeUnit: CreditTimeUnit;
 	database: Knex;
 	enabledProviders: SubscriptionProviders;
 	createAccessService: (trx: Knex) => AbstractService;
@@ -72,6 +76,7 @@ export async function runSyncBatch(
 }
 
 async function syncNextRow({
+	creditTimeUnit,
 	database,
 	enabledProviders,
 	createAccessService,
@@ -143,6 +148,7 @@ async function syncNextRow({
 
 			try {
 				syncedSubscription = await syncSubscription({
+					creditTimeUnit,
 					trx,
 					accessService: createAccessService(trx),
 					subscriptionProvider,

@@ -660,6 +660,7 @@ export type CheckoutPreview = {
 	currency: string;
 	lines: { label: string; amount: string }[];
 	due_today: string;
+	due_today_period: { start: string; end: string };
 };
 
 /**
@@ -673,7 +674,11 @@ export function composePreviewLines(
 
 	return [
 		...checkoutPreview.lines,
-		{ label: 'Due today', amount: checkoutPreview.due_today },
+		{
+			label: `Due today, for ${checkoutPreview.due_today_period.start}`
+				+ ` → ${checkoutPreview.due_today_period.end}`,
+			amount: checkoutPreview.due_today,
+		},
 	].map((previewLine) => {
 		return {
 			label: previewLine.label,

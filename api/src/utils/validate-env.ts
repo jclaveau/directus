@@ -472,6 +472,18 @@ export function validateSubscriptionsEnv(): void {
 		process.exit(1);
 	}
 
+	const creditTimeUnit = env['SUBSCRIPTIONS_CREDIT_TIME_UNIT'] ?? 'day';
+
+	if (!SUBSCRIPTIONS_CREDIT_TIME_UNITS.includes(creditTimeUnit as never)) {
+		useLogger().error(
+			'"SUBSCRIPTIONS_CREDIT_TIME_UNIT" must be one of'
+			+ ` ${JSON.stringify(SUBSCRIPTIONS_CREDIT_TIME_UNITS)},`
+			+ ` got ${JSON.stringify(creditTimeUnit)}.`,
+		);
+
+		process.exit(1);
+	}
+
 	// Stripe.js mounts the in-page form only from the publishable key.
 	if (checkoutUi === 'in_page'
 		&& env['SUBSCRIPTIONS_STRIPE_SECRET_KEY'] !== undefined
@@ -507,6 +519,8 @@ const SUBSCRIPTIONS_ENV = [
 ];
 
 const SUBSCRIPTIONS_CHECKOUT_UIS = ['in_page', 'hosted'];
+
+const SUBSCRIPTIONS_CREDIT_TIME_UNITS = ['second', 'minute', 'hour', 'day'];
 
 const SUBSCRIPTIONS_ENV_PAIRS = [
 	['SUBSCRIPTIONS_STRIPE_SECRET_KEY', 'SUBSCRIPTIONS_STRIPE_WEBHOOK_SECRET'],

@@ -9,9 +9,13 @@ import { readPlanInterval } from '../sync/sync-subscription.js';
 import { addBeneficiary } from './add-beneficiary.js';
 import { addManager } from './add-manager.js';
 import { createPendingSubscription } from './create-pending-subscription.js';
-import { readResubscribeCredit } from './read-resubscribe-credit.js';
+import {
+	type CreditTimeUnit,
+	readResubscribeCredit,
+} from './read-resubscribe-credit.js';
 
 export type CheckoutCreate = {
+	creditTimeUnit: CreditTimeUnit;
 	database: Knex;
 	enabledProviders: SubscriptionProviders;
 	checkoutUrlAllowList: URL[];
@@ -61,6 +65,7 @@ const CHECKOUT_AMOUNT = /^\d+\.\d{2}$/;
  * commit, so its page never names a rolled-back row.
  */
 export async function createCheckout({
+	creditTimeUnit,
 	database,
 	enabledProviders,
 	checkoutUrlAllowList,
@@ -83,7 +88,11 @@ export async function createCheckout({
 	) as SubscriptionProvider;
 
 	const checkoutStart = await database.transaction(async (trx) => {
-		return await storePendingCheckout(trx, userId, checkoutPayload);
+		return await storePendingCheckout(trx, {
+			userId,
+			creditTimeUnit,
+			checkoutPayload,
+		});
 	});
 
 	const checkoutPage = await subscriptionProvider.createCheckout(checkoutStart);
@@ -195,9 +204,13 @@ function isAllowedRedirect(
  */
 async function storePendingCheckout(
 	trx: Knex,
-	userId: string,
-	{ planCode, providerName, customAmount, redirectUrl }: CheckoutPayload,
+	{ userId, creditTimeUnit, checkoutPayload }: {
+		userId: string;
+		creditTimeUnit: CreditTimeUnit;
+		checkoutPayload: CheckoutPayload;
+	},
 ): Promise<CheckoutStart> {
+	const { planCode, providerName, customAmount, redirectUrl } = checkoutPayload;
 	const soldPlan = await readSoldPlan(trx, planCode);
 	const planCents = readAmountCents(soldPlan.amount);
 
@@ -225,6 +238,7 @@ async function storePendingCheckout(
 	// What a subscription ending at its period end still owes the payer comes
 	// off this one; the activation ends that subscription.
 	const { creditCents, creditShares } = await readResubscribeCredit(trx, {
+		creditTimeUnit,
 		payerId: userId,
 		currency: soldPlan.currency,
 		creditedAt: new Date(),

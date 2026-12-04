@@ -6,6 +6,7 @@ import type {
 	UpdateEntries,
 } from '@directus/types';
 import {
+	readCreditTimeUnit,
 	readReconcileCron,
 	readSubscriptionsConfig,
 } from './config/read-subscriptions-config.js';
@@ -70,6 +71,7 @@ export const subscriptionsHook = defineHook(
 
 		const maxPayloadSize = readMaxPayloadSize(env);
 		const reconcileCron = readReconcileCron(env);
+		const creditTimeUnit = readCreditTimeUnit(env);
 
 		init('middlewares.before', ({ app }) => {
 			mountRawBody(app, maxPayloadSize);
@@ -335,6 +337,7 @@ export const subscriptionsHook = defineHook(
 			const schemaOverview = await getSchema();
 
 			await runSyncBatch({
+				creditTimeUnit,
 				database,
 				enabledProviders: readEnabledProviders(),
 				logger,

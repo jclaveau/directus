@@ -7,6 +7,7 @@ import { readChosenSubscription } from './cancel/read-chosen-subscription.js';
 import { resumeOwnSubscription } from './cancel/resume-own-subscription.js';
 import {
 	readCheckoutUrlAllowList,
+	readCreditTimeUnit,
 	readSubscriptionsConfig,
 } from './config/read-subscriptions-config.js';
 import { addOwnBeneficiary } from './members/add-own-beneficiary.js';
@@ -37,6 +38,7 @@ export const subscriptionsEndpoint = defineEndpoint(
 		};
 
 		const checkoutUrlAllowList = readCheckoutUrlAllowList(env);
+		const creditTimeUnit = readCreditTimeUnit(env);
 
 		router.post('/webhooks/:provider', (request, response, next) => {
 			if (!Buffer.isBuffer(request.body)) {
@@ -98,6 +100,7 @@ export const subscriptionsEndpoint = defineEndpoint(
 			Promise.resolve()
 				.then(() => {
 					return createCheckout({
+						creditTimeUnit,
 						database,
 						enabledProviders: readEnabledProviders(),
 						checkoutUrlAllowList,
@@ -117,6 +120,7 @@ export const subscriptionsEndpoint = defineEndpoint(
 				Promise.resolve()
 					.then(() => {
 						return previewCheckout({
+							creditTimeUnit,
 							database,
 							userId: request.accountability?.user ?? null,
 							requestBody: request.body,
