@@ -271,3 +271,4 @@ Run 37846335608 (2026-10-08, shard 8, slot "one") and run 42213640914 (2026-11-0
 
 ## 2026-12-04 (#790): subscription invite 174 fails on scenario 193's Stripe sync
 - The subscriptions bb invite scenario 174 failed with sync errors from another scenario: "Invalid JSON received from the Stripe API" on `/v1/subscriptions/sub_credit_193` (resubscribe-credit scenario 193's fake Stripe subscription). Neither scenario changed in #790; 174 had passed on that PR's earlier runs. Run 47339697957: attempt 1 red, `rerun --failed` green. Seen once: rerun once; a second hit means 193's leftover sync should be isolated.
+- 2026-12-04 (#758, `17309ce5ab`): second hit, now 173 and 174 together, with unanswered paths `/v1/subscriptions/sub_credit_193` and `sub_credit_194`; the beneficiary rows were right, only `syncErrors` differed. Run 47365310200 shard 2. Two hits: 193/194's leftover sync wants isolating; the invite scenarios assert on every scenario's sync errors.
