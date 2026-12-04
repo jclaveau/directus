@@ -180,3 +180,90 @@ test('All together now', () => {
 		]),
 	);
 });
+
+test('Refuses a filter on a field of directus_users computed after the read', () => {
+	const fieldMap = { read: new Map(), other: new Map() };
+
+	expect(() => {
+		extractFieldsFromQuery(
+			'directus_users',
+			{ filter: { primary_email: { _eq: 'ada@example.com' } } },
+			fieldMap,
+			{ relations: [] } as unknown as SchemaOverview,
+		);
+	}).toThrow(new Error(
+		'Invalid query. "primary_email" of "directus_users" is computed after the'
+		+ ' read, so it can\'t be filtered, sorted, grouped or aggregated.',
+	));
+});
+
+test('Refuses a sort on a field of directus_users computed after the read', () => {
+	const fieldMap = { read: new Map(), other: new Map() };
+
+	expect(() => {
+		extractFieldsFromQuery(
+			'directus_users',
+			{ sort: ['-primary_identifier'] },
+			fieldMap,
+			{ relations: [] } as unknown as SchemaOverview,
+		);
+	}).toThrow(new Error(
+		'Invalid query. "primary_identifier" of "directus_users" is computed after'
+		+ ' the read, so it can\'t be filtered, sorted, grouped or aggregated.',
+	));
+});
+
+test('Refuses a group on a field of directus_users computed after the read', () => {
+	const fieldMap = { read: new Map(), other: new Map() };
+
+	expect(() => {
+		extractFieldsFromQuery(
+			'directus_users',
+			{ group: ['primary_email'], aggregate: { count: ['primary_identifier'] } },
+			fieldMap,
+			{ relations: [] } as unknown as SchemaOverview,
+		);
+	}).toThrow(new Error(
+		'Invalid query. "primary_identifier" of "directus_users" is computed after'
+		+ ' the read, so it can\'t be filtered, sorted, grouped or aggregated.',
+	));
+});
+
+test('Refuses a filter on a computed field of directus_users via an m2o', () => {
+	const fieldMap = { read: new Map(), other: new Map() };
+
+	expect(() => {
+		extractFieldsFromQuery(
+			'articles',
+			{ filter: { user_created: { primary_email: { _null: true } } } },
+			fieldMap,
+			{
+				relations: [
+					{
+						collection: 'articles',
+						field: 'user_created',
+						related_collection: 'directus_users',
+					},
+				],
+			} as unknown as SchemaOverview,
+		);
+	}).toThrow(new Error(
+		'Invalid query. "primary_email" of "directus_users" is computed after the'
+		+ ' read, so it can\'t be filtered, sorted, grouped or aggregated.',
+	));
+});
+
+test('Reads a field named primary_email outside directus_users', () => {
+	const fieldMap = { read: new Map(), other: new Map() };
+
+	extractFieldsFromQuery(
+		'contacts',
+		{ filter: { primary_email: { _eq: 'ada@example.com' } } },
+		fieldMap,
+		{ relations: [] } as unknown as SchemaOverview,
+	);
+
+	expect(fieldMap.read).toEqual(
+		new Map([['', { collection: 'contacts', fields: new Set(['primary_email']) }]]),
+	);
+});

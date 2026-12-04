@@ -392,3 +392,56 @@ describe('an empty relation', () => {
 		expect(item).toBeNull();
 	});
 });
+
+test('keeps the computed fields, not their identity rows', () => {
+	const usersSchema = new SchemaBuilder()
+		.collection('directus_users', (c) => {
+			c.field('id').id();
+			c.field('primary_email').string();
+			c.field('identities').o2m('directus_user_identities', 'user');
+		})
+		.build();
+
+	const usersAst = {
+		type: 'root',
+		name: 'directus_users',
+		query: {},
+		children: [
+			{
+				type: 'field',
+				name: 'primary_email',
+				fieldKey: 'primary_email',
+				whenCase: [],
+				alias: false,
+			},
+			{
+				type: 'o2m',
+				name: 'directus_user_identities',
+				fieldKey: '__primary_identity_rows',
+				parentKey: 'id',
+				relatedKey: 'id',
+				relation: usersSchema.relations[0]!,
+				query: {},
+				whenCase: [],
+				cases: [],
+				children: [
+					{
+						type: 'field',
+						name: 'email',
+						fieldKey: 'email',
+						whenCase: [],
+						alias: false,
+					},
+				],
+			},
+		],
+		cases: [],
+	} as unknown as AST;
+
+	expect(removeTemporaryFields(
+		usersSchema,
+		[{ id: 1, primary_email: 'ada@example.com' }],
+		usersAst,
+		'id',
+	)).toEqual([{ primary_email: 'ada@example.com' }]);
+});

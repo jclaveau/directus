@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { userEmail } from '@/utils/user-email';
 
-test('Returns the value of the identity flagged primary', () => {
+test('Returns the email of the identity flagged primary', () => {
 	expect(
 		userEmail({
 			identities: [
@@ -13,7 +13,7 @@ test('Returns the value of the identity flagged primary', () => {
 					verified: true,
 					primary: false,
 					date_created: '2026-01-01T00:00:00.000Z',
-					email: null,
+					email: 'old@example.com',
 					auth_data: null,
 					user_info: null,
 					scope: null,
@@ -26,7 +26,7 @@ test('Returns the value of the identity flagged primary', () => {
 					verified: false,
 					primary: true,
 					date_created: '2026-02-01T00:00:00.000Z',
-					email: null,
+					email: 'ada@example.com',
 					auth_data: null,
 					user_info: null,
 					scope: null,
@@ -36,19 +36,21 @@ test('Returns the value of the identity flagged primary', () => {
 	).toBe('ada@example.com');
 });
 
-test('Returns the value of the oldest identity with none flagged', () => {
+test('Returns the email of the oldest identity with none flagged', () => {
 	expect(
 		userEmail({
 			identities: [
 				{
 					kind: 'email',
 					value: 'new@example.com',
+					email: 'new@example.com',
 					primary: false,
 					date_created: '2026-02-01T00:00:00.000Z',
 				},
 				{
 					kind: 'email',
 					value: 'ada@example.com',
+					email: 'ada@example.com',
 					primary: false,
 					date_created: '2026-01-01T00:00:00.000Z',
 				},
@@ -57,21 +59,55 @@ test('Returns the value of the oldest identity with none flagged', () => {
 	).toBe('ada@example.com');
 });
 
-test('Returns null when the first identity is an SSO one', () => {
+test('Returns an older identity\'s email over an SSO one flagged primary', () => {
 	expect(
 		userEmail({
 			identities: [
 				{
 					kind: 'openid',
 					value: 'f3c1d9e2',
+					email: null,
 					primary: true,
 					date_created: '2026-02-01T00:00:00.000Z',
 				},
 				{
 					kind: 'email',
 					value: 'ada@example.com',
+					email: 'ada@example.com',
 					primary: false,
 					date_created: '2026-01-01T00:00:00.000Z',
+				},
+			],
+		}),
+	).toBe('ada@example.com');
+});
+
+test('Returns the email an SSO identity holds', () => {
+	expect(
+		userEmail({
+			identities: [
+				{
+					kind: 'openid',
+					value: 'f3c1d9e2',
+					email: 'ada@example.com',
+					primary: true,
+					date_created: '2026-02-01T00:00:00.000Z',
+				},
+			],
+		}),
+	).toBe('ada@example.com');
+});
+
+test('Returns null when no identity holds an email', () => {
+	expect(
+		userEmail({
+			identities: [
+				{
+					kind: 'openid',
+					value: 'f3c1d9e2',
+					email: null,
+					primary: true,
+					date_created: '2026-02-01T00:00:00.000Z',
 				},
 			],
 		}),

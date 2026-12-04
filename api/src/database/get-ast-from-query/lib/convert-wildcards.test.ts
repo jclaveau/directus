@@ -275,3 +275,67 @@ test('backlink set to false', async () => {
 
 	expect(result).toEqual(['tags_id.*', 'id', 'articles_id']);
 });
+
+const schemaUsers = new SchemaBuilder()
+	.collection('directus_users', (c) => {
+		c.field('id').id();
+		c.field('first_name').string();
+		c.field('primary_email').string();
+		c.field('primary_identifier').string();
+	})
+	.build();
+
+test('* on directus_users leaves out the computed fields', async () => {
+	fetchAllowedFieldsMock.mockResolvedValueOnce(['*']);
+
+	const result = await convertWildcards(
+		{
+			collection: 'directus_users',
+			fields: ['*'],
+			alias: {},
+			accountability,
+			backlink: true,
+		},
+		{ knex: db, schema: schemaUsers },
+	);
+
+	expect(result).toEqual(['id', 'first_name']);
+});
+
+test('* on directus_users leaves out the computed fields it may read', async () => {
+	fetchAllowedFieldsMock.mockResolvedValueOnce([
+		'id',
+		'primary_email',
+		'primary_identifier',
+	]);
+
+	const result = await convertWildcards(
+		{
+			collection: 'directus_users',
+			fields: ['*'],
+			alias: {},
+			accountability,
+			backlink: true,
+		},
+		{ knex: db, schema: schemaUsers },
+	);
+
+	expect(result).toEqual(['id']);
+});
+
+test('* on directus_users keeps the computed fields asked by name', async () => {
+	fetchAllowedFieldsMock.mockResolvedValueOnce(['*']);
+
+	const result = await convertWildcards(
+		{
+			collection: 'directus_users',
+			fields: ['*', 'primary_identifier'],
+			alias: {},
+			accountability,
+			backlink: true,
+		},
+		{ knex: db, schema: schemaUsers },
+	);
+
+	expect(result).toEqual(['id', 'first_name', 'primary_identifier']);
+});

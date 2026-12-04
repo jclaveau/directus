@@ -1,0 +1,150 @@
+Feature: A user's primary email and identifier are computed from their identities
+
+  - `primary_email` is the email of the user's first identity holding one, the
+    identities taken primary first, then oldest, then by smaller id.
+    `primary_identifier` is that email, else `<kind>:<value>` of the first
+    identity, else null. Neither has a column: a read computes them from the
+    identities its reader may read.
+  - A request authenticates as the admin, or with the token its `as` cell
+    holds. `<run>` stands for a value unique to the scenario, and any other
+    `<name>` for a uuid of its own. A response cell states the keys it checks.
+
+  Scenario: the primary identity holds the email
+    Given the rows of directus_users:
+      | id     |
+      | <user> |
+    And the rows of directus_user_identities:
+      | id      | user   | kind  | value              | email              | primary |
+      | <own>   | <user> | email | own-<run>@x.test   | own-<run>@x.test   | true    |
+      | <added> | <user> | email | added-<run>@x.test | added-<run>@x.test | false   |
+    Then these requests get these responses:
+      | request                  | response                            |
+      | method: GET              | code: 200                           |+
+      | path: /users/<user>      | body:                               |
+      | query:                   |   data:                             |
+      |   fields:                |     primary_email: own-<run>@x.test |
+      |     - primary_email      |     primary_identifier: >-          |
+      |     - primary_identifier |       own-<run>@x.test              |
+
+  Scenario: an SSO identity flagged primary without an email gives way to an email one
+    Given the rows of directus_users:
+      | id     |
+      | <user> |
+    And the rows of directus_user_identities:
+      | id     | user   | kind   | value                | email                | primary |
+      | <sso>  | <user> | github | octocat-<run>        | null                 | true    |
+      | <mail> | <user> | email  | octocat-<run>@x.test | octocat-<run>@x.test | false   |
+    Then these requests get these responses:
+      | request                  | response                                |
+      | method: GET              | code: 200                               |+
+      | path: /users/<user>      | body:                                   |
+      | query:                   |   data:                                 |
+      |   fields:                |     primary_email: octocat-<run>@x.test |
+      |     - primary_email      |     primary_identifier: >-              |
+      |     - primary_identifier |       octocat-<run>@x.test              |
+
+  Scenario: a user holding only an SSO identity without an email is named by it
+    Given the rows of directus_users:
+      | id     |
+      | <user> |
+    And the rows of directus_user_identities:
+      | id    | user   | kind   | value         | email | primary |
+      | <sso> | <user> | github | octocat-<run> | null  | true    |
+    Then these requests get these responses:
+      | request                   | response                                       |
+      | method: GET               | code: 200                                      |+
+      | path: /users/<user>       | body:                                          |
+      | query:                    |   data:                                        |
+      |   fields:                 |     primary_email: null                        |
+      |     - primary_email       |     primary_identifier: github:octocat-<run>   |
+      |     - primary_identifier  |                                                |
+      | method: GET               | code: 200                                      |+
+      | path: /users              | body:                                          |
+      | query:                    |   data:                                        |
+      |   fields:                 |     - primary_email: null                      |
+      |     - primary_email       |       primary_identifier: github:octocat-<run> |
+      |     - primary_identifier  |                                                |
+      |   filter[id][_eq]: <user> |                                                |
+
+  Scenario: a read through an m2o to the user computes the same fields
+    Given the rows of directus_users:
+      | id     |
+      | <user> |
+    And the rows of directus_user_identities:
+      | id     | user   | kind   | value                | email                | primary |
+      | <sso>  | <user> | github | octocat-<run>        | null                 | true    |
+      | <mail> | <user> | email  | octocat-<run>@x.test | octocat-<run>@x.test | false   |
+    And the rows of directus_notifications:
+      | recipient | subject      |
+      | <user>    | notice-<run> |
+    Then these requests get these responses:
+      | request                            | response                       |
+      | method: GET                        | code: 200                      |+
+      | path: /notifications               | body:                          |
+      | query:                             |   data:                        |
+      |   fields:                          |     - recipient:               |
+      |     - recipient.primary_email      |         primary_email: >-      |
+      |     - recipient.primary_identifier |           octocat-<run>@x.test |
+      |   filter[subject][_eq]: >-         |         primary_identifier: >- |
+      |     notice-<run>                   |           octocat-<run>@x.test |
+
+  Scenario: a reader who may not read an SSO identity's value gets no identifier
+    Given the rows of directus_users:
+      | id          |
+      | <sso-user>  |
+      | <mail-user> |
+    And the rows of directus_user_identities:
+      | id     | user        | kind   | value            | email            | primary |
+      | <sso>  | <sso-user>  | github | octocat-<run>    | null             | true    |
+      | <mail> | <mail-user> | email  | ada-<run>@x.test | ada-<run>@x.test | true    |
+    And a user whose token is <reader-token> may read:
+      | collection               | fields                          | permissions         |
+      | directus_users           | *                               | {}                  |
+      | directus_user_identities | *                               | kind: {_eq: email}  |
+      | directus_user_identities | kind,email,primary,date_created | kind: {_neq: email} |
+    Then these requests get these responses:
+      | request                  | response                                 |
+      | as: <reader-token>       | code: 200                                |+
+      | method: GET              | body:                                    |
+      | path: /users/<sso-user>  |   data:                                  |
+      | query:                   |     primary_email: null                  |
+      |   fields:                |     primary_identifier: null             |
+      |     - primary_email      |                                          |
+      |     - primary_identifier |                                          |
+      | as: <reader-token>       | code: 200                                |+
+      | method: GET              | body:                                    |
+      | path: /users/<mail-user> |   data:                                  |
+      | query:                   |     primary_email: ada-<run>@x.test      |
+      |   fields:                |     primary_identifier: ada-<run>@x.test |
+      |     - primary_email      |                                          |
+      |     - primary_identifier |                                          |
+
+  Scenario: a filter or a sort on a computed field is refused
+    Then these requests get these responses:
+      | request                          | response                         |
+      | method: GET                      | code: 400                        |+
+      | path: /users                     | body:                            |
+      | query:                           |   errors:                        |
+      |   fields: id                     |     - message: >-                |
+      |   filter[primary_email][_eq]: >- |         Invalid query.           |
+      |     ada-<run>@x.test             |         "primary_email" of       |
+      |                                  |         "directus_users" is      |
+      |                                  |         computed after the read, |
+      |                                  |         so it can't be filtered, |
+      |                                  |         sorted, grouped or       |
+      |                                  |         aggregated.              |
+      |                                  |       extensions:                |
+      |                                  |         code: INVALID_QUERY      |
+      | method: GET                      | code: 400                        |+
+      | path: /users                     | body:                            |
+      | query:                           |   errors:                        |
+      |   fields: id                     |     - message: >-                |
+      |   sort: -primary_email           |         Invalid query.           |
+      |                                  |         "primary_email" of       |
+      |                                  |         "directus_users" is      |
+      |                                  |         computed after the read, |
+      |                                  |         so it can't be filtered, |
+      |                                  |         sorted, grouped or       |
+      |                                  |         aggregated.              |
+      |                                  |       extensions:                |
+      |                                  |         code: INVALID_QUERY      |

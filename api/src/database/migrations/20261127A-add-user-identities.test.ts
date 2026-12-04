@@ -66,7 +66,7 @@ describe('up', () => {
 		]);
 	});
 
-	it('rewrites the users permissions naming email (points 11 A, 37 B)', async () => {
+	it('rewrites the users permissions naming email (11 A, 37 B, 103 A)', async () => {
 		tracker.on.select('directus_permissions').response([
 			{
 				id: 1,
@@ -106,7 +106,7 @@ describe('up', () => {
 		await up(db);
 
 		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
-			['first_name,identities', 1],
+			['first_name,identities,primary_email,primary_identifier', 1],
 			['identities', 2],
 		]);
 
@@ -114,13 +114,13 @@ describe('up', () => {
 			[
 				'read',
 				'directus_user_identities',
-				'kind,value,email',
+				'id,kind,value,email,primary,date_created',
 				'{"_and":[{"user":{"id":{"_eq":"$CURRENT_USER"}}},'
 				+ '{"kind":{"_eq":"email"}}]}',
 				'editor',
 				'read',
 				'directus_user_identities',
-				'kind,email',
+				'id,kind,email,primary,date_created',
 				'{"_and":[{"user":{"id":{"_eq":"$CURRENT_USER"}}},'
 				+ '{"kind":{"_neq":"email"}}]}',
 				'editor',
@@ -128,12 +128,12 @@ describe('up', () => {
 			[
 				'read',
 				'directus_user_identities',
-				'kind,value,email',
+				'id,kind,value,email,primary,date_created',
 				'{"kind":{"_eq":"email"}}',
 				'viewer',
 				'read',
 				'directus_user_identities',
-				'kind,email',
+				'id,kind,email,primary,date_created',
 				'{"kind":{"_neq":"email"}}',
 				'viewer',
 			],
@@ -278,13 +278,13 @@ describe('up', () => {
 			[
 				'read',
 				'directus_user_identities',
-				'kind,value,email',
+				'id,kind,value,email,primary,date_created',
 				'{"_and":[{"user":{"identities":{"_some":{"email":'
 				+ '{"_ends_with":"@x.test"}}}}},{"kind":{"_eq":"email"}}]}',
 				'staff',
 				'read',
 				'directus_user_identities',
-				'kind,email',
+				'id,kind,email,primary,date_created',
 				'{"_and":[{"user":{"identities":{"_some":{"email":'
 				+ '{"_ends_with":"@x.test"}}}}},{"kind":{"_neq":"email"}}]}',
 				'staff',
@@ -485,13 +485,14 @@ describe('up', () => {
 });
 
 describe('down', () => {
-	it('reverts the users permissions to email (point 11 A)', async () => {
+	it('reverts the users permissions to email (points 11 A, 103 A)', async () => {
 		tracker.on.select(/count\(/i).response([]);
 		tracker.on.select('directus_user_identities').response([]);
 
 		tracker.on.select('directus_permissions').response([
-			{ id: 1, fields: 'first_name,identities' },
+			{ id: 1, fields: 'first_name,identities,primary_email,primary_identifier' },
 			{ id: 3, fields: '*' },
+			{ id: 4, fields: 'id,primary_identifier' },
 		]);
 
 		tracker.on.update('directus_permissions').response([]);
@@ -506,6 +507,7 @@ describe('down', () => {
 
 		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
 			['first_name,email', 1],
+			['id', 4],
 		]);
 	});
 

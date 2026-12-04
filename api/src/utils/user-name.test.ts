@@ -15,11 +15,12 @@ test('should return "Test" when user first name is "Test" but does not have last
 	expect(userName({ first_name: 'Test' })).toBe('Test');
 });
 
-test('returns the first identity value when it is an email identity', () => {
+test('returns the email of the first identity holding one', () => {
 	expect(userName({
 		identities: [{
 			kind: 'email',
 			value: 'test@example.com',
+			email: 'test@example.com',
 		}] as any,
 	})).toBe('test@example.com');
 });
@@ -30,12 +31,14 @@ test('returns the identity flagged primary over an older one', () => {
 			{
 				kind: 'email',
 				value: 'old@example.com',
+				email: 'old@example.com',
 				primary: false,
 				date_created: '2026-01-01T00:00:00.000Z',
 			},
 			{
 				kind: 'email',
 				value: 'flagged@example.com',
+				email: 'flagged@example.com',
 				primary: true,
 				date_created: '2026-06-01T00:00:00.000Z',
 			},
@@ -49,12 +52,14 @@ test('returns the oldest identity when none is flagged primary', () => {
 			{
 				kind: 'email',
 				value: 'new@example.com',
+				email: 'new@example.com',
 				primary: false,
 				date_created: '2026-06-01T00:00:00.000Z',
 			},
 			{
 				kind: 'email',
 				value: 'old@example.com',
+				email: 'old@example.com',
 				primary: false,
 				date_created: '2026-01-01T00:00:00.000Z',
 			},
@@ -62,23 +67,39 @@ test('returns the oldest identity when none is flagged primary', () => {
 	})).toBe('old@example.com');
 });
 
-test('returns "Unknown User" when the first identity is an SSO identity', () => {
+test('returns an older email over an SSO identity flagged primary', () => {
 	expect(userName({
 		identities: [
 			{
 				kind: 'github',
 				value: '583231',
+				email: null,
 				primary: true,
 				date_created: '2026-06-01T00:00:00.000Z',
 			},
 			{
 				kind: 'email',
 				value: 'old@example.com',
+				email: 'old@example.com',
 				primary: false,
 				date_created: '2026-01-01T00:00:00.000Z',
 			},
 		] as any,
-	})).toBe(unknownUser);
+	})).toBe('old@example.com');
+});
+
+test('returns the kind and value of an SSO identity holding no email', () => {
+	expect(userName({
+		identities: [
+			{
+				kind: 'github',
+				value: 'octocat',
+				email: null,
+				primary: true,
+				date_created: '2026-06-01T00:00:00.000Z',
+			},
+		] as any,
+	})).toBe('github:octocat');
 });
 
 test('returns "Unknown User" when the identities are bare keys', () => {

@@ -3,12 +3,14 @@ import { SchemaBuilder } from '@directus/schema-builder';
 import { expect, test, vi } from 'vitest';
 import { Client_SQLite3 } from '../../run-ast/lib/apply-query/mock.js';
 import { fetchAllowedFields } from '../../../permissions/modules/fetch-allowed-fields/fetch-allowed-fields.js';
+import { fetchPolicies } from '../../../permissions/lib/fetch-policies.js';
 import type { Accountability } from '@directus/types';
 import knex from 'knex';
 import { parseFields } from './parse-fields.js';
 import { getRelation } from '@directus/utils';
 
 vi.mock('../../../permissions/modules/fetch-allowed-fields/fetch-allowed-fields.js');
+vi.mock('../../../permissions/lib/fetch-policies.js');
 
 const fetchAllowedFieldsMock = vi.mocked(fetchAllowedFields);
 
@@ -510,6 +512,349 @@ test('parse fields with links.*.* and backlinks disabled', async () => {
 			relatedKey: 'id',
 			relation: getRelation(schemaRelational.relations, 'links', 'article_id'),
 			type: 'o2m',
+			whenCase: [],
+		},
+	]);
+});
+
+const schemaIdentities = new SchemaBuilder()
+	.collection('directus_users', (c) => {
+		c.field('id').id();
+		c.field('first_name').string();
+		c.field('primary_email').string();
+		c.field('primary_identifier').string();
+		c.field('identities').o2m('directus_user_identities', 'user');
+	})
+	.collection('directus_user_identities', (c) => {
+		c.field('id').id();
+		c.field('user').integer();
+		c.field('kind').string();
+		c.field('value').string();
+		c.field('email').string();
+		c.field('primary').boolean();
+		c.field('date_created').dateTime();
+		c.field('auth_data').json();
+	})
+	.build();
+
+test('primary_email reads the identity rows it is computed from', async () => {
+	const result = await parseFields(
+		{
+			accountability,
+			fields: ['first_name', 'primary_email'],
+			parentCollection: 'directus_users',
+			query: {},
+		},
+		{ knex: db, schema: schemaIdentities },
+	);
+
+	expect(result).toEqual([
+		{
+			alias: false,
+			fieldKey: 'first_name',
+			name: 'first_name',
+			type: 'field',
+			whenCase: [],
+		},
+		{
+			alias: false,
+			fieldKey: 'primary_email',
+			name: 'primary_email',
+			type: 'field',
+			whenCase: [],
+		},
+		{
+			cases: [],
+			children: [
+				{
+					alias: false,
+					fieldKey: 'id',
+					name: 'id',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'kind',
+					name: 'kind',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'value',
+					name: 'value',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'email',
+					name: 'email',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'primary',
+					name: 'primary',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'date_created',
+					name: 'date_created',
+					type: 'field',
+					whenCase: [],
+				},
+			],
+			fieldKey: '__primary_identity_rows',
+			name: 'directus_user_identities',
+			parentKey: 'id',
+			query: { sort: ['id'], limit: -1 },
+			relatedKey: 'id',
+			relation: getRelation(
+				schemaIdentities.relations,
+				'directus_users',
+				'identities',
+			),
+			type: 'o2m',
+			whenCase: [],
+		},
+	]);
+});
+
+test('primary_email and an aliased primary_identifier share one read', async () => {
+	const result = await parseFields(
+		{
+			accountability,
+			fields: ['primary_email', 'shown_as'],
+			parentCollection: 'directus_users',
+			query: { alias: { shown_as: 'primary_identifier' } },
+		},
+		{ knex: db, schema: schemaIdentities },
+	);
+
+	expect(result).toEqual([
+		{
+			alias: false,
+			fieldKey: 'primary_email',
+			name: 'primary_email',
+			type: 'field',
+			whenCase: [],
+		},
+		{
+			alias: true,
+			fieldKey: 'shown_as',
+			name: 'primary_identifier',
+			type: 'field',
+			whenCase: [],
+		},
+		{
+			cases: [],
+			children: [
+				{
+					alias: false,
+					fieldKey: 'id',
+					name: 'id',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'kind',
+					name: 'kind',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'value',
+					name: 'value',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'email',
+					name: 'email',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'primary',
+					name: 'primary',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'date_created',
+					name: 'date_created',
+					type: 'field',
+					whenCase: [],
+				},
+			],
+			fieldKey: '__primary_identity_rows',
+			name: 'directus_user_identities',
+			parentKey: 'id',
+			query: { sort: ['id'], limit: -1 },
+			relatedKey: 'id',
+			relation: getRelation(
+				schemaIdentities.relations,
+				'directus_users',
+				'identities',
+			),
+			type: 'o2m',
+			whenCase: [],
+		},
+	]);
+});
+
+test('primary_identifier reads only the identity columns allowed', async () => {
+	vi.mocked(fetchPolicies).mockResolvedValue(['reader-policy']);
+
+	fetchAllowedFieldsMock.mockImplementation(async ({ collection }) => {
+		if (collection === 'directus_users') {
+			return ['id', 'identities', 'primary_identifier'];
+		}
+
+		return ['id', 'kind', 'primary', 'date_created'];
+	});
+
+	const result = await parseFields(
+		{
+			accountability: { admin: false } as Accountability,
+			fields: ['primary_identifier'],
+			parentCollection: 'directus_users',
+			query: {},
+		},
+		{ knex: db, schema: schemaIdentities },
+	);
+
+	fetchAllowedFieldsMock.mockReset();
+
+	expect(result).toEqual([
+		{
+			alias: false,
+			fieldKey: 'primary_identifier',
+			name: 'primary_identifier',
+			type: 'field',
+			whenCase: [],
+		},
+		{
+			cases: [],
+			children: [
+				{
+					alias: false,
+					fieldKey: 'id',
+					name: 'id',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'kind',
+					name: 'kind',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'primary',
+					name: 'primary',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'date_created',
+					name: 'date_created',
+					type: 'field',
+					whenCase: [],
+				},
+			],
+			fieldKey: '__primary_identity_rows',
+			name: 'directus_user_identities',
+			parentKey: 'id',
+			query: { sort: ['id'], limit: -1 },
+			relatedKey: 'id',
+			relation: getRelation(
+				schemaIdentities.relations,
+				'directus_users',
+				'identities',
+			),
+			type: 'o2m',
+			whenCase: [],
+		},
+	]);
+});
+
+test('primary_identifier reads no rows when identities is unreadable', async () => {
+	vi.mocked(fetchPolicies).mockResolvedValue(['reader-policy']);
+
+	fetchAllowedFieldsMock.mockImplementation(async ({ collection }) => {
+		if (collection === 'directus_users') {
+			return ['id', 'primary_identifier'];
+		}
+
+		return ['*'];
+	});
+
+	const result = await parseFields(
+		{
+			accountability: { admin: false } as Accountability,
+			fields: ['primary_identifier'],
+			parentCollection: 'directus_users',
+			query: {},
+		},
+		{ knex: db, schema: schemaIdentities },
+	);
+
+	fetchAllowedFieldsMock.mockReset();
+
+	expect(result).toEqual([
+		{
+			alias: false,
+			fieldKey: 'primary_identifier',
+			name: 'primary_identifier',
+			type: 'field',
+			whenCase: [],
+		},
+	]);
+});
+
+test('primary_identifier reads no rows when their order is unreadable', async () => {
+	vi.mocked(fetchPolicies).mockResolvedValue(['reader-policy']);
+
+	fetchAllowedFieldsMock.mockImplementation(async ({ collection }) => {
+		if (collection === 'directus_users') {
+			return ['*'];
+		}
+
+		return ['id', 'kind', 'value', 'email', 'primary'];
+	});
+
+	const result = await parseFields(
+		{
+			accountability: { admin: false } as Accountability,
+			fields: ['primary_identifier'],
+			parentCollection: 'directus_users',
+			query: {},
+		},
+		{ knex: db, schema: schemaIdentities },
+	);
+
+	fetchAllowedFieldsMock.mockReset();
+
+	expect(result).toEqual([
+		{
+			alias: false,
+			fieldKey: 'primary_identifier',
+			name: 'primary_identifier',
+			type: 'field',
 			whenCase: [],
 		},
 	]);

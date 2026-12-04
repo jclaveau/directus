@@ -30,7 +30,7 @@ test(`Returns just first name if last name doesn't exist`, () => {
 	expect(userName({ first_name: 'Test' })).toBe('Test');
 });
 
-test(`Returns the first identity's address if first name doesn't exist`, () => {
+test(`Returns the primary email if first name doesn't exist`, () => {
 	expect(
 		userName({
 			identities: [
@@ -42,7 +42,7 @@ test(`Returns the first identity's address if first name doesn't exist`, () => {
 					verified: true,
 					primary: true,
 					date_created: '2026-01-01T00:00:00.000Z',
-					email: null,
+					email: 'test@example.com',
 					auth_data: null,
 					user_info: null,
 					scope: null,
@@ -52,7 +52,7 @@ test(`Returns the first identity's address if first name doesn't exist`, () => {
 	).toBe('test@example.com');
 });
 
-test(`Returns unknown when the first identity is an SSO one`, () => {
+test(`Returns the kind and value of an SSO identity holding no email`, () => {
 	expect(
 		userName({
 			identities: [
@@ -71,7 +71,7 @@ test(`Returns unknown when the first identity is an SSO one`, () => {
 				},
 			],
 		}),
-	).toBe('TEST_UNKNOWN');
+	).toBe('github:583231');
 });
 
 test(`Returns unknown for another user, whose identities are not readable`, () => {
