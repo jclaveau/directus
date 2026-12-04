@@ -130,7 +130,9 @@ describe('sweepExchangeRates', () => {
 				new Date('2026-12-04T15:00:00Z'),
 			)).resolves.toBe(3);
 
-			await expect(database('subscription_exchange_rates').pluck('id'))
+			await expect(database('subscription_exchange_rates')
+				.orderBy('id')
+				.pluck('id'))
 				.resolves.toEqual([1, 2, 3, 4, 5, 6, 10, 11, 12, 13, 14]);
 		},
 	);
