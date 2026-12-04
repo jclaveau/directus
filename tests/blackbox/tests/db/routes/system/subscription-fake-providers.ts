@@ -582,9 +582,14 @@ export async function startFakeProviders() {
 			=== 'GET /stats/eurofxref/eurofxref-daily.xml') {
 			providerResponse.writeHead(200, { 'Content-Type': 'text/xml' });
 
+			// Today's: a rate day older than 5 days converts no credit.
+			const rateDate = new Date()
+				.toISOString()
+				.slice(0, 10);
+
 			providerResponse.end([
 				'<?xml version="1.0" encoding="UTF-8"?>',
-				'<gesmes:Envelope><Cube><Cube time=\'2026-12-04\'>',
+				`<gesmes:Envelope><Cube><Cube time='${rateDate}'>`,
 				'<Cube currency=\'USD\' rate=\'1.25\'/>',
 				'</Cube></Cube></gesmes:Envelope>',
 			].join('\n'));

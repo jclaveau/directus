@@ -8,8 +8,10 @@ Feature: A user's ending subscription credits its unused time to the next one
   - The fake Stripe answers a customer as `cus_credit_` and the subscription
     the checkout names, the fake Mollie its payment at `<mollie_page>`, being
     `https://www.mollie.com/checkout/tr_checkout_`, the row id appended.
-  - The fake ECB publishes 1 EUR = 1.25 USD on 2026-12-04, and no other
-    currency.
+  - The fake ECB publishes 1 EUR = 1.25 USD on the day the scenario runs, and no
+    other currency; the instance stores it at boot.
+  - `the CLI runs <arguments> with these variables` runs `directus <arguments>`
+    against the instance's database, its env plus the variables listed.
   - A `<name>` stands for one value, the same in the tables and the requests; a
     `<name>` first met in a response takes the value found there.
   - A `Scenario Outline` runs once per provider of its `Examples`; a table with a
@@ -226,3 +228,50 @@ Feature: A user's ending subscription credits its unused time to the next one
       |                                       |          "XTS"                 |
       |                                       |         amount: "0.00"         |
       |                                       |     due_today: "0.03"          |
+
+  Scenario: the sweep deletes the old rates no checkout nor credit converted at
+    Given the rows of directus_policies:
+      | id          | name                |
+      | <policy199> | Checkout credit 199 |
+    And the rows of directus_users:
+      | id          | email                 |
+      | <payer_199> | payer-199@example.com |
+    And the rows of subscription_plans:
+      | id  | code   | name | policy      | amount | currency | interval     |
+      | 199 | pro199 | Pro  | <policy199> | 0.03   | EUR      | {"months":1} |
+    And the rows of subscription_exchange_rates:
+      | id   | rate_date  | currency | rate |
+      | 1991 | 2000-01-03 | EUR      | 1    |
+      | 1992 | 2000-01-03 | USD      | 1.1  |
+      | 1993 | 2000-01-04 | EUR      | 1    |
+      | 1994 | 2000-01-04 | USD      | 1.2  |
+    And this row of subscriptions:
+      | column                 | value       |
+      | id                     | 199         |
+      | plan                   | 199         |
+      | payer                  | <payer_199> |
+      | provider               | stripe      |
+      | status                 | pending     |
+      | cancel_at_period_end   | false       |
+      | checkout_credit        | 0.02        |
+      | checkout_exchange_rate | 1991        |
+    When the CLI runs subscriptions sync-exchange-rates with these variables:
+      | variable             | value |
+      | EXTENSIONS_MUST_LOAD | true  |
+    Then the CLI exited with 0, having logged:
+      """
+      Stored 2 exchange rates, swept 2
+      """
+    And these requests get these responses:
+      | request                                  | response                      |
+      | method: GET                              | code: 200                     |+
+      | path: /items/subscription_exchange_rates | body:                         |
+      | query:                                   |   data:                       |
+      |   fields: id,rate_date,currency,rate     |     - id: 1991                |
+      |   sort: id                               |       rate_date: "2000-01-03" |
+      |   filter[rate_date][_lt]: 2001-01-01     |       currency: EUR           |
+      |                                          |       rate: "1.00000000"      |
+      |                                          |     - id: 1992                |
+      |                                          |       rate_date: "2000-01-03" |
+      |                                          |       currency: USD           |
+      |                                          |       rate: "1.10000000"      |

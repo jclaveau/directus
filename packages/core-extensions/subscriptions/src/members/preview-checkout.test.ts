@@ -3,6 +3,9 @@ import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
 import { addCreditColumns } from '../migrations/add-credit-columns.js';
+import {
+	createExchangeRatesTable,
+} from '../migrations/create-exchange-rates-table.js';
 import { createInvoicesTable } from '../migrations/create-invoices-table.js';
 import {
 	createSubscriptionTables,
@@ -33,6 +36,7 @@ beforeEach(async () => {
 	await addCheckoutColumns.config.up(database);
 	await addCreditColumns.config.up(database);
 	await createInvoicesTable.config.up(database);
+	await createExchangeRatesTable.config.up(database);
 
 	await database('subscription_plans').insert([
 		{
@@ -109,27 +113,26 @@ describe('previewCheckout', () => {
 
 	test.each([
 		[
-			vi.fn().mockResolvedValue({
-				rateDate: '2026-11-12',
-				eurRates: { EUR: 1, USD: 1.25 },
-			}),
+			'2026-11-12',
 			{ label: 'Unused time of plan Old (6.00 USD at 0.8000)', amount: '-4.80' },
-			'0.00',
 		],
 		[
-			vi.fn().mockRejectedValue(new Error('socket hang up')),
+			'2026-11-07',
 			{
 				label: 'Unused time of plan Old not credited:'
-					+ ' The ECB exchange rates could not be read: "socket hang up"',
+					+ ' The newest "USD" rate is from "2026-11-07"',
 				amount: '0.00',
 			},
-			'0.00',
 		],
-	])('converts a credit in another currency, or says why not: %#', async (
-		readEcbRates,
+	])('converts at the newest rates of %j, or says why not', async (
+		rateDate,
 		foreignLine,
-		dueToday,
 	) => {
+		await database('subscription_exchange_rates').insert([
+			{ rate_date: rateDate, currency: 'EUR', rate: 1 },
+			{ rate_date: rateDate, currency: 'USD', rate: 1.25 },
+		]);
+
 		await database('subscription_plans').insert({
 			code: 'old',
 			name: 'Old',
@@ -168,7 +171,6 @@ describe('previewCheckout', () => {
 			database,
 			userId: 'user-1',
 			requestBody: { plan: 'pro', provider: 'stripe' },
-			readEcbRates,
 		})).resolves.toEqual({
 			currency: 'EUR',
 			lines: [
@@ -176,7 +178,7 @@ describe('previewCheckout', () => {
 				{ label: 'Unused time of plan Basic', amount: '-6.00' },
 				foreignLine,
 			],
-			due_today: dueToday,
+			due_today: '0.00',
 		});
 	});
 

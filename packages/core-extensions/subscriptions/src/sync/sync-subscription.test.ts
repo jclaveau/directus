@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
 import { addCreditColumns } from '../migrations/add-credit-columns.js';
 import {
-	addCreditExchangeRateColumns,
-} from '../migrations/add-credit-exchange-rate-columns.js';
+	createExchangeRatesTable,
+} from '../migrations/create-exchange-rates-table.js';
 import { createInvoicesTable } from '../migrations/create-invoices-table.js';
 import {
 	createSubscriptionTables,
@@ -45,7 +45,7 @@ beforeEach(async () => {
 	await createSubscriptionTables.config.up(database);
 	await addCheckoutColumns.config.up(database);
 	await addCreditColumns.config.up(database);
-	await addCreditExchangeRateColumns.config.up(database);
+	await createExchangeRatesTable.config.up(database);
 	await createInvoicesTable.config.up(database);
 });
 
@@ -149,7 +149,6 @@ describe('syncSubscription', () => {
 			current_period_start: null,
 			amount: null,
 			exchange_rate: null,
-			exchange_rate_date: null,
 			current_period_end: 1_796_083_200_000,
 			cancel_at_period_end: 0,
 			source: 'sync',
@@ -483,7 +482,6 @@ describe('syncSubscription', () => {
 			current_period_start: null,
 			amount: null,
 			exchange_rate: null,
-			exchange_rate_date: null,
 			current_period_end: 1_793_491_200_000,
 			cancel_at_period_end: 0,
 			source: 'sync',
@@ -1265,7 +1263,6 @@ describe('syncSubscription', () => {
 			current_period_start: null,
 			amount: null,
 			exchange_rate: null,
-			exchange_rate_date: null,
 			current_period_end: 1_796_083_200_000,
 			cancel_at_period_end: 1,
 			source: 'sync',
@@ -1734,7 +1731,6 @@ describe('syncSubscription', () => {
 			current_period_start: null,
 			amount: null,
 			exchange_rate: null,
-			exchange_rate_date: null,
 			current_period_end: 1_796_083_200_000,
 			cancel_at_period_end: 1,
 			source: 'user_deleted',
@@ -2037,9 +2033,16 @@ describe('syncSubscription with a checkout credit', () => {
 	});
 
 	test(oneLine`
-		records the exchange rate of a credit taken from another
-		currency
+		converts a credit taken from another currency at the rate its
+		checkout stored
 	`, async () => {
+		await database('subscription_exchange_rates').insert([
+			{ id: 1, rate_date: '2026-11-04', currency: 'EUR', rate: 1 },
+			{ id: 2, rate_date: '2026-11-04', currency: 'USD', rate: 1.25 },
+			{ id: 3, rate_date: '2026-11-12', currency: 'EUR', rate: 1 },
+			{ id: 4, rate_date: '2026-11-12', currency: 'USD', rate: 1.5 },
+		]);
+
 		await database('subscription_plans').insert([
 			{
 				code: 'pro',
@@ -2082,6 +2085,7 @@ describe('syncSubscription with a checkout credit', () => {
 				provider: 'mollie',
 				status: 'pending',
 				checkout_credit: '4.80',
+				checkout_exchange_rate: 1,
 				cancel_at_period_end: false,
 			},
 		]);
@@ -2131,23 +2135,12 @@ describe('syncSubscription with a checkout credit', () => {
 				},
 			},
 			syncedAt: new Date('2026-11-13T00:00:00Z'),
-			readEcbRates: vi.fn().mockResolvedValue({
-				rateDate: '2026-11-12',
-				eurRates: { EUR: 1, USD: 1.25 },
-			}),
 		});
 
 		expect(await database('subscription_events')
-			.select('subscription', 'amount', 'exchange_rate', 'exchange_rate_date')
+			.select('subscription', 'amount', 'exchange_rate')
 			.where('source', 'credit_applied'))
-			.toEqual([
-				{
-					subscription: 1,
-					amount: 6,
-					exchange_rate: 0.8,
-					exchange_rate_date: '2026-11-12',
-				},
-			]);
+			.toEqual([{ subscription: 1, amount: 6, exchange_rate: 1 }]);
 	});
 
 	test(oneLine`
@@ -2285,7 +2278,6 @@ describe('closeMissingSubscription', () => {
 			current_period_start: null,
 			amount: null,
 			exchange_rate: null,
-			exchange_rate_date: null,
 			current_period_end: 1_796_083_200_000,
 			cancel_at_period_end: 0,
 			source: 'provider_missing',

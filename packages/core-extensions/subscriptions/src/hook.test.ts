@@ -1,10 +1,12 @@
 import { ForbiddenError } from '@directus/errors';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { subscriptionsHook } from './hook.js';
+import { fetchEcbRatesXml } from './members/ecb-exchange-rates.js';
 import {
 	listResumedChainSeatKeys,
 	revokeDeletedBeneficiaryAccesses,
 } from './members/revoke-deleted-beneficiary-accesses.js';
+import { syncExchangeRates } from './members/stored-exchange-rates.js';
 import { refuseResumedSeatDelete } from './members/subscription-chain.js';
 import {
 	refuseBeneficiaryMove,
@@ -22,6 +24,7 @@ import { runSyncBatch } from './sync/run-sync-batch.js';
 import { mountRawBody } from './webhook/mount-raw-body.js';
 
 vi.mock('./members/revoke-deleted-beneficiary-accesses.js');
+vi.mock('./members/stored-exchange-rates.js');
 vi.mock('./members/subscription-chain.js');
 vi.mock('./plans/refuse-direct-writes.js');
 vi.mock('./sync/enqueue-reconcile.js');
@@ -592,5 +595,87 @@ describe('subscriptionsHook', () => {
 		);
 
 		expect(schedule).toHaveBeenCalledWith('0 * * * *', expect.any(Function));
+	});
+
+	test('syncs the exchange rates every hour', async () => {
+		const schedule = vi.fn();
+		const logger = { error: vi.fn() };
+
+		vi.useFakeTimers({ now: new Date('2026-12-04T15:00:00Z') });
+
+		(subscriptionsHook.config as (...args: unknown[]) => void)(
+			{ filter: vi.fn(), init: vi.fn(), schedule },
+			{ env: { MAX_PAYLOAD_SIZE: '1mb' }, database: 'database', logger },
+		);
+
+		expect(schedule).toHaveBeenCalledWith('0 0 * * * *', expect.any(Function));
+		await schedule.mock.calls[2]?.[1]();
+
+		expect(syncExchangeRates).toHaveBeenCalledWith({
+			database: 'database',
+			fetchRatesXml: fetchEcbRatesXml,
+			syncedAt: new Date('2026-12-04T15:00:00Z'),
+			logger,
+		});
+
+		vi.useRealTimers();
+	});
+
+	test.each([
+		[undefined, 1],
+		[{ id: 1 }, 0],
+	])('syncs the exchange rates at boot when none is stored: %j', async (
+		storedRate,
+		syncCount,
+	) => {
+		const init = vi.fn();
+		const firstRate = vi.fn().mockResolvedValue(storedRate);
+
+		const database = vi.fn().mockReturnValue({
+			select: vi.fn().mockReturnValue({ first: firstRate }),
+		});
+
+		(subscriptionsHook.config as (...args: unknown[]) => void)(
+			{ filter: vi.fn(), init, schedule: vi.fn() },
+			{ env: { MAX_PAYLOAD_SIZE: '1mb' }, database, logger: { error: vi.fn() } },
+		);
+
+		expect(init).toHaveBeenCalledWith('app.after', expect.any(Function));
+		init.mock.calls[1]?.[1]();
+
+		await vi.waitFor(() => {
+			expect(firstRate).toHaveBeenCalled();
+		});
+
+		await vi.waitFor(() => {
+			expect(syncExchangeRates).toHaveBeenCalledTimes(syncCount);
+		});
+
+		expect(database).toHaveBeenCalledWith('subscription_exchange_rates');
+	});
+
+	test('logs a boot read of the exchange rates that failed', async () => {
+		const init = vi.fn();
+		const logger = { error: vi.fn() };
+
+		const database = vi.fn().mockReturnValue({
+			select: vi.fn().mockReturnValue({
+				first: vi.fn().mockRejectedValue(new Error('connection refused')),
+			}),
+		});
+
+		(subscriptionsHook.config as (...args: unknown[]) => void)(
+			{ filter: vi.fn(), init, schedule: vi.fn() },
+			{ env: { MAX_PAYLOAD_SIZE: '1mb' }, database, logger },
+		);
+
+		init.mock.calls[1]?.[1]();
+
+		await vi.waitFor(() => {
+			expect(logger.error).toHaveBeenCalledWith(
+				'The exchange rates could not be read at boot, synced next hour:'
+				+ ' "connection refused"',
+			);
+		});
 	});
 });

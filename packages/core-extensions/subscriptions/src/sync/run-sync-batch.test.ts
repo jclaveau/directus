@@ -11,6 +11,9 @@ import {
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
 import { addCreditColumns } from '../migrations/add-credit-columns.js';
 import {
+	createExchangeRatesTable,
+} from '../migrations/create-exchange-rates-table.js';
+import {
 	createSubscriptionTables,
 } from '../migrations/create-subscription-tables.js';
 import type { SubscriptionProvider } from '../providers/types.js';
@@ -38,9 +41,18 @@ beforeEach(async () => {
 		table.uuid('policy');
 	});
 
+	await database.schema.createTable('directus_collections', (table) => {
+		table.string('collection');
+		table.string('icon');
+		table.boolean('hidden');
+		table.integer('sort');
+		table.string('group');
+	});
+
 	await createSubscriptionTables.config.up(database);
 	await addCheckoutColumns.config.up(database);
 	await addCreditColumns.config.up(database);
+	await createExchangeRatesTable.config.up(database);
 	vi.useFakeTimers({ now: new Date('2026-11-05T00:00:00Z'), toFake: ['Date'] });
 });
 
