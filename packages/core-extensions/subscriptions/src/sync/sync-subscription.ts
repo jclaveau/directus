@@ -168,6 +168,22 @@ export async function syncSubscription({
 		providerSubscription,
 	);
 
+	const creditTakes = isFirstSync && storedSubscription.checkout_credit !== null
+		? await readCreditTakes({
+			trx,
+			creditedSubscription: storedSubscription,
+			currency: subscribedPlan.currency,
+			appliedAt: syncedAt,
+		})
+		: [];
+
+	for (const { creditShare } of creditTakes) {
+		await moveCreditedBeneficiaries(trx, {
+			creditedId: creditShare.subscriptionId,
+			payingId: storedSubscription.id,
+		});
+	}
+
 	const accessDecision = decideAccess(creditedSubscription, syncedAt, logger);
 
 	const syncedAccess = accessDecision === 'keep'
@@ -203,13 +219,41 @@ export async function syncSubscription({
 		writtenAt: syncedAt,
 	});
 
-	if (isFirstSync && storedSubscription.checkout_credit !== null) {
-		await applyCheckoutCredit({
+	// Each credited subscription ends now: its time is paid back.
+	for (const { creditShare, appliedCents } of creditTakes) {
+		// The event holds the credit in the ended subscription's own currency,
+		// which its next credit is read against; partly taken, its share is
+		// rounded up so a later credit never gives a cent twice.
+		const sourceAppliedCents = readSourceAppliedCents(creditShare, appliedCents);
+
+		await revokeBeneficiaryAccesses({
 			trx,
 			accessService,
-			creditedSubscription: storedSubscription,
-			currency: subscribedPlan.currency,
-			appliedAt: syncedAt,
+			subscriptionId: creditShare.subscriptionId,
+		});
+
+		await trx('subscriptions')
+			.where('id', creditShare.subscriptionId)
+			.update({
+				status: 'canceled',
+				current_period_end: syncedAt,
+				cancel_at_period_end: true,
+				date_updated: syncedAt,
+				user_updated: null,
+			});
+
+		await recordSubscriptionEvent(trx, {
+			subscriptionId: creditShare.subscriptionId,
+			status: 'canceled',
+			currentPeriodEnd: syncedAt,
+			cancelAtPeriodEnd: true,
+			amount: (sourceAppliedCents / 100).toFixed(2),
+			...(creditShare.exchangeRate === null
+				? {}
+				: { exchangeRate: creditShare.exchangeRateId! }),
+			source: 'credit_applied',
+			userId: null,
+			recordedAt: syncedAt,
 		});
 	}
 
@@ -253,28 +297,30 @@ async function capCreditedPeriod(
 	};
 }
 
-type CheckoutCreditApply = {
+type CheckoutCreditRead = {
 	trx: Knex;
-	accessService: AbstractService;
 	creditedSubscription: StoredSubscription;
 	currency: string;
 	appliedAt: Date;
 };
 
+type CreditTake = {
+	creditShare: CreditShare;
+	appliedCents: number;
+};
+
 /**
  * The checkout promised a credit; the paid subscription now takes it from the
- * payer's ending subscriptions, oldest first, never past that promise. Each
- * one ends now: its time is paid back. The promise was priced at checkout:
- * the time used between checkout and this first sync (minutes, days on a
- * slow payment) is not charged again.
+ * payer's ending subscriptions, oldest first, never past that promise. The
+ * promise was priced at checkout: the time used between checkout and this
+ * first sync (minutes, days on a slow payment) is not charged again.
  */
-async function applyCheckoutCredit({
+async function readCreditTakes({
 	trx,
-	accessService,
 	creditedSubscription,
 	currency,
 	appliedAt,
-}: CheckoutCreditApply): Promise<void> {
+}: CheckoutCreditRead): Promise<CreditTake[]> {
 	const { payer } = await trx('subscriptions')
 		.select('payer')
 		.where('id', creditedSubscription.id)
@@ -282,7 +328,7 @@ async function applyCheckoutCredit({
 
 	// knex reads a null payer as `is null`: it would credit strangers' rows.
 	if (payer === null) {
-		return;
+		return [];
 	}
 
 	const { creditShares } = await readResubscribeCredit(trx, {
@@ -294,6 +340,8 @@ async function applyCheckoutCredit({
 
 	let leftCents = Math.round(Number(creditedSubscription.checkout_credit) * 100);
 
+	const creditTakes: CreditTake[] = [];
+
 	for (const creditShare of creditShares) {
 		if (leftCents === 0 || creditShare.subscriptionId === creditedSubscription.id) {
 			continue;
@@ -303,41 +351,37 @@ async function applyCheckoutCredit({
 
 		leftCents -= appliedCents;
 
-		// The event holds the credit in the ended subscription's own currency,
-		// which its next credit is read against; partly taken, its share is
-		// rounded up so a later credit never gives a cent twice.
-		const sourceAppliedCents = readSourceAppliedCents(creditShare, appliedCents);
-
-		await revokeBeneficiaryAccesses({
-			trx,
-			accessService,
-			subscriptionId: creditShare.subscriptionId,
-		});
-
-		await trx('subscriptions')
-			.where('id', creditShare.subscriptionId)
-			.update({
-				status: 'canceled',
-				current_period_end: appliedAt,
-				cancel_at_period_end: true,
-				date_updated: appliedAt,
-				user_updated: null,
-			});
-
-		await recordSubscriptionEvent(trx, {
-			subscriptionId: creditShare.subscriptionId,
-			status: 'canceled',
-			currentPeriodEnd: appliedAt,
-			cancelAtPeriodEnd: true,
-			amount: (sourceAppliedCents / 100).toFixed(2),
-			...(creditShare.exchangeRate === null
-				? {}
-				: { exchangeRate: creditShare.exchangeRateId! }),
-			source: 'credit_applied',
-			userId: null,
-			recordedAt: appliedAt,
-		});
+		creditTakes.push({ creditShare, appliedCents });
 	}
+
+	return creditTakes;
+}
+
+type BeneficiaryMove = {
+	creditedId: number;
+	payingId: number;
+};
+
+/**
+ * Before the paying subscription grants its beneficiaries: each moved one
+ * keeps its access, moved to the new plan's policy. A user already seated on
+ * both stays behind, and loses the old access with the credited row.
+ */
+async function moveCreditedBeneficiaries(
+	trx: Knex,
+	{ creditedId, payingId }: BeneficiaryMove,
+): Promise<void> {
+	await trx('subscription_beneficiaries')
+		.where('subscription', creditedId)
+		.whereNotNull('user')
+		.whereNotIn(
+			'user',
+			trx('subscription_beneficiaries')
+				.select('user')
+				.where('subscription', payingId)
+				.whereNotNull('user'),
+		)
+		.update({ subscription: payingId });
 }
 
 function readSourceAppliedCents(

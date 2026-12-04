@@ -44,6 +44,13 @@ type SoldPlan = {
 	amount: number | string;
 	currency: string;
 	interval: string;
+	beneficiaries_max: number;
+};
+
+type CreditTake = {
+	payerId: string;
+	reusedRowId: number | null;
+	creditedIds: number[];
 };
 
 const CHECKOUT_AMOUNT = /^\d+\.\d{2}$/;
@@ -243,6 +250,23 @@ async function storePendingCheckout(
 		.whereNull('provider_subscription_id')
 		.first();
 
+	const creditTake: CreditTake = {
+		payerId: userId,
+		reusedRowId: pendingRow?.id ?? null,
+		creditedIds: creditShares
+			.filter((creditShare) => {
+				return creditShare.creditCents > 0;
+			})
+			.map((creditShare) => {
+				return creditShare.subscriptionId;
+			}),
+	};
+
+	if (creditTake.creditedIds.length > 0) {
+		await refuseTakenCredit(trx, creditTake);
+		await refuseUnseatedBeneficiaries(trx, soldPlan, creditTake);
+	}
+
 	let directusSubscription: number;
 
 	if (pendingRow === undefined) {
@@ -293,10 +317,80 @@ async function storePendingCheckout(
 	};
 }
 
+/**
+ * Two open checkouts would each promise the same unused time: the second
+ * waits until the first is paid, or expired.
+ */
+async function refuseTakenCredit(
+	trx: Knex,
+	{ payerId, reusedRowId, creditedIds }: CreditTake,
+): Promise<void> {
+	const takingCheckout = await trx('subscriptions')
+		.select('id')
+		.where({ payer: payerId, status: 'pending' })
+		.whereNull('provider_subscription_id')
+		.whereNotNull('checkout_credit')
+		.whereNotIn(
+			'id',
+			reusedRowId === null
+				? []
+				: [reusedRowId],
+		)
+		.orderBy('id')
+		.first();
+
+	if (takingCheckout !== undefined) {
+		throw new InvalidPayloadError({
+			reason: `Checkout ${JSON.stringify(takingCheckout.id)} already takes`
+				+ ` the credit of subscription ${JSON.stringify(creditedIds[0])}`,
+		});
+	}
+}
+
+/**
+ * The activation moves the credited subscriptions' beneficiaries to the new
+ * one, where the payer already sits: each user takes one seat.
+ */
+async function refuseUnseatedBeneficiaries(
+	trx: Knex,
+	soldPlan: SoldPlan,
+	{ payerId, creditedIds }: CreditTake,
+): Promise<void> {
+	const creditedBeneficiaries = await trx('subscription_beneficiaries')
+		.distinct('user')
+		.whereIn('subscription', creditedIds)
+		.whereNotNull('user');
+
+	const seatedUsers = new Set([
+		payerId,
+		...creditedBeneficiaries.map((creditedBeneficiary) => {
+			return creditedBeneficiary.user;
+		}),
+	]);
+
+	if (seatedUsers.size > soldPlan.beneficiaries_max) {
+		throw new InvalidPayloadError({
+			reason: `Plan ${JSON.stringify(soldPlan.code)} allows`
+				+ ` ${JSON.stringify(soldPlan.beneficiaries_max)} beneficiaries,`
+				+ ` subscriptions ${JSON.stringify(creditedIds)} seat`
+				+ ` ${JSON.stringify(seatedUsers.size)}`,
+		});
+	}
+}
+
 export async function readSoldPlan(trx: Knex, planCode: unknown): Promise<SoldPlan> {
 	const soldPlan: SoldPlan | undefined = typeof planCode === 'string'
 		? await trx('subscription_plans')
-			.select('id', 'code', 'name', 'status', 'amount', 'currency', 'interval')
+			.select(
+				'id',
+				'code',
+				'name',
+				'status',
+				'amount',
+				'currency',
+				'interval',
+				'beneficiaries_max',
+			)
 			.where('code', planCode)
 			.first()
 		: undefined;
