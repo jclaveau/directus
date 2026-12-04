@@ -1,8 +1,11 @@
 import { oneLine } from '@directus/utils';
 import knex, { type Knex } from 'knex';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
 import { addCreditColumns } from '../migrations/add-credit-columns.js';
+import {
+	createExchangeRatesTable,
+} from '../migrations/create-exchange-rates-table.js';
 import { createInvoicesTable } from '../migrations/create-invoices-table.js';
 import {
 	createSubscriptionTables,
@@ -34,6 +37,7 @@ beforeEach(async () => {
 	await addCheckoutColumns.config.up(database);
 	await addCreditColumns.config.up(database);
 	await createInvoicesTable.config.up(database);
+	await createExchangeRatesTable.config.up(database);
 
 	await database('subscription_plans').insert([
 		{
@@ -125,14 +129,17 @@ describe('readResubscribeCredit', () => {
 			date_created: new Date('2026-11-02T00:00:00Z'),
 		});
 
+		await database('subscription_exchange_rates').insert([
+			{ id: 1, rate_date: '2026-11-11', currency: 'EUR', rate: 1 },
+			{ id: 2, rate_date: '2026-11-11', currency: 'USD', rate: 1.5 },
+			{ id: 3, rate_date: '2026-11-12', currency: 'EUR', rate: 1 },
+			{ id: 4, rate_date: '2026-11-12', currency: 'USD', rate: 1.25 },
+		]);
+
 		await expect(readResubscribeCredit(database, {
 			payerId: 'user-1',
 			currency: 'eur',
 			creditedAt: new Date('2026-11-13T00:00:00Z'),
-			readEcbRates: vi.fn().mockResolvedValue({
-				rateDate: '2026-11-12',
-				eurRates: { EUR: 1, USD: 1.25 },
-			}),
 		})).resolves.toEqual({
 			creditCents: 980,
 			creditShares: [
@@ -143,7 +150,7 @@ describe('readResubscribeCredit', () => {
 					sourceCents: 500,
 					sourceCurrency: 'EUR',
 					exchangeRate: null,
-					rateDate: null,
+					exchangeRateId: null,
 				},
 				{
 					subscriptionId: 3,
@@ -152,14 +159,14 @@ describe('readResubscribeCredit', () => {
 					sourceCents: 600,
 					sourceCurrency: 'USD',
 					exchangeRate: 0.8,
-					rateDate: '2026-11-12',
+					exchangeRateId: 3,
 				},
 			],
 			uncreditedShares: [],
 		});
 	});
 
-	test('reads no ECB rate for a credit in the sold currency', async () => {
+	test('credits the sold currency while no ECB rate is stored', async () => {
 		await database('subscriptions').insert({
 			plan: 1,
 			date_created: new Date('2026-10-01T00:00:00Z'),
@@ -184,34 +191,82 @@ describe('readResubscribeCredit', () => {
 			date_updated: new Date('2026-11-01T00:00:00Z'),
 		});
 
-		const readEcbRates = vi.fn();
-
-		await readResubscribeCredit(database, {
+		await expect(readResubscribeCredit(database, {
 			payerId: 'user-1',
 			currency: 'EUR',
 			creditedAt: new Date('2026-11-13T00:00:00Z'),
-			readEcbRates,
+		})).resolves.toEqual({
+			creditCents: 600,
+			creditShares: [
+				{
+					subscriptionId: 1,
+					planName: 'Pro',
+					creditCents: 600,
+					sourceCents: 600,
+					sourceCurrency: 'EUR',
+					exchangeRate: null,
+					exchangeRateId: null,
+				},
+			],
+			uncreditedShares: [],
 		});
-
-		expect(readEcbRates).not.toHaveBeenCalled();
 	});
 
-	test.each([
-		[
-			vi.fn().mockRejectedValue(new Error('socket hang up')),
-			'The ECB exchange rates could not be read: "socket hang up"',
-		],
-		[
-			vi.fn().mockResolvedValue({
-				rateDate: '2026-11-12',
-				eurRates: { EUR: 1 },
-			}),
-			'The ECB lists no rate for "USD"',
-		],
-	])('credits nothing it cannot convert, saying why: %#', async (
-		readEcbRates,
-		refusalReason,
-	) => {
+	test('converts at the day of the rate the checkout stored', async () => {
+		await database('subscriptions').insert({
+			plan: 2,
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+			payer: 'user-1',
+			provider: 'stripe',
+			provider_subscription_id: 'sub_1',
+			status: 'canceled',
+			cancel_at_period_end: true,
+			current_period_start: new Date('2026-11-01T00:00:00Z'),
+			current_period_end: new Date('2026-12-01T00:00:00Z'),
+		});
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 10,
+			currency: 'USD',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await database('subscription_exchange_rates').insert([
+			{ id: 1, rate_date: '2026-10-01', currency: 'EUR', rate: 1 },
+			{ id: 2, rate_date: '2026-10-01', currency: 'USD', rate: 1.2 },
+			{ id: 3, rate_date: '2026-11-12', currency: 'EUR', rate: 1 },
+			{ id: 4, rate_date: '2026-11-12', currency: 'USD', rate: 1.25 },
+		]);
+
+		await expect(readResubscribeCredit(database, {
+			payerId: 'user-1',
+			currency: 'EUR',
+			creditedAt: new Date('2026-11-13T00:00:00Z'),
+			checkoutExchangeRate: 1,
+		})).resolves.toEqual({
+			creditCents: 500,
+			creditShares: [
+				{
+					subscriptionId: 1,
+					planName: 'Pro USD',
+					creditCents: 500,
+					sourceCents: 600,
+					sourceCurrency: 'USD',
+					exchangeRate: 0.8333333333333334,
+					exchangeRateId: 1,
+				},
+			],
+			uncreditedShares: [],
+		});
+	});
+
+	test('credits no other currency while no ECB rate is stored', async () => {
 		await database('subscriptions').insert({
 			plan: 2,
 			date_created: new Date('2026-10-01T00:00:00Z'),
@@ -240,7 +295,77 @@ describe('readResubscribeCredit', () => {
 			payerId: 'user-1',
 			currency: 'EUR',
 			creditedAt: new Date('2026-11-13T00:00:00Z'),
-			readEcbRates,
+		})).resolves.toEqual({
+			creditCents: 0,
+			creditShares: [],
+			uncreditedShares: [
+				{
+					subscriptionId: 1,
+					planName: 'Pro USD',
+					refusalReason: 'No ECB exchange rate is stored yet',
+				},
+			],
+		});
+	});
+
+	test.each([
+		[
+			[{ id: 1, rate_date: '2026-11-12', currency: 'EUR', rate: 1 }],
+			undefined,
+			'The ECB lists no rate for "USD"',
+		],
+		[
+			[
+				{ id: 1, rate_date: '2026-11-07', currency: 'EUR', rate: 1 },
+				{ id: 2, rate_date: '2026-11-07', currency: 'USD', rate: 1.25 },
+			],
+			undefined,
+			'The newest "USD" rate is from "2026-11-07"',
+		],
+		[
+			[
+				{ id: 1, rate_date: '2026-11-12', currency: 'EUR', rate: 1 },
+				{ id: 2, rate_date: '2026-11-12', currency: 'USD', rate: 1.25 },
+			],
+			null,
+			'The checkout converted no other currency',
+		],
+	])('credits nothing it cannot convert, saying why: %#', async (
+		storedRates,
+		checkoutExchangeRate,
+		refusalReason,
+	) => {
+		await database('subscriptions').insert({
+			plan: 2,
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+			payer: 'user-1',
+			provider: 'stripe',
+			provider_subscription_id: 'sub_1',
+			status: 'canceled',
+			cancel_at_period_end: true,
+			current_period_start: new Date('2026-11-01T00:00:00Z'),
+			current_period_end: new Date('2026-12-01T00:00:00Z'),
+		});
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 10,
+			currency: 'USD',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await database('subscription_exchange_rates').insert(storedRates);
+
+		await expect(readResubscribeCredit(database, {
+			payerId: 'user-1',
+			currency: 'EUR',
+			creditedAt: new Date('2026-11-13T00:00:00Z'),
+			checkoutExchangeRate,
 		})).resolves.toEqual({
 			creditCents: 0,
 			creditShares: [],

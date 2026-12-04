@@ -4,7 +4,6 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
 	convertCreditCents,
-	createEcbRatesReader,
 	fetchEcbRatesXml,
 	parseEcbRates,
 } from './ecb-exchange-rates.js';
@@ -65,44 +64,6 @@ describe('convertCreditCents', () => {
 				ecbRates: { rateDate: '2026-12-04', eurRates: { EUR: 1 } },
 			});
 		}).toThrow(new Error('The ECB lists no rate for "XTS"'));
-	});
-});
-
-describe('createEcbRatesReader', () => {
-	test('reads the ECB once a day', async () => {
-		const fetchRatesXml = vi.fn().mockResolvedValue(
-			'<Cube time=\'2026-12-04\'><Cube currency=\'USD\' rate=\'1.25\'/>',
-		);
-
-		const readEcbRates = createEcbRatesReader(fetchRatesXml);
-
-		await readEcbRates(new Date('2026-12-04T08:00:00Z'));
-		await readEcbRates(new Date('2026-12-04T20:00:00Z'));
-
-		await expect(readEcbRates(new Date('2026-12-05T08:00:00Z')))
-			.resolves.toEqual({
-				rateDate: '2026-12-04',
-				eurRates: { EUR: 1, USD: 1.25 },
-			});
-
-		expect(fetchRatesXml).toHaveBeenCalledTimes(2);
-	});
-
-	test('reads the ECB again after a failed read', async () => {
-		const readEcbRates = createEcbRatesReader(vi.fn()
-			.mockRejectedValueOnce(new Error('socket hang up'))
-			.mockResolvedValue(
-				'<Cube time=\'2026-12-04\'><Cube currency=\'USD\' rate=\'1.25\'/>',
-			));
-
-		await expect(readEcbRates(new Date('2026-12-04T08:00:00Z')))
-			.rejects.toThrow(new Error('socket hang up'));
-
-		await expect(readEcbRates(new Date('2026-12-04T09:00:00Z')))
-			.resolves.toEqual({
-				rateDate: '2026-12-04',
-				eurRates: { EUR: 1, USD: 1.25 },
-			});
 	});
 });
 

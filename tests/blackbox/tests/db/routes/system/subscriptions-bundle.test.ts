@@ -79,6 +79,7 @@ const BUNDLE_TABLES = [
 	'subscription_managers',
 	'subscriptions',
 	'subscription_plans',
+	'subscription_exchange_rates',
 ];
 
 // The users the features write, as `<prefix>-<id>@example.com` with an `id`

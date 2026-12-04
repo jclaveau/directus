@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
 import { addCreditColumns } from '../migrations/add-credit-columns.js';
 import {
+	createExchangeRatesTable,
+} from '../migrations/create-exchange-rates-table.js';
+import { createInvoicesTable } from '../migrations/create-invoices-table.js';
+import {
 	createSubscriptionTables,
 } from '../migrations/create-subscription-tables.js';
 import type { SubscriptionProvider } from '../providers/types.js';
@@ -27,9 +31,19 @@ beforeEach(async () => {
 	await database('directus_users')
 		.insert({ id: 'user-1', email: 'payer@example.com' });
 
+	await database.schema.createTable('directus_collections', (table) => {
+		table.string('collection');
+		table.string('icon');
+		table.boolean('hidden');
+		table.integer('sort');
+		table.string('group');
+	});
+
 	await createSubscriptionTables.config.up(database);
 	await addCheckoutColumns.config.up(database);
 	await addCreditColumns.config.up(database);
+	await createInvoicesTable.config.up(database);
+	await createExchangeRatesTable.config.up(database);
 	vi.useFakeTimers({ now: new Date('2026-11-05T00:00:00Z'), toFake: ['Date'] });
 
 	await database('subscription_plans').insert([
@@ -126,6 +140,73 @@ describe('createCheckout', () => {
 		expect(await database('subscription_beneficiaries')
 			.select('subscription', 'user'))
 			.toEqual([{ subscription: 1, user: 'user-1' }]);
+	});
+
+	test('stores the rate its credit converted at, for the activation', async () => {
+		await database('subscription_plans').insert({
+			code: 'pro-usd',
+			name: 'Pro USD',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'USD',
+			interval: '{"months":1}',
+			beneficiaries_max: 1,
+			status: 'archived',
+		});
+
+		await database('subscriptions').insert({
+			plan: 4,
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+			payer: 'user-1',
+			provider: 'stripe',
+			provider_subscription_id: 'sub_1',
+			status: 'canceled',
+			cancel_at_period_end: true,
+			current_period_start: new Date('2026-11-01T00:00:00Z'),
+			current_period_end: new Date('2026-12-01T00:00:00Z'),
+		});
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 10,
+			currency: 'USD',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await database('subscription_exchange_rates').insert([
+			{ id: 1, rate_date: '2026-11-04', currency: 'EUR', rate: 1 },
+			{ id: 2, rate_date: '2026-11-04', currency: 'USD', rate: 1.25 },
+		]);
+
+		await createCheckout({
+			database,
+			enabledProviders: new Map([
+				['stripe', {
+					createCheckout: vi.fn().mockResolvedValue({
+						url: 'https://checkout.stripe.com/c/pay/cs_1',
+						inPageRefusal: null,
+					}),
+				} as unknown as SubscriptionProvider],
+			]),
+			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
+			userId: 'user-1',
+			logger: { warn: vi.fn() },
+			requestBody: {
+				plan: 'pro',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+			},
+		});
+
+		expect(await database('subscriptions')
+			.select('id', 'checkout_credit', 'checkout_exchange_rate')
+			.where('status', 'pending'))
+			.toEqual([{ id: 2, checkout_credit: 6.92, checkout_exchange_rate: 1 }]);
 	});
 
 	test('reuses the pending row of the same plan and provider', async () => {

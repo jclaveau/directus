@@ -14,7 +14,7 @@ describe('bundle api', () => {
 			'20261123A-create-invoices-table',
 			'20261203A-add-plan-features',
 			'20261204A-add-credit-columns',
-			'20261205A-add-credit-exchange-rate-columns',
+			'20261205A-create-exchange-rates-table',
 			'subscriptions-cli',
 			'subscriptions-sync',
 			'subscriptions',
