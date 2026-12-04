@@ -445,6 +445,117 @@ test(oneLine`
 	}]);
 });
 
+test(oneLine`
+	an identity of an account the same create inserted reads no identity
+	(121 A)
+`, async () => {
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-new']);
+
+	await new UserIdentitiesService({ knex: db, schema }).createMany(
+		[{ user: 'USER-NEW', kind: 'github', value: '12345', primary: true }],
+		{ createdParentKeys: ['user-new'] },
+	);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[{ user: 'USER-NEW', kind: 'github', value: '12345', primary: true }],
+		{ createdParentKeys: ['user-new'] },
+	);
+
+	expect(tracker.history.select).toStrictEqual([]);
+});
+
+test(oneLine`
+	the one unflagged identity of an account the same create inserted
+	is flagged primary unread (121 A)
+`, async () => {
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-new']);
+
+	await new UserIdentitiesService({ knex: db, schema }).createMany(
+		[{ user: 'user-new', kind: 'github', value: '12345' }],
+		{ createdParentKeys: ['user-new'] },
+	);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[{ user: 'user-new', kind: 'github', value: '12345', primary: true }],
+		{ createdParentKeys: ['user-new'] },
+	);
+
+	expect(tracker.history.select).toStrictEqual([]);
+});
+
+test(oneLine`
+	two unflagged identities of an account the same create inserted
+	are refused unread (121 A)
+`, async () => {
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue([]);
+
+	await new UserIdentitiesService({ knex: db, schema }).createMany(
+		[
+			{ user: 'user-new', kind: 'github', value: '12345' },
+			{ user: 'user-new', kind: 'gitlab', value: '67890' },
+		],
+		{ createdParentKeys: ['user-new'] },
+	);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[
+			{ user: 'user-new', kind: 'github', value: '12345' },
+			{ user: 'user-new', kind: 'gitlab', value: '67890' },
+		],
+		{
+			createdParentKeys: ['user-new'],
+			preMutationError: new InvalidPayloadError({
+				reason: 'An account with several identities flags one of them'
+					+ ' "primary"',
+			}),
+		},
+	);
+
+	expect(tracker.history.select).toStrictEqual([]);
+});
+
+test(oneLine`
+	an identity flagged primary on a stored account holding a primary one
+	is still refused next to a created account (121 A)
+`, async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ user: 'user-own' },
+	]);
+
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue([]);
+
+	await new UserIdentitiesService({ knex: db, schema }).createMany(
+		[
+			{ user: 'user-new', kind: 'github', value: '12345', primary: true },
+			{ user: 'user-own', kind: 'gitlab', value: '67890', primary: true },
+		],
+		{ createdParentKeys: ['user-new'] },
+	);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[
+			{ user: 'user-new', kind: 'github', value: '12345', primary: true },
+			{ user: 'user-own', kind: 'gitlab', value: '67890', primary: true },
+		],
+		{
+			createdParentKeys: ['user-new'],
+			preMutationError: new InvalidPayloadError({
+				reason: 'An account flags only one of its identities "primary"',
+			}),
+		},
+	);
+
+	expect(tracker.history.select).toMatchObject([{
+		sql: 'select distinct "user" from "directus_user_identities"'
+			+ ' where "user" in ($1) and "primary" = $2',
+		bindings: ['user-own', true],
+	}]);
+});
+
 test('a non-admin create outside a users write is refused (79 B)', async () => {
 	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 		.mockResolvedValue(['identity-new']);

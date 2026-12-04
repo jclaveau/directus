@@ -53,6 +53,7 @@ import { readMeta, withMeta } from '../utils/read-meta.js';
 import { transaction } from '../utils/transaction.js';
 import { validateUserCountIntegrity } from '../utils/validate-user-count-integrity.js';
 import { ItemsService } from './items.js';
+import { PayloadService } from './payload.js';
 import { UsersService } from './users.js';
 
 // Mirrors scoped-cache-purge.test.ts: force auto-purge on so shouldClearCache() routes to a
@@ -700,6 +701,37 @@ describe('Integration Tests', () => {
 				expect(result).toEqual([10, 20]);
 
 				transactionSpy.mockRestore();
+			});
+
+			it('tells the nested o2m rows the keys it inserted (121 A)', async () => {
+				vi.mocked(getDatabaseClient).mockReturnValue('postgres');
+
+				const batchReturning = vi.fn().mockResolvedValue([{ id: 10 }, { id: 20 }]);
+				const insert = vi.fn().mockReturnValue({ returning: batchReturning });
+				const insertInto = vi.fn().mockReturnValue({ insert });
+
+				vi.spyOn(db, 'transaction').mockImplementation(async (callback) => {
+					return callback(Object.assign(insertInto, db) as any);
+				});
+
+				const processO2MSpy = vi
+					.spyOn(PayloadService.prototype, 'processO2M')
+					.mockResolvedValue({
+						revisionsByParent: [[], []],
+						nestedActionEvents: [],
+						userIntegrityCheckFlags: UserIntegrityCheckFlag.None,
+					});
+
+				await batchService().createMany([{ name: 'a' }, { name: 'b' }]);
+
+				expect(processO2MSpy).toHaveBeenCalledExactlyOnceWith(
+					[
+						{ data: { name: 'a' }, key: 10 },
+						{ data: { name: 'b' }, key: 20 },
+					],
+					expect.any(Object),
+					[10, 20],
+				);
 			});
 
 			it(oneLine`
