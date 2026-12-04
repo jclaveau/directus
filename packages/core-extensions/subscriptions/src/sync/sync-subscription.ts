@@ -12,7 +12,6 @@ import type {
 	ProviderSubscription,
 	SubscriptionProvider,
 } from '../providers/types.js';
-import type { EcbRatesReader } from '../members/ecb-exchange-rates.js';
 import {
 	type CreditShare,
 	readResubscribeCredit,
@@ -30,7 +29,6 @@ export type SubscriptionSync = {
 		warn: (message: string) => void;
 		error: (message: string) => void;
 	};
-	readEcbRates?: EcbRatesReader;
 };
 
 export type AccessChange = 'granted' | 'revoked' | 'unchanged';
@@ -62,6 +60,7 @@ type StoredSubscription = {
 	cancel_at_period_end: boolean | number;
 	custom_amount: number | string | null;
 	checkout_credit: number | string | null;
+	checkout_exchange_rate: number | null;
 };
 
 type SubscriptionState = {
@@ -94,6 +93,7 @@ const STORED_SUBSCRIPTION_FIELDS = [
 	'cancel_at_period_end',
 	'custom_amount',
 	'checkout_credit',
+	'checkout_exchange_rate',
 ];
 
 /**
@@ -109,7 +109,6 @@ export async function syncSubscription({
 	providerSubscription,
 	syncedAt,
 	logger,
-	readEcbRates,
 }: SubscriptionSync): Promise<SyncedSubscription> {
 	const storedSubscription = await bindStoredSubscription(
 		trx,
@@ -211,9 +210,6 @@ export async function syncSubscription({
 			creditedSubscription: storedSubscription,
 			currency: subscribedPlan.currency,
 			appliedAt: syncedAt,
-			...(readEcbRates === undefined
-				? {}
-				: { readEcbRates }),
 		});
 	}
 
@@ -263,7 +259,6 @@ type CheckoutCreditApply = {
 	creditedSubscription: StoredSubscription;
 	currency: string;
 	appliedAt: Date;
-	readEcbRates?: EcbRatesReader;
 };
 
 /**
@@ -279,7 +274,6 @@ async function applyCheckoutCredit({
 	creditedSubscription,
 	currency,
 	appliedAt,
-	readEcbRates,
 }: CheckoutCreditApply): Promise<void> {
 	const { payer } = await trx('subscriptions')
 		.select('payer')
@@ -295,9 +289,7 @@ async function applyCheckoutCredit({
 		payerId: payer,
 		currency,
 		creditedAt: appliedAt,
-		...(readEcbRates === undefined
-			? {}
-			: { readEcbRates }),
+		checkoutExchangeRate: creditedSubscription.checkout_exchange_rate,
 	});
 
 	let leftCents = Math.round(Number(creditedSubscription.checkout_credit) * 100);
@@ -340,10 +332,7 @@ async function applyCheckoutCredit({
 			amount: (sourceAppliedCents / 100).toFixed(2),
 			...(creditShare.exchangeRate === null
 				? {}
-				: {
-					exchangeRate: creditShare.exchangeRate,
-					exchangeRateDate: creditShare.rateDate!,
-				}),
+				: { exchangeRate: creditShare.exchangeRateId! }),
 			source: 'credit_applied',
 			userId: null,
 			recordedAt: appliedAt,

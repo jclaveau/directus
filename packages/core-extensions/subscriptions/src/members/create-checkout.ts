@@ -217,7 +217,7 @@ async function storePendingCheckout(
 
 	// What a subscription ending at its period end still owes the payer comes
 	// off this one; the activation ends that subscription.
-	const { creditCents } = await readResubscribeCredit(trx, {
+	const { creditCents, creditShares } = await readResubscribeCredit(trx, {
 		payerId: userId,
 		currency: soldPlan.currency,
 		creditedAt: new Date(),
@@ -226,6 +226,11 @@ async function storePendingCheckout(
 	const checkoutCredit = creditCents === 0
 		? null
 		: formatAmountCents(creditCents);
+
+	// Its activation converts at this rate's day, however old by then.
+	const checkoutExchangeRate = creditShares.find((creditShare) => {
+		return creditShare.exchangeRateId !== null;
+	})?.exchangeRateId ?? null;
 
 	const pendingRow = await trx('subscriptions')
 		.select('id')
@@ -248,6 +253,7 @@ async function storePendingCheckout(
 				payer: userId,
 				custom_amount: storedAmount,
 				checkout_credit: checkoutCredit,
+				checkout_exchange_rate: checkoutExchangeRate,
 			},
 		});
 
@@ -266,6 +272,7 @@ async function storePendingCheckout(
 			.update({
 				custom_amount: storedAmount,
 				checkout_credit: checkoutCredit,
+				checkout_exchange_rate: checkoutExchangeRate,
 				date_updated: new Date(),
 			});
 	}
