@@ -201,7 +201,7 @@ Feature: An SSO register creates the user, a later login updates it
       | 1       | directus_roles           | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_sessions        | 0      | 1      | 0      | 1      | 0    |
       | 1       | directus_settings        | 2      | 0      | 0      | 0      | 0    |
-      | 1       | directus_user_identities | 4      | 1      | 1      | 0      | 0    |
+      | 1       | directus_user_identities | 3      | 1      | 1      | 0      | 0    |
       | 1       | directus_users           | 1      | 1      | 1      | 0      | 0    |
       | 2       | directus_users           | 2      | 0      | 0      | 0      | 0    |
       | 3       | directus_access          | 3      | 0      | 0      | 0      | 0    |
@@ -267,7 +267,7 @@ Feature: An SSO register creates the user, a later login updates it
       | 1       | directus_roles           | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_sessions        | 0      | 1      | 0      | 1      | 0    |
       | 1       | directus_settings        | 2      | 0      | 0      | 0      | 0    |
-      | 1       | directus_user_identities | 4      | 1      | 1      | 0      | 0    |
+      | 1       | directus_user_identities | 3      | 1      | 1      | 0      | 0    |
       | 1       | directus_users           | 1      | 1      | 1      | 0      | 0    |
       | 2       | directus_users           | 2      | 0      | 0      | 0      | 0    |
       | 3       | directus_access          | 3      | 0      | 0      | 0      | 0    |

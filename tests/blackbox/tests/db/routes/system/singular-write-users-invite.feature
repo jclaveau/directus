@@ -44,7 +44,7 @@ Feature: A user is invited, re-invited and accepts the invitation
       | request | table                    | select | insert | update | delete |
       | 1       | directus_activity        | 0      | 2      | 0      | 0      |
       | 1       | directus_revisions       | 0      | 2      | 1      | 0      |
-      | 1       | directus_user_identities | 4      | 1      | 0      | 0      |
+      | 1       | directus_user_identities | 3      | 1      | 0      | 0      |
       | 1       | directus_users           | 1      | 1      | 0      | 0      |
 
   Scenario: an invitation accepted with its token activates the user
@@ -211,7 +211,7 @@ Feature: A user is invited, re-invited and accepts the invitation
       | request | table                    | select | insert | update | delete |
       | 1       | directus_activity        | 0      | 2      | 0      | 0      |
       | 1       | directus_revisions       | 0      | 2      | 1      | 0      |
-      | 1       | directus_user_identities | 4      | 1      | 0      | 0      |
+      | 1       | directus_user_identities | 3      | 1      | 0      | 0      |
       | 1       | directus_users           | 1      | 1      | 0      | 0      |
 
   Scenario: a user invited again into the same role keeps their invitation
