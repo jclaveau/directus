@@ -1053,3 +1053,19 @@ order needs them). 108 moot. Still open: 106 (owner's own SSO value), the 400 te
 The app-access system grant reads `value` on the owner's own non-email identities too
 (own SSO login visible to the owner; others still per 37 B / 109 B), so a non-admin
 SSO-primary owner reads their own `primary_identifier`.
+
+## Open 111 + 102 B texts (2026-12-04, unruled)
+111: filter/sort on `primary_email` needs an AST node for a SQL-computed field (today it
+is filled in JS by `fillPrimaryIdentityFields`, so the 400 stays). Reco: keep the 400,
+file the subquery (A) as its own issue, too big for #772. Filtering on any address
+already works via `filter[identities][email]`. Still open: the 400 wording, the 102 B
+two message texts + build go, gaps 1-4 (writes drop silently, policy filter 500, search
+ignores, one test never red).
+
+## 111 keep 400 + 102 B texts (jean 2026-12-04; 102 B NOT a build go yet)
+111: filter/sort/group/aggregate on `primary_email`/`primary_identifier` stays a 400,
+text ruled: `Invalid query. "primary_email" of "directus_users" is computed after the
+read, so it can't be filtered, sorted, grouped or aggregated.` SQL-subquery support
+filed as #792. 102 B texts ruled: none flagged → `Invalid payload. An account with
+several identities flags one of them "primary".`; two flagged → `Invalid payload. An
+account flags only one of its identities "primary".`
