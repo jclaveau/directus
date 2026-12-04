@@ -10,6 +10,8 @@ export type PendingSubscriptionCreate = {
 		custom_amount: string | null;
 		/** Migration 20261204A: the credit the checkout takes off. */
 		checkout_credit?: string | null;
+		/** Migration 20261205A: the rate the credit converted at. */
+		checkout_exchange_rate?: number | null;
 	};
 };
 

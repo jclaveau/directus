@@ -1,6 +1,14 @@
 import { defineHook } from '@directus/extensions-sdk/scalabus';
 import type { Command } from 'commander';
 import { readMollieAccessToken } from '../config/read-subscriptions-config.js';
+import {
+	fetchEcbRatesXml,
+	parseEcbRates,
+} from '../members/ecb-exchange-rates.js';
+import {
+	storeEcbRates,
+	sweepExchangeRates,
+} from '../members/stored-exchange-rates.js';
 import { INVITE_DAYS_KEPT, sweepInvites } from '../members/sweep-invites.js';
 
 const MOLLIE_WEBHOOKS_URL = 'https://api.mollie.com/v2/webhooks';
@@ -42,6 +50,26 @@ export const subscriptionsCliHook = defineHook(
 						+ ` ${INVITE_DAYS_KEPT} days\n`
 						: `Deleted ${sweptCount} invited users holding no seat since`
 						+ ` their invite of ${INVITE_DAYS_KEPT} days\n`);
+
+					process.exit(0);
+				});
+
+			subscriptionsCommand
+				.command('sync-exchange-rates')
+				.description(
+					'Store the ECB exchange rates of the day and sweep the unused old ones,'
+					+ ' as the hourly run does',
+				)
+				.action(async () => {
+					const storedCount = await storeEcbRates(
+						database,
+						parseEcbRates(await fetchEcbRatesXml()),
+					);
+
+					const sweptCount = await sweepExchangeRates(database, new Date());
+
+					process.stdout.write(`Stored ${storedCount} exchange rates,`
+						+ ` swept ${sweptCount}\n`);
 
 					process.exit(0);
 				});

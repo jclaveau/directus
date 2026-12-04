@@ -9,6 +9,7 @@ import {
 	readReconcileCron,
 	readSubscriptionsConfig,
 } from './config/read-subscriptions-config.js';
+import { fetchEcbRatesXml } from './members/ecb-exchange-rates.js';
 import {
 	listResumedChainSeatKeys,
 	revokeDeletedBeneficiaryAccesses,
@@ -24,6 +25,7 @@ import {
 	refuseSubscriptionInvoiceWrite,
 	refuseSubscriptionStateUpdate,
 } from './plans/refuse-direct-writes.js';
+import { syncExchangeRates } from './members/stored-exchange-rates.js';
 import { refuseResumedSeatDelete } from './members/subscription-chain.js';
 import { createProviders } from './providers/create-providers.js';
 import type { SubscriptionProviders } from './providers/types.js';
@@ -35,6 +37,9 @@ import {
 } from './webhook/mount-raw-body.js';
 
 export const SYNC_BATCH_CRON = '*/10 * * * * *';
+
+/** The ECB publishes once a weekday around 16:00 CET: an hour late at most. */
+export const EXCHANGE_RATES_CRON = '0 0 * * * *';
 
 type WriteFilterContext = Pick<
 	EventContext,
@@ -366,5 +371,39 @@ export const subscriptionsHook = defineHook(
 		schedule(reconcileCron, async () => {
 			await enqueueReconcile(database, readEnabledProviders());
 		});
+
+		schedule(EXCHANGE_RATES_CRON, async () => {
+			await syncExchangeRates({
+				database,
+				fetchRatesXml: fetchEcbRatesXml,
+				syncedAt: new Date(),
+				logger,
+			});
+		});
+
+		// A new install converts no credit until the first hourly run otherwise.
+		init('app.after', () => {
+			syncEmptyExchangeRates().catch((bootError: unknown) => {
+				logger.error(
+					'The exchange rates could not be read at boot, synced next hour:'
+					+ ` ${JSON.stringify((bootError as Error).message)}`,
+				);
+			});
+		});
+
+		async function syncEmptyExchangeRates(): Promise<void> {
+			const storedRate = await database('subscription_exchange_rates')
+				.select('id')
+				.first();
+
+			if (storedRate === undefined) {
+				await syncExchangeRates({
+					database,
+					fetchRatesXml: fetchEcbRatesXml,
+					syncedAt: new Date(),
+					logger,
+				});
+			}
+		}
 	},
 );

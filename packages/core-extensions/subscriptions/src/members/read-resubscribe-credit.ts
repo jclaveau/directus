@@ -1,15 +1,17 @@
 import type { Knex } from 'knex';
+import { convertCreditCents } from './ecb-exchange-rates.js';
 import {
-	convertCreditCents,
-	type EcbRates,
-	type EcbRatesReader,
-	readEcbDailyRates,
-} from './ecb-exchange-rates.js';
+	isEcbRateDayStale,
+	readEcbRatesOfRow,
+	readNewestEcbRates,
+	type StoredEcbRates,
+} from './stored-exchange-rates.js';
 
 /**
  * What one ending subscription of the payer still owes them: `sourceCents` in
  * its own plan's currency, `creditCents` in the sold plan's, at the ECB's
- * `exchangeRate` of `rateDate` when the two differ.
+ * `exchangeRate` when the two differ, read from the day of the stored rate
+ * `exchangeRateId` of the sold currency.
  */
 export type CreditShare = {
 	subscriptionId: number;
@@ -18,7 +20,7 @@ export type CreditShare = {
 	sourceCents: number;
 	sourceCurrency: string;
 	exchangeRate: number | null;
-	rateDate: string | null;
+	exchangeRateId: number | null;
 };
 
 /** An ending subscription's unused time the sold currency cannot take. */
@@ -48,8 +50,10 @@ type CreditedRow = {
  * of its period, times the share of the period left, less the credit it
  * already gave. A subscription that still renews gives none: it is not ended
  * behind its payer's back. One paid in another currency is converted at the
- * ECB's daily rate, read only then; a share it cannot convert gives no credit
- * and says why.
+ * newest stored ECB rates, refused once older than `EXCHANGE_RATE_DAYS_FRESH`
+ * days, or at the day of `checkoutExchangeRate`, the rate a checkout stored:
+ * null when it converted none. A share it cannot convert gives no credit and
+ * says why.
  */
 export async function readResubscribeCredit(
 	database: Knex,
@@ -57,15 +61,10 @@ export async function readResubscribeCredit(
 		payerId: string;
 		currency: string;
 		creditedAt: Date;
-		readEcbRates?: EcbRatesReader;
+		checkoutExchangeRate?: number | null;
 	},
 ): Promise<ResubscribeCredit> {
-	const {
-		payerId,
-		currency,
-		creditedAt,
-		readEcbRates = readEcbDailyRates,
-	} = creditQuery;
+	const { payerId, currency, creditedAt, checkoutExchangeRate } = creditQuery;
 
 	const soldCurrency = currency.toUpperCase();
 
@@ -90,7 +89,7 @@ export async function readResubscribeCredit(
 
 	const creditShares: CreditShare[] = [];
 	const uncreditedShares: UncreditedShare[] = [];
-	let ecbRatesRead: Promise<EcbRates> | undefined;
+	let ecbRatesRead: Promise<StoredEcbRates | null> | undefined;
 
 	for (const creditedRow of creditedRows) {
 		const sourceCents = await readRowCredit(database, creditedRow, creditedAt);
@@ -108,37 +107,31 @@ export async function readResubscribeCredit(
 				sourceCents,
 				sourceCurrency,
 				exchangeRate: null,
-				rateDate: null,
+				exchangeRateId: null,
 			});
 
 			continue;
 		}
 
-		ecbRatesRead ??= readEcbRates(creditedAt);
-
-		let ecbRates: EcbRates;
+		ecbRatesRead ??= readCreditEcbRates(database, checkoutExchangeRate);
 
 		try {
-			ecbRates = await ecbRatesRead;
-		}
-		catch (readError) {
-			uncreditedShares.push({
-				subscriptionId: creditedRow.id,
-				planName: creditedRow.plan_name,
-				refusalReason: `The ECB exchange rates could not be read: ${
-					JSON.stringify((readError as Error).message)
-				}`,
+			const ecbRates = await ecbRatesRead;
+
+			refuseUnusableEcbRates({
+				ecbRates,
+				checkoutExchangeRate,
+				foreignCurrency: sourceCurrency === 'EUR'
+					? soldCurrency
+					: sourceCurrency,
+				creditedAt,
 			});
 
-			continue;
-		}
-
-		try {
 			const { convertedCents, exchangeRate } = convertCreditCents({
 				sourceCents,
 				sourceCurrency,
 				soldCurrency,
-				ecbRates,
+				ecbRates: ecbRates!,
 			});
 
 			// Less than a cent once converted, like a same-currency share of none.
@@ -153,7 +146,7 @@ export async function readResubscribeCredit(
 				sourceCents,
 				sourceCurrency,
 				exchangeRate,
-				rateDate: ecbRates.rateDate,
+				exchangeRateId: ecbRates!.rateIds[soldCurrency]!,
 			});
 		}
 		catch (convertError) {
@@ -172,6 +165,50 @@ export async function readResubscribeCredit(
 		creditShares,
 		uncreditedShares,
 	};
+}
+
+function readCreditEcbRates(
+	database: Knex,
+	checkoutExchangeRate: number | null | undefined,
+): Promise<StoredEcbRates | null> {
+	if (checkoutExchangeRate === undefined) {
+		return readNewestEcbRates(database);
+	}
+
+	if (checkoutExchangeRate === null) {
+		return Promise.resolve(null);
+	}
+
+	return readEcbRatesOfRow(database, checkoutExchangeRate);
+}
+
+// The day a checkout stored converts whatever its age: the payer was shown it.
+function refuseUnusableEcbRates({
+	ecbRates,
+	checkoutExchangeRate,
+	foreignCurrency,
+	creditedAt,
+}: {
+	ecbRates: StoredEcbRates | null;
+	checkoutExchangeRate: number | null | undefined;
+	foreignCurrency: string;
+	creditedAt: Date;
+}): void {
+	if (checkoutExchangeRate === null) {
+		throw new Error('The checkout converted no other currency');
+	}
+
+	if (ecbRates === null) {
+		throw new Error('No ECB exchange rate is stored yet');
+	}
+
+	if (
+		checkoutExchangeRate === undefined
+		&& isEcbRateDayStale(ecbRates.rateDate, creditedAt)
+	) {
+		throw new Error(`The newest ${JSON.stringify(foreignCurrency)} rate is from`
+			+ ` ${JSON.stringify(ecbRates.rateDate)}`);
+	}
 }
 
 async function readRowCredit(

@@ -3,8 +3,6 @@ import https from 'node:https';
 /** What 1 EUR buys in each currency on the ECB's rate day, EUR included. */
 export type EcbRates = { rateDate: string; eurRates: Record<string, number> };
 
-export type EcbRatesReader = (readAt: Date) => Promise<EcbRates>;
-
 const ECB_RATES_HOST = 'www.ecb.europa.eu';
 const ECB_RATES_PATH = '/stats/eurofxref/eurofxref-daily.xml';
 const ECB_READ_TIMEOUT_MS = 5000;
@@ -68,29 +66,6 @@ function readEurRate(ecbRates: EcbRates, rateCurrency: string): number {
 	return eurRate;
 }
 
-/** Reads the ECB once a UTC day; a failed read is tried again next time. */
-export function createEcbRatesReader(
-	fetchRatesXml: () => Promise<string>,
-): EcbRatesReader {
-	const ratesByDay = new Map<string, EcbRates>();
-
-	return async (readAt) => {
-		const readDay = readAt.toISOString().slice(0, 10);
-		const cachedRates = ratesByDay.get(readDay);
-
-		if (cachedRates !== undefined) {
-			return cachedRates;
-		}
-
-		const ecbRates = parseEcbRates(await fetchRatesXml());
-
-		ratesByDay.clear();
-		ratesByDay.set(readDay, ecbRates);
-
-		return ecbRates;
-	};
-}
-
 // `https.request` with an options object, so the blackbox can reroute the host
 // to its fake providers.
 export function fetchEcbRatesXml(): Promise<string> {
@@ -133,7 +108,3 @@ export function fetchEcbRatesXml(): Promise<string> {
 		ratesRequest.end();
 	});
 }
-
-export const readEcbDailyRates: EcbRatesReader = createEcbRatesReader(
-	fetchEcbRatesXml,
-);

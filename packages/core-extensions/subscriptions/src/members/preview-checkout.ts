@@ -1,7 +1,6 @@
 import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
 import type { Knex } from 'knex';
 import { readSoldPlan } from './create-checkout.js';
-import type { EcbRatesReader } from './ecb-exchange-rates.js';
 import {
 	type CreditShare,
 	readResubscribeCredit,
@@ -26,12 +25,10 @@ export async function previewCheckout({
 	database,
 	userId,
 	requestBody,
-	readEcbRates,
 }: {
 	database: Knex;
 	userId: string | null;
 	requestBody: unknown;
-	readEcbRates?: EcbRatesReader;
 }): Promise<CheckoutPreview> {
 	if (userId === null) {
 		throw new ForbiddenError();
@@ -61,9 +58,6 @@ export async function previewCheckout({
 		payerId: userId,
 		currency: soldPlan.currency,
 		creditedAt: new Date(),
-		...(readEcbRates === undefined
-			? {}
-			: { readEcbRates }),
 	});
 
 	const dueCents = providerName === 'mollie' && creditCents > 0

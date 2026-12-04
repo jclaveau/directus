@@ -17,10 +17,11 @@ export type SubscriptionEvent = {
 	cancelAtPeriodEnd: boolean;
 	/** A `credit_applied` event's share of the credit, as "4.95". */
 	amount?: string;
-	/** A `credit_applied` event's ECB rate, from its currency to the sold one. */
+	/**
+	 * A converted `credit_applied` event's stored ECB rate of the sold currency:
+	 * its day's rates give the conversion.
+	 */
 	exchangeRate?: number;
-	/** The day the ECB published `exchangeRate`, as "2026-12-04". */
-	exchangeRateDate?: string;
 	source: SubscriptionEventSource;
 	userId: string | null;
 	recordedAt: Date;
@@ -48,10 +49,7 @@ export async function recordSubscriptionEvent(
 			: { amount: subscriptionEvent.amount },
 		...subscriptionEvent.exchangeRate === undefined
 			? {}
-			: {
-				exchange_rate: subscriptionEvent.exchangeRate,
-				exchange_rate_date: subscriptionEvent.exchangeRateDate,
-			},
+			: { exchange_rate: subscriptionEvent.exchangeRate },
 	});
 }
 
