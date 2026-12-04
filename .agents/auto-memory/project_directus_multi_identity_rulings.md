@@ -1098,8 +1098,11 @@ Tests pushed first, red in CI, then the fix. Open choice 116: a downstream
 consumer pins a dist build older than 102 B, where an account created with two
 identities has none flagged and a password login picks the email identity by a
 random `id` tiebreak (equal `date_created`) → ~50% "Invalid user credentials".
-116 A: repin to the newest dist build (flags the first identity sent primary).
-Recommended, unruled.
+116 A: repin to the newest dist build. Correction: 102 B does NOT flag the first
+identity sent; a create with several identities and none flagged → 400 `Invalid
+payload. An account with several identities flags one of them "primary".` The
+consumer's own test payloads had to send `primary: true` on one identity.
+Ruled A (jean 2026-12-04 "116 => go"): repinned to dist a0243a2042 (#772 8c46319ec2).
 
 112 A, 113 A, 114 B built, green at c41cfdf541.
 
