@@ -25,7 +25,10 @@ it made me report on the preview while a blackbox failure sat unread on the same
 jean: "bb red in ci. never wait for admin preview when watching ci".
 
 **How to apply:**
-- Poll with the preview filtered out, e.g.
+- Watch a PR with `~/.agents/bin/eta.py watch --pr <n> --skip-workflow "Preview Admin"`
+  (agents-eta 759cb22). Without the flag the watch never prints its DONE line: on
+  2026-12-04 a subagent sat 2.5 h on #758, twice, its CI long green.
+- Poll by hand with the preview filtered out, e.g.
   `gh run list --branch <b> --json name,status --jq '[.[] | select(.name != "Preview Admin") | select(.status != "completed")] | length'`.
 - The preview link is published into the PR description by the workflow itself — read it
   from there when needed, never by waiting on the run ([[project_directus_preview_infra]]).
