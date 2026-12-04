@@ -49,6 +49,14 @@ Feature: A user's ending subscription credits its unused time to the next one
       | currency           | EUR             |
       | date_issued        | 2000-01-01      |
       | date_updated       | 2000-01-01      |
+    And Stripe holds this subscription:
+      | column                | value            |
+      | subscription          | sub_credit_<old> |
+      | customer              | cus_credit_<old> |
+      | directus_subscription | <old>            |
+      | status                | active           |
+      | cancel_at_period_end  | true             |
+      | unit_amount           | 10               |
     When these requests get these responses:
       | request                               | response                         |
       | as: payer-<id>-token                  | code: 200                        |+
