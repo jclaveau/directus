@@ -47,8 +47,10 @@ function redactSecrets(rawText) {
 		.replace(/(test|live|access|org|pfl|cst)_[A-Za-z0-9]+/g, '$1_REDACTED');
 }
 
+const mollieApiBase = 'https://api.mollie.com/v2';
+
 async function callMollie(method, path, requestBody) {
-	const mollieResponse = await fetch(`https://api.mollie.com/v2${path}`, {
+	const mollieResponse = await fetch(`${mollieApiBase}${path}`, {
 		method,
 		headers: {
 			'Authorization': `Bearer ${apiKey}`,
@@ -75,14 +77,36 @@ async function callMollie(method, path, requestBody) {
 		: JSON.parse(responseText);
 }
 
-function readMollie(path) {
-	return callMollie('GET', path);
+// A list answers 250 items at most; _links.next points at the next page.
+async function readAllMolliePages(path, embeddedKey) {
+	const listedItems = [];
+	let pagePath = path;
+
+	while (pagePath !== null) {
+		const mollieList = await callMollie('GET', pagePath);
+		listedItems.push(...mollieList._embedded[embeddedKey]);
+		const nextHref = mollieList._links.next?.href ?? null;
+
+		if (nextHref !== null && !nextHref.startsWith(mollieApiBase)) {
+			throw new Error(
+				`Mollie next page ${JSON.stringify(redactSecrets(nextHref))}`
+				+ ` is not under ${JSON.stringify(mollieApiBase)}`,
+			);
+		}
+
+		pagePath = nextHref?.slice(mollieApiBase.length) ?? null;
+	}
+
+	return listedItems;
 }
 
 async function ensureSepaSubscription() {
-	const existingList = await readMollie('/subscriptions?limit=250');
+	const existingSubscriptions = await readAllMolliePages(
+		'/subscriptions?limit=250',
+		'subscriptions',
+	);
 
-	const runningSepaSubscription = existingList._embedded.subscriptions
+	const runningSepaSubscription = existingSubscriptions
 		.find((listedSubscription) => {
 			return listedSubscription.description === sepaSubscriptionDescription
 				&& listedSubscription.status === 'active';
@@ -148,17 +172,19 @@ if (cliOptions['create-sepa-subscription']) {
 	await ensureSepaSubscription();
 }
 
-const subscriptionList = await readMollie('/subscriptions?limit=250');
-const listedSubscriptions = subscriptionList._embedded.subscriptions;
+const listedSubscriptions = await readAllMolliePages(
+	'/subscriptions?limit=250',
+	'subscriptions',
+);
+
 const reportLines = [];
 
 for (const listedSubscription of listedSubscriptions) {
-	const paymentList = await readMollie(
+	const subscriptionPayments = await readAllMolliePages(
 		`/customers/${listedSubscription.customerId}`
 		+ `/subscriptions/${listedSubscription.id}/payments?limit=250`,
+		'payments',
 	);
-
-	const subscriptionPayments = paymentList._embedded.payments;
 
 	reportLines.push(
 		`### ${listedSubscription.id}`,
