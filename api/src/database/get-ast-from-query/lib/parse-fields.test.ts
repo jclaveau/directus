@@ -1,16 +1,26 @@
+import { ForbiddenError } from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
 
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { Client_SQLite3 } from '../../run-ast/lib/apply-query/mock.js';
 import { fetchAllowedFields } from '../../../permissions/modules/fetch-allowed-fields/fetch-allowed-fields.js';
-import type { Accountability } from '@directus/types';
+import { fetchPolicies } from '../../../permissions/lib/fetch-policies.js';
+import { fetchPermissions } from '../../../permissions/lib/fetch-permissions.js';
+import type { Accountability, Permission } from '@directus/types';
 import knex from 'knex';
 import { parseFields } from './parse-fields.js';
-import { getRelation } from '@directus/utils';
+import { getRelation, oneLine } from '@directus/utils';
 
 vi.mock('../../../permissions/modules/fetch-allowed-fields/fetch-allowed-fields.js');
+vi.mock('../../../permissions/lib/fetch-policies.js');
+vi.mock('../../../permissions/lib/fetch-permissions.js');
 
 const fetchAllowedFieldsMock = vi.mocked(fetchAllowedFields);
+
+// An admin test's unconsumed mockResolvedValueOnce would feed the next test.
+beforeEach(() => {
+	fetchAllowedFieldsMock.mockReset();
+});
 
 const accountability = {
 	admin: true,
@@ -513,4 +523,397 @@ test('parse fields with links.*.* and backlinks disabled', async () => {
 			whenCase: [],
 		},
 	]);
+});
+
+const schemaIdentities = new SchemaBuilder()
+	.collection('directus_users', (c) => {
+		c.field('id').id();
+		c.field('first_name').string();
+		c.field('primary_email').string();
+		c.field('primary_identifier').string();
+		c.field('identities').o2m('directus_user_identities', 'user');
+	})
+	.collection('directus_user_identities', (c) => {
+		c.field('id').id();
+		c.field('user').integer();
+		c.field('kind').string();
+		c.field('value').string();
+		c.field('email').string();
+		c.field('primary').boolean();
+		c.field('date_created').dateTime();
+		c.field('auth_data').json();
+	})
+	.collection('notices', (c) => {
+		c.field('id').id();
+		c.field('recipient').m2o('directus_users');
+	})
+	.build();
+
+test('primary_email reads the identity rows it is computed from', async () => {
+	const result = await parseFields(
+		{
+			accountability,
+			fields: ['first_name', 'primary_email'],
+			parentCollection: 'directus_users',
+			query: {},
+		},
+		{ knex: db, schema: schemaIdentities },
+	);
+
+	expect(result).toEqual([
+		{
+			alias: false,
+			fieldKey: 'first_name',
+			name: 'first_name',
+			type: 'field',
+			whenCase: [],
+		},
+		{
+			alias: false,
+			fieldKey: 'primary_email',
+			name: 'primary_email',
+			type: 'field',
+			whenCase: [],
+		},
+		{
+			cases: [],
+			children: [
+				{
+					alias: false,
+					fieldKey: 'id',
+					name: 'id',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'kind',
+					name: 'kind',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'value',
+					name: 'value',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'email',
+					name: 'email',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'primary',
+					name: 'primary',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'date_created',
+					name: 'date_created',
+					type: 'field',
+					whenCase: [],
+				},
+			],
+			fieldKey: '__primary_identity_rows',
+			name: 'directus_user_identities',
+			parentKey: 'id',
+			query: { sort: ['id'], limit: -1 },
+			relatedKey: 'id',
+			relation: getRelation(
+				schemaIdentities.relations,
+				'directus_users',
+				'identities',
+			),
+			type: 'o2m',
+			whenCase: [],
+		},
+	]);
+});
+
+test('primary_email and an aliased primary_identifier share one read', async () => {
+	const result = await parseFields(
+		{
+			accountability,
+			fields: ['primary_email', 'shown_as'],
+			parentCollection: 'directus_users',
+			query: { alias: { shown_as: 'primary_identifier' } },
+		},
+		{ knex: db, schema: schemaIdentities },
+	);
+
+	expect(result).toEqual([
+		{
+			alias: false,
+			fieldKey: 'primary_email',
+			name: 'primary_email',
+			type: 'field',
+			whenCase: [],
+		},
+		{
+			alias: true,
+			fieldKey: 'shown_as',
+			name: 'primary_identifier',
+			type: 'field',
+			whenCase: [],
+		},
+		{
+			cases: [],
+			children: [
+				{
+					alias: false,
+					fieldKey: 'id',
+					name: 'id',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'kind',
+					name: 'kind',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'value',
+					name: 'value',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'email',
+					name: 'email',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'primary',
+					name: 'primary',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'date_created',
+					name: 'date_created',
+					type: 'field',
+					whenCase: [],
+				},
+			],
+			fieldKey: '__primary_identity_rows',
+			name: 'directus_user_identities',
+			parentKey: 'id',
+			query: { sort: ['id'], limit: -1 },
+			relatedKey: 'id',
+			relation: getRelation(
+				schemaIdentities.relations,
+				'directus_users',
+				'identities',
+			),
+			type: 'o2m',
+			whenCase: [],
+		},
+	]);
+});
+
+test('primary_email reads only the identity columns allowed', async () => {
+	vi.mocked(fetchPolicies).mockResolvedValue(['reader-policy']);
+
+	fetchAllowedFieldsMock.mockImplementation(async ({ collection }) => {
+		if (collection === 'directus_users') {
+			return ['id', 'identities', 'primary_email'];
+		}
+
+		return ['kind', 'email', 'primary', 'date_created'];
+	});
+
+	const result = await parseFields(
+		{
+			accountability: { admin: false } as Accountability,
+			fields: ['primary_email'],
+			parentCollection: 'directus_users',
+			query: {},
+		},
+		{ knex: db, schema: schemaIdentities },
+	);
+
+	fetchAllowedFieldsMock.mockReset();
+
+	expect(result).toEqual([
+		{
+			alias: false,
+			fieldKey: 'primary_email',
+			name: 'primary_email',
+			type: 'field',
+			whenCase: [],
+		},
+		{
+			cases: [],
+			children: [
+				{
+					alias: false,
+					fieldKey: 'kind',
+					name: 'kind',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'email',
+					name: 'email',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'primary',
+					name: 'primary',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'date_created',
+					name: 'date_created',
+					type: 'field',
+					whenCase: [],
+				},
+			],
+			fieldKey: '__primary_identity_rows',
+			name: 'directus_user_identities',
+			parentKey: 'id',
+			query: { sort: ['kind'], limit: -1 },
+			relatedKey: 'id',
+			relation: getRelation(
+				schemaIdentities.relations,
+				'directus_users',
+				'identities',
+			),
+			type: 'o2m',
+			whenCase: [],
+		},
+	]);
+});
+
+test(oneLine`
+	primary_identifier is refused without
+	the identities' value (110 B)
+`, async () => {
+	vi.mocked(fetchPolicies).mockResolvedValue(['reader-policy']);
+
+	fetchAllowedFieldsMock.mockImplementation(async ({ collection }) => {
+		if (collection === 'directus_users') {
+			return ['id', 'identities', 'primary_email', 'primary_identifier'];
+		}
+
+		return ['id', 'kind', 'email', 'primary', 'date_created'];
+	});
+
+	await expect(parseFields(
+		{
+			accountability: { admin: false } as Accountability,
+			fields: ['primary_email', 'primary_identifier'],
+			parentCollection: 'directus_users',
+			query: {},
+		},
+		{ knex: db, schema: schemaIdentities },
+	)).rejects.toThrow(new ForbiddenError({
+		reason: 'You don\'t have permission to access field "primary_identifier"'
+			+ ' in collection "directus_users" or it does not exist. Queried in'
+			+ ' root.',
+	}));
+});
+
+test(oneLine`
+	the computed fields are refused
+	when identities is unreadable (110 B)
+`, async () => {
+	vi.mocked(fetchPolicies).mockResolvedValue(['reader-policy']);
+
+	fetchAllowedFieldsMock.mockImplementation(async ({ collection }) => {
+		if (collection === 'directus_users') {
+			return ['id', 'primary_email', 'primary_identifier'];
+		}
+
+		return ['*'];
+	});
+
+	await expect(parseFields(
+		{
+			accountability: { admin: false } as Accountability,
+			fields: ['primary_identifier', 'primary_email'],
+			parentCollection: 'directus_users',
+			query: {},
+		},
+		{ knex: db, schema: schemaIdentities },
+	)).rejects.toThrow(new ForbiddenError({
+		reason: 'You don\'t have permission to access fields "primary_identifier",'
+			+ ' "primary_email" in collection "directus_users" or they do not'
+			+ ' exist. Queried in root.',
+	}));
+});
+
+test(oneLine`
+	primary_email is refused when the
+	identities' order is unreadable (110 B)
+`, async () => {
+	vi.mocked(fetchPolicies).mockResolvedValue(['reader-policy']);
+
+	fetchAllowedFieldsMock.mockImplementation(async ({ collection }) => {
+		if (collection === 'directus_users') {
+			return ['*'];
+		}
+
+		return ['id', 'kind', 'value', 'email', 'primary'];
+	});
+
+	await expect(parseFields(
+		{
+			accountability: { admin: false } as Accountability,
+			fields: ['primary_email'],
+			parentCollection: 'directus_users',
+			query: {},
+		},
+		{ knex: db, schema: schemaIdentities },
+	)).rejects.toThrow(new ForbiddenError({
+		reason: 'You don\'t have permission to access field "primary_email"'
+			+ ' in collection "directus_users" or it does not exist. Queried in'
+			+ ' root.',
+	}));
+});
+
+test('a refused computed field names the path it was asked in (110 B)', async () => {
+	vi.mocked(fetchPolicies).mockResolvedValue(['reader-policy']);
+	vi.mocked(fetchPermissions).mockResolvedValue([{} as Permission]);
+
+	fetchAllowedFieldsMock.mockImplementation(async ({ collection }) => {
+		if (collection === 'directus_users') {
+			return ['id', 'primary_email'];
+		}
+
+		return ['*'];
+	});
+
+	await expect(parseFields(
+		{
+			accountability: { admin: false } as Accountability,
+			fields: ['id', 'recipient.primary_email'],
+			parentCollection: 'notices',
+			query: {},
+		},
+		{ knex: db, schema: schemaIdentities },
+	)).rejects.toThrow(new ForbiddenError({
+		reason: 'You don\'t have permission to access field "primary_email"'
+			+ ' in collection "directus_users" or it does not exist. Queried in'
+			+ ' "recipient".',
+	}));
 });

@@ -1,18 +1,29 @@
 import { Action } from '@directus/constants';
 import { useEnv } from '@directus/env';
 import {
+	ErrorCode,
 	InvalidCredentialsError,
 	InvalidOtpError,
 	ServiceUnavailableError,
 	UserSuspendedError,
+	isDirectusError,
 } from '@directus/errors';
 import type { AbstractServiceOptions, Accountability, LoginResult, SchemaOverview } from '@directus/types';
 import jwt from 'jsonwebtoken';
 import type { Knex } from 'knex';
 import type { StringValue } from 'ms';
 import { performance } from 'node:perf_hooks';
-import { getAuthProvider } from '../auth.js';
-import { DEFAULT_AUTH_PROVIDER } from '../constants.js';
+import argon2 from 'argon2';
+import {
+	findAuthProvider,
+	findProviderNameByKind,
+	getAuthProvider,
+} from '../auth.js';
+import {
+	fetchIdentityById,
+	EMAIL_IDENTITY_KIND,
+} from '../auth/utils/user-identities.js';
+import { EMAIL_AUTH_PROVIDER } from '../constants.js';
 import getDatabase from '../database/index.js';
 import emitter from '../emitter.js';
 import {
@@ -22,7 +33,12 @@ import { fetchRolesTree } from '../permissions/lib/fetch-roles-tree.js';
 import { fetchGlobalAccess } from '../permissions/modules/fetch-global-access/fetch-global-access.js';
 import { RateLimiterRes, createRateLimiter } from '../rate-limiter.js';
 import { scopedCachePurgeEnabled } from '../scoped-cache/index.js';
-import type { DirectusTokenPayload, Session, User } from '../types/index.js';
+import type {
+	DirectusTokenPayload,
+	Session,
+	User,
+	UserIdentity,
+} from '../types/index.js';
 import { getMilliseconds } from '../utils/get-milliseconds.js';
 import { getSecret } from '../utils/get-secret.js';
 import { clone, cloneDeep } from '../utils/lodash-es-used.js';
@@ -76,11 +92,13 @@ export class AuthenticationService {
 	 * to handle password existence checks elsewhere
 	 */
 	async login(
-		providerName: string = DEFAULT_AUTH_PROVIDER,
+		providerName: string = EMAIL_AUTH_PROVIDER,
 		payload: Record<string, any>,
 		options?: Partial<{
 			otp: string;
 			session: boolean;
+			/** A register creates the account the identity logs in */
+			purpose: 'login' | 'register';
 		}>,
 	): Promise<LoginResult> {
 		const { nanoid } = await import('nanoid');
@@ -90,22 +108,37 @@ export class AuthenticationService {
 
 		const provider = getAuthProvider(providerName);
 
-		let userId;
+		let loginIdentity: UserIdentity;
 
 		try {
-			userId = await provider.getUserID(cloneDeep(payload));
+			loginIdentity = await provider.getIdentity(cloneDeep(payload), {
+				purpose: options?.purpose ?? 'login',
+				linkUserId: null,
+			});
 		} catch (err) {
 			await stall(STALL_TIME, timeStart);
 			throw err;
 		}
 
-		const user = await this.knex
+		const userRow = await this.knex
 			.select<
-				User & { tfa_secret: string | null }
-			>('id', 'first_name', 'last_name', 'email', 'password', 'status', 'role', 'tfa_secret', 'provider', 'external_identifier', 'auth_data')
+				Omit<User, 'identity'> & { tfa_secret: string | null }
+			>(
+				'id',
+				'first_name',
+				'last_name',
+				'password',
+				'status',
+				'role',
+				'tfa_secret',
+			)
 			.from('directus_users')
-			.where('id', userId)
+			.where('id', loginIdentity.user)
 			.first();
+
+		const user = userRow
+? { ...userRow, identity: loginIdentity }
+: undefined;
 
 		const updatedPayload = await emitter.emitFilter(
 			'auth.login',
@@ -139,7 +172,7 @@ export class AuthenticationService {
 			);
 		};
 
-		if (user?.status !== 'active' || user?.provider !== providerName) {
+		if (user?.status !== 'active' || loginIdentity.kind !== provider.identityKind) {
 			emitStatus('fail');
 			await stall(STALL_TIME, timeStart);
 			throw new InvalidCredentialsError();
@@ -258,6 +291,7 @@ export class AuthenticationService {
 		await this.knex('directus_sessions').insert({
 			token: refreshToken,
 			user: user.id,
+			identity: loginIdentity.id,
 			expires: refreshTokenExpiration,
 			ip: this.accountability?.ip,
 			user_agent: this.accountability?.userAgent,
@@ -312,19 +346,28 @@ export class AuthenticationService {
 				user_id: 'u.id',
 				user_first_name: 'u.first_name',
 				user_last_name: 'u.last_name',
-				user_email: 'u.email',
 				user_password: 'u.password',
 				user_status: 'u.status',
-				user_provider: 'u.provider',
-				user_external_identifier: 'u.external_identifier',
-				user_auth_data: 'u.auth_data',
 				user_role: 'u.role',
+				identity_id: 'i.id',
+				identity_kind: 'i.kind',
+				identity_value: 'i.value',
+				identity_verified: 'i.verified',
+				identity_primary: 'i.primary',
+				identity_date_created: 'i.date_created',
+				identity_date_verified: 'i.date_verified',
+				identity_user_verified: 'i.user_verified',
+				identity_email: 'i.email',
+				identity_auth_data: 'i.auth_data',
+				identity_user_info: 'i.user_info',
+				identity_scope: 'i.scope',
 				share_id: 'd.id',
 				share_start: 'd.date_start',
 				share_end: 'd.date_end',
 			})
 			.from('directus_sessions AS s')
 			.leftJoin('directus_users AS u', 's.user', 'u.id')
+			.leftJoin('directus_user_identities AS i', 's.identity', 'i.id')
 			.leftJoin('directus_shares AS d', 's.share', 'd.id')
 			.where('s.token', refreshToken)
 			.andWhere('s.expires', '>=', new Date())
@@ -359,19 +402,34 @@ export class AuthenticationService {
 			this.knex,
 		);
 
+		const sessionProvider = record.user_id
+			? toSessionProviderName(record.identity_kind)
+			: null;
+
 		if (record.user_id) {
-			const provider = getAuthProvider(record.user_provider);
+			const provider = getAuthProvider(sessionProvider!);
 
 			await provider.refresh({
 				id: record.user_id,
 				first_name: record.user_first_name,
 				last_name: record.user_last_name,
-				email: record.user_email,
 				password: record.user_password,
 				status: record.user_status,
-				provider: record.user_provider,
-				external_identifier: record.user_external_identifier,
-				auth_data: record.user_auth_data,
+				identity: {
+					id: record.identity_id,
+					user: record.user_id,
+					kind: record.identity_kind,
+					value: record.identity_value,
+					verified: record.identity_verified,
+					primary: record.identity_primary,
+					date_created: record.identity_date_created,
+					date_verified: record.identity_date_verified,
+					user_verified: record.identity_user_verified,
+					email: record.identity_email,
+					auth_data: record.identity_auth_data,
+					user_info: record.identity_user_info,
+					scope: record.identity_scope,
+				},
 				role: record.user_role,
 				app_access: globalAccess.app,
 				admin_access: globalAccess.admin,
@@ -418,7 +476,7 @@ export class AuthenticationService {
 			{
 				status: 'pending',
 				user: record.user_id,
-				provider: record.user_provider,
+				provider: sessionProvider,
 				type: 'refresh',
 			},
 			{
@@ -504,6 +562,7 @@ export class AuthenticationService {
 		await this.knex('directus_sessions').insert({
 			token: newSessionToken,
 			user: sessionRecord['user_id'],
+			identity: sessionRecord['identity_id'],
 			share: sessionRecord['share_id'],
 			expires: sessionExpiration,
 			ip: this.accountability?.ip,
@@ -517,46 +576,107 @@ export class AuthenticationService {
 	async logout(refreshToken: string): Promise<void> {
 		const record = await this.knex
 			.select<
-				User & Session
-			>('u.id', 'u.first_name', 'u.last_name', 'u.email', 'u.password', 'u.status', 'u.role', 'u.provider', 'u.external_identifier', 'u.auth_data')
+				Omit<User, 'identity'> & Session & { identity_id: string }
+			>(
+				'u.id',
+				'u.first_name',
+				'u.last_name',
+				'u.password',
+				'u.status',
+				'u.role',
+				{ identity_id: 's.identity' },
+			)
 			.from('directus_sessions as s')
 			.innerJoin('directus_users as u', 's.user', 'u.id')
 			.where('s.token', refreshToken)
 			.first();
 
 		if (record) {
-			const user = record;
+			const { identity_id: identityId, ...userRow } = record;
 
-			const provider = getAuthProvider(user.provider);
-			await provider.logout(clone(user));
+			const sessionIdentity = await fetchIdentityById(this.knex, identityId);
+
+			// Rule 4 A: a provider no longer listed still ends its sessions
+			const provider = sessionIdentity
+				&& findAuthProvider(toSessionProviderName(sessionIdentity.kind));
+
+			if (provider) {
+				await provider.logout(clone({ ...userRow, identity: sessionIdentity }));
+			}
 
 			await this.knex.delete().from('directus_sessions').where('token', refreshToken);
 		}
 	}
 
+	/**
+	 * A password set on the account is checked against it; an account without
+	 * one is checked by each of its SSO identities' providers, LDAP binding.
+	 */
 	async verifyPassword(userID: string, password: string): Promise<void> {
-		const user = await this.knex
-			.select<User>(
+		const userRow = await this.knex
+			.select<Omit<User, 'identity'>>(
 				'id',
 				'first_name',
 				'last_name',
-				'email',
 				'password',
 				'status',
 				'role',
-				'provider',
-				'external_identifier',
-				'auth_data',
 			)
 			.from('directus_users')
 			.where('id', userID)
 			.first();
 
-		if (!user) {
+		if (!userRow) {
 			throw new InvalidCredentialsError();
 		}
 
-		const provider = getAuthProvider(user.provider);
-		await provider.verify(clone(user), password);
+		if (userRow.password) {
+			if (!(await argon2.verify(userRow.password, password))) {
+				throw new InvalidCredentialsError();
+			}
+
+			return;
+		}
+
+		const ssoIdentities = await this.knex
+			.select<UserIdentity[]>('*')
+			.from('directus_user_identities')
+			.where('user', userID)
+			.andWhereNot('kind', EMAIL_IDENTITY_KIND)
+			.orderBy('id');
+
+		for (const ssoIdentity of ssoIdentities) {
+			const provider = findAuthProvider(ssoIdentity.kind);
+
+			if (!provider) {
+				continue;
+			}
+
+			try {
+				await provider.verify(
+					clone({ ...userRow, identity: ssoIdentity }),
+					password,
+				);
+
+				return;
+			}
+			catch (error) {
+				// A protocol bundle builds in its own copy of @directus/errors: its
+				// refusal is no instance of the class imported here.
+				if (!isDirectusError(error, ErrorCode.InvalidCredentials)) {
+					throw error;
+				}
+			}
+		}
+
+		throw new InvalidCredentialsError();
 	}
+}
+
+/**
+ * The provider that opened a session, from its identity's kind: every user
+ * session names its identity (`directus_sessions.identity` is NOT NULL).
+ */
+function toSessionProviderName(identityKind: string): string {
+	return findProviderNameByKind(identityKind) ?? identityKind;
 }

@@ -20,6 +20,11 @@ import { redisConfigAvailable, useRedis } from './redis/index.js';
 import { CACHE_ENTRY_VERIFIED_AT } from './utils/cache-entry-verified-at.js';
 import { getMilliseconds } from './utils/get-milliseconds.js';
 import { storedScopedCachePin } from './utils/printable-scoped-cache-pins.js';
+import { userName } from './utils/user-name.js';
+import {
+	IDENTITIES_COLLECTION,
+	EMAIL_IDENTITY_KIND,
+} from './auth/utils/user-identities.js';
 
 // The timeseries wire types live in @directus/types so the app chart shares them.
 // Re-exported for consumers; the import above is what binds them in this file.
@@ -193,7 +198,8 @@ export interface CacheEntryRecord {
 	method: string;
 	path: string;
 	collection: string | null;
-	user: { id: string; email: string | null } | null;
+	// `name` is what `userName` shows; `email` the first identity's, if a password one
+	user: { id: string; email: string | null; name: string } | null;
 	query: string;
 	url: string;
 	size: number;
@@ -1828,6 +1834,21 @@ export async function listCacheEntries(
 		? []
 		: await db('directus_cache_stats_descriptors as d')
 			.leftJoin('directus_users as u', 'u.id', 'd.user_id')
+			.leftJoin(
+				'directus_user_identities as ui',
+				'ui.id',
+				db.raw('(?)', [
+					db({ first: IDENTITIES_COLLECTION })
+						.select('first.id')
+						.where('first.user', db.ref('u.id'))
+						.orderBy([
+							{ column: 'first.primary', order: 'desc' },
+							{ column: 'first.date_created', order: 'asc' },
+							{ column: 'first.id', order: 'asc' },
+						])
+						.limit(1),
+				]),
+			)
 			.whereIn('d.cache_key', listedKeys)
 			.select(
 				'd.cache_key',
@@ -1837,7 +1858,10 @@ export async function listCacheEntries(
 				'd.path',
 				'd.collection',
 				'd.user_id',
-				'u.email as user_email',
+				'u.first_name as user_first_name',
+				'u.last_name as user_last_name',
+				'ui.kind as user_identity_kind',
+				'ui.value as user_identity_value',
 				'd.query',
 				'd.bytes',
 				'd.fill_ms',
@@ -1910,7 +1934,7 @@ export async function listCacheEntries(
 			collection: (row['collection'] as string | null) || null,
 			user: userId === null
 				? null
-				: { id: userId, email: (row['user_email'] as string | null) ?? null },
+				: toCacheEntryUser(userId, row),
 			query: (row['query'] as string) ?? '',
 			url: descriptorUrl(
 				row['path'] as string,
@@ -2969,4 +2993,36 @@ export async function truncateCacheEvents(): Promise<void> {
 	const redis = useRedis();
 	await deleteStatsKeysByPattern(redis, `${statsNamespace()}:anom:*`);
 	await deleteStatsKeysByPattern(redis, `${statsNamespace()}:tomb:*`);
+}
+
+/**
+ * Point 30 B: a logged-in fill is labelled by `userName`, never as public.
+ */
+function toCacheEntryUser(
+	userId: string,
+	row: Record<string, unknown>,
+): { id: string; email: string | null; name: string } {
+	const identityKind = (row['user_identity_kind'] as string | null) ?? null;
+	const identityValue = (row['user_identity_value'] as string | null) ?? null;
+
+	const identityEmail = identityKind === EMAIL_IDENTITY_KIND
+		? identityValue
+		: null;
+
+	return {
+		id: userId,
+		email: identityEmail,
+		name: userName({
+			first_name: (row['user_first_name'] as string | null) ?? null,
+			last_name: (row['user_last_name'] as string | null) ?? null,
+			identities: identityKind === null
+				? []
+				: [{
+					kind: identityKind,
+					value: identityValue ?? '',
+					email: identityEmail,
+					primary: true,
+				}] as any,
+		}),
+	};
 }

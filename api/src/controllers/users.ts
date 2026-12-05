@@ -9,7 +9,9 @@ import {
 import type { PrimaryKey, RegisterUserInput } from '@directus/types';
 import express from 'express';
 import Joi from 'joi';
-import checkRateLimit from '../middleware/rate-limiter-registration.js';
+import checkRateLimit, {
+	checkRegistrationCallbackLimit,
+} from '../middleware/rate-limiter-registration.js';
 import { respond } from '../middleware/respond.js';
 import useCollection from '../middleware/use-collection.js';
 import { validateBatch } from '../middleware/validate-batch.js';
@@ -17,8 +19,12 @@ import { scopedCachePurgeEnabled } from '../scoped-cache/index.js';
 import { AuthenticationService } from '../services/authentication.js';
 import { MetaService } from '../services/meta.js';
 import { TFAService } from '../services/tfa.js';
+import { UserIdentitiesService } from '../services/user-identities.js';
 import { UsersService } from '../services/users.js';
+import { findAuthProtocol } from '../auth/protocol-registry.js';
+import { EMAIL_IDENTITY_KIND } from '../auth/utils/user-identities.js';
 import asyncHandler from '../utils/async-handler.js';
+import { getAuthProviders } from '../utils/get-auth-providers.js';
 import { mutationBatchingFromQuery } from '../utils/mutation-batching-from-query.js';
 import { sanitizeQuery } from '../utils/sanitize-query.js';
 
@@ -304,6 +310,152 @@ router.delete(
 	respond,
 );
 
+const addIdentitySchema = Joi.object({
+	kind: Joi.string().valid(EMAIL_IDENTITY_KIND)
+		.required(),
+	value: Joi.string().email()
+		.required(),
+	password: Joi.any().forbidden()
+		.messages({
+			'any.unknown': 'An identity takes no password: PATCH /users/me sets it',
+		}),
+});
+
+/**
+ * Point 6 C: an identity is added, never rewritten. An email identity
+ * starts unverified, its address mailed a token only when
+ * EMAIL_VERIFICATION_ON_IDENTITY_ADD is true (point 29.1 A).
+ */
+router.post(
+	'/me/identities',
+	asyncHandler(async (req, res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
+		}
+
+		const { error, value } = addIdentitySchema.validate(req.body);
+
+		if (error) {
+			throw new InvalidPayloadError({ reason: error.message });
+		}
+
+		const identitiesService = new UserIdentitiesService({
+			accountability: req.accountability,
+			schema: req.schema,
+		});
+
+		const identityId = await identitiesService.addEmailIdentity(
+			req.accountability.user,
+			value.value,
+		);
+
+		// Point 23 A: the row, as the user may read it
+		try {
+			const identityRow = await identitiesService.readOne(identityId);
+			res.locals['payload'] = { data: identityRow };
+		}
+		catch (error: any) {
+			if (!isDirectusError(error, ErrorCode.Forbidden)) {
+				throw error;
+			}
+
+			res.locals['payload'] = { data: { id: identityId } };
+		}
+
+		return next();
+	}),
+	respond,
+);
+
+const verificationTokenSchema = Joi.string();
+
+/**
+ * Point 20 A: mails a token verifying an unverified email identity, under
+ * the account's login attempts.
+ */
+router.post(
+	'/me/identities/:identity/verify',
+	asyncHandler(async (req, _res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
+		}
+
+		await new UserIdentitiesService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).requestIdentityVerification(
+			req.accountability.user,
+			req.params['identity']!,
+		);
+
+		return next();
+	}),
+	respond,
+);
+
+/** Point 20 A: the mailed token comes back, verifying its address */
+router.get(
+	'/identities/verify-email',
+	asyncHandler(async (req, _res, next) => {
+		const { error, value } = verificationTokenSchema.validate(req.query['token']);
+
+		if (error) {
+			throw new InvalidTokenError();
+		}
+
+		await new UserIdentitiesService({ accountability: null, schema: req.schema })
+			.verifyEmailIdentity(value);
+
+		return next();
+	}),
+	respond,
+);
+
+router.patch(
+	'/me/identities/:identity',
+	asyncHandler(async (req, _res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
+		}
+
+		const service = new UserIdentitiesService({
+			accountability: req.accountability,
+			schema: req.schema,
+		});
+
+		await service.updateAccountIdentity(
+			req.accountability.user,
+			req.params['identity']!,
+			req.body ?? {},
+		);
+
+		return next();
+	}),
+	respond,
+);
+
+router.delete(
+	'/me/identities/:identity',
+	asyncHandler(async (req, _res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
+		}
+
+		const service = new UserIdentitiesService({
+			accountability: req.accountability,
+			schema: req.schema,
+		});
+
+		await service.removeAccountIdentity(
+			req.accountability.user,
+			req.params['identity']!,
+		);
+
+		return next();
+	}),
+	respond,
+);
+
 router.delete(
 	'/:pk',
 	asyncHandler(async (req, _res, next) => {
@@ -483,7 +635,7 @@ const registerSchema = Joi.object<RegisterUserInput>({
 });
 
 router.post(
-	'/register',
+	'/register/email',
 	checkRateLimit,
 	asyncHandler(async (req, _res, next) => {
 		const { error, value } = registerSchema.validate(req.body);
@@ -497,12 +649,10 @@ router.post(
 	respond,
 );
 
-const verifyRegistrationSchema = Joi.string();
-
 router.get(
 	'/register/verify-email',
 	asyncHandler(async (req, res, _next) => {
-		const { error, value } = verifyRegistrationSchema.validate(req.query['token']);
+		const { error, value } = verificationTokenSchema.validate(req.query['token']);
 
 		if (error) {
 			throw new InvalidTokenError();
@@ -515,5 +665,40 @@ router.get(
 	}),
 	respond,
 );
+
+/**
+ * Mounts each provider's link and register routers, once the providers are
+ * registered: a provider whose protocol its AUTH_<P>_PRESET sets has none at
+ * module load. Point 4 A, a link starts at `/users/me/identities/<provider>`;
+ * point 31 B, a register at `/users/register/<provider>`.
+ */
+export function mountLinkAndRegisterRouters(): void {
+	for (const authProvider of getAuthProviders()) {
+		for (const flowPurpose of ['link', 'register'] as const) {
+			// Point 29.2 A: saml's is the start alone, the IdP answers at the
+			// login's ACS; a protocol with no such flow gives none
+			const identityRouter = findAuthProtocol(authProvider.protocol)
+				?.createRouter(authProvider.name, flowPurpose);
+
+			if (identityRouter === undefined) {
+				continue;
+			}
+
+			const mountPath = flowPurpose === 'link'
+				? `/me/identities/${authProvider.name}`
+				: `/register/${authProvider.name}`;
+
+			// #782: the sso callback and the ldap POST create the account, so each
+			// spends the budget of `/register/email` before the router answers.
+			// Ruling 68 A: past it, the callback redirects to the login page.
+			if (flowPurpose === 'register') {
+				router.get(`${mountPath}/callback`, checkRegistrationCallbackLimit);
+				router.post(mountPath, checkRateLimit);
+			}
+
+			router.use(mountPath, identityRouter);
+		}
+	}
+}
 
 export default router;

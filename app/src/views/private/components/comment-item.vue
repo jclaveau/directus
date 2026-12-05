@@ -10,7 +10,10 @@ const props = withDefaults(
 	defineProps<{
 		comment: Comment & {
 			display: string;
-			user_created: Pick<User, 'id' | 'email' | 'first_name' | 'last_name' | 'avatar'>;
+			user_created: Pick<
+				User,
+				'id' | 'identities' | 'first_name' | 'last_name' | 'avatar'
+			>;
 		};
 		refresh: () => Promise<void>;
 		collection: string;

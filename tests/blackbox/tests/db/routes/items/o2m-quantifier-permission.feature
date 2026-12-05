@@ -57,7 +57,10 @@ Feature: A permission rule and a user read an o2m quantifier the same way
       | method: POST                                   | code: 200 |+
       | path: /users                                   |           |
       | payload:                                       |           |
-      |   email: qp-<run>@example.com                  |           |
+      |   password: user-password                      |           |
+      |   identities:                                  |           |
+      |     - kind: email                              |           |
+      |       value: qp-<run>@example.com              |           |
       |   token: <reader-token>                        |           |
       |   policies:                                    |           |
       |     - policy: <reader-policy>                  |           |
@@ -121,7 +124,10 @@ Feature: A permission rule and a user read an o2m quantifier the same way
       | method: POST                                   | code: 200 |+
       | path: /users                                   |           |
       | payload:                                       |           |
-      |   email: qp-<run>@example.com                  |           |
+      |   password: user-password                      |           |
+      |   identities:                                  |           |
+      |     - kind: email                              |           |
+      |       value: qp-<run>@example.com              |           |
       |   token: <reader-token>                        |           |
       |   policies:                                    |           |
       |     - policy: <reader-policy>                  |           |
@@ -168,7 +174,10 @@ Feature: A permission rule and a user read an o2m quantifier the same way
       | method: POST                                   | code: 200 |+
       | path: /users                                   |           |
       | payload:                                       |           |
-      |   email: qp-<run>@example.com                  |           |
+      |   password: user-password                      |           |
+      |   identities:                                  |           |
+      |     - kind: email                              |           |
+      |       value: qp-<run>@example.com              |           |
       |   token: <reader-token>                        |           |
       |   policies:                                    |           |
       |     - policy: <reader-policy>                  |           |
@@ -221,7 +230,10 @@ Feature: A permission rule and a user read an o2m quantifier the same way
       | method: POST                                   | code: 200 |+
       | path: /users                                   |           |
       | payload:                                       |           |
-      |   email: qp-<run>@example.com                  |           |
+      |   password: user-password                      |           |
+      |   identities:                                  |           |
+      |     - kind: email                              |           |
+      |       value: qp-<run>@example.com              |           |
       |   token: <reader-token>                        |           |
       |   policies:                                    |           |
       |     - policy: <reader-policy>                  |           |
@@ -280,7 +292,10 @@ Feature: A permission rule and a user read an o2m quantifier the same way
       | method: POST                                   | code: 200 |+
       | path: /users                                   |           |
       | payload:                                       |           |
-      |   email: qp-<run>@example.com                  |           |
+      |   password: user-password                      |           |
+      |   identities:                                  |           |
+      |     - kind: email                              |           |
+      |       value: qp-<run>@example.com              |           |
       |   token: <reader-token>                        |           |
       |   policies:                                    |           |
       |     - policy: <reader-policy>                  |           |

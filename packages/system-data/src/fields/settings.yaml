@@ -275,6 +275,9 @@ fields:
       collectionName: directus_users
       collectionField: email
       fieldName: email
+      fieldTypedFrom:
+        collection: directus_user_identities
+        field: value
     special:
       - cast-json
     width: half

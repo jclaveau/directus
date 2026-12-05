@@ -2,7 +2,11 @@ import { getUrl } from '@common/config';
 import { ROLE, USER } from '@common/variables';
 import request from 'supertest';
 import { expect } from 'vitest';
-import { defineSsoFeature, SSO_CLIENT_ID } from './sso-steps';
+import {
+	defineSsoFeature,
+	SSO_CLIENT_ID,
+	SSO_CLIENT_SECRET,
+} from './sso-steps';
 
 const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
 
@@ -16,12 +20,13 @@ defineSsoFeature(
 		const oauthUrl = issuerUrlByProvider['mockoauth'];
 
 		return {
-			AUTH_PROVIDERS: 'mockoauth,mockopenid',
+			AUTH_PROVIDERS: 'email,mockoauth,mockopenid',
 
-			AUTH_MOCKOAUTH_DRIVER: 'oauth2',
+			AUTH_MOCKOAUTH_PROTOCOL: 'oauth2',
+			AUTH_MOCKOAUTH_REQUIRE_VERIFIED_EMAIL: 'false',
 			AUTH_MOCKOAUTH_MODE: 'json',
 			AUTH_MOCKOAUTH_CLIENT_ID: SSO_CLIENT_ID,
-			AUTH_MOCKOAUTH_CLIENT_SECRET: 'sso-blackbox-secret',
+			AUTH_MOCKOAUTH_CLIENT_SECRET: SSO_CLIENT_SECRET,
 			AUTH_MOCKOAUTH_AUTHORIZE_URL: `${oauthUrl}/authorize`,
 			AUTH_MOCKOAUTH_ACCESS_URL: `${oauthUrl}/token`,
 			AUTH_MOCKOAUTH_PROFILE_URL: `${oauthUrl}/userinfo`,
@@ -37,10 +42,11 @@ defineSsoFeature(
 					auditors: AUDITORS_ROLE_ID,
 				})}`,
 
-			AUTH_MOCKOPENID_DRIVER: 'openid',
+			AUTH_MOCKOPENID_PROTOCOL: 'openid',
+			AUTH_MOCKOPENID_REQUIRE_VERIFIED_EMAIL: 'false',
 			AUTH_MOCKOPENID_MODE: 'json',
 			AUTH_MOCKOPENID_CLIENT_ID: SSO_CLIENT_ID,
-			AUTH_MOCKOPENID_CLIENT_SECRET: 'sso-blackbox-secret',
+			AUTH_MOCKOPENID_CLIENT_SECRET: SSO_CLIENT_SECRET,
 			AUTH_MOCKOPENID_ISSUER_URL: issuerUrlByProvider['mockopenid']!,
 			AUTH_MOCKOPENID_ALLOW_PUBLIC_REGISTRATION: 'true',
 			AUTH_MOCKOPENID_SYNC_USER_INFO: 'true',
@@ -64,7 +70,7 @@ defineSsoFeature(
 
 			expect(created.statusCode).toBe(200);
 		},
-		// The users the logins created, then their role. Another feature's logins
+		// The users the registers created, then their role. Another feature's flows
 		// share the providers, never the email domain.
 		async afterFeature(vendor) {
 			const ssoUsers = await request(getUrl(vendor))
@@ -72,7 +78,7 @@ defineSsoFeature(
 				.query({
 					fields: 'id',
 					filter: JSON.stringify({
-						email: { _ends_with: '@sso.example.com' },
+						identities: { email: { _ends_with: '@sso.example.com' } },
 					}),
 				})
 				.set('Authorization', AUTH);

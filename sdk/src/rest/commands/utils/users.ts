@@ -1,4 +1,6 @@
+import type { DirectusUserIdentity } from '../../../schema/user-identity.js';
 import type { RestCommand } from '../../types.js';
+import { throwIfEmpty } from '../../utils/index.js';
 
 /**
  * Invite a new user by email.
@@ -56,7 +58,7 @@ export const registerUser =
 		options: { verification_url?: string; first_name?: string; last_name?: string } = {},
 	): RestCommand<void, Schema> =>
 	() => ({
-		path: `/users/register`,
+		path: `/users/register/email`,
 		method: 'POST',
 		body: JSON.stringify({
 			email,
@@ -130,3 +132,73 @@ export const disableTwoFactor =
 		method: 'POST',
 		body: JSON.stringify({ otp }),
 	});
+
+/**
+ * Removes one of the authenticated user's identities. The api refuses to
+ * remove the last one.
+ *
+ * @param identity The primary key of the identity.
+ *
+ * @returns Nothing
+ * @throws Will throw if identity is empty
+ */
+export const deleteMyIdentity = <Schema>(
+	identity: DirectusUserIdentity<Schema>['id'],
+): RestCommand<void, Schema> => {
+	return () => {
+		throwIfEmpty(identity, 'Identity cannot be empty');
+
+		return {
+			path: `/users/me/identities/${identity}`,
+			method: 'DELETE',
+		};
+	};
+};
+
+/**
+ * Adds an email identity to the authenticated user. Its address starts
+ * unverified; `updateMe` sets the account's password.
+ *
+ * @param value The address of the identity.
+ *
+ * @returns The added identity, as the user may read it
+ * @throws Will throw if value is empty
+ */
+export const createMyIdentity = <Schema>(
+	value: DirectusUserIdentity<Schema>['value'],
+): RestCommand<DirectusUserIdentity<Schema>, Schema> => {
+	return () => {
+		throwIfEmpty(value, 'Value cannot be empty');
+
+		return {
+			path: `/users/me/identities`,
+			method: 'POST',
+			body: JSON.stringify({ kind: 'email', value }),
+		};
+	};
+};
+
+/**
+ * Updates one of the authenticated user's identities: only `primary` is
+ * patchable, the api refuses every other key.
+ *
+ * @param identity The primary key of the identity.
+ * @param item The identity's changed keys.
+ *
+ * @returns Nothing
+ * @throws Will throw if identity is empty
+ */
+export const updateMyIdentity = <Schema>(
+	identity: DirectusUserIdentity<Schema>['id'],
+	item: Pick<Partial<DirectusUserIdentity<Schema>>, 'primary'>,
+): RestCommand<void, Schema> => {
+	return () => {
+		throwIfEmpty(identity, 'Identity cannot be empty');
+
+		return {
+			path: `/users/me/identities/${identity}`,
+			method: 'PATCH',
+			body: JSON.stringify(item),
+		};
+	};
+};

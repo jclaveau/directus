@@ -1,0 +1,68 @@
+table: directus_user_identities
+
+fields:
+  - field: id
+    special:
+      - uuid
+    hidden: true
+  - field: user
+    special:
+      - m2o
+    width: half
+    readonly: true
+  - field: kind
+    width: half
+    interface: select-dropdown
+    options:
+      choices:
+        - text: $t:email
+          value: email
+    readonly: true
+  - field: value
+    width: half
+    interface: input
+    readonly: true
+  - field: verified
+    width: half
+    special:
+      - cast-boolean
+    interface: boolean
+    readonly: true
+  - field: primary
+    width: half
+    special:
+      - cast-boolean
+    interface: boolean
+  - field: date_created
+    width: half
+    special:
+      - date-created
+    interface: datetime
+    readonly: true
+  - field: date_verified
+    width: half
+    special:
+      - cast-timestamp
+    interface: datetime
+    readonly: true
+  - field: user_verified
+    width: half
+    special:
+      - m2o
+    display: user
+    readonly: true
+  - field: email
+    width: half
+    interface: input
+    readonly: true
+  - field: auth_data
+    special:
+      - conceal
+    hidden: true
+  - field: user_info
+    special:
+      - cast-json
+    hidden: true
+  - field: scope
+    width: full
+    readonly: true

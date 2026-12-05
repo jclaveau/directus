@@ -30,7 +30,17 @@ async function fetchUser() {
 	try {
 		const response = await api.get(`/users/me`, {
 			params: {
-				fields: ['email', 'first_name', 'last_name', 'last_page'],
+				fields: [
+					'identities.kind',
+					'identities.value',
+					'identities.email',
+					'identities.primary',
+					'identities.date_created',
+					'identities.id',
+					'first_name',
+					'last_name',
+					'last_page',
+				],
 			},
 		});
 

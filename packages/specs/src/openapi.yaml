@@ -137,7 +137,7 @@ paths:
     $ref: './paths/assets/assets.yaml'
 
   # Authentication
-  /auth/login:
+  /auth/login/email:
     $ref: './paths/auth/login.yaml'
   /auth/refresh:
     $ref: './paths/auth/refresh.yaml'

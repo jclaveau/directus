@@ -18,7 +18,10 @@ type CommentsByDateDisplay = {
 	dateFormatted: string;
 	comments: (Comment & {
 		display: string;
-		user_created: Pick<User, 'id' | 'email' | 'first_name' | 'last_name' | 'avatar'>;
+		user_created: Pick<
+			User,
+			'id' | 'identities' | 'first_name' | 'last_name' | 'avatar'
+		>;
 	})[];
 };
 
@@ -89,7 +92,12 @@ function useComments(collection: Ref<string>, primaryKey: Ref<PrimaryKey>) {
 							'comment',
 							'date_created',
 							'user_created.id',
-							'user_created.email',
+							'user_created.identities.kind',
+							'user_created.identities.value',
+							'user_created.identities.email',
+							'user_created.identities.primary',
+							'user_created.identities.date_created',
+							'user_created.identities.id',
 							'user_created.first_name',
 							'user_created.last_name',
 							'user_created.avatar.id',
@@ -110,7 +118,10 @@ function useComments(collection: Ref<string>, primaryKey: Ref<PrimaryKey>) {
 					display,
 				} as Comment & {
 					display: string;
-					user_created: Pick<User, 'id' | 'email' | 'first_name' | 'last_name' | 'avatar'>;
+					user_created: Pick<
+						User,
+						'id' | 'identities' | 'first_name' | 'last_name' | 'avatar'
+					>;
 				};
 			});
 
@@ -206,7 +217,17 @@ async function loadUserPreviews(comments: Comment[], regex: RegExp) {
 		const response = await api.get('/users', {
 			params: {
 				filter: { id: { _in: uniqIds.map((id) => id.substring(2)) } },
-				fields: ['first_name', 'last_name', 'email', 'id'],
+				fields: [
+					'first_name',
+					'last_name',
+					'identities.kind',
+					'identities.value',
+					'identities.email',
+					'identities.primary',
+					'identities.date_created',
+					'identities.id',
+					'id',
+				],
 			},
 		});
 

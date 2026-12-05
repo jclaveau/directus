@@ -24,17 +24,23 @@ import { afterAll, beforeAll, describe, expect } from 'vitest';
 import {
 	MockIdentityProvider,
 	type IdentityProfile,
+	type RegisteredClient,
 } from './sso-identity-provider';
 
 type LoginCell = {
-	login: string;
+	login?: string;
+	register?: string;
+	link?: string;
+	session?: string;
 	profile: IdentityProfile;
 	code?: string;
+	registered_client?: Partial<RegisteredClient>;
 	remember_session?: string;
+	remember_token?: string;
 };
 
 type RequestCell = {
-	method: 'GET' | 'POST';
+	method: 'GET' | 'POST' | 'PATCH';
 	path: string;
 	query?: Record<string, string>;
 	payload?: unknown;
@@ -42,9 +48,14 @@ type RequestCell = {
 
 const LOGIN_CELL_KEYS = [
 	'login',
+	'register',
+	'link',
+	'session',
 	'profile',
 	'code',
+	'registered_client',
 	'remember_session',
+	'remember_token',
 ] as const satisfies readonly (keyof LoginCell)[];
 
 const REQUEST_CELL_KEYS = [
@@ -68,12 +79,24 @@ const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
 
 export const SSO_CLIENT_ID = 'sso-blackbox-client';
 
+export const SSO_CLIENT_SECRET = 'sso-blackbox-secret';
+
+const REGISTRATION_FIELDS = [
+	'public_registration',
+	'public_registration_email_filter',
+];
+
 /**
  * Binds a feature whose scenarios each hold `Then these requests get these
  * responses:`, against an instance of its own trusting the `mockoauth` (OAuth2)
  * and `mockopenid` (OpenID) providers this file starts. A row is a request to
  * that instance, or a `login: <provider>` walking the code flow with `profile`
- * as the provider's answer, and `code`, when given, as the code it hands back.
+ * as the provider's answer, and `code`, when given, as the code it hands back;
+ * `registered_client` changes the client the provider knows for that login.
+ * A `register: <provider>` walks the same flow from `/users/register/<provider>`,
+ * public registration open the time the feature runs. A `link: <provider>`
+ * walks it from `/users/me/identities/<provider>`, `session` sent as the
+ * session cookie; `remember_token: name` keeps a flow's access token.
  * A scenario may end with the statements its requests ran on postgres.
  */
 export function defineSsoFeature(
@@ -92,17 +115,43 @@ export function defineSsoFeature(
 	describe.each(vendors)('%s', (vendor) => {
 		const ssoInstance: SsoInstance = {
 			vendorEnv: cloneDeep(config.envs),
+			// The redirect URIs wait for the instance's port.
 			providersByName: {
-				mockoauth: new MockIdentityProvider(SSO_CLIENT_ID, false),
-				mockopenid: new MockIdentityProvider(SSO_CLIENT_ID, true),
+				mockoauth: new MockIdentityProvider({
+					client_id: SSO_CLIENT_ID,
+					client_secret: SSO_CLIENT_SECRET,
+					redirect_uris: [],
+				}, false),
+				mockopenid: new MockIdentityProvider({
+					client_id: SSO_CLIENT_ID,
+					client_secret: SSO_CLIENT_SECRET,
+					redirect_uris: [],
+				}, true),
 			},
 			keysByName: {},
 		};
 
 		let instance: ChildProcess;
+		let registrationSettings: Record<string, unknown> = {};
 
 		beforeAll(async () => {
 			await hooks.beforeFeature?.(vendor);
+
+			const readSettings = await request(getUrl(vendor))
+				.get('/settings')
+				.query({ fields: REGISTRATION_FIELDS.join(',') })
+				.set('Authorization', AUTH);
+
+			expect(readSettings.statusCode).toBe(200);
+
+			registrationSettings = readSettings.body.data;
+
+			const openedSettings = await request(getUrl(vendor))
+				.patch('/settings')
+				.send({ public_registration: true })
+				.set('Authorization', AUTH);
+
+			expect(openedSettings.statusCode).toBe(200);
 
 			for (const provider of Object.values(ssoInstance.providersByName)) {
 				await provider.start();
@@ -112,6 +161,16 @@ export function defineSsoFeature(
 
 			vendorEnv.PORT = String(await freePortOfWorker());
 			vendorEnv['PUBLIC_URL'] = `http://127.0.0.1:${vendorEnv.PORT}`;
+
+			for (const [providerName, provider] of Object.entries(
+				ssoInstance.providersByName,
+			)) {
+				provider.registeredClient.redirect_uris = [
+					`auth/login/${providerName}/callback`,
+					`users/register/${providerName}/callback`,
+					`users/me/identities/${providerName}/callback`,
+				].map((callbackPath) => `${vendorEnv['PUBLIC_URL']}/${callbackPath}`);
+			}
 
 			Object.assign(vendorEnv, authEnv({
 				mockoauth: ssoInstance.providersByName['mockoauth']!.issuerUrl,
@@ -140,6 +199,13 @@ export function defineSsoFeature(
 			for (const provider of Object.values(ssoInstance.providersByName)) {
 				await provider.stop();
 			}
+
+			const restoredSettings = await request(getUrl(vendor))
+				.patch('/settings')
+				.send(registrationSettings)
+				.set('Authorization', AUTH);
+
+			expect(restoredSettings.statusCode).toBe(200);
 
 			await hooks.afterFeature?.(vendor);
 		}, 60_000);
@@ -187,36 +253,74 @@ async function logIn(
 	loginCell: LoginCell,
 ) {
 	const instanceUrl = getUrl(vendor, ssoInstance.vendorEnv);
-	const provider = ssoInstance.providersByName[loginCell.login]!;
 
-	provider.nextProfile = loginCell.profile;
+	const flowPurposes = (['login', 'register', 'link'] as const)
+		.filter((flowPurpose) => loginCell[flowPurpose] !== undefined);
 
-	const loginStart = await request(instanceUrl)
-		.get(`/auth/login/${loginCell.login}`);
-
-	expect(loginStart.statusCode).toBe(302);
-
-	// `oauth2.<provider>` or `openid.<provider>`, after the driver.
-	const flowCookie = ([] as string[])
-		.concat(loginStart.headers['set-cookie'] ?? [])
-		.find((cookie) => cookie.includes(`.${loginCell.login}=`))
-		?.split(';')[0];
-
-	const authorizeAnswer = await request(provider.issuerUrl)
-		.get(pathOf(loginStart.headers['location']!));
-
-	expect(authorizeAnswer.statusCode).toBe(302);
-
-	const callbackUrl = new URL(authorizeAnswer.headers['location']!);
-
-	// A code the provider never issued, as one already traded would be.
-	if (loginCell.code !== undefined) {
-		callbackUrl.searchParams.set('code', loginCell.code);
+	if (flowPurposes.length !== 1) {
+		throw new Error(
+			`A row names not one of "login", "register", "link": ${
+				JSON.stringify(loginCell)
+			}`,
+		);
 	}
 
-	return request(instanceUrl)
-		.get(pathOf(callbackUrl.href))
-		.set('Cookie', flowCookie ?? '');
+	const flowPurpose = flowPurposes[0]!;
+	const providerName = loginCell[flowPurpose]!;
+	const provider = ssoInstance.providersByName[providerName]!;
+	const knownClient = provider.registeredClient;
+
+	provider.nextProfile = loginCell.profile;
+	provider.registeredClient = { ...knownClient, ...loginCell.registered_client };
+
+	try {
+		const startPaths = {
+			login: `/auth/login/${providerName}`,
+			register: `/users/register/${providerName}`,
+			link: `/users/me/identities/${providerName}`,
+		};
+
+		const pendingStart = request(instanceUrl).get(startPaths[flowPurpose]);
+
+		if (loginCell.session !== undefined) {
+			const sessionCookieName = ssoInstance.vendorEnv[vendor][
+				'SESSION_COOKIE_NAME'
+			] ?? 'directus_session_token';
+
+			pendingStart.set('Cookie', `${sessionCookieName}=${loginCell.session}`);
+		}
+
+		const loginStart = await pendingStart;
+
+		expect(loginStart.statusCode).toBe(302);
+
+		// `<protocol>.<provider>.<purpose>`, the protocol `oauth2` or `openid`
+		const cookieSuffix = `.${providerName}.${flowPurpose}=`;
+
+		const flowCookie = ([] as string[])
+			.concat(loginStart.headers['set-cookie'] ?? [])
+			.find((cookie) => cookie.includes(cookieSuffix))
+			?.split(';')[0];
+
+		const authorizeAnswer = await request(provider.issuerUrl)
+			.get(pathOf(loginStart.headers['location']!));
+
+		expect(authorizeAnswer.statusCode).toBe(302);
+
+		const callbackUrl = new URL(authorizeAnswer.headers['location']!);
+
+		// A code the provider never issued, as one already traded would be.
+		if (loginCell.code !== undefined) {
+			callbackUrl.searchParams.set('code', loginCell.code);
+		}
+
+		return await request(instanceUrl)
+			.get(pathOf(callbackUrl.href))
+			.set('Cookie', flowCookie ?? '');
+	}
+	finally {
+		provider.registeredClient = knownClient;
+	}
 }
 
 function sendRequest(
@@ -227,9 +331,17 @@ function sendRequest(
 	const { method, path, query = {}, payload } = requestCell;
 	const instanceUrl = getUrl(vendor, ssoInstance.vendorEnv);
 
-	const pendingRequest = method === 'GET'
-		? request(instanceUrl).get(path)
-		: request(instanceUrl).post(path);
+	const sendByMethod = {
+		GET: () => request(instanceUrl).get(path),
+		POST: () => request(instanceUrl).post(path),
+		PATCH: () => request(instanceUrl).patch(path),
+	}[method];
+
+	if (sendByMethod === undefined) {
+		throw new Error(`sso-steps.ts sends no method ${JSON.stringify(method)}`);
+	}
+
+	const pendingRequest = sendByMethod();
 
 	pendingRequest.query(query).set('Authorization', AUTH);
 
@@ -249,18 +361,22 @@ async function sendRows(
 		const requestCell = loadYaml(withKeys(requestText, ssoInstance)) as
 			LoginCell | RequestCell;
 
+		const isFlowCell = 'login' in requestCell
+			|| 'register' in requestCell
+			|| 'link' in requestCell;
+
 		cellOfKnownKeys(
 			'request',
 			requestCell,
-			'login' in requestCell
+			isFlowCell
 ? LOGIN_CELL_KEYS
 : REQUEST_CELL_KEYS,
 			'sso-steps.ts',
 		);
 
-		const response = 'login' in requestCell
-			? await logIn(vendor, ssoInstance, requestCell)
-			: await sendRequest(vendor, ssoInstance, requestCell);
+		const response = isFlowCell
+			? await logIn(vendor, ssoInstance, requestCell as LoginCell)
+			: await sendRequest(vendor, ssoInstance, requestCell as RequestCell);
 
 		expect({
 			code: response.statusCode,
@@ -273,10 +389,25 @@ async function sendRows(
 				'sso-steps.ts',
 			));
 
-		if ('login' in requestCell && requestCell.remember_session) {
-			ssoInstance.keysByName[requestCell.remember_session] = rememberedText(
-				requestCell.remember_session,
+		const rememberedName = isFlowCell
+			? (requestCell as LoginCell).remember_session
+			: undefined;
+
+		if (rememberedName) {
+			ssoInstance.keysByName[rememberedName] = rememberedText(
+				rememberedName,
 				response.body.data.refresh_token,
+			);
+		}
+
+		const rememberedTokenName = isFlowCell
+			? (requestCell as LoginCell).remember_token
+			: undefined;
+
+		if (rememberedTokenName) {
+			ssoInstance.keysByName[rememberedTokenName] = rememberedText(
+				rememberedTokenName,
+				response.body.data.access_token,
 			);
 		}
 

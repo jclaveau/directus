@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { EMAIL_AUTH_PROVIDER } from '@/constants';
 import { useServerStore } from '@/stores/server';
 import { useAppStore } from '@directus/stores';
 import { useHead } from '@unhead/vue';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import SsoLinks from '@/routes/login/components/sso-links.vue';
 import RegisterForm from './register-form.vue';
+import RegisterLdapForm from './register-ldap-form.vue';
 
 withDefaults(
 	defineProps<{
@@ -21,6 +24,19 @@ const serverStore = useServerStore();
 const authenticated = computed(() => appStore.authenticated);
 const wasSuccessful = ref(false);
 const requiresEmailVerification = computed(() => serverStore.info.project?.public_registration_verify_email);
+
+const isEmailRegistrationOpen = computed(() => {
+	return serverStore.auth.providers.some((provider) => {
+		return provider.name === EMAIL_AUTH_PROVIDER
+			&& provider.allowPublicRegistration === true;
+	});
+});
+
+const registeringLdapProviders = computed(() => {
+	return serverStore.auth.providers.filter((provider) => {
+		return provider.protocol === 'ldap' && provider.allowPublicRegistration === true;
+	});
+});
 
 useHead({
 	title: t('register'),
@@ -42,7 +58,25 @@ useHead({
 			<v-button large to="/login">{{ t('sign_in') }}</v-button>
 		</div>
 
-		<register-form v-else @was-successful="wasSuccessful = $event" />
+		<register-form
+			v-else-if="isEmailRegistrationOpen"
+			@was-successful="wasSuccessful = $event"
+		/>
+
+		<sso-links
+			v-if="wasSuccessful === false && authenticated === false"
+			:providers="serverStore.auth.providers"
+			sso-purpose="register"
+		/>
+
+		<template v-if="wasSuccessful === false && authenticated === false">
+			<register-ldap-form
+				v-for="provider in registeringLdapProviders"
+				:key="provider.name"
+				:provider="provider.name"
+				:label="provider.label || provider.name"
+			/>
+		</template>
 
 		<div v-if="wasSuccessful == false" class="login-wrapper">
 			{{ t('already_have_an_account') }}

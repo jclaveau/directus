@@ -13,20 +13,42 @@ export type Avatar = {
 	id: string;
 };
 
+export type UserIdentity = {
+	id: string;
+	user: string | User;
+	/** `email`, or the name of the SSO provider that vouches for `value` */
+	kind: string;
+	value: string;
+	verified: boolean;
+	/** The identity the account is shown by; with none flagged, the oldest */
+	primary: boolean;
+	date_created: string;
+	/** When the identity was verified; null while unverified */
+	date_verified: string | null;
+	/** Who verified it; null for the api's flows or a deleted user */
+	user_verified: string | null;
+	/** An email identity's address; an SSO one's as its provider sent it */
+	email: string | null;
+	auth_data: Record<string, any> | null;
+	user_info: Record<string, unknown> | null;
+	scope: string | null;
+};
+
 export type User = {
 	id: string;
 	status: 'draft' | 'invited' | 'unverified' | 'active' | 'suspended' | 'archived';
 	first_name: string | null;
 	last_name: string | null;
-	email: string | null;
+	identities: (string | UserIdentity)[];
+	/** Computed from the identities: the primary email identity's address */
+	primary_email?: string | null;
+	/** Computed from the identities: the primary email, else `kind:value` */
+	primary_identifier?: string | null;
 	password: string | null;
 	token: string | null;
 	last_access: string | null;
 	last_page: string | null;
-	external_identifier: string | null;
 	tfa_secret: string | null;
-	auth_data: Record<string, any> | null;
-	provider: string;
 	appearance: 'auto' | 'dark' | 'light' | null;
 	theme_light: string | null;
 	theme_dark: string | null;
@@ -45,7 +67,7 @@ export type User = {
 };
 
 export type RegisterUserInput = {
-	email: NonNullable<User['email']>;
+	email: string;
 	password: NonNullable<User['password']>;
 	verification_url?: string | null;
 	first_name?: User['first_name'];

@@ -8,35 +8,41 @@ Feature: A refused user delete leaves the user's references as they were
 
   Scenario: a user deleted without the delete permission keeps sending
     Given these requests are sent:
-      | request                            | response  |
-      | method: POST                       | code: 200 |+
-      | path: /policies                    |           |
-      | payload:                           |           |
-      |   id: <deleter-policy>             |           |
-      |   name: deleter-<run>              |           |
-      |   app_access: false                |           |
-      |   admin_access: false              |           |
-      | method: POST                       | code: 200 |+
-      | path: /users                       |           |
-      | payload:                           |           |
-      |   id: <deleter>                    |           |
-      |   email: deleter-<run>@example.com |           |
-      |   token: <deleter-token>           |           |
-      |   policies:                        |           |
-      |     - policy: <deleter-policy>     |           |
-      | method: POST                       | code: 200 |+
-      | path: /users                       |           |
-      | payload:                           |           |
-      |   id: <sender>                     |           |
-      |   email: sender-<run>@example.com  |           |
-      |   email_notifications: false       |           |
-      | method: POST                       | code: 200 |+
-      | path: /notifications               |           |
-      | payload:                           |           |
-      |   recipient: <sender>              |           |
-      |   sender: <sender>                 |           |
-      |   subject: kept-<run>              |           |
-      | remember: notice                   |           |
+      | request                                | response  |
+      | method: POST                           | code: 200 |+
+      | path: /policies                        |           |
+      | payload:                               |           |
+      |   id: <deleter-policy>                 |           |
+      |   name: deleter-<run>                  |           |
+      |   app_access: false                    |           |
+      |   admin_access: false                  |           |
+      | method: POST                           | code: 200 |+
+      | path: /users                           |           |
+      | payload:                               |           |
+      |   id: <deleter>                        |           |
+      |   password: user-password              |           |
+      |   identities:                          |           |
+      |     - kind: email                      |           |
+      |       value: deleter-<run>@example.com |           |
+      |   token: <deleter-token>               |           |
+      |   policies:                            |           |
+      |     - policy: <deleter-policy>         |           |
+      | method: POST                           | code: 200 |+
+      | path: /users                           |           |
+      | payload:                               |           |
+      |   id: <sender>                         |           |
+      |   password: user-password              |           |
+      |   identities:                          |           |
+      |     - kind: email                      |           |
+      |       value: sender-<run>@example.com  |           |
+      |   email_notifications: false           |           |
+      | method: POST                           | code: 200 |+
+      | path: /notifications                   |           |
+      | payload:                               |           |
+      |   recipient: <sender>                  |           |
+      |   sender: <sender>                     |           |
+      |   subject: kept-<run>                  |           |
+      | remember: notice                       |           |
     Then these requests get these responses:
       | request                       | response                          |
       | as: <deleter-token>           | code: 403                         |+

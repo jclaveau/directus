@@ -5,6 +5,7 @@ import { fetchPolicies } from '../../permissions/lib/fetch-policies.js';
 import { PayloadService } from '../../services/payload.js';
 import type { AST, FieldNode, FunctionFieldNode, NestedCollectionNode, O2MNode } from '../../types/ast.js';
 import { cloneDeep, merge } from '../../utils/lodash-es-used.js';
+import { fillPrimaryIdentityFields } from '../../utils/primary-identity-fields.js';
 import getDatabase from '../index.js';
 import { getDBQuery } from './lib/get-db-query.js';
 import { parseCurrentLevel } from './lib/parse-current-level.js';
@@ -164,6 +165,10 @@ export async function runAst(
 					items = mergeWithParentItems(schema, nestedItems, items!, nestedNode, true)!;
 				}
 			}
+		}
+
+		if (collection === 'directus_users') {
+			fillPrimaryIdentityFields(children, items);
 		}
 
 		// During the fetching of data, we have to inject a couple of required fields for the child nesting

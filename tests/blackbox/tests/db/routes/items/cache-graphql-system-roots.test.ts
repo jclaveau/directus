@@ -138,7 +138,11 @@ describe.each(vendors)('%s', (vendor) => {
 				const response = await request(getUrl(vendor, env))
 					.post('/users')
 					.send({
-						email: `${marker}-${token}@system-roots.example.com`,
+						password: 'user-password',
+						identities: [{
+							kind: 'email',
+							value: `${marker}-${token}@system-roots.example.com`,
+						}],
 						token,
 						first_name,
 						role: adminRoleId,

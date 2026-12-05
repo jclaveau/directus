@@ -194,6 +194,8 @@ describe(oneLine`
 				.send({
 					first_name: 'nested paths user',
 					token: userToken,
+					password: 'user-password',
+					identities: [{ kind: 'email', value: `${userToken}@example.com` }],
 					policies: {
 						create: [{
 							policy: {

@@ -30,7 +30,10 @@ Feature: A single access row grants its policy from the next request on
       | path: /users                           |           |
       | payload:                               |           |
       |   id: <reader>                         |           |
-      |   email: reader-<run>@example.com      |           |
+      |   password: user-password              |           |
+      |   identities:                          |           |
+      |     - kind: email                      |           |
+      |       value: reader-<run>@example.com  |           |
       |   token: <reader-token>                |           |
     Then these requests get these responses:
       | request                           | response                                 |
@@ -107,32 +110,35 @@ Feature: A single access row grants its policy from the next request on
 
   Scenario: an access row is moved in batches and by a query
     Given these requests are sent:
-      | request                           | response  |
-      | method: POST                      | code: 200 |+
-      | path: /policies                   |           |
-      | payload:                          |           |
-      |   id: <first-policy>              |           |
-      |   name: first-<run>               |           |
-      |   app_access: false               |           |
-      |   admin_access: false             |           |
-      | method: POST                      | code: 200 |+
-      | path: /policies                   |           |
-      | payload:                          |           |
-      |   id: <second-policy>             |           |
-      |   name: second-<run>              |           |
-      |   app_access: false               |           |
-      |   admin_access: false             |           |
-      | method: POST                      | code: 200 |+
-      | path: /users                      |           |
-      | payload:                          |           |
-      |   id: <holder>                    |           |
-      |   email: holder-<run>@example.com |           |
-      | method: POST                      | code: 200 |+
-      | path: /access                     |           |
-      | payload:                          |           |
-      |   id: <grant>                     |           |
-      |   policy: <first-policy>          |           |
-      |   user: <holder>                  |           |
+      | request                               | response  |
+      | method: POST                          | code: 200 |+
+      | path: /policies                       |           |
+      | payload:                              |           |
+      |   id: <first-policy>                  |           |
+      |   name: first-<run>                   |           |
+      |   app_access: false                   |           |
+      |   admin_access: false                 |           |
+      | method: POST                          | code: 200 |+
+      | path: /policies                       |           |
+      | payload:                              |           |
+      |   id: <second-policy>                 |           |
+      |   name: second-<run>                  |           |
+      |   app_access: false                   |           |
+      |   admin_access: false                 |           |
+      | method: POST                          | code: 200 |+
+      | path: /users                          |           |
+      | payload:                              |           |
+      |   id: <holder>                        |           |
+      |   password: user-password             |           |
+      |   identities:                         |           |
+      |     - kind: email                     |           |
+      |       value: holder-<run>@example.com |           |
+      | method: POST                          | code: 200 |+
+      | path: /access                         |           |
+      | payload:                              |           |
+      |   id: <grant>                         |           |
+      |   policy: <first-policy>              |           |
+      |   user: <holder>                      |           |
     Then these requests get these responses:
       | request                     | response                      |
       | method: PATCH               | code: 200                     |+
@@ -206,7 +212,10 @@ Feature: A single access row grants its policy from the next request on
       | method: POST                           | code: 200 |+
       | path: /users                           |           |
       | payload:                               |           |
-      |   email: writer-<run>@example.com      |           |
+      |   password: user-password              |           |
+      |   identities:                          |           |
+      |     - kind: email                      |           |
+      |       value: writer-<run>@example.com  |           |
       |   token: <writer-token>                |           |
       |   policies:                            |           |
       |     - policy: <writer-policy>          |           |
@@ -293,7 +302,10 @@ Feature: A single access row grants its policy from the next request on
       | method: POST                           | code: 200 |+
       | path: /users                           |           |
       | payload:                               |           |
-      |   email: deleter-<run>@example.com     |           |
+      |   password: user-password              |           |
+      |   identities:                          |           |
+      |     - kind: email                      |           |
+      |       value: deleter-<run>@example.com |           |
       |   token: <deleter-token>               |           |
       |   policies:                            |           |
       |     - policy: <deleter-policy>         |           |

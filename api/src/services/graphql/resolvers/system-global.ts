@@ -14,7 +14,11 @@ import {
 import { SchemaComposer } from 'graphql-compose';
 import { clearSystemCache, getCache } from '../../../cache.js';
 import { flushResponseCache } from '../../../scoped-cache/index.js';
-import { DEFAULT_AUTH_PROVIDER, REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../../../constants.js';
+import {
+	EMAIL_AUTH_PROVIDER,
+	REFRESH_COOKIE_OPTIONS,
+	SESSION_COOKIE_OPTIONS,
+} from '../../../constants.js';
 import { rateLimiter } from '../../../middleware/rate-limiter-registration.js';
 import { createDefaultAccountability } from '../../../permissions/utils/create-default-accountability.js';
 import type { AuthenticationMode } from '../../../types/index.js';
@@ -83,10 +87,11 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 
 				const mode: AuthenticationMode = args['mode'] ?? 'json';
 
-				const { accessToken, refreshToken, expires } = await authenticationService.login(DEFAULT_AUTH_PROVIDER, args, {
-					session: mode === 'session',
-					otp: args?.otp,
-				});
+				const { accessToken, refreshToken, expires }
+					= await authenticationService.login(EMAIL_AUTH_PROVIDER, args, {
+						session: mode === 'session',
+						otp: args?.otp,
+					});
 
 				const payload = { expires } as { expires: number; access_token?: string; refresh_token?: string };
 

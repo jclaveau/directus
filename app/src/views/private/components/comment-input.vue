@@ -52,7 +52,11 @@ watch(
 const saving = ref(false);
 const showMentionDropDown = ref(false);
 
-const searchResult = ref<Pick<User, 'id' | 'email' | 'first_name' | 'last_name' | 'avatar'>[]>([]);
+const searchResult = ref<Pick<
+	User,
+	'id' | 'identities' | 'first_name' | 'last_name' | 'avatar'
+>[]>([]);
+
 const userPreviews = ref<Record<string, string>>({});
 
 watch(
@@ -94,9 +98,20 @@ const loadUsers = throttle(async (name: string): Promise<any> => {
 					_starts_with: name,
 				},
 			},
+			// Point 25.2 A, 78 D: an identity's address is its email
 			{
-				email: {
-					_starts_with: name,
+				identities: {
+					email: {
+						_starts_with: name,
+					},
+				},
+			},
+			{
+				identities: {
+					_and: [
+						{ kind: { _eq: 'email' } },
+						{ value: { _starts_with: name } },
+					],
 				},
 			},
 		],
@@ -114,7 +129,18 @@ const loadUsers = throttle(async (name: string): Promise<any> => {
 		const result = await api.get('/users', {
 			params: {
 				filter: name === '' || !name ? undefined : filter,
-				fields: ['first_name', 'last_name', 'email', 'id', 'avatar.id'],
+				fields: [
+					'first_name',
+					'last_name',
+					'identities.kind',
+					'identities.value',
+					'identities.email',
+					'identities.primary',
+					'identities.date_created',
+					'identities.id',
+					'id',
+					'avatar.id',
+				],
 			},
 			cancelToken: cancelToken.token,
 		});

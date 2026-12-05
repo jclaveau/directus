@@ -1,8 +1,13 @@
 import { useEnv } from '@directus/env';
-import { ForbiddenError, InvalidPayloadError, RecordNotUniqueError } from '@directus/errors';
+import {
+	ForbiddenError,
+	InvalidPayloadError,
+	RecordNotUniqueError,
+} from '@directus/errors';
 import type {
 	AbstractServiceOptions,
 	ActionEventParams,
+	Filter,
 	Item,
 	MutationOptions,
 	PrimaryKey,
@@ -13,16 +18,24 @@ import type {
 import { UserIntegrityCheckFlag } from '@directus/types';
 import { getSimpleHash, toArray, validatePayload } from '@directus/utils';
 import { FailedValidationError, joiValidationErrorItemToErrorExtensions } from '@directus/validation';
-import Joi from 'joi';
+import type { Knex } from 'knex';
 import jwt from 'jsonwebtoken';
 import type { StringValue } from 'ms';
 import { performance } from 'node:perf_hooks';
 import { clearCachesAfterCommit } from '../utils/clear-caches-after-commit.js';
+import { EMAIL_AUTH_PROVIDER } from '../constants.js';
 import getDatabase from '../database/index.js';
 import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';
+import {
+	processPayload,
+} from '../permissions/modules/process-payload/process-payload.js';
 import { validateRemainingAdminUsers } from '../permissions/modules/validate-remaining-admin/validate-remaining-admin-users.js';
 import { createDefaultAccountability } from '../permissions/utils/create-default-accountability.js';
+import {
+	getAuthProviders,
+	isPublicRegistrationOpen,
+} from '../utils/get-auth-providers.js';
 import { getSecret } from '../utils/get-secret.js';
 import isUrlAllowed from '../utils/is-url-allowed.js';
 import { verifyJWT } from '../utils/jwt.js';
@@ -31,14 +44,125 @@ import { stall } from '../utils/stall.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
 import { Url } from '../utils/url.js';
 import { ItemsService } from './items.js';
+import {
+	fetchIdentityByKindValue,
+	IDENTITIES_COLLECTION,
+	EMAIL_IDENTITY_KIND,
+} from '../auth/utils/user-identities.js';
+import type { UserIdentity } from '../types/index.js';
+import { PRIMARY_IDENTITY_FIELDS } from '../utils/primary-identity-fields.js';
+import { transaction } from '../utils/transaction.js';
 import { MailService } from './mail/index.js';
 import { SettingsService } from './settings.js';
+import {
+	IDENTITY_WRITE_FLOWS_REASON,
+	systemIdentitiesService,
+	refuseDoublyFlaggedPrimary,
+	refuseNonBooleanPrimary,
+	refusePrimaryUnflag,
+	refuseUnpatchableIdentityKeys,
+	UNFLAGGED_ACCOUNT_REASON,
+} from './user-identities.js';
 
 const env = useEnv();
 const logger = useLogger();
 
 // Bounds the bind parameters of one update and the rows one cache snapshot holds.
 const UNLINK_CHUNK_SIZE = 10_000;
+
+/** The keys `directus_users` held before identities: written as identities now */
+const IDENTITY_PAYLOAD_KEYS = [
+	'email',
+	'provider',
+	'external_identifier',
+	'auth_data',
+] as const;
+
+/** Point 28 A: the keys a users payload may send for an identity it creates */
+const CREATABLE_IDENTITY_KEYS = [
+	'kind',
+	'value',
+	'primary',
+	'verified',
+	'date_verified',
+	'user_verified',
+];
+
+const UNCREATABLE_IDENTITY_REASON = 'A new identity takes "kind", "value",'
+	+ ' "primary", "verified", "date_verified" and "user_verified" only';
+
+type NestedIdentities = {
+	created: Partial<UserIdentity>[];
+	updated: Partial<UserIdentity>[];
+	/** The existing rows the payload names, by id: each is linked to the user */
+	namedIds: PrimaryKey[];
+};
+
+/**
+ * The identity rows a users payload writes nested, in either o2m shape: an
+ * array (a row with an `id` is updated) or `{ create, update, delete }`.
+ */
+function toNestedIdentities(data: Partial<Item>): NestedIdentities {
+	const nestedPayload = data['identities'];
+
+	if (Array.isArray(nestedPayload)) {
+		const identityRows = nestedPayload.filter((identityRow) => {
+			return identityRow !== null && typeof identityRow === 'object';
+		});
+
+		const updatedRows = identityRows.filter((identityRow) => 'id' in identityRow);
+
+		const keptIds = nestedPayload.filter((identityRow) => {
+			return typeof identityRow === 'string' || typeof identityRow === 'number';
+		});
+
+		return {
+			created: identityRows.filter((identityRow) => !('id' in identityRow)),
+			updated: updatedRows,
+			namedIds: [...keptIds, ...updatedRows.map((identityRow) => identityRow.id!)],
+		};
+	}
+
+	if (nestedPayload !== null && typeof nestedPayload === 'object') {
+		const updatedRows: Partial<UserIdentity>[] = toArray(
+			nestedPayload['update'] ?? [],
+		);
+
+		return {
+			created: toArray(nestedPayload['create'] ?? []),
+			updated: updatedRows,
+			namedIds: updatedRows.map((identityRow) => identityRow.id!),
+		};
+	}
+
+	return { created: [], updated: [], namedIds: [] };
+}
+
+/**
+ * Point 28 A: a nested create takes the keys a new identity starts with; an
+ * `id` would turn it into an update moving that row to the new user.
+ */
+function refuseUncreatableIdentityKeys(
+	identityRows: Partial<UserIdentity>[],
+): void {
+	const refusedRow = identityRows.find((identityRow) => {
+		return Object.keys(identityRow).some((identityKey) => {
+			return !CREATABLE_IDENTITY_KEYS.includes(identityKey);
+		});
+	});
+
+	if (refusedRow !== undefined) {
+		throw new InvalidPayloadError({ reason: UNCREATABLE_IDENTITY_REASON });
+	}
+}
+
+function toEmailIdentityValues(
+	identityRows: Partial<UserIdentity>[],
+): string[] {
+	return identityRows
+		.filter((identityRow) => identityRow.kind === EMAIL_IDENTITY_KIND)
+		.map((identityRow) => identityRow.value!);
+}
 
 export class UsersService extends ItemsService {
 	constructor(options: AbstractServiceOptions) {
@@ -47,46 +171,6 @@ export class UsersService extends ItemsService {
 		this.knex = options.knex || getDatabase();
 		this.accountability = options.accountability || null;
 		this.schema = options.schema;
-	}
-
-	/**
-	 * User email has to be unique case-insensitive. This is an additional check to make sure that
-	 * the email is unique regardless of casing
-	 */
-	private async checkUniqueEmails(
-		emails: string[],
-		excludeKeys: PrimaryKey[] = [],
-	): Promise<void> {
-		emails = emails.map((email) => email.toLowerCase());
-
-		const duplicates = emails.filter((value, index, array) => array.indexOf(value) !== index);
-
-		if (duplicates.length) {
-			throw new RecordNotUniqueError({
-				collection: 'directus_users',
-				field: 'email',
-				value: '[' + String(duplicates) + ']',
-			});
-		}
-
-		const query = this.knex
-			.select('email')
-			.from('directus_users')
-			.whereRaw(`LOWER(??) IN (${emails.map(() => '?')})`, ['email', ...emails]);
-
-		if (excludeKeys.length > 0) {
-			query.whereNotIn('id', excludeKeys);
-		}
-
-		const results = await query;
-
-		if (results.length) {
-			throw new RecordNotUniqueError({
-				collection: 'directus_users',
-				field: 'email',
-				value: '[' + String(emails) + ']',
-			});
-		}
 	}
 
 	/**
@@ -144,14 +228,107 @@ export class UsersService extends ItemsService {
 	/**
 	 * Get basic information of user identified by email
 	 */
-	private async getUserByEmail(
-		email: string,
-	): Promise<{ id: string; role: string; status: string; password: string; email: string } | undefined> {
-		return this.knex
-			.select('id', 'role', 'status', 'password', 'email')
+	private async getUserByEmail(email: string): Promise<{
+		id: string;
+		role: string;
+		status: string;
+		password: string;
+		email: string;
+		emailIdentityId: string;
+	} | undefined> {
+		const emailIdentity = await fetchIdentityByKindValue(
+			this.knex,
+			EMAIL_IDENTITY_KIND,
+			email,
+		);
+
+		if (!emailIdentity) {
+			return undefined;
+		}
+
+		const user = await this.knex
+			.select('id', 'role', 'status', 'password')
 			.from('directus_users')
-			.whereRaw(`LOWER(??) = ?`, ['email', email.toLowerCase()])
+			.where('id', emailIdentity.user)
 			.first();
+
+		return user
+? { ...user, email: emailIdentity.value, emailIdentityId: emailIdentity.id }
+: undefined;
+	}
+
+	/**
+	 * The keys `directus_users` held before identities are refused, never
+	 * silently dropped: the identity is written itself, nested or by its own
+	 * endpoints.
+	 *
+	 * @throws InvalidPayloadError
+	 */
+	private refuseIdentityKeys(data: Partial<Item>): void {
+		const identityKey = IDENTITY_PAYLOAD_KEYS
+			.find((payloadKey) => payloadKey in data);
+
+		if (identityKey !== undefined) {
+			throw new InvalidPayloadError({
+				reason: `Users have no ${JSON.stringify(identityKey)} field: write the`
+					+ ' identity itself',
+			});
+		}
+
+		const computedField = PRIMARY_IDENTITY_FIELDS
+			.find((fieldName) => fieldName in data);
+
+		if (computedField !== undefined) {
+			throw new InvalidPayloadError({
+				reason: `${JSON.stringify(computedField)} of`
+					+ ` ${JSON.stringify(this.collection)} is computed from the`
+					+ ' identities: write the primary identity instead',
+			});
+		}
+	}
+
+	/**
+	 * Point 28 A: a row a users payload names by id is linked to that user, so
+	 * a row of another account would move to it. 101 A: the account's primary
+	 * identity stays flagged.
+	 *
+	 * @throws ForbiddenError naming the first row the users don't hold
+	 * @throws InvalidPayloadError naming the primary identity the payload unflags
+	 */
+	private async refuseForeignNestedIdentities(
+		keys: PrimaryKey[],
+		nestedIdentities: NestedIdentities,
+	): Promise<void> {
+		if (nestedIdentities.namedIds.length === 0) {
+			return;
+		}
+
+		const namedRows: { id: string; user: string; primary: boolean }[]
+			= await this.knex
+				.select('id', 'user', 'primary')
+				.from(IDENTITIES_COLLECTION)
+				.whereIn('id', nestedIdentities.namedIds);
+
+		// One row named for several users would end up on the last of them
+		const ownedIds = keys.length === 1
+			? namedRows
+				.filter((namedRow) => namedRow.user === String(keys[0]))
+				.map((namedRow) => namedRow.id)
+			: [];
+
+		const foreignId = nestedIdentities.namedIds
+			.find((namedId) => !ownedIds.includes(String(namedId)));
+
+		if (foreignId !== undefined) {
+			throw new ForbiddenError({
+				reason: `The identity ${JSON.stringify(foreignId)} isn't one of the`
+					+ ' account\'s',
+			});
+		}
+
+		// Read unlocked before the users' transaction: an identity flagged primary
+		// meanwhile is unflagged by this write, leaving the account none
+		refusePrimaryUnflag(namedRows, nestedIdentities.updated);
 	}
 
 	/**
@@ -173,34 +350,9 @@ export class UsersService extends ItemsService {
 	}
 
 	/**
-	 * Validate array of emails. Intended to be used with create/update users
-	 */
-	private validateEmail(input: string | string[]) {
-		const emails = Array.isArray(input) ? input : [input];
-
-		const schema = Joi.string().email().required();
-
-		for (const email of emails) {
-			const { error } = schema.validate(email);
-
-			if (error) {
-				throw new FailedValidationError({
-					field: 'email',
-					type: 'email',
-					path: [],
-				});
-			}
-		}
-	}
-
-	/**
 	 * Create multiple new users
 	 */
 	override async createMany(data: Partial<Item>[], opts: MutationOptions = {}): Promise<PrimaryKey[]> {
-		const emails = data
-			.filter((payload) => payload['email'] !== undefined)
-			.map((payload) => payload['email']);
-
 		const passwords = data
 			.filter((payload) => 'password' in payload && payload['password'] !== null)
 			.map((payload) => payload['password']);
@@ -208,11 +360,44 @@ export class UsersService extends ItemsService {
 		const someActive = data.some((payload) => !('status' in payload) || payload['status'] === 'active');
 
 		try {
-			if (emails.length) {
-				this.validateEmail(emails);
-				await this.checkUniqueEmails(emails);
+			for (const payload of data) {
+				this.refuseIdentityKeys(payload);
+
+				const nestedIdentities = toNestedIdentities(payload);
+
+				// A row named by id is linked to the new user, whoever holds it
+				if (nestedIdentities.namedIds.length > 0) {
+					throw new InvalidPayloadError({ reason: UNCREATABLE_IDENTITY_REASON });
+				}
+
+				this.refuseNonAdminIdentityCreate(nestedIdentities.created);
+
+				// The api's own logic writes with no accountability and stores the
+				// SSO fields of a registered identity
+				if (this.accountability !== null) {
+					refuseUncreatableIdentityKeys(nestedIdentities.created);
+				}
+
+				refuseNonBooleanPrimary(nestedIdentities.created);
+
+				if (nestedIdentities.created.length === 0) {
+					throw new InvalidPayloadError({ reason: 'A user needs an identity' });
+				}
+
+				// 102 B: a new account's identities hold one flagged primary
+				refuseDoublyFlaggedPrimary(nestedIdentities.created);
+
+				const [onlyIdentity, ...otherIdentities] = nestedIdentities.created;
+
+				if (otherIdentities.length === 0) {
+					onlyIdentity!.primary = true;
+				}
+				else if (!nestedIdentities.created.some(({ primary }) => primary)) {
+					throw new InvalidPayloadError({ reason: UNFLAGGED_ACCOUNT_REASON });
+				}
 			}
 
+			// Point 11 A: the nested UserIdentitiesService checks the addresses
 			if (passwords.length) {
 				await this.checkPasswordPolicy(passwords);
 			}
@@ -228,15 +413,15 @@ export class UsersService extends ItemsService {
 			opts.onRequireUserIntegrityCheck?.(opts.userIntegrityCheckFlags);
 		}
 
-		// Use generic ItemsService to avoid calling `UserService.createOne` to avoid additional work of validating emails,
-		// as this requires one query per email if done in `createOne`
-		const itemsService = new ItemsService(this.collection, {
+		// Use generic ItemsService to avoid calling `UserService.createOne` to
+		// avoid additional work of validating emails, as this requires one query
+		// per email if done in `createOne`. Its nested identities are written in
+		// the transaction of the users rows.
+		return await new ItemsService(this.collection, {
 			schema: this.schema,
 			accountability: this.accountability,
 			knex: this.knex,
-		});
-
-		return await itemsService.createMany(data, opts);
+		}).createMany(data, opts);
 	}
 
 	/**
@@ -247,35 +432,38 @@ export class UsersService extends ItemsService {
 		groups: UpdateGroup<Item>[],
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
-		const claimedEmails = new Set<string>();
-
-		// A user the batch gives a new email frees its old one; claimedEmails
-		// still refuses two rows claiming one.
-		const rewrittenEmailKeys = groups
-			.filter(({ data }) => {
-				return Boolean(data['email']);
-			})
-			.flatMap(({ keys }) => {
-				return keys;
-			});
-
 		for (const { data, keys } of groups) {
 			try {
-				if (data['email']) {
-					const lowerEmail = String(data['email']).toLowerCase();
+				this.refuseIdentityKeys(data);
 
-					// One email can belong to one user only, across every group.
-					if (keys.length > 1 || claimedEmails.has(lowerEmail)) {
-						throw new RecordNotUniqueError({
-							collection: 'directus_users',
-							field: 'email',
-							value: data['email'],
-						});
-					}
+				const nestedIdentities = toNestedIdentities(data);
 
-					claimedEmails.add(lowerEmail);
-					this.validateEmail(data['email']);
-					await this.checkUniqueEmails([data['email']], rewrittenEmailKeys);
+				refuseUnpatchableIdentityKeys(nestedIdentities.updated);
+				this.refuseNonAdminIdentityCreate(nestedIdentities.created);
+
+				// 102 B: the stored rows' flags are checked by the identities' update
+				refuseDoublyFlaggedPrimary([
+					...nestedIdentities.created,
+					...nestedIdentities.updated,
+				]);
+
+				if (this.accountability !== null) {
+					refuseUncreatableIdentityKeys(nestedIdentities.created);
+				}
+
+				// Rule 16 A: the nested UserIdentitiesService refuses a non-boolean
+				// primary, an address held or invalid, and the last identity's delete
+				await this.refuseForeignNestedIdentities(keys, nestedIdentities);
+
+				// One address can belong to one user only, across every key.
+				const addedValues = toEmailIdentityValues(nestedIdentities.created);
+
+				if (keys.length > 1 && addedValues.length > 0) {
+					throw new RecordNotUniqueError({
+						collection: IDENTITIES_COLLECTION,
+						field: 'value',
+						value: null,
+					});
 				}
 
 				if (data['password']) {
@@ -286,26 +474,6 @@ export class UsersService extends ItemsService {
 					throw new InvalidPayloadError({
 						reason: `You can't change the "tfa_secret" value manually`,
 					});
-				}
-
-				if (data['provider'] !== undefined) {
-					if (this.accountability && this.accountability.admin !== true) {
-						throw new InvalidPayloadError({
-							reason: `You can't change the "provider" value manually`,
-						});
-					}
-
-					data['auth_data'] = null;
-				}
-
-				if (data['external_identifier'] !== undefined) {
-					if (this.accountability && this.accountability.admin !== true) {
-						throw new InvalidPayloadError({
-							reason: `You can't change the "external_identifier" value manually`,
-						});
-					}
-
-					data['auth_data'] = null;
 				}
 			}
 			catch (err: any) {
@@ -320,6 +488,17 @@ export class UsersService extends ItemsService {
 		}
 
 		return await super.updateGroups(groups, opts);
+	}
+
+	/** 88 A': a non-admin's identities come from the register, login, invite */
+	private refuseNonAdminIdentityCreate(
+		createdIdentities: Partial<UserIdentity>[],
+	): void {
+		if (this.accountability !== null
+			&& this.accountability.admin !== true
+			&& createdIdentities.length > 0) {
+			throw new InvalidPayloadError({ reason: IDENTITY_WRITE_FLOWS_REASON });
+		}
 	}
 
 	protected override requiredIntegrityChecks(
@@ -354,7 +533,7 @@ export class UsersService extends ItemsService {
 			if (data['status'] !== undefined && data['status'] !== 'active') {
 				await this.clearUserSessions(keys);
 			}
-			else if (data['password'] !== undefined || data['email'] !== undefined) {
+			else if (data['password'] !== undefined) {
 				await this.clearUserSessions(keys, this.accountability?.session);
 			}
 		}
@@ -476,7 +655,7 @@ export class UsersService extends ItemsService {
 
 			// Create user first to verify uniqueness if unknown
 			if (isEmpty(user)) {
-				await this.createOne({ email, role, status: 'invited' }, opts);
+				await this.createInvitedUser(email, role, opts);
 
 				// For known users update role if changed
 			} else if (user.status === 'invited' && user.role !== role) {
@@ -509,6 +688,50 @@ export class UsersService extends ItemsService {
 		}
 	}
 
+	/**
+	 * 88 A': a non-admin inviter's users create permission checks the role and
+	 * status; the identity is written past it, which only an invite flow may.
+	 */
+	private async createInvitedUser(
+		email: string,
+		role: string,
+		opts: MutationOptions,
+	): Promise<void> {
+		const identityRows = [{
+			kind: EMAIL_IDENTITY_KIND,
+			value: email,
+			primary: true,
+		}];
+
+		// An admin's invite keeps its activity and revisions
+		if (this.accountability === null || this.accountability.admin === true) {
+			await this.createOne({
+				identities: identityRows,
+				role,
+				status: 'invited',
+			}, opts);
+
+			return;
+		}
+
+		const permittedPayload = await processPayload({
+			accountability: this.accountability,
+			action: 'create',
+			collection: 'directus_users',
+			payload: { role, status: 'invited' },
+			nested: [],
+		}, { knex: this.knex, schema: this.schema });
+
+		// 88 invite A: past the inviter's permissions, the payload checked above,
+		// but under its name, so the activity and revisions say who invited; the
+		// users.create hooks see the inviter with admin: true
+		await new UsersService({
+			knex: this.knex,
+			schema: this.schema,
+			accountability: { ...this.accountability, admin: true },
+		}).createOne({ ...permittedPayload, identities: identityRows }, opts);
+	}
+
 	async acceptInvite(token: string, password: string): Promise<void> {
 		const { email, scope } = verifyJWT(token, getSecret()) as {
 			email: string;
@@ -526,13 +749,19 @@ export class UsersService extends ItemsService {
 			throw new InvalidPayloadError({ reason: `Email address ${email} hasn't been invited` });
 		}
 
-		// Allow unauthenticated update
-		const service = new UsersService({
-			knex: this.knex,
-			schema: this.schema,
-		});
+		// One transaction: the mailed token proved the invited address
+		await transaction(this.knex, async (trx) => {
+			// Allow unauthenticated update
+			const service = new UsersService({
+				knex: trx,
+				schema: this.schema,
+			});
 
-		await service.updateOne(user.id, { password, status: 'active' });
+			await service.updateOne(user.id, { password, status: 'active' });
+
+			await systemIdentitiesService({ knex: trx, schema: this.schema })
+				.updateOne(user.emailIdentityId, { verified: true });
+		});
 	}
 
 	async registerUser(input: RegisterUserInput) {
@@ -551,32 +780,33 @@ export class UsersService extends ItemsService {
 		const STALL_TIME = env['REGISTER_STALL_TIME'];
 		const timeStart = performance.now();
 		const serviceOptions: AbstractServiceOptions = { accountability: this.accountability, schema: this.schema };
-		const settingsService = new SettingsService(serviceOptions);
 
-		const settings = await settingsService.readSingleton({
-			fields: [
-				'public_registration',
-				'public_registration_verify_email',
-				'public_registration_role',
-				'public_registration_email_filter',
-			],
-		});
+		// An unlisted `email` provider closes its registration
+		const settings = await readPublicRegistrationOrRefuse(
+			{ knex: this.knex, schema: this.schema },
+			getAuthProviders().some(
+				(authProvider) => authProvider.name === EMAIL_AUTH_PROVIDER,
+			)
+				? env['AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION']
+				: false,
+		);
 
-		if (settings?.['public_registration'] == false) {
-			throw new ForbiddenError({
-				reason: 'Public registration is disabled',
-			});
-		}
+		const publicRegistrationRole = settings.public_registration_role;
 
-		const publicRegistrationRole = settings?.['public_registration_role'] ?? null;
-		const hasEmailVerification = settings?.['public_registration_verify_email'];
-		const emailFilter = settings?.['public_registration_email_filter'];
+		const hasEmailVerification = settings.public_registration_verify_email;
+
+		const emailFilter = settings.public_registration_email_filter;
 		const first_name = input.first_name ?? null;
 		const last_name = input.last_name ?? null;
 
-		const partialUser: Partial<User> = {
+		const partialUser: Partial<Item> = {
 			// Required fields
-			email: input.email,
+			identities: [{
+				kind: EMAIL_IDENTITY_KIND,
+				value: input.email,
+				verified: false,
+				primary: true,
+			}],
 			password: input.password,
 			role: publicRegistrationRole,
 			status: hasEmailVerification ? 'unverified' : 'active',
@@ -585,7 +815,13 @@ export class UsersService extends ItemsService {
 			last_name,
 		};
 
-		if (emailFilter && validatePayload(emailFilter, { email: input.email }).length !== 0) {
+		// 81 C: a mailed verification proves the address before the first login
+		const filteredInput = {
+			email: input.email,
+			email_verified: hasEmailVerification,
+		};
+
+		if (emailFilter && validatePayload(emailFilter, filteredInput).length !== 0) {
 			await stall(STALL_TIME, timeStart);
 			throw new ForbiddenError({
 				reason: 'Invalid payload',
@@ -599,9 +835,15 @@ export class UsersService extends ItemsService {
 		}
 		// We want to be able to re-send the verification email
 		else if (user.status !== ('unverified' satisfies User['status'])) {
-			// To avoid giving attackers infos about registered emails we dont fail for violated unique constraints
+			// Point 9 A: an address another account holds, verified or not, is
+			// never registered twice
 			await stall(STALL_TIME, timeStart);
-			return;
+
+			throw new RecordNotUniqueError({
+				collection: IDENTITIES_COLLECTION,
+				field: 'value',
+				value: null,
+			});
 		}
 
 		if (hasEmailVerification) {
@@ -660,7 +902,18 @@ export class UsersService extends ItemsService {
 			throw new InvalidPayloadError({ reason: 'Invalid verification code' });
 		}
 
-		await this.updateOne(user.id, { status: 'active' });
+		// One transaction: an active account never keeps an unverified address
+		await transaction(this.knex, async (trx) => {
+			await new UsersService({
+				knex: trx,
+				schema: this.schema,
+				accountability: this.accountability,
+			}).updateOne(user.id, { status: 'active' });
+
+			// The registration mail reached this address
+			await systemIdentitiesService({ knex: trx, schema: this.schema })
+				.updateOne(user.emailIdentityId, { verified: true });
+		});
 
 		return user.id;
 	}
@@ -669,6 +922,20 @@ export class UsersService extends ItemsService {
 		const STALL_TIME = 500;
 		const timeStart = performance.now();
 
+		if (url && isUrlAllowed(url, env['PASSWORD_RESET_URL_ALLOW_LIST']) === false) {
+			throw new InvalidPayloadError({
+				reason: `URL "${url}" can't be used to reset passwords`,
+			});
+		}
+
+		const mailService = new MailService({
+			schema: this.schema,
+			knex: this.knex,
+			accountability: this.accountability,
+		});
+
+		// Point 1 A: an unverified address gets the token too, the reset
+		// proves its inbox
 		const user = await this.getUserByEmail(email);
 
 		if (user?.status !== 'active') {
@@ -678,16 +945,7 @@ export class UsersService extends ItemsService {
 			});
 		}
 
-		if (url && isUrlAllowed(url, env['PASSWORD_RESET_URL_ALLOW_LIST']) === false) {
-			throw new InvalidPayloadError({ reason: `URL "${url}" can't be used to reset passwords` });
-		}
-
-		const mailService = new MailService({
-			schema: this.schema,
-			knex: this.knex,
-			accountability: this.accountability,
-		});
-
+		// Point 16 A: a null password hashes too, the reset sets the first one
 		const payload = { email: user.email, scope: 'password-reset', hash: getSimpleHash('' + user.password) };
 		const token = jwt.sign(payload, getSecret(), { expiresIn: '1d', issuer: 'directus' });
 
@@ -752,20 +1010,68 @@ export class UsersService extends ItemsService {
 			});
 		}
 
-		// Allow unauthenticated update
-		const service = new UsersService({
-			knex: this.knex,
-			schema: this.schema,
-			accountability: {
-				...(this.accountability ?? createDefaultAccountability()),
-				admin: true, // We need to skip permissions checks for the update call below
-			},
-		});
+		// One transaction: the mailed token proved the address it reset
+		await transaction(this.knex, async (trx) => {
+			// Allow unauthenticated update
+			const service = new UsersService({
+				knex: trx,
+				schema: this.schema,
+				accountability: {
+					...(this.accountability ?? createDefaultAccountability()),
+					admin: true, // We need to skip permissions checks for the update call below
+				},
+			});
 
-		await service.updateOne(user.id, { password, status: 'active' }, opts);
+			await service.updateOne(user.id, { password, status: 'active' }, opts);
+
+			await systemIdentitiesService({ knex: trx, schema: this.schema })
+				.updateOne(user.emailIdentityId, { verified: true });
+		});
 	}
 
 	private async clearCaches(opts?: MutationOptions) {
 		await clearCachesAfterCommit(this.knex, this.cache, opts);
 	}
+}
+
+export type PublicRegistrationSettings = {
+	public_registration_role: string | null;
+	public_registration_verify_email: boolean;
+	public_registration_email_filter: Filter | null;
+};
+
+/**
+ * Point 32 B, see isPublicRegistrationOpen.
+ *
+ * @throws ForbiddenError when registration is closed for that provider
+ */
+export async function readPublicRegistrationOrRefuse(
+	context: { knex: Knex; schema: AbstractServiceOptions['schema'] },
+	providerFlag: unknown,
+): Promise<PublicRegistrationSettings> {
+	const settings = await new SettingsService({
+		knex: context.knex,
+		schema: context.schema,
+	}).readSingleton({
+		fields: [
+			'public_registration',
+			'public_registration_verify_email',
+			'public_registration_role',
+			'public_registration_email_filter',
+		],
+	});
+
+	if (!isPublicRegistrationOpen(settings?.['public_registration'], providerFlag)) {
+		throw new ForbiddenError({
+			reason: 'Public registration is disabled',
+		});
+	}
+
+	return {
+		public_registration_role: settings['public_registration_role'] ?? null,
+		public_registration_verify_email:
+			Boolean(settings['public_registration_verify_email']),
+		public_registration_email_filter:
+			settings['public_registration_email_filter'] ?? null,
+	};
 }

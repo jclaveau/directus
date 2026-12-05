@@ -22,6 +22,16 @@ enum PostgresErrorCodes {
 }
 
 /**
+ * Point 27 A: an expression index's detail reads `Key (kind,
+ * lower(value::text))=(…)`, its first parenthesis no field name.
+ */
+const UNIQUE_INDEX_FIELDS: Record<string, string> = {
+	directus_user_identities_kind_value_unique: 'value',
+	// Its detail reads `Key ("user")=(…)`, quoted, about an account's 2nd primary
+	directus_user_identities_user_primary_unique: 'primary',
+};
+
+/**
  * Whether a driver error is postgres' unique_violation, which an update batch
  * can raise where the caller's row order would not.
  */
@@ -65,7 +75,9 @@ export function extractError(
 		if (!matches) return error;
 
 		const collection = table;
-		const field = matches[0].slice(1, -1);
+
+		const field = UNIQUE_INDEX_FIELDS[error.constraint ?? '']
+			?? matches[0].slice(1, -1);
 
 		return new RecordNotUniqueError({
 			collection,

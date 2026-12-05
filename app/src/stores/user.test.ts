@@ -22,7 +22,7 @@ const mockUsersResponse = {
 	language: null,
 	first_name: 'Test',
 	last_name: 'User',
-	email: 'test@example.com',
+	identities: [],
 	last_page: null,
 	tfa_secret: null,
 	avatar: null,
@@ -138,6 +138,28 @@ describe('actions', () => {
 			await userStore.hydrate();
 
 			expect(userStore.currentUser).toEqual({ ...mockUsersResponse, ...mockGlobalsResponse, roles: mockRolesResponse });
+		});
+	});
+
+	describe('hydrate fields', () => {
+		test('asks the identities that name the user', async () => {
+			const getSpy = vi.spyOn(api, 'get');
+			await useUserStore().hydrate();
+
+			expect(getSpy).toHaveBeenCalledWith('/users/me', {
+				params: {
+					fields: [
+						'*',
+						'role.id',
+						'identities.kind',
+						'identities.value',
+						'identities.email',
+						'identities.primary',
+						'identities.date_created',
+						'identities.id',
+					],
+				},
+			});
 		});
 	});
 

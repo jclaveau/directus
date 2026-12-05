@@ -1,6 +1,7 @@
 import { useEnv } from '@directus/env';
 import type { Logger } from 'pino';
 import {
+	afterAll,
 	afterEach,
 	beforeAll,
 	beforeEach,
@@ -9,8 +10,12 @@ import {
 	test,
 	vi,
 } from 'vitest';
+import { registerAuthProtocol } from '../auth/protocol-registry.js';
+import { registerAuthProviderPreset } from '../auth/provider-presets.js';
 import { useLogger } from '../logger/index.js';
 import {
+	validateAuthProtocolsEnv,
+	validateAuthProvidersEnv,
 	validateAutoMigrateEnv,
 	validateBytesEnv,
 	validateChoiceEnv,
@@ -24,7 +29,13 @@ import {
 	validateUnreadEnv,
 } from './validate-env.js';
 
-vi.mock('@directus/env');
+// The cast of a preset's strings is the env's own (rule 62 A)
+vi.mock('@directus/env', async (importOriginal) => {
+	return {
+		...(await importOriginal<typeof import('@directus/env')>()),
+		useEnv: vi.fn(),
+	};
+});
 
 vi.mock('../logger');
 
@@ -308,6 +319,36 @@ test('refuses EXTENSIONS_PATH, which this build does not read', () => {
 	expect(process.exit).toHaveBeenCalledWith(1);
 });
 
+test('refuses AUTH_DISABLE_DEFAULT, which this build does not read', () => {
+	vi.mocked(useEnv, { partial: true })
+		.mockReturnValueOnce({ AUTH_DISABLE_DEFAULT: true } as never);
+
+	validateUnreadEnv();
+
+	expect(mockLogger.error).toHaveBeenCalledWith(
+		'"AUTH_DISABLE_DEFAULT" Environment Variable is true, which this build'
+			+ ' does not read: leave "email" out of AUTH_PROVIDERS. Unset it.',
+	);
+
+	expect(process.exit).toHaveBeenCalledWith(1);
+});
+
+test('refuses AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION, renamed', () => {
+	vi.mocked(useEnv, { partial: true }).mockReturnValueOnce(
+		{ AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION: false } as never,
+	);
+
+	validateUnreadEnv();
+
+	expect(mockLogger.error).toHaveBeenCalledWith(
+		'"AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION" Environment Variable is false,'
+			+ ' which this build does not read: rename it'
+			+ ' AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION.',
+	);
+
+	expect(process.exit).toHaveBeenCalledWith(1);
+});
+
 test('passes an environment without EXTENSIONS_PATH', () => {
 	vi.mocked(useEnv, { partial: true })
 		.mockReturnValueOnce({ PACKAGE_FILE_LOCATION: '.' });
@@ -500,18 +541,401 @@ describe('validateMarketplaceEnabledEnv', () => {
 	});
 });
 
+describe('validateAuthProvidersEnv', () => {
+	test('refuses AUTH_PROVIDERS listing default', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['email', 'default'],
+			AUTH_EMAIL_PROTOCOL: 'password',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_PROVIDERS" lists "default", which this build does not read:'
+					+ ' the password login is "email".',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('refuses the AUTH_<P>_DRIVER of upstream, renamed AUTH_<P>_PROTOCOL', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['google'],
+			AUTH_GOOGLE_DRIVER: 'openid',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			['"AUTH_GOOGLE_DRIVER" is now "AUTH_GOOGLE_PROTOCOL", rename it.'],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('refuses the local protocol, renamed password', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['own'],
+			AUTH_OWN_PROTOCOL: 'local',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_OWN_PROTOCOL" is "local": the protocol is now "password",'
+					+ ' rename it.',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('refuses the email provider on the local protocol, renamed', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['email'],
+			AUTH_EMAIL_PROTOCOL: 'local',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_EMAIL_PROTOCOL" is "local": the protocol is now "password",'
+					+ ' rename it.',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('refuses an email provider of another protocol than password', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['email'],
+			AUTH_EMAIL_PROTOCOL: 'openid',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_EMAIL_PROTOCOL" is "openid", which is not "password": the'
+					+ ' "email" provider logs in with a password.',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('logs each refusal before one exit', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['default', 'own'],
+			AUTH_OWN_PROTOCOL: 'local',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_PROVIDERS" lists "default", which this build does not read:'
+					+ ' the password login is "email".',
+			],
+			[
+				'"AUTH_OWN_PROTOCOL" is "local": the protocol is now "password",'
+					+ ' rename it.',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('takes the email provider on password and an SSO provider', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['email', 'sso'],
+			AUTH_EMAIL_PROTOCOL: 'password',
+			AUTH_SSO_PROTOCOL: 'openid',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(mockLogger.error).not.toHaveBeenCalled();
+		expect(process.exit).not.toHaveBeenCalled();
+	});
+
+	// Point 51 A: what an extension registers waits for the extensions
+	test('leaves the presets and the protocols to validateAuthProtocolsEnv', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['google', 'shop'],
+			AUTH_GOOGLE_PROTOCOL: 'kerberos',
+			AUTH_SHOP_PRESET: 'shop',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(mockLogger.error).not.toHaveBeenCalled();
+		expect(process.exit).not.toHaveBeenCalled();
+	});
+});
+
+describe('validateAuthProtocolsEnv', () => {
+	const unregisterProtocols: (() => void)[] = [];
+
+	beforeAll(() => {
+		// The names the protocol registry holds, one no core protocol has
+		for (const protocolName of [
+			'password',
+			'oauth2',
+			'openid',
+			'ldap',
+			'saml',
+			'kerberos',
+		]) {
+			unregisterProtocols.push(registerAuthProtocol(protocolName, {
+				protocolClass: vi.fn(),
+				createRouter: vi.fn(),
+			}));
+		}
+	});
+
+	afterAll(() => {
+		for (const unregisterProtocol of unregisterProtocols.splice(0)) {
+			unregisterProtocol();
+		}
+	});
+
+	test('refuses a listed provider with no protocol (rule 31 A)', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['google'],
+		});
+
+		validateAuthProtocolsEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			['AUTH_PROVIDERS lists "google", but "AUTH_GOOGLE_PROTOCOL" is not set.'],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('refuses a protocol name no protocol has (rule 30 A)', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['google'],
+			AUTH_GOOGLE_PROTOCOL: 'OpenID',
+		});
+
+		validateAuthProtocolsEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_GOOGLE_PROTOCOL" is "OpenID", which no protocol is: use one of'
+					+ ' "kerberos", "ldap", "oauth2", "openid", "password", "saml".',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('refuses a preset no extension brings (rule 7 A)', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['google'],
+			AUTH_GOOGLE_PRESET: 'google',
+		});
+
+		validateAuthProtocolsEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_GOOGLE_PRESET" is "google", which no preset is: no extension'
+					+ ' brings one.',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	describe('with the presets of extensions', () => {
+		const unregisterPresets: (() => void)[] = [];
+
+		beforeEach(() => {
+			unregisterPresets.push(
+				registerAuthProviderPreset('google', {
+					PROTOCOL: 'openid',
+					ISSUER_URL: 'https://accounts.google.com',
+					LABEL: 'Google',
+				}),
+				registerAuthProviderPreset('branded', { LABEL: 'Branded' }),
+			);
+		});
+
+		afterEach(() => {
+			for (const unregisterPreset of unregisterPresets.splice(0)) {
+				unregisterPreset();
+			}
+		});
+
+		test('takes the protocol of the preset alone (rule 7 A)', () => {
+			const env = {
+				AUTH_PROVIDERS: ['google'],
+				AUTH_GOOGLE_PRESET: 'google',
+			};
+
+			vi.mocked(useEnv, { partial: true }).mockReturnValue(env);
+
+			validateAuthProtocolsEnv();
+
+			expect(mockLogger.error).not.toHaveBeenCalled();
+			expect(process.exit).not.toHaveBeenCalled();
+
+			expect(env).toEqual({
+				AUTH_PROVIDERS: ['google'],
+				AUTH_GOOGLE_PRESET: 'google',
+				AUTH_GOOGLE_PROTOCOL: 'openid',
+				AUTH_GOOGLE_ISSUER_URL: 'https://accounts.google.com',
+				AUTH_GOOGLE_LABEL: 'Google',
+			});
+		});
+
+		test('keeps each variable the env sets over the preset (rule 7 A)', () => {
+			const env = {
+				AUTH_PROVIDERS: ['google'],
+				AUTH_GOOGLE_PRESET: 'google',
+				AUTH_GOOGLE_PROTOCOL: 'oauth2',
+				AUTH_GOOGLE_LABEL: 'Work account',
+			};
+
+			vi.mocked(useEnv, { partial: true }).mockReturnValue(env);
+
+			validateAuthProtocolsEnv();
+
+			expect(mockLogger.error).not.toHaveBeenCalled();
+			expect(process.exit).not.toHaveBeenCalled();
+
+			expect(env).toEqual({
+				AUTH_PROVIDERS: ['google'],
+				AUTH_GOOGLE_PRESET: 'google',
+				AUTH_GOOGLE_PROTOCOL: 'oauth2',
+				AUTH_GOOGLE_ISSUER_URL: 'https://accounts.google.com',
+				AUTH_GOOGLE_LABEL: 'Work account',
+			});
+		});
+
+		test('refuses a preset name no extension brings (rule 7 A)', () => {
+			vi.mocked(useEnv, { partial: true }).mockReturnValue({
+				AUTH_PROVIDERS: ['google'],
+				AUTH_GOOGLE_PRESET: 'gogle',
+			});
+
+			validateAuthProtocolsEnv();
+
+			expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+				[
+					'"AUTH_GOOGLE_PRESET" is "gogle", which no preset is: use one of'
+						+ ' "google", "branded".',
+				],
+			]);
+
+			expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+		});
+
+		test('refuses an empty protocol beside a preset (rule 61 B)', () => {
+			vi.mocked(useEnv, { partial: true }).mockReturnValue({
+				AUTH_PROVIDERS: ['google'],
+				AUTH_GOOGLE_PRESET: 'google',
+				AUTH_GOOGLE_PROTOCOL: '',
+			});
+
+			validateAuthProtocolsEnv();
+
+			expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+				[
+					'"AUTH_GOOGLE_PROTOCOL" is empty: unset it to take the protocol'
+						+ ' of its preset "google".',
+				],
+			]);
+
+			expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+		});
+
+		test('casts the strings of a preset like the env (rule 62 A)', () => {
+			unregisterPresets.push(registerAuthProviderPreset('corp', {
+				PROTOCOL: 'openid',
+				ALLOW_PUBLIC_REGISTRATION: 'false',
+				ISSUER_DISCOVERY_MUST_SUCCEED: true,
+			}));
+
+			const env = {
+				AUTH_PROVIDERS: ['corp'],
+				AUTH_CORP_PRESET: 'corp',
+			};
+
+			vi.mocked(useEnv, { partial: true }).mockReturnValue(env);
+
+			validateAuthProtocolsEnv();
+
+			expect(mockLogger.error).not.toHaveBeenCalled();
+			expect(process.exit).not.toHaveBeenCalled();
+
+			expect(env).toEqual({
+				AUTH_PROVIDERS: ['corp'],
+				AUTH_CORP_PRESET: 'corp',
+				AUTH_CORP_PROTOCOL: 'openid',
+				AUTH_CORP_ALLOW_PUBLIC_REGISTRATION: false,
+				AUTH_CORP_ISSUER_DISCOVERY_MUST_SUCCEED: true,
+			});
+		});
+
+		test('refuses a provider neither the env nor its preset protocols', () => {
+			vi.mocked(useEnv, { partial: true }).mockReturnValue({
+				AUTH_PROVIDERS: ['shop'],
+				AUTH_SHOP_PRESET: 'branded',
+			});
+
+			validateAuthProtocolsEnv();
+
+			expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+				[
+					'AUTH_PROVIDERS lists "shop", but neither "AUTH_SHOP_PROTOCOL"'
+						+ ' nor its preset "branded" is set to a protocol.',
+				],
+			]);
+
+			expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+		});
+
+		test('refuses the email provider a preset gives another protocol', () => {
+			vi.mocked(useEnv, { partial: true }).mockReturnValue({
+				AUTH_PROVIDERS: ['email'],
+				AUTH_EMAIL_PRESET: 'google',
+			});
+
+			validateAuthProtocolsEnv();
+
+			expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+				[
+					'"AUTH_EMAIL_PROTOCOL" is "openid", which is not "password": the'
+						+ ' "email" provider logs in with a password.',
+				],
+			]);
+
+			expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+		});
+	});
+});
+
 describe('validateOutOfScopeFeaturesEnv', () => {
-	test('refuses an ldap auth driver left out of the allowed list', () => {
+	test('refuses an ldap auth protocol left out of the allowed list', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['corp'],
-			AUTH_CORP_DRIVER: 'ldap',
+			AUTH_CORP_PROTOCOL: 'ldap',
 			OUT_OF_SCOPE_FEATURES_ALLOWED: [],
 		});
 
 		validateOutOfScopeFeaturesEnv();
 
 		expect(mockLogger.error).toHaveBeenCalledWith(
-			'"AUTH_CORP_DRIVER" Environment Variable is "ldap", a feature out of'
+			'"AUTH_CORP_PROTOCOL" Environment Variable is "ldap", a feature out of'
 				+ ' the tested scope (#619): add "ldap" to'
 				+ ' OUT_OF_SCOPE_FEATURES_ALLOWED to run it untested.',
 		);
@@ -519,10 +943,10 @@ describe('validateOutOfScopeFeaturesEnv', () => {
 		expect(process.exit).toHaveBeenCalledWith(1);
 	});
 
-	test('takes an ldap auth driver named in the allowed list', () => {
+	test('takes an ldap auth protocol named in the allowed list', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['corp'],
-			AUTH_CORP_DRIVER: 'ldap',
+			AUTH_CORP_PROTOCOL: 'ldap',
 			OUT_OF_SCOPE_FEATURES_ALLOWED: [' ldap'],
 		});
 
@@ -532,10 +956,10 @@ describe('validateOutOfScopeFeaturesEnv', () => {
 		expect(process.exit).not.toHaveBeenCalled();
 	});
 
-	test('takes the local driver and an empty provider list', () => {
+	test('takes the password protocol and an empty provider list', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['own'],
-			AUTH_OWN_DRIVER: 'local',
+			AUTH_OWN_PROTOCOL: 'password',
 		});
 
 		validateOutOfScopeFeaturesEnv();
@@ -544,11 +968,11 @@ describe('validateOutOfScopeFeaturesEnv', () => {
 		expect(process.exit).not.toHaveBeenCalled();
 	});
 
-	test('leaves an auth driver that is no feature to the auth setup', () => {
+	test('leaves an auth protocol that is no feature to the auth setup', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['corp', 'own'],
-			AUTH_CORP_DRIVER: 'shares',
-			AUTH_OWN_DRIVER: 'constructor',
+			AUTH_CORP_PROTOCOL: 'shares',
+			AUTH_OWN_PROTOCOL: 'constructor',
 			OUT_OF_SCOPE_FEATURES_ALLOWED: [],
 		});
 
@@ -599,7 +1023,7 @@ describe('validateOutOfScopeFeaturesEnv', () => {
 		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
 			[
 				'"OUT_OF_SCOPE_FEATURES_ALLOWED" Environment Variable names "ldapp",'
-					+ ' which is not one of ldap, oauth2, openid, saml,'
+					+ ' which is not one of ldap, saml,'
 					+ ' websockets-graphql, extensions-auto-reload, shares,'
 					+ ' comments.',
 			],

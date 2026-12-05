@@ -44,14 +44,15 @@ const systemDefaults: Record<string, Partial<Preset>> = {
 		layout: 'cards',
 		layout_query: {
 			cards: {
-				sort: ['email'],
+				sort: ['first_name'],
 			},
 		},
 		layout_options: {
 			cards: {
 				icon: 'account_circle',
 				title: '{{ first_name }} {{ last_name }}',
-				subtitle: '{{ email }}',
+				// Point 25.1 A: an SSO row's value is a subject id, its address the email
+				subtitle: '{{ identities.value }} {{ identities.email }}',
 				size: 4,
 			},
 		},

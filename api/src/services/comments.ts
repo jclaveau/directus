@@ -108,8 +108,10 @@ export class CommentsService extends ItemsService {
 			const collection = item['collection']!;
 			const itemKey = item['item']!;
 
+			// Point 9 A: read with no accountability, by name only, so a role that
+			// can't read identities is still named and no address is mailed
 			const sender = await this.usersService.readOne(this.accountability.user, {
-				fields: ['id', 'first_name', 'last_name', 'email'],
+				fields: ['id', 'first_name', 'last_name'],
 			});
 
 			// Two spellings of one uuid mention one user, who is notified once;
@@ -129,7 +131,18 @@ export class CommentsService extends ItemsService {
 				}
 
 				const user = await this.usersService.readOne(userID, {
-					fields: ['id', 'first_name', 'last_name', 'email', 'role.id'],
+					fields: [
+						'id',
+						'first_name',
+						'last_name',
+						'identities.kind',
+						'identities.value',
+						'identities.email',
+						'identities.primary',
+						'identities.date_created',
+						'identities.id',
+						'role.id',
+					],
 				});
 
 				const accountability: Accountability = {
@@ -167,7 +180,17 @@ export class CommentsService extends ItemsService {
 					);
 
 					const templateData = await usersService.readByQuery({
-						fields: ['id', 'first_name', 'last_name', 'email'],
+						fields: [
+							'id',
+							'first_name',
+							'last_name',
+							'identities.kind',
+							'identities.value',
+							'identities.email',
+							'identities.primary',
+							'identities.date_created',
+							'identities.id',
+						],
 						filter: {
 							id: {
 								_in: mentionedUserIds,

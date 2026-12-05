@@ -103,6 +103,8 @@ describe(oneLine`
 				.send({
 					first_name: 'o2m node user',
 					token: userToken,
+					password: 'user-password',
+					identities: [{ kind: 'email', value: `${userToken}@example.com` }],
 					policies: {
 						create: [{
 							policy: {

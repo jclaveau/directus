@@ -49,7 +49,10 @@ Feature: A count under an o2m read permission counts each parent once
       | method: POST                                  | code: 200 |+
       | path: /users                                  |           |
       | payload:                                      |           |
-      |   email: ag-<run>@example.com                 |           |
+      |   password: user-password                     |           |
+      |   identities:                                 |           |
+      |     - kind: email                             |           |
+      |       value: ag-<run>@example.com             |           |
       |   token: <reader-token>                       |           |
       |   policies:                                   |           |
       |     - policy: <count-policy>                  |           |
@@ -101,7 +104,10 @@ Feature: A count under an o2m read permission counts each parent once
       | method: POST                                  | code: 200 |+
       | path: /users                                  |           |
       | payload:                                      |           |
-      |   email: ag-<run>@example.com                 |           |
+      |   password: user-password                     |           |
+      |   identities:                                 |           |
+      |     - kind: email                             |           |
+      |       value: ag-<run>@example.com             |           |
       |   token: <reader-token>                       |           |
       |   policies:                                   |           |
       |     - policy: <count-policy>                  |           |

@@ -9,17 +9,20 @@ Feature: A user is deleted through a nested write on a related item
 
   Scenario: a member deleted from a team deletes the user
     Given these requests are sent:
-      | request                           | response  |
-      | method: POST                      | code: 200 |+
-      | path: /items/test_sw_user_teams   |           |
-      | payload: {}                       |           |
-      | remember: team                    |           |
-      | method: POST                      | code: 200 |+
-      | path: /users                      |           |
-      | payload:                          |           |
-      |   id: <member>                    |           |
-      |   email: member-<run>@example.com |           |
-      |   sw_user_team: <team>            |           |
+      | request                               | response  |
+      | method: POST                          | code: 200 |+
+      | path: /items/test_sw_user_teams       |           |
+      | payload: {}                           |           |
+      | remember: team                        |           |
+      | method: POST                          | code: 200 |+
+      | path: /users                          |           |
+      | payload:                              |           |
+      |   id: <member>                        |           |
+      |   password: user-password             |           |
+      |   identities:                         |           |
+      |     - kind: email                     |           |
+      |       value: member-<run>@example.com |           |
+      |   sw_user_team: <team>                |           |
     Then these requests get these responses:
       | request                                | response   |
       | method: PATCH                          | code: 200  |+

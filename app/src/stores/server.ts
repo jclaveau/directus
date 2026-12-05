@@ -1,6 +1,5 @@
 import api, { replaceQueue } from '@/api';
-import { AUTH_SSO_DRIVERS, DEFAULT_AUTH_DRIVER, DEFAULT_AUTH_PROVIDER } from '@/constants';
-import { i18n } from '@/lang';
+import { AUTH_SSO_PROTOCOLS } from '@/constants';
 import { AuthProvider } from '@/types/login';
 import formatTitle from '@directus/format-title';
 import { acceptHMRUpdate, defineStore } from 'pinia';
@@ -76,7 +75,6 @@ export type Info = {
 
 export type Auth = {
 	providers: AuthProvider[];
-	disableDefault: boolean;
 };
 
 export const useServerStore = defineStore('serverStore', () => {
@@ -91,23 +89,18 @@ export const useServerStore = defineStore('serverStore', () => {
 
 	const auth = reactive<Auth>({
 		providers: [],
-		disableDefault: false,
 	});
 
 	const providerOptions = computed(() => {
-		const options = auth.providers
-			.filter((provider) => !AUTH_SSO_DRIVERS.includes(provider.driver))
-			.map((provider) => ({ text: formatTitle(provider.name), value: provider.name, driver: provider.driver }));
-
-		if (!auth.disableDefault) {
-			options.unshift({
-				text: i18n.global.t('default_provider'),
-				value: DEFAULT_AUTH_PROVIDER,
-				driver: DEFAULT_AUTH_DRIVER,
+		return auth.providers
+			.filter((provider) => !AUTH_SSO_PROTOCOLS.includes(provider.protocol))
+			.map((provider) => {
+				return {
+					text: formatTitle(provider.name),
+					value: provider.name,
+					protocol: provider.protocol,
+				};
 			});
-		}
-
-		return options;
 	});
 
 	const hydrate = async () => {
@@ -124,7 +117,6 @@ export const useServerStore = defineStore('serverStore', () => {
 		info.uploads = serverInfoResponse.data.data?.uploads;
 
 		auth.providers = authResponse.data.data;
-		auth.disableDefault = authResponse.data.disableDefault;
 
 		if (serverInfoResponse.data.data?.rateLimit !== undefined) {
 			if (serverInfoResponse.data.data?.rateLimit === false) {
@@ -143,7 +135,6 @@ export const useServerStore = defineStore('serverStore', () => {
 		info.project = null;
 
 		auth.providers = [];
-		auth.disableDefault = false;
 	};
 
 	return { info, auth, providerOptions, hydrate, dehydrate };

@@ -27,7 +27,10 @@ Feature: A flow run sees the role of the user who triggered it
       | method: POST                              | code: 200 |+
       | path: /users                              |           |
       | payload:                                  |           |
-      |   email: trigger-<run>@example.com        |           |
+      |   password: user-password                 |           |
+      |   identities:                             |           |
+      |     - kind: email                         |           |
+      |       value: trigger-<run>@example.com    |           |
       |   role: <child-role>                      |           |
       |   token: trigger-<run>                    |           |
       | method: POST                              | code: 200 |+
