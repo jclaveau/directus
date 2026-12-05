@@ -155,15 +155,7 @@ function readCheckoutPayload(
 		});
 	}
 
-	const isAmountUnset = customAmount === undefined || customAmount === null;
-
-	if (!isAmountUnset
-		&& (typeof customAmount !== 'string' || !CHECKOUT_AMOUNT.test(customAmount))) {
-		throw new InvalidPayloadError({
-			reason: '"custom_amount" must be an amount like "14.90",'
-				+ ` got ${JSON.stringify(customAmount)}`,
-		});
-	}
+	const checkedAmount = readCustomAmount(customAmount);
 
 	if (!isAllowedRedirect(redirectUrl, checkoutUrlAllowList)) {
 		throw new InvalidPayloadError({
@@ -175,9 +167,7 @@ function readCheckoutPayload(
 	return {
 		planCode,
 		providerName,
-		customAmount: isAmountUnset
-			? null
-			: customAmount,
+		customAmount: checkedAmount,
 		redirectUrl,
 	};
 }
@@ -214,18 +204,7 @@ async function storePendingCheckout(
 	const { planCode, providerName, customAmount, redirectUrl } = checkoutPayload;
 	const soldPlan = await readSoldPlan(trx, planCode);
 	const planCents = readAmountCents(soldPlan.amount);
-
-	const soldCents = customAmount === null
-		? planCents
-		: readAmountCents(customAmount);
-
-	if (soldCents < planCents) {
-		throw new InvalidPayloadError({
-			reason: `"custom_amount" must be at least`
-				+ ` ${JSON.stringify(formatAmountCents(planCents))},`
-				+ ` got ${JSON.stringify(customAmount)}`,
-		});
-	}
+	const soldCents = readSoldCents(soldPlan.amount, customAmount);
 
 	const storedAmount = soldCents === planCents
 		? null
@@ -436,7 +415,45 @@ export async function readSoldPlan(trx: Knex, planCode: unknown): Promise<SoldPl
 }
 
 // A decimal column: Postgres hands back "9.90", SQLite 9.9.
-function readAmountCents(decimalAmount: number | string): number {
+/** The checkout and its preview read `custom_amount` alike. */
+export function readCustomAmount(customAmount: unknown): string | null {
+	if (customAmount === undefined || customAmount === null) {
+		return null;
+	}
+
+	if (typeof customAmount !== 'string' || !CHECKOUT_AMOUNT.test(customAmount)) {
+		throw new InvalidPayloadError({
+			reason: '"custom_amount" must be an amount like "14.90",'
+				+ ` got ${JSON.stringify(customAmount)}`,
+		});
+	}
+
+	return customAmount;
+}
+
+/** The plan's price, or the custom amount paid above it. */
+export function readSoldCents(
+	planAmount: number | string,
+	customAmount: string | null,
+): number {
+	const planCents = readAmountCents(planAmount);
+
+	const soldCents = customAmount === null
+		? planCents
+		: readAmountCents(customAmount);
+
+	if (soldCents < planCents) {
+		throw new InvalidPayloadError({
+			reason: `"custom_amount" must be at least`
+				+ ` ${JSON.stringify(formatAmountCents(planCents))},`
+				+ ` got ${JSON.stringify(customAmount)}`,
+		});
+	}
+
+	return soldCents;
+}
+
+export function readAmountCents(decimalAmount: number | string): number {
 	return Math.round(Number(decimalAmount) * 100);
 }
 

@@ -2,7 +2,12 @@ import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
 import type { Knex } from 'knex';
 import { addBillingInterval } from '../providers/add-billing-interval.js';
 import { readPlanInterval } from '../sync/sync-subscription.js';
-import { readSoldPlan } from './create-checkout.js';
+import {
+	readAmountCents,
+	readCustomAmount,
+	readSoldCents,
+	readSoldPlan,
+} from './create-checkout.js';
 import {
 	type CreditShare,
 	type CreditTimeUnit,
@@ -21,7 +26,8 @@ export type CheckoutPreview = {
 
 /**
  * What the payer is charged today, before they leave for the provider: the
- * plan's first period, less the unused time of each subscription it ends.
+ * plan's first period, plus the extra paid above its price, less the unused
+ * time of each subscription it ends.
  * Mollie needs a first payment to set the mandate up, Stripe charges nothing
  * while the balance covers the invoice.
  */
@@ -40,11 +46,15 @@ export async function previewCheckout({
 		throw new ForbiddenError();
 	}
 
-	const { plan: planCode, provider: providerName } = (
+	const {
+		plan: planCode,
+		provider: providerName,
+		custom_amount: customAmount,
+	} = (
 		typeof requestBody === 'object' && requestBody !== null
 			? requestBody
 			: {}
-	) as { plan?: unknown; provider?: unknown };
+	) as { plan?: unknown; provider?: unknown; custom_amount?: unknown };
 
 	if (providerName !== 'mollie' && providerName !== 'stripe') {
 		throw new InvalidPayloadError({
@@ -53,8 +63,10 @@ export async function previewCheckout({
 		});
 	}
 
+	const checkedAmount = readCustomAmount(customAmount);
 	const soldPlan = await readSoldPlan(database, planCode);
-	const soldCents = Math.round(Number(soldPlan.amount) * 100);
+	const planCents = readAmountCents(soldPlan.amount);
+	const soldCents = readSoldCents(soldPlan.amount, checkedAmount);
 
 	const {
 		creditCents,
@@ -82,7 +94,13 @@ export async function previewCheckout({
 	return {
 		currency: soldPlan.currency.toUpperCase(),
 		lines: [
-			{ label: soldPlan.name, amount: formatCents(soldCents) },
+			{ label: soldPlan.name, amount: formatCents(planCents) },
+			...soldCents === planCents
+				? []
+				: [{
+					label: 'Extra support',
+					amount: formatCents(soldCents - planCents),
+				}],
 			...creditShares.map((creditShare) => {
 				return {
 					label: labelCreditShare(creditShare, creditTimeUnit),

@@ -665,7 +665,8 @@ export type CheckoutPreview = {
 
 /**
  * What the user sees before leaving for the provider: the plan's first
- * period, each ending subscription's unused time, then what is due today.
+ * period, the extra paid above its price, each ending subscription's unused
+ * time, then what is due today.
  */
 export function composePreviewLines(
 	checkoutPreview: CheckoutPreview,
