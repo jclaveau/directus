@@ -1113,3 +1113,19 @@ runs. 117 A (accept `primary`, answer the 114 B text) rejected: a second way to
 do what PATCH `/users/me/identities/<id>` already does. Nothing to build.
 Memory-only push 8c46319ec2 went green after one rerun of the known
 `assets/concurrency.test.ts` flake.
+
+Rulings 118-122 (jean 2026-12-05 "follow your recos"): 121 A = users
+createMany tells the identities service the account is new, skipping the
+wasted `readFirstIdentityRows` select (102 B, `user-identities.ts` ~367) on
+POST /users/register; a consumer repin follows. The other extra query count
+(+1 on a delete whose junction has ON DELETE SET NULL) comes from #766
+`4252e6ee6b` purge-by-key reading the rows the rule changes: intended, the
+consumer updates its counts (122). 118 A is consumer-side.
+
+121 A built: a users create tells its nested identities they belong to a new
+account (`createdParentKeys`, set by processO2M from ItemsService.createMany's
+inserted keys only), so 102 B reads no identity for it. Tests `decd57e8a5` red
+in CI (unit run 47447086780, bb 47447098007: registration `select` 3 vs 4),
+fix `2c4e92de42` (unit green; bb red on 18 more user-create counts, all -1),
+counts `23812d65d7` green (Check 47450520900 + 47450531906). A user create
+runs one `directus_user_identities` select less (register 4 → 3).
