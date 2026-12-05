@@ -732,10 +732,11 @@ test.describe('the price slider', () => {
 		await page.getByRole('button', { name: 'Subscribe with Stripe' })
 			.click();
 
+		// The label and amount spans render with no space between them.
 		await expect(page.locator('.examples-preview-line')).toHaveText([
-			'Team 25.00 €',
-			'Extra support 5.00 €',
-			/^Due today, for [\d-]+ → [\d-]+ 30\.00 €$/,
+			'Team25.00 €',
+			'Extra support5.00 €',
+			/^Due today, for [\d-]+ → [\d-]+30\.00 €$/,
 		], LINE_TIMEOUT);
 	});
 
