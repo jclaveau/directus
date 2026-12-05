@@ -252,6 +252,75 @@ describe('previewCheckout', () => {
 		});
 	});
 
+	test.each([
+		['13.00', [
+			{ label: 'Basic', amount: '10.00' },
+			{ label: 'Extra support', amount: '3.00' },
+		], '13.00'],
+		['10.00', [{ label: 'Basic', amount: '10.00' }], '10.00'],
+	])('sells %j: the plan, then the extra on its own line', async (
+		customAmount,
+		checkoutLines,
+		dueToday,
+	) => {
+		await expect(previewCheckout({
+			creditTimeUnit: 'day',
+			database,
+			userId: 'user-2',
+			requestBody: {
+				plan: 'basic',
+				provider: 'mollie',
+				custom_amount: customAmount,
+			},
+		})).resolves.toEqual({
+			currency: 'EUR',
+			lines: checkoutLines,
+			due_today: dueToday,
+			due_today_period: { start: '2026-11-13', end: '2026-12-13' },
+		});
+	});
+
+	test('takes the unused time off the custom amount', async () => {
+		await expect(previewCheckout({
+			creditTimeUnit: 'day',
+			database,
+			userId: 'user-1',
+			requestBody: {
+				plan: 'basic',
+				provider: 'mollie',
+				custom_amount: '13.00',
+			},
+		})).resolves.toEqual({
+			currency: 'EUR',
+			lines: [
+				{ label: 'Basic', amount: '10.00' },
+				{ label: 'Extra support', amount: '3.00' },
+				{ label: 'Unused time of plan Basic (18 of 30 days)', amount: '-6.00' },
+			],
+			due_today: '7.00',
+			due_today_period: { start: '2026-11-13', end: '2026-12-13' },
+		});
+	});
+
+	test.each([
+		['9.00', '"custom_amount" must be at least "10.00", got "9.00"'],
+		['13', '"custom_amount" must be an amount like "14.90", got "13"'],
+	])('refuses a custom amount of %j as the checkout does', async (
+		customAmount,
+		refusalReason,
+	) => {
+		await expect(previewCheckout({
+			creditTimeUnit: 'day',
+			database,
+			userId: 'user-2',
+			requestBody: {
+				plan: 'basic',
+				provider: 'mollie',
+				custom_amount: customAmount,
+			},
+		})).rejects.toThrow(new InvalidPayloadError({ reason: refusalReason }));
+	});
+
 	test('refuses a provider it does not know', async () => {
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',

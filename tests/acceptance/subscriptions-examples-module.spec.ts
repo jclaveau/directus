@@ -728,6 +728,17 @@ test.describe('the price slider', () => {
 			.toHaveCount(2);
 	});
 
+	test('the preview lists the plan, then the extra', async ({ page }) => {
+		await page.getByRole('button', { name: 'Subscribe with Stripe' })
+			.click();
+
+		await expect(page.locator('.examples-preview-line')).toHaveText([
+			'Team 25.00 €',
+			'Extra support 5.00 €',
+			/^Due today, for [\d-]+ → [\d-]+ 30\.00 €$/,
+		], LINE_TIMEOUT);
+	});
+
 	test('typing past the end pins the needle there', async ({ page }) => {
 		await page.getByLabel('Amount', { exact: true })
 			.fill('130');
