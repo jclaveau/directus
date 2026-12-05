@@ -2,9 +2,10 @@ import http from 'node:http';
 import https from 'node:https';
 
 // create-providers gives each provider's client only its key, and both clients
-// read `https.request` at each call: this sends those to the fake providers a
-// suite started on BLACKBOX_PROVIDERS_PORT, over plain http so without their agent.
-const REROUTED_HOSTS = ['api.mollie.com', 'api.stripe.com'];
+// read `https.request` at each call, as does the ECB rates fetch: this sends those
+// to the fake providers a suite started on BLACKBOX_PROVIDERS_PORT, over plain
+// http so without their agent.
+const REROUTED_HOSTS = ['api.mollie.com', 'api.stripe.com', 'www.ecb.europa.eu'];
 
 const httpsRequest = https.request;
 

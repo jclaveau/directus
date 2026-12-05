@@ -13,6 +13,8 @@ describe('bundle api', () => {
 			'20261122A-create-invites-table',
 			'20261123A-create-invoices-table',
 			'20261203A-add-plan-features',
+			'20261204A-add-credit-columns',
+			'20261205A-create-exchange-rates-table',
 			'subscriptions-cli',
 			'subscriptions-sync',
 			'subscriptions',
@@ -21,11 +23,14 @@ describe('bundle api', () => {
 
 	test('declares the subscriptions variables on every entry', () => {
 		expect(bundleApi.entries.map((bundleEntry) => bundleEntry.env)).toEqual(
-			Array(10).fill({
+			Array(12).fill({
 				prefix: 'SUBSCRIPTIONS_',
 				vars: {
 					SUBSCRIPTIONS_STRIPE_SECRET_KEY: { type: 'string' },
 					SUBSCRIPTIONS_STRIPE_WEBHOOK_SECRET: { type: 'string' },
+					SUBSCRIPTIONS_STRIPE_PUBLISHABLE_KEY: { type: 'string' },
+					SUBSCRIPTIONS_CHECKOUT_UI: { type: 'string' },
+					SUBSCRIPTIONS_CREDIT_TIME_UNIT: { type: 'string' },
 					SUBSCRIPTIONS_MOLLIE_API_KEY: { type: 'string' },
 					SUBSCRIPTIONS_MOLLIE_WEBHOOK_SECRETS: { type: 'string' },
 					SUBSCRIPTIONS_MOLLIE_ACCESS_TOKEN: { type: 'string' },

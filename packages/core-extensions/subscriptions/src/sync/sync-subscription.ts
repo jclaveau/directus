@@ -12,9 +12,15 @@ import type {
 	ProviderSubscription,
 	SubscriptionProvider,
 } from '../providers/types.js';
+import {
+	type CreditShare,
+	type CreditTimeUnit,
+	readResubscribeCredit,
+} from '../members/read-resubscribe-credit.js';
 import { decideAccess } from './decide-access.js';
 
 export type SubscriptionSync = {
+	creditTimeUnit: CreditTimeUnit;
 	trx: Knex;
 	accessService: AbstractService;
 	subscriptionProvider: SubscriptionProvider;
@@ -51,15 +57,19 @@ type StoredSubscription = {
 	provider_customer_id: string | null;
 	provider_subscription_id: string | null;
 	status: string;
+	current_period_start: Date | number | string | null;
 	current_period_end: Date | number | string | null;
 	cancel_at_period_end: boolean | number;
 	custom_amount: number | string | null;
+	checkout_credit: number | string | null;
+	checkout_exchange_rate: number | null;
 };
 
 type SubscriptionState = {
 	provider_customer_id?: string;
 	provider_subscription_id?: string;
 	status: string;
+	current_period_start?: Date | number | string | null;
 	current_period_end: Date | number | string | null;
 	cancel_at_period_end: boolean;
 };
@@ -80,9 +90,12 @@ const STORED_SUBSCRIPTION_FIELDS = [
 	'provider_customer_id',
 	'provider_subscription_id',
 	'status',
+	'current_period_start',
 	'current_period_end',
 	'cancel_at_period_end',
 	'custom_amount',
+	'checkout_credit',
+	'checkout_exchange_rate',
 ];
 
 /**
@@ -91,6 +104,7 @@ const STORED_SUBSCRIPTION_FIELDS = [
  * `user_updated` keep naming the last real change.
  */
 export async function syncSubscription({
+	creditTimeUnit,
 	trx,
 	accessService,
 	subscriptionProvider,
@@ -151,7 +165,30 @@ export async function syncSubscription({
 		await requestProviderCancel(subscriptionProvider, providerSubscription);
 	}
 
-	const accessDecision = decideAccess(providerSubscription, syncedAt, logger);
+	const creditedSubscription = await capCreditedPeriod(
+		trx,
+		storedSubscription.id,
+		providerSubscription,
+	);
+
+	const creditTakes = isFirstSync && storedSubscription.checkout_credit !== null
+		? await readCreditTakes({
+			creditTimeUnit,
+			trx,
+			creditedSubscription: storedSubscription,
+			currency: subscribedPlan.currency,
+			appliedAt: syncedAt,
+		})
+		: [];
+
+	for (const { creditShare } of creditTakes) {
+		await moveCreditedBeneficiaries(trx, {
+			creditedId: creditShare.subscriptionId,
+			payingId: storedSubscription.id,
+		});
+	}
+
+	const accessDecision = decideAccess(creditedSubscription, syncedAt, logger);
 
 	const syncedAccess = accessDecision === 'keep'
 		? await keepBeneficiaryAccesses({
@@ -172,10 +209,13 @@ export async function syncSubscription({
 		subscriptionState: {
 			provider_customer_id: providerSubscription.customerId,
 			provider_subscription_id: providerSubscription.subscriptionId,
-			status: providerSubscription.status,
-			current_period_end: providerSubscription.currentPeriodEnd,
+			status: creditedSubscription.status,
+			...providerSubscription.currentPeriodStart === undefined
+				? {}
+				: { current_period_start: providerSubscription.currentPeriodStart },
+			current_period_end: creditedSubscription.currentPeriodEnd,
 			cancel_at_period_end: isCancelRequested
-				|| providerSubscription.cancelAtPeriodEnd,
+				|| creditedSubscription.cancelAtPeriodEnd,
 		},
 		eventSource: isCancelRequested
 			? 'user_deleted'
@@ -183,11 +223,190 @@ export async function syncSubscription({
 		writtenAt: syncedAt,
 	});
 
+	// Each credited subscription ends now: its time is paid back.
+	for (const { creditShare, appliedCents } of creditTakes) {
+		// The event holds the credit in the ended subscription's own currency,
+		// which its next credit is read against; partly taken, its share is
+		// rounded up so a later credit never gives a cent twice.
+		const sourceAppliedCents = readSourceAppliedCents(creditShare, appliedCents);
+
+		await revokeBeneficiaryAccesses({
+			trx,
+			accessService,
+			subscriptionId: creditShare.subscriptionId,
+		});
+
+		await trx('subscriptions')
+			.where('id', creditShare.subscriptionId)
+			.update({
+				status: 'canceled',
+				current_period_end: syncedAt,
+				cancel_at_period_end: true,
+				date_updated: syncedAt,
+				user_updated: null,
+			});
+
+		await recordSubscriptionEvent(trx, {
+			subscriptionId: creditShare.subscriptionId,
+			status: 'canceled',
+			currentPeriodEnd: syncedAt,
+			cancelAtPeriodEnd: true,
+			amount: (sourceAppliedCents / 100).toFixed(2),
+			...(creditShare.exchangeRate === null
+				? {}
+				: { exchangeRate: creditShare.exchangeRateId! }),
+			source: 'credit_applied',
+			userId: null,
+			recordedAt: syncedAt,
+		});
+	}
+
 	return {
 		subscription: storedSubscription.id,
-		status: providerSubscription.status,
+		status: creditedSubscription.status,
 		...syncedAccess,
 	};
+}
+
+/**
+ * A subscription whose unused time became a credit ended then: a later sync
+ * of its provider's state, still running to its period end, grants nothing.
+ */
+async function capCreditedPeriod(
+	trx: Knex,
+	subscriptionId: number,
+	providerSubscription: ProviderSubscription,
+): Promise<ProviderSubscription> {
+	const newestCredit = await trx('subscription_events')
+		.select('date_created')
+		.where({ subscription: subscriptionId, source: 'credit_applied' })
+		.orderBy('date_created', 'desc')
+		.first();
+
+	if (newestCredit === undefined) {
+		return providerSubscription;
+	}
+
+	const creditedEnd = new Date(newestCredit.date_created);
+	const { currentPeriodEnd } = providerSubscription;
+
+	return {
+		...providerSubscription,
+		status: 'canceled',
+		cancelAtPeriodEnd: true,
+		currentPeriodEnd: currentPeriodEnd !== null
+			&& currentPeriodEnd < creditedEnd
+			? currentPeriodEnd
+			: creditedEnd,
+	};
+}
+
+type CheckoutCreditRead = {
+	creditTimeUnit: CreditTimeUnit;
+	trx: Knex;
+	creditedSubscription: StoredSubscription;
+	currency: string;
+	appliedAt: Date;
+};
+
+type CreditTake = {
+	creditShare: CreditShare;
+	appliedCents: number;
+};
+
+/**
+ * The checkout promised a credit; the paid subscription now takes it from the
+ * payer's ending subscriptions, oldest first, never past that promise. The
+ * promise was priced at checkout: the time used between checkout and this
+ * first sync (minutes, days on a slow payment) is not charged again.
+ */
+async function readCreditTakes({
+	creditTimeUnit,
+	trx,
+	creditedSubscription,
+	currency,
+	appliedAt,
+}: CheckoutCreditRead): Promise<CreditTake[]> {
+	const { payer } = await trx('subscriptions')
+		.select('payer')
+		.where('id', creditedSubscription.id)
+		.first();
+
+	// knex reads a null payer as `is null`: it would credit strangers' rows.
+	if (payer === null) {
+		return [];
+	}
+
+	const { creditShares } = await readResubscribeCredit(trx, {
+		creditTimeUnit,
+		payerId: payer,
+		currency,
+		creditedAt: appliedAt,
+		checkoutExchangeRate: creditedSubscription.checkout_exchange_rate,
+	});
+
+	let leftCents = Math.round(Number(creditedSubscription.checkout_credit) * 100);
+
+	const creditTakes: CreditTake[] = [];
+
+	for (const creditShare of creditShares) {
+		if (leftCents === 0 || creditShare.subscriptionId === creditedSubscription.id) {
+			continue;
+		}
+
+		const appliedCents = Math.min(leftCents, creditShare.creditCents);
+
+		leftCents -= appliedCents;
+
+		creditTakes.push({ creditShare, appliedCents });
+	}
+
+	return creditTakes;
+}
+
+type BeneficiaryMove = {
+	creditedId: number;
+	payingId: number;
+};
+
+/**
+ * Before the paying subscription grants its beneficiaries: each moved one
+ * keeps its access, moved to the new plan's policy. A user already seated on
+ * both stays behind, and loses the old access with the credited row.
+ */
+async function moveCreditedBeneficiaries(
+	trx: Knex,
+	{ creditedId, payingId }: BeneficiaryMove,
+): Promise<void> {
+	await trx('subscription_beneficiaries')
+		.where('subscription', creditedId)
+		.whereNotNull('user')
+		.whereNotIn(
+			'user',
+			trx('subscription_beneficiaries')
+				.select('user')
+				.where('subscription', payingId)
+				.whereNotNull('user'),
+		)
+		.update({ subscription: payingId });
+}
+
+function readSourceAppliedCents(
+	creditShare: CreditShare,
+	appliedCents: number,
+): number {
+	if (creditShare.exchangeRate === null) {
+		return appliedCents;
+	}
+
+	if (appliedCents === creditShare.creditCents) {
+		return creditShare.sourceCents;
+	}
+
+	return Math.min(
+		creditShare.sourceCents,
+		Math.ceil(appliedCents / creditShare.exchangeRate),
+	);
 }
 
 /**
@@ -595,6 +814,7 @@ async function writeSubscriptionState({
 	await recordSubscriptionEvent(trx, {
 		subscriptionId: storedSubscription.id,
 		status: subscriptionState.status,
+		currentPeriodStart: subscriptionState.current_period_start,
 		currentPeriodEnd: subscriptionState.current_period_end,
 		cancelAtPeriodEnd: subscriptionState.cancel_at_period_end,
 		source: eventSource,
@@ -613,7 +833,8 @@ function holdsSubscriptionState(
 		];
 
 		// The database hands a date and a boolean back in its own type.
-		if (fieldName === 'current_period_end') {
+		if (fieldName === 'current_period_start'
+			|| fieldName === 'current_period_end') {
 			return readPeriodTime(storedValue) === readPeriodTime(fieldValue);
 		}
 

@@ -7,12 +7,15 @@ import { readChosenSubscription } from './cancel/read-chosen-subscription.js';
 import { resumeOwnSubscription } from './cancel/resume-own-subscription.js';
 import {
 	readCheckoutUrlAllowList,
+	readCreditTimeUnit,
 	readSubscriptionsConfig,
 } from './config/read-subscriptions-config.js';
 import { addOwnBeneficiary } from './members/add-own-beneficiary.js';
+import { confirmOwnCheckout } from './members/confirm-own-checkout.js';
 import { createCheckout } from './members/create-checkout.js';
 import { listOwnInvoices } from './members/list-own-invoices.js';
 import { listOwnSubscriptions } from './members/list-own-subscriptions.js';
+import { previewCheckout } from './members/preview-checkout.js';
 import { archivePlan } from './plans/archive-plan.js';
 import { createProviders } from './providers/create-providers.js';
 import type { SubscriptionProviders } from './providers/types.js';
@@ -35,6 +38,7 @@ export const subscriptionsEndpoint = defineEndpoint(
 		};
 
 		const checkoutUrlAllowList = readCheckoutUrlAllowList(env);
+		const creditTimeUnit = readCreditTimeUnit(env);
 
 		router.post('/webhooks/:provider', (request, response, next) => {
 			if (!Buffer.isBuffer(request.body)) {
@@ -96,17 +100,55 @@ export const subscriptionsEndpoint = defineEndpoint(
 			Promise.resolve()
 				.then(() => {
 					return createCheckout({
+						creditTimeUnit,
 						database,
 						enabledProviders: readEnabledProviders(),
 						checkoutUrlAllowList,
 						userId: request.accountability?.user ?? null,
 						requestBody: request.body,
+						logger,
 					});
 				})
 				.then((createdCheckout) => {
 					response.json({ data: createdCheckout });
 				}, next);
 		});
+
+		router.post(
+			'/checkout/preview',
+			(request: AccountableRequest, response, next) => {
+				Promise.resolve()
+					.then(() => {
+						return previewCheckout({
+							creditTimeUnit,
+							database,
+							userId: request.accountability?.user ?? null,
+							requestBody: request.body,
+						});
+					})
+					.then((checkoutPreview) => {
+						response.json({ data: checkoutPreview });
+					}, next);
+			},
+		);
+
+		router.post(
+			'/checkout/confirm',
+			(request: AccountableRequest, response, next) => {
+				Promise.resolve()
+					.then(() => {
+						return confirmOwnCheckout({
+							database,
+							enabledProviders: readEnabledProviders(),
+							userId: request.accountability?.user ?? null,
+							subscriptionId: readChosenSubscription(request.body),
+						});
+					})
+					.then((confirmedCheckout) => {
+						response.json({ data: confirmedCheckout });
+					}, next);
+			},
+		);
 
 		router.post('/cancel', (request: AccountableRequest, response, next) => {
 			Promise.resolve()

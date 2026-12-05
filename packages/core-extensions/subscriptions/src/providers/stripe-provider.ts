@@ -2,10 +2,12 @@ import Stripe from 'stripe';
 import {
 	AbandonedCheckoutError,
 	MissingProviderSubscriptionError,
+	ProviderUnavailableError,
 	WebhookIgnoredError,
 	WebhookRefusedError,
 } from '../errors.js';
 import { readDirectusSubscription } from './read-directus-subscription.js';
+import { readThrownMessage } from './read-thrown-message.js';
 import type {
 	BillingInterval,
 	ProviderBilling,
@@ -22,9 +24,11 @@ const STRIPE_INTERVALS: Record<string, { months: number; days: number }> = {
 	day: { months: 0, days: 1 },
 };
 
+/** `publishableKey` null: a hosted checkout, no in-page form tried. */
 export function createStripeProvider(
 	stripeClient: Stripe,
 	webhookSecret: string,
+	publishableKey: string | null = null,
 ): SubscriptionProvider {
 	return {
 		async verifyWebhook(rawBody, requestHeaders) {
@@ -92,6 +96,7 @@ export function createStripeProvider(
 					? stripeCustomer
 					: stripeCustomer.id,
 				status: stripeSubscription.status,
+				currentPeriodStart: new Date(firstItem.current_period_start * 1000),
 				currentPeriodEnd: new Date(firstItem.current_period_end * 1000),
 				// Stripe's `canceled` is over, even past a scheduled end: its flag
 				// would otherwise keep the access until the period end.
@@ -127,7 +132,12 @@ export function createStripeProvider(
 			return subscriptionId;
 		},
 
-		/** Both metadata name the row: the session's for its expiry. */
+		/**
+		 * Both metadata name the row: the session's for its expiry.
+		 *
+		 * The in-page form first; Stripe refusing its session sends the payer to
+		 * the hosted page. Stripe down there too answers 503.
+		 */
 		async createCheckout({
 			directusSubscription,
 			payerEmail,
@@ -135,14 +145,31 @@ export function createStripeProvider(
 			interval,
 			planName,
 			redirectUrl,
+			creditCents,
 		}) {
 			const checkoutMetadata = {
 				directus_subscription: String(directusSubscription),
 			};
 
-			const checkoutSession = await stripeClient.checkout.sessions.create({
+			// The customer holding the credit: stored, it tells the checkout
+			// reached Stripe, so the credit stays taken.
+			const creditedCustomerId = creditCents === undefined
+				? undefined
+				: await createCreditedCustomer(stripeClient, {
+					payerEmail,
+					creditCents,
+					checkoutMetadata,
+				});
+
+			const customerFields = creditedCustomerId === undefined
+				? {}
+				: { providerCustomerId: creditedCustomerId };
+
+			const sessionParams: Stripe.Checkout.SessionCreateParams = {
 				mode: 'subscription',
-				customer_email: payerEmail,
+				...creditedCustomerId === undefined
+					? { customer_email: payerEmail }
+					: { customer: creditedCustomerId },
 				line_items: [{
 					quantity: 1,
 					price_data: {
@@ -154,9 +181,43 @@ export function createStripeProvider(
 				}],
 				subscription_data: { metadata: checkoutMetadata },
 				metadata: checkoutMetadata,
-				success_url: redirectUrl,
-				cancel_url: redirectUrl,
-			});
+			};
+
+			let inPageRefusal: string | null = null;
+
+			if (publishableKey !== null) {
+				try {
+					const inPageSession = await stripeClient.checkout.sessions.create({
+						...sessionParams,
+						ui_mode: 'elements',
+						return_url: redirectUrl,
+					});
+
+					if (inPageSession.client_secret === null) {
+						throw new Error(
+							`Stripe checkout session ${JSON.stringify(inPageSession.id)}`
+							+ ' has no client secret',
+						);
+					}
+
+					return {
+						clientToken: inPageSession.client_secret,
+						publishableKey,
+						...customerFields,
+					};
+				}
+				catch (sessionError) {
+					inPageRefusal = readThrownMessage(sessionError);
+				}
+			}
+
+			const checkoutSession = await stripeClient.checkout.sessions
+				.create({
+					...sessionParams,
+					success_url: redirectUrl,
+					cancel_url: redirectUrl,
+				})
+				.catch(raiseStripeUnavailable);
 
 			if (checkoutSession.url === null) {
 				throw new Error(
@@ -165,7 +226,7 @@ export function createStripeProvider(
 				);
 			}
 
-			return checkoutSession.url;
+			return { url: checkoutSession.url, inPageRefusal, ...customerFields };
 		},
 
 		async startPaidCheckout({ paymentId }) {
@@ -339,4 +400,40 @@ function readEventSubscriptionId(stripeEvent: Stripe.Event): string {
 		provider: 'stripe',
 		reason: `event type ${JSON.stringify(stripeEvent.type)} is not handled`,
 	});
+}
+
+/** Unreachable, or Stripe's own failure: a 4xx is the request's, thrown as is. */
+function raiseStripeUnavailable(callError: unknown): never {
+	if (callError instanceof Stripe.errors.StripeConnectionError
+		|| callError instanceof Stripe.errors.StripeAPIError) {
+		throw new ProviderUnavailableError({
+			provider: 'stripe',
+			reason: callError.message,
+		});
+	}
+
+	throw callError;
+}
+
+/**
+ * A negative balance is Stripe's credit: its invoices draw on it before they
+ * charge, the first one and, past its amount, the next ones.
+ */
+async function createCreditedCustomer(
+	stripeClient: Stripe,
+	creditedCustomer: {
+		payerEmail: string;
+		creditCents: number;
+		checkoutMetadata: Record<string, string>;
+	},
+): Promise<string> {
+	const stripeCustomer = await stripeClient.customers
+		.create({
+			email: creditedCustomer.payerEmail,
+			balance: -creditedCustomer.creditCents,
+			metadata: creditedCustomer.checkoutMetadata,
+		})
+		.catch(raiseStripeUnavailable);
+
+	return stripeCustomer.id;
 }

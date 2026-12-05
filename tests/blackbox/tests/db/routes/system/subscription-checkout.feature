@@ -509,3 +509,60 @@ Feature: A user checks out a plan, paying its price or more
       | query:                         |   data:                    |
       |   fields: payer,custom_amount  |     payer: null            |
       |                                |     custom_amount: "14.90" |
+
+  Scenario: the preview shows the plan, then the extra on its own line
+    Given the rows of directus_policies:
+      | id          | name         |
+      | <policy218> | Checkout 218 |
+    And the rows of directus_users:
+      | id          | email                 | token           |
+      | <payer_218> | payer-218@example.com | payer-218-token |
+    And the rows of subscription_plans:
+      | id  | code | name  | policy      | amount | currency | interval     |
+      | 218 | b218 | Basic | <policy218> | 10.00  | EUR      | {"months":1} |
+    Then these requests get these responses:
+      | request                               | response                  |
+      | as: payer-218-token                   | code: 200                 |+
+      | method: POST                          | body:                     |
+      | path: /subscriptions/checkout/preview |   data:                   |
+      | payload:                              |     currency: EUR         |
+      |   plan: b218                          |     lines:                |
+      |   provider: mollie                    |       - label: Basic      |
+      |   custom_amount: "13.00"              |         amount: "10.00"   |
+      |                                       |       - label: >-         |
+      |                                       |           Extra support   |
+      |                                       |         amount: "3.00"    |
+      |                                       |     due_today: "13.00"    |
+
+  Scenario: the preview refuses a custom_amount below the plan's price, as the checkout
+    Given the rows of directus_policies:
+      | id          | name         |
+      | <policy219> | Checkout 219 |
+    And the rows of directus_users:
+      | id          | email                 | token           |
+      | <payer_219> | payer-219@example.com | payer-219-token |
+    And the rows of subscription_plans:
+      | id  | code | name  | policy      | amount | currency | interval     |
+      | 219 | b219 | Basic | <policy219> | 10.00  | EUR      | {"months":1} |
+    Then these requests get these responses:
+      | request                               | response                         |
+      | as: payer-219-token                   | code: 400                        |+
+      | method: POST                          | body:                            |
+      | path: /subscriptions/checkout/preview |   errors:                        |
+      | payload:                              |     - message: >-                |
+      |   plan: b219                          |         Invalid payload.         |
+      |   provider: mollie                    |         "custom_amount" must be  |
+      |   custom_amount: "9.00"               |         at least "10.00", got    |
+      |                                       |         "9.00".                  |
+      |                                       |       extensions:                |
+      |                                       |         code: INVALID_PAYLOAD    |
+      | as: payer-219-token                   | code: 400                        |+
+      | method: POST                          | body:                            |
+      | path: /subscriptions/checkout         |   errors:                        |
+      | payload:                              |     - message: >-                |
+      |   plan: b219                          |         Invalid payload.         |
+      |   provider: mollie                    |         "custom_amount" must be  |
+      |   custom_amount: "9.00"               |         at least "10.00", got    |
+      |   redirect_url: >-                    |         "9.00".                  |
+      |     https://shop.example.com/ok       |       extensions:                |
+      |                                       |         code: INVALID_PAYLOAD    |

@@ -4,8 +4,12 @@ import { subscriptionsEndpoint } from './endpoint.js';
 import { subscriptionsHook } from './hook.js';
 import { subscriptionsEnv } from './subscriptions-env.js';
 import { addCheckoutColumns } from './migrations/add-checkout-columns.js';
+import { addCreditColumns } from './migrations/add-credit-columns.js';
 import { addPlanFeatures } from './migrations/add-plan-features.js';
 import { createInvitesTable } from './migrations/create-invites-table.js';
+import {
+	createExchangeRatesTable,
+} from './migrations/create-exchange-rates-table.js';
 import {
 	createInvoicesTable,
 } from './migrations/create-invoices-table.js';
@@ -29,6 +33,8 @@ export default defineBundleApi({
 		createInvitesTable,
 		createInvoicesTable,
 		addPlanFeatures,
+		addCreditColumns,
+		createExchangeRatesTable,
 		subscriptionsCliHook,
 		subscriptionsHook,
 		subscriptionsEndpoint,

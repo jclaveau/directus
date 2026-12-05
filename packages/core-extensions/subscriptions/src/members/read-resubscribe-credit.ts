@@ -1,0 +1,325 @@
+import type { Knex } from 'knex';
+import { convertCreditCents } from './ecb-exchange-rates.js';
+import {
+	isEcbRateDayStale,
+	readEcbRatesOfRow,
+	readNewestEcbRates,
+	type StoredEcbRates,
+} from './stored-exchange-rates.js';
+
+export type CreditTimeUnit = 'second' | 'minute' | 'hour' | 'day';
+
+export const CREDIT_TIME_UNITS: CreditTimeUnit[] = [
+	'second',
+	'minute',
+	'hour',
+	'day',
+];
+
+const CREDIT_TIME_UNIT_MS: Record<CreditTimeUnit, number> = {
+	second: 1_000,
+	minute: 60_000,
+	hour: 3_600_000,
+	day: 86_400_000,
+};
+
+/**
+ * What one ending subscription of the payer still owes them: `sourceCents` in
+ * its own plan's currency, `creditCents` in the sold plan's, at the ECB's
+ * `exchangeRate` when the two differ, read from the day of the stored rate
+ * `exchangeRateId` of the sold currency.
+ */
+export type CreditShare = {
+	subscriptionId: number;
+	planName: string;
+	creditCents: number;
+	sourceCents: number;
+	sourceCurrency: string;
+	exchangeRate: number | null;
+	exchangeRateId: number | null;
+	unusedUnits: number;
+	periodUnits: number;
+};
+
+/** An ending subscription's unused time the sold currency cannot take. */
+export type UncreditedShare = {
+	subscriptionId: number;
+	planName: string;
+	refusalReason: string;
+};
+
+export type ResubscribeCredit = {
+	creditCents: number;
+	creditShares: CreditShare[];
+	uncreditedShares: UncreditedShare[];
+};
+
+type CreditedRow = {
+	id: number;
+	plan_name: string;
+	plan_currency: string;
+	current_period_start: Date | number | string;
+	current_period_end: Date | number | string;
+};
+
+/**
+ * The unused time the payer already paid for, on their subscriptions that end
+ * at their period end, in the sold plan's currency: each one's paid invoices
+ * of its period, times the share of its `creditTimeUnit`s left, less the
+ * credit it already gave: a unit counts as used once whole. A subscription
+ * that still renews gives none: it is not ended behind its payer's back. One
+ * paid in another currency is converted at the
+ * newest stored ECB rates, refused once older than `EXCHANGE_RATE_DAYS_FRESH`
+ * days, or at the day of `checkoutExchangeRate`, the rate a checkout stored:
+ * null when it converted none. A share it cannot convert gives no credit and
+ * says why.
+ */
+export async function readResubscribeCredit(
+	database: Knex,
+	creditQuery: {
+		creditTimeUnit: CreditTimeUnit;
+		payerId: string;
+		currency: string;
+		creditedAt: Date;
+		checkoutExchangeRate?: number | null;
+	},
+): Promise<ResubscribeCredit> {
+	const {
+		creditTimeUnit,
+		payerId,
+		currency,
+		creditedAt,
+		checkoutExchangeRate,
+	} = creditQuery;
+
+	const soldCurrency = currency.toUpperCase();
+
+	const creditedRows: CreditedRow[] = await database('subscriptions')
+		.join('subscription_plans', 'subscription_plans.id', 'subscriptions.plan')
+		.select(
+			'subscriptions.id',
+			'subscription_plans.name as plan_name',
+			'subscription_plans.currency as plan_currency',
+			'subscriptions.current_period_start',
+			'subscriptions.current_period_end',
+		)
+		.where('subscriptions.payer', payerId)
+		.whereNotNull('subscriptions.provider_subscription_id')
+		.whereNotNull('subscriptions.current_period_start')
+		.where('subscriptions.current_period_end', '>', creditedAt)
+		.where((endingQuery) => {
+			endingQuery.where('subscriptions.status', 'canceled')
+				.orWhere('subscriptions.cancel_at_period_end', true);
+		})
+		.orderBy('subscriptions.id');
+
+	const creditShares: CreditShare[] = [];
+	const uncreditedShares: UncreditedShare[] = [];
+	let ecbRatesRead: Promise<StoredEcbRates | null> | undefined;
+
+	for (const creditedRow of creditedRows) {
+		const { sourceCents, unusedUnits, periodUnits } = await readRowCredit(
+			database,
+			creditedRow,
+			{ creditedAt, creditTimeUnit },
+		);
+
+		const sourceCurrency = creditedRow.plan_currency.toUpperCase();
+
+		if (sourceCents <= 0) {
+			continue;
+		}
+
+		if (sourceCurrency === soldCurrency) {
+			creditShares.push({
+				subscriptionId: creditedRow.id,
+				planName: creditedRow.plan_name,
+				creditCents: sourceCents,
+				sourceCents,
+				sourceCurrency,
+				exchangeRate: null,
+				exchangeRateId: null,
+				unusedUnits,
+				periodUnits,
+			});
+
+			continue;
+		}
+
+		ecbRatesRead ??= readCreditEcbRates(database, checkoutExchangeRate);
+
+		try {
+			const ecbRates = await ecbRatesRead;
+
+			refuseUnusableEcbRates({
+				ecbRates,
+				checkoutExchangeRate,
+				foreignCurrency: sourceCurrency === 'EUR'
+					? soldCurrency
+					: sourceCurrency,
+				creditedAt,
+			});
+
+			const { convertedCents, exchangeRate } = convertCreditCents({
+				sourceCents,
+				sourceCurrency,
+				soldCurrency,
+				ecbRates: ecbRates!,
+			});
+
+			// Less than a cent once converted, like a same-currency share of none.
+			if (convertedCents <= 0) {
+				continue;
+			}
+
+			creditShares.push({
+				subscriptionId: creditedRow.id,
+				planName: creditedRow.plan_name,
+				creditCents: convertedCents,
+				sourceCents,
+				sourceCurrency,
+				exchangeRate,
+				exchangeRateId: ecbRates!.rateIds[soldCurrency]!,
+				unusedUnits,
+				periodUnits,
+			});
+		}
+		catch (convertError) {
+			uncreditedShares.push({
+				subscriptionId: creditedRow.id,
+				planName: creditedRow.plan_name,
+				refusalReason: (convertError as Error).message,
+			});
+		}
+	}
+
+	return {
+		creditCents: creditShares.reduce((creditSum, creditShare) => {
+			return creditSum + creditShare.creditCents;
+		}, 0),
+		creditShares,
+		uncreditedShares,
+	};
+}
+
+function readCreditEcbRates(
+	database: Knex,
+	checkoutExchangeRate: number | null | undefined,
+): Promise<StoredEcbRates | null> {
+	if (checkoutExchangeRate === undefined) {
+		return readNewestEcbRates(database);
+	}
+
+	if (checkoutExchangeRate === null) {
+		return Promise.resolve(null);
+	}
+
+	return readEcbRatesOfRow(database, checkoutExchangeRate);
+}
+
+// The day a checkout stored converts whatever its age: the payer was shown it.
+function refuseUnusableEcbRates({
+	ecbRates,
+	checkoutExchangeRate,
+	foreignCurrency,
+	creditedAt,
+}: {
+	ecbRates: StoredEcbRates | null;
+	checkoutExchangeRate: number | null | undefined;
+	foreignCurrency: string;
+	creditedAt: Date;
+}): void {
+	if (checkoutExchangeRate === null) {
+		throw new Error('The checkout converted no other currency');
+	}
+
+	if (ecbRates === null) {
+		throw new Error('No ECB exchange rate is stored yet');
+	}
+
+	if (
+		checkoutExchangeRate === undefined
+		&& isEcbRateDayStale(ecbRates.rateDate, creditedAt)
+	) {
+		throw new Error(`The newest ${JSON.stringify(foreignCurrency)} rate is from`
+			+ ` ${JSON.stringify(ecbRates.rateDate)}`);
+	}
+}
+
+async function readRowCredit(
+	database: Knex,
+	creditedRow: CreditedRow,
+	{ creditedAt, creditTimeUnit }: {
+		creditedAt: Date;
+		creditTimeUnit: CreditTimeUnit;
+	},
+): Promise<{ sourceCents: number; unusedUnits: number; periodUnits: number }> {
+	const periodStart = new Date(creditedRow.current_period_start).getTime();
+	const periodEnd = new Date(creditedRow.current_period_end).getTime();
+
+	if (periodEnd <= periodStart) {
+		return { sourceCents: 0, unusedUnits: 0, periodUnits: 0 };
+	}
+
+	const paidInvoices: { amount: number | string }[] = await database(
+		'subscription_invoices',
+	)
+		.select('amount')
+		.where({ subscription: creditedRow.id, status: 'paid' })
+		.whereBetween('date_issued', [
+			new Date(periodStart),
+			new Date(periodEnd),
+		]);
+
+	const appliedEvents: { amount: number | string | null }[] = await database(
+		'subscription_events',
+	)
+		.select('amount')
+		.where({ subscription: creditedRow.id, source: 'credit_applied' });
+
+	const paidCents = sumAmountCents(paidInvoices);
+	const appliedCents = sumAmountCents(appliedEvents);
+	const unitMs = CREDIT_TIME_UNIT_MS[creditTimeUnit];
+	// A period ending inside a unit counts that unit whole.
+	const periodUnits = Math.ceil((periodEnd - periodStart) / unitMs);
+
+	const usedUnits = Math.max(
+		0,
+		Math.floor((creditedAt.getTime() - periodStart) / unitMs),
+	);
+
+	const unusedUnits = periodUnits - usedUnits;
+
+	return {
+		sourceCents: Math.max(
+			0,
+			Math.floor(paidCents * unusedUnits / periodUnits) - appliedCents,
+		),
+		unusedUnits,
+		periodUnits,
+	};
+}
+
+// A decimal column: Postgres hands back "9.90", SQLite 9.9.
+function sumAmountCents(amountRows: { amount: number | string | null }[]) {
+	return amountRows.reduce((centSum, amountRow) => {
+		return centSum + Math.round(Number(amountRow.amount ?? 0) * 100);
+	}, 0);
+}
+
+/**
+ * The first payment once the credit is taken off: a credit worth whole periods
+ * pushes the first charge past them, the rest comes off the first payment,
+ * which Mollie needs above zero to set up the mandate.
+ */
+export function splitCheckoutCredit(
+	creditTerms: { soldCents: number; creditCents: number },
+): { coveredPeriods: number; firstPaymentCents: number } {
+	const { soldCents, creditCents } = creditTerms;
+	const coveredPeriods = Math.floor(creditCents / soldCents);
+
+	return {
+		coveredPeriods,
+		firstPaymentCents: soldCents - (creditCents - coveredPeriods * soldCents),
+	};
+}

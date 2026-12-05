@@ -251,6 +251,7 @@ export async function startFakeProviders() {
 								resource: 'payment',
 								id: mollieHolding.payment,
 								status: 'paid',
+								createdAt: mollieHolding.paid_at,
 								paidAt: mollieHolding.paid_at,
 							}],
 					},
@@ -451,6 +452,17 @@ export async function startFakeProviders() {
 		return { code: 200, body: composeStripeSession(stripeSession) };
 	}
 
+	// The customer a credited checkout opens, carrying its negative balance.
+	function createStripeCustomer(requestBody: string | null): FakeAnswer {
+		const directusSubscription = new URLSearchParams(requestBody ?? '')
+			.get('metadata[directus_subscription]')!;
+
+		return {
+			code: 200,
+			body: { id: `cus_credit_${directusSubscription}`, object: 'customer' },
+		};
+	}
+
 	function composeStripeSession(stripeSession: StripeSession) {
 		return {
 			id: stripeSession.session,
@@ -478,6 +490,10 @@ export async function startFakeProviders() {
 
 		if (checkoutMatch !== null && requestMethod === 'POST') {
 			return createMollieCheckout(checkoutMatch[1]!, requestBody);
+		}
+
+		if (requestPath === '/v1/customers' && requestMethod === 'POST') {
+			return createStripeCustomer(requestBody as string | null);
 		}
 
 		if (requestPath === '/v1/checkout/sessions' && requestMethod === 'POST') {
@@ -560,6 +576,25 @@ export async function startFakeProviders() {
 				path: requestPath,
 				body: requestBody,
 			});
+		}
+
+		if (`${requestMethod} ${requestPath}`
+			=== 'GET /stats/eurofxref/eurofxref-daily.xml') {
+			providerResponse.writeHead(200, { 'Content-Type': 'text/xml' });
+
+			// Today's: a rate day older than 5 days converts no credit.
+			const rateDate = new Date()
+				.toISOString()
+				.slice(0, 10);
+
+			providerResponse.end([
+				'<?xml version="1.0" encoding="UTF-8"?>',
+				`<gesmes:Envelope><Cube><Cube time='${rateDate}'>`,
+				'<Cube currency=\'USD\' rate=\'1.25\'/>',
+				'</Cube></Cube></gesmes:Envelope>',
+			].join('\n'));
+
+			return;
 		}
 
 		const fakeAnswer = answerProvider(requestMethod, requestPath, requestBody);

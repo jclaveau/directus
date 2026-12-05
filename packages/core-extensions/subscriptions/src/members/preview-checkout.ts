@@ -1,0 +1,171 @@
+import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
+import type { Knex } from 'knex';
+import { addBillingInterval } from '../providers/add-billing-interval.js';
+import { readPlanInterval } from '../sync/sync-subscription.js';
+import {
+	readAmountCents,
+	readCustomAmount,
+	readSoldCents,
+	readSoldPlan,
+} from './create-checkout.js';
+import {
+	type CreditShare,
+	type CreditTimeUnit,
+	readResubscribeCredit,
+	splitCheckoutCredit,
+} from './read-resubscribe-credit.js';
+
+export type CheckoutLine = { label: string; amount: string };
+
+export type CheckoutPreview = {
+	currency: string;
+	lines: CheckoutLine[];
+	due_today: string;
+	due_today_period: { start: string; end: string };
+};
+
+/**
+ * What the payer is charged today, before they leave for the provider: the
+ * plan's first period, plus the extra paid above its price, less the unused
+ * time of each subscription it ends.
+ * Mollie needs a first payment to set the mandate up, Stripe charges nothing
+ * while the balance covers the invoice.
+ */
+export async function previewCheckout({
+	creditTimeUnit,
+	database,
+	userId,
+	requestBody,
+}: {
+	creditTimeUnit: CreditTimeUnit;
+	database: Knex;
+	userId: string | null;
+	requestBody: unknown;
+}): Promise<CheckoutPreview> {
+	if (userId === null) {
+		throw new ForbiddenError();
+	}
+
+	const {
+		plan: planCode,
+		provider: providerName,
+		custom_amount: customAmount,
+	} = (
+		typeof requestBody === 'object' && requestBody !== null
+			? requestBody
+			: {}
+	) as { plan?: unknown; provider?: unknown; custom_amount?: unknown };
+
+	if (providerName !== 'mollie' && providerName !== 'stripe') {
+		throw new InvalidPayloadError({
+			reason: `"provider" must be "mollie" or "stripe",`
+				+ ` got ${JSON.stringify(providerName ?? null)}`,
+		});
+	}
+
+	const checkedAmount = readCustomAmount(customAmount);
+	const soldPlan = await readSoldPlan(database, planCode);
+	const planCents = readAmountCents(soldPlan.amount);
+	const soldCents = readSoldCents(soldPlan.amount, checkedAmount);
+
+	const {
+		creditCents,
+		creditShares,
+		uncreditedShares,
+	} = await readResubscribeCredit(database, {
+		creditTimeUnit,
+		payerId: userId,
+		currency: soldPlan.currency,
+		creditedAt: new Date(),
+	});
+
+	// Mollie charges today the first period the credit does not cover.
+	const { coveredPeriods, firstPaymentCents } = providerName === 'mollie'
+		&& creditCents > 0
+		? splitCheckoutCredit({ soldCents, creditCents })
+		: {
+			coveredPeriods: 0,
+			firstPaymentCents: Math.max(0, soldCents - creditCents),
+		};
+
+	const planInterval = readPlanInterval(soldPlan);
+	const dueStart = addBillingInterval(new Date(), planInterval, coveredPeriods);
+
+	return {
+		currency: soldPlan.currency.toUpperCase(),
+		lines: [
+			{ label: soldPlan.name, amount: formatCents(planCents) },
+			...soldCents === planCents
+				? []
+				: [{
+					label: 'Extra support',
+					amount: formatCents(soldCents - planCents),
+				}],
+			...creditShares.map((creditShare) => {
+				return {
+					label: labelCreditShare(creditShare, creditTimeUnit),
+					amount: formatCents(-creditShare.creditCents),
+				};
+			}),
+			...uncreditedShares.map((uncreditedShare) => {
+				return {
+					label: `Unused time of plan ${uncreditedShare.planName}`
+						+ ` not credited: ${uncreditedShare.refusalReason}`,
+					amount: formatCents(0),
+				};
+			}),
+		],
+		due_today: formatCents(firstPaymentCents),
+		due_today_period: {
+			start: formatDay(dueStart),
+			end: formatDay(addBillingInterval(dueStart, planInterval, 1)),
+		},
+	};
+}
+
+// Minutes and seconds would print counts too long to read.
+const COUNTED_UNIT_NAMES: Partial<Record<CreditTimeUnit, string>> = {
+	hour: 'hours',
+	day: 'days',
+};
+
+/**
+ * Days and hours show the unused count; a credit converted from another
+ * currency shows what it was and at what rate.
+ */
+function labelCreditShare(
+	creditShare: CreditShare,
+	creditTimeUnit: CreditTimeUnit,
+): string {
+	const labelParts: string[] = [];
+	const countedUnitName = COUNTED_UNIT_NAMES[creditTimeUnit];
+
+	if (countedUnitName !== undefined) {
+		labelParts.push(
+			`${creditShare.unusedUnits} of ${creditShare.periodUnits}`
+			+ ` ${countedUnitName}`,
+		);
+	}
+
+	if (creditShare.exchangeRate !== null) {
+		labelParts.push(
+			`${formatCents(creditShare.sourceCents)}`
+			+ ` ${creditShare.sourceCurrency}`
+			+ ` at ${creditShare.exchangeRate.toFixed(4)}`,
+		);
+	}
+
+	const shareLabel = `Unused time of plan ${creditShare.planName}`;
+
+	return labelParts.length === 0
+		? shareLabel
+		: `${shareLabel} (${labelParts.join(', ')})`;
+}
+
+function formatDay(periodDate: Date): string {
+	return periodDate.toISOString().slice(0, 10);
+}
+
+function formatCents(amountCents: number): string {
+	return (amountCents / 100).toFixed(2);
+}

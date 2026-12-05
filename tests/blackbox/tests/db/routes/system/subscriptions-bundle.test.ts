@@ -79,6 +79,7 @@ const BUNDLE_TABLES = [
 	'subscription_managers',
 	'subscriptions',
 	'subscription_plans',
+	'subscription_exchange_rates',
 ];
 
 // The users the features write, as `<prefix>-<id>@example.com` with an `id`
@@ -125,6 +126,10 @@ const mineFeature = loadFeature(
 
 const checkoutFeature = loadFeature(
 	'./tests/db/routes/system/subscription-checkout.feature',
+);
+
+const creditFeature = loadFeature(
+	'./tests/db/routes/system/subscription-resubscribe-credit.feature',
 );
 
 const invitesFeature = loadFeature(
@@ -203,6 +208,9 @@ describe.each(vendors)('%s', (vendor) => {
 				`${MOLLIE_WEBHOOK_SECRET},${MOLLIE_OLD_WEBHOOK_SECRET}`,
 			SUBSCRIPTIONS_STRIPE_SECRET_KEY: 'sk_test_blackbox',
 			SUBSCRIPTIONS_STRIPE_WEBHOOK_SECRET: STRIPE_WEBHOOK_SECRET,
+			// The scenarios pay on the fake pay page; unit tests cover the in-page form.
+			SUBSCRIPTIONS_CHECKOUT_UI: 'hosted',
+			SUBSCRIPTIONS_CREDIT_TIME_UNIT: 'second',
 			BLACKBOX_PROVIDERS_PORT: String(fakeProviders.listeningPort),
 			SUBSCRIPTIONS_CHECKOUT_URL_ALLOW_LIST: 'https://shop.example.com/ok',
 			EMAIL_TRANSPORT: 'smtp',
@@ -1021,13 +1029,15 @@ describe.each(vendors)('%s', (vendor) => {
 			.toEqual({ accessRows: [], syncErrors: [], unansweredPaths: [] });
 	}
 
-	let cliRun: ReturnType<typeof spawnSync> | undefined;
+	let cliRun: { status: number | null; stdout: string; stderr: string }
+		| undefined;
 
-	function runCli(
+	// Not spawnSync: the fake providers a command calls answer from this process.
+	async function runCli(
 		cliArguments: string,
 		variablesTable: { variable: string; value: string }[],
 	) {
-		cliRun = spawnSync('node', [paths.cli, ...cliArguments.split(' ')], {
+		const cliProcess = spawn('node', [paths.cli, ...cliArguments.split(' ')], {
 			cwd: paths.cwd,
 			env: {
 				...vendorEnv,
@@ -1037,12 +1047,37 @@ describe.each(vendors)('%s', (vendor) => {
 			},
 			timeout: 60_000,
 		});
+
+		const stdoutChunks: Buffer[] = [];
+		const stderrChunks: Buffer[] = [];
+
+		cliProcess.stdout.on('data', (outputChunk: Buffer) => {
+			stdoutChunks.push(outputChunk);
+		});
+
+		cliProcess.stderr.on('data', (outputChunk: Buffer) => {
+			stderrChunks.push(outputChunk);
+		});
+
+		const exitStatus = await new Promise<number | null>((resolve, reject) => {
+			cliProcess.on('error', reject);
+			cliProcess.on('close', resolve);
+		});
+
+		cliRun = {
+			status: exitStatus,
+			stdout: Buffer.concat(stdoutChunks)
+				.toString(),
+			stderr: Buffer.concat(stderrChunks)
+				.toString(),
+		};
 	}
 
 	function expectCliExit(exitStatus: string, loggedDocString: string) {
 		expect({
 			status: cliRun?.status,
-			messages: String(cliRun?.stdout)
+			// stderr too: a refused command logs its error there.
+			messages: `${cliRun?.stdout}\n${cliRun?.stderr}`
 				.split('\n')
 				.map(readLogMessage),
 		})
@@ -1087,6 +1122,7 @@ describe.each(vendors)('%s', (vendor) => {
 			seedPendingSubscriptions,
 		],
 		[/^the rows of (\w+):$/, seedRows],
+		[/^this row of (\w+):$/, seedColumnRow],
 		[/^Mollie holds this subscription:$/, holdSubscription],
 		[/^Mollie holds this mandate:$/, holdMandate],
 		[/^Mollie holds this first payment:$/, holdFirstPayment],
@@ -1281,6 +1317,7 @@ describe.each(vendors)('%s', (vendor) => {
 	defineLifecycleFeature(lifecycleFeature);
 	defineLifecycleFeature(mineFeature);
 	defineLifecycleFeature(checkoutFeature);
+	defineLifecycleFeature(creditFeature);
 	defineLifecycleFeature(invitesFeature);
 
 	// Last: the apply drops the sync queue every scenario above relies on.

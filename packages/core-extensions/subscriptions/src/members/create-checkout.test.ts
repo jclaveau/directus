@@ -2,6 +2,11 @@ import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
 import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
+import { addCreditColumns } from '../migrations/add-credit-columns.js';
+import {
+	createExchangeRatesTable,
+} from '../migrations/create-exchange-rates-table.js';
+import { createInvoicesTable } from '../migrations/create-invoices-table.js';
 import {
 	createSubscriptionTables,
 } from '../migrations/create-subscription-tables.js';
@@ -26,8 +31,19 @@ beforeEach(async () => {
 	await database('directus_users')
 		.insert({ id: 'user-1', email: 'payer@example.com' });
 
+	await database.schema.createTable('directus_collections', (table) => {
+		table.string('collection');
+		table.string('icon');
+		table.boolean('hidden');
+		table.integer('sort');
+		table.string('group');
+	});
+
 	await createSubscriptionTables.config.up(database);
 	await addCheckoutColumns.config.up(database);
+	await addCreditColumns.config.up(database);
+	await createInvoicesTable.config.up(database);
+	await createExchangeRatesTable.config.up(database);
 	vi.useFakeTimers({ now: new Date('2026-11-05T00:00:00Z'), toFake: ['Date'] });
 
 	await database('subscription_plans').insert([
@@ -72,9 +88,13 @@ afterEach(async () => {
 describe('createCheckout', () => {
 	test('seats the payer on a pending row, then opens the page', async () => {
 		const stripeCheckout = vi.fn()
-			.mockResolvedValue('https://checkout.stripe.com/c/pay/cs_1');
+			.mockResolvedValue({
+				url: 'https://checkout.stripe.com/c/pay/cs_1',
+				inPageRefusal: null,
+			});
 
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -83,6 +103,7 @@ describe('createCheckout', () => {
 			]),
 			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
 			userId: 'user-1',
+			logger: { warn: vi.fn() },
 			requestBody: {
 				plan: 'pro',
 				provider: 'stripe',
@@ -122,6 +143,74 @@ describe('createCheckout', () => {
 			.toEqual([{ subscription: 1, user: 'user-1' }]);
 	});
 
+	test('stores the rate its credit converted at, for the activation', async () => {
+		await database('subscription_plans').insert({
+			code: 'pro-usd',
+			name: 'Pro USD',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'USD',
+			interval: '{"months":1}',
+			beneficiaries_max: 1,
+			status: 'archived',
+		});
+
+		await database('subscriptions').insert({
+			plan: 4,
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+			payer: 'user-1',
+			provider: 'stripe',
+			provider_subscription_id: 'sub_1',
+			status: 'canceled',
+			cancel_at_period_end: true,
+			current_period_start: new Date('2026-11-01T00:00:00Z'),
+			current_period_end: new Date('2026-12-01T00:00:00Z'),
+		});
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 10,
+			currency: 'USD',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await database('subscription_exchange_rates').insert([
+			{ id: 1, rate_date: '2026-11-04', currency: 'EUR', rate: 1 },
+			{ id: 2, rate_date: '2026-11-04', currency: 'USD', rate: 1.25 },
+		]);
+
+		await createCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['stripe', {
+					createCheckout: vi.fn().mockResolvedValue({
+						url: 'https://checkout.stripe.com/c/pay/cs_1',
+						inPageRefusal: null,
+					}),
+				} as unknown as SubscriptionProvider],
+			]),
+			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
+			userId: 'user-1',
+			logger: { warn: vi.fn() },
+			requestBody: {
+				plan: 'pro',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+			},
+		});
+
+		expect(await database('subscriptions')
+			.select('id', 'checkout_credit', 'checkout_exchange_rate')
+			.where('status', 'pending'))
+			.toEqual([{ id: 2, checkout_credit: 6.92, checkout_exchange_rate: 1 }]);
+	});
+
 	test('reuses the pending row of the same plan and provider', async () => {
 		await database('subscriptions').insert([
 			{
@@ -145,9 +234,13 @@ describe('createCheckout', () => {
 		]);
 
 		const mollieCheckout = vi.fn()
-			.mockResolvedValue('https://www.mollie.com/checkout/tr_1');
+			.mockResolvedValue({
+				url: 'https://www.mollie.com/checkout/tr_1',
+				inPageRefusal: null,
+			});
 
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['mollie', {
@@ -156,6 +249,7 @@ describe('createCheckout', () => {
 			]),
 			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
 			userId: 'user-1',
+			logger: { warn: vi.fn() },
 			requestBody: {
 				plan: 'pro',
 				provider: 'mollie',
@@ -191,14 +285,19 @@ describe('createCheckout', () => {
 		['9.90', null],
 	])('stores a custom_amount of %j as %j', async (customAmount, storedAmount) => {
 		await createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
-					createCheckout: vi.fn().mockResolvedValue('https://pay'),
+					createCheckout: vi.fn().mockResolvedValue({
+						url: 'https://pay',
+						inPageRefusal: null,
+					}),
 				} as unknown as SubscriptionProvider],
 			]),
 			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
 			userId: 'user-1',
+			logger: { warn: vi.fn() },
 			requestBody: {
 				plan: 'pro',
 				provider: 'stripe',
@@ -211,12 +310,439 @@ describe('createCheckout', () => {
 			.toEqual([{ custom_amount: storedAmount }]);
 	});
 
+	test('refuses a second checkout of the credit an open one takes', async () => {
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'stripe',
+				provider_subscription_id: 'sub_1',
+				status: 'canceled',
+				cancel_at_period_end: true,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				date_created: new Date('2026-11-04T00:00:00Z'),
+				date_updated: new Date('2026-11-04T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'mollie',
+				provider_customer_id: 'cst_2',
+				status: 'pending',
+				cancel_at_period_end: false,
+				checkout_credit: 8.58,
+			},
+		]);
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 9.9,
+			currency: 'EUR',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		const stripeCheckout = vi.fn();
+
+		await expect(createCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['stripe', {
+					createCheckout: stripeCheckout,
+				} as unknown as SubscriptionProvider],
+			]),
+			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
+			userId: 'user-1',
+			logger: { warn: vi.fn() },
+			requestBody: {
+				plan: 'pro',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+			},
+		})).rejects.toThrow(new InvalidPayloadError({
+			reason: 'Checkout 2 already takes the credit of subscription 1',
+		}));
+
+		expect(stripeCheckout).not.toHaveBeenCalled();
+
+		expect(await database('subscriptions').select('id', 'status'))
+			.toEqual([
+				{ id: 1, status: 'canceled' },
+				{ id: 2, status: 'pending' },
+			]);
+	});
+
+	test('leaves the credit to a checkout whose provider call failed', async () => {
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'stripe',
+				provider_subscription_id: 'sub_1',
+				status: 'canceled',
+				cancel_at_period_end: true,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				date_created: new Date('2026-11-04T00:00:00Z'),
+				date_updated: new Date('2026-11-04T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'mollie',
+				status: 'pending',
+				cancel_at_period_end: false,
+				checkout_credit: 8.58,
+			},
+		]);
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 9.9,
+			currency: 'EUR',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await expect(createCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['stripe', {
+					createCheckout: vi.fn().mockResolvedValue({
+						url: 'https://checkout.stripe.com/c/pay/cs_3',
+						inPageRefusal: null,
+					}),
+				} as unknown as SubscriptionProvider],
+			]),
+			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
+			userId: 'user-1',
+			logger: { warn: vi.fn() },
+			requestBody: {
+				plan: 'pro',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+			},
+		})).resolves.toEqual({
+			subscription: 3,
+			url: 'https://checkout.stripe.com/c/pay/cs_3',
+		});
+	});
+
+	test('takes the credit again on the pending row it reuses', async () => {
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'stripe',
+				provider_subscription_id: 'sub_1',
+				status: 'canceled',
+				cancel_at_period_end: true,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				date_created: new Date('2026-11-04T00:00:00Z'),
+				date_updated: new Date('2026-11-04T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'stripe',
+				status: 'pending',
+				cancel_at_period_end: false,
+				checkout_credit: 8.58,
+			},
+		]);
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 9.9,
+			currency: 'EUR',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await expect(createCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['stripe', {
+					createCheckout: vi.fn().mockResolvedValue({
+						url: 'https://checkout.stripe.com/c/pay/cs_1',
+						inPageRefusal: null,
+					}),
+				} as unknown as SubscriptionProvider],
+			]),
+			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
+			userId: 'user-1',
+			logger: { warn: vi.fn() },
+			requestBody: {
+				plan: 'pro',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+			},
+		})).resolves.toEqual({
+			subscription: 2,
+			url: 'https://checkout.stripe.com/c/pay/cs_1',
+		});
+	});
+
+	test('refuses a plan seating fewer than the credited subscription', async () => {
+		await database('directus_users')
+			.insert({ id: 'user-2', email: 'friend@example.com' });
+
+		await database('subscription_plans').insert({
+			code: 'solo',
+			name: 'Solo',
+			policy: 'policy-1',
+			amount: 5,
+			currency: 'EUR',
+			interval: '{"months":1}',
+			beneficiaries_max: 1,
+			status: 'active',
+		});
+
+		await database('subscriptions').insert({
+			plan: 1,
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+			payer: 'user-1',
+			provider: 'stripe',
+			provider_subscription_id: 'sub_1',
+			status: 'canceled',
+			cancel_at_period_end: true,
+			current_period_start: new Date('2026-11-01T00:00:00Z'),
+			current_period_end: new Date('2026-12-01T00:00:00Z'),
+		});
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 9.9,
+			currency: 'EUR',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		// A deleted user's row keeps its history, not its seat.
+		await database('subscription_beneficiaries').insert([
+			{ subscription: 1, user: 'user-1' },
+			{ subscription: 1, user: 'user-2' },
+			{ subscription: 1, user: null },
+		]);
+
+		const stripeCheckout = vi.fn();
+
+		await expect(createCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['stripe', {
+					createCheckout: stripeCheckout,
+				} as unknown as SubscriptionProvider],
+			]),
+			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
+			userId: 'user-1',
+			logger: { warn: vi.fn() },
+			requestBody: {
+				plan: 'solo',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+			},
+		})).rejects.toThrow(new InvalidPayloadError({
+			reason: 'Plan "solo" allows 1 beneficiaries, subscriptions [1]'
+				+ ' seat 2',
+		}));
+
+		expect(stripeCheckout).not.toHaveBeenCalled();
+
+		expect(await database('subscriptions').select('id'))
+			.toEqual([{ id: 1 }]);
+	});
+
+	test('seats the payer once, on both the credited and the new row', async () => {
+		await database('directus_users')
+			.insert({ id: 'user-2', email: 'friend@example.com' });
+
+		await database('subscription_plans').insert({
+			code: 'duo',
+			name: 'Duo',
+			policy: 'policy-1',
+			amount: 5,
+			currency: 'EUR',
+			interval: '{"months":1}',
+			beneficiaries_max: 2,
+			status: 'active',
+		});
+
+		await database('subscriptions').insert({
+			plan: 1,
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+			payer: 'user-1',
+			provider: 'stripe',
+			provider_subscription_id: 'sub_1',
+			status: 'canceled',
+			cancel_at_period_end: true,
+			current_period_start: new Date('2026-11-01T00:00:00Z'),
+			current_period_end: new Date('2026-12-01T00:00:00Z'),
+		});
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 9.9,
+			currency: 'EUR',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await database('subscription_beneficiaries').insert([
+			{ subscription: 1, user: 'user-1' },
+			{ subscription: 1, user: 'user-2' },
+		]);
+
+		await expect(createCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['stripe', {
+					createCheckout: vi.fn().mockResolvedValue({
+						url: 'https://checkout.stripe.com/c/pay/cs_1',
+						inPageRefusal: null,
+					}),
+				} as unknown as SubscriptionProvider],
+			]),
+			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
+			userId: 'user-1',
+			logger: { warn: vi.fn() },
+			requestBody: {
+				plan: 'duo',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+			},
+		})).resolves.toEqual({
+			subscription: 2,
+			url: 'https://checkout.stripe.com/c/pay/cs_1',
+		});
+	});
+
+	test('hands the in-page form its client token', async () => {
+		await expect(createCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['stripe', {
+					createCheckout: vi.fn().mockResolvedValue({
+						clientToken: 'cs_1_secret_2',
+						publishableKey: 'pk_test_1',
+					}),
+				} as unknown as SubscriptionProvider],
+			]),
+			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
+			userId: 'user-1',
+			logger: { warn: vi.fn() },
+			requestBody: {
+				plan: 'pro',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+			},
+		})).resolves.toEqual({
+			subscription: 1,
+			client_token: 'cs_1_secret_2',
+			publishable_key: 'pk_test_1',
+		});
+	});
+
+	test('stores the customer the checkout\'s payment is listed under', async () => {
+		await createCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['mollie', {
+					createCheckout: vi.fn().mockResolvedValue({
+						providerCustomerId: 'cst_5',
+						clientToken: 'session_token_5',
+						publishableKey: null,
+					}),
+				} as unknown as SubscriptionProvider],
+			]),
+			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
+			userId: 'user-1',
+			logger: { warn: vi.fn() },
+			requestBody: {
+				plan: 'pro',
+				provider: 'mollie',
+				redirect_url: 'https://shop.example.com/ok',
+			},
+		});
+
+		expect(await database('subscriptions')
+			.select('id', 'status', 'provider_customer_id'))
+			.toEqual([{ id: 1, status: 'pending', provider_customer_id: 'cst_5' }]);
+	});
+
+	test('logs why the provider refused the in-page form', async () => {
+		const checkoutLogger = { warn: vi.fn() };
+
+		await expect(createCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['mollie', {
+					createCheckout: vi.fn().mockResolvedValue({
+						url: 'https://www.mollie.com/checkout/tr_1',
+						inPageRefusal: 'Mollie answered 422 to a session: "Beta"',
+					}),
+				} as unknown as SubscriptionProvider],
+			]),
+			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
+			userId: 'user-1',
+			logger: checkoutLogger,
+			requestBody: {
+				plan: 'pro',
+				provider: 'mollie',
+				redirect_url: 'https://shop.example.com/ok',
+			},
+		})).resolves.toEqual({
+			subscription: 1,
+			url: 'https://www.mollie.com/checkout/tr_1',
+		});
+
+		expect(checkoutLogger.warn).toHaveBeenCalledWith(
+			'"mollie" refused the in-page checkout of subscription 1, sent to its'
+			+ ' page instead: "Mollie answered 422 to a session: \\"Beta\\""',
+		);
+	});
+
 	test('refuses the public', async () => {
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map(),
 			checkoutUrlAllowList: [],
 			userId: null,
+			logger: { warn: vi.fn() },
 			requestBody: {},
 		})).rejects.toThrow(new ForbiddenError());
 	});
@@ -309,6 +835,7 @@ describe('createCheckout', () => {
 		const stripeCheckout = vi.fn();
 
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -318,6 +845,7 @@ describe('createCheckout', () => {
 			]),
 			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
 			userId: 'user-1',
+			logger: { warn: vi.fn() },
 			requestBody,
 		})).rejects.toThrow(new InvalidPayloadError({ reason: refusalReason }));
 
@@ -327,10 +855,12 @@ describe('createCheckout', () => {
 
 	test('reads a body that is no object as an empty one', async () => {
 		await expect(createCheckout({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map(),
 			checkoutUrlAllowList: [],
 			userId: 'user-1',
+			logger: { warn: vi.fn() },
 			requestBody: 'plan=pro',
 		})).rejects.toThrow(new InvalidPayloadError({
 			reason: '"provider" must be one of [], got null',
