@@ -293,14 +293,19 @@ export function createMollieProvider(
 		},
 
 		async findCheckoutPayment({ customerId, directusSubscription }) {
-			for await (const customerPayment of mollieClient.customerPayments
-				.iterate({ customerId })) {
-				if (customerPayment.sequenceType === SequenceType.first
-					&& customerPayment.status === 'paid'
-					&& readDirectusSubscription(customerPayment.metadata)
-					=== directusSubscription) {
-					return customerPayment.id;
+			try {
+				for await (const customerPayment of mollieClient.customerPayments
+					.iterate({ customerId })) {
+					if (customerPayment.sequenceType === SequenceType.first
+						&& customerPayment.status === 'paid'
+						&& readDirectusSubscription(customerPayment.metadata)
+						=== directusSubscription) {
+						return customerPayment.id;
+					}
 				}
+			}
+			catch (paymentsError) {
+				raiseMollieUnavailable(paymentsError);
 			}
 
 			return null;

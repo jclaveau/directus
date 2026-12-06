@@ -405,7 +405,9 @@ function readSourceAppliedCents(
 
 	return Math.min(
 		creditShare.sourceCents,
-		Math.ceil(appliedCents / creditShare.exchangeRate),
+		// 2500 / (1.25 / 1.1) = 2200.0000000000005: the epsilon keeps a quotient
+		// that lands on a whole cent from rounding a cent over it.
+		Math.ceil(appliedCents / creditShare.exchangeRate - 1e-6),
 	);
 }
 

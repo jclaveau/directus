@@ -30,6 +30,12 @@ export function parseEcbRates(ratesXml: string): EcbRates {
 		eurRates[rateCurrency!] = eurRate;
 	}
 
+	// A day of EUR alone would become the newest and refuse every credit.
+	if (Object.keys(eurRates).length === 1) {
+		throw new Error(`The ECB rates of ${JSON.stringify(rateDate)} hold no`
+			+ ` currency rate: ${JSON.stringify(ratesXml.slice(0, 200))}`);
+	}
+
 	return { rateDate, eurRates };
 }
 
@@ -74,7 +80,6 @@ export function fetchEcbRatesXml(): Promise<string> {
 			hostname: ECB_RATES_HOST,
 			path: ECB_RATES_PATH,
 			method: 'GET',
-			timeout: ECB_READ_TIMEOUT_MS,
 		}, (ratesResponse) => {
 			const responseChunks: Buffer[] = [];
 
@@ -98,10 +103,18 @@ export function fetchEcbRatesXml(): Promise<string> {
 			});
 		});
 
-		ratesRequest.on('timeout', () => {
-			ratesRequest.destroy(new Error(`The ECB did not answer within ${
+		// The whole read, not the socket's idle time: a trickle never idles.
+		const readDeadline = setTimeout(() => {
+			// Rejected first: the destroyed response raises its own "aborted".
+			rejectXml(new Error(`The ECB did not answer within ${
 				JSON.stringify(ECB_READ_TIMEOUT_MS)
 			} ms`));
+
+			ratesRequest.destroy();
+		}, ECB_READ_TIMEOUT_MS);
+
+		ratesRequest.on('close', () => {
+			clearTimeout(readDeadline);
 		});
 
 		ratesRequest.on('error', rejectXml);

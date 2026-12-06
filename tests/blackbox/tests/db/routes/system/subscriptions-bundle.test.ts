@@ -83,7 +83,7 @@ const BUNDLE_TABLES = [
 ];
 
 // The users the features write, as `<prefix>-<id>@example.com` with an `id`
-// from 100 to 199.
+// of three digits.
 const SCENARIO_EMAIL_PREFIXES = [
 	'payer',
 	'friend',
@@ -265,9 +265,13 @@ describe.each(vendors)('%s', (vendor) => {
 			.whereIn('version', [
 				'@scalabus/subscriptions:20261105A',
 				'@scalabus/subscriptions:20261107A',
+				'@scalabus/subscriptions:20261113A',
 				'@scalabus/subscriptions:20261121A',
 				'@scalabus/subscriptions:20261122A',
 				'@scalabus/subscriptions:20261123A',
+				'@scalabus/subscriptions:20261203A',
+				'@scalabus/subscriptions:20261204A',
+				'@scalabus/subscriptions:20261205A',
 			])
 			.delete();
 
@@ -292,7 +296,7 @@ describe.each(vendors)('%s', (vendor) => {
 					scenarioEmails.orWhere(
 						'email',
 						'like',
-						`${emailPrefix}-1__@example.com`,
+						`${emailPrefix}-___@example.com`,
 					);
 				}
 			})

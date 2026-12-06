@@ -6,7 +6,8 @@ export type StoredEcbRates = EcbRates & { rateIds: Record<string, number> };
 
 /**
  * A rate day older than this converts no credit, and the sweep may delete it.
- * The ECB skips weekends and holidays: 4 days at most without a new day.
+ * The ECB skips weekends and holidays: 5 days at most without a new day, from
+ * the Thursday before Easter to the Tuesday after it.
  */
 export const EXCHANGE_RATE_DAYS_FRESH = 5;
 

@@ -89,7 +89,7 @@ export async function previewCheckout({
 		};
 
 	const planInterval = readPlanInterval(soldPlan);
-	const dueStart = addBillingInterval(new Date(), planInterval, coveredPeriods);
+	const checkoutDate = new Date();
 
 	return {
 		currency: soldPlan.currency.toUpperCase(),
@@ -117,8 +117,13 @@ export async function previewCheckout({
 		],
 		due_today: formatCents(firstPaymentCents),
 		due_today_period: {
-			start: formatDay(dueStart),
-			end: formatDay(addBillingInterval(dueStart, planInterval, 1)),
+			start: formatDay(
+				addBillingInterval(checkoutDate, planInterval, coveredPeriods),
+			),
+			// From the checkout day, as Mollie's start date: Jan 31 → Mar 31.
+			end: formatDay(
+				addBillingInterval(checkoutDate, planInterval, coveredPeriods + 1),
+			),
 		},
 	};
 }
