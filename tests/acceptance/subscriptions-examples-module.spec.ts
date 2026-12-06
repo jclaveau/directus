@@ -17,8 +17,14 @@ const LINE_TIMEOUT = { timeout: 20_000 };
 
 function readTodayPlusMonth(): string {
 	const renewalDate = new Date();
+	const todayDay = renewalDate.getUTCDate();
 
 	renewalDate.setUTCMonth(renewalDate.getUTCMonth() + 1);
+
+	// Jan 31 renews on Feb 28, as the providers clamp it.
+	if (renewalDate.getUTCDate() !== todayDay) {
+		renewalDate.setUTCDate(0);
+	}
 
 	return renewalDate.toISOString()
 		.slice(0, 10);

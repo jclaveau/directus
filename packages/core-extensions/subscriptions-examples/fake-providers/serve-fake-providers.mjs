@@ -151,12 +151,21 @@ const mollieSubscriptions = new Map();
 /** Stripe subscriptions by id, created once a session is paid. */
 const stripeSubscriptions = new Map();
 
+/** Stripe customers a credited checkout created, holding its credit. */
+const stripeCustomers = new Map();
+
 let eventCount = 0;
 
+// As the providers do: Jan 31 + 1 month is Feb 28, not Mar 3.
 function addMonths(startDate, monthCount) {
 	const shiftedDate = new Date(startDate);
+	const startDay = shiftedDate.getUTCDate();
 
 	shiftedDate.setUTCMonth(shiftedDate.getUTCMonth() + monthCount);
+
+	if (shiftedDate.getUTCDate() !== startDay) {
+		shiftedDate.setUTCDate(0);
+	}
 
 	return shiftedDate;
 }
@@ -560,13 +569,14 @@ function createStripeSession(requestText) {
 	];
 
 	const sessionId = `cs_examples_${checkoutId}`;
+	const creditedCustomer = stripeCustomers.get(sessionForm['customer']);
 
 	const payHolding = {
 		provider: 'stripe',
 		payment: sessionId,
-		customer: `cus_examples_${checkoutId}`,
+		customer: creditedCustomer?.id ?? `cus_examples_${checkoutId}`,
 		subscription: `sub_examples_${checkoutId}`,
-		email: sessionForm['customer_email'] ?? null,
+		email: sessionForm['customer_email'] ?? creditedCustomer?.email ?? null,
 		status: 'open',
 		amount: (
 			Number(sessionForm[`${pricePrefix}[unit_amount]`]) / 100
@@ -587,6 +597,26 @@ function createStripeSession(requestText) {
 	payHoldings.set(sessionId, payHolding);
 
 	return { code: 200, body: composeStripeSession(payHolding) };
+}
+
+function createStripeCustomer(requestText) {
+	const customerForm = parseStripeForm(requestText);
+
+	const stripeCustomer = {
+		id: `cus_examples_credit_${stripeCustomers.size + 1}`,
+		object: 'customer',
+		livemode: false,
+		email: customerForm['email'] ?? null,
+		balance: Number(customerForm['balance'] ?? 0),
+		metadata: {
+			directus_subscription:
+				customerForm['metadata[directus_subscription]'] ?? null,
+		},
+	};
+
+	stripeCustomers.set(stripeCustomer.id, stripeCustomer);
+
+	return { code: 200, body: stripeCustomer };
 }
 
 function answerStripeSubscription(subscriptionId, requestText) {
@@ -650,6 +680,10 @@ function answerStripeInvoices(requestQuery) {
 function answerStripe(requestMethod, requestPath, requestQuery, requestText) {
 	if (requestMethod === 'POST' && requestPath === '/v1/checkout/sessions') {
 		return createStripeSession(requestText);
+	}
+
+	if (requestMethod === 'POST' && requestPath === '/v1/customers') {
+		return createStripeCustomer(requestText);
 	}
 
 	if (requestMethod === 'GET' && requestPath === '/v1/invoices') {
