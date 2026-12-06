@@ -320,7 +320,7 @@ describe('readResubscribeCredit', () => {
 			payerId: 'user-1',
 			currency: 'EUR',
 			creditedAt: new Date('2026-11-13T00:00:00Z'),
-			checkoutExchangeRate: 1,
+			checkoutExchangeRateId: 1,
 		})).resolves.toEqual({
 			creditCents: 500,
 			creditShares: [
@@ -407,7 +407,7 @@ describe('readResubscribeCredit', () => {
 		],
 	])('credits nothing it cannot convert, saying why: %#', async (
 		storedRates,
-		checkoutExchangeRate,
+		checkoutExchangeRateId,
 		refusalReason,
 	) => {
 		await database('subscriptions').insert({
@@ -441,7 +441,7 @@ describe('readResubscribeCredit', () => {
 			payerId: 'user-1',
 			currency: 'EUR',
 			creditedAt: new Date('2026-11-13T00:00:00Z'),
-			checkoutExchangeRate,
+			checkoutExchangeRateId,
 		})).resolves.toEqual({
 			creditCents: 0,
 			creditShares: [],

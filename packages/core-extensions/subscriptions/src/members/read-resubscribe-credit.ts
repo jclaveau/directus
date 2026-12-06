@@ -70,7 +70,7 @@ type CreditedRow = {
  * that still renews gives none: it is not ended behind its payer's back. One
  * paid in another currency is converted at the
  * newest stored ECB rates, refused once older than `EXCHANGE_RATE_DAYS_FRESH`
- * days, or at the day of `checkoutExchangeRate`, the rate a checkout stored:
+ * days, or at the day of `checkoutExchangeRateId`, the rate a checkout stored:
  * null when it converted none. A share it cannot convert gives no credit and
  * says why.
  */
@@ -81,7 +81,7 @@ export async function readResubscribeCredit(
 		payerId: string;
 		currency: string;
 		creditedAt: Date;
-		checkoutExchangeRate?: number | null;
+		checkoutExchangeRateId?: number | null;
 	},
 ): Promise<ResubscribeCredit> {
 	const {
@@ -89,7 +89,7 @@ export async function readResubscribeCredit(
 		payerId,
 		currency,
 		creditedAt,
-		checkoutExchangeRate,
+		checkoutExchangeRateId,
 	} = creditQuery;
 
 	const soldCurrency = currency.toUpperCase();
@@ -146,14 +146,14 @@ export async function readResubscribeCredit(
 			continue;
 		}
 
-		ecbRatesRead ??= readCreditEcbRates(database, checkoutExchangeRate);
+		ecbRatesRead ??= readCreditEcbRates(database, checkoutExchangeRateId);
 
 		try {
 			const ecbRates = await ecbRatesRead;
 
 			refuseUnusableEcbRates({
 				ecbRates,
-				checkoutExchangeRate,
+				checkoutExchangeRateId,
 				foreignCurrency: sourceCurrency === 'EUR'
 					? soldCurrency
 					: sourceCurrency,
@@ -204,32 +204,32 @@ export async function readResubscribeCredit(
 
 function readCreditEcbRates(
 	database: Knex,
-	checkoutExchangeRate: number | null | undefined,
+	checkoutExchangeRateId: number | null | undefined,
 ): Promise<StoredEcbRates | null> {
-	if (checkoutExchangeRate === undefined) {
+	if (checkoutExchangeRateId === undefined) {
 		return readNewestEcbRates(database);
 	}
 
-	if (checkoutExchangeRate === null) {
+	if (checkoutExchangeRateId === null) {
 		return Promise.resolve(null);
 	}
 
-	return readEcbRatesOfRow(database, checkoutExchangeRate);
+	return readEcbRatesOfRow(database, checkoutExchangeRateId);
 }
 
 // The day a checkout stored converts whatever its age: the payer was shown it.
 function refuseUnusableEcbRates({
 	ecbRates,
-	checkoutExchangeRate,
+	checkoutExchangeRateId,
 	foreignCurrency,
 	creditedAt,
 }: {
 	ecbRates: StoredEcbRates | null;
-	checkoutExchangeRate: number | null | undefined;
+	checkoutExchangeRateId: number | null | undefined;
 	foreignCurrency: string;
 	creditedAt: Date;
 }): void {
-	if (checkoutExchangeRate === null) {
+	if (checkoutExchangeRateId === null) {
 		throw new Error('The checkout converted no other currency');
 	}
 
@@ -238,7 +238,7 @@ function refuseUnusableEcbRates({
 	}
 
 	if (
-		checkoutExchangeRate === undefined
+		checkoutExchangeRateId === undefined
 		&& isEcbRateDayStale(ecbRates.rateDate, creditedAt)
 	) {
 		throw new Error(`The newest ${JSON.stringify(foreignCurrency)} rate is from`

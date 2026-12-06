@@ -21,7 +21,7 @@ export type SubscriptionEvent = {
 	 * A converted `credit_applied` event's stored ECB rate of the sold currency:
 	 * its day's rates give the conversion.
 	 */
-	exchangeRate?: number;
+	exchangeRateId?: number;
 	source: SubscriptionEventSource;
 	userId: string | null;
 	recordedAt: Date;
@@ -47,9 +47,9 @@ export async function recordSubscriptionEvent(
 		...subscriptionEvent.amount === undefined
 			? {}
 			: { amount: subscriptionEvent.amount },
-		...subscriptionEvent.exchangeRate === undefined
+		...subscriptionEvent.exchangeRateId === undefined
 			? {}
-			: { exchange_rate: subscriptionEvent.exchangeRate },
+			: { exchange_rate: subscriptionEvent.exchangeRateId },
 	});
 }
 

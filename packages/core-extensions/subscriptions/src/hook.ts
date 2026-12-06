@@ -386,7 +386,7 @@ export const subscriptionsHook = defineHook(
 
 		// A new install converts no credit until the first hourly run otherwise.
 		init('app.after', () => {
-			syncEmptyExchangeRates().catch((bootError: unknown) => {
+			syncExchangeRatesWhileEmpty().catch((bootError: unknown) => {
 				logger.error(
 					'The exchange rates could not be read at boot, synced next hour:'
 					+ ` ${JSON.stringify((bootError as Error).message)}`,
@@ -394,12 +394,12 @@ export const subscriptionsHook = defineHook(
 			});
 		});
 
-		async function syncEmptyExchangeRates(): Promise<void> {
-			const storedRate = await database('subscription_exchange_rates')
+		async function syncExchangeRatesWhileEmpty(): Promise<void> {
+			const anyStoredRate = await database('subscription_exchange_rates')
 				.select('id')
 				.first();
 
-			if (storedRate === undefined) {
+			if (anyStoredRate === undefined) {
 				await syncExchangeRates({
 					database,
 					fetchRatesXml: fetchEcbRatesXml,

@@ -51,7 +51,7 @@ type SoldPlan = {
 	beneficiaries_max: number;
 };
 
-type CreditTake = {
+type CheckoutCreditTake = {
 	payerId: string;
 	reusedRowId: number | null;
 	creditedIds: number[];
@@ -229,7 +229,7 @@ async function storePendingCheckout(
 		: formatAmountCents(creditCents);
 
 	// Its activation converts at this rate's day, however old by then.
-	const checkoutExchangeRate = creditShares.find((creditShare) => {
+	const checkoutExchangeRateId = creditShares.find((creditShare) => {
 		return creditShare.exchangeRateId !== null;
 	})?.exchangeRateId ?? null;
 
@@ -244,7 +244,7 @@ async function storePendingCheckout(
 		.whereNull('provider_subscription_id')
 		.first();
 
-	const creditTake: CreditTake = {
+	const checkoutCreditTake: CheckoutCreditTake = {
 		payerId: userId,
 		reusedRowId: pendingRow?.id ?? null,
 		creditedIds: creditShares
@@ -256,9 +256,9 @@ async function storePendingCheckout(
 			}),
 	};
 
-	if (creditTake.creditedIds.length > 0) {
-		await refuseTakenCredit(trx, creditTake);
-		await refuseUnseatedBeneficiaries(trx, soldPlan, creditTake);
+	if (checkoutCreditTake.creditedIds.length > 0) {
+		await refuseTakenCredit(trx, checkoutCreditTake);
+		await refuseUnseatedBeneficiaries(trx, soldPlan, checkoutCreditTake);
 	}
 
 	let directusSubscription: number;
@@ -271,7 +271,7 @@ async function storePendingCheckout(
 				payer: userId,
 				custom_amount: storedAmount,
 				checkout_credit: checkoutCredit,
-				checkout_exchange_rate: checkoutExchangeRate,
+				checkout_exchange_rate: checkoutExchangeRateId,
 			},
 		});
 
@@ -290,7 +290,7 @@ async function storePendingCheckout(
 			.update({
 				custom_amount: storedAmount,
 				checkout_credit: checkoutCredit,
-				checkout_exchange_rate: checkoutExchangeRate,
+				checkout_exchange_rate: checkoutExchangeRateId,
 				date_updated: new Date(),
 			});
 	}
@@ -318,7 +318,7 @@ async function storePendingCheckout(
  */
 async function refuseTakenCredit(
 	trx: Knex,
-	{ payerId, reusedRowId, creditedIds }: CreditTake,
+	{ payerId, reusedRowId, creditedIds }: CheckoutCreditTake,
 ): Promise<void> {
 	const takingCheckout = await trx('subscriptions')
 		.select('id')
@@ -350,7 +350,7 @@ async function refuseTakenCredit(
 async function refuseUnseatedBeneficiaries(
 	trx: Knex,
 	soldPlan: SoldPlan,
-	{ payerId, creditedIds }: CreditTake,
+	{ payerId, creditedIds }: CheckoutCreditTake,
 ): Promise<void> {
 	const creditedBeneficiaries = await trx('subscription_beneficiaries')
 		.distinct('user')

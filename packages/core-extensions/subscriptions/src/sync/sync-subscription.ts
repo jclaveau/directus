@@ -165,7 +165,7 @@ export async function syncSubscription({
 		await requestProviderCancel(subscriptionProvider, providerSubscription);
 	}
 
-	const creditedSubscription = await capCreditedPeriod(
+	const cappedSubscription = await capCreditedPeriod(
 		trx,
 		storedSubscription.id,
 		providerSubscription,
@@ -175,7 +175,7 @@ export async function syncSubscription({
 		? await readCreditTakes({
 			creditTimeUnit,
 			trx,
-			creditedSubscription: storedSubscription,
+			payingSubscription: storedSubscription,
 			currency: subscribedPlan.currency,
 			appliedAt: syncedAt,
 		})
@@ -188,7 +188,7 @@ export async function syncSubscription({
 		});
 	}
 
-	const accessDecision = decideAccess(creditedSubscription, syncedAt, logger);
+	const accessDecision = decideAccess(cappedSubscription, syncedAt, logger);
 
 	const syncedAccess = accessDecision === 'keep'
 		? await keepBeneficiaryAccesses({
@@ -209,13 +209,13 @@ export async function syncSubscription({
 		subscriptionState: {
 			provider_customer_id: providerSubscription.customerId,
 			provider_subscription_id: providerSubscription.subscriptionId,
-			status: creditedSubscription.status,
+			status: cappedSubscription.status,
 			...providerSubscription.currentPeriodStart === undefined
 				? {}
 				: { current_period_start: providerSubscription.currentPeriodStart },
-			current_period_end: creditedSubscription.currentPeriodEnd,
+			current_period_end: cappedSubscription.currentPeriodEnd,
 			cancel_at_period_end: isCancelRequested
-				|| creditedSubscription.cancelAtPeriodEnd,
+				|| cappedSubscription.cancelAtPeriodEnd,
 		},
 		eventSource: isCancelRequested
 			? 'user_deleted'
@@ -254,7 +254,7 @@ export async function syncSubscription({
 			amount: (sourceAppliedCents / 100).toFixed(2),
 			...(creditShare.exchangeRate === null
 				? {}
-				: { exchangeRate: creditShare.exchangeRateId! }),
+				: { exchangeRateId: creditShare.exchangeRateId! }),
 			source: 'credit_applied',
 			userId: null,
 			recordedAt: syncedAt,
@@ -263,7 +263,7 @@ export async function syncSubscription({
 
 	return {
 		subscription: storedSubscription.id,
-		status: creditedSubscription.status,
+		status: cappedSubscription.status,
 		...syncedAccess,
 	};
 }
@@ -304,7 +304,7 @@ async function capCreditedPeriod(
 type CheckoutCreditRead = {
 	creditTimeUnit: CreditTimeUnit;
 	trx: Knex;
-	creditedSubscription: StoredSubscription;
+	payingSubscription: StoredSubscription;
 	currency: string;
 	appliedAt: Date;
 };
@@ -323,13 +323,13 @@ type CreditTake = {
 async function readCreditTakes({
 	creditTimeUnit,
 	trx,
-	creditedSubscription,
+	payingSubscription,
 	currency,
 	appliedAt,
 }: CheckoutCreditRead): Promise<CreditTake[]> {
 	const { payer } = await trx('subscriptions')
 		.select('payer')
-		.where('id', creditedSubscription.id)
+		.where('id', payingSubscription.id)
 		.first();
 
 	// knex reads a null payer as `is null`: it would credit strangers' rows.
@@ -342,21 +342,24 @@ async function readCreditTakes({
 		payerId: payer,
 		currency,
 		creditedAt: appliedAt,
-		checkoutExchangeRate: creditedSubscription.checkout_exchange_rate,
+		checkoutExchangeRateId: payingSubscription.checkout_exchange_rate,
 	});
 
-	let leftCents = Math.round(Number(creditedSubscription.checkout_credit) * 100);
+	let untakenCreditCents = Math.round(
+		Number(payingSubscription.checkout_credit) * 100,
+	);
 
 	const creditTakes: CreditTake[] = [];
 
 	for (const creditShare of creditShares) {
-		if (leftCents === 0 || creditShare.subscriptionId === creditedSubscription.id) {
+		if (untakenCreditCents === 0
+			|| creditShare.subscriptionId === payingSubscription.id) {
 			continue;
 		}
 
-		const appliedCents = Math.min(leftCents, creditShare.creditCents);
+		const appliedCents = Math.min(untakenCreditCents, creditShare.creditCents);
 
-		leftCents -= appliedCents;
+		untakenCreditCents -= appliedCents;
 
 		creditTakes.push({ creditShare, appliedCents });
 	}
