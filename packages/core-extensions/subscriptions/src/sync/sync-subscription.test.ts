@@ -2273,6 +2273,118 @@ describe('syncSubscription with a checkout credit', () => {
 	});
 
 	test(oneLine`
+		records a partly taken credit converted back to the whole cent it
+		lands on
+	`, async () => {
+		await database('subscription_exchange_rates').insert([
+			{ id: 1, rate_date: '2026-11-04', currency: 'EUR', rate: 1 },
+			{ id: 2, rate_date: '2026-11-04', currency: 'GBP', rate: 1.1 },
+			{ id: 3, rate_date: '2026-11-04', currency: 'USD', rate: 1.25 },
+		]);
+
+		await database('subscription_plans').insert([
+			{
+				code: 'pro',
+				name: 'Pro',
+				policy: 'policy-1',
+				amount: 40,
+				currency: 'USD',
+				interval: '{"months":1}',
+				beneficiaries_max: 1,
+			},
+			{
+				code: 'old',
+				name: 'Old',
+				policy: 'policy-1',
+				amount: 50,
+				currency: 'GBP',
+				interval: '{"months":1}',
+				beneficiaries_max: 1,
+			},
+		]);
+
+		await database('subscriptions').insert([
+			{
+				plan: 2,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'stripe',
+				provider_subscription_id: 'sub_old',
+				status: 'active',
+				cancel_at_period_end: true,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'mollie',
+				status: 'pending',
+				checkout_credit: '25.00',
+				checkout_exchange_rate: 3,
+				cancel_at_period_end: false,
+			},
+		]);
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 50,
+			currency: 'GBP',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await database('subscription_managers').insert([
+			{ subscription: 1, user: 'user-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		await database('subscription_beneficiaries').insert([
+			{ subscription: 1, user: 'user-1', access: 'access-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		await syncSubscription({
+			creditTimeUnit: 'day',
+			trx: database,
+			subscriptionProvider: {} as SubscriptionProvider,
+			logger: { warn: vi.fn(), error: vi.fn() },
+			accessService: {
+				createOne: vi.fn().mockResolvedValue('access-2'),
+				deleteOne: vi.fn(),
+			} as unknown as AbstractService,
+			providerName: 'mollie',
+			providerSubscription: {
+				subscriptionId: 'sub_new',
+				customerId: 'cst_1',
+				status: 'active',
+				currentPeriodStart: new Date('2026-11-13T00:00:00Z'),
+				currentPeriodEnd: new Date('2026-12-13T00:00:00Z'),
+				cancelAtPeriodEnd: false,
+				directusSubscription: 2,
+				billing: {
+					amountCents: 4000,
+					currency: 'USD',
+					interval: { months: 1, days: 0 },
+				},
+			},
+			syncedAt: new Date('2026-11-13T00:00:00Z'),
+		});
+
+		// 25.00 USD / (1.25 / 1.1) = 22.000000000000004 GBP in floats.
+		expect(await database('subscription_events')
+			.select('subscription', 'amount', 'exchange_rate')
+			.where('source', 'credit_applied'))
+			.toEqual([{ subscription: 1, amount: 22, exchange_rate: 3 }]);
+	});
+
+	test(oneLine`
 		keeps a credited subscription ended when its provider still runs
 		it
 	`, async () => {

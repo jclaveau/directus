@@ -31,6 +31,13 @@ describe('parseEcbRates', () => {
 			new Error('The ECB rates hold no dated rate: "<html>Maintenance</html>"'),
 		);
 	});
+
+	test('refuses a dated page holding no currency rate', () => {
+		expect(() => {
+			parseEcbRates('<Cube time=\'2026-12-04\'><Cube rate=\'1\' currency=\'USD\'/>');
+		}).toThrow(new Error('The ECB rates of "2026-12-04" hold no currency rate:'
+			+ ' "<Cube time=\'2026-12-04\'><Cube rate=\'1\' currency=\'USD\'/>"'));
+	});
 });
 
 describe('convertCreditCents', () => {
@@ -118,4 +125,51 @@ describe('fetchEcbRatesXml', () => {
 			ratesServer.close(resolveClose);
 		});
 	});
+
+	test('gives up on an answer still trickling in after 5 s', async () => {
+		const ratesServer = createServer((_ratesRequest, ratesResponse) => {
+			ratesResponse.writeHead(200);
+
+			const trickleTimer = setInterval(() => {
+				ratesResponse.write('<');
+			}, 1000);
+
+			const endTimer = setTimeout(() => {
+				ratesResponse.end();
+			}, 8000);
+
+			ratesResponse.on('close', () => {
+				clearInterval(trickleTimer);
+				clearTimeout(endTimer);
+			});
+		});
+
+		await new Promise<void>((resolveListen) => {
+			ratesServer.listen(0, '127.0.0.1', resolveListen);
+		});
+
+		const serverPort = (ratesServer.address() as AddressInfo).port;
+
+		vi.spyOn(https, 'request').mockImplementation(((
+			requestOptions: http.RequestOptions,
+			responseCallback: (response: http.IncomingMessage) => void,
+		) => {
+			return http.request({
+				...requestOptions,
+				protocol: 'http:',
+				hostname: '127.0.0.1',
+				port: serverPort,
+			}, responseCallback);
+		}) as typeof https.request);
+
+		await expect(fetchEcbRatesXml()).rejects.toThrow(
+			new Error('The ECB did not answer within 5000 ms'),
+		);
+
+		ratesServer.closeAllConnections();
+
+		await new Promise((resolveClose) => {
+			ratesServer.close(resolveClose);
+		});
+	}, 15_000);
 });

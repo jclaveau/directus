@@ -302,6 +302,49 @@ describe('previewCheckout', () => {
 		});
 	});
 
+	test('ends the due period on the day Mollie starts charging', async () => {
+		vi.setSystemTime(new Date('2027-01-31T00:00:00Z'));
+
+		await database('subscriptions').insert({
+			plan: 1,
+			date_created: new Date('2027-01-31T00:00:00Z'),
+			date_updated: new Date('2027-01-31T00:00:00Z'),
+			payer: 'user-1',
+			provider: 'stripe',
+			provider_subscription_id: 'sub_2',
+			status: 'canceled',
+			cancel_at_period_end: true,
+			current_period_start: new Date('2027-01-31T00:00:00Z'),
+			current_period_end: new Date('2027-02-28T00:00:00Z'),
+		});
+
+		await database('subscription_invoices').insert({
+			subscription: 2,
+			provider: 'stripe',
+			provider_reference: 'in_2',
+			status: 'paid',
+			amount: 6,
+			currency: 'EUR',
+			date_issued: new Date('2027-01-31T00:00:00Z'),
+			date_updated: new Date('2027-01-31T00:00:00Z'),
+		});
+
+		await expect(previewCheckout({
+			creditTimeUnit: 'day',
+			database,
+			userId: 'user-1',
+			requestBody: { plan: 'pro', provider: 'mollie' },
+		})).resolves.toEqual({
+			currency: 'EUR',
+			lines: [
+				{ label: 'Pro', amount: '4.00' },
+				{ label: 'Unused time of plan Basic (28 of 28 days)', amount: '-6.00' },
+			],
+			due_today: '2.00',
+			due_today_period: { start: '2027-02-28', end: '2027-03-31' },
+		});
+	});
+
 	test.each([
 		['9.00', '"custom_amount" must be at least "10.00", got "9.00"'],
 		['13', '"custom_amount" must be an amount like "14.90", got "13"'],

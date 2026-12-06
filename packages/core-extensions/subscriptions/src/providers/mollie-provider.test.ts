@@ -1563,6 +1563,25 @@ describe('findCheckoutPayment', () => {
 		).findCheckoutPayment?.({ customerId: 'cst_5', directusSubscription: 5 }))
 			.resolves.toBeNull();
 	});
+
+	test('reports Mollie unavailable while reading the payments', async () => {
+		await expect(createMollieProvider(
+			{
+				customerPayments: {
+					iterate: vi.fn().mockReturnValue((async function* () {
+						yield* [];
+
+						throw new MollieApiError('Unavailable', { statusCode: 503 });
+					})()),
+				},
+			} as unknown as MollieClient,
+			['mollie_secret_1'],
+		).findCheckoutPayment?.({ customerId: 'cst_5', directusSubscription: 5 }))
+			.rejects.toThrow(new ProviderUnavailableError({
+				provider: 'mollie',
+				reason: 'Unavailable',
+			}));
+	});
 });
 
 describe('startPaidCheckout', () => {

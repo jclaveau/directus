@@ -43,3 +43,64 @@ test('keeps serving after a request aborted mid-body', async () => {
 		fakeProviders.kill();
 	}
 });
+
+test('opens a credited Stripe checkout on its credit\'s customer', async () => {
+	const fakeProviders = spawn(
+		process.execPath,
+		[fileURLToPath(new URL('serve-fake-providers.mjs', import.meta.url))],
+		{
+			env: {
+				...process.env,
+				SUBSCRIPTIONS_EXAMPLES_PROVIDERS_PORT: '18658',
+				PUBLIC_URL: 'http://127.0.0.1:8055',
+				SUBSCRIPTIONS_STRIPE_WEBHOOK_SECRET: 'whsec_test_1',
+				SUBSCRIPTIONS_MOLLIE_WEBHOOK_SECRETS: 'mollie_secret_1',
+			},
+		},
+	);
+
+	try {
+		await once(fakeProviders.stdout, 'data');
+
+		const customerResponse = await fetch('http://127.0.0.1:18658/v1/customers', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+			body: 'email=payer%40example.com&balance=-600'
+				+ '&metadata%5Bdirectus_subscription%5D=7',
+		});
+
+		const sessionResponse = await fetch(
+			'http://127.0.0.1:18658/v1/checkout/sessions',
+			{
+				method: 'POST',
+				headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+				body: 'customer=cus_examples_credit_1'
+					+ '&subscription_data%5Bmetadata%5D%5Bdirectus_subscription%5D=7'
+					+ '&line_items%5B0%5D%5Bprice_data%5D%5Bunit_amount%5D=1000'
+					+ '&line_items%5B0%5D%5Bprice_data%5D%5Bcurrency%5D=eur',
+			},
+		);
+
+		expect({
+			customerStatus: customerResponse.status,
+			customerBody: await customerResponse.json(),
+			sessionStatus: sessionResponse.status,
+			sessionCustomer: (await sessionResponse.json()).customer,
+		}).toEqual({
+			customerStatus: 200,
+			customerBody: {
+				id: 'cus_examples_credit_1',
+				object: 'customer',
+				livemode: false,
+				email: 'payer@example.com',
+				balance: -600,
+				metadata: { directus_subscription: '7' },
+			},
+			sessionStatus: 200,
+			sessionCustomer: 'cus_examples_credit_1',
+		});
+	}
+	finally {
+		fakeProviders.kill();
+	}
+});

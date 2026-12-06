@@ -47,6 +47,12 @@ describe('createExchangeRatesTable', () => {
 				eventKeys: await database.raw(
 					'PRAGMA foreign_key_list(\'subscription_events\')',
 				),
+				subscriptionIndexes: await database.raw(
+					'PRAGMA index_list(\'subscriptions\')',
+				),
+				eventIndexes: await database.raw(
+					'PRAGMA index_list(\'subscription_events\')',
+				),
 				collectionRows: await database('directus_collections').select(),
 			}).toEqual({
 				rateColumns: ['id', 'rate_date', 'currency', 'rate'],
@@ -78,6 +84,16 @@ describe('createExchangeRatesTable', () => {
 						from: 'exchange_rate',
 						to: 'id',
 						on_delete: 'RESTRICT',
+					}),
+				]),
+				subscriptionIndexes: expect.arrayContaining([
+					expect.objectContaining({
+						name: 'subscriptions_checkout_exchange_rate_index',
+					}),
+				]),
+				eventIndexes: expect.arrayContaining([
+					expect.objectContaining({
+						name: 'subscription_events_exchange_rate_index',
 					}),
 				]),
 				collectionRows: [
