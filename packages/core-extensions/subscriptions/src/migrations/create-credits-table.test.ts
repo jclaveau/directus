@@ -145,10 +145,38 @@ describe('createCreditsTable', () => {
 		});
 
 		await database('subscriptions').insert([
-			{ id: 901, plan: 901, provider: 'stripe', status: 'active' },
-			{ id: 902, plan: 901, provider: 'stripe', status: 'active' },
-			{ id: 903, plan: 901, provider: 'mollie', status: 'pending' },
-			{ id: 904, plan: 901, provider: 'mollie', status: 'pending' },
+			{
+				id: 901,
+				plan: 901,
+				provider: 'stripe',
+				status: 'active',
+				date_created: new Date('2026-12-01T09:00:00Z'),
+				date_updated: new Date('2026-12-01T09:00:00Z'),
+			},
+			{
+				id: 902,
+				plan: 901,
+				provider: 'stripe',
+				status: 'active',
+				date_created: new Date('2026-12-01T09:00:00Z'),
+				date_updated: new Date('2026-12-01T09:00:00Z'),
+			},
+			{
+				id: 903,
+				plan: 901,
+				provider: 'mollie',
+				status: 'pending',
+				date_created: new Date('2026-12-01T09:00:00Z'),
+				date_updated: new Date('2026-12-01T09:00:00Z'),
+			},
+			{
+				id: 904,
+				plan: 901,
+				provider: 'mollie',
+				status: 'pending',
+				date_created: new Date('2026-12-01T09:00:00Z'),
+				date_updated: new Date('2026-12-01T09:00:00Z'),
+			},
 		]);
 
 		await database('subscription_credits').insert({

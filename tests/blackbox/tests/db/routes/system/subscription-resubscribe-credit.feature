@@ -255,11 +255,11 @@ Feature: A user's ending subscription credits its unused time to the next one
       | 1994 | 2000-01-04 | USD      | 1.2  |
     And this row of subscriptions:
       | column                   | value          |
-      | id                       | 198            |
+      | id                       | 223            |
       | plan                     | 199            |
       | payer                    | <payer_199>    |
       | provider                 | stripe         |
-      | provider_subscription_id | sub_credit_198 |
+      | provider_subscription_id | sub_credit_223 |
       | status                   | canceled       |
       | cancel_at_period_end     | true           |
     And this row of subscriptions:
@@ -272,7 +272,7 @@ Feature: A user's ending subscription credits its unused time to the next one
       | cancel_at_period_end | false       |
     And the rows of subscription_credits:
       | subscription | credited_subscription | amount | exchange_rate |
-      | 199          | 198                   | 0.02   | 1991          |
+      | 199          | 223                   | 0.02   | 1991          |
     When the CLI runs subscriptions sync-exchange-rates with these variables:
       | variable             | value |
       | EXTENSIONS_MUST_LOAD | true  |

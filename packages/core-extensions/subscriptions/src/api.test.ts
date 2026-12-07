@@ -24,7 +24,7 @@ describe('bundle api', () => {
 
 	test('declares the subscriptions variables on every entry', () => {
 		expect(bundleApi.entries.map((bundleEntry) => bundleEntry.env)).toEqual(
-			Array(12).fill({
+			Array(13).fill({
 				prefix: 'SUBSCRIPTIONS_',
 				vars: {
 					SUBSCRIPTIONS_STRIPE_SECRET_KEY: { type: 'string' },
