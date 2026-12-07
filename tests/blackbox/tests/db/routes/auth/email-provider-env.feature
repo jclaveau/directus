@@ -13,9 +13,12 @@ Feature: The password login is the email provider, listed like any other
     registration is a setting every instance shares: the feature puts it back
     as it found it once its scenarios ran.
   - An instance with the presets bundle installed loads the package
-    "@scalabus/auth-provider-presets", which brings the preset "google":
+    "@scalabus/auth-provider-presets", which brings the presets "google":
     PROTOCOL "openid", ISSUER_URL "https://accounts.google.com", LABEL
-    "Google", ICON "google". A variable the env sets wins over the preset's.
+    "Google", ICON "google"; and "discord" (point 133 A): PROTOCOL "oauth2",
+    the discord.com endpoints, SCOPE "identify email", IDENTIFIER_KEY "id",
+    EMAIL_KEY "email", EMAIL_VERIFIED_KEY "verified", LABEL "Discord", ICON
+    "discord". A variable the env sets wins over the preset's.
   - The protocols oauth2, openid, ldap and saml come from their bundles,
     "@scalabus/auth-protocol-<name>": an instance loads them unless a scenario
     says no protocol bundle is installed. Core keeps "password" alone.
@@ -279,7 +282,7 @@ Feature: The password login is the email provider, listed like any other
       | errors                                                      |
       | - >-                                                        |+
       |   "AUTH_GOOGLE_PRESET" is "gogle", which no preset is: use  |
-      |   one of "google".                                          |
+      |   one of "google", "discord".                               |
 
   Scenario: an instance with no protocol bundle refuses the oauth2 protocol
     Given no protocol bundle is installed
