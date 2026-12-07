@@ -38,7 +38,7 @@ function createFakeContext() {
 			checkCallbackRateLimit: vi.fn(),
 			spendRegistrationBudgetOrRedirect: vi.fn(async () => false),
 			isLoginRedirectAllowed: vi.fn(() => true),
-			readLinkSessionUser: vi.fn(() => 'user-1'),
+			readLinkSessionUser: vi.fn(async () => 'user-1'),
 			FLOW_PURPOSES: ['login', 'link', 'register'],
 			toFlowCookieName: (
 				protocolName: string,

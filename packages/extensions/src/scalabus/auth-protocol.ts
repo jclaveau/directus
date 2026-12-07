@@ -156,7 +156,7 @@ export interface AuthProtocolKit {
 		identityId: string,
 		authData: string,
 	): Promise<void>;
-	readLinkSessionUser(req: Request): string;
+	readLinkSessionUser(req: Request): Promise<string>;
 	readPublicRegistrationOrRefuse(
 		context: AuthProtocolOptions,
 		providerFlag: unknown,

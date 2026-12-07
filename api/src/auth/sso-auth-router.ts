@@ -98,7 +98,7 @@ export function createSsoAuthRouter(
 			const redirect = req.query['redirect'];
 
 			const linkUserId = flowPurpose === 'link'
-				? readLinkSessionUser(req)
+				? await readLinkSessionUser(req)
 				: null;
 
 			if (isLoginRedirectAllowed(redirect, providerName) === false) {

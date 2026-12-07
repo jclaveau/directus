@@ -71,7 +71,7 @@ export function createLdapRouter(
 					linkedIdentity = await authKit.getAuthProvider(providerName)
 						.getIdentity(httpRequest.body, {
 							purpose: 'link',
-							linkUserId: authKit.readLinkSessionUser(httpRequest),
+							linkUserId: await authKit.readLinkSessionUser(httpRequest),
 						});
 				}
 				catch (linkError) {

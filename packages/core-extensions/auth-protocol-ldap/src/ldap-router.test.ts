@@ -237,7 +237,7 @@ describe('createRouter', () => {
 			.mockReturnValueOnce({ getIdentity } as any);
 
 		vi.mocked(fakeContext.auth.readLinkSessionUser)
-			.mockReturnValueOnce('session-user');
+			.mockResolvedValueOnce('session-user');
 
 		await ldapRouter.stack[0]!.route!.stack[0]!.handle(
 			httpRequest as any,

@@ -139,7 +139,7 @@ export function createSamlAuthRouter(
 			}
 
 			const linkUserId = flowPurpose === 'link'
-				? authKit.readLinkSessionUser(req)
+				? await authKit.readLinkSessionUser(req)
 				: null;
 
 			const { sp, idp } = readSamlProvider();
