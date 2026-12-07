@@ -27,6 +27,7 @@ import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
 import { getSecret } from '../utils/get-secret.js';
+import isUrlAllowed from '../utils/is-url-allowed.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { transaction } from '../utils/transaction.js';
 import { Url } from '../utils/url.js';
@@ -65,6 +66,28 @@ const PATCHABLE_IDENTITY_KEYS = ['primary'];
  * a changed address itself. 94 A: `verified` decides `verified_email`.
  */
 const FLUSHING_IDENTITY_KEYS = ['kind', 'value', 'primary', 'user', 'verified'];
+
+/**
+ * Point 132 A: a mail links to a front-end `verification_url` only when
+ * USER_IDENTITY_VERIFY_URL_ALLOW_LIST lists it, as USER_REGISTER_URL_ALLOW_LIST
+ * does for a registration's.
+ *
+ * @throws InvalidPayloadError on an unlisted URL
+ */
+function refuseUnlistedVerificationUrl(verificationUrl: string | null): void {
+	if (
+		verificationUrl !== null
+		&& isUrlAllowed(
+			verificationUrl,
+			env['USER_IDENTITY_VERIFY_URL_ALLOW_LIST'],
+		) === false
+	) {
+		throw new InvalidPayloadError({
+			reason: `URL ${JSON.stringify(verificationUrl)} can't be used to`
+				+ ' verify identities',
+		});
+	}
+}
 
 /** 79 B, 88 A': the user is the aggregate of its identities */
 export const IDENTITY_WRITE_FLOWS_REASON = 'Only the register, login and'
@@ -697,14 +720,18 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	 * Point 6 C: adds an email identity to the account, unverified and not
 	 * primary. Point 29.1 A: it mails the address a token verifying it only
 	 * when EMAIL_VERIFICATION_ON_IDENTITY_ADD is true. Point 14 B: it takes
-	 * no password, `PATCH /users/me` sets one.
+	 * no password, `PATCH /users/me` sets one. Point 132 A: the mail links
+	 * to `verificationUrl` when given.
 	 *
 	 * @returns the id of the identity added
+	 * @throws InvalidPayloadError on a `verificationUrl` the allow list lacks
 	 */
 	async addEmailIdentity(
 		userId: string,
 		emailAddress: string,
+		verificationUrl: string | null = null,
 	): Promise<string> {
+		refuseUnlistedVerificationUrl(verificationUrl);
 		// Refused before the mail spends the account's login attempts
 		refuseInvalidEmails([emailAddress]);
 		await this.checkUniqueEmails([emailAddress]);
@@ -732,7 +759,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		});
 
 		if (mailsVerification) {
-			this.mailIdentityVerification(identityId, emailAddress);
+			this.mailIdentityVerification(identityId, emailAddress, verificationUrl);
 		}
 
 		return identityId;
@@ -740,16 +767,21 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 	/**
 	 * Point 20 A: mails the token verifying one of the account's unverified
-	 * email identities.
+	 * email identities. Point 132 A: the mail links to `verificationUrl` when
+	 * given, else to `GET /users/identities/verify-email`.
 	 *
 	 * @throws ForbiddenError when the identity isn't the account's
-	 * @throws InvalidPayloadError when it is no email identity, or verified
+	 * @throws InvalidPayloadError when it is no email identity, or verified,
+	 * or on a `verificationUrl` the allow list lacks
 	 * @throws HitRateLimitError past the account's login attempts
 	 */
 	async requestIdentityVerification(
 		userId: string,
 		identityId: string,
+		verificationUrl: string | null = null,
 	): Promise<void> {
+		refuseUnlistedVerificationUrl(verificationUrl);
+
 		const userIdentities: Pick<UserIdentity, 'id' | 'kind' | 'value' | 'verified'>[]
 			= await this.knex
 				.select('id', 'kind', 'value', 'verified')
@@ -776,7 +808,12 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		}
 
 		await this.spendVerificationMail(userId);
-		this.mailIdentityVerification(identityId, mailedIdentity.value);
+
+		this.mailIdentityVerification(
+			identityId,
+			mailedIdentity.value,
+			verificationUrl,
+		);
 	}
 
 	/**
@@ -845,6 +882,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	private mailIdentityVerification(
 		identityId: string,
 		emailAddress: string,
+		verificationUrl: string | null,
 	): void {
 		const token = jwt.sign(
 			{ identity: identityId, scope: 'identity-verification' },
@@ -855,8 +893,12 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			},
 		);
 
-		const verificationUrl = new Url(env['PUBLIC_URL'])
-			.addPath('users', 'identities', 'verify-email')
+		const mailedUrl = (
+			verificationUrl === null
+				? new Url(env['PUBLIC_URL'])
+					.addPath('users', 'identities', 'verify-email')
+				: new Url(verificationUrl)
+		)
 			.setQuery('token', token)
 			.toString();
 
@@ -864,7 +906,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			.send({
 				to: emailAddress,
 				subject: 'Verify your email address',
-				text: `Verify this address: ${verificationUrl}`,
+				text: `Verify this address: ${mailedUrl}`,
 			})
 			.catch((error) => {
 				logger.error(error, `Could not send address verification mail`);

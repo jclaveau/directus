@@ -451,6 +451,7 @@ export const ENV_VAR_DECLARATIONS = {
 	SYNCHRONIZATION_STORE: { type: 'string' },
 	TELEMETRY_AUTHORIZATION: { type: 'string' },
 	UNIX_SOCKET_PATH: { type: 'string' },
+	USER_IDENTITY_VERIFY_URL_ALLOW_LIST: { type: 'string[]' },
 	USER_INVITE_URL_ALLOW_LIST: { type: 'string[]' },
 	USER_REGISTER_URL_ALLOW_LIST: { type: 'string[]' },
 	WEBSOCKETS_LOGS_LEVEL: { type: 'string' },

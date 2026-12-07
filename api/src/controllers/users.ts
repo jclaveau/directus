@@ -319,12 +319,14 @@ const addIdentitySchema = Joi.object({
 		.messages({
 			'any.unknown': 'An identity takes no password: PATCH /users/me sets it',
 		}),
+	verification_url: Joi.string().uri(),
 });
 
 /**
  * Point 6 C: an identity is added, never rewritten. An email identity
  * starts unverified, its address mailed a token only when
- * EMAIL_VERIFICATION_ON_IDENTITY_ADD is true (point 29.1 A).
+ * EMAIL_VERIFICATION_ON_IDENTITY_ADD is true (point 29.1 A), linking to
+ * `verification_url` when given (point 132 A).
  */
 router.post(
 	'/me/identities',
@@ -347,6 +349,7 @@ router.post(
 		const identityId = await identitiesService.addEmailIdentity(
 			req.accountability.user,
 			value.value,
+			value.verification_url ?? null,
 		);
 
 		// Point 23 A: the row, as the user may read it
@@ -369,9 +372,15 @@ router.post(
 
 const verificationTokenSchema = Joi.string();
 
+const requestVerificationSchema = Joi.object({
+	verification_url: Joi.string().uri(),
+});
+
 /**
  * Point 20 A: mails a token verifying an unverified email identity, under
- * the account's login attempts.
+ * the account's login attempts. Point 132 A: the mail links to the
+ * `verification_url` of the body when given, a front-end page sending the
+ * token to `GET /users/identities/verify-email`.
  */
 router.post(
 	'/me/identities/:identity/verify',
@@ -380,12 +389,19 @@ router.post(
 			throw new InvalidCredentialsError();
 		}
 
+		const { error, value } = requestVerificationSchema.validate(req.body);
+
+		if (error) {
+			throw new InvalidPayloadError({ reason: error.message });
+		}
+
 		await new UserIdentitiesService({
 			accountability: req.accountability,
 			schema: req.schema,
 		}).requestIdentityVerification(
 			req.accountability.user,
 			req.params['identity']!,
+			value?.verification_url ?? null,
 		);
 
 		return next();

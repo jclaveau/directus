@@ -45,6 +45,9 @@ vi.mock('@directus/env', () => {
 			EMAIL_TEMPLATES_PATH: './templates',
 			PUBLIC_URL: 'http://localhost:8055',
 			EMAIL_VERIFICATION_TOKEN_TTL: '7d',
+			USER_IDENTITY_VERIFY_URL_ALLOW_LIST: [
+				'https://app.example.com/verify-identity',
+			],
 		}),
 	};
 });
@@ -182,6 +185,55 @@ describe('addEmailIdentity (point 6 C)', () => {
 		});
 	});
 
+	it('mails a link to the verification_url given (point 132 A)', async () => {
+		vi.mocked(useEnv)()['EMAIL_VERIFICATION_ON_IDENTITY_ADD'] = true;
+
+		onTestFinished(() => {
+			Reflect.deleteProperty(
+				vi.mocked(useEnv)(),
+				'EMAIL_VERIFICATION_ON_IDENTITY_ADD',
+			);
+		});
+
+		tracker.on.select('directus_users').response({ password: 'hashed' });
+
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValueOnce({ auth_login_attempts: null } as any);
+
+		vi.spyOn(jwt, 'sign').mockReturnValueOnce('verify-token' as any);
+
+		await service.addEmailIdentity(
+			'8e2b4c10-5d3a-4f6e-9a7b-0000000000d0',
+			'ada@example.com',
+			'https://app.example.com/verify-identity',
+		);
+
+		expect(MailService.prototype.send).toHaveBeenCalledWith({
+			to: 'ada@example.com',
+			subject: 'Verify your email address',
+			text: oneLine`
+				Verify this address:
+				https://app.example.com/verify-identity?token=verify-token
+			`,
+		});
+	});
+
+	it('refuses a verification_url the allow list lacks (point 132 A)', async () => {
+		await expect(service.addEmailIdentity(
+			'8e2b4c10-5d3a-4f6e-9a7b-0000000000d1',
+			'ada@example.com',
+			'https://evil.example.com/verify-identity',
+		)).rejects.toStrictEqual(new InvalidPayloadError({
+			reason: oneLine`
+				URL "https://evil.example.com/verify-identity" can't be used to
+				verify identities
+			`,
+		}));
+
+		expect(superCreateOneSpy).not.toHaveBeenCalled();
+		expect(MailService.prototype.send).not.toHaveBeenCalled();
+	});
+
 	it('logs a verification mail that fails', async () => {
 		vi.mocked(useEnv)()['EMAIL_VERIFICATION_ON_IDENTITY_ADD'] = true;
 
@@ -263,6 +315,52 @@ describe('requestIdentityVerification (point 20 A)', () => {
 				http://localhost:8055/users/identities/verify-email?token=verify-token
 			`,
 		});
+	});
+
+	it('mails a link to the verification_url given (point 132 A)', async () => {
+		tracker.on.select('directus_user_identities').response([
+			{
+				id: 'identity-pw',
+				kind: 'email',
+				value: 'ada@x.test',
+				verified: false,
+			},
+		]);
+
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValueOnce({ auth_login_attempts: null } as any);
+
+		vi.spyOn(jwt, 'sign').mockReturnValueOnce('verify-token' as any);
+
+		await service.requestIdentityVerification(
+			'8e2b4c10-5d3a-4f6e-9a7b-0000000000d2',
+			'identity-pw',
+			'https://app.example.com/verify-identity',
+		);
+
+		expect(MailService.prototype.send).toHaveBeenCalledWith({
+			to: 'ada@x.test',
+			subject: 'Verify your email address',
+			text: oneLine`
+				Verify this address:
+				https://app.example.com/verify-identity?token=verify-token
+			`,
+		});
+	});
+
+	it('refuses a verification_url the allow list lacks (point 132 A)', async () => {
+		await expect(service.requestIdentityVerification(
+			'8e2b4c10-5d3a-4f6e-9a7b-0000000000d3',
+			'identity-pw',
+			'https://evil.example.com/verify-identity',
+		)).rejects.toStrictEqual(new InvalidPayloadError({
+			reason: oneLine`
+				URL "https://evil.example.com/verify-identity" can't be used to
+				verify identities
+			`,
+		}));
+
+		expect(MailService.prototype.send).not.toHaveBeenCalled();
 	});
 
 	it('refuses an identity of another account', async () => {

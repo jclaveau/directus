@@ -297,7 +297,8 @@ describe('users controller POST /me/identities', () => {
 			next,
 		);
 
-		expect(addEmailIdentity).toHaveBeenCalledWith('u-1', 'ada@example.com');
+		expect(addEmailIdentity)
+			.toHaveBeenCalledWith('u-1', 'ada@example.com', null);
 
 		expect(readIdentity).toHaveBeenCalledWith('identity-3');
 
@@ -341,6 +342,39 @@ describe('users controller POST /me/identities', () => {
 		expect(res.locals).toStrictEqual({
 			payload: { data: { id: 'identity-4' } },
 		});
+
+		expect(next).toHaveBeenCalledWith();
+	});
+
+	test('passes the verification_url of the body (point 132 A)', async () => {
+		addEmailIdentity.mockResolvedValue('identity-5');
+		readIdentity.mockResolvedValueOnce({ id: 'identity-5' });
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/identities'
+				&& l.route.methods.post === true;
+		});
+
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: {},
+				body: {
+					kind: 'email',
+					value: 'ada@example.com',
+					verification_url: 'https://app.example.com/verify-identity',
+				},
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(addEmailIdentity).toHaveBeenCalledWith(
+			'u-1',
+			'ada@example.com',
+			'https://app.example.com/verify-identity',
+		);
 
 		expect(next).toHaveBeenCalledWith();
 	});
@@ -541,9 +575,65 @@ describe('users controller identity verification (point 20 A)', () => {
 		);
 
 		expect(requestIdentityVerification)
-			.toHaveBeenCalledWith('u-1', 'identity-3');
+			.toHaveBeenCalledWith('u-1', 'identity-3', null);
 
 		expect(next).toHaveBeenCalledWith();
+	});
+
+	test('passes the verification_url of the body (point 132 A)', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/identities/:identity/verify'
+				&& l.route.methods.post === true;
+		});
+
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: {},
+				params: { identity: 'identity-3' },
+				body: {
+					verification_url: 'https://app.example.com/verify-identity',
+				},
+			} as any,
+			{} as any,
+			next,
+		);
+
+		expect(requestIdentityVerification).toHaveBeenCalledWith(
+			'u-1',
+			'identity-3',
+			'https://app.example.com/verify-identity',
+		);
+
+		expect(next).toHaveBeenCalledWith();
+	});
+
+	test('refuses a verification_url that is no URL (point 132 A)', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/identities/:identity/verify'
+				&& l.route.methods.post === true;
+		});
+
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: {},
+				params: { identity: 'identity-3' },
+				body: { verification_url: 'not a url' },
+			} as any,
+			{} as any,
+			next,
+		);
+
+		expect(next).toHaveBeenCalledWith(new InvalidPayloadError({
+			reason: '"verification_url" must be a valid uri',
+		}));
+
+		expect(requestIdentityVerification).not.toHaveBeenCalled();
 	});
 
 	test('refuses a mail without a session', async () => {
