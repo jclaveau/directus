@@ -1129,3 +1129,28 @@ in CI (unit run 47447086780, bb 47447098007: registration `select` 3 vs 4),
 fix `2c4e92de42` (unit green; bb red on 18 more user-create counts, all -1),
 counts `23812d65d7` green (Check 47450520900 + 47450531906). A user create
 runs one `directus_user_identities` select less (register 4 → 3).
+
+132 A, 133 A, 134 A built (2026-12-07, head `322aa05fe2`, dist `8fc632a7aa`,
+`codecov/patch/blackbox` red as before):
+- 132 A `046b72de8b`: add + verify identity routes take `verification_url`,
+  checked against `USER_IDENTITY_VERIFY_URL_ALLOW_LIST`.
+- 133 A `e8652a5264`: `discord` auth provider preset, untried against Discord
+  itself (PKCE S256, `access_type=offline`, `prompt=login`).
+- 134 A `322aa05fe2`: a link starts from the refresh-token cookie too (session
+  unexpired, user active); `readLinkSessionUser` is now async in the SDK type.
+- A front reading that cookie needs `AUTH_<P>_MODE=cookie`: the default
+  `session` mode sets no refresh cookie.
+
+Migration `20261127A` was edited in place while unreleased: a DB that ran an
+earlier dist never re-runs it and fails every session read (`column
+i.date_verified does not exist`). Reset that DB; no repair migration (127 A).
+
+143 A (2026-12-07, go given the same day: build and run LOCALLY, no push and no
+CI until jean says): `@directus/utils` gains
+`getIdentityIdentifier(identity)`: its non-empty email, else `<kind>:<value>`,
+else null. `findPrimaryIdentifier` keeps its result and falls back on it:
+`findPrimaryEmail(identities) ?? getIdentityIdentifier(findFirstIdentity(...))`,
+same output since the fallback runs only when no identity holds an email. Use:
+one label per identity row (an sso identity may hold no email). One radical with
+the `primary_identifier` field. Rejected: B `getIdentityLabel` (second word for
+the same string), C `toIdentityString`.

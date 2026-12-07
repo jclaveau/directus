@@ -1,6 +1,7 @@
 import type { UserIdentity } from '@directus/types';
-import { sortIdentities } from './find-first-identity.js';
+import { findFirstIdentity } from './find-first-identity.js';
 import { findPrimaryEmail } from './find-primary-email.js';
+import { getIdentityIdentifier } from './get-identity-identifier.js';
 
 /**
  * A user's `primary_identifier`: its `primary_email`, else `<kind>:<value>` of
@@ -15,11 +16,9 @@ export function findPrimaryIdentifier(
 		return primaryEmail;
 	}
 
-	const firstIdentity = sortIdentities(identities)[0];
+	const firstIdentity = findFirstIdentity(identities);
 
-	if (!firstIdentity?.kind || !firstIdentity.value) {
-		return null;
-	}
-
-	return `${firstIdentity.kind}:${firstIdentity.value}`;
+	return firstIdentity
+		? getIdentityIdentifier(firstIdentity)
+		: null;
 }

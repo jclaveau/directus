@@ -9,6 +9,7 @@ export * from './defaults.js';
 export * from './find-first-identity.js';
 export * from './find-primary-email.js';
 export * from './find-primary-identifier.js';
+export * from './get-identity-identifier.js';
 export * from './functions.js';
 export * from './generate-joi.js';
 export * from './get-collection-type.js';
