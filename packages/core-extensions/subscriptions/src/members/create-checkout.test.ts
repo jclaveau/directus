@@ -3,6 +3,7 @@ import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
 import { addCreditColumns } from '../migrations/add-credit-columns.js';
+import { createCreditsTable } from '../migrations/create-credits-table.js';
 import {
 	createExchangeRatesTable,
 } from '../migrations/create-exchange-rates-table.js';
@@ -44,6 +45,7 @@ beforeEach(async () => {
 	await addCreditColumns.config.up(database);
 	await createInvoicesTable.config.up(database);
 	await createExchangeRatesTable.config.up(database);
+	await createCreditsTable.config.up(database);
 	vi.useFakeTimers({ now: new Date('2026-11-05T00:00:00Z'), toFake: ['Date'] });
 
 	await database('subscription_plans').insert([
@@ -205,10 +207,17 @@ describe('createCheckout', () => {
 			},
 		});
 
-		expect(await database('subscriptions')
-			.select('id', 'checkout_credit', 'checkout_exchange_rate')
-			.where('status', 'pending'))
-			.toEqual([{ id: 2, checkout_credit: 6.92, checkout_exchange_rate: 1 }]);
+		expect(await database('subscription_credits'))
+			.toEqual([
+				{
+					id: 1,
+					subscription: 2,
+					credited_subscription: 1,
+					amount: 6.92,
+					exchange_rate: 1,
+					date_applied: null,
+				},
+			]);
 	});
 
 	test('reuses the pending row of the same plan and provider', async () => {
@@ -333,9 +342,14 @@ describe('createCheckout', () => {
 				provider_customer_id: 'cst_2',
 				status: 'pending',
 				cancel_at_period_end: false,
-				checkout_credit: 8.58,
 			},
 		]);
+
+		await database('subscription_credits').insert({
+			subscription: 2,
+			credited_subscription: 1,
+			amount: 8.58,
+		});
 
 		await database('subscription_invoices').insert({
 			subscription: 1,
@@ -367,7 +381,8 @@ describe('createCheckout', () => {
 				redirect_url: 'https://shop.example.com/ok',
 			},
 		})).rejects.toThrow(new InvalidPayloadError({
-			reason: 'Checkout 2 already takes the credit of subscription 1',
+			reason: 'Pending subscription 2 already takes the credit of'
+				+ ' subscription 1',
 		}));
 
 		expect(stripeCheckout).not.toHaveBeenCalled();
@@ -379,7 +394,7 @@ describe('createCheckout', () => {
 			]);
 	});
 
-	test('leaves the credit to a checkout whose provider call failed', async () => {
+	test('gives the credit back when the provider call fails', async () => {
 		await database('subscriptions').insert([
 			{
 				plan: 1,
@@ -401,7 +416,6 @@ describe('createCheckout', () => {
 				provider: 'mollie',
 				status: 'pending',
 				cancel_at_period_end: false,
-				checkout_credit: 8.58,
 			},
 		]);
 
@@ -415,6 +429,27 @@ describe('createCheckout', () => {
 			date_issued: new Date('2026-11-01T00:00:00Z'),
 			date_updated: new Date('2026-11-01T00:00:00Z'),
 		});
+
+		await expect(createCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['mollie', {
+					createCheckout: vi.fn()
+						.mockRejectedValue(new Error('Mollie is down')),
+				} as unknown as SubscriptionProvider],
+			]),
+			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
+			userId: 'user-1',
+			logger: { warn: vi.fn() },
+			requestBody: {
+				plan: 'pro',
+				provider: 'mollie',
+				redirect_url: 'https://shop.example.com/ok',
+			},
+		})).rejects.toThrow(new Error('Mollie is down'));
+
+		expect(await database('subscription_credits')).toEqual([]);
 
 		await expect(createCheckout({
 			creditTimeUnit: 'day',
@@ -463,9 +498,14 @@ describe('createCheckout', () => {
 				provider: 'stripe',
 				status: 'pending',
 				cancel_at_period_end: false,
-				checkout_credit: 8.58,
 			},
 		]);
+
+		await database('subscription_credits').insert({
+			subscription: 2,
+			credited_subscription: 1,
+			amount: 8.58,
+		});
 
 		await database('subscription_invoices').insert({
 			subscription: 1,
@@ -501,6 +541,18 @@ describe('createCheckout', () => {
 			subscription: 2,
 			url: 'https://checkout.stripe.com/c/pay/cs_1',
 		});
+
+		expect(await database('subscription_credits'))
+			.toEqual([
+				{
+					id: 2,
+					subscription: 2,
+					credited_subscription: 1,
+					amount: 8.58,
+					exchange_rate: null,
+					date_applied: null,
+				},
+			]);
 	});
 
 	test('refuses a plan seating fewer than the credited subscription', async () => {

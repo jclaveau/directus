@@ -7,7 +7,7 @@ import { createSubscriptionTables } from './create-subscription-tables.js';
 
 describe('createExchangeRatesTable', () => {
 	test(
-		'creates the rates and the columns pointing at them, then drops them',
+		'creates the rates and the event column pointing at them, then drops them',
 		async () => {
 			const database = knex({
 				client: 'sqlite3',
@@ -41,14 +41,8 @@ describe('createExchangeRatesTable', () => {
 				eventColumns: Object.keys(
 					await database('subscription_events').columnInfo(),
 				),
-				subscriptionKeys: await database.raw(
-					'PRAGMA foreign_key_list(\'subscriptions\')',
-				),
 				eventKeys: await database.raw(
 					'PRAGMA foreign_key_list(\'subscription_events\')',
-				),
-				subscriptionIndexes: await database.raw(
-					'PRAGMA index_list(\'subscriptions\')',
 				),
 				eventIndexes: await database.raw(
 					'PRAGMA index_list(\'subscription_events\')',
@@ -70,25 +64,12 @@ describe('createExchangeRatesTable', () => {
 					'amount',
 					'exchange_rate',
 				],
-				subscriptionKeys: expect.arrayContaining([
-					expect.objectContaining({
-						table: 'subscription_exchange_rates',
-						from: 'checkout_exchange_rate',
-						to: 'id',
-						on_delete: 'RESTRICT',
-					}),
-				]),
 				eventKeys: expect.arrayContaining([
 					expect.objectContaining({
 						table: 'subscription_exchange_rates',
 						from: 'exchange_rate',
 						to: 'id',
 						on_delete: 'RESTRICT',
-					}),
-				]),
-				subscriptionIndexes: expect.arrayContaining([
-					expect.objectContaining({
-						name: 'subscriptions_checkout_exchange_rate_index',
 					}),
 				]),
 				eventIndexes: expect.arrayContaining([
@@ -115,15 +96,10 @@ describe('createExchangeRatesTable', () => {
 					'subscription_events',
 					'exchange_rate',
 				),
-				hasCheckoutRate: await database.schema.hasColumn(
-					'subscriptions',
-					'checkout_exchange_rate',
-				),
 				collectionRows: await database('directus_collections').select(),
 			}).toEqual({
 				hasRates: false,
 				hasEventRate: false,
-				hasCheckoutRate: false,
 				collectionRows: [],
 			});
 

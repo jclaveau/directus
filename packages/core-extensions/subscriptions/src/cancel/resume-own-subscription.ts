@@ -2,6 +2,7 @@ import { ForbiddenError } from '@directus/errors';
 import type { Knex } from 'knex';
 import {
 	ArchivedPlanResumeError,
+	CreditTakenResumeError,
 	NoSubscriptionToResumeError,
 	SeveralSubscriptionsToResumeError,
 } from '../errors.js';
@@ -107,6 +108,19 @@ export async function resumeOwnSubscription({
 		if (canceledSubscription.plan_status === 'archived') {
 			throw new ArchivedPlanResumeError({
 				planCode: canceledSubscription.plan_code,
+			});
+		}
+
+		const takingCredit = await trx('subscription_credits')
+			.select('subscription')
+			.where('credited_subscription', canceledSubscription.id)
+			.whereNull('date_applied')
+			.first();
+
+		if (takingCredit !== undefined) {
+			throw new CreditTakenResumeError({
+				takingId: takingCredit.subscription,
+				creditedId: canceledSubscription.id,
 			});
 		}
 

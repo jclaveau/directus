@@ -296,7 +296,6 @@ async function readCheckoutTerms(
 			'subscription_plans.interval',
 			'subscription_plans.amount',
 			'subscriptions.custom_amount',
-			'subscriptions.checkout_credit',
 		)
 		.where('subscriptions.id', directusSubscription)
 		.first();
@@ -310,7 +309,13 @@ async function readCheckoutTerms(
 
 	const interval = readPlanInterval(soldPlan);
 
-	if (soldPlan.checkout_credit === null) {
+	const { creditTotal } = await database('subscription_credits')
+		.sum({ creditTotal: 'amount' })
+		.where('subscription', directusSubscription)
+		.whereNull('date_applied')
+		.first();
+
+	if (creditTotal === null) {
 		return { amount: paidCheckout.amount, interval };
 	}
 
@@ -320,7 +325,7 @@ async function readCheckoutTerms(
 
 	const { coveredPeriods } = splitCheckoutCredit({
 		soldCents,
-		creditCents: Math.round(Number(soldPlan.checkout_credit) * 100),
+		creditCents: Math.round(Number(creditTotal) * 100),
 	});
 
 	return {
@@ -338,11 +343,19 @@ async function expireAbandonedCheckout(
 	trx: Knex.Transaction,
 	abandonedCheckout: AbandonedCheckoutError,
 ): Promise<void> {
-	await trx('subscriptions')
+	const expiredCount = await trx('subscriptions')
 		.where('id', abandonedCheckout.extensions.directusSubscription)
 		.andWhere('status', 'pending')
 		.whereNull('provider_subscription_id')
 		.update({ status: 'expired', date_updated: new Date() });
+
+	// No payment counts this credit off any more: a next checkout may take it.
+	if (expiredCount > 0) {
+		await trx('subscription_credits')
+			.where('subscription', abandonedCheckout.extensions.directusSubscription)
+			.whereNull('date_applied')
+			.delete();
+	}
 }
 
 /**

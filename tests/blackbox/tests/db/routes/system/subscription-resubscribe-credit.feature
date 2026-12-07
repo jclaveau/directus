@@ -128,12 +128,12 @@ Feature: A user's ending subscription credits its unused time to the next one
       |          |   metadata:                                |
       |          |     directus_subscription: "<checkout>"    |
     And these requests get these responses:
-      | request                               | response                    |
-      | method: GET                           | code: 200                   |+
-      | path: /items/subscriptions/<checkout> | body:                       |
-      | query:                                |   data:                     |
-      |   fields: status,checkout_credit      |     status: pending         |
-      |                                       |     checkout_credit: "0.07" |
+      | request                                 | response                           |
+      | method: GET                             | code: 200                          |+
+      | path: /items/subscription_credits       | body:                              |
+      | query:                                  |   data:                            |
+      |   fields: credited_subscription,amount  |     - credited_subscription: <old> |
+      |   filter[subscription][_eq]: <checkout> |       amount: "0.07"               |
 
     Examples:
       | provider | id  | old | due  | page          |
@@ -237,7 +237,7 @@ Feature: A user's ending subscription credits its unused time to the next one
       |                                       |         amount: "0.00"         |
       |                                       |     due_today: "0.03"          |
 
-  Scenario: the sweep deletes the old rates no checkout nor credit converted at
+  Scenario: the sweep deletes the old rates no event nor credit converted at
     Given the rows of directus_policies:
       | id          | name                |
       | <policy199> | Checkout credit 199 |
@@ -254,15 +254,25 @@ Feature: A user's ending subscription credits its unused time to the next one
       | 1993 | 2000-01-04 | EUR      | 1    |
       | 1994 | 2000-01-04 | USD      | 1.2  |
     And this row of subscriptions:
-      | column                 | value       |
-      | id                     | 199         |
-      | plan                   | 199         |
-      | payer                  | <payer_199> |
-      | provider               | stripe      |
-      | status                 | pending     |
-      | cancel_at_period_end   | false       |
-      | checkout_credit        | 0.02        |
-      | checkout_exchange_rate | 1991        |
+      | column                   | value          |
+      | id                       | 198            |
+      | plan                     | 199            |
+      | payer                    | <payer_199>    |
+      | provider                 | stripe         |
+      | provider_subscription_id | sub_credit_198 |
+      | status                   | canceled       |
+      | cancel_at_period_end     | true           |
+    And this row of subscriptions:
+      | column               | value       |
+      | id                   | 199         |
+      | plan                 | 199         |
+      | payer                | <payer_199> |
+      | provider             | stripe      |
+      | status               | pending     |
+      | cancel_at_period_end | false       |
+    And the rows of subscription_credits:
+      | subscription | credited_subscription | amount | exchange_rate |
+      | 199          | 198                   | 0.02   | 1991          |
     When the CLI runs subscriptions sync-exchange-rates with these variables:
       | variable             | value |
       | EXTENSIONS_MUST_LOAD | true  |
@@ -315,7 +325,9 @@ Feature: A user's ending subscription credits its unused time to the next one
       | provider_customer_id | cst_credit_212 |
       | status               | pending        |
       | cancel_at_period_end | false          |
-      | checkout_credit      | 0.07           |
+    And the rows of subscription_credits:
+      | subscription | credited_subscription | amount |
+      | 212          | 211                   | 0.07   |
     And this row of subscription_invoices:
       | column             | value         |
       | subscription       | 211           |
@@ -327,18 +339,18 @@ Feature: A user's ending subscription credits its unused time to the next one
       | date_issued        | 2000-01-01    |
       | date_updated       | 2000-01-01    |
     Then these requests get these responses:
-      | request                         | response                              |
-      | as: payer-210-token             | code: 400                             |+
-      | method: POST                    | body:                                 |
-      | path: /subscriptions/checkout   |   errors:                             |
-      | payload:                        |     - message: >-                     |
-      |   plan: pro210                  |         Invalid payload. Checkout 212 |
-      |   provider: stripe              |         already takes the credit of   |
-      |   redirect_url: >-              |         subscription 211.             |
-      |     https://shop.example.com/ok |       extensions:                     |
-      |                                 |         code: INVALID_PAYLOAD         |
+      | request                         | response                                |
+      | as: payer-210-token             | code: 400                               |+
+      | method: POST                    | body:                                   |
+      | path: /subscriptions/checkout   |   errors:                               |
+      | payload:                        |     - message: >-                       |
+      |   plan: pro210                  |         Invalid payload. Pending        |
+      |   provider: stripe              |         subscription 212 already takes  |
+      |   redirect_url: >-              |         the credit of subscription 211. |
+      |     https://shop.example.com/ok |       extensions:                       |
+      |                                 |         code: INVALID_PAYLOAD           |
 
-  Scenario: a checkout whose provider call failed leaves the credit to the next
+  Scenario: a pending subscription holding no credit leaves it to the next checkout
     Given the rows of directus_policies:
       | id          | name                |
       | <policy215> | Checkout credit 215 |
@@ -368,7 +380,6 @@ Feature: A user's ending subscription credits its unused time to the next one
       | provider             | mollie      |
       | status               | pending     |
       | cancel_at_period_end | false       |
-      | checkout_credit      | 0.07        |
     And this row of subscription_invoices:
       | column             | value         |
       | subscription       | 216           |
@@ -390,12 +401,60 @@ Feature: A user's ending subscription credits its unused time to the next one
       |   redirect_url: >-              |                                         |
       |     https://shop.example.com/ok |                                         |
     Then these requests get these responses:
-      | request                               | response                    |
-      | method: GET                           | code: 200                   |+
-      | path: /items/subscriptions/<checkout> | body:                       |
-      | query:                                |   data:                     |
-      |   fields: status,checkout_credit      |     status: pending         |
-      |                                       |     checkout_credit: "0.07" |
+      | request                                 | response                         |
+      | method: GET                             | code: 200                        |+
+      | path: /items/subscription_credits       | body:                            |
+      | query:                                  |   data:                          |
+      |   fields: credited_subscription,amount  |     - credited_subscription: 216 |
+      |   filter[subscription][_eq]: <checkout> |       amount: "0.07"             |
+
+  Scenario: a resume of the subscription a pending one takes the credit of is refused
+    Given the rows of directus_policies:
+      | id          | name                |
+      | <policy220> | Checkout credit 220 |
+    And the rows of directus_users:
+      | id          | email                 | token           |
+      | <payer_220> | payer-220@example.com | payer-220-token |
+    And the rows of subscription_plans:
+      | id  | code   | name | policy      | amount | currency | interval     |
+      | 220 | pro220 | Pro  | <policy220> | 0.03   | EUR      | {"months":1} |
+      | 221 | o221   | Old  | <policy220> | 0.10   | EUR      | {"months":1} |
+    And this row of subscriptions:
+      | column                   | value          |
+      | id                       | 221            |
+      | plan                     | 221            |
+      | payer                    | <payer_220>    |
+      | provider                 | stripe         |
+      | provider_subscription_id | sub_credit_221 |
+      | status                   | active         |
+      | cancel_at_period_end     | true           |
+      | current_period_start     | 2000-01-01     |
+      | current_period_end       | 2100-01-01     |
+    And this row of subscriptions:
+      | column               | value          |
+      | id                   | 222            |
+      | plan                 | 220            |
+      | payer                | <payer_220>    |
+      | provider             | mollie         |
+      | provider_customer_id | cst_credit_222 |
+      | status               | pending        |
+      | cancel_at_period_end | false          |
+    And the rows of subscription_managers:
+      | subscription | user        |
+      | 221          | <payer_220> |
+    And the rows of subscription_credits:
+      | subscription | credited_subscription | amount |
+      | 222          | 221                   | 0.07   |
+    Then these requests get these responses:
+      | request                     | response                                          |
+      | as: payer-220-token         | code: 409                                         |+
+      | method: POST                | body:                                             |
+      | path: /subscriptions/resume |   errors:                                         |
+      |                             |     - message: >-                                 |
+      |                             |         Pending subscription 222 takes the credit |
+      |                             |         of subscription 221                       |
+      |                             |       extensions:                                 |
+      |                             |         code: CREDIT_TAKEN_RESUME                 |
 
   Scenario: a plan seating fewer than the credited subscription is refused
     Given the rows of directus_policies:

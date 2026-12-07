@@ -2,6 +2,7 @@ import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
 import { addCreditColumns } from '../migrations/add-credit-columns.js';
+import { createCreditsTable } from '../migrations/create-credits-table.js';
 import {
 	createExchangeRatesTable,
 } from '../migrations/create-exchange-rates-table.js';
@@ -39,6 +40,7 @@ beforeEach(async () => {
 	await addCheckoutColumns.config.up(database);
 	await addCreditColumns.config.up(database);
 	await createExchangeRatesTable.config.up(database);
+	await createCreditsTable.config.up(database);
 });
 
 afterEach(async () => {
@@ -111,9 +113,15 @@ describe('sweepExchangeRates', () => {
 					provider: 'stripe',
 					status: 'pending',
 					cancel_at_period_end: false,
-					checkout_exchange_rate: 5,
 				},
 			]);
+
+			await database('subscription_credits').insert({
+				subscription: 2,
+				credited_subscription: 1,
+				amount: '1.00',
+				exchange_rate: 5,
+			});
 
 			await database('subscription_events').insert({
 				subscription: 1,

@@ -5,6 +5,7 @@ import { subscriptionsHook } from './hook.js';
 import { subscriptionsEnv } from './subscriptions-env.js';
 import { addCheckoutColumns } from './migrations/add-checkout-columns.js';
 import { addCreditColumns } from './migrations/add-credit-columns.js';
+import { createCreditsTable } from './migrations/create-credits-table.js';
 import { addPlanFeatures } from './migrations/add-plan-features.js';
 import { createInvitesTable } from './migrations/create-invites-table.js';
 import {
@@ -35,6 +36,7 @@ export default defineBundleApi({
 		addPlanFeatures,
 		addCreditColumns,
 		createExchangeRatesTable,
+		createCreditsTable,
 		subscriptionsCliHook,
 		subscriptionsHook,
 		subscriptionsEndpoint,

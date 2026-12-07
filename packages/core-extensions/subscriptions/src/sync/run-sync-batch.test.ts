@@ -10,6 +10,7 @@ import {
 } from '../errors.js';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
 import { addCreditColumns } from '../migrations/add-credit-columns.js';
+import { createCreditsTable } from '../migrations/create-credits-table.js';
 import {
 	createExchangeRatesTable,
 } from '../migrations/create-exchange-rates-table.js';
@@ -53,6 +54,7 @@ beforeEach(async () => {
 	await addCheckoutColumns.config.up(database);
 	await addCreditColumns.config.up(database);
 	await createExchangeRatesTable.config.up(database);
+	await createCreditsTable.config.up(database);
 	vi.useFakeTimers({ now: new Date('2026-11-05T00:00:00Z'), toFake: ['Date'] });
 });
 
@@ -516,14 +518,29 @@ describe('runSyncBatch', () => {
 			interval: '{"months":1}',
 		});
 
-		await database('subscriptions').insert({
-			plan: 1,
-			provider: 'mollie',
-			status: 'pending',
-			custom_amount: '14.90',
-			checkout_credit: '19.80',
-			date_created: new Date('2026-10-01T00:00:00Z'),
-			date_updated: new Date('2026-10-01T00:00:00Z'),
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				provider: 'mollie',
+				status: 'pending',
+				custom_amount: '14.90',
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				provider: 'stripe',
+				status: 'canceled',
+				provider_subscription_id: 'sub_old',
+				date_created: new Date('2026-09-01T00:00:00Z'),
+				date_updated: new Date('2026-09-01T00:00:00Z'),
+			},
+		]);
+
+		await database('subscription_credits').insert({
+			subscription: 1,
+			credited_subscription: 2,
+			amount: '19.80',
 		});
 
 		await database('subscription_managers')
@@ -596,7 +613,8 @@ describe('runSyncBatch', () => {
 		expect(await database('subscription_sync_queue')).toEqual([]);
 
 		expect(await database('subscriptions')
-			.select('status', 'provider_customer_id', 'provider_subscription_id'))
+			.select('status', 'provider_customer_id', 'provider_subscription_id')
+			.where('id', 1))
 			.toEqual([{
 				status: 'active',
 				provider_customer_id: 'cst_1',
@@ -651,12 +669,18 @@ describe('runSyncBatch', () => {
 	});
 
 	test.each([
-		['pending', null, 'expired'],
-		['pending', 'sub_1', 'pending'],
-		['active', null, 'active'],
+		['pending', null, 'expired', []],
+		['pending', 'sub_1', 'pending', [{ subscription: 1 }]],
+		['active', null, 'active', [{ subscription: 1 }]],
 	])(oneLine`
-		expires an abandoned checkout of a %s row bound to %j: %s
-	`, async (storedStatus, providerSubscriptionId, expectedStatus) => {
+		expires an abandoned checkout of a %s row bound to %j: %s, its
+		unapplied credits left %j
+	`, async (
+		storedStatus,
+		providerSubscriptionId,
+		expectedStatus,
+		expectedCredits,
+	) => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
 			name: 'Monthly',
@@ -666,13 +690,29 @@ describe('runSyncBatch', () => {
 			interval: '{"months":1}',
 		});
 
-		await database('subscriptions').insert({
-			plan: 1,
-			provider: 'stripe',
-			status: storedStatus,
-			provider_subscription_id: providerSubscriptionId,
-			date_created: new Date('2026-10-01T00:00:00Z'),
-			date_updated: new Date('2026-10-01T00:00:00Z'),
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				provider: 'stripe',
+				status: storedStatus,
+				provider_subscription_id: providerSubscriptionId,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				provider: 'stripe',
+				status: 'canceled',
+				provider_subscription_id: 'sub_old',
+				date_created: new Date('2026-09-01T00:00:00Z'),
+				date_updated: new Date('2026-09-01T00:00:00Z'),
+			},
+		]);
+
+		await database('subscription_credits').insert({
+			subscription: 1,
+			credited_subscription: 2,
+			amount: '4.00',
 		});
 
 		await database('subscription_sync_queue').insert({
@@ -709,8 +749,13 @@ describe('runSyncBatch', () => {
 		expect(emitSyncedAction).not.toHaveBeenCalled();
 		expect(await database('subscription_sync_queue')).toEqual([]);
 
-		expect(await database('subscriptions').select('status'))
+		expect(await database('subscriptions')
+			.select('status')
+			.where('id', 1))
 			.toEqual([{ status: expectedStatus }]);
+
+		expect(await database('subscription_credits').select('subscription'))
+			.toEqual(expectedCredits);
 	});
 
 	test('drops a subscription no pending row awaits, logged', async () => {

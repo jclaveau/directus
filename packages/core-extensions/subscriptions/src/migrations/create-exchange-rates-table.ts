@@ -41,26 +41,9 @@ export const createExchangeRatesTable = defineMigration(
 
 				table.index(['exchange_rate']);
 			});
-
-			await knex.schema.alterTable('subscriptions', (table) => {
-				table.integer('checkout_exchange_rate')
-					.unsigned()
-					.nullable()
-					.references('id')
-					.inTable('subscription_exchange_rates')
-					.onDelete('RESTRICT');
-
-				table.index(['checkout_exchange_rate']);
-			});
 		},
 
 		async down(knex) {
-			await knex.schema.alterTable('subscriptions', (table) => {
-				table.dropIndex(['checkout_exchange_rate']);
-				table.dropForeign(['checkout_exchange_rate']);
-				table.dropColumn('checkout_exchange_rate');
-			});
-
 			await knex.schema.alterTable('subscription_events', (table) => {
 				table.dropIndex(['exchange_rate']);
 				table.dropForeign(['exchange_rate']);

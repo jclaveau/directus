@@ -4,6 +4,7 @@ import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
 import { addCreditColumns } from '../migrations/add-credit-columns.js';
+import { createCreditsTable } from '../migrations/create-credits-table.js';
 import {
 	createExchangeRatesTable,
 } from '../migrations/create-exchange-rates-table.js';
@@ -46,6 +47,7 @@ beforeEach(async () => {
 	await addCheckoutColumns.config.up(database);
 	await addCreditColumns.config.up(database);
 	await createExchangeRatesTable.config.up(database);
+	await createCreditsTable.config.up(database);
 	await createInvoicesTable.config.up(database);
 });
 
@@ -167,8 +169,6 @@ describe('syncSubscription', () => {
 			provider_subscription_id: 'sub_1',
 			status: 'active',
 			current_period_start: null,
-			checkout_credit: null,
-			checkout_exchange_rate: null,
 			current_period_end: 1_796_083_200_000,
 			cancel_at_period_end: 0,
 			user_updated: null,
@@ -256,8 +256,6 @@ describe('syncSubscription', () => {
 			provider_subscription_id: 'sub_1',
 			status: 'past_due',
 			current_period_start: null,
-			checkout_credit: null,
-			checkout_exchange_rate: null,
 			current_period_end: 1_796_083_200_000,
 			cancel_at_period_end: 0,
 			user_updated: null,
@@ -667,8 +665,6 @@ describe('syncSubscription', () => {
 			payer: null,
 			custom_amount: null,
 			billing_mismatch: null,
-			checkout_credit: null,
-			checkout_exchange_rate: null,
 		}]);
 
 		expect(await database('subscription_managers').where('subscription', 3))
@@ -1973,10 +1969,15 @@ describe('syncSubscription with a checkout credit', () => {
 				payer: 'user-1',
 				provider: 'mollie',
 				status: 'pending',
-				checkout_credit: '6.00',
 				cancel_at_period_end: false,
 			},
 		]);
+
+		await database('subscription_credits').insert({
+			subscription: 2,
+			credited_subscription: 1,
+			amount: '6.00',
+		});
 
 		await database('subscription_invoices').insert({
 			subscription: 1,
@@ -2099,10 +2100,15 @@ describe('syncSubscription with a checkout credit', () => {
 				payer: 'user-1',
 				provider: 'mollie',
 				status: 'pending',
-				checkout_credit: '6.00',
 				cancel_at_period_end: false,
 			},
 		]);
+
+		await database('subscription_credits').insert({
+			subscription: 2,
+			credited_subscription: 1,
+			amount: '6.00',
+		});
 
 		await database('subscription_invoices').insert({
 			subscription: 1,
@@ -2158,6 +2164,18 @@ describe('syncSubscription with a checkout credit', () => {
 			.toEqual([
 				{ subscription: 1, source: 'credit_applied', amount: appliedAmount },
 			]);
+
+		expect(await database('subscription_credits'))
+			.toEqual([
+				{
+					id: 1,
+					subscription: 2,
+					credited_subscription: 1,
+					amount: appliedAmount,
+					exchange_rate: null,
+					date_applied: 1_794_571_200_000,
+				},
+			]);
 	});
 
 	test(oneLine`
@@ -2212,11 +2230,16 @@ describe('syncSubscription with a checkout credit', () => {
 				payer: 'user-1',
 				provider: 'mollie',
 				status: 'pending',
-				checkout_credit: '4.80',
-				checkout_exchange_rate: 1,
 				cancel_at_period_end: false,
 			},
 		]);
+
+		await database('subscription_credits').insert({
+			subscription: 2,
+			credited_subscription: 1,
+			amount: '4.80',
+			exchange_rate: 1,
+		});
 
 		await database('subscription_invoices').insert({
 			subscription: 1,
@@ -2323,11 +2346,16 @@ describe('syncSubscription with a checkout credit', () => {
 				payer: 'user-1',
 				provider: 'mollie',
 				status: 'pending',
-				checkout_credit: '25.00',
-				checkout_exchange_rate: 3,
 				cancel_at_period_end: false,
 			},
 		]);
+
+		await database('subscription_credits').insert({
+			subscription: 2,
+			credited_subscription: 1,
+			amount: '25.00',
+			exchange_rate: 3,
+		});
 
 		await database('subscription_invoices').insert({
 			subscription: 1,
@@ -2506,10 +2534,15 @@ describe('syncSubscription with a checkout credit', () => {
 				payer: 'user-1',
 				provider: 'mollie',
 				status: 'pending',
-				checkout_credit: '6.00',
 				cancel_at_period_end: false,
 			},
 		]);
+
+		await database('subscription_credits').insert({
+			subscription: 2,
+			credited_subscription: 1,
+			amount: '6.00',
+		});
 
 		await database('subscription_invoices').insert({
 			subscription: 1,
@@ -2685,8 +2718,7 @@ describe('selectStoredSubscription', () => {
 				sql: 'select "id", "plan", "provider_customer_id",'
 					+ ' "provider_subscription_id", "status",'
 					+ ' "current_period_start", "current_period_end",'
-					+ ' "cancel_at_period_end", "custom_amount",'
-					+ ' "checkout_credit", "checkout_exchange_rate"'
+					+ ' "cancel_at_period_end", "custom_amount"'
 					+ ' from "subscriptions"'
 					+ ' where "provider" = $1 and "provider_subscription_id" = $2'
 					+ ' limit $3 for update',

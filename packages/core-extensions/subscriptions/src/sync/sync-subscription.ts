@@ -61,8 +61,6 @@ type StoredSubscription = {
 	current_period_end: Date | number | string | null;
 	cancel_at_period_end: boolean | number;
 	custom_amount: number | string | null;
-	checkout_credit: number | string | null;
-	checkout_exchange_rate: number | null;
 };
 
 type SubscriptionState = {
@@ -94,8 +92,6 @@ const STORED_SUBSCRIPTION_FIELDS = [
 	'current_period_end',
 	'cancel_at_period_end',
 	'custom_amount',
-	'checkout_credit',
-	'checkout_exchange_rate',
 ];
 
 /**
@@ -171,7 +167,7 @@ export async function syncSubscription({
 		providerSubscription,
 	);
 
-	const creditTakes = isFirstSync && storedSubscription.checkout_credit !== null
+	const creditTakes = isFirstSync
 		? await readCreditTakes({
 			creditTimeUnit,
 			trx,
@@ -225,6 +221,17 @@ export async function syncSubscription({
 
 	// Each credited subscription ends now: its time is paid back.
 	for (const { creditShare, appliedCents } of creditTakes) {
+		await trx('subscription_credits')
+			.where({
+				subscription: storedSubscription.id,
+				credited_subscription: creditShare.subscriptionId,
+			})
+			.whereNull('date_applied')
+			.update({
+				amount: (appliedCents / 100).toFixed(2),
+				date_applied: syncedAt,
+			});
+
 		// The event holds the credit in the ended subscription's own currency,
 		// which its next credit is read against; partly taken, its share is
 		// rounded up so a later credit never gives a cent twice.
@@ -259,6 +266,14 @@ export async function syncSubscription({
 			userId: null,
 			recordedAt: syncedAt,
 		});
+	}
+
+	// A credited subscription renewed since gave nothing: its hold ends.
+	if (isFirstSync) {
+		await trx('subscription_credits')
+			.where('subscription', storedSubscription.id)
+			.whereNull('date_applied')
+			.update({ amount: '0.00', date_applied: syncedAt });
 	}
 
 	return {
@@ -315,10 +330,10 @@ type CreditTake = {
 };
 
 /**
- * The checkout promised a credit; the paid subscription now takes it from the
- * payer's ending subscriptions, oldest first, never past that promise. The
- * promise was priced at checkout: the time used between checkout and this
- * first sync (minutes, days on a slow payment) is not charged again.
+ * The checkout stored the credit each ending subscription gives; the paid
+ * subscription now takes it, never past that row's amount nor what it still
+ * holds. The amount was priced at checkout: the time used between checkout
+ * and this first sync (minutes, days on a slow payment) is not charged again.
  */
 async function readCreditTakes({
 	creditTimeUnit,
@@ -327,6 +342,20 @@ async function readCreditTakes({
 	currency,
 	appliedAt,
 }: CheckoutCreditRead): Promise<CreditTake[]> {
+	const creditRows: {
+		credited_subscription: number;
+		amount: number | string;
+		exchange_rate: number | null;
+	}[] = await trx('subscription_credits')
+		.select('credited_subscription', 'amount', 'exchange_rate')
+		.where('subscription', payingSubscription.id)
+		.whereNull('date_applied')
+		.orderBy('credited_subscription');
+
+	if (creditRows.length === 0) {
+		return [];
+	}
+
 	const { payer } = await trx('subscriptions')
 		.select('payer')
 		.where('id', payingSubscription.id)
@@ -342,24 +371,28 @@ async function readCreditTakes({
 		payerId: payer,
 		currency,
 		creditedAt: appliedAt,
-		checkoutExchangeRateId: payingSubscription.checkout_exchange_rate,
+		// One checkout converts every share at the same stored day.
+		checkoutExchangeRateId: creditRows.find((creditRow) => {
+			return creditRow.exchange_rate !== null;
+		})?.exchange_rate ?? null,
 	});
-
-	let untakenCreditCents = Math.round(
-		Number(payingSubscription.checkout_credit) * 100,
-	);
 
 	const creditTakes: CreditTake[] = [];
 
-	for (const creditShare of creditShares) {
-		if (untakenCreditCents === 0
-			|| creditShare.subscriptionId === payingSubscription.id) {
+	for (const creditRow of creditRows) {
+		const creditShare = creditShares.find((readShare) => {
+			return readShare.subscriptionId === creditRow.credited_subscription;
+		});
+
+		// Renewed since, its time is no longer unused: it gives nothing.
+		if (creditShare === undefined) {
 			continue;
 		}
 
-		const appliedCents = Math.min(untakenCreditCents, creditShare.creditCents);
-
-		untakenCreditCents -= appliedCents;
+		const appliedCents = Math.min(
+			Math.round(Number(creditRow.amount) * 100),
+			creditShare.creditCents,
+		);
 
 		creditTakes.push({ creditShare, appliedCents });
 	}

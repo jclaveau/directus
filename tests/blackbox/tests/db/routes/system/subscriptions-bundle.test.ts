@@ -73,6 +73,7 @@ const SYNC_POLL = { timeout: 45_000, interval: 500 };
 const BUNDLE_TABLES = [
 	'subscription_invoices',
 	'subscription_invites',
+	'subscription_credits',
 	'subscription_sync_queue',
 	'subscription_events',
 	'subscription_beneficiaries',
@@ -272,6 +273,7 @@ describe.each(vendors)('%s', (vendor) => {
 				'@scalabus/subscriptions:20261203A',
 				'@scalabus/subscriptions:20261204A',
 				'@scalabus/subscriptions:20261205A',
+				'@scalabus/subscriptions:20261205B',
 			])
 			.delete();
 

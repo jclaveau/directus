@@ -8,10 +8,6 @@ export const addCreditColumns = defineMigration(
 				// Null until a sync reads it: such a row credits nothing.
 				table.timestamp('current_period_start', { useTz: true })
 					.nullable();
-
-				// What the checkout took off the first payment, null without one.
-				table.decimal('checkout_credit', 10, 2)
-					.nullable();
 			});
 
 			await knex.schema.alterTable('subscription_events', (table) => {
@@ -32,7 +28,6 @@ export const addCreditColumns = defineMigration(
 
 			await knex.schema.alterTable('subscriptions', (table) => {
 				table.dropColumn('current_period_start');
-				table.dropColumn('checkout_credit');
 			});
 		},
 	},

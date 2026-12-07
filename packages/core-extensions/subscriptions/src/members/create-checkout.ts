@@ -53,8 +53,13 @@ type SoldPlan = {
 
 type CheckoutCreditTake = {
 	payerId: string;
-	reusedRowId: number | null;
 	creditedIds: number[];
+};
+
+type CreditRowInsert = {
+	credited_subscription: number;
+	amount: string;
+	exchange_rate: number | null;
 };
 
 const CHECKOUT_AMOUNT = /^\d+\.\d{2}$/;
@@ -95,10 +100,19 @@ export async function createCheckout({
 		});
 	});
 
-	const checkoutPage = await subscriptionProvider.createCheckout(checkoutStart);
+	const checkoutPage = await subscriptionProvider
+		.createCheckout(checkoutStart)
+		.catch(async (providerError: unknown) => {
+			// No payment page counts this credit off: a next checkout may take it.
+			await database('subscription_credits')
+				.where('subscription', checkoutStart.directusSubscription)
+				.whereNull('date_applied')
+				.delete();
 
-	// The confirm and the reconcile find the payment among this customer's, and
-	// a second checkout of the credit sees this one reached its provider.
+			throw providerError;
+		});
+
+	// The confirm and the reconcile find the payment among this customer's.
 	if (checkoutPage.providerCustomerId !== undefined) {
 		await database('subscriptions')
 			.where('id', checkoutStart.directusSubscription)
@@ -224,14 +238,18 @@ async function storePendingCheckout(
 		creditedAt: new Date(),
 	});
 
-	const checkoutCredit = creditCents === 0
-		? null
-		: formatAmountCents(creditCents);
-
-	// Its activation converts at this rate's day, however old by then.
-	const checkoutExchangeRateId = creditShares.find((creditShare) => {
-		return creditShare.exchangeRateId !== null;
-	})?.exchangeRateId ?? null;
+	// Its activation converts at each row's rate day, however old by then.
+	const creditRows: CreditRowInsert[] = creditShares
+		.filter((creditShare) => {
+			return creditShare.creditCents > 0;
+		})
+		.map((creditShare) => {
+			return {
+				credited_subscription: creditShare.subscriptionId,
+				amount: formatAmountCents(creditShare.creditCents),
+				exchange_rate: creditShare.exchangeRateId,
+			};
+		});
 
 	const pendingRow = await trx('subscriptions')
 		.select('id')
@@ -246,15 +264,18 @@ async function storePendingCheckout(
 
 	const checkoutCreditTake: CheckoutCreditTake = {
 		payerId: userId,
-		reusedRowId: pendingRow?.id ?? null,
-		creditedIds: creditShares
-			.filter((creditShare) => {
-				return creditShare.creditCents > 0;
-			})
-			.map((creditShare) => {
-				return creditShare.subscriptionId;
-			}),
+		creditedIds: creditRows.map((creditRow) => {
+			return creditRow.credited_subscription;
+		}),
 	};
+
+	// A checkout again of this pending row takes the credit anew.
+	if (pendingRow !== undefined) {
+		await trx('subscription_credits')
+			.where('subscription', pendingRow.id)
+			.whereNull('date_applied')
+			.delete();
+	}
 
 	if (checkoutCreditTake.creditedIds.length > 0) {
 		await refuseTakenCredit(trx, checkoutCreditTake);
@@ -270,8 +291,6 @@ async function storePendingCheckout(
 			checkoutColumns: {
 				payer: userId,
 				custom_amount: storedAmount,
-				checkout_credit: checkoutCredit,
-				checkout_exchange_rate: checkoutExchangeRateId,
 			},
 		});
 
@@ -289,10 +308,16 @@ async function storePendingCheckout(
 			.where('id', directusSubscription)
 			.update({
 				custom_amount: storedAmount,
-				checkout_credit: checkoutCredit,
-				checkout_exchange_rate: checkoutExchangeRateId,
 				date_updated: new Date(),
 			});
+	}
+
+	if (creditRows.length > 0) {
+		await insertCreditRows(trx, {
+			checkoutCreditTake,
+			takingId: directusSubscription,
+			creditRows,
+		});
 	}
 
 	return {
@@ -313,33 +338,55 @@ async function storePendingCheckout(
 
 /**
  * Two open checkouts would each promise the same unused time: the second
- * waits until the first is paid, or expired. One whose provider call failed
- * holds no provider customer: it never reached a payment page, so takes none.
+ * waits until the first is paid, or expired. A pending row whose provider call
+ * failed took its credit back.
  */
 async function refuseTakenCredit(
 	trx: Knex,
-	{ payerId, reusedRowId, creditedIds }: CheckoutCreditTake,
+	{ creditedIds }: Pick<CheckoutCreditTake, 'creditedIds'>,
 ): Promise<void> {
-	const takingCheckout = await trx('subscriptions')
-		.select('id')
-		.where({ payer: payerId, status: 'pending' })
-		.whereNull('provider_subscription_id')
-		.whereNotNull('provider_customer_id')
-		.whereNotNull('checkout_credit')
-		.whereNotIn(
-			'id',
-			reusedRowId === null
-				? []
-				: [reusedRowId],
-		)
+	const takenCredit = await trx('subscription_credits')
+		.select('subscription', 'credited_subscription')
+		.whereIn('credited_subscription', creditedIds)
+		.whereNull('date_applied')
 		.orderBy('id')
 		.first();
 
-	if (takingCheckout !== undefined) {
+	if (takenCredit !== undefined) {
 		throw new InvalidPayloadError({
-			reason: `Checkout ${JSON.stringify(takingCheckout.id)} already takes`
-				+ ` the credit of subscription ${JSON.stringify(creditedIds[0])}`,
+			reason: `Pending subscription ${JSON.stringify(takenCredit.subscription)}`
+				+ ' already takes the credit of subscription'
+				+ ` ${JSON.stringify(takenCredit.credited_subscription)}`,
 		});
+	}
+}
+
+/**
+ * A concurrent checkout of the same credit, past `refuseTakenCredit`, hits
+ * the unique index of unapplied credits: it is refused alike once that one
+ * commits. The savepoint keeps the transaction usable for that read.
+ */
+async function insertCreditRows(
+	trx: Knex,
+	{ checkoutCreditTake, takingId, creditRows }: {
+		checkoutCreditTake: CheckoutCreditTake;
+		takingId: number;
+		creditRows: CreditRowInsert[];
+	},
+): Promise<void> {
+	try {
+		await trx.transaction(async (creditSavepoint) => {
+			await creditSavepoint('subscription_credits').insert(
+				creditRows.map((creditRow) => {
+					return { subscription: takingId, ...creditRow };
+				}),
+			);
+		});
+	}
+	catch (insertError) {
+		await refuseTakenCredit(trx, checkoutCreditTake);
+
+		throw insertError;
 	}
 }
 

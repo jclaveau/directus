@@ -4,9 +4,11 @@ import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
 	ArchivedPlanResumeError,
+	CreditTakenResumeError,
 	NoSubscriptionToResumeError,
 	SeveralSubscriptionsToResumeError,
 } from '../errors.js';
+import { createCreditsTable } from '../migrations/create-credits-table.js';
 import {
 	createSubscriptionTables,
 } from '../migrations/create-subscription-tables.js';
@@ -23,7 +25,16 @@ beforeEach(async () => {
 		pool: { min: 1, max: 1 },
 	});
 
+	await database.schema.createTable('directus_collections', (table) => {
+		table.string('collection');
+		table.string('icon');
+		table.boolean('hidden');
+		table.integer('sort');
+		table.string('group');
+	});
+
 	await createSubscriptionTables.config.up(database);
+	await createCreditsTable.config.up(database);
 
 	vi.useFakeTimers({ now: new Date('2026-11-05T00:00:00Z'), toFake: ['Date'] });
 
@@ -563,6 +574,54 @@ describe('resumeOwnSubscription', () => {
 			]),
 			userId: 'user-1',
 		})).rejects.toThrow(new ArchivedPlanResumeError({ planCode: 'monthly' }));
+
+		expect(resumeCancel).not.toHaveBeenCalled();
+	});
+
+	test('refuses a subscription whose credit a pending one takes', async () => {
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				provider: 'mollie',
+				provider_customer_id: 'cst_1',
+				provider_subscription_id: 'sub_1',
+				status: 'canceled',
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+				cancel_at_period_end: true,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				provider: 'stripe',
+				status: 'pending',
+				cancel_at_period_end: false,
+				date_created: new Date('2026-11-04T00:00:00Z'),
+				date_updated: new Date('2026-11-04T00:00:00Z'),
+			},
+		]);
+
+		await database('subscription_managers')
+			.insert({ subscription: 1, user: 'user-1' });
+
+		await database('subscription_credits').insert({
+			subscription: 2,
+			credited_subscription: 1,
+			amount: '8.67',
+		});
+
+		const resumeCancel = vi.fn();
+
+		await expect(resumeOwnSubscription({
+			database,
+			enabledProviders: new Map([
+				['mollie', { resumeCancel } as unknown as SubscriptionProvider],
+			]),
+			userId: 'user-1',
+		})).rejects.toThrow(new CreditTakenResumeError({
+			takingId: 2,
+			creditedId: 1,
+		}));
 
 		expect(resumeCancel).not.toHaveBeenCalled();
 	});

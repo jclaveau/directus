@@ -40,7 +40,6 @@ describe('addCreditColumns', () => {
 				'custom_amount',
 				'billing_mismatch',
 				'current_period_start',
-				'checkout_credit',
 			]);
 
 		expect(Object.keys(await database('subscription_events').columnInfo()))

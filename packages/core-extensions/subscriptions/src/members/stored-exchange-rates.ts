@@ -45,7 +45,7 @@ export async function storeEcbRates(
 
 /**
  * Deletes the rates older than `EXCHANGE_RATE_DAYS_FRESH` days that a newer
- * row of their currency replaced, unless an event or a checkout points at a
+ * row of their currency replaced, unless an event or a credit points at a
  * row of their day: that day's rates are the other side of its conversion.
  */
 export async function sweepExchangeRates(
@@ -84,16 +84,16 @@ export async function sweepExchangeRates(
 					'subscription_exchange_rates.rate_date',
 				]);
 		})
-		.whereNotExists((checkoutQuery) => {
-			checkoutQuery.select('checkout_rate.id')
-				.from('subscription_exchange_rates as checkout_rate')
+		.whereNotExists((creditQuery) => {
+			creditQuery.select('credit_rate.id')
+				.from('subscription_exchange_rates as credit_rate')
 				.join(
-					'subscriptions',
-					'subscriptions.checkout_exchange_rate',
-					'checkout_rate.id',
+					'subscription_credits',
+					'subscription_credits.exchange_rate',
+					'credit_rate.id',
 				)
 				.whereRaw('?? = ??', [
-					'checkout_rate.rate_date',
+					'credit_rate.rate_date',
 					'subscription_exchange_rates.rate_date',
 				]);
 		})
