@@ -1268,7 +1268,13 @@ Check all of these BEFORE handing over a login to try:
   `/server/info`): the front's build reads the Api's own `REAUTHENTICATION_TTL` env
   var (jean: "Why not passing a vite env var?"). Don't propose the route again.
 - **161, offered, never written:** how a JSON-mode e2e suite gets past the proof.
-  Next new choice: 164.
+- **164 A (jean 2026-12-09), built consumer-side:** a confirmed proof left open
+  past its TTL sends the dialog back to the proof step with an "expired" banner,
+  15 s before the Api's expiry, by timer AND on the Continue click (a sleeping
+  laptop delays timers). Rejected B: check only on click. A write refused again
+  after a proof re-asks with the same banner. Open: the link start answers a bare
+  403 JSON inside the popup, so the opener never learns of an expiry there.
+  Next new choice: 165.
 - Unverified, flagged to jean, no answer: a users read permission lacking `email` on
   identities made `readMe` drop EVERY relational field silently, no 403. May be a
   #772 bug.
