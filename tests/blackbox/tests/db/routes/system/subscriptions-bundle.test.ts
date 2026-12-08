@@ -1000,7 +1000,34 @@ describe.each(vendors)('%s', (vendor) => {
 	}
 
 	// A checkout names the provider a table per provider is read for.
-	function sendRequestRows(rowsTable: Row[]) {
+	// A `provider` column keeps the rows whose payload sends that provider: an
+	// outline's `provider: <provider>` picks its own example's rows.
+	function keepSentProviderRows(allRows: Row[]): Row[] {
+		if (!('provider' in allRows[0]!)) {
+			return allRows;
+		}
+
+		return (allRows as (Row & { provider: string })[])
+			.filter((providerRow) => {
+				const { payload: sentPayload } = loadYaml(providerRow.request) as {
+					payload?: { provider?: unknown };
+				};
+
+				if (typeof sentPayload?.provider !== 'string') {
+					throw new Error(
+						'A row of a table with a provider column sends no provider:'
+						+ ` ${JSON.stringify(providerRow.request)}`,
+					);
+				}
+
+				return sentPayload.provider === providerRow.provider;
+			})
+			.map(({ provider: _provider, ...keptCells }) => keptCells);
+	}
+
+	function sendRequestRows(allRows: Row[]) {
+		const rowsTable = keepSentProviderRows(allRows);
+
 		for (const { request: requestText } of rowsTable) {
 			if (!requestText.includes('/subscriptions/checkout')) {
 				continue;

@@ -58,18 +58,37 @@ Feature: A user's ending subscription credits its unused time to the next one
       | cancel_at_period_end  | true             |
       | unit_amount           | 10               |
     When these requests get these responses:
+      | provider | request                               | response                   |
+      | mollie   | as: payer-<id>-token                  | code: 200                  |+
+      |          | method: POST                          | body:                      |
+      |          | path: /subscriptions/checkout/preview |   data:                    |
+      |          | payload:                              |     currency: EUR          |
+      |          |   plan: pro<id>                       |     lines:                 |
+      |          |   provider: <provider>                |       - label: Pro         |
+      |          |                                       |         amount: "0.03"     |
+      |          |                                       |       - label: >-          |
+      |          |                                       |           Unused time of   |
+      |          |                                       |           plan Old         |
+      |          |                                       |         amount: "-0.07"    |
+      |          |                                       |       - label: >-          |
+      |          |                                       |           2 periods paid   |
+      |          |                                       |           by credit        |
+      |          |                                       |         amount: "0.06"     |
+      |          |                                       |     due_today: "0.02"      |
+      | stripe   | as: payer-<id>-token                  | code: 200                  |+
+      |          | method: POST                          | body:                      |
+      |          | path: /subscriptions/checkout/preview |   data:                    |
+      |          | payload:                              |     currency: EUR          |
+      |          |   plan: pro<id>                       |     lines:                 |
+      |          |   provider: <provider>                |       - label: Pro         |
+      |          |                                       |         amount: "0.03"     |
+      |          |                                       |       - label: >-          |
+      |          |                                       |           Unused time of   |
+      |          |                                       |           plan Old         |
+      |          |                                       |         amount: "-0.07"    |
+      |          |                                       |     due_today: "0.00"      |
+    And these requests get these responses:
       | request                               | response                         |
-      | as: payer-<id>-token                  | code: 200                        |+
-      | method: POST                          | body:                            |
-      | path: /subscriptions/checkout/preview |   data:                          |
-      | payload:                              |     currency: EUR                |
-      |   plan: pro<id>                       |     lines:                       |
-      |   provider: <provider>                |       - label: Pro               |
-      |                                       |         amount: "0.03"           |
-      |                                       |       - label: >-                |
-      |                                       |          Unused time of plan Old |
-      |                                       |         amount: "-0.07"          |
-      |                                       |     due_today: "<due>"           |
       | as: payer-<id>-token                  | code: 200                        |+
       | method: POST                          | body:                            |
       | path: /subscriptions/checkout         |   data:                          |
@@ -136,9 +155,9 @@ Feature: A user's ending subscription credits its unused time to the next one
       |   filter[subscription][_eq]: <checkout> |       amount: "0.07"               |
 
     Examples:
-      | provider | id  | old | due  | page          |
-      | mollie   | 191 | 193 | 0.02 | <mollie_page> |
-      | stripe   | 192 | 194 | 0.00 | <stripe_page> |
+      | provider | id  | old | page          |
+      | mollie   | 191 | 193 | <mollie_page> |
+      | stripe   | 192 | 194 | <stripe_page> |
 
   Scenario: a credit in another currency comes off at the ECB's rate
     Given the rows of directus_policies:
