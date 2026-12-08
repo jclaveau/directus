@@ -62,6 +62,64 @@ describe('limitMollieCalls', () => {
 		}));
 	});
 
+	test('reads the pages of an iterator whose next reads this', async () => {
+		class ThisReadingIterator {
+			upstreamPages = [{ id: 'tr_1' }, { id: 'tr_2' }];
+
+			[Symbol.asyncIterator]() {
+				return this;
+			}
+
+			next() {
+				const upstreamPage = this.upstreamPages.shift();
+
+				return Promise.resolve(upstreamPage === undefined
+					? { done: true, value: undefined }
+					: { done: false, value: upstreamPage });
+			}
+		}
+
+		const limitedClient = limitMollieCalls({
+			customerPayments: { iterate: () => new ThisReadingIterator() },
+		} as unknown as MollieClient, 80_000);
+
+		const readPayments: unknown[] = [];
+
+		for await (const molliePayment of limitedClient.customerPayments
+			.iterate({ customerId: 'cst_1' })) {
+			readPayments.push(molliePayment);
+		}
+
+		expect(readPayments).toEqual([{ id: 'tr_1' }, { id: 'tr_2' }]);
+	});
+
+	test('fails an iterator\'s find Mollie leaves unanswered', async () => {
+		const limitedClient = limitMollieCalls({
+			customerPayments: {
+				iterate: () => {
+					return {
+						next: () => Promise.resolve({ done: true, value: undefined }),
+						find: () => new Promise(() => {}),
+						[Symbol.asyncIterator]() {
+							return this;
+						},
+					};
+				},
+			},
+		} as unknown as MollieClient, 80_000);
+
+		const paidPayment = limitedClient.customerPayments
+			.iterate({ customerId: 'cst_1' })
+			.find((molliePayment) => molliePayment.status === 'paid');
+
+		vi.advanceTimersByTime(80_000);
+
+		await expect(paidPayment).rejects.toThrow(new ServiceUnavailableError({
+			service: 'mollie',
+			reason: 'No answer within 80000 ms',
+		}));
+	});
+
 	test('leaves a value that is no binder as is', () => {
 		const limitedClient = limitMollieCalls(
 			{ apiVersion: 'v2' } as unknown as MollieClient,

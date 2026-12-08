@@ -7,8 +7,8 @@ export const MOLLIE_CALL_TIMEOUT_MS = 80_000;
 type PagedIterator = { next: () => Promise<unknown> };
 
 /**
- * The Mollie client sets no timeout on its requests: each call, and each page
- * an iterator reads, fails as unavailable once `callTimeoutMs` passed. The
+ * The Mollie client sets no timeout on its requests: each call, and each call
+ * on an iterator, fails as unavailable once `callTimeoutMs` passed. The
  * request itself is not aborted, only no longer waited for.
  */
 export function limitMollieCalls(
@@ -46,28 +46,58 @@ function limitBinderCalls(mollieBinder: object, callTimeoutMs: number) {
 			}
 
 			return (...callArguments: unknown[]) => {
-				const callResult: unknown = binderMethod.apply(
-					binderTarget,
-					callArguments,
+				return limitCallResult(
+					binderMethod.apply(binderTarget, callArguments),
+					callTimeoutMs,
 				);
-
-				if (callResult instanceof Promise) {
-					return raceMollieTimeout(callResult, callTimeoutMs);
-				}
-
-				if (isPagedIterator(callResult)) {
-					const readNextPage = callResult.next;
-
-					// Every helper of the iterator (find, filter...) reads `next`.
-					callResult.next = () => {
-						return raceMollieTimeout(readNextPage(), callTimeoutMs);
-					};
-				}
-
-				return callResult;
 			};
 		},
 	});
+}
+
+function limitCallResult(callResult: unknown, callTimeoutMs: number) {
+	if (callResult instanceof Promise) {
+		return raceMollieTimeout(callResult, callTimeoutMs);
+	}
+
+	if (isPagedIterator(callResult)) {
+		return limitIteratorCalls(callResult, callTimeoutMs);
+	}
+
+	return callResult;
+}
+
+/**
+ * Mollie's iterator reads `this` in `next`, and its helpers (find, filter...)
+ * read pages through an inner iterator, never through this `next`: each method
+ * is limited, a search such as find as one call.
+ */
+function limitIteratorCalls(
+	pagedIterator: PagedIterator,
+	callTimeoutMs: number,
+): PagedIterator {
+	const limitedIterator: PagedIterator = new Proxy(pagedIterator, {
+		get(iteratorTarget, methodName) {
+			if (methodName === Symbol.asyncIterator) {
+				return () => limitedIterator;
+			}
+
+			const iteratorMethod: unknown = Reflect.get(iteratorTarget, methodName);
+
+			if (typeof iteratorMethod !== 'function') {
+				return iteratorMethod;
+			}
+
+			return (...callArguments: unknown[]) => {
+				return limitCallResult(
+					iteratorMethod.apply(iteratorTarget, callArguments),
+					callTimeoutMs,
+				);
+			};
+		},
+	});
+
+	return limitedIterator;
 }
 
 function isPagedIterator(callResult: unknown): callResult is PagedIterator {
