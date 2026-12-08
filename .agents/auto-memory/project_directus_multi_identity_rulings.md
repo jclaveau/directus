@@ -1154,3 +1154,12 @@ same output since the fallback runs only when no identity holds an email. Use:
 one label per identity row (an sso identity may hold no email). One radical with
 the `primary_identifier` field. Rejected: B `getIdentityLabel` (second word for
 the same string), C `toIdentityString`.
+Built in `0de3f87c7d`, local only at 2026-12-07: not pushed, so in no dist yet.
+
+151 A (2026-12-08, ruling only, no go yet): `POST /users/me/identities/<id>/verify`
+awaits the verification mail; a transport failure answers 503 `Service "email" is
+unavailable. Could not send the verification mail.` so the front's toast tells the
+truth. Today it answers 204 before the mail is tried and only logs `Could not send
+address verification mail`. Invite, register and password reset stay fire-and-forget
+as upstream (password reset hides whether an account exists). Rejected: B keep the
+204 and reword the toast to "Lien demandé".
