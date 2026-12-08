@@ -44,6 +44,13 @@ export const SYNC_BATCH_CRON = '*/10 * * * * *';
 /** The ECB publishes once a weekday around 16:00 CET: an hour late at most. */
 export const EXCHANGE_RATES_CRON = '0 0 * * * *';
 
+/**
+ * A new install converts no credit until the first hourly run otherwise. A
+ * schedule, not a boot hook: it waits for the migration and only one worker
+ * runs each tick. Off the hour, beside the hourly sync.
+ */
+export const EMPTY_EXCHANGE_RATES_CRON = '30 * * * * *';
+
 type WriteFilterContext = Pick<
 	EventContext,
 	'accountability' | 'database' | 'schema'
@@ -404,14 +411,8 @@ export const subscriptionsHook = defineHook(
 			});
 		});
 
-		// A new install converts no credit until the first hourly run otherwise.
-		init('app.after', () => {
-			syncExchangeRatesWhileEmpty().catch((bootError: unknown) => {
-				logger.error(
-					'The exchange rates could not be read at boot, synced next hour:'
-					+ ` ${JSON.stringify((bootError as Error).message)}`,
-				);
-			});
+		schedule(EMPTY_EXCHANGE_RATES_CRON, async () => {
+			await syncExchangeRatesWhileEmpty();
 		});
 
 		async function syncExchangeRatesWhileEmpty(): Promise<void> {

@@ -9,7 +9,7 @@ Feature: A user's ending subscription credits its unused time to the next one
     the checkout names, the fake Mollie its payment at `<mollie_page>`, being
     `https://www.mollie.com/checkout/tr_checkout_`, the row id appended.
   - The fake ECB publishes 1 EUR = 1.25 USD on the day the scenario runs, and no
-    other currency; the instance stores it at boot.
+    other currency; the instance stores it within a minute of boot.
   - `the CLI runs <arguments> with these variables` runs `directus <arguments>`
     against the instance's database, its env plus the variables listed.
   - A `<name>` stands for one value, the same in the tables and the requests; a

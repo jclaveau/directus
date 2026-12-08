@@ -253,6 +253,11 @@ describe.each(vendors)('%s', (vendor) => {
 		});
 
 		await awaitDirectusConnection(instancePort);
+
+		// The bundle stores the ECB's rates on its first minute tick past boot.
+		await expect.poll(async () => {
+			return await database('subscription_exchange_rates').first('id');
+		}, { timeout: 75_000, interval: 1000 }).not.toBeUndefined();
 	}, 180_000);
 
 	afterAll(async () => {

@@ -645,11 +645,11 @@ describe('subscriptionsHook', () => {
 	test.each([
 		[undefined, 1],
 		[{ id: 1 }, 0],
-	])('syncs the exchange rates at boot when none is stored: %j', async (
+	])('syncs the exchange rates each minute while none is stored: %j', async (
 		storedRate,
 		syncCount,
 	) => {
-		const init = vi.fn();
+		const schedule = vi.fn();
 		const firstRate = vi.fn().mockResolvedValue(storedRate);
 
 		const database = vi.fn().mockReturnValue({
@@ -657,27 +657,19 @@ describe('subscriptionsHook', () => {
 		});
 
 		(subscriptionsHook.config as (...args: unknown[]) => void)(
-			{ filter: vi.fn(), init, schedule: vi.fn() },
+			{ filter: vi.fn(), init: vi.fn(), schedule },
 			{ env: { MAX_PAYLOAD_SIZE: '1mb' }, database, logger: { error: vi.fn() } },
 		);
 
-		expect(init).toHaveBeenCalledWith('app.after', expect.any(Function));
-		init.mock.calls[1]?.[1]();
+		expect(schedule).toHaveBeenCalledWith('30 * * * * *', expect.any(Function));
+		await schedule.mock.calls[3]?.[1]();
 
-		await vi.waitFor(() => {
-			expect(firstRate).toHaveBeenCalled();
-		});
-
-		await vi.waitFor(() => {
-			expect(syncExchangeRates).toHaveBeenCalledTimes(syncCount);
-		});
-
+		expect(syncExchangeRates).toHaveBeenCalledTimes(syncCount);
 		expect(database).toHaveBeenCalledWith('subscription_exchange_rates');
 	});
 
-	test('logs a boot read of the exchange rates that failed', async () => {
-		const init = vi.fn();
-		const logger = { error: vi.fn() };
+	test('rethrows a failed read of the stored exchange rates', async () => {
+		const schedule = vi.fn();
 
 		const database = vi.fn().mockReturnValue({
 			select: vi.fn().mockReturnValue({
@@ -686,17 +678,11 @@ describe('subscriptionsHook', () => {
 		});
 
 		(subscriptionsHook.config as (...args: unknown[]) => void)(
-			{ filter: vi.fn(), init, schedule: vi.fn() },
-			{ env: { MAX_PAYLOAD_SIZE: '1mb' }, database, logger },
+			{ filter: vi.fn(), init: vi.fn(), schedule },
+			{ env: { MAX_PAYLOAD_SIZE: '1mb' }, database, logger: { error: vi.fn() } },
 		);
 
-		init.mock.calls[1]?.[1]();
-
-		await vi.waitFor(() => {
-			expect(logger.error).toHaveBeenCalledWith(
-				'The exchange rates could not be read at boot, synced next hour:'
-				+ ' "connection refused"',
-			);
-		});
+		await expect(schedule.mock.calls[3]?.[1]())
+			.rejects.toThrow(new Error('connection refused'));
 	});
 });
