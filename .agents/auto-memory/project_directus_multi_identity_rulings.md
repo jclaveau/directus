@@ -1167,3 +1167,12 @@ Built in `94d666c456` (go 2026-12-08, local only, not pushed): the verify route
 awaits `mailIdentityVerification`; the add route still fires and logs. Checked on
 the review instance against a mailpit catcher: 204 + mail in the inbox with mailpit
 up, the 503 above with it stopped.
+
+153 A (2026-12-08, go given): adding an address an identity holds answers 400
+RECORD_NOT_UNIQUE with a human message after whose account holds it: "<addr> is
+already an address of this account." / "<addr> is already linked to another
+account." (`EmailHeldByThisAccountError` / `EmailHeldByAnotherAccountError` in
+`user-identities.ts`), `value` the held address without brackets. "this account",
+not "your": an admin's createMany runs the same check. Rejected: B one message for
+both, C InvalidPayloadError (code turns INVALID_PAYLOAD). An address sent twice in
+one payload and the unique-index race keep the generic message.
