@@ -191,6 +191,7 @@ describe('createCheckout', () => {
 			database,
 			enabledProviders: new Map([
 				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
 					createCheckout: vi.fn().mockResolvedValue({
 						url: 'https://checkout.stripe.com/c/pay/cs_1',
 						inPageRefusal: null,
@@ -369,6 +370,7 @@ describe('createCheckout', () => {
 			database,
 			enabledProviders: new Map([
 				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
 					createCheckout: stripeCheckout,
 				} as unknown as SubscriptionProvider],
 			]),
@@ -438,6 +440,9 @@ describe('createCheckout', () => {
 					createCheckout: vi.fn()
 						.mockRejectedValue(new Error('Mollie is down')),
 				} as unknown as SubscriptionProvider],
+				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
+				} as unknown as SubscriptionProvider],
 			]),
 			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
 			userId: 'user-1',
@@ -456,6 +461,7 @@ describe('createCheckout', () => {
 			database,
 			enabledProviders: new Map([
 				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
 					createCheckout: vi.fn().mockResolvedValue({
 						url: 'https://checkout.stripe.com/c/pay/cs_3',
 						inPageRefusal: null,
@@ -523,6 +529,7 @@ describe('createCheckout', () => {
 			database,
 			enabledProviders: new Map([
 				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
 					createCheckout: vi.fn().mockResolvedValue({
 						url: 'https://checkout.stripe.com/c/pay/cs_1',
 						inPageRefusal: null,
@@ -608,6 +615,7 @@ describe('createCheckout', () => {
 			database,
 			enabledProviders: new Map([
 				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
 					createCheckout: stripeCheckout,
 				} as unknown as SubscriptionProvider],
 			]),
@@ -679,6 +687,7 @@ describe('createCheckout', () => {
 			database,
 			enabledProviders: new Map([
 				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
 					createCheckout: vi.fn().mockResolvedValue({
 						url: 'https://checkout.stripe.com/c/pay/cs_1',
 						inPageRefusal: null,

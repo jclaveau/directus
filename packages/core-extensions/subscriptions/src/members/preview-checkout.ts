@@ -11,6 +11,7 @@ import {
 	readSoldCents,
 	readSoldPlan,
 } from './create-checkout.js';
+import { readCreditRefunds } from './read-credit-refunds.js';
 import {
 	type CreditShare,
 	type CreditTimeUnit,
@@ -67,6 +68,8 @@ export async function previewCheckout({
 	const planCents = readAmountCents(soldPlan.amount);
 	const soldCents = readSoldCents(soldPlan.amount, checkedAmount);
 
+	const creditedAt = new Date();
+
 	const {
 		creditCents,
 		creditShares,
@@ -75,8 +78,13 @@ export async function previewCheckout({
 		creditTimeUnit,
 		payerId: userId,
 		currency: soldPlan.currency,
-		creditedAt: new Date(),
+		creditedAt,
 		soldCents,
+		creditRefunds: await readCreditRefunds(database, {
+			enabledProviders,
+			payerId: userId,
+			creditedAt,
+		}),
 	});
 
 	// Mollie charges today the first period the credit does not cover.

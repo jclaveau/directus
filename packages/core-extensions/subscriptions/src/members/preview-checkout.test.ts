@@ -1,4 +1,5 @@
 import { InvalidPayloadError } from '@directus/errors';
+import { oneLine } from '@directus/utils';
 import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
@@ -114,7 +115,9 @@ describe('previewCheckout', () => {
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
-				['stripe', {} as SubscriptionProvider],
+				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
+				} as unknown as SubscriptionProvider],
 			]),
 			userId: 'user-1',
 			requestBody: { plan: 'pro', provider: providerName },
@@ -190,7 +193,9 @@ describe('previewCheckout', () => {
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
-				['stripe', {} as SubscriptionProvider],
+				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
+				} as unknown as SubscriptionProvider],
 			]),
 			userId: 'user-1',
 			requestBody: { plan: 'pro', provider: 'stripe' },
@@ -257,7 +262,9 @@ describe('previewCheckout', () => {
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
-				['stripe', {} as SubscriptionProvider],
+				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
+				} as unknown as SubscriptionProvider],
 			]),
 			userId: 'user-1',
 			requestBody: { plan: 'basic', provider: 'mollie' },
@@ -285,7 +292,9 @@ describe('previewCheckout', () => {
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
-				['stripe', {} as SubscriptionProvider],
+				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
+				} as unknown as SubscriptionProvider],
 			]),
 			userId: 'user-2',
 			requestBody: {
@@ -307,7 +316,9 @@ describe('previewCheckout', () => {
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
-				['stripe', {} as SubscriptionProvider],
+				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
+				} as unknown as SubscriptionProvider],
 			]),
 			userId: 'user-1',
 			requestBody: {
@@ -359,7 +370,9 @@ describe('previewCheckout', () => {
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
-				['stripe', {} as SubscriptionProvider],
+				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
+				} as unknown as SubscriptionProvider],
 			]),
 			userId: 'user-1',
 			requestBody: { plan: 'pro', provider: 'mollie' },
@@ -387,7 +400,9 @@ describe('previewCheckout', () => {
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
-				['stripe', {} as SubscriptionProvider],
+				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
+				} as unknown as SubscriptionProvider],
 			]),
 			userId: 'user-2',
 			requestBody: {
@@ -425,13 +440,73 @@ describe('previewCheckout', () => {
 		});
 	});
 
+	test.each([
+		[1000, [{ label: 'Pro', amount: '4.00' }], '4.00'],
+		[500, [
+			{ label: 'Pro', amount: '4.00' },
+			{ label: 'Unused time of plan Basic (18 of 30 days)', amount: '-3.00' },
+		], '1.00'],
+	])('takes %j refunded cents off the credit', async (
+		refundedCents,
+		checkoutLines,
+		dueToday,
+	) => {
+		const readRefundedCents = vi.fn().mockResolvedValue(refundedCents);
+
+		await expect(previewCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['stripe', { readRefundedCents } as unknown as SubscriptionProvider],
+			]),
+			userId: 'user-1',
+			requestBody: { plan: 'pro', provider: 'stripe' },
+		})).resolves.toEqual({
+			currency: 'EUR',
+			lines: checkoutLines,
+			due_today: dueToday,
+			due_today_period: { start: '2026-11-13', end: '2026-12-13' },
+		});
+
+		expect(readRefundedCents.mock.calls).toEqual([['in_1']]);
+	});
+
+	test(oneLine`
+		credits no unused time whose provider is no longer enabled to read its
+		refunds
+	`, async () => {
+		await expect(previewCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['mollie', {} as SubscriptionProvider],
+			]),
+			userId: 'user-1',
+			requestBody: { plan: 'pro', provider: 'mollie' },
+		})).resolves.toEqual({
+			currency: 'EUR',
+			lines: [
+				{ label: 'Pro', amount: '4.00' },
+				{
+					label: 'Unused time of plan Basic not credited: The provider'
+						+ ' "stripe" is not enabled: its refunds cannot be read',
+					amount: '0.00',
+				},
+			],
+			due_today: '4.00',
+			due_today_period: { start: '2026-11-13', end: '2026-12-13' },
+		});
+	});
+
 	test('refuses a provider not enabled, as the checkout does', async () => {
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
-				['stripe', {} as SubscriptionProvider],
+				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
+				} as unknown as SubscriptionProvider],
 			]),
 			userId: 'user-1',
 			requestBody: { plan: 'pro', provider: 'paypal' },

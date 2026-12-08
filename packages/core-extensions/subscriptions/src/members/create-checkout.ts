@@ -9,7 +9,9 @@ import { readPlanInterval } from '../sync/sync-subscription.js';
 import { addBeneficiary } from './add-beneficiary.js';
 import { addManager } from './add-manager.js';
 import { createPendingSubscription } from './create-pending-subscription.js';
+import { readCreditRefunds } from './read-credit-refunds.js';
 import {
+	type CreditRefunds,
 	type CreditTimeUnit,
 	readSoldCredit,
 } from './read-resubscribe-credit.js';
@@ -92,11 +94,22 @@ export async function createCheckout({
 		checkoutPayload.providerName,
 	) as SubscriptionProvider;
 
+	const creditedAt = new Date();
+
+	// Provider calls stay out of the transaction.
+	const creditRefunds = await readCreditRefunds(database, {
+		enabledProviders,
+		payerId: userId,
+		creditedAt,
+	});
+
 	const checkoutStart = await database.transaction(async (trx) => {
 		return await storePendingCheckout(trx, {
 			userId,
 			creditTimeUnit,
 			checkoutPayload,
+			creditedAt,
+			creditRefunds,
 		});
 	});
 
@@ -220,10 +233,18 @@ function isAllowedRedirect(
  */
 async function storePendingCheckout(
 	trx: Knex,
-	{ userId, creditTimeUnit, checkoutPayload }: {
+	{
+		userId,
+		creditTimeUnit,
+		checkoutPayload,
+		creditedAt,
+		creditRefunds,
+	}: {
 		userId: string;
 		creditTimeUnit: CreditTimeUnit;
 		checkoutPayload: CheckoutPayload;
+		creditedAt: Date;
+		creditRefunds: CreditRefunds;
 	},
 ): Promise<CheckoutStart> {
 	const { planCode, providerName, customAmount, redirectUrl } = checkoutPayload;
@@ -246,7 +267,8 @@ async function storePendingCheckout(
 		creditTimeUnit,
 		payerId: userId,
 		currency: soldPlan.currency,
-		creditedAt: new Date(),
+		creditedAt,
+		creditRefunds,
 		soldCents,
 	});
 

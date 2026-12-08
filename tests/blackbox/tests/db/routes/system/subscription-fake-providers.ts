@@ -541,6 +541,19 @@ export async function startFakeProviders() {
 			return answerMollieList('payments', []);
 		}
 
+		// The refunds a checkout reads off each credited invoice: none here.
+		if (requestPath === '/v1/invoice_payments') {
+			return {
+				code: 200,
+				body: {
+					object: 'list',
+					data: [],
+					has_more: false,
+					url: '/v1/invoice_payments',
+				},
+			};
+		}
+
 		if (requestPath === '/v1/invoices') {
 			return {
 				code: 200,

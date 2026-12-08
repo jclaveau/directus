@@ -57,7 +57,16 @@ export type ResubscribeCredit = {
 	uncreditedShares: UncreditedShare[];
 };
 
-type CreditedRow = {
+/**
+ * What each ending subscription's provider refunded of its period's paid
+ * invoices, or why it could not be read: that subscription gives no credit.
+ */
+export type CreditRefunds = Map<
+	number,
+	{ refundedCents: number } | { refusalReason: string }
+>;
+
+export type CreditedRow = {
 	id: number;
 	plan_name: string;
 	plan_currency: string;
@@ -105,6 +114,7 @@ export async function readResubscribeCredit(
 		currency: string;
 		creditedAt: Date;
 		checkoutExchangeRateId?: number | null;
+		creditRefunds?: CreditRefunds;
 	},
 ): Promise<ResubscribeCredit> {
 	const {
@@ -113,44 +123,41 @@ export async function readResubscribeCredit(
 		currency,
 		creditedAt,
 		checkoutExchangeRateId,
+		creditRefunds,
 	} = creditQuery;
 
 	const soldCurrency = currency.toUpperCase();
 
-	const creditedRows: CreditedRow[] = await database('subscriptions')
-		.join('subscription_plans', 'subscription_plans.id', 'subscriptions.plan')
-		.select(
-			'subscriptions.id',
-			'subscription_plans.name as plan_name',
-			'subscription_plans.currency as plan_currency',
-			'subscriptions.current_period_start',
-			'subscriptions.current_period_end',
-		)
-		.where('subscriptions.payer', payerId)
-		.whereNotNull('subscriptions.provider_subscription_id')
-		.whereNotNull('subscriptions.current_period_start')
-		.where('subscriptions.current_period_end', '>', creditedAt)
-		.where((endingQuery) => {
-			endingQuery.where('subscriptions.status', 'canceled')
-				.orWhere('subscriptions.cancel_at_period_end', true);
-		})
-		// A resumed row's time lives on in the row resuming it: credited once.
-		.whereNotExists((resumingQuery) => {
-			resumingQuery.select('resuming.id')
-				.from('subscriptions as resuming')
-				.whereRaw('?? = ??', ['resuming.continues', 'subscriptions.id']);
-		})
-		.orderBy('subscriptions.id');
+	const creditedRows = await selectCreditedRows(database, {
+		payerId,
+		creditedAt,
+	});
 
 	const creditShares: CreditShare[] = [];
 	const uncreditedShares: UncreditedShare[] = [];
 	let ecbRatesRead: Promise<StoredEcbRates | null> | undefined;
 
 	for (const creditedRow of creditedRows) {
+		const rowRefund = creditRefunds?.get(creditedRow.id);
+
+		if (rowRefund !== undefined && 'refusalReason' in rowRefund) {
+			uncreditedShares.push({
+				subscriptionId: creditedRow.id,
+				planName: creditedRow.plan_name,
+				refusalReason: rowRefund.refusalReason,
+			});
+
+			continue;
+		}
+
 		const { sourceCents, unusedUnits, periodUnits } = await readRowCredit(
 			database,
 			creditedRow,
-			{ creditedAt, creditTimeUnit },
+			{
+				creditedAt,
+				creditTimeUnit,
+				refundedCents: rowRefund?.refundedCents ?? 0,
+			},
 		);
 
 		const sourceCurrency = creditedRow.plan_currency.toUpperCase();
@@ -231,6 +238,40 @@ export async function readResubscribeCredit(
 	};
 }
 
+/**
+ * The payer's subscriptions that end at their period end, still running at
+ * `creditedAt`: the ones whose unused time a checkout credits.
+ */
+export async function selectCreditedRows(
+	database: Knex,
+	{ payerId, creditedAt }: { payerId: string; creditedAt: Date },
+): Promise<CreditedRow[]> {
+	return await database('subscriptions')
+		.join('subscription_plans', 'subscription_plans.id', 'subscriptions.plan')
+		.select(
+			'subscriptions.id',
+			'subscription_plans.name as plan_name',
+			'subscription_plans.currency as plan_currency',
+			'subscriptions.current_period_start',
+			'subscriptions.current_period_end',
+		)
+		.where('subscriptions.payer', payerId)
+		.whereNotNull('subscriptions.provider_subscription_id')
+		.whereNotNull('subscriptions.current_period_start')
+		.where('subscriptions.current_period_end', '>', creditedAt)
+		.where((endingQuery) => {
+			endingQuery.where('subscriptions.status', 'canceled')
+				.orWhere('subscriptions.cancel_at_period_end', true);
+		})
+		// A resumed row's time lives on in the row resuming it: credited once.
+		.whereNotExists((resumingQuery) => {
+			resumingQuery.select('resuming.id')
+				.from('subscriptions as resuming')
+				.whereRaw('?? = ??', ['resuming.continues', 'subscriptions.id']);
+		})
+		.orderBy('subscriptions.id');
+}
+
 function readCreditEcbRates(
 	database: Knex,
 	checkoutExchangeRateId: number | null | undefined,
@@ -278,9 +319,10 @@ function refuseUnusableEcbRates({
 async function readRowCredit(
 	database: Knex,
 	creditedRow: CreditedRow,
-	{ creditedAt, creditTimeUnit }: {
+	{ creditedAt, creditTimeUnit, refundedCents }: {
 		creditedAt: Date;
 		creditTimeUnit: CreditTimeUnit;
+		refundedCents: number;
 	},
 ): Promise<{ sourceCents: number; unusedUnits: number; periodUnits: number }> {
 	const periodStart = new Date(creditedRow.current_period_start).getTime();
@@ -318,7 +360,8 @@ async function readRowCredit(
 		.where({ subscription: creditedRow.id, source: 'credit_applied' });
 
 	const paidCents = sumAmountCents(paidInvoices)
-		+ sumAmountCents(receivedCredits);
+		+ sumAmountCents(receivedCredits)
+		- refundedCents;
 
 	const appliedCents = sumAmountCents(appliedEvents);
 	const unitMs = CREDIT_TIME_UNIT_MS[creditTimeUnit];

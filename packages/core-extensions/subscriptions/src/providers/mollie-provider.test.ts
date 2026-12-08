@@ -1271,6 +1271,42 @@ describe('composeResourceId', () => {
 	});
 });
 
+describe('readRefundedCents', () => {
+	test.each([
+		[{ id: 'tr_1', amountRefunded: { currency: 'EUR', value: '10.00' } }, 1000],
+		[{ id: 'tr_1' }, 0],
+	])('reads the refunded amount of %j: %j cents', async (
+		molliePayment,
+		refundedCents,
+	) => {
+		const mollieClient = {
+			payments: { get: vi.fn().mockResolvedValue(molliePayment) },
+		};
+
+		await expect(createMollieProvider(
+			mollieClient as unknown as MollieClient,
+			['mollie_secret_1'],
+		).readRefundedCents('tr_1')).resolves.toBe(refundedCents);
+
+		expect(mollieClient.payments.get).toHaveBeenCalledWith('tr_1');
+	});
+
+	test('reports Mollie unavailable', async () => {
+		await expect(createMollieProvider({
+			payments: {
+				get: vi.fn().mockRejectedValue(new MollieApiError('Bad gateway', {
+					statusCode: 502,
+				})),
+			},
+		} as unknown as MollieClient, ['mollie_secret_1'])
+			.readRefundedCents('tr_1'))
+			.rejects.toThrow(new ProviderUnavailableError({
+				provider: 'mollie',
+				reason: 'Bad gateway',
+			}));
+	});
+});
+
 describe('createCheckout', () => {
 	test('opens the first payment of a customer made for the checkout', async () => {
 		const mollieClient = {

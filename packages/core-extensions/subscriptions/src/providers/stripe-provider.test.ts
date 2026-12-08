@@ -580,6 +580,53 @@ describe('listInvoices', () => {
 	});
 });
 
+describe('readRefundedCents', () => {
+	test('sums the refunds of each paid charge of the invoice', async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.invoicePayments, 'list').mockReturnValue([
+			{
+				id: 'inpay_1',
+				payment: {
+					type: 'payment_intent',
+					payment_intent: { latest_charge: { amount_refunded: 600 } },
+				},
+			},
+			{
+				id: 'inpay_2',
+				payment: { type: 'charge', charge: { amount_refunded: 400 } },
+			},
+		] as never);
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1')
+			.readRefundedCents('in_1')).resolves.toBe(1000);
+
+		expect(stripeClient.invoicePayments.list).toHaveBeenCalledWith({
+			invoice: 'in_1',
+			status: 'paid',
+			limit: 100,
+			expand: [
+				'data.payment.charge',
+				'data.payment.payment_intent.latest_charge',
+			],
+		});
+	});
+
+	test('refuses a payment with no charge to read refunds from', async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.invoicePayments, 'list').mockReturnValue([
+			{ id: 'inpay_1', payment: { type: 'payment_record' } },
+		] as never);
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1')
+			.readRefundedCents('in_1'))
+			.rejects.toThrow(new Error('Stripe invoice payment "inpay_1" of'
+				+ ' invoice "in_1" has no charge to read refunds from:'
+				+ ' "payment_record"'));
+	});
+});
+
 describe('composeResourceId', () => {
 	test('keys Stripe resources on the subscription id', () => {
 		expect(createStripeProvider(new Stripe('sk_test_1'), 'whsec_1')

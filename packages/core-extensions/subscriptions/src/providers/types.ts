@@ -133,6 +133,8 @@ export interface SubscriptionProvider {
 	startPaidCheckout(paidCheckout: PaidCheckout): Promise<string>;
 	/** What the subscription the resource id names was billed, any order. */
 	listInvoices(resourceId: string): Promise<ProviderInvoice[]>;
+	/** What was refunded of the invoice, in cents, from the dashboard too. */
+	readRefundedCents(invoiceReference: string): Promise<number>;
 }
 
 export type SubscriptionProviders = Map<string, SubscriptionProvider>;

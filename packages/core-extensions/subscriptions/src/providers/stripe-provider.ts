@@ -247,7 +247,47 @@ export function createStripeProvider(
 
 			return providerInvoices;
 		},
+
+		// A credit note's refund lands on the charge too: one sum covers both.
+		async readRefundedCents(invoiceReference) {
+			let refundedCents = 0;
+
+			for await (const invoicePayment of stripeClient.invoicePayments.list({
+				invoice: invoiceReference,
+				status: 'paid',
+				limit: 100,
+				expand: [
+					'data.payment.charge',
+					'data.payment.payment_intent.latest_charge',
+				],
+			})) {
+				refundedCents += readPaymentCharge(invoicePayment, invoiceReference)
+					.amount_refunded;
+			}
+
+			return refundedCents;
+		},
 	};
+}
+
+function readPaymentCharge(
+	invoicePayment: Stripe.InvoicePayment,
+	invoiceReference: string,
+): Stripe.Charge {
+	const { payment } = invoicePayment;
+
+	const paymentCharge = payment.type === 'payment_intent'
+		&& typeof payment.payment_intent === 'object'
+		? payment.payment_intent.latest_charge
+		: payment.charge;
+
+	if (typeof paymentCharge !== 'object' || paymentCharge === null) {
+		throw new Error(`Stripe invoice payment ${JSON.stringify(invoicePayment.id)}`
+			+ ` of invoice ${JSON.stringify(invoiceReference)} has no charge`
+			+ ` to read refunds from: ${JSON.stringify(payment.type)}`);
+	}
+
+	return paymentCharge;
 }
 
 /** A paid invoice's paid time is the transition's, not its creation. */

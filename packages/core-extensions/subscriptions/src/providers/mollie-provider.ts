@@ -401,6 +401,17 @@ export function createMollieProvider(
 
 			return providerInvoices;
 		},
+
+		async readRefundedCents(invoiceReference) {
+			const molliePayment = await mollieClient.payments
+				.get(invoiceReference)
+				.catch(raiseMollieUnavailable);
+
+			// Mollie leaves it out of a payment it cannot refund.
+			return Math.round(
+				Number(molliePayment.amountRefunded?.value ?? '0') * 100,
+			);
+		},
 	};
 }
 
