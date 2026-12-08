@@ -1201,6 +1201,20 @@ Check all of these BEFORE handing over a login to try:
   list missing `email` blinds `directus_user_identity_conflicts`). Noisy
   Discord/Entra/Keycloak/GitHub field names were from memory: check a real login
   before shipping a list.
+- 155-157 (asked 2026-12-08, unruled): jean wants, on the consumer's account page,
+  a field to set or change the password, behind a retyped password or an SSO
+  re-login, and the same check before adding an identity. Code today: no re-auth
+  anywhere; `PATCH /users/me` sets `password` from the session alone; only
+  `/me/tfa/generate` takes `password` (verifyPassword tries the password, then each
+  SSO identity's `verify`, which only LDAP implements). Recommended: 155 A any
+  credential that logs the account in (primary-only or oldest-verified locks out an
+  account whose primary is an email row and has no password); 156 A a
+  `directus_sessions` column, when the session last proved its user, valid 5 min,
+  set by `POST /users/me/reauthenticate` (password) or an SSO start/callback
+  (prompt=login, max_age=0, auth_time checked; Google honouring it is untested);
+  403 `REAUTHENTICATION_REQUIRED` otherwise; 157 A guard password set, identity
+  add, link start, identity remove, primary change, tfa generate. Names not
+  proposed yet.
 - Unverified, flagged to jean, no answer: a users read permission lacking `email` on
   identities made `readMe` drop EVERY relational field silently, no 403. May be a
   #772 bug.
