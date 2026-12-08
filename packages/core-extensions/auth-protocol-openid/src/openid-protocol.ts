@@ -25,6 +25,24 @@ import {
 
 const DEFAULT_SCOPE = 'openid profile email';
 
+/** 154 A: what an ID token says of itself, not of the person; stale once stored */
+const ID_TOKEN_OWN_CLAIMS = new Set([
+	'iss',
+	'aud',
+	'azp',
+	'exp',
+	'iat',
+	'nbf',
+	'auth_time',
+	'nonce',
+	'acr',
+	'amr',
+	'at_hash',
+	'c_hash',
+	'sid',
+	'jti',
+]);
+
 type RoleMap = Record<string, string>;
 
 export function createOpenIDAuthProtocol(
@@ -431,7 +449,12 @@ export function createOpenIDAuthProtocol(
 					email,
 					emailUnverified,
 					emailVerifiedClaim: flatUserInfo['email_verified'],
-					userInfo: flatUserInfo,
+					// 154 A: the hook below still gets every claim
+					userInfo: flatten(Object.fromEntries(
+						Object.entries(userInfo).filter(([claimName]) => {
+							return !ID_TOKEN_OWN_CLAIMS.has(claimName);
+						}),
+					)),
 					scope: tokenSet.scope ?? this.config['scope'] ?? DEFAULT_SCOPE,
 					updatePayload,
 					createPayload: userPayload,

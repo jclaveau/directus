@@ -852,6 +852,73 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 		).toEqual({ auth_data: '{"refreshToken":"refresh"}', role: 'role-default' });
 	});
 
+	test('154 A: the ID token\'s own claims are not stored', async () => {
+		fakeClient.callback.mockResolvedValue({
+			claims: () => {
+				return {
+					iss: 'https://idp.example.com',
+					aud: ['client-id', 'other-client'],
+					azp: 'client-id',
+					exp: 1765193619,
+					iat: 1765190019,
+					nbf: 1765190019,
+					auth_time: 1765190000,
+					nonce: 'challenge-of-verifier',
+					acr: '1',
+					amr: ['pwd', 'mfa'],
+					at_hash: 'at-hash',
+					c_hash: 'c-hash',
+					sid: 'idp-session',
+					jti: 'token-id',
+					sub: 'Ada',
+					email: 'ada@example.com',
+					groups: ['staff'],
+				};
+			},
+		});
+
+		await new OpenIDAuthProtocol(
+			{ knex: 'knex-handle', schema: 'schema-handle' },
+			{
+				provider: 'oidc',
+				issuerUrl: 'https://idp.example.com',
+				clientId: 'client-id',
+				clientSecret: 'secret',
+			},
+		).getIdentity(
+			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
+			{ purpose: 'login', linkUserId: null },
+		);
+
+		expect(fakeContext.auth.resolveSsoIdentity.mock.calls[0][1].userInfo)
+			.toEqual({ 'sub': 'Ada', 'email': 'ada@example.com', 'groups.0': 'staff' });
+
+		expect(
+			fakeContext.auth.resolveSsoIdentity.mock.calls[0][1].hookMeta
+				.providerPayload.userInfo,
+		).toEqual({
+			'iss': 'https://idp.example.com',
+			'aud.0': 'client-id',
+			'aud.1': 'other-client',
+			'azp': 'client-id',
+			'exp': 1765193619,
+			'iat': 1765190019,
+			'nbf': 1765190019,
+			'auth_time': 1765190000,
+			'nonce': 'challenge-of-verifier',
+			'acr': '1',
+			'amr.0': 'pwd',
+			'amr.1': 'mfa',
+			'at_hash': 'at-hash',
+			'c_hash': 'c-hash',
+			'sid': 'idp-session',
+			'jti': 'token-id',
+			'sub': 'Ada',
+			'email': 'ada@example.com',
+			'groups.0': 'staff',
+		});
+	});
+
 	test('the email stands in for a missing identifier', async () => {
 		await new OpenIDAuthProtocol(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
