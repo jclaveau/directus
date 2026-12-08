@@ -254,10 +254,20 @@ describe.each(vendors)('%s', (vendor) => {
 
 		await awaitDirectusConnection(instancePort);
 
-		// The bundle stores the ECB's rates on its first minute tick past boot.
-		await expect.poll(async () => {
-			return await database('subscription_exchange_rates').first('id');
-		}, { timeout: 75_000, interval: 1000 }).not.toBeUndefined();
+		// The bundle stores the ECB's rates on its first minute tick past boot;
+		// expect.poll runs only inside a test.
+		const ratesDeadline = Date.now() + 75_000;
+
+		while (await database('subscription_exchange_rates')
+			.first('id') === undefined) {
+			if (Date.now() > ratesDeadline) {
+				throw new Error(
+					'No row in subscription_exchange_rates 75s past the boot',
+				);
+			}
+
+			await new Promise((resolveWait) => setTimeout(resolveWait, 1000));
+		}
 	}, 180_000);
 
 	afterAll(async () => {

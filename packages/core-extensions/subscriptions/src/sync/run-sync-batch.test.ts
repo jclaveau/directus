@@ -200,6 +200,7 @@ describe('runSyncBatch', () => {
 				payer: 'user-1',
 				provider: 'stripe',
 				status: 'pending',
+				cancel_at_period_end: false,
 				date_created: new Date('2026-10-01T00:00:00Z'),
 				date_updated: new Date('2026-10-01T00:00:00Z'),
 			},
