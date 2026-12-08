@@ -1228,6 +1228,14 @@ Check all of these BEFORE handing over a login to try:
   recommended). Build notes: the session column must survive the refresh
   rotation (next_token); the password re-auth route goes under the login limiter;
   17.2 A's typed address stays (misclick) beside the proof (theft).
+- **155.1 = A, 157 = A checked, 158 = A (jean 2026-12-08, no build go):** the
+  dialog lists the oldest verified identity first, every credential still passes;
+  the five writes of 157 checked (password set, identity add, link, remove, tfa
+  generate) through every path, primary change exempt; a static token on its own
+  account is refused. Asked next: 159 names (A: `/auth/reauthenticate`,
+  `directus_sessions.last_reauthentication`, `REAUTHENTICATION_TTL` 5m,
+  `REAUTHENTICATION_REQUIRED`), 160 SSO callback (A: 4th purpose, own redirect
+  URI to register in each provider console).
 - Unverified, flagged to jean, no answer: a users read permission lacking `email` on
   identities made `readMe` drop EVERY relational field silently, no 403. May be a
   #772 bug.
