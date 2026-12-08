@@ -3,6 +3,7 @@ name: project_directus_multi_identity_rulings
 description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (its rulings built through 68 A; merged into #772 as 9c923a70ed 2026-12-02); 37 B + 38 A built in #772 (head bc5f5cdd42, 100%); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
 metadata:
   type: project
+  repeated_on: [2026-12-08]
 ---
 
 Read bottom-up: rounds 2026-11-28/29 below overturn parts of the first round
@@ -1176,3 +1177,21 @@ account." (`EmailHeldByThisAccountError` / `EmailHeldByAnotherAccountError` in
 not "your": an admin's createMany runs the same check. Rejected: B one message for
 both, C InvalidPayloadError (code turns INVALID_PAYLOAD). An address sent twice in
 one payload and the unique-index race keep the generic message.
+
+## Wiring SSO into an app that installs the dist branch (2026-12-08)
+Check all of these BEFORE handing over a login to try:
+- Depend on `@scalabus/auth-protocol-{oauth2,openid}` + `auth-provider-presets`
+  (only the image ships them), else boot fails `"openid", which no protocol is`.
+- `AUTH_PROVIDERS="email,<p>"`: `<p>` alone removes the email login (404).
+- `PUBLIC_URL` absolute.
+- `AUTH_<P>_MODE=cookie` for a front reading the refresh cookie. Missed again here:
+  the login came back "The refresh token is required".
+- Front and Api same-site, else the link start gets 403
+  ([[reference_firefox_cookie_partition_localhost_vs_127]], in `~/.agents`).
+
+## Open at 2026-12-08
+- 154 (asked, unruled): trimming the ID-token claims kept in `user_info` (11 C
+  stores every claim); jean's view: "trimming user_info should be per provider IMO".
+- Unverified, flagged to jean, no answer: a users read permission lacking `email` on
+  identities made `readMe` drop EVERY relational field silently, no 403. May be a
+  #772 bug.
