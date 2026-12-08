@@ -2624,7 +2624,7 @@ describe('syncSubscription with a checkout credit', () => {
 			syncedAt: new Date('2026-11-13T00:00:00Z'),
 		});
 
-		// 25.00 USD / (1.25 / 1.1) = 22.000000000000004 GBP in floats.
+		// 25.00 USD × 1.1 ÷ 1.25 = 22.00 GBP, where floats give 22.000000000000004.
 		expect(await database('subscription_events')
 			.select('subscription', 'amount', 'exchange_rate')
 			.where('source', 'credit_applied'))

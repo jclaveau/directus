@@ -1,5 +1,8 @@
 import type { Knex } from 'knex';
-import { convertCreditCents } from './ecb-exchange-rates.js';
+import {
+	convertCreditCents,
+	type ExchangeRate,
+} from './ecb-exchange-rates.js';
 import {
 	isEcbRateDayStale,
 	readEcbRatesOfRow,
@@ -35,7 +38,7 @@ export type CreditShare = {
 	creditCents: number;
 	sourceCents: number;
 	sourceCurrency: string;
-	exchangeRate: number | null;
+	exchangeRate: ExchangeRate | null;
 	exchangeRateId: number | null;
 	unusedUnits: number;
 	periodUnits: number;

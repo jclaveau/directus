@@ -42,9 +42,33 @@ describe('parseEcbRates', () => {
 
 describe('convertCreditCents', () => {
 	test.each([
-		['USD', 'EUR', 7, { convertedCents: 5, exchangeRate: 0.8 }],
-		['EUR', 'USD', 1000, { convertedCents: 1250, exchangeRate: 1.25 }],
-		['GBP', 'USD', 1000, { convertedCents: 1562, exchangeRate: 1.5625 }],
+		[
+			'USD',
+			'EUR',
+			7,
+			{
+				convertedCents: 5,
+				exchangeRate: { sourceEurRate: 1.25, soldEurRate: 1 },
+			},
+		],
+		[
+			'EUR',
+			'USD',
+			1000,
+			{
+				convertedCents: 1250,
+				exchangeRate: { sourceEurRate: 1, soldEurRate: 1.25 },
+			},
+		],
+		[
+			'GBP',
+			'USD',
+			1000,
+			{
+				convertedCents: 1562,
+				exchangeRate: { sourceEurRate: 0.8, soldEurRate: 1.25 },
+			},
+		],
 	])('converts %j to %j, %j cents, floored to the cent', (
 		sourceCurrency,
 		soldCurrency,
@@ -60,6 +84,36 @@ describe('convertCreditCents', () => {
 				eurRates: { EUR: 1, USD: 1.25, GBP: 0.8 },
 			},
 		})).toEqual(convertedCredit);
+	});
+
+	test('converts a product landing on a whole cent to that cent', () => {
+		expect(convertCreditCents({
+			sourceCents: 22,
+			sourceCurrency: 'GBP',
+			soldCurrency: 'USD',
+			ecbRates: {
+				rateDate: '2026-12-04',
+				eurRates: { EUR: 1, USD: 1.25, GBP: 1.1 },
+			},
+		})).toEqual({
+			convertedCents: 25,
+			exchangeRate: { sourceEurRate: 1.1, soldEurRate: 1.25 },
+		});
+	});
+
+	test('floors a product just under a cent to no cent', () => {
+		expect(convertCreditCents({
+			sourceCents: 100,
+			sourceCurrency: 'IDR',
+			soldCurrency: 'JPY',
+			ecbRates: {
+				rateDate: '2026-12-04',
+				eurRates: { EUR: 1, IDR: 20000, JPY: 199.99999 },
+			},
+		})).toEqual({
+			convertedCents: 0,
+			exchangeRate: { sourceEurRate: 20000, soldEurRate: 199.99999 },
+		});
 	});
 
 	test('refuses a currency the ECB does not list', () => {

@@ -1,4 +1,5 @@
 import type { AbstractService } from '@directus/types';
+import Big from 'big.js';
 import type { Knex } from 'knex';
 import { MANAGED_BY_SUBSCRIPTIONS, TERMINAL_STATUSES } from '../constants.js';
 import { UnboundProviderSubscriptionError } from '../errors.js';
@@ -476,9 +477,11 @@ function readSourceAppliedCents(
 
 	return Math.min(
 		creditShare.sourceCents,
-		// 2500 / (1.25 / 1.1) = 2200.0000000000005: the epsilon keeps a quotient
-		// that lands on a whole cent from rounding a cent over it.
-		Math.ceil(appliedCents / creditShare.exchangeRate - 1e-6),
+		new Big(appliedCents)
+			.times(creditShare.exchangeRate.sourceEurRate)
+			.div(creditShare.exchangeRate.soldEurRate)
+			.round(0, Big.roundUp)
+			.toNumber(),
 	);
 }
 

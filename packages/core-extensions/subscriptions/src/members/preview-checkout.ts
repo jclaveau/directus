@@ -1,4 +1,5 @@
 import { ForbiddenError } from '@directus/errors';
+import Big from 'big.js';
 import type { Knex } from 'knex';
 import { addBillingInterval } from '../providers/add-billing-interval.js';
 import type { SubscriptionProviders } from '../providers/types.js';
@@ -165,7 +166,9 @@ function labelCreditShare(
 		labelParts.push(
 			`${formatCents(creditShare.sourceCents)}`
 			+ ` ${creditShare.sourceCurrency}`
-			+ ` at ${creditShare.exchangeRate.toFixed(4)}`,
+			+ ` at ${new Big(creditShare.exchangeRate.soldEurRate)
+				.div(creditShare.exchangeRate.sourceEurRate)
+				.toFixed(4)}`,
 		);
 	}
 

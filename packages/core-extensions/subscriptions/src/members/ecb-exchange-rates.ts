@@ -1,7 +1,11 @@
 import https from 'node:https';
+import Big from 'big.js';
 
 /** What 1 EUR buys in each currency on the ECB's rate day, EUR included. */
 export type EcbRates = { rateDate: string; eurRates: Record<string, number> };
+
+/** What 1 EUR buys in a credit's source currency and in the sold one. */
+export type ExchangeRate = { sourceEurRate: number; soldEurRate: number };
 
 const ECB_RATES_HOST = 'www.ecb.europa.eu';
 const ECB_RATES_PATH = '/stats/eurofxref/eurofxref-daily.xml';
@@ -48,16 +52,20 @@ export function convertCreditCents(creditTerms: {
 	sourceCurrency: string;
 	soldCurrency: string;
 	ecbRates: EcbRates;
-}): { convertedCents: number; exchangeRate: number } {
+}): { convertedCents: number; exchangeRate: ExchangeRate } {
 	const { sourceCents, sourceCurrency, soldCurrency, ecbRates } = creditTerms;
-	const sourceRate = readEurRate(ecbRates, sourceCurrency);
-	const soldRate = readEurRate(ecbRates, soldCurrency);
-	const exchangeRate = soldRate / sourceRate;
+
+	const exchangeRate = {
+		sourceEurRate: readEurRate(ecbRates, sourceCurrency),
+		soldEurRate: readEurRate(ecbRates, soldCurrency),
+	};
 
 	return {
-		// 22 * (1.25 / 1.1) = 24.999999999999996: the epsilon keeps a product that
-		// lands on a whole cent from flooring a cent off it.
-		convertedCents: Math.floor(sourceCents * exchangeRate + 1e-6),
+		convertedCents: new Big(sourceCents)
+			.times(exchangeRate.soldEurRate)
+			.div(exchangeRate.sourceEurRate)
+			.round(0, Big.roundDown)
+			.toNumber(),
 		exchangeRate,
 	};
 }
