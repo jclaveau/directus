@@ -20,6 +20,7 @@ export enum ErrorCode {
 	NotNullViolation = 'NOT_NULL_VIOLATION',
 	OutOfDate = 'OUT_OF_DATE',
 	RangeNotSatisfiable = 'RANGE_NOT_SATISFIABLE',
+	ReauthenticationRequired = 'REAUTHENTICATION_REQUIRED',
 	RecordNotUnique = 'RECORD_NOT_UNIQUE',
 	RequestsExceeded = 'REQUESTS_EXCEEDED',
 	RouteNotFound = 'ROUTE_NOT_FOUND',

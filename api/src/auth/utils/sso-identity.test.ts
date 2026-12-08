@@ -427,6 +427,200 @@ describe('resolveSsoIdentity for a login', () => {
 	});
 });
 
+describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ now: 1_764_460_800_000, toFake: ['Date'] });
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	test('refuses a reauthenticate naming no account', async () => {
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[openid:google]',
+				provider: 'google',
+				identifier: 'ada-sub',
+				email: undefined,
+				emailUnverified: false,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'reauthenticate', linkUserId: null },
+		)).rejects.toStrictEqual(
+			new Error('A reauthenticate names the account it proves'),
+		);
+
+		expect(fetchIdentityByKindValue).not.toHaveBeenCalled();
+	});
+
+	test('refuses an identity of another account', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'bob',
+			kind: 'google',
+			value: 'bob-sub',
+		} as any);
+
+		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'bob',
+		} as any);
+
+		knexTracker.on.select('directus_user_identities')
+			.response({ id: 'identity-1' });
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[openid:google]',
+				provider: 'google',
+				identifier: 'bob-sub',
+				email: undefined,
+				emailUnverified: false,
+				userInfo: null,
+				authTime: 1_764_460_790,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'reauthenticate', linkUserId: 'ada' },
+		)).rejects.toStrictEqual(new InvalidCredentialsError());
+
+		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([
+			['[openid:google] The identity is not one of the account "ada"'],
+		]);
+	});
+
+	test('refuses a provider login older than REAUTHENTICATION_TTL', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'ada',
+			kind: 'google',
+			value: 'ada-sub',
+		} as any);
+
+		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'ada',
+		} as any);
+
+		knexTracker.on.select('directus_user_identities')
+			.response({ id: 'identity-1' });
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[openid:google]',
+				provider: 'google',
+				identifier: 'ada-sub',
+				email: undefined,
+				emailUnverified: false,
+				userInfo: null,
+				authTime: 1_764_460_499,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'reauthenticate', linkUserId: 'ada' },
+		)).rejects.toStrictEqual(new InvalidCredentialsError());
+
+		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([
+			[
+				'[openid:google] The provider\'s login at auth_time 1764460499 is'
+				+ ' older than REAUTHENTICATION_TTL',
+			],
+		]);
+	});
+
+	test('proves the account with a login within REAUTHENTICATION_TTL', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'ada',
+			kind: 'google',
+			value: 'ada-sub',
+		} as any);
+
+		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'ada',
+		} as any);
+
+		knexTracker.on.select('directus_user_identities')
+			.response({ id: 'identity-1' });
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[openid:google]',
+				provider: 'google',
+				identifier: 'ada-sub',
+				email: undefined,
+				emailUnverified: false,
+				userInfo: null,
+				authTime: 1_764_460_500,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'reauthenticate', linkUserId: 'ada' },
+		)).resolves.toStrictEqual({ id: 'identity-1', user: 'ada' });
+
+		expect(mockedDeps.logger.warn).not.toHaveBeenCalled();
+	});
+
+	test('trusts prompt=login when the provider sends no auth_time', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'ada',
+			kind: 'github',
+			value: 'ada-sub',
+		} as any);
+
+		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'ada',
+		} as any);
+
+		knexTracker.on.select('directus_user_identities')
+			.response({ id: 'identity-1' });
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: undefined,
+				emailUnverified: false,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'reauthenticate', linkUserId: 'ada' },
+		)).resolves.toStrictEqual({ id: 'identity-1', user: 'ada' });
+
+		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([
+			['[OAuth2] No auth_time: the fresh login is not checked'],
+		]);
+	});
+});
+
 describe('resolveSsoIdentity for a link', () => {
 	test('refuses a link naming no account', async () => {
 		await expect(resolveSsoIdentity(

@@ -13,13 +13,16 @@ import jwt from 'jsonwebtoken';
 import { randomBytes } from 'node:crypto';
 import type { SamlProvider } from './saml-auth-protocol.js';
 
+/** TODO(#777): a SAML identity proves its user again too */
+export type SamlFlowPurpose = Exclude<FlowPurpose, 'reauthenticate'>;
+
 /**
  * What a start keeps for the ACS (point 29.2 A). The IdP posts its answer
  * cross-site, so the cookie is `sameSite: 'none'`, and the RelayState that
  * comes back with the answer is the nonce alone.
  */
 type SamlFlowState = {
-	purpose: FlowPurpose;
+	purpose: SamlFlowPurpose;
 	linkUserId: string | null;
 	redirect: string | null;
 	requestId: string;
@@ -117,7 +120,7 @@ function toUnsolicitedRedirect(
 export function createSamlAuthRouter(
 	context: AuthProtocolContext,
 	providerName: string,
-	flowPurpose: FlowPurpose,
+	flowPurpose: SamlFlowPurpose,
 ): Router { // bb-out-of-scope: #777 SAML login
 	const { auth: authKit, env, logger, services } = context;
 	const router = Router();

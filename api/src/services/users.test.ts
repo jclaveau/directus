@@ -2,6 +2,7 @@ import { useEnv } from '@directus/env';
 import {
 	ForbiddenError,
 	InvalidPayloadError,
+	ReauthenticationRequiredError,
 	RecordNotUniqueError,
 } from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
@@ -63,6 +64,7 @@ vi.mock('@directus/env', () => ({
 		USER_INVITE_URL_ALLOW_LIST: ['https://app.example.com/invite'],
 		USER_REGISTER_URL_ALLOW_LIST: ['https://app.example.com/verify'],
 		PASSWORD_RESET_URL_ALLOW_LIST: ['https://app.example.com/reset'],
+		REAUTHENTICATION_TTL: '5m',
 	}),
 }));
 
@@ -1043,6 +1045,101 @@ describe('Integration Tests', () => {
 					['8e2b4c10-5d3a-4f6e-9a7b-000000000013'],
 					undefined,
 				);
+			});
+
+			describe('the own account\'s credential writes (157 A)', () => {
+				const ownService = new UsersService({
+					knex: db,
+					schema,
+					accountability: {
+						user: 'user-ada',
+						session: 'session-ada',
+						role: 'admin',
+						admin: true,
+					} as Accountability,
+				});
+
+				it.each([
+					['sets the password', { password: 'n3w-pass' }],
+					['clears the password', { password: null }],
+					['adds an identity', {
+						identities: { create: [{ kind: 'email', value: 'a@x.test' }] },
+					}],
+					['removes an identity', {
+						identities: { delete: ['identity-id-7'] },
+					}],
+					['replaces the identities', { identities: [] }],
+				])('refuses one that %s, its session proving nothing lately', async (
+					_writeName,
+					userPayload,
+				) => {
+					tracker.on.select('directus_sessions').response(undefined);
+					const opts: MutationOptions = {};
+
+					await ownService.updateMany(['user-ada'], userPayload, opts);
+
+					expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+						'user-ada',
+						new ReauthenticationRequiredError(),
+					]]));
+				});
+
+				it('passes a password set from a session proved lately', async () => {
+					tracker.on.select('directus_sessions')
+						.response({ token: 'session-ada' });
+
+					const opts: MutationOptions = {};
+
+					await ownService.updateMany(
+						['user-ada'],
+						{ password: 'n3w-pass' },
+						opts,
+					);
+
+					expect(opts.preMutationErrorsByKey).toBe(undefined);
+				});
+
+				it('leaves the primary flag unchecked', async () => {
+					tracker.on.select('directus_user_identities').response([
+						{ id: 'identity-id-7', user: 'user-ada', primary: false },
+					]);
+
+					const opts: MutationOptions = {};
+
+					await ownService.updateMany(
+						['user-ada'],
+						{
+							identities: {
+								update: [{ id: 'identity-id-7', primary: true }],
+							},
+						},
+						opts,
+					);
+
+					expect(opts.preMutationErrorsByKey).toBe(undefined);
+
+					expect(tracker.history.select).toMatchObject([
+						{
+							sql: oneLine`
+								select "id", "user", "primary" from "directus_user_identities"
+								where "id" in (?)
+							`,
+						},
+					]);
+				});
+
+				it('leaves another account\'s password unchecked', async () => {
+					const opts: MutationOptions = {};
+
+					await ownService.updateMany(
+						['user-bob'],
+						{ password: 'n3w-pass' },
+						opts,
+					);
+
+					expect(opts.preMutationErrorsByKey).toBe(undefined);
+					expect(tracker.history.select).toStrictEqual([]);
+				});
 			});
 
 			describe('restricted auth fields', () => {

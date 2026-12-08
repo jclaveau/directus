@@ -1,4 +1,7 @@
-import { ForbiddenError } from '@directus/errors';
+import {
+	ForbiddenError,
+	ReauthenticationRequiredError,
+} from '@directus/errors';
 import { oneLine } from '@directus/utils';
 import type { Request } from 'express';
 import knex from 'knex';
@@ -17,14 +20,56 @@ afterEach(() => {
 	tracker.reset();
 });
 
-test('returns the session user', async () => {
+test('returns the session user, its session proved lately (157 A)', async () => {
+	vi.useFakeTimers({ now: 1_764_460_800_000, toFake: ['Date'] });
+
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+
+	tracker.on.select('directus_sessions').response({ token: 'session-token' });
+
 	await expect(readLinkSessionUser({
-		accountability: { user: '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f' },
+		accountability: {
+			user: '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f',
+			session: 'session-token',
+		},
 		token: 'session-token',
 		cookies: { directus_session_token: 'session-token' },
 	} as unknown as Request)).resolves.toBe('0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f');
 
-	expect(tracker.history.select).toEqual([]);
+	expect(tracker.history.select).toMatchObject([
+		{
+			sql: oneLine`
+				select "token" from "directus_sessions"
+				where "token" = ? and "user" = ? and "expires" >= ?
+				and "last_reauthentication" >= ? limit ?
+			`,
+			bindings: [
+				'session-token',
+				'0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f',
+				new Date(1_764_460_800_000),
+				new Date(1_764_460_500_000),
+				1,
+			],
+		},
+	]);
+});
+
+test(oneLine`
+	refuses a link from a session that proved nothing lately (157 A)
+`, async () => {
+	tracker.on.select('directus_sessions').response(undefined);
+
+	await expect(readLinkSessionUser({
+		accountability: {
+			user: '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f',
+			session: 'session-token',
+		},
+		token: 'session-token',
+		cookies: { directus_session_token: 'session-token' },
+	} as unknown as Request)).rejects
+		.toStrictEqual(new ReauthenticationRequiredError());
 });
 
 test('refuses a link asked without a logged-in session', async () => {
@@ -55,6 +100,9 @@ test(oneLine`
 		vi.useRealTimers();
 	});
 
+	tracker.on.select('last_reauthentication')
+		.response({ token: 'refresh-token' });
+
 	tracker.on.select('directus_sessions')
 		.response({ user: '5b1c7e2a-3f4d-4e8a-9b0c-2d3e4f5a6b7c' });
 
@@ -75,6 +123,20 @@ test(oneLine`
 				'refresh-token',
 				new Date(1_764_460_800_000),
 				'active',
+				1,
+			],
+		},
+		{
+			sql: oneLine`
+				select "token" from "directus_sessions"
+				where "token" = ? and "user" = ? and "expires" >= ?
+				and "last_reauthentication" >= ? limit ?
+			`,
+			bindings: [
+				'refresh-token',
+				'5b1c7e2a-3f4d-4e8a-9b0c-2d3e4f5a6b7c',
+				new Date(1_764_460_800_000),
+				new Date(1_764_460_500_000),
 				1,
 			],
 		},

@@ -10,6 +10,11 @@ export default defineBundleApi([
 		return {
 			protocolClass: createSamlAuthProtocol(context),
 			createRouter: (providerName, flowPurpose) => {
+				// TODO(#777): a SAML identity proves its user again too
+				if (flowPurpose === 'reauthenticate') {
+					return undefined;
+				}
+
 				return createSamlAuthRouter(context, providerName, flowPurpose);
 			},
 		};

@@ -37,6 +37,7 @@ import { Url } from '../utils/url.js';
 import { ItemsService } from './items.js';
 import { MailService } from './mail/index.js';
 import { SettingsService } from './settings.js';
+import { refuseStaleReauthentication } from '../auth/utils/reauthentication.js';
 
 const env = useEnv();
 const logger = useLogger();
@@ -778,6 +779,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		emailAddress: string,
 		verificationUrl: string | null = null,
 	): Promise<string> {
+		// 157 A: first, so a session that proves nothing learns no taken address
+		await refuseStaleReauthentication(this.knex, this.accountability, [userId]);
 		refuseUnlistedVerificationUrl(verificationUrl);
 		// Refused before the mail spends the account's login attempts
 		refuseInvalidEmails([emailAddress]);
@@ -1018,6 +1021,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		userId: string,
 		identityId: string,
 	): Promise<void> {
+		await refuseStaleReauthentication(this.knex, this.accountability, [userId]);
+
 		await transaction(this.knex, async (trx) => {
 			await this.lockAccountIdentity(trx, userId, identityId);
 

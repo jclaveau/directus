@@ -540,6 +540,11 @@ export function createLdapProtocol(
 	return {
 		protocolClass: LDAPAuthProtocol,
 		createRouter: (providerName, flowPurpose) => {
+			// 156 A: an LDAP password proves its user at `POST /auth/reauthenticate`
+			if (flowPurpose === 'reauthenticate') {
+				return undefined;
+			}
+
 			return createLdapRouter(protocolContext, providerName, flowPurpose);
 		},
 	};

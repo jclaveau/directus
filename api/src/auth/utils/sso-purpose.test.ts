@@ -27,6 +27,12 @@ describe('toCallbackUrl', () => {
 			'https://cms.example.com/admin-api/users/register/github/callback',
 		);
 	});
+
+	test('a reauthenticate comes back to its own callback (160 A)', () => {
+		expect(toCallbackUrl('google', 'reauthenticate')).toBe(
+			'https://cms.example.com/admin-api/auth/reauthenticate/google/callback',
+		);
+	});
 });
 
 describe('toFlowCookieName', () => {
@@ -43,5 +49,10 @@ describe('toFlowCookieName', () => {
 	test('a register gets its own cookie', () => {
 		expect(toFlowCookieName('openid', 'google', 'register'))
 			.toBe('openid.google.register');
+	});
+
+	test('a reauthenticate gets its own cookie (160 A)', () => {
+		expect(toFlowCookieName('openid', 'google', 'reauthenticate'))
+			.toBe('openid.google.reauthenticate');
 	});
 });

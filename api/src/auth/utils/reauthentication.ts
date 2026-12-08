@@ -1,0 +1,93 @@
+import { useEnv } from '@directus/env';
+import { ReauthenticationRequiredError } from '@directus/errors';
+import type { Accountability } from '@directus/types';
+import type { Knex } from 'knex';
+import { getMilliseconds } from '../../utils/get-milliseconds.js';
+
+/**
+ * 156 A: an own account's sensitive write (157 A) needs the session it comes
+ * from to have proved its user within `REAUTHENTICATION_TTL`. A static token
+ * has no session, so it never passes (158 A). A write to another account, or
+ * one with no accountability, is not checked.
+ *
+ * `refuseStaleReauthentication(knex, accountability, ['<ada>'])` with ada's
+ * session reauthenticated 7 minutes ago, TTL 5m → ReauthenticationRequiredError
+ *
+ * @throws ReauthenticationRequiredError
+ */
+export async function refuseStaleReauthentication(
+	knex: Knex,
+	accountability: Accountability | null,
+	writtenUserIds: readonly (string | number)[],
+): Promise<void> {
+	const accountUser = accountability?.user;
+
+	if (!accountUser || !writtenUserIds.map(String).includes(accountUser)) {
+		return;
+	}
+
+	if (!accountability.session) {
+		throw new ReauthenticationRequiredError();
+	}
+
+	const provenSession = await knex
+		.select('token')
+		.from('directus_sessions')
+		.where('token', accountability.session)
+		.andWhere('user', accountUser)
+		.andWhere('expires', '>=', new Date())
+		.andWhere(
+			'last_reauthentication',
+			'>=',
+			new Date(Date.now() - readReauthenticationTtl()),
+		)
+		.first();
+
+	if (provenSession === undefined) {
+		throw new ReauthenticationRequiredError();
+	}
+}
+
+/**
+ * REAUTHENTICATION_TTL in milliseconds; the boot already refused a malformed one
+ *
+ * @throws Error naming the value when it does not parse
+ */
+export function readReauthenticationTtl(): number {
+	const ttlValue = useEnv()['REAUTHENTICATION_TTL'];
+	const reauthenticationTtl = getMilliseconds(ttlValue);
+
+	if (reauthenticationTtl === undefined) {
+		throw new Error(
+			`REAUTHENTICATION_TTL ${JSON.stringify(ttlValue)} is not a duration`,
+		);
+	}
+
+	return reauthenticationTtl;
+}
+
+/**
+ * Records that the session `sessionToken` of `userId` proved its user now.
+ *
+ * @throws ReauthenticationRequiredError when the session is not the user's
+ * live one
+ */
+export async function recordReauthentication(
+	knex: Knex,
+	sessionToken: string | undefined,
+	userId: string,
+): Promise<void> {
+	if (!sessionToken) {
+		throw new ReauthenticationRequiredError();
+	}
+
+	const updatedCount = await knex('directus_sessions')
+		.update({ last_reauthentication: new Date() })
+		.where('token', sessionToken)
+		.andWhere('user', userId)
+		.andWhere('expires', '>=', new Date());
+
+	if (updatedCount === 0) {
+		throw new ReauthenticationRequiredError();
+	}
+}

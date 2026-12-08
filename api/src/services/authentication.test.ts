@@ -406,6 +406,38 @@ describe('a refresh calling the provider of the session identity', () => {
 		expect(state.providerNames).toStrictEqual(['email']);
 	});
 
+	it(oneLine`
+		copies the session's last reauthentication onto the rotated session
+		(156 A)
+	`, async () => {
+		tracker.on.select('directus_sessions').response({
+			session_expires: null,
+			session_next_token: null,
+			session_last_reauthentication: '2026-12-08T10:00:00.000Z',
+			user_id: 'u-1',
+			user_status: 'active',
+			user_role: 'role-1',
+			identity_id: null,
+			identity_kind: null,
+			share_id: null,
+			share_start: null,
+			share_end: null,
+		});
+
+		tracker.on.update('directus_sessions').response([{ next_token: 'n' }]);
+		tracker.on.insert('directus_sessions').response([1]);
+
+		await new AuthenticationService({ knex: db, schema })
+			.refresh('refresh-token', { session: true });
+
+		expect(tracker.history.insert).toMatchObject([
+			{
+				sql: expect.stringContaining('"last_reauthentication"'),
+				bindings: expect.arrayContaining(['2026-12-08T10:00:00.000Z']),
+			},
+		]);
+	});
+
 	it('refreshes a share session without any provider', async () => {
 		tracker.on.select('directus_sessions').response({
 			session_expires: null,

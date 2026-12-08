@@ -100,6 +100,7 @@ beforeEach(() => {
 		login: 'http://localhost:8055/auth/login/oidc/callback',
 		link: 'http://localhost:8055/users/me/identities/oidc/callback',
 		register: 'http://localhost:8055/users/register/oidc/callback',
+		reauthenticate: 'http://localhost:8055/auth/reauthenticate/oidc/callback',
 	};
 
 	fakeContext = {
@@ -483,6 +484,30 @@ describe('OpenIDAuthProtocol generateAuthUrl', () => {
 		});
 	});
 
+	test('a reauthenticate flow asks a fresh login (156 A)', async () => {
+		await new OpenIDAuthProtocol(
+			{ knex: 'knex-handle', schema: 'schema-handle' },
+			{
+				provider: 'oidc',
+				issuerUrl: 'https://idp.example.com',
+				clientId: 'client-id',
+				clientSecret: 'secret',
+			},
+		).generateAuthUrl('verifier', false, 'reauthenticate');
+
+		expect(fakeClient.authorizationUrl).toHaveBeenCalledExactlyOnceWith({
+			scope: 'openid profile email',
+			access_type: 'offline',
+			prompt: 'login',
+			max_age: 0,
+			redirect_uri: 'http://localhost:8055/auth/reauthenticate/oidc/callback',
+			code_challenge: 'challenge-of-verifier',
+			code_challenge_method: 'S256',
+			state: 'challenge-of-verifier',
+			nonce: 'challenge-of-verifier',
+		});
+	});
+
 	test('a login flow defaults to no prompt', async () => {
 		await new OpenIDAuthProtocol(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
@@ -691,6 +716,36 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 				allowPublicRegistration: true,
 			},
 			{ purpose: 'login', linkUserId: null },
+		);
+	});
+
+	test('a reauthenticate passes the auth_time claim on (156 A)', async () => {
+		fakeClient.callback.mockResolvedValue({
+			access_token: 'access',
+			scope: 'openid',
+			claims: () => ({ sub: 'Ada', auth_time: 1_765_188_000 }),
+		});
+
+		await new OpenIDAuthProtocol(
+			{ knex: 'knex-handle', schema: 'schema-handle' },
+			{
+				provider: 'oidc',
+				issuerUrl: 'https://idp.example.com',
+				clientId: 'client-id',
+				clientSecret: 'secret',
+			},
+		).getIdentity(
+			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
+			{ purpose: 'reauthenticate', linkUserId: 'user-1' },
+		);
+
+		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
+			{ knex: 'knex-handle', schema: 'schema-handle' },
+			expect.objectContaining({
+				authTime: 1_765_188_000,
+				userInfo: { sub: 'Ada' },
+			}),
+			{ purpose: 'reauthenticate', linkUserId: 'user-1' },
 		);
 	});
 

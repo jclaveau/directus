@@ -1,4 +1,8 @@
-import { InvalidPayloadError, RecordNotUniqueError } from '@directus/errors';
+import {
+	InvalidPayloadError,
+	ReauthenticationRequiredError,
+	RecordNotUniqueError,
+} from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
 import { oneLine } from '@directus/utils';
 import { FailedValidationError } from '@directus/validation';
@@ -33,6 +37,7 @@ vi.mock('@directus/env', () => {
 	return {
 		useEnv: vi.fn().mockReturnValue({
 			EMAIL_TEMPLATES_PATH: './templates',
+			REAUTHENTICATION_TTL: '5m',
 		}),
 	};
 });
@@ -56,6 +61,54 @@ afterEach(() => {
 	tracker.reset();
 	vi.restoreAllMocks();
 	vi.mocked(flushResponseCacheAfterCommit).mockClear();
+});
+
+test(oneLine`
+	an add from a session that proved nothing lately is refused first (157 A)
+`, async () => {
+	tracker.on.select('directus_sessions').response(undefined);
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-ada', session: 'session-ada' } as any,
+	}).addEmailIdentity('user-ada', 'taken@x.test'))
+		.rejects.toStrictEqual(new ReauthenticationRequiredError());
+
+	expect(tracker.history.select).toMatchObject([
+		{
+			sql: oneLine`
+				select "token" from "directus_sessions"
+				where "token" = $1 and "user" = $2 and "expires" >= $3
+				and "last_reauthentication" >= $4 limit $5
+			`,
+		},
+	]);
+});
+
+test(oneLine`
+	a remove from a session that proved nothing lately is refused (157 A)
+`, async () => {
+	tracker.on.select('directus_sessions').response(undefined);
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-ada', session: 'session-ada' } as any,
+	}).removeAccountIdentity('user-ada', 'identity-7'))
+		.rejects.toStrictEqual(new ReauthenticationRequiredError());
+
+	expect(tracker.history.select).toMatchObject([
+		{
+			sql: oneLine`
+				select "token" from "directus_sessions"
+				where "token" = $1 and "user" = $2 and "expires" >= $3
+				and "last_reauthentication" >= $4 limit $5
+			`,
+		},
+	]);
+
+	expect(tracker.history.delete).toStrictEqual([]);
 });
 
 test('an extension deleting the account\'s last identity is refused', async () => {

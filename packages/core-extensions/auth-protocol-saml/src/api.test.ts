@@ -45,5 +45,9 @@ describe('bundle api', () => {
 		expect(protocolConfig.createRouter('saml', 'link')!.stack.map(
 			(layer: any) => layer.route?.path,
 		)).toStrictEqual(['/']);
+
+		// TODO(#777): SAML proves no account again yet
+		expect(protocolConfig.createRouter('saml', 'reauthenticate'))
+			.toBe(undefined);
 	});
 });

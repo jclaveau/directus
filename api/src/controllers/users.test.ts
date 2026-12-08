@@ -3,6 +3,7 @@ import {
 	InvalidCredentialsError,
 	InvalidPayloadError,
 	InvalidQueryError,
+	ReauthenticationRequiredError,
 } from '@directus/errors';
 import { oneLine } from '@directus/utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -82,7 +83,23 @@ vi.mock('../services/user-identities.js', () => {
 
 vi.mock('../services/authentication.js', () => ({ AuthenticationService: vi.fn() }));
 vi.mock('../services/meta.js', () => ({ MetaService: vi.fn() }));
-vi.mock('../services/tfa.js', () => ({ TFAService: vi.fn() }));
+const generateTFA = vi.fn();
+const verifyPassword = vi.fn();
+
+vi.mock('../services/tfa.js', () => {
+	return {
+		TFAService: vi.fn(function () {
+			return { generateTFA };
+		}),
+	};
+});
+
+vi.mock('../database/index.js', () => ({ default: vi.fn(() => 'database') }));
+
+vi.mock('../auth/utils/reauthentication.js', () => {
+	return { refuseStaleReauthentication: vi.fn() };
+});
+
 vi.mock('../middleware/respond.js', () => ({ respond: vi.fn() }));
 
 vi.mock('../middleware/rate-limiter-registration.js', () => {
@@ -96,6 +113,11 @@ vi.mock('../scoped-cache/index.js', () => {
 });
 
 const { default: router, mountLinkAndRegisterRouters } = await import('./users.js');
+const { AuthenticationService } = await import('../services/authentication.js');
+
+const { refuseStaleReauthentication } = await import(
+	'../auth/utils/reauthentication.js'
+);
 
 const {
 	default: checkRegistrationRateLimit,
@@ -262,6 +284,90 @@ describe('users controller DELETE /me/identities/:identity', () => {
 
 		expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
 		expect(removeAccountIdentity).not.toHaveBeenCalled();
+	});
+});
+
+describe('users controller POST /me/tfa/generate (157 A)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+
+		vi.mocked(AuthenticationService).mockImplementation(function () {
+			return { verifyPassword } as any;
+		});
+
+		generateTFA.mockResolvedValue({ url: 'otpauth://x', secret: 'S3CR3T' });
+	});
+
+	test('takes a fresh proof in place of a password', async () => {
+		const next = vi.fn();
+		const response = { locals: {} };
+
+		// as any: request and response stubs carry only what the handler reads
+		await router.stack.find((l: any) => {
+			return l.route?.path === '/me/tfa/generate/' && l.route.methods.post;
+		})!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1', session: 'session-1' },
+				body: {},
+				schema: {},
+			} as any,
+			response as any,
+			next,
+		);
+
+		expect(vi.mocked(refuseStaleReauthentication).mock.calls).toStrictEqual([
+			['database', { user: 'u-1', session: 'session-1' }, ['u-1']],
+		]);
+
+		expect(verifyPassword).not.toHaveBeenCalled();
+
+		expect(response.locals).toStrictEqual({
+			payload: { data: { secret: 'S3CR3T', otpauth_url: 'otpauth://x' } },
+		});
+	});
+
+	test('generates no secret without a password nor a fresh proof', async () => {
+		vi.mocked(refuseStaleReauthentication)
+			.mockRejectedValueOnce(new ReauthenticationRequiredError());
+
+		const next = vi.fn();
+
+		// as any: request and response stubs carry only what the handler reads
+		await router.stack.find((l: any) => {
+			return l.route?.path === '/me/tfa/generate/' && l.route.methods.post;
+		})!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1', session: 'session-1' },
+				body: {},
+				schema: {},
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next).toHaveBeenCalledWith(new ReauthenticationRequiredError());
+		expect(generateTFA).not.toHaveBeenCalled();
+	});
+
+	test('still takes the password', async () => {
+		const next = vi.fn();
+
+		// as any: request and response stubs carry only what the handler reads
+		await router.stack.find((l: any) => {
+			return l.route?.path === '/me/tfa/generate/' && l.route.methods.post;
+		})!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1', session: 'session-1' },
+				body: { password: '0ld-pass' },
+				schema: {},
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(verifyPassword.mock.calls).toStrictEqual([['u-1', '0ld-pass']]);
+		expect(refuseStaleReauthentication).not.toHaveBeenCalled();
+		expect(next).toHaveBeenCalledWith();
 	});
 });
 

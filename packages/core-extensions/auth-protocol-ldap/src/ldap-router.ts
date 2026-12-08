@@ -20,7 +20,7 @@ const loginSchema = Joi.object({
 export function createLdapRouter(
 	protocolContext: AuthProtocolContext,
 	providerName: string,
-	flowPurpose: FlowPurpose,
+	flowPurpose: Exclude<FlowPurpose, 'reauthenticate'>,
 ): Router { // bb-out-of-scope: #619 LDAP login
 	const {
 		auth: authKit,

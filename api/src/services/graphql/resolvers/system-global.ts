@@ -28,6 +28,10 @@ import { getSecret } from '../../../utils/get-secret.js';
 import isDirectusJWT from '../../../utils/is-directus-jwt.js';
 import { verifyAccessJWT } from '../../../utils/jwt.js';
 import { AuthenticationService } from '../../authentication.js';
+import {
+	refuseStaleReauthentication,
+} from '../../../auth/utils/reauthentication.js';
+import getDatabase from '../../../database/index.js';
 import { RevisionsService } from '../../revisions.js';
 import { TFAService } from '../../tfa.js';
 import { UsersService } from '../../users.js';
@@ -314,7 +318,7 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 				},
 			}),
 			args: {
-				password: new GraphQLNonNull(GraphQLString),
+				password: { type: GraphQLString },
 			},
 			resolve: async (_, args) => {
 				if (!gql.accountability?.user) return null;
@@ -324,12 +328,21 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 					schema: gql.schema,
 				});
 
-				const authService = new AuthenticationService({
-					accountability: gql.accountability,
-					schema: gql.schema,
-				});
+				// 157 A: the password still passes, a fresh proof passes an SSO account
+				if (args['password']) {
+					await new AuthenticationService({
+						accountability: gql.accountability,
+						schema: gql.schema,
+					}).verifyPassword(gql.accountability.user, args['password']);
+				}
+				else {
+					await refuseStaleReauthentication(
+						getDatabase(),
+						gql.accountability,
+						[gql.accountability.user],
+					);
+				}
 
-				await authService.verifyPassword(gql.accountability.user, args['password']);
 				const { url, secret } = await service.generateTFA(gql.accountability.user);
 				return { secret, otpauth_url: url };
 			},

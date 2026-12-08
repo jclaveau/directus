@@ -259,6 +259,8 @@ export const ENV_VAR_DECLARATIONS = {
 	EMAIL_SENDMAIL_PATH: { type: 'string', default: '/usr/sbin/sendmail' },
 	EMAIL_TEMPLATES_PATH: { type: 'string', default: './templates' },
 
+	REAUTHENTICATION_TTL: { type: 'string', default: '5m' },
+
 	REFRESH_TOKEN_TTL: { type: 'string', default: '7d' },
 	REFRESH_TOKEN_COOKIE_NAME: { type: 'string', default: 'directus_refresh_token' },
 	REFRESH_TOKEN_COOKIE_SECURE: { type: 'boolean', default: false },

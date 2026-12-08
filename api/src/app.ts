@@ -13,7 +13,10 @@ import { registerAuthProviders } from './auth.js';
 import accessRouter from './controllers/access.js';
 import activityRouter from './controllers/activity.js';
 import assetsRouter from './controllers/assets.js';
-import authRouter, { mountLoginRouters } from './controllers/auth.js';
+import authRouter, {
+	mountLoginRouters,
+	mountReauthenticateRouters,
+} from './controllers/auth.js';
 import collectionsRouter from './controllers/collections.js';
 import commentsRouter from './controllers/comments.js';
 import dashboardsRouter from './controllers/dashboards.js';
@@ -136,7 +139,11 @@ export default async function createApp(): Promise<express.Application> {
 
 	// Ending the process after the listen would pass the deployment's healthcheck
 	// and crash-loop behind it.
-	validateDurationEnv(['CACHE_SCOPED_DEPLOY_FILL_PAUSE_MAX']);
+	validateDurationEnv([
+		'CACHE_SCOPED_DEPLOY_FILL_PAUSE_MAX',
+		'REAUTHENTICATION_TTL',
+	]);
+
 	validateCountEnv(['CACHE_SCOPED_MAX_ON_DELETE_ROWS']);
 	validateChoiceEnv('DEFAULT_MUTATION_BATCHING', MutationBatchingModes);
 	validateCacheSettingsEnv();
@@ -188,6 +195,7 @@ export default async function createApp(): Promise<express.Application> {
 	validateOutOfScopeFeaturesEnv();
 	await registerAuthProviders();
 	mountLoginRouters();
+	mountReauthenticateRouters();
 	mountLinkAndRegisterRouters();
 
 	await flowManager.initialize();

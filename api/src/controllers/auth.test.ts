@@ -1,7 +1,13 @@
+import {
+	InvalidCredentialsError,
+	InvalidPayloadError,
+} from '@directus/errors';
+import { oneLine } from '@directus/utils';
 import { Router } from 'express';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 const logout = vi.fn();
+const verifyPassword = vi.fn();
 
 vi.mock('../auth/protocol-registry.js', () => ({ findAuthProtocol: vi.fn() }));
 
@@ -25,17 +31,35 @@ vi.mock('../services/settings.js', () => {
 vi.mock('../services/authentication.js', () => {
 	return {
 		AuthenticationService: vi.fn(function () {
-			return { logout };
+			return { logout, verifyPassword };
 		}),
 	};
 });
 
 vi.mock('../middleware/respond.js', () => ({ respond: vi.fn() }));
+vi.mock('../database/index.js', () => ({ default: vi.fn(() => 'database') }));
 
-const { default: router, mountLoginRouters } = await import('./auth.js');
+vi.mock('../auth/utils/reauthentication.js', () => {
+	return { recordReauthentication: vi.fn() };
+});
+
+const {
+	default: router,
+	mountLoginRouters,
+	mountReauthenticateRouters,
+} = await import('./auth.js');
+
+const { recordReauthentication } = await import(
+	'../auth/utils/reauthentication.js'
+);
+
 const { getAuthProviders } = await import('../utils/get-auth-providers.js');
 
 const { findAuthProtocol } = await import('../auth/protocol-registry.js');
+
+afterEach(() => {
+	vi.clearAllMocks();
+});
 
 const {
 	REFRESH_COOKIE_OPTIONS,
@@ -71,6 +95,133 @@ test('logout clears the refresh and session cookies it was sent', async () => {
 		['directus_refresh_token', REFRESH_COOKIE_OPTIONS],
 		['directus_session_token', SESSION_COOKIE_OPTIONS],
 	]);
+});
+
+test(oneLine`
+	reauthenticate writes the proof once the password checks (156 A)
+`, async () => {
+	const next = vi.fn();
+
+	// as any: request and response stubs carry only what the handler reads
+	await router.stack.find(
+		(l: any) => l.route?.path === '/reauthenticate' && l.route.methods['post'],
+	)!.route!.stack.at(-2)!.handle(
+		{
+			accountability: { user: 'user-1', session: 'session-1' },
+			body: { password: '0ld-pass' },
+			schema: {},
+		} as any,
+		{} as any,
+		next,
+	);
+
+	expect(next).toHaveBeenCalledWith();
+	expect(verifyPassword.mock.calls).toStrictEqual([['user-1', '0ld-pass']]);
+
+	expect(vi.mocked(recordReauthentication).mock.calls).toStrictEqual([
+		['database', 'session-1', 'user-1'],
+	]);
+});
+
+test('reauthenticate writes no proof on a wrong password', async () => {
+	verifyPassword.mockRejectedValueOnce(new InvalidCredentialsError());
+	const next = vi.fn();
+
+	// as any: request and response stubs carry only what the handler reads
+	await router.stack.find(
+		(l: any) => l.route?.path === '/reauthenticate' && l.route.methods['post'],
+	)!.route!.stack.at(-2)!.handle(
+		{
+			accountability: { user: 'user-1', session: 'session-1' },
+			body: { password: 'wrong' },
+			schema: {},
+		} as any,
+		{} as any,
+		next,
+	);
+
+	expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
+	expect(recordReauthentication).not.toHaveBeenCalled();
+});
+
+test('reauthenticate refuses a request with no password', async () => {
+	const next = vi.fn();
+
+	// as any: request and response stubs carry only what the handler reads
+	await router.stack.find(
+		(l: any) => l.route?.path === '/reauthenticate' && l.route.methods['post'],
+	)!.route!.stack.at(-2)!.handle(
+		{
+			accountability: { user: 'user-1', session: 'session-1' },
+			body: {},
+			schema: {},
+		} as any,
+		{} as any,
+		next,
+	);
+
+	expect(next).toHaveBeenCalledWith(new InvalidPayloadError({
+		reason: '"password" is required',
+	}));
+
+	expect(verifyPassword).not.toHaveBeenCalled();
+});
+
+test('reauthenticate refuses a request with no user', async () => {
+	const next = vi.fn();
+
+	// as any: request and response stubs carry only what the handler reads
+	await router.stack.find(
+		(l: any) => l.route?.path === '/reauthenticate' && l.route.methods['post'],
+	)!.route!.stack.at(-2)!.handle(
+		{
+			accountability: { user: null },
+			body: { password: '0ld-pass' },
+			schema: {},
+		} as any,
+		{} as any,
+		next,
+	);
+
+	expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
+	expect(verifyPassword).not.toHaveBeenCalled();
+});
+
+test(oneLine`
+	mountReauthenticateRouters mounts the routers a protocol builds (160 A)
+`, () => {
+	const openidRouter = Router();
+	const createPasswordRouter = vi.fn(() => undefined);
+	const createOpenidRouter = vi.fn(() => openidRouter);
+
+	vi.mocked(findAuthProtocol)
+		.mockReturnValueOnce({
+			protocolClass: vi.fn(),
+			createRouter: createPasswordRouter,
+		})
+		.mockReturnValueOnce({
+			protocolClass: vi.fn(),
+			createRouter: createOpenidRouter,
+		});
+
+	vi.mocked(getAuthProviders).mockReturnValueOnce([
+		{ name: 'email', protocol: 'password' },
+		{ name: 'google', protocol: 'openid' },
+	]);
+
+	mountReauthenticateRouters();
+
+	expect(createPasswordRouter)
+		.toHaveBeenCalledExactlyOnceWith('email', 'reauthenticate');
+
+	expect(createOpenidRouter)
+		.toHaveBeenCalledExactlyOnceWith('google', 'reauthenticate');
+
+	expect(router.stack.find((l: any) => l.match('/reauthenticate/google'))?.handle)
+		.toBe(openidRouter);
+
+	expect(router.stack.find((l: any) => l.match('/reauthenticate/email')))
+		.toBeUndefined();
 });
 
 test('an unset provider flag follows public_registration (11 A)', async () => {

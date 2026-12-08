@@ -1,6 +1,7 @@
 import { useEnv } from '@directus/env';
 import {
 	ErrorCode,
+	InvalidCredentialsError,
 	InvalidPayloadError,
 	isDirectusError,
 } from '@directus/errors';
@@ -11,6 +12,7 @@ import jwt from 'jsonwebtoken';
 import type { StringValue } from 'ms';
 import { getAuthProvider } from '../auth.js';
 import { REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../constants.js';
+import getDatabase from '../database/index.js';
 import { useLogger } from '../logger/index.js';
 import { checkCallbackRateLimit } from '../middleware/rate-limiter-auth.js';
 import { respond } from '../middleware/respond.js';
@@ -25,13 +27,14 @@ import { getSecret } from '../utils/get-secret.js';
 import { isLoginRedirectAllowed } from '../utils/is-login-redirect-allowed.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { Url } from '../utils/url.js';
-import { readLinkSessionUser } from './utils/link-user.js';
+import { readBrowserSession, readLinkSessionUser } from './utils/link-user.js';
+import { recordReauthentication } from './utils/reauthentication.js';
 import { toFlowCookieName } from './utils/sso-purpose.js';
 
 /**
- * Point 53 A: the login, link and register router of an oauth2 or openid
- * provider, `protocolName` naming its cookie and its logs; each protocol
- * keeps its own token exchange.
+ * Point 53 A: the login, link, register and reauthenticate (160 A) router
+ * of an oauth2 or openid provider, `protocolName` naming its cookie and its
+ * logs; each protocol keeps its own token exchange.
  */
 export function createSsoAuthRouter(
 	providerName: string,
@@ -53,6 +56,8 @@ export function createSsoAuthRouter(
 			redirect: unknown;
 			prompt: boolean;
 			linkUserId: string | null;
+			/** 156 A: the session a reauthenticate proves, the callback writes */
+			sessionToken?: string;
 		},
 	) => {
 		const provider = getAuthProvider(providerName) as SsoAuthProtocolInstance;
@@ -97,9 +102,22 @@ export function createSsoAuthRouter(
 		asyncHandler(async (req, res) => {
 			const redirect = req.query['redirect'];
 
-			const linkUserId = flowPurpose === 'link'
-				? await readLinkSessionUser(req)
-				: null;
+			let linkUserId: string | null = null;
+			let sessionToken: string | undefined;
+
+			if (flowPurpose === 'link') {
+				linkUserId = await readLinkSessionUser(req);
+			}
+
+			if (flowPurpose === 'reauthenticate') {
+				const browserSession = await readBrowserSession(
+					req,
+					'Confirming it is you requires a logged-in session',
+				);
+
+				linkUserId = browserSession.user;
+				sessionToken = browserSession.token;
+			}
 
 			if (isLoginRedirectAllowed(redirect, providerName) === false) {
 				throw new InvalidPayloadError({
@@ -112,6 +130,7 @@ export function createSsoAuthRouter(
 				redirect,
 				prompt: !!req.query['prompt'],
 				linkUserId,
+				...(sessionToken !== undefined && { sessionToken }),
 			});
 		}),
 		respond,
@@ -140,6 +159,7 @@ export function createSsoAuthRouter(
 					redirect?: string;
 					prompt: boolean;
 					linkUserId?: string | null;
+					sessionToken?: string;
 				};
 			}
 			catch (e: any) {
@@ -154,7 +174,13 @@ export function createSsoAuthRouter(
 				);
 			}
 
-			const { verifier, redirect, prompt, linkUserId } = tokenData;
+			const {
+				verifier,
+				redirect,
+				prompt,
+				linkUserId,
+				sessionToken,
+			} = tokenData;
 
 			const accountability: Accountability = createDefaultAccountability({
 				ip: getIPFromReq(req),
@@ -209,6 +235,26 @@ export function createSsoAuthRouter(
 					return next();
 				}
 
+				// 156 A: a proof writes the session it started in, and opens none
+				if (flowPurpose === 'reauthenticate') {
+					if (!linkUserId || !sessionToken) {
+						throw new InvalidCredentialsError();
+					}
+
+					await getAuthProvider(providerName).getIdentity(callbackPayload, {
+						purpose: 'reauthenticate',
+						linkUserId,
+					});
+
+					await recordReauthentication(getDatabase(), sessionToken, linkUserId);
+
+					if (redirect) {
+						return res.redirect(redirect);
+					}
+
+					return next();
+				}
+
 				authResponse = await authenticationService.login(
 					providerName,
 					callbackPayload,
@@ -220,11 +266,12 @@ export function createSsoAuthRouter(
 				if (isDirectusError(error, ErrorCode.InvalidToken) && !prompt) {
 					// Point 26 C: SameSite=strict withholds the session here, so a
 					// link signs its cookie again from the one it verified
-					if (flowPurpose === 'link') {
+					if (flowPurpose === 'link' || flowPurpose === 'reauthenticate') {
 						return await startFlow(res, {
 							redirect,
 							prompt: true,
 							linkUserId: linkUserId ?? null,
+							...(sessionToken !== undefined && { sessionToken }),
 						});
 					}
 

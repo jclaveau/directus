@@ -63,6 +63,7 @@ import {
 	refuseUnpatchableIdentityKeys,
 	UNFLAGGED_ACCOUNT_REASON,
 } from './user-identities.js';
+import { refuseStaleReauthentication } from '../auth/utils/reauthentication.js';
 
 const env = useEnv();
 const logger = useLogger();
@@ -136,6 +137,26 @@ function toNestedIdentities(data: Partial<Item>): NestedIdentities {
 	}
 
 	return { created: [], updated: [], namedIds: [] };
+}
+
+/**
+ * 157 A checked: a write that sets or clears the password, or adds or removes
+ * an identity. An array of identities replaces the set, so it may remove one;
+ * an `update` alone only flags the primary.
+ */
+function isCredentialWrite(data: Partial<Item>): boolean {
+	const nestedPayload = data['identities'];
+
+	if (data['password'] !== undefined || Array.isArray(nestedPayload)) {
+		return true;
+	}
+
+	if (nestedPayload === null || typeof nestedPayload !== 'object') {
+		return false;
+	}
+
+	return toArray(nestedPayload['create'] ?? []).length > 0
+		|| toArray(nestedPayload['delete'] ?? []).length > 0;
 }
 
 /**
@@ -464,6 +485,14 @@ export class UsersService extends ItemsService {
 						field: 'value',
 						value: null,
 					});
+				}
+
+				if (isCredentialWrite(data)) {
+					await refuseStaleReauthentication(
+						this.knex,
+						this.accountability,
+						keys,
+					);
 				}
 
 				if (data['password']) {

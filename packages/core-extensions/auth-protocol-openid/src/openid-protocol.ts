@@ -260,6 +260,9 @@ export function createOpenIDAuthProtocol(
 					// Point 22 A: a link asks the provider for a fresh login, so the
 					// identity it adds is the one logged in now; 14 A: over the params
 					...(flowPurpose === 'link' && { prompt: 'login' }),
+					// 156 A: a proof asks for a fresh login, `auth_time` telling when
+					...(flowPurpose === 'reauthenticate'
+						&& { prompt: 'login', max_age: 0 }),
 					redirect_uri: authKit.toCallbackUrl(
 						this.config['provider'],
 						flowPurpose,
@@ -449,6 +452,8 @@ export function createOpenIDAuthProtocol(
 					email,
 					emailUnverified,
 					emailVerifiedClaim: flatUserInfo['email_verified'],
+					...(typeof userInfo['auth_time'] === 'number'
+						&& { authTime: userInfo['auth_time'] }),
 					// 154 A: the hook below still gets every claim
 					userInfo: flatten(Object.fromEntries(
 						Object.entries(userInfo).filter(([claimName]) => {

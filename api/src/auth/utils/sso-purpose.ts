@@ -2,7 +2,12 @@ import { useEnv } from '@directus/env';
 import { Url } from '../../utils/url.js';
 import type { FlowPurpose } from '../../types/index.js';
 
-export const FLOW_PURPOSES: FlowPurpose[] = ['login', 'link', 'register'];
+export const FLOW_PURPOSES: FlowPurpose[] = [
+	'login',
+	'link',
+	'register',
+	'reauthenticate',
+];
 
 /**
  * Point 26 C: one redirect_uri per purpose, each its own callback.
@@ -18,6 +23,8 @@ export function toCallbackUrl(
 		login: ['auth', 'login', providerName, 'callback'],
 		link: ['users', 'me', 'identities', providerName, 'callback'],
 		register: ['users', 'register', providerName, 'callback'],
+		// 160 A
+		reauthenticate: ['auth', 'reauthenticate', providerName, 'callback'],
 	};
 
 	return new Url(useEnv()['PUBLIC_URL'])

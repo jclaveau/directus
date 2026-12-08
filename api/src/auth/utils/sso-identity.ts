@@ -30,6 +30,7 @@ import {
 	IDENTITIES_COLLECTION,
 	EMAIL_IDENTITY_KIND,
 } from './user-identities.js';
+import { readReauthenticationTtl } from './reauthentication.js';
 import { isEmailVouched } from './verified-email.js';
 
 /**
@@ -70,6 +71,11 @@ export type SsoProfile = {
 	 */
 	emailVerifiedClaim?: unknown;
 	userInfo: Record<string, unknown> | null;
+	/**
+	 * 156 A: the ID token's `auth_time`, in seconds, when the provider logged the
+	 * person in; absent when it sends none (oauth2 has no ID token)
+	 */
+	authTime?: number;
 	scope: string | null;
 	/** Legacy `auth.update` payload, before its filter */
 	updatePayload: Record<string, unknown>;
@@ -109,7 +115,65 @@ export async function resolveSsoIdentity(
 		return await linkSsoIdentity(context, ssoProfile, options.linkUserId);
 	}
 
+	if (options.purpose === 'reauthenticate') {
+		if (options.linkUserId === null) {
+			throw new Error('A reauthenticate names the account it proves');
+		}
+
+		return await reauthenticateSsoIdentity(
+			context,
+			ssoProfile,
+			options.linkUserId,
+		);
+	}
+
 	return await loginSsoIdentity(context, ssoProfile);
+}
+
+/**
+ * 155 A: any identity that logs the session's account in proves its user
+ * again, when the provider logged the person in within REAUTHENTICATION_TTL.
+ * A provider that sends no `auth_time` is trusted with its `prompt=login`.
+ *
+ * @throws InvalidCredentialsError when the identity is another account's, or
+ * the provider's login is older than REAUTHENTICATION_TTL
+ */
+export async function reauthenticateSsoIdentity(
+	context: SsoContext,
+	ssoProfile: SsoProfile,
+	reauthenticateUserId: string,
+): Promise<UserIdentity> {
+	const knownIdentity = await loginSsoIdentity(context, ssoProfile);
+
+	if (knownIdentity.user !== reauthenticateUserId) {
+		useLogger().warn(
+			`${ssoProfile.logPrefix} The identity is not one of the account`
+			+ ` ${JSON.stringify(reauthenticateUserId)}`,
+		);
+
+		throw new InvalidCredentialsError();
+	}
+
+	if (ssoProfile.authTime === undefined) {
+		// TODO(#772): untested whether Google sends auth_time for max_age=0
+		useLogger().warn(
+			`${ssoProfile.logPrefix} No auth_time: the fresh login is not checked`,
+		);
+
+		return knownIdentity;
+	}
+
+	if (ssoProfile.authTime * 1000 < Date.now() - readReauthenticationTtl()) {
+		useLogger().warn(
+			`${ssoProfile.logPrefix} The provider's login at auth_time`
+			+ ` ${JSON.stringify(ssoProfile.authTime)} is older than`
+			+ ' REAUTHENTICATION_TTL',
+		);
+
+		throw new InvalidCredentialsError();
+	}
+
+	return knownIdentity;
 }
 
 /**

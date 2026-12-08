@@ -16,9 +16,14 @@ afterEach(() => {
 });
 
 describe('createRouter', () => {
+	test('mounts no reauthenticate router: the password route proves', () => {
+		expect(createLdapProtocol(fakeContext)
+			.createRouter('ldap', 'reauthenticate')).toBe(undefined);
+	});
+
 	test('refuses a body without password', async () => {
 		const ldapRouter = createLdapProtocol(fakeContext)
-			.createRouter('ldap', 'login');
+			.createRouter('ldap', 'login')!;
 
 		await expect(ldapRouter.stack[0]!.route!.stack[0]!.handle(
 			{
@@ -37,7 +42,7 @@ describe('createRouter', () => {
 
 	test('answers through the respond handler', () => {
 		const ldapRouter = createLdapProtocol(fakeContext)
-			.createRouter('ldap', 'login');
+			.createRouter('ldap', 'login')!;
 
 		expect(ldapRouter.stack[0]!.route!.stack[1]!.handle)
 			.toBe(fakeContext.auth.respond);
@@ -45,7 +50,7 @@ describe('createRouter', () => {
 
 	test('answers both tokens in json mode by default', async () => {
 		const ldapRouter = createLdapProtocol(fakeContext)
-			.createRouter('ldap', 'login');
+			.createRouter('ldap', 'login')!;
 
 		const nextHandler = vi.fn();
 
@@ -92,7 +97,7 @@ describe('createRouter', () => {
 
 	test('passes the client ip, user agent and origin as accountability', async () => {
 		const ldapRouter = createLdapProtocol(fakeContext)
-			.createRouter('ldap', 'login');
+			.createRouter('ldap', 'login')!;
 
 		const httpRequest = {
 			get: (headerName: string) => {
@@ -138,7 +143,7 @@ describe('createRouter', () => {
 
 	test('sets the refresh cookie in cookie mode', async () => {
 		const ldapRouter = createLdapProtocol(fakeContext)
-			.createRouter('ldap', 'login');
+			.createRouter('ldap', 'login')!;
 
 		const httpResponse = {
 			locals: {} as Record<string, unknown>,
@@ -174,7 +179,7 @@ describe('createRouter', () => {
 
 	test('sets the session cookie in session mode', async () => {
 		const ldapRouter = createLdapProtocol(fakeContext)
-			.createRouter('ldap', 'login');
+			.createRouter('ldap', 'login')!;
 
 		const httpResponse = {
 			locals: {} as Record<string, unknown>,
@@ -216,7 +221,7 @@ describe('createRouter', () => {
 
 	test('a link router adds the identity and opens no session', async () => {
 		const ldapRouter = createLdapProtocol(fakeContext)
-			.createRouter('ldap', 'link');
+			.createRouter('ldap', 'link')!;
 
 		const nextHandler = vi.fn();
 
@@ -267,7 +272,7 @@ describe('createRouter', () => {
 
 	test('a refused link stalls like a refused login (point 1 A)', async () => {
 		const ldapRouter = createLdapProtocol(fakeContext)
-			.createRouter('ldap', 'link');
+			.createRouter('ldap', 'link')!;
 
 		const nextHandler = vi.fn();
 		const httpResponse = { locals: {} as Record<string, unknown> };
@@ -299,7 +304,7 @@ describe('createRouter', () => {
 
 	test('a register router logs in with the register purpose', async () => {
 		const ldapRouter = createLdapProtocol(fakeContext)
-			.createRouter('ldap', 'register');
+			.createRouter('ldap', 'register')!;
 
 		const httpResponse = {
 			locals: {} as Record<string, unknown>,

@@ -238,6 +238,12 @@ describe('OAuth2AuthProtocol generateAuthUrl', () => {
 			prompt: undefined,
 			redirectUri: 'http://localhost:8055/register/github/callback',
 		},
+		{
+			purpose: 'reauthenticate',
+			reprompt: false,
+			prompt: 'login',
+			redirectUri: 'http://localhost:8055/reauthenticate/github/callback',
+		},
 	] as const)('a $purpose flow, reprompt $reprompt, asks prompt $prompt', ({
 		purpose,
 		reprompt,

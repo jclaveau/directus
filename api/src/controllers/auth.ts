@@ -1,9 +1,17 @@
 import { useEnv } from '@directus/env';
-import { ErrorCode, InvalidPayloadError, isDirectusError } from '@directus/errors';
+import {
+	ErrorCode,
+	InvalidCredentialsError,
+	InvalidPayloadError,
+	isDirectusError,
+} from '@directus/errors';
 import type { Accountability } from '@directus/types';
 import type { Request } from 'express';
 import { Router } from 'express';
 import { findAuthProtocol } from '../auth/protocol-registry.js';
+import { recordReauthentication } from '../auth/utils/reauthentication.js';
+import getDatabase from '../database/index.js';
+import checkAuthRateLimit from '../middleware/rate-limiter-auth.js';
 import { REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../constants.js';
 import { useLogger } from '../logger/index.js';
 import { respond } from '../middleware/respond.js';
@@ -44,6 +52,22 @@ export function mountLoginRouters(): void {
 		}
 
 		router.use(`/login/${authProvider.name}`, authRouter);
+	}
+}
+
+/**
+ * 160 A: mounts each SSO provider's reauthenticate router at
+ * `/auth/reauthenticate/<provider>`, its own callback beside; a protocol with
+ * no such flow (password, ldap: `POST /auth/reauthenticate`) gives none.
+ */
+export function mountReauthenticateRouters(): void {
+	for (const authProvider of getAuthProviders()) {
+		const reauthenticateRouter = findAuthProtocol(authProvider.protocol)
+			?.createRouter(authProvider.name, 'reauthenticate');
+
+		if (reauthenticateRouter !== undefined) {
+			router.use(`/reauthenticate/${authProvider.name}`, reauthenticateRouter);
+		}
 	}
 }
 
@@ -229,6 +253,41 @@ router.post(
 
 		const service = new UsersService({ accountability, schema: req.schema });
 		await service.resetPassword(req.body.token, req.body.password);
+		return next();
+	}),
+	respond,
+);
+
+/**
+ * 156 A: the session proves its user again by the account's password, an
+ * LDAP identity's included; an SSO identity proves it at
+ * `/auth/reauthenticate/<provider>`. Under the login budget, as a login.
+ */
+router.post(
+	'/reauthenticate',
+	checkAuthRateLimit,
+	asyncHandler(async (req, _res, next) => {
+		const accountUser = req.accountability?.user;
+
+		if (!accountUser) {
+			throw new InvalidCredentialsError();
+		}
+
+		if (typeof req.body?.password !== 'string' || req.body.password === '') {
+			throw new InvalidPayloadError({ reason: '"password" is required' });
+		}
+
+		await new AuthenticationService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).verifyPassword(accountUser, req.body.password);
+
+		await recordReauthentication(
+			getDatabase(),
+			req.accountability?.session,
+			accountUser,
+		);
+
 		return next();
 	}),
 	respond,

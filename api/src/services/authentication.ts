@@ -343,6 +343,7 @@ export class AuthenticationService {
 			.select({
 				session_expires: 's.expires',
 				session_next_token: 's.next_token',
+				session_last_reauthentication: 's.last_reauthentication',
 				user_id: 'u.id',
 				user_first_name: 'u.first_name',
 				user_last_name: 'u.last_name',
@@ -565,6 +566,8 @@ export class AuthenticationService {
 			identity: sessionRecord['identity_id'],
 			share: sessionRecord['share_id'],
 			expires: sessionExpiration,
+			// 156 A: the proof stays with the session through its token rotation
+			last_reauthentication: sessionRecord['session_last_reauthentication'],
 			ip: this.accountability?.ip,
 			user_agent: this.accountability?.userAgent,
 			origin: this.accountability?.origin,

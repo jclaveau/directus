@@ -17,6 +17,8 @@ import useCollection from '../middleware/use-collection.js';
 import { validateBatch } from '../middleware/validate-batch.js';
 import { scopedCachePurgeEnabled } from '../scoped-cache/index.js';
 import { AuthenticationService } from '../services/authentication.js';
+import { refuseStaleReauthentication } from '../auth/utils/reauthentication.js';
+import getDatabase from '../database/index.js';
 import { MetaService } from '../services/meta.js';
 import { TFAService } from '../services/tfa.js';
 import { UserIdentitiesService } from '../services/user-identities.js';
@@ -539,21 +541,25 @@ router.post(
 			throw new InvalidCredentialsError();
 		}
 
-		if (!req.body.password) {
-			throw new InvalidPayloadError({ reason: `"password" is required` });
-		}
-
 		const service = new TFAService({
 			accountability: req.accountability,
 			schema: req.schema,
 		});
 
-		const authService = new AuthenticationService({
-			accountability: req.accountability,
-			schema: req.schema,
-		});
-
-		await authService.verifyPassword(req.accountability.user, req.body.password);
+		// 157 A: the password still passes, a fresh proof passes an SSO account
+		if (req.body.password) {
+			await new AuthenticationService({
+				accountability: req.accountability,
+				schema: req.schema,
+			}).verifyPassword(req.accountability.user, req.body.password);
+		}
+		else {
+			await refuseStaleReauthentication(
+				getDatabase(),
+				req.accountability,
+				[req.accountability.user],
+			);
+		}
 
 		const { url, secret } = await service.generateTFA(req.accountability.user);
 

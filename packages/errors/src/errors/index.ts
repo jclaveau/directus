@@ -21,6 +21,7 @@ export { MethodNotAllowedError } from './method-not-allowed.js';
 export { NotNullViolationError } from './not-null-violation.js';
 export { OutOfDateError } from './out-of-date.js';
 export { RangeNotSatisfiableError } from './range-not-satisfiable.js';
+export { ReauthenticationRequiredError } from './reauthentication-required.js';
 export { RecordNotUniqueError } from './record-not-unique.js';
 export { RouteNotFoundError } from './route-not-found.js';
 export { ServiceUnavailableError } from './service-unavailable.js';

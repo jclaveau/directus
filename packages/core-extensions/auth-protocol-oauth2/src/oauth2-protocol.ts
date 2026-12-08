@@ -171,7 +171,8 @@ export function createOAuth2AuthProtocol(
 						: {}),
 					// Point 22 A: a link asks the provider for a fresh login, so the
 					// identity it adds is the one logged in now; 14 A: over the params
-					...(flowPurpose === 'link' && { prompt: 'login' }),
+					...((flowPurpose === 'link' || flowPurpose === 'reauthenticate')
+						&& { prompt: 'login' }),
 					redirect_uri: context.auth.toCallbackUrl(
 						this.providerConfig['provider'],
 						flowPurpose,

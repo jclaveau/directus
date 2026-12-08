@@ -53,11 +53,14 @@ export interface User {
  * What an identity is looked up for: a login finds it, a link adds it to the
  * session's account, a register creates its account
  */
-export type FlowPurpose = 'login' | 'link' | 'register';
+export type FlowPurpose = 'login' | 'link' | 'register' | 'reauthenticate';
 
 export interface IdentityLookupOptions {
 	purpose: FlowPurpose;
-	/** The account a link adds the identity to, from the session it started in */
+	/**
+	 * The account a link adds the identity to, or a reauthenticate proves, from
+	 * the session it started in
+	 */
 	linkUserId: string | null;
 }
 
@@ -109,6 +112,11 @@ export type SsoProfile = {
 	 */
 	emailVerifiedClaim?: unknown;
 	userInfo: Record<string, unknown> | null;
+	/**
+	 * 156 A: the ID token's `auth_time`, in seconds, when the provider logged the
+	 * person in; absent when it sends none (oauth2 has no ID token)
+	 */
+	authTime?: number;
 	scope: string | null;
 	/** Legacy `auth.update` payload, before its filter */
 	updatePayload: Record<string, unknown>;

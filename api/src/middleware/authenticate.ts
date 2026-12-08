@@ -58,6 +58,19 @@ export const handler = async (req: Request, res: Response, next: NextFunction) =
 		throw err;
 	}
 
+	const refreshToken = req.cookies?.[env['REFRESH_TOKEN_COOKIE_NAME']];
+
+	// 156 A: in `cookie` mode the access token names no session, the refresh
+	// cookie does; the reauthentication check verifies its row is the user's
+	if (
+		req.accountability.user
+		&& !req.accountability.session
+		&& typeof refreshToken === 'string'
+		&& refreshToken !== ''
+	) {
+		req.accountability.session = refreshToken;
+	}
+
 	return next();
 };
 
