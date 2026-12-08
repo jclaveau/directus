@@ -1215,6 +1215,19 @@ Check all of these BEFORE handing over a login to try:
   403 `REAUTHENTICATION_REQUIRED` otherwise; 157 A guard password set, identity
   add, link start, identity remove, primary change, tfa generate. Names not
   proposed yet.
+- **155 = A, 156 = A (jean 2026-12-08, no build go):** jean added "(the first
+  identity considered verified)" to 155 A, read as the dialog's order (155.1,
+  asked). 157: "A but check deeply the cases". Checked in code: every users update
+  (PATCH /users/me, /users/<pk>, /users, graphql) funnels through
+  `UsersService.updateGroups`, so the password guard sits there; nested
+  identities create is already refused for non-admins (88 A'), nested delete is
+  not; the link start reads the browser's session row (`readLinkSessionUser`);
+  `primary` only feeds primary_email/primary_identifier (no login), so 157 checked
+  drops it; `/me/tfa/disable` asks an OTP; `tfa_secret` writes are refused
+  (users.ts:472). Raised: 158, a static token on its own account (A refused,
+  recommended). Build notes: the session column must survive the refresh
+  rotation (next_token); the password re-auth route goes under the login limiter;
+  17.2 A's typed address stays (misclick) beside the proof (theft).
 - Unverified, flagged to jean, no answer: a users read permission lacking `email` on
   identities made `readMe` drop EVERY relational field silently, no 403. May be a
   #772 bug.
