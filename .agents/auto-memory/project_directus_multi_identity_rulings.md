@@ -1242,6 +1242,16 @@ Check all of these BEFORE handing over a login to try:
   `<protocol>.<provider>.reauthenticate`), `directus_sessions.last_reauthentication`,
   `REAUTHENTICATION_TTL` default 5m, 403 `REAUTHENTICATION_REQUIRED`. Each provider
   console must register the new redirect URI (jean's action).
+- **155-160 built (jean "go" 2026-12-08), commit e3f5861020, local only:** guard
+  `refuseStaleReauthentication` (auth/utils/reauthentication.ts) on the own
+  account only; cookie mode gets the session from the refresh cookie in the
+  authenticate middleware; refresh rotation copies `last_reauthentication`.
+  Consequences to keep in mind: a JSON-mode client carries no session, so every
+  guarded write is refused there (a consumer's e2e mode included); the Directus
+  admin app gets 403 on its own password/identity writes until it proves; an
+  `identities: []` users payload counts as a credential write. Consumer front
+  pattern: catch the 403, show the proof dialog, retry the write once; the link
+  start, a navigation, asks the proof first and chains a provider proof to it.
 - Unverified, flagged to jean, no answer: a users read permission lacking `email` on
   identities made `readMe` drop EVERY relational field silently, no 403. May be a
   #772 bug.
