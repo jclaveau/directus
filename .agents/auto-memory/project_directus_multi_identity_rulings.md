@@ -1191,7 +1191,15 @@ Check all of these BEFORE handing over a login to try:
 
 ## Open at 2026-12-08
 - 154 (asked, unruled): trimming the ID-token claims kept in `user_info` (11 C
-  stores every claim); jean's view: "trimming user_info should be per provider IMO".
+  stores every claim); jean's view: "trimming user_info should be per provider IMO",
+  then: per protocol handles the standard fields, non-standard ones maybe per
+  provider. Recommended: A now (openid protocol drops iss/aud/azp/iat/exp/nonce/
+  at_hash/c_hash/auth_time/acr/amr/sid); later D, a preset's DROP list
+  (`USER_INFO_DROP_KEYS`, never a keep list: 11 C holds, new claims are kept).
+  Offered too: B/C allow lists (not recommended; one missing `email` blinds
+  `directus_user_identity_conflicts`). Google row: standard claims only. Noisy
+  Discord/Entra/Keycloak/GitHub field names were from memory: check a real login
+  before shipping a list.
 - Unverified, flagged to jean, no answer: a users read permission lacking `email` on
   identities made `readMe` drop EVERY relational field silently, no 403. May be a
   #772 bug.
