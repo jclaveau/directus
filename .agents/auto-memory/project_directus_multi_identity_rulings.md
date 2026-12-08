@@ -1274,7 +1274,10 @@ Check all of these BEFORE handing over a login to try:
   laptop delays timers). Rejected B: check only on click. A write refused again
   after a proof re-asks with the same banner. Open: the link start answers a bare
   403 JSON inside the popup, so the opener never learns of an expiry there.
-  Next new choice: 165.
+- **165 A (jean 2026-12-09), consumer-side:** the primary identity button is a
+  star (filled on the primary row, outlined on hover elsewhere), not a radio.
+  Its tooltip says emails go to that identity's address.
+  Next new choice: 166.
 - Unverified, flagged to jean, no answer: a users read permission lacking `email` on
   identities made `readMe` drop EVERY relational field silently, no 403. May be a
   #772 bug.
