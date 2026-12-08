@@ -48,7 +48,7 @@ afterEach(async () => {
 });
 
 describe('storeEcbRates', () => {
-	test('upserts the day\'s rates on their day and currency', async () => {
+	test('never rewrites a stored day\'s rate', async () => {
 		await storeEcbRates(database, {
 			rateDate: '2026-12-04',
 			eurRates: { EUR: 1, USD: 1.25 },
@@ -62,7 +62,7 @@ describe('storeEcbRates', () => {
 		await expect(database('subscription_exchange_rates').select())
 			.resolves.toEqual([
 				{ id: 1, rate_date: '2026-12-04', currency: 'EUR', rate: 1 },
-				{ id: 2, rate_date: '2026-12-04', currency: 'USD', rate: 1.3 },
+				{ id: 2, rate_date: '2026-12-04', currency: 'USD', rate: 1.25 },
 			]);
 	});
 });

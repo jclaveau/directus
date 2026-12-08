@@ -21,7 +21,10 @@ type StoredRateRow = {
 
 type RateDateRow = { rate_date: Date | string };
 
-/** Upserts the day's rates on (rate_date, currency), EUR's 1 included. */
+/**
+ * Inserts the day's rates, EUR's 1 included; a stored day is never rewritten,
+ * so a credit converted at it stays reproducible after an ECB correction.
+ */
 export async function storeEcbRates(
 	database: Knex,
 	ecbRates: EcbRates,
@@ -38,7 +41,7 @@ export async function storeEcbRates(
 	await database('subscription_exchange_rates')
 		.insert(rateRows)
 		.onConflict(['rate_date', 'currency'])
-		.merge(['rate']);
+		.ignore();
 
 	return rateRows.length;
 }
