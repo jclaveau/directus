@@ -1190,14 +1190,15 @@ Check all of these BEFORE handing over a login to try:
   ([[reference_firefox_cookie_partition_localhost_vs_127]], in `~/.agents`).
 
 ## Open at 2026-12-08
-- 154 (asked, unruled): trimming the ID-token claims kept in `user_info` (11 C
-  stores every claim); jean's view: "trimming user_info should be per provider IMO",
-  then: per protocol handles the standard fields, non-standard ones maybe per
-  provider. Recommended: A now (openid protocol drops iss/aud/azp/iat/exp/nonce/
-  at_hash/c_hash/auth_time/acr/amr/sid); later D, a preset's DROP list
-  (`USER_INFO_DROP_KEYS`, never a keep list: 11 C holds, new claims are kept).
-  Offered too: B/C allow lists (not recommended; one missing `email` blinds
-  `directus_user_identity_conflicts`). Google row: standard claims only. Noisy
+- **154 = A (jean 2026-12-08, "Go trim per protocol"), built 813726bf08:** the
+  openid protocol leaves out of the stored `user_info` the ID token's claims on
+  itself (iss, aud, azp, exp, iat, nbf, auth_time, nonce, acr, amr, at_hash, c_hash,
+  sid, jti), matched on the root key before `flatten` (so `aud.0`/`amr.1` go too).
+  Identifier, email and groups lookups still read every claim; hook
+  `providerPayload.userInfo` keeps every claim (upstream contract). oauth2 has no
+  standard token claims: nothing stripped. Later, unruled: D, a preset's DROP list
+  (`USER_INFO_DROP_KEYS`, never a keep list: 11 C holds, new claims kept; a keep
+  list missing `email` blinds `directus_user_identity_conflicts`). Noisy
   Discord/Entra/Keycloak/GitHub field names were from memory: check a real login
   before shipping a list.
 - Unverified, flagged to jean, no answer: a users read permission lacking `email` on
