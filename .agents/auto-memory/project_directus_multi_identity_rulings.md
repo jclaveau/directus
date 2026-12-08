@@ -1252,6 +1252,15 @@ Check all of these BEFORE handing over a login to try:
   `identities: []` users payload counts as a credential write. Consumer front
   pattern: catch the 403, show the proof dialog, retry the write once; the link
   start, a navigation, asks the proof first and chains a provider proof to it.
+- **162 = A (jean 2026-12-08, "let's try your reco"), built consumer-side:** SSO
+  proof, login, register and link open in a popup, full-page redirect when blocked;
+  no fork change (the popup's return page only joins the redirect allow list).
+  Rejected: iframe, Google's GIS popup
+  ([[reference_google_signin_popup_not_iframe]], in `~/.agents`). Popups not yet
+  tried in a browser. Open at handoff: the link popup must open only after the
+  proof dialog finished closing.
+- **161, offered, never written:** how a JSON-mode e2e suite gets past the proof.
+  Next new choice: 163.
 - Unverified, flagged to jean, no answer: a users read permission lacking `email` on
   identities made `readMe` drop EVERY relational field silently, no 403. May be a
   #772 bug.
