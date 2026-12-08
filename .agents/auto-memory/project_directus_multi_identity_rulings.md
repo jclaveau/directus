@@ -1236,6 +1236,12 @@ Check all of these BEFORE handing over a login to try:
   `directus_sessions.last_reauthentication`, `REAUTHENTICATION_TTL` 5m,
   `REAUTHENTICATION_REQUIRED`), 160 SSO callback (A: 4th purpose, own redirect
   URI to register in each provider console).
+- **159 = A, 160 = A (jean 2026-12-08, "to do on the fork side"; no build go
+  yet):** `POST /auth/reauthenticate`, `GET /auth/reauthenticate/<provider>` +
+  `/callback` (4th FLOW_PURPOSE `reauthenticate`, cookie
+  `<protocol>.<provider>.reauthenticate`), `directus_sessions.last_reauthentication`,
+  `REAUTHENTICATION_TTL` default 5m, 403 `REAUTHENTICATION_REQUIRED`. Each provider
+  console must register the new redirect URI (jean's action).
 - Unverified, flagged to jean, no answer: a users read permission lacking `email` on
   identities made `readMe` drop EVERY relational field silently, no 403. May be a
   #772 bug.
