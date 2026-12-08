@@ -12,6 +12,7 @@ import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
 import { addCreditColumns } from '../migrations/add-credit-columns.js';
 import { addExclusiveGroups } from '../migrations/add-exclusive-groups.js';
 import { createCreditsTable } from '../migrations/create-credits-table.js';
+import { createInvoicesTable } from '../migrations/create-invoices-table.js';
 import {
 	createExchangeRatesTable,
 } from '../migrations/create-exchange-rates-table.js';
@@ -56,6 +57,7 @@ beforeEach(async () => {
 	await addCreditColumns.config.up(database);
 	await createExchangeRatesTable.config.up(database);
 	await createCreditsTable.config.up(database);
+	await createInvoicesTable.config.up(database);
 	await addExclusiveGroups.config.up(database);
 	vi.useFakeTimers({ now: new Date('2026-11-05T00:00:00Z'), toFake: ['Date'] });
 });

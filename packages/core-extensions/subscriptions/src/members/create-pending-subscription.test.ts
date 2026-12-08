@@ -135,6 +135,8 @@ describe('createPendingSubscription in an exclusive group', () => {
 			provider: 'mollie',
 			payer: 'user-1',
 			status: 'past_due',
+			date_created: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
 			cancel_at_period_end: false,
 		});
 
@@ -174,6 +176,8 @@ describe('createPendingSubscription in an exclusive group', () => {
 				provider: 'mollie',
 				payer: otherPayer,
 				status: otherStatus,
+				date_created: new Date('2026-11-01T00:00:00Z'),
+				date_updated: new Date('2026-11-01T00:00:00Z'),
 				cancel_at_period_end: isOtherEnding,
 			});
 
@@ -215,6 +219,8 @@ describe('createPendingSubscription in an exclusive group', () => {
 			provider: 'mollie',
 			payer: 'user-1',
 			status: 'pending',
+			date_created: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
 			cancel_at_period_end: false,
 		});
 

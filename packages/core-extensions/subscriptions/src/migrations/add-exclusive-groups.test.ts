@@ -41,8 +41,22 @@ describe('addExclusiveGroups', () => {
 		]);
 
 		await database('subscriptions').insert([
-			{ plan: 1, provider: 'stripe', payer: 'user-1', status: 'active' },
-			{ plan: 2, provider: 'stripe', payer: 'user-1', status: 'active' },
+			{
+				plan: 1,
+				provider: 'stripe',
+				payer: 'user-1',
+				status: 'active',
+				date_created: new Date('2026-11-01T00:00:00Z'),
+				date_updated: new Date('2026-11-01T00:00:00Z'),
+			},
+			{
+				plan: 2,
+				provider: 'stripe',
+				payer: 'user-1',
+				status: 'active',
+				date_created: new Date('2026-11-01T00:00:00Z'),
+				date_updated: new Date('2026-11-01T00:00:00Z'),
+			},
 		]);
 
 		await addExclusiveGroups.config.up(database);
@@ -93,6 +107,8 @@ describe('addExclusiveGroups', () => {
 				provider: 'stripe',
 				payer: 'user-1',
 				status: 'active',
+				date_created: new Date('2026-11-01T00:00:00Z'),
+				date_updated: new Date('2026-11-01T00:00:00Z'),
 				cancel_at_period_end: false,
 			});
 
@@ -102,14 +118,17 @@ describe('addExclusiveGroups', () => {
 				provider: 'mollie',
 				payer: 'user-1',
 				status: secondStatus,
+				date_created: '2026-11-01',
+				date_updated: '2026-11-01',
 				cancel_at_period_end: false,
-			})).rejects.toThrow(new Error(
-				'insert into `subscriptions` (`cancel_at_period_end`,'
-				+ ' `exclusive_group`, `payer`, `plan`, `provider`, `status`)'
-				+ ` values (false, 'student', 'user-1', 1, 'mollie', '${secondStatus}')`
+			})).rejects.toMatchObject({
+				message: 'insert into `subscriptions` (`cancel_at_period_end`,'
+				+ ' `date_created`, `date_updated`, `exclusive_group`, `payer`,'
+				+ ' `plan`, `provider`, `status`) values (false, \'2026-11-01\','
+				+ ` '2026-11-01', 'student', 'user-1', 1, 'mollie', '${secondStatus}')`
 				+ ' - SQLITE_CONSTRAINT: UNIQUE constraint failed:'
 				+ ' subscriptions.payer, subscriptions.exclusive_group',
-			));
+			});
 
 			await database.destroy();
 		},
@@ -151,6 +170,8 @@ describe('addExclusiveGroups', () => {
 					provider: 'stripe',
 					payer: 'user-1',
 					status: 'active',
+					date_created: new Date('2026-11-01T00:00:00Z'),
+					date_updated: new Date('2026-11-01T00:00:00Z'),
 					cancel_at_period_end: false,
 				},
 				{
@@ -159,6 +180,8 @@ describe('addExclusiveGroups', () => {
 					provider: 'mollie',
 					payer: 'user-1',
 					status: secondStatus,
+					date_created: new Date('2026-11-01T00:00:00Z'),
+					date_updated: new Date('2026-11-01T00:00:00Z'),
 					cancel_at_period_end: isSecondEnding,
 				},
 			]);
@@ -192,13 +215,13 @@ describe('addExclusiveGroups', () => {
 			amount: 10,
 			currency: 'EUR',
 			interval: '{"months":1}',
-		})).rejects.toThrow(new Error(
-			'insert into `subscription_plans` (`amount`, `code`, `currency`,'
-			+ ' `interval`, `name`, `policy`) values (10, \'monthly\', \'EUR\','
-			+ ' \'{"months":1}\', \'Monthly\', \'policy-1\')'
-			+ ' - SQLITE_CONSTRAINT: NOT NULL constraint failed:'
-			+ ' subscription_plans.exclusive_group',
-		));
+		})).rejects.toMatchObject({
+			message: 'insert into `subscription_plans` (`amount`, `code`,'
+				+ ' `currency`, `interval`, `name`, `policy`) values (10,'
+				+ ' \'monthly\', \'EUR\', \'{"months":1}\', \'Monthly\','
+				+ ' \'policy-1\') - SQLITE_CONSTRAINT: NOT NULL constraint failed:'
+				+ ' subscription_plans.exclusive_group',
+		});
 
 		await addExclusiveGroups.config.down(database);
 
