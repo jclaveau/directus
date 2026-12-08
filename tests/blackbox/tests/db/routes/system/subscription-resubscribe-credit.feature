@@ -505,3 +505,57 @@ Feature: A user's ending subscription credits its unused time to the next one
       |     https://shop.example.com/ok |         [214] seat 2.                 |
       |                                 |       extensions:                     |
       |                                 |         code: INVALID_PAYLOAD         |
+
+  Scenario: an admin PATCH of a rate or a credit row is refused
+    Given the rows of directus_policies:
+      | id          | name                |
+      | <policy224> | Checkout credit 224 |
+    And the rows of directus_users:
+      | id          | email                 |
+      | <payer_224> | payer-224@example.com |
+    And the rows of subscription_plans:
+      | id  | code   | name | policy      | amount | currency | interval     |
+      | 224 | pro224 | Pro  | <policy224> | 0.03   | EUR      | {"months":1} |
+    And the rows of subscription_exchange_rates:
+      | id   | rate_date  | currency | rate |
+      | 2241 | 2000-02-03 | USD      | 1.25 |
+    And this row of subscriptions:
+      | column                   | value          |
+      | id                       | 225            |
+      | plan                     | 224            |
+      | payer                    | <payer_224>    |
+      | provider                 | stripe         |
+      | provider_subscription_id | sub_credit_225 |
+      | status                   | canceled       |
+      | cancel_at_period_end     | true           |
+    And this row of subscriptions:
+      | column               | value       |
+      | id                   | 224         |
+      | plan                 | 224         |
+      | payer                | <payer_224> |
+      | provider             | stripe      |
+      | status               | pending     |
+      | cancel_at_period_end | false       |
+    And the rows of subscription_credits:
+      | id   | subscription | credited_subscription | amount | exchange_rate |
+      | 2241 | 224          | 225                   | 0.02   | 2241          |
+    Then these requests get these responses:
+      | request                                       | response                      |
+      | method: PATCH                                 | code: 400                     |+
+      | path: /items/subscription_exchange_rates/2241 | body:                         |
+      | payload:                                      |   errors:                     |
+      |   rate: 2                                     |     - message: >-             |
+      |                                               |         Invalid payload. The  |
+      |                                               |         exchange rates are    |
+      |                                               |         read-only.            |
+      |                                               |       extensions:             |
+      |                                               |         code: INVALID_PAYLOAD |
+      | method: PATCH                                 | code: 400                     |+
+      | path: /items/subscription_credits/2241        | body:                         |
+      | payload:                                      |   errors:                     |
+      |   amount: 60                                  |     - message: >-             |
+      |                                               |         Invalid payload. The  |
+      |                                               |         credits are           |
+      |                                               |         read-only.            |
+      |                                               |       extensions:             |
+      |                                               |         code: INVALID_PAYLOAD |

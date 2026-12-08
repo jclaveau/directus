@@ -12,6 +12,8 @@ import {
 	refusePlanDelete,
 	refusePlanStatusUpdate,
 	refuseSubscriptionEventWrite,
+	refuseCreditUpdate,
+	refuseExchangeRateUpdate,
 	refuseSubscriptionInvoiceWrite,
 	refuseSubscriptionStateUpdate,
 } from './refuse-direct-writes.js';
@@ -372,6 +374,26 @@ describe('refuseSubscriptionInvoiceWrite', () => {
 		}).toThrow(new InvalidPayloadError({
 			reason: '"subscription_invoices" only copies what the providers'
 				+ ' billed',
+		}));
+	});
+});
+
+describe('refuseExchangeRateUpdate', () => {
+	test('refuses any update', () => {
+		expect(() => {
+			refuseExchangeRateUpdate();
+		}).toThrow(new InvalidPayloadError({
+			reason: 'The exchange rates are read-only',
+		}));
+	});
+});
+
+describe('refuseCreditUpdate', () => {
+	test('refuses any update', () => {
+		expect(() => {
+			refuseCreditUpdate();
+		}).toThrow(new InvalidPayloadError({
+			reason: 'The credits are read-only',
 		}));
 	});
 });

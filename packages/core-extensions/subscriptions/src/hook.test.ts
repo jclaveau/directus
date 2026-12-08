@@ -10,6 +10,8 @@ import { syncExchangeRates } from './members/stored-exchange-rates.js';
 import { refuseResumedSeatDelete } from './members/subscription-chain.js';
 import {
 	refuseBeneficiaryMove,
+	refuseCreditUpdate,
+	refuseExchangeRateUpdate,
 	refuseFrozenPlanUpdate,
 	refuseLastManagerDelete,
 	refuseLastManagerMove,
@@ -175,6 +177,8 @@ describe('subscriptionsHook', () => {
 			['subscription_invoices.items.create', expect.any(Function)],
 			['subscription_invoices.items.update', expect.any(Function)],
 			['subscription_invoices.items.delete', expect.any(Function)],
+			['subscription_exchange_rates.items.update', expect.any(Function)],
+			['subscription_credits.items.update', expect.any(Function)],
 		]);
 	});
 
@@ -465,6 +469,22 @@ describe('subscriptionsHook', () => {
 			[1],
 			{ action: 'delete', collection: 'subscription_invoices' },
 			refuseSubscriptionInvoiceWrite,
+			[],
+		],
+		[
+			'subscription_exchange_rates.items.update',
+			13,
+			[{ data: { rate: 2 }, keys: [1] }],
+			{ action: 'update', collection: 'subscription_exchange_rates' },
+			refuseExchangeRateUpdate,
+			[],
+		],
+		[
+			'subscription_credits.items.update',
+			14,
+			[{ data: { amount: 60 }, keys: [1] }],
+			{ action: 'update', collection: 'subscription_credits' },
+			refuseCreditUpdate,
 			[],
 		],
 	] as const;

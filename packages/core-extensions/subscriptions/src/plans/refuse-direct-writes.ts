@@ -327,6 +327,20 @@ export function refuseSubscriptionInvoiceWrite(): never {
 	});
 }
 
+/** A rate a credit was converted at must stay what the ECB published. */
+export function refuseExchangeRateUpdate(): never {
+	throw new InvalidPayloadError({
+		reason: 'The exchange rates are read-only',
+	});
+}
+
+/** The checkout prices a credit row and its first sync applies it. */
+export function refuseCreditUpdate(): never {
+	throw new InvalidPayloadError({
+		reason: 'The credits are read-only',
+	});
+}
+
 function listUpdatedKeys(
 	updateEntries: UpdateEntries,
 	fieldNames: string[],
