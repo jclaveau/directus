@@ -1163,3 +1163,7 @@ truth. Today it answers 204 before the mail is tried and only logs `Could not se
 address verification mail`. Invite, register and password reset stay fire-and-forget
 as upstream (password reset hides whether an account exists). Rejected: B keep the
 204 and reword the toast to "Lien demandé".
+Built in `94d666c456` (go 2026-12-08, local only, not pushed): the verify route
+awaits `mailIdentityVerification`; the add route still fires and logs. Checked on
+the review instance against a mailpit catcher: 204 + mail in the inbox with mailpit
+up, the 503 above with it stopped.
