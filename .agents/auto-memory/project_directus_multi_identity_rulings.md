@@ -1259,8 +1259,16 @@ Check all of these BEFORE handing over a login to try:
   ([[reference_google_signin_popup_not_iframe]], in `~/.agents`). Popups not yet
   tried in a browser. Open at handoff: the link popup must open only after the
   proof dialog finished closing.
+- **After an SSO proof (jean 2026-12-08), built consumer-side:** the proof dialog
+  stays open, says the identity is confirmed and for how many minutes, with only
+  "Continue"; the guarded write or the link popup starts from that click. Replaces
+  the popup that chained to the link by itself.
+- **163 (how a front learns the proof's duration), closed with no fork change:**
+  neither A (`GET /auth/reauthenticate` giving the expiry) nor B (TTL in
+  `/server/info`): the front's build reads the Api's own `REAUTHENTICATION_TTL` env
+  var (jean: "Why not passing a vite env var?"). Don't propose the route again.
 - **161, offered, never written:** how a JSON-mode e2e suite gets past the proof.
-  Next new choice: 163.
+  Next new choice: 164.
 - Unverified, flagged to jean, no answer: a users read permission lacking `email` on
   identities made `readMe` drop EVERY relational field silently, no 403. May be a
   #772 bug.
