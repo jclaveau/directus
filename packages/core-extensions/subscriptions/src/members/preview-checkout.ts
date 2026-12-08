@@ -113,6 +113,16 @@ export async function previewCheckout({
 					amount: formatCents(0),
 				};
 			}),
+			// The credit left past the first payment pays these periods: the lines
+			// add up to what is due.
+			...coveredPeriods === 0
+				? []
+				: [{
+					label: coveredPeriods === 1
+						? '1 period paid by credit'
+						: `${coveredPeriods} periods paid by credit`,
+					amount: formatCents(coveredPeriods * soldCents),
+				}],
 		],
 		due_today: formatCents(firstPaymentCents),
 		due_today_period: {

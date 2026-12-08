@@ -92,10 +92,18 @@ afterEach(async () => {
 
 describe('previewCheckout', () => {
 	test.each([
-		['mollie', '2.00', { start: '2026-12-13', end: '2027-01-13' }],
-		['stripe', '0.00', { start: '2026-11-13', end: '2026-12-13' }],
+		['mollie', [
+			{ label: 'Pro', amount: '4.00' },
+			{ label: 'Unused time of plan Basic (18 of 30 days)', amount: '-6.00' },
+			{ label: '1 period paid by credit', amount: '4.00' },
+		], '2.00', { start: '2026-12-13', end: '2027-01-13' }],
+		['stripe', [
+			{ label: 'Pro', amount: '4.00' },
+			{ label: 'Unused time of plan Basic (18 of 30 days)', amount: '-6.00' },
+		], '0.00', { start: '2026-11-13', end: '2026-12-13' }],
 	])('charges %j %j today once the unused time comes off', async (
 		providerName,
+		checkoutLines,
 		dueToday,
 		dueTodayPeriod,
 	) => {
@@ -110,10 +118,7 @@ describe('previewCheckout', () => {
 			requestBody: { plan: 'pro', provider: providerName },
 		})).resolves.toEqual({
 			currency: 'EUR',
-			lines: [
-				{ label: 'Pro', amount: '4.00' },
-				{ label: 'Unused time of plan Basic (18 of 30 days)', amount: '-6.00' },
-			],
+			lines: checkoutLines,
 			due_today: dueToday,
 			due_today_period: dueTodayPeriod,
 		});
@@ -200,22 +205,22 @@ describe('previewCheckout', () => {
 	});
 
 	test.each([
-		['day', 'Unused time of plan Basic (31 of 31 days)', '-10.00', '10.00', {
-			start: '2027-01-04',
-			end: '2027-02-04',
-		}],
-		['hour', 'Unused time of plan Basic (743 of 744 hours)', '-9.98', '0.02', {
-			start: '2026-12-04',
-			end: '2027-01-04',
-		}],
-		['second', 'Unused time of plan Basic', '-9.98', '0.02', {
-			start: '2026-12-04',
-			end: '2027-01-04',
-		}],
+		['day', [
+			{ label: 'Basic', amount: '10.00' },
+			{ label: 'Unused time of plan Basic (31 of 31 days)', amount: '-10.00' },
+			{ label: '1 period paid by credit', amount: '10.00' },
+		], '10.00', { start: '2027-01-04', end: '2027-02-04' }],
+		['hour', [
+			{ label: 'Basic', amount: '10.00' },
+			{ label: 'Unused time of plan Basic (743 of 744 hours)', amount: '-9.98' },
+		], '0.02', { start: '2026-12-04', end: '2027-01-04' }],
+		['second', [
+			{ label: 'Basic', amount: '10.00' },
+			{ label: 'Unused time of plan Basic', amount: '-9.98' },
+		], '0.02', { start: '2026-12-04', end: '2027-01-04' }],
 	] as const)('counts the unused time in whole %j: %j', async (
 		creditTimeUnit,
-		creditLabel,
-		creditAmount,
+		checkoutLines,
 		dueToday,
 		dueTodayPeriod,
 	) => {
@@ -256,10 +261,7 @@ describe('previewCheckout', () => {
 			requestBody: { plan: 'basic', provider: 'mollie' },
 		})).resolves.toEqual({
 			currency: 'EUR',
-			lines: [
-				{ label: 'Basic', amount: '10.00' },
-				{ label: creditLabel, amount: creditAmount },
-			],
+			lines: checkoutLines,
 			due_today: dueToday,
 			due_today_period: dueTodayPeriod,
 		});
@@ -364,6 +366,7 @@ describe('previewCheckout', () => {
 			lines: [
 				{ label: 'Pro', amount: '4.00' },
 				{ label: 'Unused time of plan Basic (28 of 28 days)', amount: '-6.00' },
+				{ label: '1 period paid by credit', amount: '4.00' },
 			],
 			due_today: '2.00',
 			due_today_period: { start: '2027-02-28', end: '2027-03-31' },
