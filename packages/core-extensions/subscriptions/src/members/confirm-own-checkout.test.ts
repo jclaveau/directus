@@ -1,4 +1,8 @@
-import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
+import {
+	ForbiddenError,
+	InvalidPayloadError,
+	ServiceUnavailableError,
+} from '@directus/errors';
 import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
@@ -27,6 +31,7 @@ beforeEach(async () => {
 	await createSubscriptionTables.config.up(database);
 	await addCheckoutColumns.config.up(database);
 	await addCreditColumns.config.up(database);
+	vi.useFakeTimers({ now: new Date('2026-11-05T00:00:00Z'), toFake: ['Date'] });
 
 	await database('subscription_plans').insert({
 		code: 'monthly',
@@ -61,13 +66,14 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 	await database.destroy();
 });
 
 describe('confirmOwnCheckout', () => {
-	test('queues the paid payment of the user\'s pending checkout', async () => {
-		const findCheckoutPayment = vi.fn().mockResolvedValue('tr_1');
+	test('queues the lookup of a pending checkout, reading nothing', async () => {
+		const findCheckoutPayment = vi.fn();
 
 		await expect(confirmOwnCheckout({
 			database,
@@ -82,21 +88,60 @@ describe('confirmOwnCheckout', () => {
 			sync_queued: true,
 		});
 
-		expect(findCheckoutPayment)
-			.toHaveBeenCalledWith({ customerId: 'cst_1', directusSubscription: 1 });
+		expect(findCheckoutPayment).not.toHaveBeenCalled();
 
-		expect(await database('subscription_sync_queue')
-			.select('provider', 'resource_id'))
-			.toEqual([{ provider: 'mollie', resource_id: 'tr_1' }]);
+		expect(await database('subscription_sync_queue')).toEqual([{
+			id: 1,
+			provider: 'mollie',
+			resource_id: 'checkout_1',
+			pending: 1,
+			attempts: 0,
+			next_attempt_at: Date.parse('2026-11-05T00:00:00Z'),
+			last_error: null,
+		}]);
 	});
 
-	test('queues nothing while the checkout is unpaid', async () => {
+	test('keeps the backoff of a lookup already queued', async () => {
+		await database('subscription_sync_queue').insert({
+			provider: 'mollie',
+			resource_id: 'checkout_1',
+			pending: true,
+			attempts: 5,
+			next_attempt_at: new Date('2099-01-01T00:00:00Z'),
+			last_error: 'Checkout 1 has no paid payment yet',
+		});
+
 		await expect(confirmOwnCheckout({
 			database,
 			enabledProviders: new Map([
 				['mollie', {
-					findCheckoutPayment: vi.fn().mockResolvedValue(null),
+					findCheckoutPayment: vi.fn(),
 				} as unknown as SubscriptionProvider],
+			]),
+			userId: 'user-1',
+			subscriptionId: 1,
+		})).resolves.toEqual({
+			subscription: 1,
+			status: 'pending',
+			sync_queued: true,
+		});
+
+		expect(await database('subscription_sync_queue')).toEqual([{
+			id: 1,
+			provider: 'mollie',
+			resource_id: 'checkout_1',
+			pending: 1,
+			attempts: 5,
+			next_attempt_at: Date.parse('2099-01-01T00:00:00Z'),
+			last_error: 'Checkout 1 has no paid payment yet',
+		}]);
+	});
+
+	test('queues nothing for a provider with no lookup', async () => {
+		await expect(confirmOwnCheckout({
+			database,
+			enabledProviders: new Map([
+				['mollie', {} as SubscriptionProvider],
 			]),
 			userId: 'user-1',
 			subscriptionId: 1,
@@ -106,8 +151,21 @@ describe('confirmOwnCheckout', () => {
 			sync_queued: false,
 		});
 
-		expect(await database('subscription_sync_queue').select('id'))
-			.toEqual([]);
+		expect(await database('subscription_sync_queue')).toEqual([]);
+	});
+
+	test('answers 503 for a disabled provider', async () => {
+		await expect(confirmOwnCheckout({
+			database,
+			enabledProviders: new Map(),
+			userId: 'user-1',
+			subscriptionId: 1,
+		})).rejects.toThrow(new ServiceUnavailableError({
+			service: 'mollie',
+			reason: 'The subscription provider is not enabled',
+		}));
+
+		expect(await database('subscription_sync_queue')).toEqual([]);
 	});
 
 	test('answers a started subscription without searching', async () => {

@@ -412,6 +412,194 @@ describe('runSyncBatch', () => {
 			}]);
 	});
 
+	test('looks a queued checkout up, syncs its payment, drops the row', async () => {
+		await database('subscription_plans').insert({
+			code: 'monthly',
+			name: 'Monthly',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+		});
+
+		await database('subscriptions').insert({
+			plan: 1,
+			provider: 'mollie',
+			provider_customer_id: 'cst_1',
+			status: 'pending',
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+		});
+
+		await database('subscription_managers')
+			.insert({ subscription: 1, user: 'user-1' });
+
+		await database('subscription_sync_queue').insert({
+			provider: 'mollie',
+			resource_id: 'checkout_1',
+			pending: true,
+			attempts: 0,
+			next_attempt_at: new Date('2026-11-04T00:00:00Z'),
+			last_error: null,
+		});
+
+		const findCheckoutPayment = vi.fn().mockResolvedValue('tr_1');
+
+		const fetchSubscription = vi.fn().mockResolvedValue({
+			subscriptionId: 'sub_1',
+			customerId: 'cst_1',
+			status: 'active',
+			currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
+			cancelAtPeriodEnd: false,
+			directusSubscription: 1,
+			billing: {
+				amountCents: 1000,
+				currency: 'EUR',
+				interval: { months: 1, days: 0 },
+			},
+		});
+
+		await runSyncBatch({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([[
+				'mollie',
+				{
+					findCheckoutPayment,
+					fetchSubscription,
+					composeResourceId: vi.fn().mockReturnValue('cst_1/sub_1'),
+				} as unknown as SubscriptionProvider,
+			]]),
+			createAccessService: vi.fn(),
+			emitSyncedAction: vi.fn(),
+			logger: { warn: vi.fn(), error: vi.fn() },
+		});
+
+		expect(findCheckoutPayment)
+			.toHaveBeenCalledWith({ customerId: 'cst_1', directusSubscription: 1 });
+
+		expect(fetchSubscription).toHaveBeenCalledWith('tr_1');
+		expect(await database('subscription_sync_queue')).toEqual([]);
+
+		expect(await database('subscriptions')
+			.select('provider_customer_id', 'provider_subscription_id'))
+			.toEqual([{
+				provider_customer_id: 'cst_1',
+				provider_subscription_id: 'sub_1',
+			}]);
+	});
+
+	test('retries the lookup of an unpaid checkout with the backoff', async () => {
+		await database('subscription_plans').insert({
+			code: 'monthly',
+			name: 'Monthly',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+		});
+
+		await database('subscriptions').insert({
+			plan: 1,
+			provider: 'mollie',
+			provider_customer_id: 'cst_1',
+			status: 'pending',
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+		});
+
+		await database('subscription_sync_queue').insert({
+			provider: 'mollie',
+			resource_id: 'checkout_1',
+			pending: true,
+			attempts: 2,
+			next_attempt_at: new Date('2026-11-04T00:00:00Z'),
+			last_error: null,
+		});
+
+		const fetchSubscription = vi.fn();
+		const logger = { warn: vi.fn(), error: vi.fn() };
+
+		await runSyncBatch({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([[
+				'mollie',
+				{
+					findCheckoutPayment: vi.fn().mockResolvedValue(null),
+					fetchSubscription,
+				} as unknown as SubscriptionProvider,
+			]]),
+			createAccessService: vi.fn(),
+			emitSyncedAction: vi.fn(),
+			logger,
+		});
+
+		expect(fetchSubscription).not.toHaveBeenCalled();
+
+		expect(logger.warn).toHaveBeenCalledWith(
+			'Subscription sync of "mollie" "checkout_1" failed, attempt 3:'
+			+ ' "Checkout 1 has no paid payment yet"',
+		);
+
+		expect(await database('subscription_sync_queue')).toEqual([{
+			id: 1,
+			provider: 'mollie',
+			resource_id: 'checkout_1',
+			pending: 1,
+			attempts: 3,
+			next_attempt_at: 1_793_837_040_000,
+			last_error: 'Checkout 1 has no paid payment yet',
+		}]);
+	});
+
+	test('drops the lookup of a checkout no longer pending', async () => {
+		await database('subscription_plans').insert({
+			code: 'monthly',
+			name: 'Monthly',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+		});
+
+		await database('subscriptions').insert({
+			plan: 1,
+			provider: 'mollie',
+			provider_customer_id: 'cst_1',
+			provider_subscription_id: 'sub_1',
+			status: 'active',
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+		});
+
+		await database('subscription_sync_queue').insert({
+			provider: 'mollie',
+			resource_id: 'checkout_1',
+			pending: true,
+			attempts: 0,
+			next_attempt_at: new Date('2026-11-04T00:00:00Z'),
+			last_error: null,
+		});
+
+		const findCheckoutPayment = vi.fn();
+
+		await runSyncBatch({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([[
+				'mollie',
+				{ findCheckoutPayment } as unknown as SubscriptionProvider,
+			]]),
+			createAccessService: vi.fn(),
+			emitSyncedAction: vi.fn(),
+			logger: { warn: vi.fn(), error: vi.fn() },
+		});
+
+		expect(findCheckoutPayment).not.toHaveBeenCalled();
+		expect(await database('subscription_sync_queue')).toEqual([]);
+	});
+
 	test('starts the subscription a paid checkout sold, then syncs it', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',

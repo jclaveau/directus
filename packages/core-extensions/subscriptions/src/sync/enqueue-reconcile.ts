@@ -7,7 +7,7 @@ import {
 	MAX_SYNC_ATTEMPTS,
 	PARKED_RETRY_DELAY_MS,
 } from '../queue/sync-queue.js';
-import { enqueueCheckoutPayment } from './enqueue-checkout-payment.js';
+import { enqueuePaidCheckoutPayment } from './enqueue-checkout-payment.js';
 
 /** A checkout's payment pending longer than this is not looked for anymore. */
 const PENDING_CHECKOUT_SEARCH_MS = 30 * 86_400_000;
@@ -111,7 +111,7 @@ export async function enqueueReconcile(
 
 		// One provider failing still queues the checkouts after it.
 		try {
-			if (await enqueueCheckoutPayment(
+			if (await enqueuePaidCheckoutPayment(
 				database,
 				checkoutProvider,
 				pendingCheckout,

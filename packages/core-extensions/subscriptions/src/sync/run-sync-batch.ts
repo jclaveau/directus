@@ -25,6 +25,10 @@ import {
 } from '../queue/sync-queue.js';
 import { copySubscriptionInvoices } from './copy-subscription-invoices.js';
 import {
+	CHECKOUT_RESOURCE_PREFIX,
+	findQueuedCheckoutPayment,
+} from './enqueue-checkout-payment.js';
+import {
 	closeMissingSubscription,
 	readPlanInterval,
 	syncSubscription,
@@ -98,11 +102,29 @@ async function syncNextRow({
 			leasedRow.provider,
 		);
 
+		const fetchedResourceId = leasedRow.resource_id
+			.startsWith(CHECKOUT_RESOURCE_PREFIX)
+			? await findQueuedCheckoutPayment(
+				database,
+				subscriptionProvider,
+				leasedRow.resource_id,
+			)
+			: leasedRow.resource_id;
+
+		// The checkout is no longer pending: nothing is left to look up.
+		if (fetchedResourceId === null) {
+			await database('subscription_sync_queue')
+				.where('id', leasedRow.id)
+				.delete();
+
+			return false;
+		}
+
 		// No transaction open: a slow or throttled provider holds no connection.
 		const fetchedSubscription = await fetchLeasedSubscription(
 			database,
 			subscriptionProvider,
-			leasedRow.resource_id,
+			fetchedResourceId,
 		);
 
 		committedSync = await database.transaction(async (trx) => {
