@@ -4,6 +4,7 @@ import {
 	HitRateLimitError,
 	InvalidPayloadError,
 	RecordNotUniqueError,
+	ServiceUnavailableError,
 } from '@directus/errors';
 import type {
 	AbstractServiceOptions,
@@ -74,6 +75,10 @@ const FLUSHING_IDENTITY_KEYS = ['kind', 'value', 'primary', 'user', 'verified'];
  *
  * @throws InvalidPayloadError on an unlisted URL
  */
+function logVerificationMailError(mailError: unknown): void {
+	logger.error(mailError, `Could not send address verification mail`);
+}
+
 function refuseUnlistedVerificationUrl(verificationUrl: string | null): void {
 	if (
 		verificationUrl !== null
@@ -758,8 +763,11 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			return createdId;
 		});
 
+		// The address is written already: a lost mail is only logged, the
+		// student asks the link again
 		if (mailsVerification) {
-			this.mailIdentityVerification(identityId, emailAddress, verificationUrl);
+			this.mailIdentityVerification(identityId, emailAddress, verificationUrl)
+				.catch(logVerificationMailError);
 		}
 
 		return identityId;
@@ -809,11 +817,19 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 		await this.spendVerificationMail(userId);
 
-		this.mailIdentityVerification(
+		// Point 151 A: awaited, so the student learns the mail was lost
+		await this.mailIdentityVerification(
 			identityId,
 			mailedIdentity.value,
 			verificationUrl,
-		);
+		).catch((mailError: unknown) => {
+			logVerificationMailError(mailError);
+
+			throw new ServiceUnavailableError({
+				service: 'email',
+				reason: 'Could not send the verification mail',
+			});
+		});
 	}
 
 	/**
@@ -879,11 +895,11 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		}
 	}
 
-	private mailIdentityVerification(
+	private async mailIdentityVerification(
 		identityId: string,
 		emailAddress: string,
 		verificationUrl: string | null,
-	): void {
+	): Promise<void> {
 		const token = jwt.sign(
 			{ identity: identityId, scope: 'identity-verification' },
 			getSecret(),
@@ -902,14 +918,15 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			.setQuery('token', token)
 			.toString();
 
-		new MailService({ schema: this.schema, knex: this.knex, accountability: null })
+		await new MailService({
+			schema: this.schema,
+			knex: this.knex,
+			accountability: null,
+		})
 			.send({
 				to: emailAddress,
 				subject: 'Verify your email address',
 				text: `Verify this address: ${mailedUrl}`,
-			})
-			.catch((error) => {
-				logger.error(error, `Could not send address verification mail`);
 			});
 	}
 

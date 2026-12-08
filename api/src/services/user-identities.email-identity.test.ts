@@ -3,6 +3,7 @@ import {
 	ForbiddenError,
 	HitRateLimitError,
 	InvalidPayloadError,
+	ServiceUnavailableError,
 } from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
 import { oneLine } from '@directus/utils';
@@ -315,6 +316,42 @@ describe('requestIdentityVerification (point 20 A)', () => {
 				http://localhost:8055/users/identities/verify-email?token=verify-token
 			`,
 		});
+	});
+
+	it('answers 503 on a mail that fails, logging it (point 151 A)', async () => {
+		tracker.on.select('directus_user_identities').response([
+			{
+				id: 'identity-pw',
+				kind: 'email',
+				value: 'ada@x.test',
+				verified: false,
+			},
+		]);
+
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValueOnce({ auth_login_attempts: null } as any);
+
+		vi.spyOn(jwt, 'sign').mockReturnValueOnce('verify-token' as any);
+		const mailError = new Error('SMTP down');
+
+		vi.mocked(MailService.prototype.send)
+			.mockRejectedValueOnce(mailError);
+
+		const logError = vi.spyOn(useLogger(), 'error').mockReturnValue();
+		onTestFinished(() => logError.mockRestore());
+
+		await expect(service.requestIdentityVerification(
+			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c5',
+			'identity-pw',
+		)).rejects.toStrictEqual(new ServiceUnavailableError({
+			service: 'email',
+			reason: 'Could not send the verification mail',
+		}));
+
+		expect(logError).toHaveBeenCalledWith(
+			mailError,
+			'Could not send address verification mail',
+		);
 	});
 
 	it('mails a link to the verification_url given (point 132 A)', async () => {
