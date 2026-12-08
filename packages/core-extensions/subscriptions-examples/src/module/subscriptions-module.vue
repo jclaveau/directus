@@ -732,13 +732,16 @@ function closeActivation(): void {
 
 /**
  * Mollie sends no webhook for an in-page payment: the bundle is asked to look
- * the paid payment up, then `/subscriptions/mine` to show it active.
+ * the paid payment up, then `/subscriptions/mine` to show it active. Its
+ * lookup is queued unseen, and `/subscriptions/mine` lists no expired row:
+ * the confirm, sent again until the row shows active, tells a payment never
+ * made.
  */
 async function advanceActivation(paidCheckout: PaidCheckout): Promise<void> {
 	activationTries += 1;
 
 	try {
-		if (activationProgress.value.doneSteps < 1) {
+		if (activationProgress.value.doneSteps < 2) {
 			const confirmResponse = await directusApi.post(
 				'/subscriptions/checkout/confirm',
 				{ subscription: paidCheckout.subscription },
