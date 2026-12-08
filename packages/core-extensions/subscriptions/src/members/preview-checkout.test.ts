@@ -10,6 +10,7 @@ import { createInvoicesTable } from '../migrations/create-invoices-table.js';
 import {
 	createSubscriptionTables,
 } from '../migrations/create-subscription-tables.js';
+import type { SubscriptionProvider } from '../providers/types.js';
 import { previewCheckout } from './preview-checkout.js';
 
 let database: Knex;
@@ -101,6 +102,10 @@ describe('previewCheckout', () => {
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
 			database,
+			enabledProviders: new Map([
+				['mollie', {} as SubscriptionProvider],
+				['stripe', {} as SubscriptionProvider],
+			]),
 			userId: 'user-1',
 			requestBody: { plan: 'pro', provider: providerName },
 		})).resolves.toEqual({
@@ -176,6 +181,10 @@ describe('previewCheckout', () => {
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
 			database,
+			enabledProviders: new Map([
+				['mollie', {} as SubscriptionProvider],
+				['stripe', {} as SubscriptionProvider],
+			]),
 			userId: 'user-1',
 			requestBody: { plan: 'pro', provider: 'stripe' },
 		})).resolves.toEqual({
@@ -239,6 +248,10 @@ describe('previewCheckout', () => {
 		await expect(previewCheckout({
 			creditTimeUnit,
 			database,
+			enabledProviders: new Map([
+				['mollie', {} as SubscriptionProvider],
+				['stripe', {} as SubscriptionProvider],
+			]),
 			userId: 'user-1',
 			requestBody: { plan: 'basic', provider: 'mollie' },
 		})).resolves.toEqual({
@@ -266,6 +279,10 @@ describe('previewCheckout', () => {
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
 			database,
+			enabledProviders: new Map([
+				['mollie', {} as SubscriptionProvider],
+				['stripe', {} as SubscriptionProvider],
+			]),
 			userId: 'user-2',
 			requestBody: {
 				plan: 'basic',
@@ -284,6 +301,10 @@ describe('previewCheckout', () => {
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
 			database,
+			enabledProviders: new Map([
+				['mollie', {} as SubscriptionProvider],
+				['stripe', {} as SubscriptionProvider],
+			]),
 			userId: 'user-1',
 			requestBody: {
 				plan: 'basic',
@@ -332,6 +353,10 @@ describe('previewCheckout', () => {
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
 			database,
+			enabledProviders: new Map([
+				['mollie', {} as SubscriptionProvider],
+				['stripe', {} as SubscriptionProvider],
+			]),
 			userId: 'user-1',
 			requestBody: { plan: 'pro', provider: 'mollie' },
 		})).resolves.toEqual({
@@ -355,6 +380,10 @@ describe('previewCheckout', () => {
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
 			database,
+			enabledProviders: new Map([
+				['mollie', {} as SubscriptionProvider],
+				['stripe', {} as SubscriptionProvider],
+			]),
 			userId: 'user-2',
 			requestBody: {
 				plan: 'basic',
@@ -364,14 +393,45 @@ describe('previewCheckout', () => {
 		})).rejects.toThrow(new InvalidPayloadError({ reason: refusalReason }));
 	});
 
-	test('refuses a provider it does not know', async () => {
+	test('takes no credit off a plan sold for 0.00', async () => {
+		await database('subscription_plans').insert({
+			code: 'free',
+			name: 'Free',
+			policy: 'policy-1',
+			amount: 0,
+			currency: 'eur',
+			interval: '{"months":1}',
+			status: 'active',
+		});
+
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
 			database,
+			enabledProviders: new Map([
+				['mollie', {} as SubscriptionProvider],
+			]),
+			userId: 'user-1',
+			requestBody: { plan: 'free', provider: 'mollie' },
+		})).resolves.toEqual({
+			currency: 'EUR',
+			lines: [{ label: 'Free', amount: '0.00' }],
+			due_today: '0.00',
+			due_today_period: { start: '2026-11-13', end: '2026-12-13' },
+		});
+	});
+
+	test('refuses a provider not enabled, as the checkout does', async () => {
+		await expect(previewCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['mollie', {} as SubscriptionProvider],
+				['stripe', {} as SubscriptionProvider],
+			]),
 			userId: 'user-1',
 			requestBody: { plan: 'pro', provider: 'paypal' },
 		})).rejects.toThrow(new InvalidPayloadError({
-			reason: '"provider" must be "mollie" or "stripe", got "paypal"',
+			reason: '"provider" must be one of ["mollie","stripe"], got "paypal"',
 		}));
 	});
 });

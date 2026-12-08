@@ -1,17 +1,19 @@
-import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
+import { ForbiddenError } from '@directus/errors';
 import type { Knex } from 'knex';
 import { addBillingInterval } from '../providers/add-billing-interval.js';
+import type { SubscriptionProviders } from '../providers/types.js';
 import { readPlanInterval } from '../sync/sync-subscription.js';
 import {
 	readAmountCents,
 	readCustomAmount,
+	readEnabledProviderName,
 	readSoldCents,
 	readSoldPlan,
 } from './create-checkout.js';
 import {
 	type CreditShare,
 	type CreditTimeUnit,
-	readResubscribeCredit,
+	readSoldCredit,
 	splitCheckoutCredit,
 } from './read-resubscribe-credit.js';
 
@@ -34,11 +36,13 @@ export type CheckoutPreview = {
 export async function previewCheckout({
 	creditTimeUnit,
 	database,
+	enabledProviders,
 	userId,
 	requestBody,
 }: {
 	creditTimeUnit: CreditTimeUnit;
 	database: Knex;
+	enabledProviders: SubscriptionProviders;
 	userId: string | null;
 	requestBody: unknown;
 }): Promise<CheckoutPreview> {
@@ -56,13 +60,7 @@ export async function previewCheckout({
 			: {}
 	) as { plan?: unknown; provider?: unknown; custom_amount?: unknown };
 
-	if (providerName !== 'mollie' && providerName !== 'stripe') {
-		throw new InvalidPayloadError({
-			reason: `"provider" must be "mollie" or "stripe",`
-				+ ` got ${JSON.stringify(providerName ?? null)}`,
-		});
-	}
-
+	const enabledName = readEnabledProviderName(providerName, enabledProviders);
 	const checkedAmount = readCustomAmount(customAmount);
 	const soldPlan = await readSoldPlan(database, planCode);
 	const planCents = readAmountCents(soldPlan.amount);
@@ -72,15 +70,16 @@ export async function previewCheckout({
 		creditCents,
 		creditShares,
 		uncreditedShares,
-	} = await readResubscribeCredit(database, {
+	} = await readSoldCredit(database, {
 		creditTimeUnit,
 		payerId: userId,
 		currency: soldPlan.currency,
 		creditedAt: new Date(),
+		soldCents,
 	});
 
 	// Mollie charges today the first period the credit does not cover.
-	const { coveredPeriods, firstPaymentCents } = providerName === 'mollie'
+	const { coveredPeriods, firstPaymentCents } = enabledName === 'mollie'
 		&& creditCents > 0
 		? splitCheckoutCredit({ soldCents, creditCents })
 		: {

@@ -11,7 +11,7 @@ import { addManager } from './add-manager.js';
 import { createPendingSubscription } from './create-pending-subscription.js';
 import {
 	type CreditTimeUnit,
-	readResubscribeCredit,
+	readSoldCredit,
 } from './read-resubscribe-credit.js';
 
 export type CheckoutCreate = {
@@ -159,16 +159,9 @@ function readCheckoutPayload(
 		redirect_url: redirectUrl,
 	} = payloadFields;
 
-	const providerNames = [...enabledProviders.keys()].sort();
-
-	if (typeof providerName !== 'string'
-		|| !providerNames.includes(providerName)) {
-		throw new InvalidPayloadError({
-			reason: `"provider" must be one of ${JSON.stringify(providerNames)},`
-				+ ` got ${JSON.stringify(providerName ?? null)}`,
-		});
-	}
-
+	// Before the other fields, as the preview: a provider not enabled is named
+	// first.
+	const enabledName = readEnabledProviderName(providerName, enabledProviders);
 	const checkedAmount = readCustomAmount(customAmount);
 
 	if (!isAllowedRedirect(redirectUrl, checkoutUrlAllowList)) {
@@ -180,10 +173,28 @@ function readCheckoutPayload(
 
 	return {
 		planCode,
-		providerName,
+		providerName: enabledName,
 		customAmount: checkedAmount,
 		redirectUrl,
 	};
+}
+
+/** The checkout's and the preview's one answer to a provider not enabled. */
+export function readEnabledProviderName(
+	providerName: unknown,
+	enabledProviders: SubscriptionProviders,
+): string {
+	const providerNames = [...enabledProviders.keys()].sort();
+
+	if (typeof providerName !== 'string'
+		|| !providerNames.includes(providerName)) {
+		throw new InvalidPayloadError({
+			reason: `"provider" must be one of ${JSON.stringify(providerNames)},`
+				+ ` got ${JSON.stringify(providerName ?? null)}`,
+		});
+	}
+
+	return providerName;
 }
 
 /** Origin and path: a query string or a fragment never widens the list. */
@@ -231,11 +242,12 @@ async function storePendingCheckout(
 
 	// What a subscription ending at its period end still owes the payer comes
 	// off this one; the activation ends that subscription.
-	const { creditCents, creditShares } = await readResubscribeCredit(trx, {
+	const { creditCents, creditShares } = await readSoldCredit(trx, {
 		creditTimeUnit,
 		payerId: userId,
 		currency: soldPlan.currency,
 		creditedAt: new Date(),
+		soldCents,
 	});
 
 	// Its activation converts at each row's rate day, however old by then.

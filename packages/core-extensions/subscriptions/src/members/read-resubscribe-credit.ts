@@ -63,6 +63,25 @@ type CreditedRow = {
 };
 
 /**
+ * A plan sold for 0.00 takes no credit, which stays for a later paid checkout:
+ * no period of it can be paid by credit.
+ */
+export async function readSoldCredit(
+	database: Knex,
+	soldQuery: Parameters<typeof readResubscribeCredit>[1] & {
+		soldCents: number;
+	},
+): Promise<ResubscribeCredit> {
+	const { soldCents, ...creditQuery } = soldQuery;
+
+	if (soldCents === 0) {
+		return { creditCents: 0, creditShares: [], uncreditedShares: [] };
+	}
+
+	return await readResubscribeCredit(database, creditQuery);
+}
+
+/**
  * The unused time the payer already paid for, on their subscriptions that end
  * at their period end, in the sold plan's currency: each one's paid invoices
  * of its period, times the share of its `creditTimeUnit`s left, less the

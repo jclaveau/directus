@@ -122,6 +122,7 @@ export const subscriptionsEndpoint = defineEndpoint(
 						return previewCheckout({
 							creditTimeUnit,
 							database,
+							enabledProviders: readEnabledProviders(),
 							userId: request.accountability?.user ?? null,
 							requestBody: request.body,
 						});

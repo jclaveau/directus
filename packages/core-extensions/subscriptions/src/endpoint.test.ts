@@ -719,6 +719,7 @@ describe('subscriptionsEndpoint', () => {
 		expect(previewCheckout).toHaveBeenCalledWith({
 			creditTimeUnit: 'day',
 			database: 'database',
+			enabledProviders: new Map(),
 			userId: 'user-1',
 			requestBody: { plan: 'pro', provider: 'mollie' },
 		});
