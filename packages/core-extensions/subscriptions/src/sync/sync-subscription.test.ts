@@ -2068,6 +2068,220 @@ describe('syncSubscription with a checkout credit', () => {
 			]);
 	});
 
+	test('takes the credit on the first sync finding it active', async () => {
+		await database('subscription_plans').insert({
+			code: 'pro',
+			name: 'Pro',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+			beneficiaries_max: 1,
+		});
+
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'stripe',
+				provider_subscription_id: 'sub_old',
+				status: 'active',
+				cancel_at_period_end: true,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'stripe',
+				status: 'pending',
+				cancel_at_period_end: false,
+			},
+		]);
+
+		await database('subscription_credits').insert({
+			subscription: 2,
+			credited_subscription: 1,
+			amount: '6.00',
+		});
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 10,
+			currency: 'EUR',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await database('subscription_managers').insert([
+			{ subscription: 1, user: 'user-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		const accessService = { createOne: vi.fn(), deleteOne: vi.fn() };
+
+		await syncSubscription({
+			creditTimeUnit: 'day',
+			trx: database,
+			subscriptionProvider: {} as SubscriptionProvider,
+			logger: { warn: vi.fn(), error: vi.fn() },
+			accessService: accessService as unknown as AbstractService,
+			providerName: 'stripe',
+			providerSubscription: {
+				subscriptionId: 'sub_new',
+				customerId: 'cus_1',
+				status: 'incomplete',
+				currentPeriodEnd: new Date('2026-12-13T00:00:00Z'),
+				cancelAtPeriodEnd: false,
+				directusSubscription: 2,
+				billing: {
+					amountCents: 1000,
+					currency: 'EUR',
+					interval: { months: 1, days: 0 },
+				},
+			},
+			syncedAt: new Date('2026-11-13T00:00:00Z'),
+		});
+
+		expect(await database('subscriptions')
+			.select('id', 'status')
+			.orderBy('id'))
+			.toEqual([
+				{ id: 1, status: 'active' },
+				{ id: 2, status: 'incomplete' },
+			]);
+
+		expect(await database('subscription_credits')
+			.select('amount', 'date_applied'))
+			.toEqual([{ amount: 6, date_applied: null }]);
+
+		await syncSubscription({
+			creditTimeUnit: 'day',
+			trx: database,
+			subscriptionProvider: {} as SubscriptionProvider,
+			logger: { warn: vi.fn(), error: vi.fn() },
+			accessService: accessService as unknown as AbstractService,
+			providerName: 'stripe',
+			providerSubscription: {
+				subscriptionId: 'sub_new',
+				customerId: 'cus_1',
+				status: 'active',
+				currentPeriodEnd: new Date('2026-12-13T00:00:00Z'),
+				cancelAtPeriodEnd: false,
+				directusSubscription: 2,
+				billing: {
+					amountCents: 1000,
+					currency: 'EUR',
+					interval: { months: 1, days: 0 },
+				},
+			},
+			syncedAt: new Date('2026-11-13T00:00:00Z'),
+		});
+
+		expect(await database('subscriptions')
+			.select('id', 'status')
+			.orderBy('id'))
+			.toEqual([
+				{ id: 1, status: 'canceled' },
+				{ id: 2, status: 'active' },
+			]);
+
+		expect(await database('subscription_credits')
+			.select('amount', 'date_applied'))
+			.toEqual([{ amount: 6, date_applied: 1_794_528_000_000 }]);
+	});
+
+	test('frees the credit of a subscription that never paid', async () => {
+		await database('subscription_plans').insert({
+			code: 'pro',
+			name: 'Pro',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+			beneficiaries_max: 1,
+		});
+
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'stripe',
+				provider_subscription_id: 'sub_old',
+				status: 'active',
+				cancel_at_period_end: true,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'stripe',
+				provider_subscription_id: 'sub_new',
+				status: 'incomplete',
+				cancel_at_period_end: false,
+			},
+		]);
+
+		await database('subscription_credits').insert({
+			subscription: 2,
+			credited_subscription: 1,
+			amount: '6.00',
+		});
+
+		await database('subscription_managers').insert([
+			{ subscription: 1, user: 'user-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		await syncSubscription({
+			creditTimeUnit: 'day',
+			trx: database,
+			subscriptionProvider: {} as SubscriptionProvider,
+			logger: { warn: vi.fn(), error: vi.fn() },
+			accessService: {
+				createOne: vi.fn(),
+				deleteOne: vi.fn(),
+			} as unknown as AbstractService,
+			providerName: 'stripe',
+			providerSubscription: {
+				subscriptionId: 'sub_new',
+				customerId: 'cus_1',
+				status: 'incomplete_expired',
+				currentPeriodEnd: new Date('2026-12-13T00:00:00Z'),
+				cancelAtPeriodEnd: false,
+				directusSubscription: 2,
+				billing: {
+					amountCents: 1000,
+					currency: 'EUR',
+					interval: { months: 1, days: 0 },
+				},
+			},
+			syncedAt: new Date('2026-11-14T00:00:00Z'),
+		});
+
+		expect(await database('subscriptions')
+			.select('id', 'status')
+			.orderBy('id'))
+			.toEqual([
+				{ id: 1, status: 'active' },
+				{ id: 2, status: 'incomplete_expired' },
+			]);
+
+		expect(await database('subscription_credits')).toEqual([]);
+	});
+
 	test.each([
 		['day', 6],
 		['second', 5.83],
