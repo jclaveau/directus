@@ -1,4 +1,8 @@
 import https from 'node:https';
+import {
+	MOLLIE_CALL_TIMEOUT_MS,
+	raceMollieTimeout,
+} from './limit-mollie-calls.js';
 import type { CheckoutAmount } from './types.js';
 
 export type MollieSessionStart = {
@@ -48,9 +52,9 @@ export function createMollieSessionCreator(
 			metadata,
 		});
 
-		const { statusCode, responseText } = await postMollieSession(
-			requestBody,
-			apiKey,
+		const { statusCode, responseText } = await raceMollieTimeout(
+			postMollieSession(requestBody, apiKey),
+			MOLLIE_CALL_TIMEOUT_MS,
 		);
 
 		const sessionAnswer = readSessionAnswer(responseText);
