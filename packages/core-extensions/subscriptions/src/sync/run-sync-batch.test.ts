@@ -10,6 +10,7 @@ import {
 } from '../errors.js';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
 import { addCreditColumns } from '../migrations/add-credit-columns.js';
+import { addExclusiveGroups } from '../migrations/add-exclusive-groups.js';
 import { createCreditsTable } from '../migrations/create-credits-table.js';
 import {
 	createExchangeRatesTable,
@@ -55,6 +56,7 @@ beforeEach(async () => {
 	await addCreditColumns.config.up(database);
 	await createExchangeRatesTable.config.up(database);
 	await createCreditsTable.config.up(database);
+	await addExclusiveGroups.config.up(database);
 	vi.useFakeTimers({ now: new Date('2026-11-05T00:00:00Z'), toFake: ['Date'] });
 });
 
@@ -80,6 +82,7 @@ describe('runSyncBatch', () => {
 	test('syncs a due row and clears it', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -187,6 +190,7 @@ describe('runSyncBatch', () => {
 	test('announces each row the credit ended, with its revoked users', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -314,6 +318,7 @@ describe('runSyncBatch', () => {
 	test('announces no sync a later step rolled back', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -398,6 +403,7 @@ describe('runSyncBatch', () => {
 	test('announces a sync that left every access as it was', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -475,6 +481,7 @@ describe('runSyncBatch', () => {
 	test('drops the row of a payment id once synced', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -542,6 +549,7 @@ describe('runSyncBatch', () => {
 	test('looks a queued checkout up, syncs its payment, drops the row', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -619,6 +627,7 @@ describe('runSyncBatch', () => {
 	test('retries the lookup of an unpaid checkout with the backoff', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -683,6 +692,7 @@ describe('runSyncBatch', () => {
 	test('drops the lookup of a checkout no longer pending', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -730,6 +740,7 @@ describe('runSyncBatch', () => {
 	test('starts the subscription a paid checkout sold, then syncs it', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -826,6 +837,7 @@ describe('runSyncBatch', () => {
 	test('bills the price sold, its first charge pushed past the credit', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -998,6 +1010,7 @@ describe('runSyncBatch', () => {
 	) => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -1667,6 +1680,7 @@ describe('runSyncBatch', () => {
 	test('applies nothing once another worker took the lease over', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,

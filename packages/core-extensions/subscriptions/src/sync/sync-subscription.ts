@@ -590,6 +590,7 @@ async function createContinuingSubscription({
 
 	await trx('subscriptions').insert({
 		plan: chainTail.plan,
+		exclusive_group: chainTail.exclusive_group,
 		continues: chainTail.id,
 		provider: providerName,
 		provider_customer_id: chainTail.provider_customer_id,
@@ -648,6 +649,7 @@ async function createContinuingSubscription({
 type ChainRow = {
 	id: number;
 	plan: number;
+	exclusive_group: string | null;
 	provider_customer_id: string | null;
 	payer: string | null;
 	custom_amount: number | string | null;
@@ -656,6 +658,7 @@ type ChainRow = {
 const CHAIN_ROW_FIELDS = [
 	'id',
 	'plan',
+	'exclusive_group',
 	'provider_customer_id',
 	'payer',
 	'custom_amount',

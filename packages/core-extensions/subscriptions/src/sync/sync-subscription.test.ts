@@ -4,6 +4,7 @@ import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
 import { addCreditColumns } from '../migrations/add-credit-columns.js';
+import { addExclusiveGroups } from '../migrations/add-exclusive-groups.js';
 import { createCreditsTable } from '../migrations/create-credits-table.js';
 import {
 	createExchangeRatesTable,
@@ -49,6 +50,7 @@ beforeEach(async () => {
 	await createExchangeRatesTable.config.up(database);
 	await createCreditsTable.config.up(database);
 	await createInvoicesTable.config.up(database);
+	await addExclusiveGroups.config.up(database);
 });
 
 afterEach(async () => {
@@ -60,6 +62,7 @@ describe('syncSubscription', () => {
 	test('binds the pending row and grants each beneficiary', async () => {
 		await database('subscription_plans').insert({
 			code: 'family',
+			exclusive_group: 'family',
 			name: 'Family',
 			policy: 'policy-1',
 			amount: 10,
@@ -178,12 +181,14 @@ describe('syncSubscription', () => {
 			payer: null,
 			custom_amount: null,
 			billing_mismatch: null,
+			exclusive_group: null,
 		}]);
 	});
 
 	test('keeps the access already granted for the plan', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -265,12 +270,14 @@ describe('syncSubscription', () => {
 			payer: null,
 			custom_amount: null,
 			billing_mismatch: null,
+			exclusive_group: null,
 		}]);
 	});
 
 	test('moves an access to the policy the plan changed to', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-2',
 			amount: 10,
@@ -343,6 +350,7 @@ describe('syncSubscription', () => {
 	test('moves an access to the user the beneficiary changed to', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -415,6 +423,7 @@ describe('syncSubscription', () => {
 	test('revokes the accesses of an ended subscription', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -503,6 +512,7 @@ describe('syncSubscription', () => {
 	test('binds an unpaid subscription without granting it', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -561,11 +571,12 @@ describe('syncSubscription', () => {
 	});
 
 	test(oneLine`
-		stores a resume after the chain's last row, with its plan, customer,
-		managers and beneficiaries
+		stores a resume after the chain's last row, with its plan, group,
+		customer, managers and beneficiaries
 	`, async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -589,6 +600,7 @@ describe('syncSubscription', () => {
 			},
 			{
 				plan: 1,
+				exclusive_group: 'monthly',
 				continues: 1,
 				provider: 'mollie',
 				provider_customer_id: 'cst_1',
@@ -669,6 +681,7 @@ describe('syncSubscription', () => {
 			payer: null,
 			custom_amount: null,
 			billing_mismatch: null,
+			exclusive_group: 'monthly',
 		}]);
 
 		expect(await database('subscription_managers').where('subscription', 3))
@@ -688,6 +701,7 @@ describe('syncSubscription', () => {
 	test('stores a resume of a chain whose last row has no member', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -752,6 +766,7 @@ describe('syncSubscription', () => {
 	test('carries the custom amount and payer of a resumed row', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 50,
@@ -818,6 +833,7 @@ describe('syncSubscription', () => {
 	test('keeps an access a resume shares when the resumed row ends', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -908,6 +924,7 @@ describe('syncSubscription', () => {
 	`, async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -994,6 +1011,7 @@ describe('syncSubscription', () => {
 	`, async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -1113,6 +1131,7 @@ describe('syncSubscription', () => {
 			// Row 1 is pending for another provider.
 			await database('subscription_plans').insert({
 				code: 'monthly',
+				exclusive_group: 'monthly',
 				name: 'Monthly',
 				policy: 'policy-1',
 				amount: 10,
@@ -1159,6 +1178,7 @@ describe('syncSubscription', () => {
 	test('writes nothing when nothing changed', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -1223,6 +1243,7 @@ describe('syncSubscription', () => {
 	test('records a change as the sync, clearing who last asked', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -1331,6 +1352,7 @@ describe('syncSubscription', () => {
 		async (providerBilling, loggedBilling) => {
 			await database('subscription_plans').insert({
 				code: 'monthly',
+				exclusive_group: 'monthly',
 				name: 'Monthly',
 				policy: 'policy-1',
 				amount: 10,
@@ -1397,6 +1419,7 @@ describe('syncSubscription', () => {
 		async (billedCents, loggedErrors) => {
 			await database('subscription_plans').insert({
 				code: 'monthly',
+				exclusive_group: 'monthly',
 				name: 'Monthly',
 				policy: 'policy-1',
 				amount: 10,
@@ -1451,6 +1474,7 @@ describe('syncSubscription', () => {
 	test('reads years as 12 months and weeks as 7 days', async () => {
 		await database('subscription_plans').insert({
 			code: 'yearly',
+			exclusive_group: 'yearly',
 			name: 'Yearly',
 			policy: 'policy-1',
 			amount: 100,
@@ -1503,6 +1527,7 @@ describe('syncSubscription', () => {
 	test('refuses a plan interval part that is not a number', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -1553,6 +1578,7 @@ describe('syncSubscription', () => {
 	test('grants a paid subscription on a locked plan and warns', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -1617,6 +1643,7 @@ describe('syncSubscription', () => {
 	test('skips a beneficiary whose account was deleted', async () => {
 		await database('subscription_plans').insert({
 			code: 'family',
+			exclusive_group: 'family',
 			name: 'Family',
 			policy: 'policy-1',
 			amount: 10,
@@ -1682,6 +1709,7 @@ describe('syncSubscription', () => {
 	`, async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -1770,6 +1798,7 @@ describe('syncSubscription', () => {
 	test('cancels a subscription no one manages only once', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -1823,6 +1852,7 @@ describe('syncSubscription', () => {
 	test('cancels an unpaid subscription no one manages', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -1891,6 +1921,7 @@ describe('syncSubscription', () => {
 	test('cancels no ended subscription no one manages', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -1946,6 +1977,7 @@ describe('syncSubscription with a checkout credit', () => {
 	test('ends the subscription whose unused time the checkout credited', async () => {
 		await database('subscription_plans').insert({
 			code: 'pro',
+			exclusive_group: 'pro',
 			name: 'Pro',
 			policy: 'policy-1',
 			amount: 10,
@@ -2071,6 +2103,7 @@ describe('syncSubscription with a checkout credit', () => {
 	test('takes the credit on the first sync finding it active', async () => {
 		await database('subscription_plans').insert({
 			code: 'pro',
+			exclusive_group: 'pro',
 			name: 'Pro',
 			policy: 'policy-1',
 			amount: 10,
@@ -2201,6 +2234,7 @@ describe('syncSubscription with a checkout credit', () => {
 	test('frees the credit of a subscription that never paid', async () => {
 		await database('subscription_plans').insert({
 			code: 'pro',
+			exclusive_group: 'pro',
 			name: 'Pro',
 			policy: 'policy-1',
 			amount: 10,
@@ -2291,6 +2325,7 @@ describe('syncSubscription with a checkout credit', () => {
 	) => {
 		await database('subscription_plans').insert({
 			code: 'pro',
+			exclusive_group: 'pro',
 			name: 'Pro',
 			policy: 'policy-1',
 			amount: 10,
@@ -2411,6 +2446,7 @@ describe('syncSubscription with a checkout credit', () => {
 		await database('subscription_plans').insert([
 			{
 				code: 'pro',
+				exclusive_group: 'pro',
 				name: 'Pro',
 				policy: 'policy-1',
 				amount: 10,
@@ -2420,6 +2456,7 @@ describe('syncSubscription with a checkout credit', () => {
 			},
 			{
 				code: 'old',
+				exclusive_group: 'old',
 				name: 'Old',
 				policy: 'policy-1',
 				amount: 10,
@@ -2527,6 +2564,7 @@ describe('syncSubscription with a checkout credit', () => {
 		await database('subscription_plans').insert([
 			{
 				code: 'pro',
+				exclusive_group: 'pro',
 				name: 'Pro',
 				policy: 'policy-1',
 				amount: 40,
@@ -2536,6 +2574,7 @@ describe('syncSubscription with a checkout credit', () => {
 			},
 			{
 				code: 'old',
+				exclusive_group: 'old',
 				name: 'Old',
 				policy: 'policy-1',
 				amount: 50,
@@ -2637,6 +2676,7 @@ describe('syncSubscription with a checkout credit', () => {
 	`, async () => {
 		await database('subscription_plans').insert({
 			code: 'pro',
+			exclusive_group: 'pro',
 			name: 'Pro',
 			policy: 'policy-1',
 			amount: 10,
@@ -2716,6 +2756,7 @@ describe('syncSubscription with a checkout credit', () => {
 		await database('subscription_plans').insert([
 			{
 				code: 'old',
+				exclusive_group: 'old',
 				name: 'Old',
 				policy: 'policy-1',
 				amount: 10,
@@ -2725,6 +2766,7 @@ describe('syncSubscription with a checkout credit', () => {
 			},
 			{
 				code: 'pro',
+				exclusive_group: 'pro',
 				name: 'Pro',
 				policy: 'policy-2',
 				amount: 10,
@@ -2858,6 +2900,7 @@ describe('closeMissingSubscription', () => {
 	test('marks the row canceled, revokes it, and keeps its history', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
+			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,

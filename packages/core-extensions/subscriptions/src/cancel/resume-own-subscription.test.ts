@@ -1,7 +1,9 @@
 import { oneLine } from '@directus/utils';
-import { ForbiddenError } from '@directus/errors';
+import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
 import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
+import { addExclusiveGroups } from '../migrations/add-exclusive-groups.js';
 import {
 	ArchivedPlanResumeError,
 	CreditTakenResumeError,
@@ -35,11 +37,14 @@ beforeEach(async () => {
 
 	await createSubscriptionTables.config.up(database);
 	await createCreditsTable.config.up(database);
+	await addCheckoutColumns.config.up(database);
+	await addExclusiveGroups.config.up(database);
 
 	vi.useFakeTimers({ now: new Date('2026-11-05T00:00:00Z'), toFake: ['Date'] });
 
 	await database('subscription_plans').insert({
 		code: 'monthly',
+		exclusive_group: 'monthly',
 		name: 'Monthly',
 		policy: 'policy-1',
 		amount: 10,
@@ -621,6 +626,54 @@ describe('resumeOwnSubscription', () => {
 		})).rejects.toThrow(new CreditTakenResumeError({
 			takingId: 2,
 			creditedId: 1,
+		}));
+
+		expect(resumeCancel).not.toHaveBeenCalled();
+	});
+
+	test('refuses a subscription whose group the payer runs again', async () => {
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				exclusive_group: 'monthly',
+				provider: 'mollie',
+				provider_customer_id: 'cst_1',
+				provider_subscription_id: 'sub_1',
+				payer: 'user-1',
+				status: 'canceled',
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+				cancel_at_period_end: true,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				exclusive_group: 'monthly',
+				provider: 'stripe',
+				provider_subscription_id: 'sub_2',
+				payer: 'user-1',
+				status: 'active',
+				current_period_end: new Date('2026-12-04T00:00:00Z'),
+				cancel_at_period_end: false,
+				date_created: new Date('2026-11-04T00:00:00Z'),
+				date_updated: new Date('2026-11-04T00:00:00Z'),
+			},
+		]);
+
+		await database('subscription_managers')
+			.insert({ subscription: 1, user: 'user-1' });
+
+		const resumeCancel = vi.fn();
+
+		await expect(resumeOwnSubscription({
+			database,
+			enabledProviders: new Map([
+				['mollie', { resumeCancel } as unknown as SubscriptionProvider],
+			]),
+			userId: 'user-1',
+		})).rejects.toThrow(new InvalidPayloadError({
+			reason: 'Subscription 2 of the payer already runs in exclusive group'
+				+ ' "monthly"',
 		}));
 
 		expect(resumeCancel).not.toHaveBeenCalled();

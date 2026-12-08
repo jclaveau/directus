@@ -3,6 +3,7 @@ import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
 import { addCreditColumns } from '../migrations/add-credit-columns.js';
+import { addExclusiveGroups } from '../migrations/add-exclusive-groups.js';
 import { createCreditsTable } from '../migrations/create-credits-table.js';
 import {
 	createExchangeRatesTable,
@@ -46,11 +47,13 @@ beforeEach(async () => {
 	await createInvoicesTable.config.up(database);
 	await createExchangeRatesTable.config.up(database);
 	await createCreditsTable.config.up(database);
+	await addExclusiveGroups.config.up(database);
 	vi.useFakeTimers({ now: new Date('2026-11-05T00:00:00Z'), toFake: ['Date'] });
 
 	await database('subscription_plans').insert([
 		{
 			code: 'pro',
+			exclusive_group: 'pro',
 			name: 'Pro',
 			policy: 'policy-1',
 			amount: 9.9,
@@ -61,6 +64,7 @@ beforeEach(async () => {
 		},
 		{
 			code: 'old',
+			exclusive_group: 'old',
 			name: 'Old',
 			policy: 'policy-1',
 			amount: 10,
@@ -71,6 +75,7 @@ beforeEach(async () => {
 		},
 		{
 			code: 'locked',
+			exclusive_group: 'locked',
 			name: 'Locked',
 			policy: 'policy-1',
 			amount: 10,
@@ -148,6 +153,7 @@ describe('createCheckout', () => {
 	test('stores the rate its credit converted at, for the activation', async () => {
 		await database('subscription_plans').insert({
 			code: 'pro-usd',
+			exclusive_group: 'pro-usd',
 			name: 'Pro USD',
 			policy: 'policy-1',
 			amount: 10,
@@ -568,6 +574,7 @@ describe('createCheckout', () => {
 
 		await database('subscription_plans').insert({
 			code: 'solo',
+			exclusive_group: 'solo',
 			name: 'Solo',
 			policy: 'policy-1',
 			amount: 5,
@@ -644,6 +651,7 @@ describe('createCheckout', () => {
 
 		await database('subscription_plans').insert({
 			code: 'duo',
+			exclusive_group: 'duo',
 			name: 'Duo',
 			policy: 'policy-1',
 			amount: 5,

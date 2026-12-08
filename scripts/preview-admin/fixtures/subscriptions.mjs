@@ -20,6 +20,7 @@ const adminToken = (await readCreated(loginResponse, '/auth/login')).access_toke
 const PLANS = [
 	{
 		code: 'starter',
+		exclusive_group: 'starter',
 		name: 'Starter',
 		amount: 9.9,
 		currency: 'EUR',
@@ -28,6 +29,7 @@ const PLANS = [
 	},
 	{
 		code: 'pro',
+		exclusive_group: 'pro',
 		name: 'Pro',
 		amount: 29,
 		currency: 'EUR',
@@ -36,6 +38,7 @@ const PLANS = [
 	},
 	{
 		code: 'pro-yearly',
+		exclusive_group: 'pro-yearly',
 		name: 'Pro yearly',
 		amount: 290,
 		currency: 'EUR',
@@ -44,6 +47,7 @@ const PLANS = [
 	},
 	{
 		code: 'team-quarterly',
+		exclusive_group: 'team-quarterly',
 		name: 'Team quarterly',
 		amount: 199,
 		currency: 'USD',

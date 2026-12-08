@@ -289,6 +289,8 @@ describe.each(vendors)('%s', (vendor) => {
 				'@scalabus/subscriptions:20261204A',
 				'@scalabus/subscriptions:20261205A',
 				'@scalabus/subscriptions:20261205B',
+				'@scalabus/subscriptions:20261208A',
+				'@scalabus/subscriptions:20261208B',
 			])
 			.delete();
 
@@ -340,6 +342,14 @@ describe.each(vendors)('%s', (vendor) => {
 			JSON.stringify(rowsTable),
 			scenarioKeys,
 		)));
+
+		// A plan without the column gets its own group, its code, as migration
+		// 20261208A gives every plan it finds.
+		if (tableName === 'subscription_plans') {
+			return database(tableName).insert(seededRows.map((seededRow) => {
+				return { exclusive_group: seededRow['code'], ...seededRow };
+			}));
+		}
 
 		if (tableName !== 'subscriptions') {
 			return database(tableName).insert(seededRows);
@@ -542,6 +552,7 @@ describe.each(vendors)('%s', (vendor) => {
 			await database('subscription_plans').insert({
 				id: seedId,
 				code: `plan-${seedId}`,
+				exclusive_group: `plan-${seedId}`,
 				name: `Plan ${seedId}`,
 				policy: seededPolicy,
 				amount: 10,
