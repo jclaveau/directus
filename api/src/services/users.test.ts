@@ -1899,7 +1899,7 @@ describe('Integration Tests', () => {
 
 			it('refuses an address another user holds (point 11 A)', async () => {
 				tracker.on.select('directus_user_identities')
-					.response([{ value: 'ada@example.com' }]);
+					.response([{ user: 'user-id-2', value: 'ada@example.com' }]);
 
 				const opts: MutationOptions = {};
 
@@ -1908,13 +1908,11 @@ describe('Integration Tests', () => {
 					opts,
 				);
 
-				expect(opts.preMutationError?.message).toBe(oneLine`
-					Value "[ada@example.com]" for field "value" in collection
-					"directus_user_identities" has to be unique.
-				`);
+				expect(opts.preMutationError?.message)
+					.toBe('ada@example.com is already linked to another account.');
 
 				expect(tracker.history.select[0]?.sql).toBe(oneLine`
-					select "value" from "directus_user_identities"
+					select "user", "value" from "directus_user_identities"
 					where "kind" = ? and LOWER("value") IN (LOWER(?))
 				`);
 

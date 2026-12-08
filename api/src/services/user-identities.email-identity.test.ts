@@ -134,7 +134,10 @@ describe('addEmailIdentity (point 6 C)', () => {
 			'ada@example.com',
 		)).resolves.toBe('user-id-1');
 
-		expect(checkUniqueEmailsSpy).toHaveBeenCalledWith(['ada@example.com']);
+		expect(checkUniqueEmailsSpy).toHaveBeenCalledWith([{
+			user: '8e2b4c10-5d3a-4f6e-9a7b-000000000090',
+			value: 'ada@example.com',
+		}]);
 
 		expect(superCreateOneSpy).toHaveBeenCalledWith({
 			user: '8e2b4c10-5d3a-4f6e-9a7b-000000000090',

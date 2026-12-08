@@ -1,5 +1,7 @@
 import { useEnv } from '@directus/env';
 import {
+	createError,
+	ErrorCode,
 	ForbiddenError,
 	HitRateLimitError,
 	InvalidPayloadError,
@@ -38,6 +40,28 @@ import { SettingsService } from './settings.js';
 
 const env = useEnv();
 const logger = useLogger();
+
+type HeldEmailErrorExtensions = {
+	collection: string;
+	field: string;
+	value: string;
+};
+
+/** 153 A: the account adding the address already holds it */
+export const EmailHeldByThisAccountError
+	= createError<HeldEmailErrorExtensions>(
+		ErrorCode.RecordNotUnique,
+		({ value }) => `${value} is already an address of this account.`,
+		400,
+	);
+
+/** 153 A: another account holds the address */
+export const EmailHeldByAnotherAccountError
+	= createError<HeldEmailErrorExtensions>(
+		ErrorCode.RecordNotUnique,
+		({ value }) => `${value} is already linked to another account.`,
+		400,
+	);
 
 /**
  * Point 20 A: a verification mail spends the account's login attempts, in the
@@ -287,9 +311,15 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	/**
 	 * An address belongs to one account only, case aside.
 	 *
-	 * @throws RecordNotUniqueError
+	 * @throws RecordNotUniqueError on an address sent twice
+	 * @throws EmailHeldByThisAccountError or EmailHeldByAnotherAccountError on
+	 * an address an identity holds, after whose account holds it
 	 */
-	async checkUniqueEmails(emailAddresses: string[]): Promise<void> {
+	async checkUniqueEmails(
+		emailRows: { user?: UserIdentity['user'] | undefined; value: string }[],
+	): Promise<void> {
+		const emailAddresses = emailRows.map((emailRow) => emailRow.value);
+
 		const loweredAddresses = emailAddresses.map((emailAddress) => {
 			return emailAddress.toLowerCase();
 		});
@@ -307,8 +337,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		}
 
 		// TODO(#610): SQLite's LOWER folds ASCII only, `ÉVE@x.io` misses `éve@x.io`
-		const heldRows = await this.knex
-			.select('value')
+		const heldRows: Pick<UserIdentity, 'user' | 'value'>[] = await this.knex
+			.select('user', 'value')
 			.from(IDENTITIES_COLLECTION)
 			.where('kind', EMAIL_IDENTITY_KIND)
 			.whereRaw(
@@ -316,11 +346,21 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 				['value', ...emailAddresses],
 			);
 
-		if (heldRows.length) {
-			throw new RecordNotUniqueError({
+		const heldRow = heldRows[0];
+
+		if (heldRow) {
+			const addingRow = emailRows.find((emailRow) => {
+				return emailRow.value.toLowerCase() === heldRow.value.toLowerCase();
+			});
+
+			const HeldEmailError = addingRow?.user === heldRow.user
+				? EmailHeldByThisAccountError
+				: EmailHeldByAnotherAccountError;
+
+			throw new HeldEmailError({
 				collection: IDENTITIES_COLLECTION,
 				field: 'value',
-				value: `[${String(loweredAddresses)}]`,
+				value: heldRow.value,
 			});
 		}
 	}
@@ -345,13 +385,15 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 				return identityRow.verified !== true;
 			}));
 
-			const emailAddresses = data
+			const emailRows = data
 				.filter((identityRow) => identityRow.kind === EMAIL_IDENTITY_KIND)
-				.map((identityRow) => identityRow.value!);
+				.map((identityRow) => {
+					return { user: identityRow.user, value: identityRow.value! };
+				});
 
-			if (emailAddresses.length > 0) {
-				refuseInvalidEmails(emailAddresses);
-				await this.checkUniqueEmails(emailAddresses);
+			if (emailRows.length > 0) {
+				refuseInvalidEmails(emailRows.map((emailRow) => emailRow.value));
+				await this.checkUniqueEmails(emailRows);
 			}
 
 			firstIdentityRows = await this.readFirstIdentityRows(
@@ -739,7 +781,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		refuseUnlistedVerificationUrl(verificationUrl);
 		// Refused before the mail spends the account's login attempts
 		refuseInvalidEmails([emailAddress]);
-		await this.checkUniqueEmails([emailAddress]);
+		await this.checkUniqueEmails([{ user: userId, value: emailAddress }]);
 
 		// Point 29.1 A: the add mails the token only when set to
 		const mailsVerification = env['EMAIL_VERIFICATION_ON_IDENTITY_ADD'] === true;

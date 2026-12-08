@@ -9,7 +9,11 @@ import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
 import { ItemsService } from './items.js';
-import { UserIdentitiesService } from './user-identities.js';
+import {
+	EmailHeldByAnotherAccountError,
+	EmailHeldByThisAccountError,
+	UserIdentitiesService,
+} from './user-identities.js';
 
 vi.mock('../utils/clear-caches-after-commit.js', () => {
 	return {
@@ -158,7 +162,7 @@ test('a delete reads no identity before its transaction', async () => {
 
 test('an address another account holds, case aside, is refused', async () => {
 	tracker.on.select('directus_user_identities').response([
-		{ value: 'own@example.com' },
+		{ user: 'user-own', value: 'own@example.com' },
 	]);
 
 	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
@@ -176,17 +180,17 @@ test('an address another account holds, case aside, is refused', async () => {
 			email: 'Own@Example.com',
 		}],
 		{
-			preMutationError: new RecordNotUniqueError({
+			preMutationError: new EmailHeldByAnotherAccountError({
 				collection: 'directus_user_identities',
 				field: 'value',
-				value: '[own@example.com]',
+				value: 'own@example.com',
 			}),
 		},
 	);
 
 	// 83 A: postgres folds both sides, not JavaScript
 	expect(tracker.history.select[0]!.sql).toBe(
-		'select "value" from "directus_user_identities"'
+		'select "user", "value" from "directus_user_identities"'
 		+ ' where "kind" = $1 and LOWER("value") IN (LOWER($2))',
 	);
 
@@ -194,6 +198,57 @@ test('an address another account holds, case aside, is refused', async () => {
 		'email',
 		'Own@Example.com',
 	]);
+});
+
+test('an address the same account holds, case aside, is refused', async () => {
+	tracker.on.select('directus_user_identities').response([
+		{ user: 'user-own', value: 'own@example.com' },
+	]);
+
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-new']);
+
+	await new UserIdentitiesService({ knex: db, schema }).createMany([
+		{ user: 'user-own', kind: 'email', value: 'Own@Example.com' },
+	]);
+
+	expect(superCreateMany).toHaveBeenCalledWith(
+		[{
+			user: 'user-own',
+			kind: 'email',
+			value: 'Own@Example.com',
+			email: 'Own@Example.com',
+		}],
+		{
+			preMutationError: new EmailHeldByThisAccountError({
+				collection: 'directus_user_identities',
+				field: 'value',
+				value: 'own@example.com',
+			}),
+		},
+	);
+});
+
+test('153 A: a held address is named with whose account holds it', () => {
+	const errorDetails = {
+		collection: 'directus_user_identities',
+		field: 'value',
+		value: 'own@example.com',
+	};
+
+	expect(new EmailHeldByThisAccountError(errorDetails)).toMatchObject({
+		message: 'own@example.com is already an address of this account.',
+		code: 'RECORD_NOT_UNIQUE',
+		status: 400,
+		extensions: errorDetails,
+	});
+
+	expect(new EmailHeldByAnotherAccountError(errorDetails)).toMatchObject({
+		message: 'own@example.com is already linked to another account.',
+		code: 'RECORD_NOT_UNIQUE',
+		status: 400,
+		extensions: errorDetails,
+	});
 });
 
 test('one address sent twice is refused', async () => {
