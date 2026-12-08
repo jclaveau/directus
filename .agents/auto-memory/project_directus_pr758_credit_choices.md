@@ -1,0 +1,22 @@
+---
+name: project_directus_pr758_credit_choices
+description: PR #758 subscriptions credit choices jean decided 2026-12-08 (14-33), incl. cross-group credit and exclusive_group
+metadata:
+  type: project
+---
+
+jean's picks on the #758 credit choices, 2026-12-08: 15 A, 17 C, 18 A, 19 B, 20 A,
+21-25 A, 26 C, 27 A, 28 A, 29 A, 30 B (big.js), 32 now, 33 A; 14 settled by 33 A.
+
+- **32 now:** the credit is per payer, across every `exclusive_group`, not per group.
+  Only rows the payer already ended count (canceled or cancel_at_period_end); the
+  credited row ends at the new row's sync (sync-subscription.ts), so no time is paid twice.
+- **exclusive_group:** one running subscription per (payer, exclusive_group);
+  composite FK (plan, exclusive_group) + partial unique index. Several per group → oos #793.
+- **Refunds:** oos #794. 17 C: a refunded invoice gives no credit.
+- **26 C:** the confirm route queues the Mollie payment lookup (one queue row per
+  checkout) instead of reading Mollie inline.
+
+**Why:** reviewers re-raise these; they are settled.
+**How to apply:** read before reviewing #758 or proposing credit changes; don't
+re-propose a per-group credit filter.
