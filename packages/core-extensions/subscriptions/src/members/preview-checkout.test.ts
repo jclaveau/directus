@@ -6,6 +6,7 @@ import { addCreditColumns } from '../migrations/add-credit-columns.js';
 import {
 	createExchangeRatesTable,
 } from '../migrations/create-exchange-rates-table.js';
+import { createCreditsTable } from '../migrations/create-credits-table.js';
 import { createInvoicesTable } from '../migrations/create-invoices-table.js';
 import {
 	createSubscriptionTables,
@@ -38,6 +39,7 @@ beforeEach(async () => {
 	await addCreditColumns.config.up(database);
 	await createInvoicesTable.config.up(database);
 	await createExchangeRatesTable.config.up(database);
+	await createCreditsTable.config.up(database);
 
 	await database('subscription_plans').insert([
 		{

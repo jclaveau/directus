@@ -6,6 +6,7 @@ import { addCreditColumns } from '../migrations/add-credit-columns.js';
 import {
 	createExchangeRatesTable,
 } from '../migrations/create-exchange-rates-table.js';
+import { createCreditsTable } from '../migrations/create-credits-table.js';
 import { createInvoicesTable } from '../migrations/create-invoices-table.js';
 import {
 	createSubscriptionTables,
@@ -38,6 +39,7 @@ beforeEach(async () => {
 	await addCreditColumns.config.up(database);
 	await createInvoicesTable.config.up(database);
 	await createExchangeRatesTable.config.up(database);
+	await createCreditsTable.config.up(database);
 
 	await database('subscription_plans').insert([
 		{
@@ -228,6 +230,160 @@ describe('readResubscribeCredit', () => {
 					exchangeRateId: null,
 					unusedUnits,
 					periodUnits,
+				},
+			],
+			uncreditedShares: [],
+		});
+	});
+
+	test('credits only the last row of a resume chain', async () => {
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'mollie',
+				provider_subscription_id: 'sub_chain_1',
+				status: 'canceled',
+				cancel_at_period_end: true,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'mollie',
+				provider_subscription_id: 'sub_chain_2',
+				status: 'active',
+				cancel_at_period_end: true,
+				continues: 1,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+			},
+		]);
+
+		await database('subscription_invoices').insert([
+			{
+				subscription: 1,
+				provider: 'mollie',
+				provider_reference: 'tr_1',
+				status: 'paid',
+				amount: 10,
+				currency: 'EUR',
+				date_issued: new Date('2026-11-01T00:00:00Z'),
+				date_updated: new Date('2026-11-01T00:00:00Z'),
+			},
+			{
+				subscription: 2,
+				provider: 'mollie',
+				provider_reference: 'tr_2',
+				status: 'paid',
+				amount: 10,
+				currency: 'EUR',
+				date_issued: new Date('2026-11-01T00:00:00Z'),
+				date_updated: new Date('2026-11-01T00:00:00Z'),
+			},
+		]);
+
+		await expect(readResubscribeCredit(database, {
+			creditTimeUnit: 'day',
+			payerId: 'user-1',
+			currency: 'EUR',
+			creditedAt: new Date('2026-11-13T00:00:00Z'),
+		})).resolves.toEqual({
+			creditCents: 600,
+			creditShares: [
+				{
+					subscriptionId: 2,
+					planName: 'Pro',
+					creditCents: 600,
+					sourceCents: 600,
+					sourceCurrency: 'EUR',
+					exchangeRate: null,
+					exchangeRateId: null,
+					unusedUnits: 18,
+					periodUnits: 30,
+				},
+			],
+			uncreditedShares: [],
+		});
+	});
+
+	test('counts the credit a row received in its period like money', async () => {
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				date_created: new Date('2098-12-01T00:00:00Z'),
+				date_updated: new Date('2098-12-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'mollie',
+				provider_subscription_id: 'sub_old_1',
+				status: 'canceled',
+				cancel_at_period_end: false,
+				current_period_start: new Date('2099-01-01T00:00:00Z'),
+				current_period_end: new Date('2099-02-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				date_created: new Date('2098-12-01T00:00:00Z'),
+				date_updated: new Date('2098-12-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'mollie',
+				provider_subscription_id: 'sub_pro_2',
+				status: 'canceled',
+				cancel_at_period_end: false,
+				current_period_start: new Date('2099-01-01T00:00:00Z'),
+				current_period_end: new Date('2099-04-01T00:00:00Z'),
+			},
+		]);
+
+		await database('subscription_invoices').insert({
+			subscription: 2,
+			provider: 'mollie',
+			provider_reference: 'tr_2',
+			status: 'paid',
+			amount: 2,
+			currency: 'EUR',
+			date_issued: new Date('2099-01-01T00:00:00Z'),
+			date_updated: new Date('2099-01-01T00:00:00Z'),
+		});
+
+		await database('subscription_credits').insert([
+			{
+				subscription: 2,
+				credited_subscription: 1,
+				amount: '10.00',
+				date_applied: new Date('2099-01-01T00:00:00Z'),
+			},
+			{
+				subscription: 2,
+				credited_subscription: 1,
+				amount: '5.00',
+				date_applied: new Date('2098-12-01T00:00:00Z'),
+			},
+		]);
+
+		await expect(readResubscribeCredit(database, {
+			creditTimeUnit: 'day',
+			payerId: 'user-1',
+			currency: 'EUR',
+			creditedAt: new Date('2099-02-01T00:00:00Z'),
+		})).resolves.toEqual({
+			creditCents: 786,
+			creditShares: [
+				{
+					subscriptionId: 2,
+					planName: 'Pro',
+					creditCents: 786,
+					sourceCents: 786,
+					sourceCurrency: 'EUR',
+					exchangeRate: null,
+					exchangeRateId: null,
+					unusedUnits: 59,
+					periodUnits: 90,
 				},
 			],
 			uncreditedShares: [],

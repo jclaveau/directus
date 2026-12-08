@@ -84,7 +84,8 @@ export async function readSoldCredit(
 /**
  * The unused time the payer already paid for, on their subscriptions that end
  * at their period end, in the sold plan's currency: each one's paid invoices
- * of its period, times the share of its `creditTimeUnit`s left, less the
+ * and the credits it received in its period, times the share of its
+ * `creditTimeUnit`s left, less the
  * credit it already gave: a unit counts as used once whole. A subscription
  * that still renews gives none: it is not ended behind its payer's back. One
  * paid in another currency is converted at the
@@ -129,6 +130,12 @@ export async function readResubscribeCredit(
 		.where((endingQuery) => {
 			endingQuery.where('subscriptions.status', 'canceled')
 				.orWhere('subscriptions.cancel_at_period_end', true);
+		})
+		// A resumed row's time lives on in the row resuming it: credited once.
+		.whereNotExists((resumingQuery) => {
+			resumingQuery.select('resuming.id')
+				.from('subscriptions as resuming')
+				.whereRaw('?? = ??', ['resuming.continues', 'subscriptions.id']);
 		})
 		.orderBy('subscriptions.id');
 
@@ -290,13 +297,26 @@ async function readRowCredit(
 			new Date(periodEnd),
 		]);
 
+	// A credit it received paid for its period like money did.
+	const receivedCredits: { amount: number | string }[] = await database(
+		'subscription_credits',
+	)
+		.select('amount')
+		.where('subscription', creditedRow.id)
+		.whereBetween('date_applied', [
+			new Date(periodStart),
+			new Date(periodEnd),
+		]);
+
 	const appliedEvents: { amount: number | string | null }[] = await database(
 		'subscription_events',
 	)
 		.select('amount')
 		.where({ subscription: creditedRow.id, source: 'credit_applied' });
 
-	const paidCents = sumAmountCents(paidInvoices);
+	const paidCents = sumAmountCents(paidInvoices)
+		+ sumAmountCents(receivedCredits);
+
 	const appliedCents = sumAmountCents(appliedEvents);
 	const unitMs = CREDIT_TIME_UNIT_MS[creditTimeUnit];
 	// A period ending inside a unit counts that unit whole.
