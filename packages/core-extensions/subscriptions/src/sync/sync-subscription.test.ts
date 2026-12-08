@@ -119,6 +119,7 @@ describe('syncSubscription', () => {
 		expect(syncedSubscription).toEqual({
 			subscription: 1,
 			status: 'active',
+			creditedSyncs: [],
 			access: 'granted',
 			granted: ['user-1', 'user-2'],
 			revoked: [],
@@ -325,6 +326,7 @@ describe('syncSubscription', () => {
 		expect(syncedSubscription).toEqual({
 			subscription: 1,
 			status: 'active',
+			creditedSyncs: [],
 			access: 'granted',
 			granted: [],
 			revoked: [],
@@ -396,6 +398,7 @@ describe('syncSubscription', () => {
 		expect(syncedSubscription).toEqual({
 			subscription: 1,
 			status: 'active',
+			creditedSyncs: [],
 			access: 'granted',
 			granted: ['user-2'],
 			revoked: ['user-1'],
@@ -466,6 +469,7 @@ describe('syncSubscription', () => {
 		expect(syncedSubscription).toEqual({
 			subscription: 1,
 			status: 'canceled',
+			creditedSyncs: [],
 			access: 'revoked',
 			granted: [],
 			revoked: ['user-1', 'user-2'],
@@ -885,6 +889,7 @@ describe('syncSubscription', () => {
 		expect(syncedSubscription).toEqual({
 			subscription: 1,
 			status: 'canceled',
+			creditedSyncs: [],
 			access: 'unchanged',
 			granted: [],
 			revoked: [],
@@ -2481,6 +2486,7 @@ describe('syncSubscription with a checkout credit', () => {
 		})).resolves.toEqual({
 			subscription: 1,
 			status: 'canceled',
+			creditedSyncs: [],
 			access: 'unchanged',
 			granted: [],
 			revoked: [],
@@ -2603,6 +2609,14 @@ describe('syncSubscription with a checkout credit', () => {
 		})).resolves.toEqual({
 			subscription: 2,
 			status: 'active',
+			creditedSyncs: [{
+				subscription: 1,
+				provider: 'stripe',
+				status: 'canceled',
+				access: 'revoked',
+				granted: [],
+				revoked: ['user-1'],
+			}],
 			access: 'granted',
 			granted: ['user-1'],
 			revoked: [],

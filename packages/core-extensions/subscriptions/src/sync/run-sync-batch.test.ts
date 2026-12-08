@@ -184,6 +184,132 @@ describe('runSyncBatch', () => {
 		]);
 	});
 
+	test('announces each row the credit ended, with its revoked users', async () => {
+		await database('subscription_plans').insert({
+			code: 'monthly',
+			name: 'Monthly',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+		});
+
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				payer: 'user-1',
+				provider: 'stripe',
+				status: 'pending',
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				payer: 'user-1',
+				provider: 'mollie',
+				provider_subscription_id: 'sub_old',
+				status: 'active',
+				cancel_at_period_end: true,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+			},
+		]);
+
+		await database('subscription_invoices').insert({
+			subscription: 2,
+			provider: 'mollie',
+			provider_reference: 'tr_old',
+			status: 'paid',
+			amount: 10,
+			currency: 'EUR',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await database('subscription_credits').insert({
+			subscription: 1,
+			credited_subscription: 2,
+			amount: '8.66',
+		});
+
+		await database('subscription_managers').insert([
+			{ subscription: 1, user: 'user-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		await database('subscription_beneficiaries').insert([
+			{ subscription: 1, user: 'user-2' },
+			{ subscription: 2, user: 'user-2', access: 'access-2' },
+		]);
+
+		await database('directus_access')
+			.insert({ id: 'access-2', user: 'user-2', policy: 'policy-1' });
+
+		await database('subscription_sync_queue').insert({
+			provider: 'stripe',
+			resource_id: 'sub_1',
+			pending: true,
+			attempts: 0,
+			next_attempt_at: new Date('2026-11-04T00:00:00Z'),
+			last_error: null,
+		});
+
+		const accessService = {
+			createOne: vi.fn().mockResolvedValue('access-1'),
+			updateOne: vi.fn(),
+			deleteOne: vi.fn(),
+		};
+
+		const emitSyncedAction = vi.fn();
+
+		await runSyncBatch({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['stripe', {
+					fetchSubscription: vi.fn().mockResolvedValue({
+						subscriptionId: 'sub_1',
+						customerId: 'cus_1',
+						status: 'active',
+						currentPeriodEnd: new Date('2026-12-05T00:00:00Z'),
+						cancelAtPeriodEnd: false,
+						directusSubscription: 1,
+						billing: {
+							amountCents: 1000,
+							currency: 'EUR',
+							interval: { months: 1, days: 0 },
+						},
+					}),
+					composeResourceId: vi.fn().mockReturnValue('sub_1'),
+				} as unknown as SubscriptionProvider],
+			]),
+			createAccessService: () => accessService as unknown as AbstractService,
+			emitSyncedAction,
+			logger: { warn: vi.fn(), error: vi.fn() },
+		});
+
+		expect(emitSyncedAction.mock.calls).toEqual([
+			[{
+				subscription: 1,
+				provider: 'stripe',
+				status: 'active',
+				access: 'granted',
+				granted: ['user-2'],
+				revoked: [],
+			}],
+			[{
+				subscription: 2,
+				provider: 'mollie',
+				status: 'canceled',
+				access: 'revoked',
+				granted: [],
+				revoked: ['user-2'],
+			}],
+		]);
+	});
+
 	test('announces no sync a later step rolled back', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',

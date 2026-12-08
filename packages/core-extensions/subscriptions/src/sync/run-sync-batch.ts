@@ -259,6 +259,10 @@ async function syncNextRow({
 			granted: committedSync.granted,
 			revoked: committedSync.revoked,
 		});
+
+		for (const creditedSync of committedSync.creditedSyncs) {
+			emitSyncedAction(creditedSync);
+		}
 	}
 
 	return false;

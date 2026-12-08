@@ -45,10 +45,18 @@ export type SyncedAccess = {
 	revoked: string[];
 };
 
+/** A row a credit ended within the sync, announced like any other sync. */
+export type CreditedSync = {
+	subscription: number;
+	provider: string;
+	status: string;
+} & SyncedAccess;
+
 /** What a sync left behind, for the `subscriptions.synced` action. */
 export type SyncedSubscription = {
 	subscription: number;
 	status: string;
+	creditedSyncs: CreditedSync[];
 } & SyncedAccess;
 
 type StoredSubscription = {
@@ -219,6 +227,8 @@ export async function syncSubscription({
 		writtenAt: syncedAt,
 	});
 
+	const creditedSyncs: CreditedSync[] = [];
+
 	// Each credited subscription ends now: its time is paid back.
 	for (const { creditShare, appliedCents } of creditTakes) {
 		await trx('subscription_credits')
@@ -237,10 +247,22 @@ export async function syncSubscription({
 		// rounded up so a later credit never gives a cent twice.
 		const sourceAppliedCents = readSourceAppliedCents(creditShare, appliedCents);
 
-		await revokeBeneficiaryAccesses({
+		const creditedAccess = await revokeBeneficiaryAccesses({
 			trx,
 			accessService,
 			subscriptionId: creditShare.subscriptionId,
+		});
+
+		const creditedRow = await trx('subscriptions')
+			.select('provider')
+			.where('id', creditShare.subscriptionId)
+			.first();
+
+		creditedSyncs.push({
+			subscription: creditShare.subscriptionId,
+			provider: creditedRow.provider,
+			status: 'canceled',
+			...creditedAccess,
 		});
 
 		await trx('subscriptions')
@@ -279,6 +301,7 @@ export async function syncSubscription({
 	return {
 		subscription: storedSubscription.id,
 		status: cappedSubscription.status,
+		creditedSyncs,
 		...syncedAccess,
 	};
 }
@@ -788,6 +811,7 @@ export async function closeMissingSubscription({
 	return {
 		subscription: storedSubscription.id,
 		status: 'canceled',
+		creditedSyncs: [],
 		...syncedAccess,
 	};
 }
