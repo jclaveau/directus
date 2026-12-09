@@ -1374,3 +1374,17 @@ Check all of these BEFORE handing over a login to try:
   as `/auth/*` and `AUTH_*`), never read by the retention job. Rejected A
   (named actions in directus_activity) for the retention risk. Rows so far:
   `address_claim`, `address_move`. No build go. Next new choice: 175.
+- **Open at 2026-12-09 end (all unruled, no build go):** 175 (an account
+  whose only address moved away by 173.1 A: A the move may empty it, the front
+  asks an address at next login; B frozen until an admin acts), 173.2
+  (verified address auto-links; C = ask the 173.1 login first, vs a recycled
+  domain), 173.3 (A no reset mail to an unverified address when the account
+  has another credential), 172.1/172.2 (refuse no/null-MX domain and a typo
+  list; DNS timeout refuses with the reason). jean's last challenge: "Didn't we
+  state that Discord SSO should work only for verified emails? If so, Mal and
+  Eve are the same person. If not, we should IMO." It collides with 168.2
+  point 2 (an unverified Discord address is KEPT as verified:false), which is
+  the root of the squat (173) and of 175: if Discord logins required
+  `verified: true`, mal could not claim eve's address, and 173.1/175 would
+  shrink to a password sign-up case. Answer it first, then re-read 168.2.2,
+  173.1, 175. Next new choice: 176.
