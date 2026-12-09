@@ -1387,4 +1387,23 @@ Check all of these BEFORE handing over a login to try:
   the root of the squat (173) and of 175: if Discord logins required
   `verified: true`, mal could not claim eve's address, and 173.1/175 would
   shrink to a password sign-up case. Answer it first, then re-read 168.2.2,
-  173.1, 175. Next new choice: 176.
+  173.1, 175. Answered: jean's recollection was wrong, 168.2.2 and 170 A
+  keep unverified. **176 offered, unruled** (176.1 A refuse a Discord address
+  with verified:false, 403; 176.2 A same for any provider's unvouched address,
+  B Discord only). 176 A would override 168.2.2 and 170 A; squat stays possible
+  via a typed address (password sign-up with verify-email off, account-page
+  add), so 173.1/175 remain unless the unique index covers verified rows only
+  (possible choice 177). Next new choice: 177.
+- **176 → A, both rules (jean 2026-12-09, "way simpler, makes sense for the
+  end user"):** 176.1 A: a Discord login or sign-up whose `verified` is false
+  is refused, 403 FORBIDDEN "Discord hasn't verified <address>. Verify it in
+  Discord, then sign in again."; 176.2 A: same for every provider, any
+  address the provider doesn't vouch for (Microsoft/Yahoo outside their
+  domain list, 170) is refused, 403 "<Provider> doesn't vouch for
+  <address>. Sign in with Google, or with a password.". OVERRIDES 168.2.2
+  (unverified Discord address kept) and 170 A (unvouched address kept
+  unverified + Directus link). No SSO ever writes an unverified address; only
+  a typed one can still be unverified (password sign-up with verify-email off,
+  account-page add), so 173.1 A and 175 stay for those paths only. 177
+  (unique index on verified rows only) not offered yet. No build go. Next new
+  choice: 177.
