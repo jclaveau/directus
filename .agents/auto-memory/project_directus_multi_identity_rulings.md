@@ -1369,3 +1369,8 @@ Check all of these BEFORE handing over a login to try:
   own (`SECURITY_ACTIVITY_RETENTION`, placeholder, unset = kept), excluded
   from both the activity and the revisions tasks; B own table. Next new
   choice: 175.
+- **174 → B, 174.1 moot (jean 2026-12-09):** security events go to a table of
+  their own, `directus_auth_events` (jean's name, domain = authentication,
+  as `/auth/*` and `AUTH_*`), never read by the retention job. Rejected A
+  (named actions in directus_activity) for the retention risk. Rows so far:
+  `address_claim`, `address_move`. No build go. Next new choice: 175.
