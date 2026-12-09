@@ -1358,3 +1358,14 @@ Check all of these BEFORE handing over a login to try:
   address auto-links), 173.3 (no reset mail to an unverified address on an
   account with another credential), the old account left with no address
   (168.2.3). Next new choice: 175.
+- **174 (jean 2026-12-09): leans A** (named actions `address_claim` /
+  `address_move` in directus_activity + revision), B (own table) if A's
+  retention isn't safe. Checked: `schedules/retention.ts` deletes activity by
+  `action` (`run` already has FLOW_LOGS_RETENTION), only when
+  RETENTION_ENABLED; revisions are deleted by REVISIONS_RETENTION through the
+  activity join AND cascade from activity (FK on delete CASCADE);
+  activity.user has no FK (a deleted user leaves its id); REST on
+  /activity and /revisions is read-only. 174.1 offered: A a retention of their
+  own (`SECURITY_ACTIVITY_RETENTION`, placeholder, unset = kept), excluded
+  from both the activity and the revisions tasks; B own table. Next new
+  choice: 175.
