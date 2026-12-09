@@ -1297,3 +1297,11 @@ Check all of these BEFORE handing over a login to try:
 - Unverified, flagged to jean, no answer: a users read permission lacking `email` on
   identities made `readMe` drop EVERY relational field silently, no 403. May be a
   #772 bug.
+- 168, 2026-12-09: jean "mostly agrees" with A (a `directus_user_emails` address row
+  holding primary/verified/unique(lower(address)); identities = proofs pointing at
+  it, `email` FK nullable; the `email` kind goes). Not formally ruled, no build go.
+  168.1: an identity with no address lists under "Sans adresse" (jean agreed).
+  168.2 (instance-wide `AUTH_REQUIRE_EMAIL`, names are placeholders): 1 = A (a
+  sign-up bringing no address refused 403, no account opens), 3 = A (deleting the
+  last address refused). 2 (a link bringing no address) open: jean asked whether
+  Discord with `identify email` can bring none. Next new choice: 169.
