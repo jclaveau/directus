@@ -1312,3 +1312,10 @@ Check all of these BEFORE handing over a login to try:
   asked: unverified-address squatting (9 A unique on unverified rows lets a
   Discord account claiming victim@ block the owner). No build go. Next new
   choice: 170.
+- **Why `verified` exists (jean 2026-12-09):** an address is verified so the app
+  can SEND it mail. A mailbox provider (Microsoft, Yahoo) proves its own addresses
+  by the login itself, no email_verified needed; a non-mailbox provider (Discord)
+  must send email_verified. 170 offered: the microsoft/yahoo presets list the
+  domains they host (VOUCHED_EMAIL_DOMAINS, placeholder) A recommended, since a
+  Microsoft account can sit on a gmail.com address / B trust every address.
+  Next new choice: 171.
