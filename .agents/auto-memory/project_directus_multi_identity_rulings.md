@@ -1319,3 +1319,12 @@ Check all of these BEFORE handing over a login to try:
   domains they host (VOUCHED_EMAIL_DOMAINS, placeholder) A recommended, since a
   Microsoft account can sit on a gmail.com address / B trust every address.
   Next new choice: 171.
+- **170 → A (jean 2026-12-09, "1 => A"):** the microsoft/yahoo presets list the
+  domains their provider hosts; an address there lands verified, any other one
+  lands unverified and Directus mail verifies it. Research the same day: Microsoft
+  has ~180 consumer domains (hotmail|outlook|live|msn|windowslive + country TLDs,
+  webtv.net, passport.com legacy), so a pattern `live.*` over-matches; an exact
+  list is safer. Microsoft documents `xms_edov` as true for an MSA email, but the
+  claims table does not mark it for personal accounts: untested. Yahoo signs up
+  on a foreign address too ("My Email"), its domains include aol.com, cox.net,
+  verizon.net; Yahoo US email_verified unconfirmed. Next new choice: 171.
