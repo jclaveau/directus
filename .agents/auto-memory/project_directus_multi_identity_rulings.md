@@ -1185,7 +1185,12 @@ Check all of these BEFORE handing over a login to try:
 - `AUTH_PROVIDERS="email,<p>"`: `<p>` alone removes the email login (404).
 - `PUBLIC_URL` absolute.
 - `AUTH_<P>_MODE=cookie` for a front reading the refresh cookie. Missed again here:
-  the login came back "The refresh token is required".
+  the login came back "The refresh token is required". With a preset it is the
+  default only from `4f7617c055` (166 B): a dist copied by hand into the app is
+  undone by `pnpm install` until a push rebuilds the `-dist` branch.
+- Register 4 redirect URIs in each provider console: `/auth/login/<p>/callback`,
+  `/auth/reauthenticate/<p>/callback`, `/users/me/identities/<p>/callback`,
+  `/users/register/<p>/callback`.
 - Front and Api same-site, else the link start gets 403
   ([[reference_firefox_cookie_partition_localhost_vs_127]], in `~/.agents`).
 
@@ -1283,6 +1288,12 @@ Check all of these BEFORE handing over a login to try:
   redirect, `mode: 'session'`) need `AUTH_<P>_MODE="session"` set back. Rejected
   A: keep the Api default `session`, each consumer sets `cookie`.
   Next new choice: 167.
+- 167, offered 2026-12-09, unwritten, unanswered: Apple and Microsoft presets.
+  Unchecked: Apple posts its callback and wants a signed client secret; Microsoft's
+  `common` endpoint answers a per-tenant issuer openid-client may refuse.
+- Asked 2026-12-09, unanswered: what a primary identity with no address does (should
+  its star be greyed?). The same day jean was asked to guard the primary change
+  with a proof, in error: "157 = A checked" exempts it. Don't re-raise that one.
 - Unverified, flagged to jean, no answer: a users read permission lacking `email` on
   identities made `readMe` drop EVERY relational field silently, no 403. May be a
   #772 bug.
