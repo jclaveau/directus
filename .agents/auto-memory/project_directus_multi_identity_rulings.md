@@ -1307,5 +1307,8 @@ Check all of these BEFORE handing over a login to try:
   link, sign-up); an unverified Discord address is KEPT, as an address with
   `verified: false` (Discord doesn't vouch, Directus' own mail verifies it, 20 A).
   This overturns 93 B' (`toVouchedEmail` dropping the unproven address) and makes
-  2 A moot. 169 offered: where the null refusal is set, A discord preset
-  REQUIRE_EMAIL (recommended) / B instance env. Next new choice: 170.
+  2 A moot. 169 = A (jean 2026-12-09): the discord preset sets REQUIRE_EMAIL
+  (placeholder name), rejected B instance env; github's preset doesn't. Open,
+  asked: unverified-address squatting (9 A unique on unverified rows lets a
+  Discord account claiming victim@ block the owner). No build go. Next new
+  choice: 170.
