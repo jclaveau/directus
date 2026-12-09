@@ -1339,3 +1339,22 @@ Check all of these BEFORE handing over a login to try:
   only mail-sending features wait for the link. B (403 EMAIL_UNVERIFIED until
   clicked) rejected: a mistyped address would lock the user out. Next: 172
   (refuse domains with no/null MX, typo hints).
+- **173.1 → A with reserves (jean 2026-12-09):** a vouched proof (SSO
+  email_verified, or a link click) of an address another account holds
+  UNVERIFIED does not open an account at once. The Api answers 409
+  (placeholder `ADDRESS_ON_OTHER_ACCOUNT`, the account's providers, a signed
+  single-use `pending` proof ~5 min). Either eve logs in to that account with
+  one of its credentials → the proving identity joins it, the address turns
+  verified; or she can't → a CONFIRM dialog explains and proposes a new
+  account, with a link to mail the instance's contact address if she wants
+  neither; on confirm the address leaves the old account (owner notified) and
+  her account opens through the normal onboarding. Any other credential counts
+  for the login (not only a "verified identity": verified lives on addresses).
+  Why: pre-account takeover (a squatter keeps his Discord login on an account
+  the victim would join); jean's earlier idea (log in + verify on any match)
+  rejected for that reason. Security events (claim, move) must be logged for
+  admins handling disputes: 174 offered (A: named actions in
+  directus_activity + revision, B: own table). Unruled: 173.2 (verified
+  address auto-links), 173.3 (no reset mail to an unverified address on an
+  account with another credential), the old account left with no address
+  (168.2.3). Next new choice: 175.
