@@ -3,12 +3,15 @@ import {
 	defineBundleApi,
 } from '@directus/extensions-sdk/scalabus';
 
+// Choice 166 B: MODE "cookie", the login callback sets the refresh-token cookie
+// a front's refresh reads; the Data Studio's login needs MODE="session" set back
 export default defineBundleApi([
 	defineAuthProviderPreset('google', {
 		PROTOCOL: 'openid',
 		ISSUER_URL: 'https://accounts.google.com',
 		LABEL: 'Google',
 		ICON: 'google',
+		MODE: 'cookie',
 	}),
 	// Point 133 A: Discord vouches for the email by its `verified` flag
 	defineAuthProviderPreset('discord', {
@@ -22,5 +25,6 @@ export default defineBundleApi([
 		EMAIL_VERIFIED_KEY: 'verified',
 		LABEL: 'Discord',
 		ICON: 'discord',
+		MODE: 'cookie',
 	}),
 ]);

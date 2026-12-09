@@ -14,6 +14,7 @@ describe('bundle api', () => {
 						ISSUER_URL: 'https://accounts.google.com',
 						LABEL: 'Google',
 						ICON: 'google',
+						MODE: 'cookie',
 					},
 				},
 				{
@@ -30,6 +31,7 @@ describe('bundle api', () => {
 						EMAIL_VERIFIED_KEY: 'verified',
 						LABEL: 'Discord',
 						ICON: 'discord',
+						MODE: 'cookie',
 					},
 				},
 			],

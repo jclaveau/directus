@@ -1277,7 +1277,12 @@ Check all of these BEFORE handing over a login to try:
 - **165 A (jean 2026-12-09), consumer-side:** the primary identity button is a
   star (filled on the primary row, outlined on hover elsewhere), not a radio.
   Its tooltip says emails go to that identity's address.
-  Next new choice: 166.
+- **166 B (jean 2026-12-09):** the google and discord presets set `MODE: 'cookie'`,
+  since a preset exists to lighten consumer config and a front reads the
+  refresh-token cookie. Cost accepted: the Data Studio's SSO links (whole-page
+  redirect, `mode: 'session'`) need `AUTH_<P>_MODE="session"` set back. Rejected
+  A: keep the Api default `session`, each consumer sets `cookie`.
+  Next new choice: 167.
 - Unverified, flagged to jean, no answer: a users read permission lacking `email` on
   identities made `readMe` drop EVERY relational field silently, no 403. May be a
   #772 bug.
