@@ -1303,5 +1303,9 @@ Check all of these BEFORE handing over a login to try:
   168.1: an identity with no address lists under "Sans adresse" (jean agreed).
   168.2 (instance-wide `AUTH_REQUIRE_EMAIL`, names are placeholders): 1 = A (a
   sign-up bringing no address refused 403, no account opens), 3 = A (deleting the
-  last address refused). 2 (a link bringing no address) open: jean asked whether
-  Discord with `identify email` can bring none. Next new choice: 169.
+  last address refused). 2 ruled by jean: Discord `email: null` is REFUSED (login,
+  link, sign-up); an unverified Discord address is KEPT, as an address with
+  `verified: false` (Discord doesn't vouch, Directus' own mail verifies it, 20 A).
+  This overturns 93 B' (`toVouchedEmail` dropping the unproven address) and makes
+  2 A moot. 169 offered: where the null refusal is set, A discord preset
+  REQUIRE_EMAIL (recommended) / B instance env. Next new choice: 170.
