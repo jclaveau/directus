@@ -1328,3 +1328,14 @@ Check all of these BEFORE handing over a login to try:
   claims table does not mark it for personal accounts: untested. Yahoo signs up
   on a foreign address too ("My Email"), its domains include aol.com, cox.net,
   verizon.net; Yahoo US email_verified unconfirmed. Next new choice: 171.
+- **Mandatory = an address that receives mail (jean 2026-12-09):** personal
+  accounts are not required; any provider account type (Microsoft work/school
+  included) is fine. Vouched (provider hosts the mailbox, tenant-verified domain
+  via xms_edov, or provider email_verified) → verified true; otherwise verified
+  false + Directus link; no address → refused. Microsoft then needs ISSUER_URL
+  `common` + per-tenant `iss` check (`{tenantid}` template); whether xms_edov
+  covers personal accounts (making the domain list moot) is untested.
+- **171 → A:** an account whose only address is unverified signs in at once;
+  only mail-sending features wait for the link. B (403 EMAIL_UNVERIFIED until
+  clicked) rejected: a mistyped address would lock the user out. Next: 172
+  (refuse domains with no/null MX, typo hints).
