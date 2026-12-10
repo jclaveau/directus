@@ -1407,3 +1407,15 @@ Check all of these BEFORE handing over a login to try:
   account-page add), so 173.1 A and 175 stay for those paths only. 177
   (unique index on verified rows only) not offered yet. No build go. Next new
   choice: 177.
+- **177 → A (jean 2026-12-10):** 170's domain list generalizes to every
+  provider: `AUTH_<P>_VOUCHED_EMAIL_DOMAINS` (placeholder) lists the domains
+  the admin trusts that IdP for; an address there lands verified even without
+  email_verified (an organization's own Keycloak/Shibboleth OIDC), any other
+  unvouched address is refused per 176.2 A. Rejected B: one
+  `AUTH_<P>_TRUST_EMAIL` flag trusting every address (a student's gmail set in
+  the university profile would land verified, unproven). Org coverage under
+  176.2 A: Google Workspace via email_verified, Entra work/school via
+  xms_edov (untested; optional claim to request; Microsoft may strip
+  unverified-domain emails for multi-tenant apps, from memory). No build go.
+  178 = unique index on verified rows only, not offered yet. Next new
+  choice: 179.
