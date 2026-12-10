@@ -1419,3 +1419,18 @@ Check all of these BEFORE handing over a login to try:
   unverified-domain emails for multi-tenant apps, from memory). No build go.
   178 = unique index on verified rows only, not offered yet. Next new
   choice: 179.
+- **179.1 → A (jean 2026-12-10):** an address added on the account page
+  writes NO row until its link is clicked: the add (placeholder POST
+  `/users/me/emails`) answers 204 and mails a link carrying the address
+  signed; the click (placeholder `/users/me/emails/verify`) writes the row
+  verified. Sign-up keeps 171 A (in at once on an unverified address, jean:
+  faster activation, AARRR). Rejected B: no add until the sign-up address is
+  verified (a sign-up typo like lea@gmail.fr could never be fixed). With 176 A,
+  the only unverified rows left come from a password sign-up while
+  public_registration_verify_email is off. Consequences, not ruled: 178 drops
+  out (9 A suffices, no pending row to collide with); the click runs 173.1 A
+  when another account holds the address unverified, 173.2 when verified;
+  173.3, 175, 172 stay for the sign-up path only. Offered as 180, not written:
+  the click re-checks the current rows (address removed, or moved to another
+  account since the mail), never trusting the link alone. No build go. Next
+  new choice: 180.
