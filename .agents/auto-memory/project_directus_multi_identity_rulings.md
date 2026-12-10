@@ -1443,3 +1443,13 @@ Check all of these BEFORE handing over a login to try:
   Still unwritten: 180 (the link click re-checks the current rows), and a
   possible anti-enumeration choice (204 + a mail instead of the 400). Next
   new choice: 180.
+- **173.2.1 → A (jean 2026-12-10), overturns Linking B for this case:** a
+  vouched SSO login (176 A: provider claim proven, never configurable) whose
+  address another account holds VERIFIED links the new identity to that
+  account and logs in, no 409/login step. jean: providers work only with
+  verified emails, so both sides proved the mailbox. A recycled address gets
+  no more than a reset already gives. The link writes `identity_link` to
+  directus_auth_events and mails the account's other verified addresses.
+  An address held UNVERIFIED still goes through 173.1 A. Rejected B: 409 and
+  one login first. 173.2.2 (does 177's admin domain list count as vouching
+  for this link? nOAuth risk) rewritten with full premises, unruled.
