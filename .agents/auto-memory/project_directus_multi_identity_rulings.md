@@ -1474,3 +1474,16 @@ Check all of these BEFORE handing over a login to try:
   please." The list = AUTH_PROVIDERS minus the refusing one; "or with a
   password" only when public_registration is on; no other way in → jean's
   text alone, without the parenthesis. Next new choice: 180.
+- **181 (jean 2026-12-10): one rule for sign-up, login and link: an
+  unvouched address counts as no address, AUTH_<P>_REQUIRE_EMAIL
+  (placeholder) decides.** 181.1 A (= the 176.1 A reading): flag on → a
+  login of a known identity whose provider now sends an unvouched address is
+  refused 403 ADDRESS_NOT_VOUCHED, like a sign-up; rejected B (logged in,
+  address skipped) — jean: one strict rule, Discord verified false is rare.
+  181.2 A: flag off → in like an account with no address (identity email
+  null), the unvouched address never written to directus_user_emails, on
+  sign-up and login alike; rejected B (403 while no email at all gets in).
+  Open, flagged: with "Mandatory = an address that receives mail" and 182 A
+  every preset could set REQUIRE_EMAIL, so does the flag stay at all? 182
+  (GitHub /user/emails, 9 B back, A recommended) unruled. 180 stays the
+  link-click re-check. Next new choice: 183.
