@@ -1434,3 +1434,12 @@ Check all of these BEFORE handing over a login to try:
   the click re-checks the current rows (address removed, or moved to another
   account since the mail), never trusting the link alone. No build go. Next
   new choice: 180.
+- **178 → A = keep 9 A (jean 2026-12-10):** unique(lower(address)) on every
+  directus_user_emails row, verified or not. jean: two accounts able to log
+  in with the same address is a dead end. A password sign-up on an address
+  another account holds unverified gets the 400 RECORD_NOT_UNIQUE; eve takes
+  it back by a proof (Google login, or an add from the account page per
+  179.1 A), which runs 173.1 A. Rejected B: unique on verified rows only.
+  Still unwritten: 180 (the link click re-checks the current rows), and a
+  possible anti-enumeration choice (204 + a mail instead of the 400). Next
+  new choice: 180.
