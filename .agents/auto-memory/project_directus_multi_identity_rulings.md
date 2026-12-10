@@ -1453,3 +1453,15 @@ Check all of these BEFORE handing over a login to try:
   An address held UNVERIFIED still goes through 173.1 A. Rejected B: 409 and
   one login first. 173.2.2 (does 177's admin domain list count as vouching
   for this link? nOAuth risk) rewritten with full premises, unruled.
+- **177.2 → A (jean 2026-12-10), overturns 177 A:** no admin domain list
+  (`AUTH_<P>_VOUCHED_EMAIL_DOMAINS` dropped). An SSO address is the
+  provider's own proof or nothing; a Keycloak with "Verify email" off and an
+  editable email gets 176.2's 403, the admin's fix being Keycloak-side
+  ("Verify email" on, or LDAP "Trust Email" + read-only email). Moots 173.2.2
+  and the 177 hole (a user claiming another's address first). jean's text
+  for the refusal: "univ doesn't vouch for ana@univ.edu. Sign in with an
+  external provider that verified your email, please." Open as 177.2.1: the
+  browser flow only carries `?reason=<code>` (sso-auth-router.ts), so the
+  login page never shows the message under FORBIDDEN: own code (placeholder
+  ADDRESS_NOT_VOUCHED) recommended; 177.2.2: name the instance's other
+  providers + password in the text, recommended. Next new choice: 180.
