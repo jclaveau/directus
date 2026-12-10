@@ -1465,3 +1465,12 @@ Check all of these BEFORE handing over a login to try:
   login page never shows the message under FORBIDDEN: own code (placeholder
   ADDRESS_NOT_VOUCHED) recommended; 177.2.2: name the instance's other
   providers + password in the text, recommended. Next new choice: 180.
+- **177.2.1 → A, 177.2.2 → A (jean 2026-12-10):** the unvouched-address
+  refusal gets its own error code (placeholder ADDRESS_NOT_VOUCHED, 403), so
+  the browser flow's `?reason=` names it and the login page shows its own
+  text, not FORBIDDEN's generic one. The text names the ways in, built from
+  the config: "univ doesn't vouch for ana@univ.edu. Sign in with an external
+  provider that verified your email (Google, Discord) or with a password,
+  please." The list = AUTH_PROVIDERS minus the refusing one; "or with a
+  password" only when public_registration is on; no other way in → jean's
+  text alone, without the parenthesis. Next new choice: 180.
