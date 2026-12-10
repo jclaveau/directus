@@ -1487,10 +1487,17 @@ Check all of these BEFORE handing over a login to try:
   every preset could set REQUIRE_EMAIL, so does the flag stay at all? 182
   (GitHub /user/emails, 9 B back, A recommended) unruled. 180 stays the
   link-click re-check. Next new choice: 183.
-- **182, leans A, not ruled (jean 2026-12-10, "I tyend to A"):** the github
-  preset reads `/user/emails` (primary + verified address, never the noreply
-  one; option name `EMAILS_URL` is a placeholder). jean asked "do you ask for
-  the email scope in this case?", unanswered at this handoff: yes under A,
-  `AUTH_GITHUB_SCOPE` = `read:user user:email` (choice-182.feature). The
-  `/user/emails` fields are from memory, check on a real GitHub login before
-  building.
+- **182 → A (jean 2026-12-10): GitHub proves its addresses through
+  /user/emails (9 B back, 9 C dropped).** The github preset sets
+  `AUTH_GITHUB_EMAILS_URL` (placeholder, a new generic oauth2 option) to
+  https://api.github.com/user/emails and `AUTH_GITHUB_SCOPE` to
+  `read:user user:email`; Directus takes the address flagged primary and
+  verified, never the users.noreply.github.com one (receives no mail). The
+  consent screen asks ana to share their addresses; declined → no proof, so
+  181 applies (REQUIRE_EMAIL on → 403 ADDRESS_NOT_VOUCHED, off → in with no
+  address). The preset can now set REQUIRE_EMAIL like discord's. Unverified:
+  the /user/emails fields, the noreply row, Directus's default oauth2 scope
+  and whether GitHub refuses an unknown `email` scope: check on a real
+  GitHub login before building. Rejected B (keep 9 C: GitHub accounts have
+  no address). Still open: does REQUIRE_EMAIL stay at all. Next new choice:
+  183.
