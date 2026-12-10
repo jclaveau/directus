@@ -1487,3 +1487,10 @@ Check all of these BEFORE handing over a login to try:
   every preset could set REQUIRE_EMAIL, so does the flag stay at all? 182
   (GitHub /user/emails, 9 B back, A recommended) unruled. 180 stays the
   link-click re-check. Next new choice: 183.
+- **182, leans A, not ruled (jean 2026-12-10, "I tyend to A"):** the github
+  preset reads `/user/emails` (primary + verified address, never the noreply
+  one; option name `EMAILS_URL` is a placeholder). jean asked "do you ask for
+  the email scope in this case?", unanswered at this handoff: yes under A,
+  `AUTH_GITHUB_SCOPE` = `read:user user:email` (choice-182.feature). The
+  `/user/emails` fields are from memory, check on a real GitHub login before
+  building.
