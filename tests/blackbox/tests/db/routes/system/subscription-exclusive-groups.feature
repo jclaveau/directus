@@ -37,8 +37,8 @@ Feature: A payer runs one subscription of each group, and one of each plan in no
       | id          | email                 | token           |
       | <payer_386> | payer-386@example.com | payer-386-token |
     And the rows of subscription_exclusive_groups:
-      | id  | name |
-      | 386 | Team |
+      | id  | name    |
+      | 386 | Team386 |
     And the rows of subscription_plans:
       | id  | code | name | policy   | amount | currency | interval    | exclusive_group |
       | 386 | p386 | Pro  | <pol386> | 0.10   | EUR      | {"years":1} | 386             |
@@ -54,7 +54,7 @@ Feature: A payer runs one subscription of each group, and one of each plan in no
       | payload:                        |     - message: >-                     |
       |   plan: m387                    |         Invalid payload. Subscription |
       |   provider: stripe              |         388 of the payer already runs |
-      |   redirect_url: >-              |         in exclusive group "Team".    |
+      |   redirect_url: >-              |         in exclusive group "Team386". |
       |     https://shop.example.com/ok |       extensions:                     |
       |                                 |         code: INVALID_PAYLOAD         |
 
@@ -63,8 +63,8 @@ Feature: A payer runs one subscription of each group, and one of each plan in no
       | id       | name         |
       | <pol391> | Checkout 391 |
     And the rows of subscription_exclusive_groups:
-      | id  | name |
-      | 391 | Team |
+      | id  | name    |
+      | 391 | Team391 |
     Then these requests get these responses:
       | request                         | response                                  |
       | method: POST                    | code: 400                                 |+
@@ -87,9 +87,9 @@ Feature: A payer runs one subscription of each group, and one of each plan in no
       | id          | email                 | token           |
       | <payer_401> | payer-401@example.com | payer-401-token |
     And the rows of subscription_exclusive_groups:
-      | id  | name   |
-      | 401 | Team   |
-      | 402 | Gamers |
+      | id  | name      |
+      | 401 | Team401   |
+      | 402 | Gamers402 |
     And the rows of subscription_plans:
       | id  | code | name | policy   | amount | currency | interval    | exclusive_group |
       | 401 | p401 | Pro  | <pol401> | 0.10   | EUR      | {"years":1} | 401             |
