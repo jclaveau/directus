@@ -1545,3 +1545,19 @@ Check all of these BEFORE handing over a login to try:
   does the verifying request itself. Rejected B: the click alone verifies.
   Doesn't settle 175 (the SSO path uses no verify link), still open. No build
   go. Next new choice: 186.
+- **175 → A (jean 2026-12-11):** when 173.1 A's "not my account" takes the old
+  account's only address, the address moves and the account keeps none
+  (168.2.3 still refuses a user deleting their own last one).
+  - Old owner still logged in: the profile page opens and can't be closed, nor
+    its error message, until a new address is added.
+  - Old owner logged out: can't log in again; signs up anew and files a
+    dispute with the admins, who give the old account its address back.
+  - So a sign-up event is needed in `directus_auth_events` too (which account
+    registered with which address, when), next to `address_claim` /
+    `address_move`. Read from jean's "subscription event"; name not ruled.
+  - Claude's readings, told to jean, not confirmed: "added" = its link clicked
+    (179.1 writes no row before); log out stays possible; no blocking page
+    when the account still has an SSO login (181.2 A allows no address).
+  - Rejected B: refused until an admin acts. To write as 186: the admin's
+    side of the dispute (the new account holds the address by then, unique).
+  No build go. Next new choice: 186.
