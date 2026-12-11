@@ -1531,3 +1531,17 @@ Check all of these BEFORE handing over a login to try:
   password-only account resets as before (point 1 A). Rejected B: 204 and no
   mail, the owner is stuck. No build go. Still open: 175, 180, 184, 172.1,
   172.2, the `email: null` text. Next new choice: 185.
+- **185 → A (jean 2026-12-11, jean's idea):** a mailed verify link (sign-up and
+  account-page add) proves the mailbox only, so it also needs the ACCOUNT: a
+  session of that same account already open in the browser is enough, else the
+  page asks for its password (or a login with one of its providers). A session
+  of another account doesn't count. Today both links
+  (`GET /users/register/verify-email`, `GET /users/identities/verify-email`)
+  verify on the token alone: a typo'd address's real owner who clicks verifies
+  the stranger's account, then 173.2.1 A joins their Google to it, even with
+  `public_registration_verify_email` on. Password reset is out of scope (the
+  password is forgotten by design). To build with care: a strict SameSite
+  session cookie is withheld on the click from a mail, so the opened page
+  does the verifying request itself. Rejected B: the click alone verifies.
+  Doesn't settle 175 (the SSO path uses no verify link), still open. No build
+  go. Next new choice: 186.
