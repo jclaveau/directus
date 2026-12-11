@@ -1,6 +1,6 @@
 ---
 name: project_directus_multi_identity_rulings
-description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (its rulings built through 68 A; merged into #772 as 9c923a70ed 2026-12-02); 37 B + 38 A built in #772 (head bc5f5cdd42, 100%); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes; rounds of 2026-12-09/11 (172-186: verified-address, dispute, verify-link, sign-up rules, none built) at the end of the file, 184 and 187 closed
+description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (its rulings built through 68 A; merged into #772 as 9c923a70ed 2026-12-02); 37 B + 38 A built in #772 (head bc5f5cdd42, 100%); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes; rounds of 2026-12-09/11 (172-186: verified-address, dispute, verify-link, sign-up rules, built 2026-12-11, not pushed) at the end of the file, 184 and 187 closed
 metadata:
   type: project
   repeated_on: [2026-12-08]
@@ -1644,6 +1644,20 @@ Check all of these BEFORE handing over a login to try:
   "No build go" notes above are lifted. Local only: commits, no push, no CI,
   review instance left running. The local review database already applied the old
   `20261127A` migration, so the rewritten one does not rerun there by itself.
-  Names settled for the build (tables, endpoints, error codes, mail links) are in
-  `contract.md`, in the scratchpad of session `02554b23` under `/tmp/claude-1000/`;
-  read it before naming anything. Once the code is in, the code wins.
+- **Built 2026-12-11, local commits `868216f54a` → `22a57dc39a`, not pushed.**
+  168 → 187 are in the code, the code is the reference for names. Where:
+  `api/src/services/address-proofs.ts` (add, verify, claim, register, move),
+  `user-emails.ts`, `api/src/auth/utils/address-errors.ts` (every refusal text),
+  tables `directus_user_emails` and `directus_auth_events`.
+  Names settled while building, not ruled by jean: the event `address_register`,
+  `AUTH_EMAIL_CHECK_DOMAIN`, `AUTH_<P>_EMAILS_URL`, the error codes
+  `ADDRESS_NOT_VOUCHED`, `ADDRESS_NOT_SENT`, `ADDRESS_ON_OTHER_ACCOUNT`,
+  `ACCOUNT_LOGIN_REQUIRED`, and `$CURRENT_USER.emails.verified_address` (was
+  `identities.verified_email`).
+  Behaviour to keep in mind: the migration leaves every address unverified, SSO
+  ones included, until the next vouched login. A provider with
+  `AUTH_<P>_REQUIRE_VERIFIED_EMAIL=false` never writes an address.
+  Not proven yet: no blackbox feature has run, their statement counts wait for
+  the first CI run (`tests/blackbox/copy-statement-counts.mjs <ci-log>`), and
+  182 was never tried against a real GitHub login. Not built: 167 (Apple and
+  Microsoft presets) and Yahoo.
