@@ -84,5 +84,5 @@ line appended below.
 - [Derived branches regenerate themselves](project_scalabus_derived_branches.md) — never hand-edit `*-dist` / `ci-dialect-*`
 - [Worktrees share the main tree's node_modules](project_directus_worktree_shared_node_modules.md) — cross-package tests resolve from the main tree's branch
 
-## app (3) — Vue dashboard component quirks
+## app (4) — Vue dashboard component quirks
 `.agents/auto-memory/index/app.md`
