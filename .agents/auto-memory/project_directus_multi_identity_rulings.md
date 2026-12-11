@@ -1573,3 +1573,14 @@ Check all of these BEFORE handing over a login to try:
   (`ADDRESS_NOT_SENT`, placeholder), as the SSO redirect carries only
   `?reason=<CODE>`; a server warning naming the provider and its scope, as a
   scope without `email` gives every user this text. No build go.
+- **172.1 → A, 172.3 → A (jean 2026-12-11):** `POST /users/register/email`
+  refuses, 400 INVALID_PAYLOAD, a domain that can't receive mail (doesn't
+  exist, null MX, or no MX); told to jean: a domain receiving on its A record
+  alone is refused too. A DNS server that doesn't answer refuses with 503
+  SERVICE_UNAVAILABLE and the reason, never lets in silently. Off switch
+  `AUTH_EMAIL_CHECK_DOMAIN` (placeholder, true by default). Already there:
+  Joi's `email()` refuses an unknown ending (`gmail.con`), and
+  `public_registration_email_filter` lets an admin block a domain by hand. The
+  app's register form shows INVALID_PAYLOAD as "Wrong username or password":
+  it must show the reason. 172.2 A (typo list, gamil.com) found weak by jean,
+  who offers a "retype email" field instead: open. No build go.
