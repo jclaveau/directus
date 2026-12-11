@@ -21,6 +21,10 @@ import {
 	refuseSubscriptionInvoiceWrite,
 	refuseSubscriptionStateUpdate,
 } from './plans/refuse-direct-writes.js';
+import {
+	copyJoinedExclusiveGroup,
+	fillExclusiveGroupCopy,
+} from './plans/exclusive-group-copy.js';
 import { enqueueReconcile } from './sync/enqueue-reconcile.js';
 import { runSyncBatch } from './sync/run-sync-batch.js';
 import { mountRawBody } from './webhook/mount-raw-body.js';
@@ -28,6 +32,7 @@ import { mountRawBody } from './webhook/mount-raw-body.js';
 vi.mock('./members/revoke-deleted-beneficiary-accesses.js');
 vi.mock('./members/stored-exchange-rates.js');
 vi.mock('./members/subscription-chain.js');
+vi.mock('./plans/exclusive-group-copy.js');
 vi.mock('./plans/refuse-direct-writes.js');
 vi.mock('./sync/enqueue-reconcile.js');
 vi.mock('./sync/run-sync-batch.js');
@@ -181,7 +186,50 @@ describe('subscriptionsHook', () => {
 			['subscription_credits.items.update', expect.any(Function)],
 			['subscription_exchange_rates.items.delete', expect.any(Function)],
 			['subscription_credits.items.delete', expect.any(Function)],
+			['subscriptions.items.create', expect.any(Function)],
 		]);
+	});
+
+	test('a plan joining a group updates through the services', async () => {
+		const filter = vi.fn();
+		const itemsService = { updateMany: vi.fn().mockResolvedValue([4]) };
+
+		const ItemsService = vi.fn(function () {
+			return itemsService;
+		});
+
+		(subscriptionsHook.config as (...args: unknown[]) => void)(
+			{ filter, init: vi.fn(), schedule: vi.fn() },
+			{
+				env: { MAX_PAYLOAD_SIZE: '1mb' },
+				database: 'database',
+				services: { ItemsService },
+				validateAccess: vi.fn(),
+			},
+		);
+
+		await filter.mock.calls[1]?.[1](
+			[{ data: { exclusive_group: 2 }, keys: [1] }],
+			{},
+			{ database: 'filter database', schema: 'schema', accountability: null },
+		);
+
+		expect(await vi.mocked(copyJoinedExclusiveGroup).mock.calls[0]?.[2](
+			'subscriptions',
+			[4],
+			{ exclusive_group_copy: 2 },
+		)).toEqual([4]);
+
+		expect(ItemsService).toHaveBeenCalledWith('subscriptions', {
+			knex: 'filter database',
+			schema: 'schema',
+		});
+
+		expect(itemsService.updateMany).toHaveBeenCalledWith(
+			[4],
+			{ exclusive_group_copy: 2 },
+			{ emitEvents: false },
+		);
 	});
 
 	test('a beneficiary delete checks the access, then revokes', async () => {
@@ -375,6 +423,23 @@ describe('subscriptionsHook', () => {
 			[[{ data: { amount: 12 }, keys: [1] }], 'filter database'],
 		],
 		[
+			'subscription_plans.items.update',
+			1,
+			[{ data: { exclusive_group: 2 }, keys: [1] }],
+			{
+				action: 'update',
+				collection: 'subscription_plans',
+				primaryKeys: [1],
+				fields: ['exclusive_group'],
+			},
+			copyJoinedExclusiveGroup,
+			[
+				[{ data: { exclusive_group: 2 }, keys: [1] }],
+				'filter database',
+				expect.any(Function),
+			],
+		],
+		[
 			'subscription_managers.items.delete',
 			2,
 			[1],
@@ -504,6 +569,14 @@ describe('subscriptionsHook', () => {
 			{ action: 'delete', collection: 'subscription_credits' },
 			refuseCreditWrite,
 			[],
+		],
+		[
+			'subscriptions.items.create',
+			17,
+			[{ data: { plan: 2 } }],
+			{ action: 'create', collection: 'subscriptions' },
+			fillExclusiveGroupCopy,
+			[[{ data: { plan: 2 } }], 'filter database'],
 		],
 	] as const;
 

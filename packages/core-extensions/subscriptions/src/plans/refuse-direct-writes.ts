@@ -261,6 +261,18 @@ export function refuseSubscriptionStateUpdate(
 		});
 	}
 
+	// A copy set to null would escape the one-running-per-group index.
+	const isChangingGroupCopy = updateEntries.some((updateEntry) => {
+		return 'data' in updateEntry
+			&& 'exclusive_group_copy' in updateEntry.data;
+	});
+
+	if (isChangingGroupCopy) {
+		throw new InvalidPayloadError({
+			reason: '"exclusive_group_copy" of a subscription follows its plan',
+		});
+	}
+
 	return updateEntries;
 }
 

@@ -1,5 +1,6 @@
 import { defineHook } from '@directus/extensions-sdk/scalabus';
 import type {
+	CreateEntries,
 	EventContext,
 	ExtensionAccessCheck,
 	PrimaryKey,
@@ -28,6 +29,10 @@ import {
 	refuseSubscriptionInvoiceWrite,
 	refuseSubscriptionStateUpdate,
 } from './plans/refuse-direct-writes.js';
+import {
+	copyJoinedExclusiveGroup,
+	fillExclusiveGroupCopy,
+} from './plans/exclusive-group-copy.js';
 import { syncExchangeRates } from './members/stored-exchange-rates.js';
 import { refuseResumedSeatDelete } from './members/subscription-chain.js';
 import { createProviders } from './providers/create-providers.js';
@@ -168,10 +173,19 @@ export const subscriptionsHook = defineHook(
 				);
 
 				await refusePlanStatusUpdate(updateEntries, filterContext.database);
+				await refuseFrozenPlanUpdate(updateEntries, filterContext.database);
 
-				return await refuseFrozenPlanUpdate(
+				// Services, not knex: pg's refusal reaches the caller translated.
+				return await copyJoinedExclusiveGroup(
 					updateEntries,
 					filterContext.database,
+					async (itemCollection, itemKeys, itemData) => {
+						return await new services.ItemsService(itemCollection, {
+							knex: filterContext.database,
+							schema: filterContext.schema!,
+						})
+							.updateMany(itemKeys, itemData, { emitEvents: false });
+					},
 				);
 			},
 		);
@@ -376,6 +390,21 @@ export const subscriptionsHook = defineHook(
 				'delete',
 				refuseCreditWrite,
 			),
+		);
+
+		filter<CreateEntries>(
+			'subscriptions.items.create',
+			async (createEntries, _eventMeta, filterContext) => {
+				await validateWriteAccess(
+					{ action: 'create', collection: 'subscriptions' },
+					filterContext,
+				);
+
+				return await fillExclusiveGroupCopy(
+					createEntries,
+					filterContext.database,
+				);
+			},
 		);
 
 		schedule(SYNC_BATCH_CRON, async () => {

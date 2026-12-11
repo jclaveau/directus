@@ -308,6 +308,17 @@ describe('refuseSubscriptionStateUpdate', () => {
 		}));
 	});
 
+	test.each([
+		[{ exclusive_group_copy: null }],
+		[{ exclusive_group_copy: 2 }],
+	])('refuses writing %j', (subscriptionData) => {
+		expect(() => {
+			refuseSubscriptionStateUpdate([{ data: subscriptionData, keys: [1] }]);
+		}).toThrow(new InvalidPayloadError({
+			reason: '"exclusive_group_copy" of a subscription follows its plan',
+		}));
+	});
+
 	test('passes any other field', () => {
 		expect(refuseSubscriptionStateUpdate([
 			{ data: { user_updated: 'user-1' }, keys: [1] },
