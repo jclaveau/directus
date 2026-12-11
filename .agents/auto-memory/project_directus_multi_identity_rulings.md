@@ -1515,3 +1515,19 @@ Check all of these BEFORE handing over a login to try:
   its provider proves one, or the admin sets false. Offered, unruled: the
   `email: null` text "Discord sent no email address. Add one in Discord and
   verify it, then sign in again." No build go. Next new choice: 184.
+- **173.3 → A, through 173.1's flow (jean 2026-12-11):** a password reset asked
+  on an address held UNVERIFIED by an account that has another credential never
+  resets that account at once. `/auth/password/request` still answers 204, with
+  no hint. The MAIL itself (jean's point: whoever reads it owns the mailbox)
+  names the other provider and offers both ways: log in with it (the account is
+  theirs: the address turns verified, then the reset goes through), or open a
+  new account with the address, which leaves the old account (owner notified);
+  no second validation mail. Neutral wording, never "you are being hacked": a
+  typo or a lost Discord account looks the same. Events `address_claim` and
+  `address_move` in `directus_auth_events`. The links re-check the rows when
+  used, the 409 `ADDRESS_ON_OTHER_ACCOUNT` + `pending` staying for a
+  credential added after the mail. Accepted limit: an owner who lost the other
+  credential gets a new account, only an admin recovers the old one. A
+  password-only account resets as before (point 1 A). Rejected B: 204 and no
+  mail, the owner is stuck. No build go. Still open: 175, 180, 184, 172.1,
+  172.2, the `email: null` text. Next new choice: 185.
