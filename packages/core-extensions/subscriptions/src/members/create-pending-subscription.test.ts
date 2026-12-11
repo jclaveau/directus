@@ -3,6 +3,9 @@ import { oneLine } from '@directus/utils';
 import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
+import {
+	addExclusiveGroupTable,
+} from '../migrations/add-exclusive-group-table.js';
 import { addExclusiveGroups } from '../migrations/add-exclusive-groups.js';
 import {
 	createSubscriptionTables,
@@ -11,15 +14,15 @@ import {
 	createPendingSubscription,
 	readInsertedId,
 } from './create-pending-subscription.js';
-import { refuseRunningGroupRow } from './refuse-running-group.js';
+import { refuseSecondRunningRow } from './refuse-running-row.js';
 
-vi.mock('./refuse-running-group.js', async (importOriginal) => {
+vi.mock('./refuse-running-row.js', async (importOriginal) => {
 	const actualModule = await importOriginal<
-		typeof import('./refuse-running-group.js')
+		typeof import('./refuse-running-row.js')
 	>();
 
 	return {
-		refuseRunningGroupRow: vi.fn(actualModule.refuseRunningGroupRow),
+		refuseSecondRunningRow: vi.fn(actualModule.refuseSecondRunningRow),
 	};
 });
 
@@ -36,6 +39,7 @@ beforeEach(async () => {
 	await createSubscriptionTables.config.up(database);
 	await addCheckoutColumns.config.up(database);
 	await addExclusiveGroups.config.up(database);
+	await addExclusiveGroupTable.config.up(database);
 	vi.useFakeTimers({ now: new Date('2026-11-05T00:00:00Z'), toFake: ['Date'] });
 });
 
@@ -48,7 +52,6 @@ describe('createPendingSubscription', () => {
 	test('stores a pending row of an active plan', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
-			exclusive_group: 'monthly',
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -77,7 +80,7 @@ describe('createPendingSubscription', () => {
 			payer: null,
 			custom_amount: null,
 			billing_mismatch: null,
-			exclusive_group: 'monthly',
+			exclusive_group_copy: null,
 		}]);
 	});
 
@@ -95,7 +98,6 @@ describe('createPendingSubscription', () => {
 		async (planStatus) => {
 			await database('subscription_plans').insert({
 				code: 'monthly',
-				exclusive_group: 'monthly',
 				name: 'Monthly',
 				policy: 'policy-1',
 				amount: 10,
@@ -118,10 +120,14 @@ describe('createPendingSubscription', () => {
 });
 
 describe('createPendingSubscription in an exclusive group', () => {
+	beforeEach(async () => {
+		await database('subscription_exclusive_groups').insert({ name: 'student' });
+	});
+
 	test('refuses a payer running a subscription of the group', async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
-			exclusive_group: 'student',
+			exclusive_group: 1,
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -131,7 +137,7 @@ describe('createPendingSubscription in an exclusive group', () => {
 
 		await database('subscriptions').insert({
 			plan: 1,
-			exclusive_group: 'student',
+			exclusive_group_copy: 1,
 			provider: 'mollie',
 			payer: 'user-1',
 			status: 'past_due',
@@ -162,7 +168,7 @@ describe('createPendingSubscription in an exclusive group', () => {
 		async (otherStatus, otherPayer, isOtherEnding) => {
 			await database('subscription_plans').insert({
 				code: 'monthly',
-				exclusive_group: 'student',
+				exclusive_group: 1,
 				name: 'Monthly',
 				policy: 'policy-1',
 				amount: 10,
@@ -172,7 +178,7 @@ describe('createPendingSubscription in an exclusive group', () => {
 
 			await database('subscriptions').insert({
 				plan: 1,
-				exclusive_group: 'student',
+				exclusive_group_copy: 1,
 				provider: 'mollie',
 				payer: otherPayer,
 				status: otherStatus,
@@ -188,12 +194,12 @@ describe('createPendingSubscription in an exclusive group', () => {
 			})).toBe(2);
 
 			expect(await database('subscriptions')
-				.select('id', 'payer', 'exclusive_group', 'status')
+				.select('id', 'payer', 'exclusive_group_copy', 'status')
 				.where('id', 2))
 				.toEqual([{
 					id: 2,
 					payer: 'user-1',
-					exclusive_group: 'student',
+					exclusive_group_copy: 1,
 					status: 'pending',
 				}]);
 		},
@@ -205,7 +211,7 @@ describe('createPendingSubscription in an exclusive group', () => {
 	`, async () => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
-			exclusive_group: 'student',
+			exclusive_group: 1,
 			name: 'Monthly',
 			policy: 'policy-1',
 			amount: 10,
@@ -215,7 +221,7 @@ describe('createPendingSubscription in an exclusive group', () => {
 
 		await database('subscriptions').insert({
 			plan: 1,
-			exclusive_group: 'student',
+			exclusive_group_copy: 1,
 			provider: 'mollie',
 			payer: 'user-1',
 			status: 'pending',
@@ -225,7 +231,7 @@ describe('createPendingSubscription in an exclusive group', () => {
 		});
 
 		// The concurrent row commits after this checkout's first read.
-		vi.mocked(refuseRunningGroupRow).mockResolvedValueOnce(undefined);
+		vi.mocked(refuseSecondRunningRow).mockResolvedValueOnce(undefined);
 
 		await expect(createPendingSubscription(database, {
 			plan: 1,
@@ -234,6 +240,76 @@ describe('createPendingSubscription in an exclusive group', () => {
 		})).rejects.toThrow(new InvalidPayloadError({
 			reason: 'Subscription 1 of the payer already runs in exclusive group'
 				+ ' "student"',
+		}));
+
+		expect(await database('subscriptions').select('id')).toEqual([{ id: 1 }]);
+	});
+});
+
+describe('createPendingSubscription of a plan in no group', () => {
+	test('refuses a payer running a subscription of the plan', async () => {
+		await database('subscription_plans').insert({
+			code: 'monthly',
+			name: 'Monthly',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+		});
+
+		await database('subscriptions').insert({
+			plan: 1,
+			provider: 'mollie',
+			payer: 'user-1',
+			status: 'active',
+			date_created: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+			cancel_at_period_end: false,
+		});
+
+		await expect(createPendingSubscription(database, {
+			plan: 1,
+			provider: 'stripe',
+			checkoutColumns: { payer: 'user-1', custom_amount: null },
+		})).rejects.toThrow(new InvalidPayloadError({
+			reason: 'Subscription 1 of the payer already runs plan "monthly"',
+		}));
+
+		expect(await database('subscriptions').select('id')).toEqual([{ id: 1 }]);
+	});
+
+	test(oneLine`
+		refuses a checkout whose concurrent one ran the plan past its first
+		read
+	`, async () => {
+		await database('subscription_plans').insert({
+			code: 'monthly',
+			name: 'Monthly',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+		});
+
+		await database('subscriptions').insert({
+			plan: 1,
+			provider: 'mollie',
+			payer: 'user-1',
+			status: 'pending',
+			date_created: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+			cancel_at_period_end: false,
+		});
+
+		// The concurrent row commits after this checkout's first read.
+		vi.mocked(refuseSecondRunningRow).mockResolvedValueOnce(undefined);
+
+		await expect(createPendingSubscription(database, {
+			plan: 1,
+			provider: 'stripe',
+			checkoutColumns: { payer: 'user-1', custom_amount: null },
+		})).rejects.toThrow(new InvalidPayloadError({
+			reason: 'Subscription 1 of the payer already runs plan "monthly"',
 		}));
 
 		expect(await database('subscriptions').select('id')).toEqual([{ id: 1 }]);

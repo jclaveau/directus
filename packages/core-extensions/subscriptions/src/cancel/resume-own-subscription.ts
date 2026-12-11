@@ -14,7 +14,7 @@ import {
 	findOngoingContinuation,
 	refuseResumedSubscriptionWrite,
 } from '../members/subscription-chain.js';
-import { refuseRunningGroupRow } from '../members/refuse-running-group.js';
+import { refuseSecondRunningRow } from '../members/refuse-running-row.js';
 import { listManagedSubscriptions } from './list-managed-subscriptions.js';
 
 export type OwnSubscriptionResume = {
@@ -57,7 +57,8 @@ export async function resumeOwnSubscription({
 				'subscriptions.current_period_end',
 				'subscriptions.provider_customer_id',
 				'subscriptions.payer',
-				'subscriptions.exclusive_group',
+				'subscriptions.plan',
+				'subscriptions.exclusive_group_copy',
 				'subscription_plans.code as plan_code',
 				'subscription_plans.status as plan_status',
 			)
@@ -127,11 +128,13 @@ export async function resumeOwnSubscription({
 			});
 		}
 
-		// Bought since the cancel, a running row of the group stays the only one.
+		// Bought since the cancel, a running row of the group, or of the plan in no
+		// group, stays the only one.
 		if (canceledSubscription.payer !== null) {
-			await refuseRunningGroupRow(trx, {
+			await refuseSecondRunningRow(trx, {
 				payerId: canceledSubscription.payer,
-				exclusiveGroup: canceledSubscription.exclusive_group,
+				planId: canceledSubscription.plan,
+				exclusiveGroupCopy: canceledSubscription.exclusive_group_copy,
 			});
 		}
 

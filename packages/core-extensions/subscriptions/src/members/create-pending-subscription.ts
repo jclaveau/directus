@@ -1,6 +1,6 @@
 import { InvalidPayloadError } from '@directus/errors';
 import type { Knex } from 'knex';
-import { refuseRunningGroupRow } from './refuse-running-group.js';
+import { refuseSecondRunningRow } from './refuse-running-row.js';
 
 export type PendingSubscriptionCreate = {
 	plan: number;
@@ -16,8 +16,8 @@ export type PendingSubscriptionCreate = {
  * The row a checkout names in the provider's metadata as
  * `directus_subscription`: its first sync binds the provider's ids to it. The
  * caller adds its managers and beneficiaries. A concurrent checkout in the
- * payer's group, past the first read, hits the index of running rows: the
- * savepoint keeps the transaction usable to read it again.
+ * payer's group, or of the plan in no group, past the first read, hits an index
+ * of running rows: the savepoint keeps the transaction usable to read it again.
  */
 export async function createPendingSubscription(
 	trx: Knex,
@@ -41,12 +41,16 @@ export async function createPendingSubscription(
 		});
 	}
 
-	const runningGroupCheck = checkoutColumns === undefined
+	const runningRowCheck = checkoutColumns === undefined
 		? null
-		: { payerId: checkoutColumns.payer, exclusiveGroup: soldPlan.exclusive_group };
+		: {
+			payerId: checkoutColumns.payer,
+			planId: plan,
+			exclusiveGroupCopy: soldPlan.exclusive_group,
+		};
 
-	if (runningGroupCheck !== null) {
-		await refuseRunningGroupRow(trx, runningGroupCheck);
+	if (runningRowCheck !== null) {
+		await refuseSecondRunningRow(trx, runningRowCheck);
 	}
 
 	const createdAt = new Date();
@@ -57,7 +61,7 @@ export async function createPendingSubscription(
 				{
 					plan,
 					provider,
-					exclusive_group: soldPlan.exclusive_group,
+					exclusive_group_copy: soldPlan.exclusive_group,
 					status: 'pending',
 					cancel_at_period_end: false,
 					date_created: createdAt,
@@ -71,8 +75,8 @@ export async function createPendingSubscription(
 		return readInsertedId(insertedRow);
 	}
 	catch (insertError) {
-		if (runningGroupCheck !== null) {
-			await refuseRunningGroupRow(trx, runningGroupCheck);
+		if (runningRowCheck !== null) {
+			await refuseSecondRunningRow(trx, runningRowCheck);
 		}
 
 		throw insertError;

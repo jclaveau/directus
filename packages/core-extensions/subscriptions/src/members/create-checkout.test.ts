@@ -4,6 +4,9 @@ import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
 import { addCreditColumns } from '../migrations/add-credit-columns.js';
+import {
+	addExclusiveGroupTable,
+} from '../migrations/add-exclusive-group-table.js';
 import { addExclusiveGroups } from '../migrations/add-exclusive-groups.js';
 import { createCreditsTable } from '../migrations/create-credits-table.js';
 import {
@@ -49,12 +52,12 @@ beforeEach(async () => {
 	await createExchangeRatesTable.config.up(database);
 	await createCreditsTable.config.up(database);
 	await addExclusiveGroups.config.up(database);
+	await addExclusiveGroupTable.config.up(database);
 	vi.useFakeTimers({ now: new Date('2026-11-05T00:00:00Z'), toFake: ['Date'] });
 
 	await database('subscription_plans').insert([
 		{
 			code: 'pro',
-			exclusive_group: 'pro',
 			name: 'Pro',
 			policy: 'policy-1',
 			amount: 9.9,
@@ -65,7 +68,6 @@ beforeEach(async () => {
 		},
 		{
 			code: 'old',
-			exclusive_group: 'old',
 			name: 'Old',
 			policy: 'policy-1',
 			amount: 10,
@@ -76,7 +78,6 @@ beforeEach(async () => {
 		},
 		{
 			code: 'locked',
-			exclusive_group: 'locked',
 			name: 'Locked',
 			policy: 'policy-1',
 			amount: 10,
@@ -161,7 +162,6 @@ describe('createCheckout', () => {
 	`, async (creditedAt, creditAmount) => {
 		await database('subscription_plans').insert({
 			code: 'pro-usd',
-			exclusive_group: 'pro-usd',
 			name: 'Pro USD',
 			policy: 'policy-1',
 			amount: 10,
@@ -475,12 +475,14 @@ describe('createCheckout', () => {
 			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
-				['stripe', {
-					readRefundedCents: vi.fn().mockResolvedValue(0),
+				['mollie', {
 					createCheckout: vi.fn().mockResolvedValue({
-						url: 'https://checkout.stripe.com/c/pay/cs_3',
+						url: 'https://www.mollie.com/checkout/tr_3',
 						inPageRefusal: null,
 					}),
+				} as unknown as SubscriptionProvider],
+				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
 				} as unknown as SubscriptionProvider],
 			]),
 			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
@@ -488,12 +490,12 @@ describe('createCheckout', () => {
 			logger: { warn: vi.fn() },
 			requestBody: {
 				plan: 'pro',
-				provider: 'stripe',
+				provider: 'mollie',
 				redirect_url: 'https://shop.example.com/ok',
 			},
 		})).resolves.toEqual({
-			subscription: 3,
-			url: 'https://checkout.stripe.com/c/pay/cs_3',
+			subscription: 2,
+			url: 'https://www.mollie.com/checkout/tr_3',
 		});
 	});
 
@@ -583,7 +585,6 @@ describe('createCheckout', () => {
 
 		await database('subscription_plans').insert({
 			code: 'solo',
-			exclusive_group: 'solo',
 			name: 'Solo',
 			policy: 'policy-1',
 			amount: 5,
@@ -660,7 +661,6 @@ describe('createCheckout', () => {
 
 		await database('subscription_plans').insert({
 			code: 'duo',
-			exclusive_group: 'duo',
 			name: 'Duo',
 			policy: 'policy-1',
 			amount: 5,
