@@ -1640,3 +1640,7 @@ Check all of these BEFORE handing over a login to try:
   is never deleted by the move. Recovery follows 186: an admin gives the old
   account another, unused address; eve@proton.me stays on the new one.
   Rejected B: only the reset, as now. No build go. Next new choice: 188.
+- **Build go (jean 2026-12-11, "go build"):** everything ruled 168 → 187, the
+  "No build go" notes above are lifted. Local only: commits, no push, no CI,
+  review instance left running. The local review database already applied the old
+  `20261127A` migration, so the rewritten one does not rerun there by itself.
