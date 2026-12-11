@@ -649,7 +649,7 @@ async function createContinuingSubscription({
 type ChainRow = {
 	id: number;
 	plan: number;
-	exclusive_group: string | null;
+	exclusive_group: string;
 	provider_customer_id: string | null;
 	payer: string | null;
 	custom_amount: number | string | null;

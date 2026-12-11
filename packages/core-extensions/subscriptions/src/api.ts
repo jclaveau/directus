@@ -22,6 +22,9 @@ import {
 	createSubscriptionTables,
 } from './migrations/create-subscription-tables.js';
 import {
+	requireSubscriptionExclusiveGroups,
+} from './migrations/require-subscription-exclusive-groups.js';
+import {
 	showExclusiveGroupFields,
 } from './migrations/show-exclusive-group-fields.js';
 import {
@@ -43,6 +46,7 @@ export default defineBundleApi({
 		createCreditsTable,
 		addExclusiveGroups,
 		showExclusiveGroupFields,
+		requireSubscriptionExclusiveGroups,
 		subscriptionsCliHook,
 		subscriptionsHook,
 		subscriptionsEndpoint,

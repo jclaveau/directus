@@ -18,6 +18,7 @@ describe('bundle api', () => {
 			'20261205B-create-credits-table',
 			'20261208A-add-exclusive-groups',
 			'20261208B-show-exclusive-group-fields',
+			'20261211A-require-subscription-exclusive-groups',
 			'subscriptions-cli',
 			'subscriptions-sync',
 			'subscriptions',
@@ -26,7 +27,7 @@ describe('bundle api', () => {
 
 	test('declares the subscriptions variables on every entry', () => {
 		expect(bundleApi.entries.map((bundleEntry) => bundleEntry.env)).toEqual(
-			Array(15).fill({
+			Array(16).fill({
 				prefix: 'SUBSCRIPTIONS_',
 				vars: {
 					SUBSCRIPTIONS_STRIPE_SECRET_KEY: { type: 'string' },

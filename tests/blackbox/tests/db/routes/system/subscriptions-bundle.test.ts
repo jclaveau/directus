@@ -357,8 +357,16 @@ describe.each(vendors)('%s', (vendor) => {
 
 		const seededAt = new Date();
 
+		// A row takes its plan's group, which 20261211A requires.
 		return database(tableName).insert(seededRows.map((seededRow) => {
-			return { date_created: seededAt, date_updated: seededAt, ...seededRow };
+			return {
+				date_created: seededAt,
+				date_updated: seededAt,
+				exclusive_group: database('subscription_plans')
+					.select('exclusive_group')
+					.where('id', seededRow['plan']),
+				...seededRow,
+			};
 		}));
 	}
 
@@ -565,6 +573,7 @@ describe.each(vendors)('%s', (vendor) => {
 			await database('subscriptions').insert({
 				id: seedId,
 				plan: seedId,
+				exclusive_group: `plan-${seedId}`,
 				provider: pendingSeed.provider,
 				status: 'pending',
 				custom_amount: pendingSeed.custom_amount ?? null,
