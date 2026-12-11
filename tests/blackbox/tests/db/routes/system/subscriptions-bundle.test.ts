@@ -80,6 +80,7 @@ const BUNDLE_TABLES = [
 	'subscription_managers',
 	'subscriptions',
 	'subscription_plans',
+	'subscription_exclusive_groups',
 	'subscription_exchange_rates',
 ];
 
@@ -135,6 +136,10 @@ const creditFeature = loadFeature(
 
 const invitesFeature = loadFeature(
 	'./tests/db/routes/system/subscription-beneficiary-invites.feature',
+);
+
+const exclusiveGroupsFeature = loadFeature(
+	'./tests/db/routes/system/subscription-exclusive-groups.feature',
 );
 
 const schemaApplyFeature = loadFeature(
@@ -291,7 +296,23 @@ describe.each(vendors)('%s', (vendor) => {
 				'@scalabus/subscriptions:20261205B',
 				'@scalabus/subscriptions:20261208A',
 				'@scalabus/subscriptions:20261208B',
+				'@scalabus/subscriptions:20261211A',
+				'@scalabus/subscriptions:20261211B',
+				'@scalabus/subscriptions:20261211C',
 			])
+			.delete();
+
+		// Rows naming a dropped table: a later file's schema read would find them.
+		await database('directus_relations')
+			.where('one_collection', 'subscription_exclusive_groups')
+			.delete();
+
+		await database('directus_fields')
+			.where('collection', 'subscription_exclusive_groups')
+			.delete();
+
+		await database('directus_collections')
+			.where('collection', 'subscription_exclusive_groups')
 			.delete();
 
 		await database('directus_presets')
@@ -343,26 +364,18 @@ describe.each(vendors)('%s', (vendor) => {
 			scenarioKeys,
 		)));
 
-		// A plan without the column gets its own group, its code, as migration
-		// 20261208A gives every plan it finds.
-		if (tableName === 'subscription_plans') {
-			return database(tableName).insert(seededRows.map((seededRow) => {
-				return { exclusive_group: seededRow['code'], ...seededRow };
-			}));
-		}
-
 		if (tableName !== 'subscriptions') {
 			return database(tableName).insert(seededRows);
 		}
 
 		const seededAt = new Date();
 
-		// A row takes its plan's group, which 20261211A requires.
+		// A row takes its plan's group, which the plan FK requires.
 		return database(tableName).insert(seededRows.map((seededRow) => {
 			return {
 				date_created: seededAt,
 				date_updated: seededAt,
-				exclusive_group: database('subscription_plans')
+				exclusive_group_copy: database('subscription_plans')
 					.select('exclusive_group')
 					.where('id', seededRow['plan']),
 				...seededRow,
@@ -560,7 +573,6 @@ describe.each(vendors)('%s', (vendor) => {
 			await database('subscription_plans').insert({
 				id: seedId,
 				code: `plan-${seedId}`,
-				exclusive_group: `plan-${seedId}`,
 				name: `Plan ${seedId}`,
 				policy: seededPolicy,
 				amount: 10,
@@ -573,7 +585,6 @@ describe.each(vendors)('%s', (vendor) => {
 			await database('subscriptions').insert({
 				id: seedId,
 				plan: seedId,
-				exclusive_group: `plan-${seedId}`,
 				provider: pendingSeed.provider,
 				status: 'pending',
 				custom_amount: pendingSeed.custom_amount ?? null,
@@ -1387,6 +1398,7 @@ describe.each(vendors)('%s', (vendor) => {
 	defineLifecycleFeature(checkoutFeature);
 	defineLifecycleFeature(creditFeature);
 	defineLifecycleFeature(invitesFeature);
+	defineLifecycleFeature(exclusiveGroupsFeature);
 
 	// Last: the apply drops the sync queue every scenario above relies on.
 	defineFeature(schemaApplyFeature, (scenario) => {

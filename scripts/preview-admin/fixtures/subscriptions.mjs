@@ -17,10 +17,14 @@ const loginResponse = await fetch(`${BASE_URL}/auth/login`, {
 
 const adminToken = (await readCreated(loginResponse, '/auth/login')).access_token;
 
+// Monthly or yearly Pro: a payer runs one of the two at a time.
+const proGroup = await postAsAdmin('/items/subscription_exclusive_groups', {
+	name: 'Pro',
+});
+
 const PLANS = [
 	{
 		code: 'starter',
-		exclusive_group: 'starter',
 		name: 'Starter',
 		amount: 9.9,
 		currency: 'EUR',
@@ -29,7 +33,7 @@ const PLANS = [
 	},
 	{
 		code: 'pro',
-		exclusive_group: 'pro',
+		exclusive_group: proGroup.id,
 		name: 'Pro',
 		amount: 29,
 		currency: 'EUR',
@@ -38,7 +42,7 @@ const PLANS = [
 	},
 	{
 		code: 'pro-yearly',
-		exclusive_group: 'pro-yearly',
+		exclusive_group: proGroup.id,
 		name: 'Pro yearly',
 		amount: 290,
 		currency: 'EUR',
@@ -47,7 +51,6 @@ const PLANS = [
 	},
 	{
 		code: 'team-quarterly',
-		exclusive_group: 'team-quarterly',
 		name: 'Team quarterly',
 		amount: 199,
 		currency: 'USD',
