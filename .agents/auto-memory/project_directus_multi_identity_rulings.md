@@ -1604,3 +1604,9 @@ Check all of these BEFORE handing over a login to try:
   deleted". Offered back as A: an `address_remove` row (placeholder) in
   directus_auth_events, the click refused when it is later than the mail's
   `iat`, so no used link is stored. Awaiting the go on the mechanism and text.
+- **180.2 → A (jean 2026-12-11, jean's idea):** removing an address writes
+  `address_remove` (placeholder) to directus_auth_events; a link whose mail was
+  sent before that removal is refused, 400 INVALID_PAYLOAD: ""ana@new.io" was
+  removed from your account after this mail was sent. Add it again to get a new
+  link." No used link is stored. Told to jean: these rows keep the removed
+  address, so an erasure request must cover them. 180 is closed. No build go.
