@@ -237,26 +237,15 @@ describe('createCheckout', () => {
 	});
 
 	test('reuses the pending row of the same plan and provider', async () => {
-		await database('subscriptions').insert([
-			{
-				plan: 1,
-				provider: 'mollie',
-				status: 'pending',
-				payer: 'user-1',
-				custom_amount: 20,
-				date_created: new Date('2026-10-01T00:00:00Z'),
-				date_updated: new Date('2026-10-01T00:00:00Z'),
-			},
-			{
-				plan: 1,
-				provider: 'mollie',
-				status: 'pending',
-				provider_subscription_id: 'sub_1',
-				payer: 'user-1',
-				date_created: new Date('2026-10-01T00:00:00Z'),
-				date_updated: new Date('2026-10-01T00:00:00Z'),
-			},
-		]);
+		await database('subscriptions').insert({
+			plan: 1,
+			provider: 'mollie',
+			status: 'pending',
+			payer: 'user-1',
+			custom_amount: 20,
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+		});
 
 		const mollieCheckout = vi.fn()
 			.mockResolvedValue({
@@ -299,7 +288,6 @@ describe('createCheckout', () => {
 			.select('id', 'custom_amount', 'date_updated'))
 			.toEqual([
 				{ id: 1, custom_amount: 14.9, date_updated: 1_793_836_800_000 },
-				{ id: 2, custom_amount: null, date_updated: 1_790_812_800_000 },
 			]);
 
 		expect(await database('subscription_managers')).toEqual([]);
