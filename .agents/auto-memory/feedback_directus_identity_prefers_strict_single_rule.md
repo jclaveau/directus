@@ -20,5 +20,9 @@ what it protects against; if the answer is "a rare lockout" or "an edge org
 setup", recommend the strict option. An
 opt-out is fine when strict is the default and it never stores an unproven
 address: 183 (2026-12-11) kept `AUTH_<P>_REQUIRE_VERIFIED_EMAIL`, true by
-default, over removing every flag. See
+default, over removing every flag.
+
+Same taste for typos and old links (2026-12-11): a generic mechanism over a
+curated list or stored tokens (a "retype email" field over a typo-domain list;
+one `address_remove` row over remembering used links). See
 [[project_directus_multi_identity_rulings]].

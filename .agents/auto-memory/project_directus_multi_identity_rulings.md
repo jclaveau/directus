@@ -1,6 +1,6 @@
 ---
 name: project_directus_multi_identity_rulings
-description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (its rulings built through 68 A; merged into #772 as 9c923a70ed 2026-12-02); 37 B + 38 A built in #772 (head bc5f5cdd42, 100%); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes
+description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (its rulings built through 68 A; merged into #772 as 9c923a70ed 2026-12-02); 37 B + 38 A built in #772 (head bc5f5cdd42, 100%); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes; rounds of 2026-12-09/11 (176-186, 173.3, 175, 172, 180: verified-address, dispute, verify-link rules, none built) at the end of the file, 184 open
 metadata:
   type: project
   repeated_on: [2026-12-08]
@@ -1610,3 +1610,8 @@ Check all of these BEFORE handing over a login to try:
   removed from your account after this mail was sent. Add it again to get a new
   link." No used link is stored. Told to jean: these rows keep the removed
   address, so an erasure request must cover them. 180 is closed. No build go.
+- **Open after 180 (2026-12-11):** 184 (sign-up on a held address: 204 + a mail
+  instead of the 400, anti-enumeration), announced as next, not written yet.
+  Offered twice, never answered: the "it's not my account" link in a
+  password-only account's reset mail too (without it, the address's real owner
+  who resets lands in the stranger's account).
