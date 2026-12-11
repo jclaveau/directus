@@ -69,11 +69,12 @@ const {
 				fields: [
 					'*',
 					'role.*',
-					'identities.id',
+					'emails.address',
+					'emails.primary',
+					'emails.date_created',
+					'emails.id',
 					'identities.kind',
 					'identities.value',
-					'identities.email',
-					'identities.primary',
 					'identities.date_created',
 					'identities.id',
 				],
@@ -86,15 +87,20 @@ const {
 	itemPermissions: { updateAllowed, deleteAllowed, saveAllowed, archiveAllowed, fields },
 } = permissions;
 
+function listRowIds(relatedRows?: ({ id: string } | string)[] | null) {
+	return relatedRows?.map((relatedRow) => {
+		return typeof relatedRow === 'object'
+			? relatedRow.id
+			: relatedRow;
+	});
+}
+
 const user = computed(() => {
 	return {
 		...item.value,
 		role: item.value?.role?.id,
-		identities: item.value?.identities?.map((identity) => {
-			return typeof identity === 'object'
-				? identity.id
-				: identity;
-		}),
+		emails: listRowIds(item.value?.emails),
+		identities: listRowIds(item.value?.identities),
 	};
 });
 
@@ -143,8 +149,11 @@ const fieldsDenyList = ['id', 'last_page', 'created_on', 'created_by', 'modified
 
 const fieldsFiltered = computed(() => {
 	return fields.value.filter((field) => {
-		// The account's own identities are listed above the form
-		if (isOwnAccount.value && field.field === 'identities') {
+		// The account's own emails and identities are listed above the form
+		if (
+			isOwnAccount.value
+			&& ['emails', 'identities'].includes(field.field)
+		) {
 			return false;
 		}
 

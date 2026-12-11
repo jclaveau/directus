@@ -1,14 +1,14 @@
-import type { UserIdentity } from '@directus/types';
+import type { UserEmail } from '@directus/types';
 import { findPrimaryEmail } from '@directus/utils';
 
-type IdentityList = (string | Partial<UserIdentity>)[];
+type EmailList = (string | Partial<UserEmail>)[];
 
 /**
- * The user's `primary_email`, computed from the identities read with it. A
- * reader reads its own identities only, so another user's are absent.
+ * The user's `primary_email`, computed from the emails read with it. A reader
+ * reads its own emails only, so another user's are absent.
  */
 export function userEmail(
-	user?: { identities?: IdentityList | null } | null,
+	user?: { emails?: EmailList | null } | null,
 ): string | null {
-	return findPrimaryEmail(user?.identities ?? []);
+	return findPrimaryEmail(user?.emails ?? []);
 }

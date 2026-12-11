@@ -3,6 +3,8 @@ import { RequestError } from '@/api';
 import { login } from '@/auth';
 import { translateAPIError } from '@/lang';
 import { useUserStore } from '@/stores/user';
+import { describeApiError, readApiError } from '@/utils/api-error';
+import { toPendingPage } from '@/utils/pending-address';
 import { computed, ref, toRefs, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -43,12 +45,14 @@ watch(provider, () => {
 });
 
 const errorFormatted = computed(() => {
-	if (error.value === 'INVALID_PAYLOAD') {
+	if (readApiError(error.value)?.extensions?.code === 'INVALID_PAYLOAD') {
 		return translateAPIError('INVALID_CREDENTIALS');
 	}
 
 	if (error.value) {
-		return translateAPIError(error.value);
+		return typeof error.value === 'string'
+			? translateAPIError(error.value)
+			: describeApiError(error.value);
 	}
 
 	return null;
@@ -84,7 +88,14 @@ async function onSubmit() {
 		if (err.errors?.[0]?.extensions?.code === 'INVALID_OTP' && requiresTFA.value === false) {
 			requiresTFA.value = true;
 		} else {
-			error.value = err.errors?.[0]?.extensions?.code || err;
+			const pendingToken = readApiError(err)?.extensions?.pending;
+
+			if (pendingToken !== undefined) {
+				router.push(toPendingPage(pendingToken));
+				return;
+			}
+
+			error.value = err;
 		}
 	} finally {
 		loggingIn.value = false;

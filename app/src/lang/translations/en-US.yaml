@@ -770,6 +770,13 @@ account_created_successfully: Account Created Successfully
 auto_fill: Auto Fill
 corresponding_field: Corresponding Field
 errors:
+  ACCOUNT_LOGIN_REQUIRED: Log in to the account first
+  ADDRESS_NOT_SENT: >-
+    This provider sent no email address. Add one there and verify it, then sign in again.
+  ADDRESS_NOT_VOUCHED: >-
+    This provider doesn't vouch for your email address. Sign in with a provider that verified it, or with a password,
+    please.
+  ADDRESS_ON_OTHER_ACCOUNT: Another account uses this email address
   COLLECTION_NOT_FOUND: "Collection doesn't exist"
   CONTAINS_NULL_VALUES: Field contains null values
   CONTENT_TOO_LARGE: Submitted item/file is too large
@@ -795,6 +802,7 @@ errors:
   METHOD_NOT_ALLOWED: Method not allowed
   NOT_NULL_VIOLATION: Value can't be null
   RANGE_NOT_SATISFIABLE: Invalid range
+  REAUTHENTICATION_REQUIRED: Log out and log in again to do this
   RECORD_NOT_UNIQUE: Duplicate value detected
   REQUESTS_EXCEEDED: Requests limit reached
   ROUTE_NOT_FOUND: Not found
@@ -882,7 +890,38 @@ link_identity_with: 'Link {provider}'
 add_email_identity: Add an Email
 set_primary_identity: Make Primary
 verify_identity: Verify
+no_email_address: No email address
+email_required_title: This account has no email address left
+email_required_copy: >-
+  Its address now belongs to the account of the person who proved it is theirs. Add an address and click the link we mail
+  you to keep this account. You can't leave this page or sign out before that.
+retype_email: Retype your email
+emails_dont_match: The two email addresses don't match.
+verify_email: Verify your Email
+verify_email_login: Log in to your account to verify this email address.
+email_verified: Your email address is verified.
+account_password: Password of the account
+confirm_with_password: Confirm with the password
+log_in_to_account: Log in to the account
+pending_address_title: Email on Another Account
+pending_address_claim: '{address} is on another account. Is that account yours? Log in to it to confirm it.'
+pending_address_claim_provider: >-
+  {address} is on another account. Is that account yours? Log in to it to add {provider} there.
+pending_address_move: >-
+  {address} is on another account, which never verified it. You proved it is yours: you can move it to your account.
+confirm_address_claim: Confirm the account is mine
+confirm_address_move: Move it to my account
+pending_address_claimed: '{address} is verified on your account.'
+pending_address_moved: '{address} is now on your account.'
+pending_address_registered: 'Your new account is open with {address}. Sign in to it.'
+open_new_account: Open a new account
+new_account_password: Password of the new account
+register_pending_warning: >-
+  Another account uses {address}. Opening a new account takes the address away from it. If the old account has no other
+  way to log in, only an administrator can recover it and its data. Continue only if that account isn't yours.
+contact_administrator: Write to the administrator
 verification_mail_sent: 'A verification mail was sent to {address}'
+remove_email_confirm: 'Type {address} to remove this address.'
 remove_identity_confirm: 'Type {address} to remove this identity. Sessions it opened are logged out.'
 conditional_styles: Conditional Styles
 advanced_settings: Advanced Settings

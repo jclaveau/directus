@@ -51,8 +51,7 @@ const systemDefaults: Record<string, Partial<Preset>> = {
 			cards: {
 				icon: 'account_circle',
 				title: '{{ first_name }} {{ last_name }}',
-				// Point 25.1 A: an SSO row's value is a subject id, its address the email
-				subtitle: '{{ identities.value }} {{ identities.email }}',
+				subtitle: '{{ emails.address }}',
 				size: 4,
 			},
 		},

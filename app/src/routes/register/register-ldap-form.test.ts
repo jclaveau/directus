@@ -81,3 +81,36 @@ test('an empty form sends nothing', async () => {
 	expect(api.post).not.toHaveBeenCalled();
 	expect(wrapper.find('v-notice').text()).toBe('INVALID_CREDENTIALS');
 });
+
+test('an address held by another account opens its page (173.1 A)', async () => {
+	vi.mocked(api.post).mockRejectedValue({
+		response: {
+			data: {
+				errors: [{
+					message: 'ada@proton.me is on another account.',
+					extensions: {
+						code: 'ADDRESS_ON_OTHER_ACCOUNT',
+						pending: 'a.b.c',
+					},
+				}],
+			},
+		},
+	});
+
+	const wrapper = mount(RegisterLdapForm, {
+		props: { provider: 'corp', label: 'Corp' },
+		global: { plugins: [i18n], components: { VInput } },
+	});
+
+	await wrapper.find('.ldap-identifier input').setValue('ada');
+	await wrapper.find('.ldap-password input').setValue('p4ss');
+	await wrapper.find('form').trigger('submit');
+	await flushPromises();
+
+	expect(login).not.toHaveBeenCalled();
+
+	expect(routerPush).toHaveBeenCalledWith({
+		path: '/pending-address',
+		hash: '#pending=a.b.c',
+	});
+});

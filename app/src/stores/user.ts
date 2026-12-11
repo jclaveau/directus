@@ -66,14 +66,16 @@ export const useUserStore = defineStore('userStore', () => {
 		loading.value = true;
 
 		try {
-			// The identities name the user when it has no first or last name
+			// The emails and identities name the user when it has no first or last name
 			const fields = [
 				'*',
 				'role.id',
+				'emails.address',
+				'emails.primary',
+				'emails.date_created',
+				'emails.id',
 				'identities.kind',
 				'identities.value',
-				'identities.email',
-				'identities.primary',
 				'identities.date_created',
 				'identities.id',
 			];

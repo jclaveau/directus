@@ -2,7 +2,9 @@
 import api, { RequestError } from '@/api';
 import { login } from '@/auth';
 import { translateAPIError } from '@/lang';
-import { ref } from 'vue';
+import { describeApiError, readApiError } from '@/utils/api-error';
+import { toPendingPage } from '@/utils/pending-address';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
@@ -17,6 +19,12 @@ const registering = ref(false);
 const identifier = ref<string | null>(null);
 const password = ref<string | null>(null);
 const error = ref<RequestError | string | null>(null);
+
+const errorFormatted = computed(() => {
+	return typeof error.value === 'string'
+		? translateAPIError(error.value)
+		: describeApiError(error.value);
+});
 
 // Point 25.3 B: the bind registers the account, a login then opens its session
 async function onSubmit() {
@@ -38,7 +46,14 @@ async function onSubmit() {
 		router.push('/content');
 	}
 	catch (err: any) {
-		error.value = err.errors?.[0]?.extensions?.code || err;
+		const pendingToken = readApiError(err)?.extensions?.pending;
+
+		if (pendingToken !== undefined) {
+			router.push(toPendingPage(pendingToken));
+			return;
+		}
+
+		error.value = err;
 	}
 	finally {
 		registering.value = false;
@@ -64,7 +79,7 @@ async function onSubmit() {
 			:placeholder="t('password')"
 		/>
 		<v-notice v-if="error" type="warning">
-			{{ translateAPIError(error) }}
+			{{ errorFormatted }}
 		</v-notice>
 		<v-button class="register-ldap" type="submit" :loading="registering" large>
 			<v-text-overflow :text="t('register')" />

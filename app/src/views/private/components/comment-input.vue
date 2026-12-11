@@ -54,7 +54,7 @@ const showMentionDropDown = ref(false);
 
 const searchResult = ref<Pick<
 	User,
-	'id' | 'identities' | 'first_name' | 'last_name' | 'avatar'
+	'id' | 'emails' | 'identities' | 'first_name' | 'last_name' | 'avatar'
 >[]>([]);
 
 const userPreviews = ref<Record<string, string>>({});
@@ -98,20 +98,11 @@ const loadUsers = throttle(async (name: string): Promise<any> => {
 					_starts_with: name,
 				},
 			},
-			// Point 25.2 A, 78 D: an identity's address is its email
 			{
-				identities: {
-					email: {
+				emails: {
+					address: {
 						_starts_with: name,
 					},
-				},
-			},
-			{
-				identities: {
-					_and: [
-						{ kind: { _eq: 'email' } },
-						{ value: { _starts_with: name } },
-					],
 				},
 			},
 		],
@@ -132,10 +123,12 @@ const loadUsers = throttle(async (name: string): Promise<any> => {
 				fields: [
 					'first_name',
 					'last_name',
+					'emails.address',
+					'emails.primary',
+					'emails.date_created',
+					'emails.id',
 					'identities.kind',
 					'identities.value',
-					'identities.email',
-					'identities.primary',
 					'identities.date_created',
 					'identities.id',
 					'id',

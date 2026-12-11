@@ -98,10 +98,12 @@ function useUser() {
 				params: {
 					fields: [
 						'id',
+						'emails.address',
+						'emails.primary',
+						'emails.date_created',
+						'emails.id',
 						'identities.kind',
 						'identities.value',
-						'identities.email',
-						'identities.primary',
 						'identities.date_created',
 						'identities.id',
 						'first_name',
@@ -124,10 +126,12 @@ function useUser() {
 					params: {
 						fields: [
 							'id',
+							'emails.address',
+							'emails.primary',
+							'emails.date_created',
+							'emails.id',
 							'identities.kind',
 							'identities.value',
-							'identities.email',
-							'identities.primary',
 							'identities.date_created',
 							'identities.id',
 							'first_name',

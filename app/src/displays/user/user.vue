@@ -8,7 +8,7 @@ const props = withDefaults(
 	defineProps<{
 		value: Pick<
 			User,
-			'id' | 'identities' | 'first_name' | 'last_name' | 'avatar'
+			'id' | 'emails' | 'identities' | 'first_name' | 'last_name' | 'avatar'
 		> | null;
 		display?: 'avatar' | 'name' | 'both';
 		circle?: boolean;

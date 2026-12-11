@@ -20,7 +20,7 @@ type CommentsByDateDisplay = {
 		display: string;
 		user_created: Pick<
 			User,
-			'id' | 'identities' | 'first_name' | 'last_name' | 'avatar'
+			'id' | 'emails' | 'identities' | 'first_name' | 'last_name' | 'avatar'
 		>;
 	})[];
 };
@@ -92,10 +92,12 @@ function useComments(collection: Ref<string>, primaryKey: Ref<PrimaryKey>) {
 							'comment',
 							'date_created',
 							'user_created.id',
+							'user_created.emails.address',
+							'user_created.emails.primary',
+							'user_created.emails.date_created',
+							'user_created.emails.id',
 							'user_created.identities.kind',
 							'user_created.identities.value',
-							'user_created.identities.email',
-							'user_created.identities.primary',
 							'user_created.identities.date_created',
 							'user_created.identities.id',
 							'user_created.first_name',
@@ -120,7 +122,7 @@ function useComments(collection: Ref<string>, primaryKey: Ref<PrimaryKey>) {
 					display: string;
 					user_created: Pick<
 						User,
-						'id' | 'identities' | 'first_name' | 'last_name' | 'avatar'
+						'id' | 'emails' | 'identities' | 'first_name' | 'last_name' | 'avatar'
 					>;
 				};
 			});
@@ -220,10 +222,12 @@ async function loadUserPreviews(comments: Comment[], regex: RegExp) {
 				fields: [
 					'first_name',
 					'last_name',
+					'emails.address',
+					'emails.primary',
+					'emails.date_created',
+					'emails.id',
 					'identities.kind',
 					'identities.value',
-					'identities.email',
-					'identities.primary',
 					'identities.date_created',
 					'identities.id',
 					'id',

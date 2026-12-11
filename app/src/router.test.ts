@@ -19,6 +19,7 @@ const nonPublicRoutes = ['first', 'second', 'third'].map((route) => ({
 let router: Router;
 const authRefresh = vi.fn();
 const userStoreTrackPage = vi.fn();
+let currentUser: Record<string, unknown> | null = null;
 
 vi.mock('@/auth', () => ({
 	refresh: authRefresh,
@@ -41,6 +42,7 @@ vi.mock('@/stores/user', () => ({
 	useUserStore: vi.fn().mockImplementation(() => {
 		return {
 			trackPage: userStoreTrackPage,
+			currentUser,
 		};
 	}),
 }));
@@ -69,6 +71,7 @@ afterEach(() => {
 	vi.resetModules();
 
 	vi.clearAllMocks();
+	currentUser = null;
 });
 
 describe('onBeforeEach', () => {
@@ -101,6 +104,32 @@ describe('onBeforeEach', () => {
 		await router.push('/login');
 
 		expect(authRefresh).not.toHaveBeenCalled();
+	});
+
+	test('opens the page of an address another account holds', async () => {
+		await router.push('/login?continue=#pending=a.b.c');
+
+		expect(router.currentRoute.value.path).toBe('/pending-address');
+		expect(router.currentRoute.value.hash).toBe('#pending=a.b.c');
+	});
+
+	test('keeps an account without an address on its page (175 A)', async () => {
+		router.push('/');
+		await router.isReady();
+
+		const appStore = useAppStore();
+		appStore.hydrated = true;
+		appStore.authenticated = true;
+		currentUser = { id: 'eve', emails: [], identities: [] };
+
+		await router.push('/first');
+		expect(router.currentRoute.value.path).toBe('/users/eve');
+
+		await router.push('/logout');
+		expect(router.currentRoute.value.path).toBe('/users/eve');
+
+		await router.push('/verify-email?token=a.b.c');
+		expect(router.currentRoute.value.path).toBe('/verify-email');
 	});
 });
 

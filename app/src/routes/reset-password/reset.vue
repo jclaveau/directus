@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import api, { RequestError } from '@/api';
-import { translateAPIError } from '@/lang';
+import { describeApiError, readApiError } from '@/utils/api-error';
+import { toPendingPage } from '@/utils/pending-address';
 import { jwtPayload } from '@/utils/jwt-payload';
 import { useHead } from '@unhead/vue';
 import { computed, ref } from 'vue';
@@ -20,10 +21,19 @@ const done = ref(false);
 
 const errorFormatted = computed(() => {
 	if (error.value) {
-		return translateAPIError(error.value);
+		return describeApiError(error.value);
 	}
 
 	return null;
+});
+
+// 173.3 A: the account got another login since the mail was sent
+const pendingPage = computed(() => {
+	const pendingToken = readApiError(error.value)?.extensions?.pending;
+
+	return pendingToken === undefined
+		? null
+		: toPendingPage(pendingToken);
 });
 
 const signInLink = computed(() => `/login`);
@@ -68,7 +78,12 @@ useHead({
 		<v-notice v-if="error" type="danger">
 			{{ errorFormatted }}
 		</v-notice>
-		<v-button v-if="!done" type="submit" :loading="resetting" large>{{ t('reset') }}</v-button>
+		<v-button v-if="pendingPage" class="open-pending" large :to="pendingPage">
+			{{ t('continue_label') }}
+		</v-button>
+		<v-button v-else-if="!done" type="submit" :loading="resetting" large>
+			{{ t('reset') }}
+		</v-button>
 		<v-button v-else large :to="signInLink">{{ t('sign_in') }}</v-button>
 	</form>
 </template>

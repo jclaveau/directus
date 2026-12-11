@@ -17,13 +17,19 @@ vi.mock('@/composables/use-item', () => {
 					first_name: 'Ada',
 					status: 'active',
 					role: { id: 'role-1', name: 'Editor' },
+					emails: [
+						{
+							id: 'ada-email',
+							address: 'ada@example.com',
+							primary: true,
+							date_created: '2026-01-01T00:00:00.000Z',
+						},
+					],
 					identities: [
 						{
-							id: 'email-identity',
-							kind: 'email',
-							value: 'ada@example.com',
-							email: 'ada@example.com',
-							primary: true,
+							id: 'github-identity',
+							kind: 'github',
+							value: '583231',
 							date_created: '2026-01-01T00:00:00.000Z',
 						},
 					],
@@ -40,6 +46,7 @@ vi.mock('@/composables/use-item', () => {
 						archiveAllowed: ref(true),
 						fields: ref([
 							{ field: 'first_name' },
+							{ field: 'emails' },
 							{ field: 'identities' },
 							{ field: 'last_access' },
 						]),
@@ -126,7 +133,7 @@ function mountUserItem(currentUserId: string) {
 
 describe('the user item page', () => {
 	test(
-		'lists the own identities above a form without the identities field',
+		'lists the own emails and identities above a form without their fields',
 		() => {
 			const wrapper = mountUserItem('user-1');
 
@@ -142,18 +149,20 @@ describe('the user item page', () => {
 					first_name: 'Ada',
 					status: 'active',
 					role: 'role-1',
-					identities: ['email-identity'],
+					emails: ['ada-email'],
+					identities: ['github-identity'],
 				});
 		},
 	);
 
-	test('keeps the identities field on the page of another user', () => {
+	test('keeps the emails and identities fields on the page of another user', () => {
 		const wrapper = mountUserItem('user-2');
 
 		expect(wrapper.findComponent(UserIdentities).exists()).toBe(false);
 
 		expect(wrapper.findComponent(FormStub).props('fields')).toStrictEqual([
 			{ field: 'first_name' },
+			{ field: 'emails' },
 			{ field: 'identities' },
 		]);
 	});

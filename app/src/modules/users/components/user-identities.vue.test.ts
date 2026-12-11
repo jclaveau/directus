@@ -1,6 +1,6 @@
 import { createTestingPinia } from '@pinia/testing';
-import { flushPromises, mount } from '@vue/test-utils';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { i18n } from '@/lang';
 
@@ -23,38 +23,65 @@ import VButton from '@/components/v-button.vue';
 import VChip from '@/components/v-chip.vue';
 import VIcon from '@/components/v-icon/v-icon.vue';
 import VInput from '@/components/v-input.vue';
+import { useUserStore } from '@/stores/user';
 import { notify } from '@/utils/notify';
 import { unexpectedError } from '@/utils/unexpected-error';
 import UserIdentities from './user-identities.vue';
 
-function mountIdentities(providers: Record<string, unknown>[]) {
-	return mount(UserIdentities, {
+enableAutoUnmount(afterEach);
+
+async function mountIdentities(
+	providers: Record<string, unknown>[],
+	currentUser: Record<string, unknown> | null = null,
+	pagePath = '/',
+) {
+	const testRouter = createRouter({
+		history: createMemoryHistory(),
+		routes: [
+			{ path: '/', component: { template: '<div />' } },
+			{ path: '/pending-address', component: { template: '<div />' } },
+		],
+	});
+
+	await testRouter.push(pagePath);
+
+	const wrapper = mount(UserIdentities, {
 		global: {
 			plugins: [
 				i18n,
-				createRouter({
-					history: createMemoryHistory(),
-					routes: [{ path: '/', component: { template: '<div />' } }],
-				}),
+				testRouter,
 				createTestingPinia({
 					createSpy: vi.fn,
 					initialState: {
 						serverStore: {
 							auth: { providers },
 						},
+						userStore: { currentUser },
 					},
 				}),
 			],
 			directives: {
+				focus: {},
 				tooltip: {
 					mounted: (el: any, binding: any) => {
 						return el.setAttribute('title', binding.value);
 					},
 				},
 			},
-			components: { VButton, VChip, VIcon, VInput },
+			components: {
+				VButton,
+				VChip,
+				VIcon,
+				VInput,
+				VNotice: { template: '<div class="v-notice"><slot /></div>' },
+			},
+			stubs: { VProgressCircular: true },
 		},
 	});
+
+	await flushPromises();
+
+	return { wrapper, testRouter };
 }
 
 beforeEach(() => {
@@ -69,22 +96,42 @@ beforeEach(() => {
 	vi.mocked(api.get).mockResolvedValue({
 		data: {
 			data: {
-				identities: [
+				emails: [
 					{
-						id: 'email-identity',
-						kind: 'email',
-						value: 'ada@example.com',
-						verified: true,
+						id: 'work-email',
+						address: 'ada@example.com',
 						primary: false,
+						verified: true,
 						date_created: '2026-01-01T00:00:00.000Z',
 					},
+					{
+						id: 'home-email',
+						address: 'ada@proton.me',
+						primary: false,
+						verified: true,
+						date_created: '2026-02-01T00:00:00.000Z',
+					},
+					{
+						id: 'typed-email',
+						address: 'ada@gmail.com',
+						primary: false,
+						verified: false,
+						date_created: '2026-03-01T00:00:00.000Z',
+					},
+				],
+				identities: [
 					{
 						id: 'github-identity',
 						kind: 'github',
 						value: null,
-						email: 'ada@github.example',
-						verified: false,
-						primary: false,
+						email: 'work-email',
+						date_created: '2026-01-01T00:00:00.000Z',
+					},
+					{
+						id: 'ldap-identity',
+						kind: 'ldap',
+						value: 'cn=ada',
+						email: null,
 						date_created: '2026-02-01T00:00:00.000Z',
 					},
 				],
@@ -93,127 +140,145 @@ beforeEach(() => {
 	});
 });
 
-describe('the identity list', () => {
-	test('reads the identities of the current user', async () => {
-		mountIdentities([]);
-		await flushPromises();
+describe('the email list', () => {
+	test('reads the emails and identities of the current user', async () => {
+		await mountIdentities([]);
 
 		expect(api.get).toHaveBeenCalledWith('/users/me', {
 			params: {
 				fields: [
+					'emails.id',
+					'emails.address',
+					'emails.primary',
+					'emails.verified',
+					'emails.date_created',
 					'identities.id',
 					'identities.kind',
 					'identities.value',
-					'identities.email',
-					'identities.verified',
-					'identities.primary',
 					'identities.date_created',
+					'identities.email',
 				],
 			},
 		});
 	});
 
-	test('shows an email value and hides an SSO value', async () => {
-		const wrapper = mountIdentities([]);
-		await flushPromises();
+	test('lists each address with the identities that proved it', async () => {
+		const { wrapper } = await mountIdentities([]);
+		const workEmail = wrapper.find('[data-email="work-email"]');
+		const homeEmail = wrapper.find('[data-email="home-email"]');
+		const typedEmail = wrapper.find('[data-email="typed-email"]');
 
-		const emailRow = wrapper.find('[data-identity="email-identity"]');
-		const githubRow = wrapper.find('[data-identity="github-identity"]');
+		expect(workEmail.find('.address').text()).toBe('ada@example.com');
+		expect(workEmail.find('.primary').exists()).toBe(true);
+		expect(workEmail.find('.verified').exists()).toBe(true);
+		expect(workEmail.find('.kind').text()).toBe('GitHub');
+		expect(workEmail.find('.value.hidden').text()).toBe('Hidden');
 
-		expect(emailRow.find('.kind').text()).toBe('Email');
-		expect(emailRow.find('.value').text()).toBe('ada@example.com');
-		expect(emailRow.find('.primary').exists()).toBe(true);
-		expect(emailRow.find('.verified').exists()).toBe(true);
-		expect(githubRow.find('.kind').text()).toBe('GitHub');
-		expect(githubRow.find('.value.hidden').text()).toBe('Hidden');
-		expect(githubRow.find('.primary').exists()).toBe(false);
-		expect(githubRow.find('.verified').exists()).toBe(false);
+		expect(homeEmail.find('.primary').exists()).toBe(false);
+		expect(homeEmail.find('.identity').exists()).toBe(false);
+		expect(typedEmail.find('.verified').exists()).toBe(false);
 	});
 
-	test('marks the identity flagged primary over the oldest', async () => {
-		vi.mocked(api.get).mockReset();
+	test('groups the identities without an address (168.1 A)', async () => {
+		const { wrapper } = await mountIdentities([]);
+		const noAddress = wrapper.find('.no-address');
 
+		expect(noAddress.find('.group-label').text()).toBe('No email address');
+		expect(noAddress.find('.kind').text()).toBe('LDAP');
+		expect(noAddress.find('.value').text()).toBe('cn=ada');
+	});
+
+	test('marks the address flagged primary over the oldest', async () => {
 		vi.mocked(api.get).mockResolvedValue({
 			data: {
 				data: {
-					identities: [
+					emails: [
 						{
-							id: 'email-identity',
-							kind: 'email',
-							value: 'ada@example.com',
-							verified: true,
+							id: 'work-email',
+							address: 'ada@example.com',
 							primary: false,
+							verified: true,
 							date_created: '2026-01-01T00:00:00.000Z',
 						},
 						{
-							id: 'github-identity',
-							kind: 'github',
-							value: null,
-							verified: false,
+							id: 'home-email',
+							address: 'ada@proton.me',
 							primary: true,
+							verified: true,
 							date_created: '2026-02-01T00:00:00.000Z',
 						},
 					],
+					identities: [],
 				},
 			},
 		});
 
-		const wrapper = mountIdentities([]);
-		await flushPromises();
+		const { wrapper } = await mountIdentities([]);
 
-		expect(wrapper.find('[data-identity="email-identity"] .primary').exists())
+		expect(wrapper.find('[data-email="work-email"] .primary').exists())
 			.toBe(false);
 
-		expect(wrapper.find('[data-identity="github-identity"] .primary').exists())
+		expect(wrapper.find('[data-email="home-email"] .primary').exists())
 			.toBe(true);
 	});
 
 	test('a failed read shows the error', async () => {
 		const readError = new Error('Network Error');
-		vi.mocked(api.get).mockReset();
 		vi.mocked(api.get).mockRejectedValue(readError);
 
-		mountIdentities([]);
-		await flushPromises();
+		await mountIdentities([]);
 
 		expect(unexpectedError).toHaveBeenCalledWith(readError);
 	});
 });
 
-describe('removing an identity', () => {
-	test('deletes it once its address is typed (point 17.2 A)', async () => {
+describe('removing an address or an identity', () => {
+	test('deletes an address once it is typed (point 17.2 A)', async () => {
 		vi.mocked(api.delete).mockResolvedValue({});
-		const wrapper = mountIdentities([]);
+		const { wrapper } = await mountIdentities([]);
+
+		await wrapper.find('[data-email="home-email"] .email .remove button')
+			.trigger('click');
+
+		expect(wrapper.find('.remove-confirm p').text())
+			.toBe('Type ada@proton.me to remove this address.');
+
+		await wrapper.find('.typed-address input').setValue('ada@proton.me');
+		await wrapper.find('.confirm-remove button').trigger('click');
 		await flushPromises();
+
+		expect(api.delete).toHaveBeenCalledWith('/users/me/emails/home-email');
+		expect(api.get).toHaveBeenCalledTimes(2);
+		expect(wrapper.find('.remove-confirm').exists()).toBe(false);
+	});
+
+	test('deletes an identity once its provider is typed', async () => {
+		vi.mocked(api.delete).mockResolvedValue({});
+		const { wrapper } = await mountIdentities([]);
 
 		await wrapper.find('[data-identity="github-identity"] .remove button')
 			.trigger('click');
 
 		expect(wrapper.find('.remove-confirm p').text()).toBe(
-			'Type ada@github.example to remove this identity.'
+			'Type GitHub to remove this identity.'
 			+ ' Sessions it opened are logged out.',
 		);
 
-		await wrapper.find('.typed-address input').setValue('ada@github.example');
+		await wrapper.find('.typed-address input').setValue('GitHub');
 		await wrapper.find('.confirm-remove button').trigger('click');
 		await flushPromises();
 
 		expect(api.delete)
 			.toHaveBeenCalledWith('/users/me/identities/github-identity');
-
-		expect(api.get).toHaveBeenCalledTimes(2);
-		expect(wrapper.find('.remove-confirm').exists()).toBe(false);
-		expect(unexpectedError).not.toHaveBeenCalled();
 	});
 
 	test('sends no removal before the address is typed', async () => {
-		const wrapper = mountIdentities([]);
-		await flushPromises();
+		const { wrapper } = await mountIdentities([]);
 
-		await wrapper.find('[data-identity="email-identity"] .remove button')
+		await wrapper.find('[data-email="home-email"] .email .remove button')
 			.trigger('click');
 
-		await wrapper.find('.typed-address input').setValue('ada@example.co');
+		await wrapper.find('.typed-address input').setValue('ada@proton.m');
 		await wrapper.find('.confirm-remove button').trigger('click');
 		await flushPromises();
 
@@ -225,15 +290,13 @@ describe('removing an identity', () => {
 
 	test('a refused removal shows the api error', async () => {
 		const removalError = new Error('Network Error');
-
 		vi.mocked(api.delete).mockRejectedValue(removalError);
-		const wrapper = mountIdentities([]);
-		await flushPromises();
+		const { wrapper } = await mountIdentities([]);
 
-		await wrapper.find('[data-identity="email-identity"] .remove button')
+		await wrapper.find('[data-email="home-email"] .email .remove button')
 			.trigger('click');
 
-		await wrapper.find('.typed-address input').setValue('ada@example.com');
+		await wrapper.find('.typed-address input').setValue('ada@proton.me');
 		await wrapper.find('.confirm-remove button').trigger('click');
 		await flushPromises();
 
@@ -241,30 +304,34 @@ describe('removing an identity', () => {
 		expect(api.get).toHaveBeenCalledTimes(1);
 	});
 
-	test('shows no remove button on the last identity', async () => {
-		vi.mocked(api.get).mockReset();
+	test('shows no remove button on the primary address', async () => {
+		const { wrapper } = await mountIdentities([]);
 
+		expect(wrapper.find('[data-email="work-email"] .email .remove').exists())
+			.toBe(false);
+	});
+
+	test('shows none on the only login of an account without address', async () => {
 		vi.mocked(api.get).mockResolvedValue({
 			data: {
 				data: {
+					emails: [],
 					identities: [
 						{
-							id: 'email-identity',
-							kind: 'email',
-							value: 'ada@example.com',
-							verified: true,
-							primary: false,
-							date_created: '2026-01-01T00:00:00.000Z',
+							id: 'ldap-identity',
+							kind: 'ldap',
+							value: 'cn=ada',
+							email: null,
+							date_created: '2026-02-01T00:00:00.000Z',
 						},
 					],
 				},
 			},
 		});
 
-		const wrapper = mountIdentities([]);
-		await flushPromises();
+		const { wrapper } = await mountIdentities([]);
 
-		expect(wrapper.find('[data-identity="email-identity"]').exists())
+		expect(wrapper.find('[data-identity="ldap-identity"]').exists())
 			.toBe(true);
 
 		expect(wrapper.find('.remove').exists()).toBe(false);
@@ -273,14 +340,12 @@ describe('removing an identity', () => {
 
 describe('linking a provider', () => {
 	test('links each oauth2, openid and saml provider', async () => {
-		const wrapper = mountIdentities([
+		const { wrapper } = await mountIdentities([
 			{ name: 'github', protocol: 'oauth2', label: 'GitHub', icon: 'github' },
 			{ name: 'keycloak', protocol: 'openid' },
 			{ name: 'okta', protocol: 'saml' },
 			{ name: 'ldap', protocol: 'ldap' },
 		]);
-
-		await flushPromises();
 
 		expect(wrapper.findAll('.link-provider a')
 			.map((linkButton) => linkButton.attributes('href')))
@@ -297,19 +362,32 @@ describe('linking a provider', () => {
 	});
 
 	test('shows no link button without a linking provider', async () => {
-		const wrapper = mountIdentities([]);
-		await flushPromises();
+		const { wrapper } = await mountIdentities([]);
 
 		expect(wrapper.find('.link-provider').exists()).toBe(false);
 		expect(wrapper.find('.link-ldap').exists()).toBe(false);
+	});
+
+	test('a refused link shows its reason', async () => {
+		const { wrapper } = await mountIdentities(
+			[],
+			null,
+			'/?reason=ADDRESS_NOT_SENT',
+		);
+
+		expect(wrapper.find('.link-refusal').text()).toBe(
+			'This provider sent no email address. Add one there and verify it,'
+			+ ' then sign in again.',
+		);
 	});
 
 	test('links an LDAP identity through its form (point 17.1 A)', async () => {
 		vi.mocked(api.post)
 			.mockResolvedValue({ data: { data: { id: 'ldap-identity' } } });
 
-		const wrapper = mountIdentities([{ name: 'ldap', protocol: 'ldap' }]);
-		await flushPromises();
+		const { wrapper } = await mountIdentities([
+			{ name: 'ldap', protocol: 'ldap' },
+		]);
 
 		await wrapper.find('.link-ldap button').trigger('click');
 		await wrapper.find('.ldap-identifier input').setValue('ada');
@@ -326,11 +404,42 @@ describe('linking a provider', () => {
 		expect(wrapper.find('.ldap-link').exists()).toBe(false);
 	});
 
+	test('an LDAP address held elsewhere opens its page (173.1 A)', async () => {
+		vi.mocked(api.post).mockRejectedValue({
+			response: {
+				data: {
+					errors: [{
+						message: 'ada@proton.me is on another account.',
+						extensions: {
+							code: 'ADDRESS_ON_OTHER_ACCOUNT',
+							pending: 'a.b.c',
+						},
+					}],
+				},
+			},
+		});
+
+		const { wrapper, testRouter } = await mountIdentities([
+			{ name: 'ldap', protocol: 'ldap' },
+		]);
+
+		await wrapper.find('.link-ldap button').trigger('click');
+		await wrapper.find('.ldap-link').trigger('submit');
+		await flushPromises();
+
+		expect(testRouter.currentRoute.value.fullPath)
+			.toBe('/pending-address#pending=a.b.c');
+
+		expect(unexpectedError).not.toHaveBeenCalled();
+	});
+
 	test('a refused LDAP link shows the api error', async () => {
 		const linkError = new Error('Network Error');
 		vi.mocked(api.post).mockRejectedValue(linkError);
-		const wrapper = mountIdentities([{ name: 'ldap', protocol: 'ldap' }]);
-		await flushPromises();
+
+		const { wrapper } = await mountIdentities([
+			{ name: 'ldap', protocol: 'ldap' },
+		]);
 
 		await wrapper.find('.link-ldap button').trigger('click');
 		await wrapper.find('.ldap-link').trigger('submit');
@@ -341,78 +450,41 @@ describe('linking a provider', () => {
 	});
 });
 
-describe('verifying an email (ruling 7 A)', () => {
-	test('no Verify button on a verified or an SSO identity', async () => {
-		const wrapper = mountIdentities([]);
-		await flushPromises();
+describe('verifying an address (ruling 7 A)', () => {
+	test('only an unverified address has the button', async () => {
+		const { wrapper } = await mountIdentities([]);
 
-		expect(wrapper.find('.verify').exists()).toBe(false);
+		expect(wrapper.find('[data-email="work-email"] .verify').exists())
+			.toBe(false);
+
+		expect(wrapper.find('[data-email="typed-email"] .verify').exists())
+			.toBe(true);
 	});
 
-	test('a Verify button mails an unverified address', async () => {
-		vi.mocked(api.get).mockReset();
-
-		vi.mocked(api.get).mockResolvedValue({
-			data: {
-				data: {
-					identities: [
-						{
-							id: 'email-identity',
-							kind: 'email',
-							value: 'ada@example.com',
-							verified: false,
-							primary: false,
-							date_created: '2026-01-01T00:00:00.000Z',
-						},
-					],
-				},
-			},
-		});
-
+	test('the button mails the address its link', async () => {
 		vi.mocked(api.post).mockResolvedValue({});
-		const wrapper = mountIdentities([]);
-		await flushPromises();
+		const { wrapper } = await mountIdentities([]);
 
-		await wrapper.find('[data-identity="email-identity"] .verify button')
+		await wrapper.find('[data-email="typed-email"] .verify button')
 			.trigger('click');
 
 		await flushPromises();
 
-		expect(api.post).toHaveBeenCalledWith(
-			'/users/me/identities/email-identity/verify',
-		);
+		expect(api.post).toHaveBeenCalledWith('/users/me/emails', {
+			address: 'ada@gmail.com',
+		});
 
 		expect(notify).toHaveBeenCalledWith({
-			title: 'A verification mail was sent to ada@example.com',
+			title: 'A verification mail was sent to ada@gmail.com',
 		});
 	});
 
 	test('a refused verification shows the api error', async () => {
-		vi.mocked(api.get).mockReset();
-
-		vi.mocked(api.get).mockResolvedValue({
-			data: {
-				data: {
-					identities: [
-						{
-							id: 'email-identity',
-							kind: 'email',
-							value: 'ada@example.com',
-							verified: false,
-							primary: false,
-							date_created: '2026-01-01T00:00:00.000Z',
-						},
-					],
-				},
-			},
-		});
-
 		const verifyError = new Error('Too many requests');
 		vi.mocked(api.post).mockRejectedValue(verifyError);
-		const wrapper = mountIdentities([]);
-		await flushPromises();
+		const { wrapper } = await mountIdentities([]);
 
-		await wrapper.find('[data-identity="email-identity"] .verify button')
+		await wrapper.find('[data-email="typed-email"] .verify button')
 			.trigger('click');
 
 		await flushPromises();
@@ -422,70 +494,31 @@ describe('verifying an email (ruling 7 A)', () => {
 	});
 });
 
-describe('adding an email (point 25.3 A)', () => {
-	test('adds an address to an account holding an email identity', async () => {
-		vi.mocked(api.post).mockResolvedValue({ data: { data: { id: 'added' } } });
-		const wrapper = mountIdentities([]);
-		await flushPromises();
+describe('adding an address (179.1 A)', () => {
+	test('mails its link and lists nothing yet', async () => {
+		vi.mocked(api.post).mockResolvedValue({});
+		const { wrapper } = await mountIdentities([]);
 
 		await wrapper.find('.add-email button').trigger('click');
-
 		await wrapper.find('.added-email input').setValue('ada2@example.com');
 		await wrapper.find('.email-add').trigger('submit');
 		await flushPromises();
 
-		expect(api.post).toHaveBeenCalledWith('/users/me/identities', {
-			kind: 'email',
-			value: 'ada2@example.com',
+		expect(api.post).toHaveBeenCalledWith('/users/me/emails', {
+			address: 'ada2@example.com',
 		});
 
-		expect(api.get).toHaveBeenCalledTimes(2);
+		expect(notify).toHaveBeenCalledWith({
+			title: 'A verification mail was sent to ada2@example.com',
+		});
+
 		expect(wrapper.find('.email-add').exists()).toBe(false);
-	});
-
-	test('asks no password from an account that has none (point 14 B)', async () => {
-		vi.mocked(api.get).mockReset();
-
-		vi.mocked(api.get).mockResolvedValue({
-			data: {
-				data: {
-					identities: [
-						{
-							id: 'github-identity',
-							kind: 'github',
-							value: null,
-							email: 'ada@github.example',
-							verified: false,
-							primary: false,
-							date_created: '2026-02-01T00:00:00.000Z',
-						},
-					],
-				},
-			},
-		});
-
-		vi.mocked(api.post).mockResolvedValue({ data: { data: { id: 'added' } } });
-		const wrapper = mountIdentities([]);
-		await flushPromises();
-
-		await wrapper.find('.add-email button').trigger('click');
-		await wrapper.find('.added-email input').setValue('ada@example.com');
-		await wrapper.find('.email-add').trigger('submit');
-		await flushPromises();
-
-		expect(api.post).toHaveBeenCalledWith('/users/me/identities', {
-			kind: 'email',
-			value: 'ada@example.com',
-		});
-
-		expect(wrapper.find('.added-password').exists()).toBe(false);
 	});
 
 	test('a refused add shows the api error', async () => {
 		const addError = new Error('Network Error');
 		vi.mocked(api.post).mockRejectedValue(addError);
-		const wrapper = mountIdentities([]);
-		await flushPromises();
+		const { wrapper } = await mountIdentities([]);
 
 		await wrapper.find('.add-email button').trigger('click');
 		await wrapper.find('.email-add').trigger('submit');
@@ -494,24 +527,73 @@ describe('adding an email (point 25.3 A)', () => {
 		expect(unexpectedError).toHaveBeenCalledWith(addError);
 		expect(wrapper.find('.email-add').exists()).toBe(true);
 	});
-});
 
-describe('setting the primary identity (point 25.3 A)', () => {
-	test('flags a non-primary identity primary', async () => {
-		vi.mocked(api.patch).mockResolvedValue({});
-		const wrapper = mountIdentities([]);
+	test('coming back to the tab shows what the link verified', async () => {
+		await mountIdentities([]);
+
+		document.dispatchEvent(new Event('visibilitychange'));
 		await flushPromises();
 
-		expect(wrapper.find('[data-identity="email-identity"] .set-primary').exists())
+		expect(api.get).toHaveBeenCalledTimes(2);
+		expect(useUserStore().hydrate).not.toHaveBeenCalled();
+	});
+});
+
+describe('an account left without an address (175 A)', () => {
+	beforeEach(() => {
+		vi.mocked(api.get)
+			.mockResolvedValue({ data: { data: { emails: [], identities: [] } } });
+	});
+
+	test('keeps its notice and its add form open', async () => {
+		vi.mocked(api.post).mockResolvedValue({});
+
+		const { wrapper } = await mountIdentities(
+			[],
+			{ id: 'eve', emails: [], identities: [] },
+		);
+
+		expect(wrapper.find('.address-missing strong').text())
+			.toBe('This account has no email address left');
+
+		expect(wrapper.findAll('.email-add .v-button')).toHaveLength(1);
+
+		await wrapper.find('.added-email input').setValue('eve2@proton.me');
+		await wrapper.find('.email-add').trigger('submit');
+		await flushPromises();
+
+		expect(wrapper.find('.address-missing').exists()).toBe(true);
+		expect(wrapper.find('.email-add').exists()).toBe(true);
+	});
+
+	test('coming back to the tab reads the account again', async () => {
+		await mountIdentities([], { id: 'eve', emails: [], identities: [] });
+
+		document.dispatchEvent(new Event('visibilitychange'));
+		await flushPromises();
+
+		expect(useUserStore().hydrate).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('setting the primary address (point 25.3 A)', () => {
+	test('flags a verified address primary', async () => {
+		vi.mocked(api.patch).mockResolvedValue({});
+		const { wrapper } = await mountIdentities([]);
+
+		expect(wrapper.find('[data-email="work-email"] .set-primary').exists())
 			.toBe(false);
 
-		await wrapper.find('[data-identity="github-identity"] .set-primary button')
+		expect(wrapper.find('[data-email="typed-email"] .set-primary').exists())
+			.toBe(false);
+
+		await wrapper.find('[data-email="home-email"] .set-primary button')
 			.trigger('click');
 
 		await flushPromises();
 
 		expect(api.patch).toHaveBeenCalledWith(
-			'/users/me/identities/github-identity',
+			'/users/me/emails/home-email',
 			{ primary: true },
 		);
 
@@ -521,10 +603,9 @@ describe('setting the primary identity (point 25.3 A)', () => {
 	test('a refused flag shows the api error', async () => {
 		const patchError = new Error('Network Error');
 		vi.mocked(api.patch).mockRejectedValue(patchError);
-		const wrapper = mountIdentities([]);
-		await flushPromises();
+		const { wrapper } = await mountIdentities([]);
 
-		await wrapper.find('[data-identity="github-identity"] .set-primary button')
+		await wrapper.find('[data-email="home-email"] .set-primary button')
 			.trigger('click');
 
 		await flushPromises();

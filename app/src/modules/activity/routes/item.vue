@@ -5,7 +5,7 @@ import { i18n } from '@/lang';
 import { getItemRoute } from '@/utils/get-route';
 import { userName } from '@/utils/user-name';
 import { isSystemCollection } from '@directus/system-data';
-import type { UserIdentity } from '@directus/types';
+import type { UserEmail, UserIdentity } from '@directus/types';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -13,6 +13,7 @@ import { useRouter } from 'vue-router';
 type ActivityRecord = {
 	user: {
 		id: string;
+		emails: UserEmail[];
 		identities: UserIdentity[];
 		first_name: string;
 		last_name: string;
@@ -57,10 +58,12 @@ async function loadActivity() {
 			params: {
 				fields: [
 					'user.id',
+					'user.emails.address',
+					'user.emails.primary',
+					'user.emails.date_created',
+					'user.emails.id',
 					'user.identities.kind',
 					'user.identities.value',
-					'user.identities.email',
-					'user.identities.primary',
 					'user.identities.date_created',
 					'user.identities.id',
 					'user.first_name',

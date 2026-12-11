@@ -33,26 +33,23 @@ test(`Returns just first name if last name doesn't exist`, () => {
 test(`Returns the primary email if first name doesn't exist`, () => {
 	expect(
 		userName({
-			identities: [
+			emails: [
 				{
 					id: '4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11',
 					user: '12345',
-					kind: 'email',
-					value: 'test@example.com',
-					verified: true,
+					address: 'test@example.com',
 					primary: true,
+					verified: true,
 					date_created: '2026-01-01T00:00:00.000Z',
-					email: 'test@example.com',
-					auth_data: null,
-					user_info: null,
-					scope: null,
+					date_verified: null,
+					user_verified: null,
 				},
 			],
 		}),
 	).toBe('test@example.com');
 });
 
-test(`Returns the kind and value of an SSO identity holding no email`, () => {
+test(`Returns the kind and value of the login of an account without an address`, () => {
 	expect(
 		userName({
 			identities: [
@@ -61,8 +58,6 @@ test(`Returns the kind and value of an SSO identity holding no email`, () => {
 					user: '12345',
 					kind: 'github',
 					value: '583231',
-					verified: true,
-					primary: true,
 					date_created: '2026-01-01T00:00:00.000Z',
 					email: null,
 					auth_data: null,

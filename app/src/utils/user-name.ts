@@ -15,7 +15,10 @@ export function userName(user?: Partial<User>): string {
 		return user.first_name;
 	}
 
-	const primaryIdentifier = findPrimaryIdentifier(user.identities ?? []);
+	const primaryIdentifier = findPrimaryIdentifier(
+		user.emails ?? [],
+		user.identities ?? [],
+	);
 
 	if (primaryIdentifier) {
 		return primaryIdentifier;

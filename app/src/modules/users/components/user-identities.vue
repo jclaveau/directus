@@ -1,38 +1,54 @@
 <script setup lang="ts">
 import api from '@/api';
+import { translateAPIError } from '@/lang';
 import { useServerStore } from '@/stores/server';
+import { useUserStore } from '@/stores/user';
+import { readApiError } from '@/utils/api-error';
 import { getRootPath } from '@/utils/get-root-path';
+import { needsEmail } from '@/utils/needs-email';
 import { notify } from '@/utils/notify';
+import { toPendingPage } from '@/utils/pending-address';
 import { unexpectedError } from '@/utils/unexpected-error';
-import { findFirstIdentity } from '@directus/utils';
+import { findPrimaryEmail } from '@directus/utils';
 import formatTitle from '@directus/format-title';
-import type { UserIdentity } from '@directus/types';
+import type { UserEmail, UserIdentity } from '@directus/types';
+import { useEventListener } from '@vueuse/core';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter } from 'vue-router';
+import UserIdentityRow from './user-identity-row.vue';
+
+type ShownEmail = Pick<
+	UserEmail,
+	'id' | 'address' | 'primary' | 'verified' | 'date_created'
+>;
 
 type ShownIdentity = Pick<
 	UserIdentity,
-	| 'id'
-	| 'kind'
-	| 'value'
-	| 'email'
-	| 'verified'
-	| 'primary'
-	| 'date_created'
->;
+	'id' | 'kind' | 'value' | 'date_created'
+> & { email: string | null };
 
-const EMAIL_IDENTITY_KIND = 'email';
+/** The address or the identity a typed confirmation removes */
+type PendingRemoval = {
+	id: string;
+	path: 'emails' | 'identities';
+	confirmation: string;
+};
 
 const LINKING_SSO_PROTOCOLS = ['oauth2', 'openid', 'saml'];
 
 const { t } = useI18n();
 
+const route = useRoute();
+const router = useRouter();
 const serverStore = useServerStore();
+const userStore = useUserStore();
 
+const userEmails = ref<ShownEmail[]>([]);
 const userIdentities = ref<ShownIdentity[]>([]);
-const removingIdentityId = ref<string | null>(null);
-const verifyingIdentityId = ref<string | null>(null);
-const pendingRemoval = ref<ShownIdentity | null>(null);
+const removingRow = ref(false);
+const verifyingEmailId = ref<string | null>(null);
+const pendingRemoval = ref<PendingRemoval | null>(null);
 const typedConfirmation = ref<string | null>(null);
 const ldapLinkProvider = ref<string | null>(null);
 const ldapIdentifier = ref<string | null>(null);
@@ -41,12 +57,42 @@ const addingEmail = ref(false);
 const addedEmail = ref<string | null>(null);
 const savingIdentity = ref(false);
 
-const firstIdentityId = computed(() => {
-	return findFirstIdentity(userIdentities.value)?.id ?? null;
+const primaryAddress = computed(() => findPrimaryEmail(userEmails.value));
+
+/** Each address with the logins it came from */
+const emailRows = computed(() => {
+	return userEmails.value.map((userEmail) => {
+		return {
+			...userEmail,
+			identities: userIdentities.value.filter(({ email }) => {
+				return email === userEmail.id;
+			}),
+		};
+	});
 });
 
-// The account's last identity can't be removed
-const hasRemovableIdentity = computed(() => userIdentities.value.length > 1);
+// 168.1 A: a login whose provider sent no address
+const addresslessIdentities = computed(() => {
+	return userIdentities.value.filter(({ email }) => email === null);
+});
+
+// An account keeps one way to log in
+const hasRemovableIdentity = computed(() => {
+	return userIdentities.value.length > 1 || userEmails.value.length > 0;
+});
+
+const addressMissing = computed(() => needsEmail(userStore.currentUser));
+
+// A link the provider's login or its address refused
+const linkRefusal = computed(() => {
+	const refusalCode = Array.isArray(route.query.reason)
+		? route.query.reason[0]
+		: route.query.reason;
+
+	return refusalCode
+		? translateAPIError(refusalCode)
+		: null;
+});
 
 const linkingProviders = computed(() => {
 	return serverStore.auth.providers
@@ -78,46 +124,42 @@ const ldapProviders = computed(() => {
 		});
 });
 
-const removalAddress = computed(() => {
-	if (pendingRemoval.value === null) {
-		return null;
-	}
-
-	return pendingRemoval.value.email
-		?? pendingRemoval.value.value
-		?? identityKindName(pendingRemoval.value.kind);
+onMounted(async () => {
+	addingEmail.value = addressMissing.value;
+	await fetchIdentities();
 });
 
-onMounted(fetchIdentities);
+// The mailed link opens in another tab: coming back shows what it verified
+useEventListener(document, 'visibilitychange', async () => {
+	if (document.visibilityState === 'visible') {
+		await fetchIdentities();
 
-function identityIcon(identityKind: string) {
-	return identityKind === EMAIL_IDENTITY_KIND
-		? 'alternate_email'
-		: 'account_circle';
-}
-
-function identityKindName(identityKind: string) {
-	return identityKind === EMAIL_IDENTITY_KIND
-		? t('email')
-		: formatTitle(identityKind);
-}
+		if (addressMissing.value) {
+			await userStore.hydrate();
+		}
+	}
+});
 
 async function fetchIdentities() {
 	try {
 		const response = await api.get('/users/me', {
 			params: {
 				fields: [
+					'emails.id',
+					'emails.address',
+					'emails.primary',
+					'emails.verified',
+					'emails.date_created',
 					'identities.id',
 					'identities.kind',
 					'identities.value',
-					'identities.email',
-					'identities.verified',
-					'identities.primary',
 					'identities.date_created',
+					'identities.email',
 				],
 			},
 		});
 
+		userEmails.value = response.data.data.emails;
 		userIdentities.value = response.data.data.identities;
 	}
 	catch (error) {
@@ -126,22 +168,30 @@ async function fetchIdentities() {
 }
 
 // Point 17.2 A: a removal logs out the sessions the identity opened, so the
-// user types its address first
-function askRemoval(userIdentity: ShownIdentity) {
-	pendingRemoval.value = userIdentity;
+// user types what it removes first
+function askRemoval(removal: PendingRemoval) {
+	pendingRemoval.value = removal;
 	typedConfirmation.value = null;
 }
 
-async function removeIdentity() {
+function askEmailRemoval({ id, address }: ShownEmail) {
+	askRemoval({ id, path: 'emails', confirmation: address });
+}
+
+function askIdentityRemoval({ id, kind }: ShownIdentity) {
+	askRemoval({ id, path: 'identities', confirmation: formatTitle(kind) });
+}
+
+async function removeRow() {
 	if (pendingRemoval.value === null) {
 		return;
 	}
 
-	const identityId = pendingRemoval.value.id;
-	removingIdentityId.value = identityId;
+	const { id, path } = pendingRemoval.value;
+	removingRow.value = true;
 
 	try {
-		await api.delete(`/users/me/identities/${identityId}`);
+		await api.delete(`/users/me/${path}/${id}`);
 		pendingRemoval.value = null;
 		await fetchIdentities();
 	}
@@ -149,13 +199,13 @@ async function removeIdentity() {
 		unexpectedError(error);
 	}
 	finally {
-		removingIdentityId.value = null;
+		removingRow.value = false;
 	}
 }
 
-async function setPrimaryIdentity(identityId: string) {
+async function setPrimaryEmail(emailId: string) {
 	try {
-		await api.patch(`/users/me/identities/${identityId}`, { primary: true });
+		await api.patch(`/users/me/emails/${emailId}`, { primary: true });
 		await fetchIdentities();
 	}
 	catch (error) {
@@ -163,22 +213,24 @@ async function setPrimaryIdentity(identityId: string) {
 	}
 }
 
-// Ruling 7 A: an unverified address is mailed the token verifying it
-async function requestVerification(userIdentity: ShownIdentity) {
-	verifyingIdentityId.value = userIdentity.id;
+// 179.1 A: adding an address only mails its link, the click writes it. An
+// unverified address of the account is mailed its link again
+async function mailVerification(address: string | null) {
+	await api.post('/users/me/emails', { address });
+	notify({ title: t('verification_mail_sent', { address }) });
+}
+
+async function requestVerification({ id, address }: ShownEmail) {
+	verifyingEmailId.value = id;
 
 	try {
-		await api.post(`/users/me/identities/${userIdentity.id}/verify`);
-
-		notify({
-			title: t('verification_mail_sent', { address: userIdentity.value }),
-		});
+		await mailVerification(address);
 	}
 	catch (error) {
 		unexpectedError(error);
 	}
 	finally {
-		verifyingIdentityId.value = null;
+		verifyingEmailId.value = null;
 	}
 }
 
@@ -201,6 +253,13 @@ async function linkLdapIdentity() {
 		await fetchIdentities();
 	}
 	catch (error) {
+		const pendingToken = readApiError(error)?.extensions?.pending;
+
+		if (pendingToken !== undefined) {
+			await router.push(toPendingPage(pendingToken));
+			return;
+		}
+
 		unexpectedError(error);
 	}
 	finally {
@@ -213,17 +272,12 @@ function openEmailAdd() {
 	addedEmail.value = null;
 }
 
-async function addEmailIdentity() {
+async function addEmail() {
 	savingIdentity.value = true;
 
 	try {
-		await api.post('/users/me/identities', {
-			kind: EMAIL_IDENTITY_KIND,
-			value: addedEmail.value,
-		});
-
-		addingEmail.value = false;
-		await fetchIdentities();
+		await mailVerification(addedEmail.value);
+		addingEmail.value = addressMissing.value;
 	}
 	catch (error) {
 		unexpectedError(error);
@@ -238,63 +292,95 @@ async function addEmailIdentity() {
 	<div class="user-identities">
 		<p class="type-label">{{ t('fields.directus_users.identities') }}</p>
 
+		<v-notice v-if="addressMissing" class="address-missing" type="danger">
+			<div>
+				<strong>{{ t('email_required_title') }}</strong>
+				<p>{{ t('email_required_copy') }}</p>
+			</div>
+		</v-notice>
+
+		<v-notice v-if="linkRefusal" class="link-refusal" type="warning">
+			{{ linkRefusal }}
+		</v-notice>
+
 		<div
-			v-for="userIdentity in userIdentities"
-			:key="userIdentity.id"
-			class="identity"
-			:data-identity="userIdentity.id"
+			v-for="emailRow in emailRows"
+			:key="emailRow.id"
+			class="email-group"
+			:data-email="emailRow.id"
 		>
-			<v-icon :name="identityIcon(userIdentity.kind)" small />
-			<span class="kind">{{ identityKindName(userIdentity.kind) }}</span>
-			<span v-if="userIdentity.value" class="value">{{ userIdentity.value }}</span>
-			<span v-else class="value hidden">{{ t('hidden') }}</span>
-			<v-chip
-				v-if="userIdentity.id === firstIdentityId"
-				class="primary"
-				small
-			>
-				{{ t('primary') }}
-			</v-chip>
-			<v-chip v-if="userIdentity.verified" class="verified" small>
-				{{ t('verified') }}
-			</v-chip>
-			<v-button
-				v-else-if="userIdentity.kind === EMAIL_IDENTITY_KIND"
-				class="verify"
-				x-small
-				secondary
-				:loading="verifyingIdentityId === userIdentity.id"
-				@click="requestVerification(userIdentity)"
-			>
-				{{ t('verify_identity') }}
-			</v-button>
-			<v-button
-				v-if="userIdentity.id !== firstIdentityId"
-				v-tooltip="t('set_primary_identity')"
-				class="set-primary"
-				icon
-				x-small
-				secondary
-				@click="setPrimaryIdentity(userIdentity.id)"
-			>
-				<v-icon name="star" small />
-			</v-button>
-			<v-button
-				v-if="hasRemovableIdentity"
-				v-tooltip="t('remove')"
-				class="remove"
-				icon
-				x-small
-				secondary
-				:loading="removingIdentityId === userIdentity.id"
-				@click="askRemoval(userIdentity)"
-			>
-				<v-icon name="close" small />
-			</v-button>
+			<div class="email">
+				<v-icon name="alternate_email" small />
+				<span class="address">{{ emailRow.address }}</span>
+				<v-chip v-if="emailRow.address === primaryAddress" class="primary" small>
+					{{ t('primary') }}
+				</v-chip>
+				<v-chip v-if="emailRow.verified" class="verified" small>
+					{{ t('verified') }}
+				</v-chip>
+				<v-button
+					v-else
+					class="verify"
+					x-small
+					secondary
+					:loading="verifyingEmailId === emailRow.id"
+					@click="requestVerification(emailRow)"
+				>
+					{{ t('verify_identity') }}
+				</v-button>
+				<v-button
+					v-if="emailRow.verified && emailRow.address !== primaryAddress"
+					v-tooltip="t('set_primary_identity')"
+					class="set-primary"
+					icon
+					x-small
+					secondary
+					@click="setPrimaryEmail(emailRow.id)"
+				>
+					<v-icon name="star" small />
+				</v-button>
+				<v-button
+					v-if="emailRow.address !== primaryAddress"
+					v-tooltip="t('remove')"
+					class="remove"
+					icon
+					x-small
+					secondary
+					@click="askEmailRemoval(emailRow)"
+				>
+					<v-icon name="close" small />
+				</v-button>
+			</div>
+
+			<user-identity-row
+				v-for="userIdentity in emailRow.identities"
+				:key="userIdentity.id"
+				:identity="userIdentity"
+				:removable="hasRemovableIdentity"
+				@remove="askIdentityRemoval(userIdentity)"
+			/>
+		</div>
+
+		<div v-if="addresslessIdentities.length > 0" class="no-address">
+			<p class="group-label">{{ t('no_email_address') }}</p>
+			<user-identity-row
+				v-for="userIdentity in addresslessIdentities"
+				:key="userIdentity.id"
+				:identity="userIdentity"
+				:removable="hasRemovableIdentity"
+				@remove="askIdentityRemoval(userIdentity)"
+			/>
 		</div>
 
 		<div v-if="pendingRemoval" class="remove-confirm">
-			<p>{{ t('remove_identity_confirm', { address: removalAddress }) }}</p>
+			<p>
+				{{ t(
+					pendingRemoval.path === 'emails'
+						? 'remove_email_confirm'
+						: 'remove_identity_confirm',
+					{ address: pendingRemoval.confirmation },
+				) }}
+			</p>
 			<v-input v-model="typedConfirmation" class="typed-address" autofocus />
 			<v-button secondary small @click="pendingRemoval = null">
 				{{ t('cancel') }}
@@ -303,9 +389,9 @@ async function addEmailIdentity() {
 				class="confirm-remove"
 				kind="danger"
 				small
-				:disabled="typedConfirmation !== removalAddress"
-				:loading="removingIdentityId !== null"
-				@click="removeIdentity"
+				:disabled="typedConfirmation !== pendingRemoval.confirmation"
+				:loading="removingRow"
+				@click="removeRow"
 			>
 				{{ t('remove') }}
 			</v-button>
@@ -335,14 +421,14 @@ async function addEmailIdentity() {
 			</v-button>
 		</form>
 
-		<form v-if="addingEmail" class="email-add" @submit.prevent="addEmailIdentity">
+		<form v-if="addingEmail" class="email-add" @submit.prevent="addEmail">
 			<v-input
 				v-model="addedEmail"
 				class="added-email"
 				type="email"
 				:placeholder="t('email')"
 			/>
-			<v-button secondary small @click="addingEmail = false">
+			<v-button v-if="!addressMissing" secondary small @click="addingEmail = false">
 				{{ t('cancel') }}
 			</v-button>
 			<v-button class="submit-email" type="submit" small :loading="savingIdentity">
@@ -391,24 +477,29 @@ async function addEmailIdentity() {
 	margin-block-end: 8px;
 }
 
-.identity {
+.address-missing,
+.link-refusal,
+.no-address {
+	margin-block: 8px;
+}
+
+.email {
 	display: flex;
 	gap: 8px;
 	align-items: center;
 	padding-block: 4px;
 
-	.kind {
+	.address {
 		font-weight: 600;
-	}
-
-	.hidden {
-		color: var(--theme--foreground-subdued);
-		font-style: italic;
 	}
 
 	.remove {
 		margin-inline-start: auto;
 	}
+}
+
+.group-label {
+	color: var(--theme--foreground-subdued);
 }
 
 .remove-confirm,
