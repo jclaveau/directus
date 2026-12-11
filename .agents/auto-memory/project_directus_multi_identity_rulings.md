@@ -1560,7 +1560,7 @@ Check all of these BEFORE handing over a login to try:
   - Rejected B: refused until an admin acts.
 - **186 (jean 2026-12-11):** the dispute gives the old account an UNUSED
   address, never the one taken back, and no address moves between accounts.
-  Claude's follow-ups, told to jean, not confirmed: an address the owner used
+  Both OK'd by jean 2026-12-11: an address the owner used
   to sign up anew is freed by deleting that new account first; the admin's add
   mails the 179.1 link, and 185 A asks the old account's password there, which
   proves the owner without the admin judging. No build go. Next new choice:
