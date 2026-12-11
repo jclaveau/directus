@@ -1626,9 +1626,12 @@ Check all of these BEFORE handing over a login to try:
   counts per process, so the real limit is 5 x workers; `IP_TRUST_PROXY=true`
   believes the first X-Forwarded-For entry, so the proxy in front must
   overwrite that header. 184 is closed. No build go. Next new choice: 187.
-- **187 not written yet (2026-12-11):** the "it's not my account" link in the
-  reset mail of an account whose only login is a password (a stranger signed up
-  with eve's address and never verified it; eve's reset would land her in it).
-  173.3 A covers accounts with another login only. Asked: write it as 187, then
-  the build go. jean's reply, "explain 'an account with only a password' in plain
-  gherkin", is unanswered at this handoff.
+- **187 asked, unruled (2026-12-11):** the reset mail of an account with only a
+  password (no row in `directus_user_identities`) and an unverified address: a
+  stranger signed up with eve's address, so eve's reset lands in their account.
+  173.3 A covers accounts with another login only.
+  A (recommended): the mail also offers "not my account" → new empty account via
+  `/users/register/pending`, the address moves to it, logged as `address_move`;
+  the old account keeps no address, so only an admin can recover it, and the
+  page behind the link should say so before confirming. B: only the reset, as
+  now. Verified address: reset only either way. After the ruling: the build go.
