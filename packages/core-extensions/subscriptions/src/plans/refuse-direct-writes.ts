@@ -327,15 +327,21 @@ export function refuseSubscriptionInvoiceWrite(): never {
 	});
 }
 
-/** A rate a credit was converted at must stay what the ECB published. */
-export function refuseExchangeRateUpdate(): never {
+/**
+ * A rate a credit was converted at must stay what the ECB published; the sweep
+ * deletes the rates no credit names.
+ */
+export function refuseExchangeRateWrite(): never {
 	throw new InvalidPayloadError({
 		reason: 'The exchange rates are read-only',
 	});
 }
 
-/** The checkout prices a credit row and its first sync applies it. */
-export function refuseCreditUpdate(): never {
+/**
+ * The checkout prices a credit row and its first sync applies it; a deleted
+ * one would credit its unused time again.
+ */
+export function refuseCreditWrite(): never {
 	throw new InvalidPayloadError({
 		reason: 'The credits are read-only',
 	});

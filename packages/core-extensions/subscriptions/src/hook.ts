@@ -17,8 +17,8 @@ import {
 } from './members/revoke-deleted-beneficiary-accesses.js';
 import {
 	refuseBeneficiaryMove,
-	refuseCreditUpdate,
-	refuseExchangeRateUpdate,
+	refuseCreditWrite,
+	refuseExchangeRateWrite,
 	refuseFrozenPlanUpdate,
 	refuseLastManagerDelete,
 	refuseLastManagerMove,
@@ -347,7 +347,7 @@ export const subscriptionsHook = defineHook(
 			refuseRecordWriteAs(
 				'subscription_exchange_rates',
 				'update',
-				refuseExchangeRateUpdate,
+				refuseExchangeRateWrite,
 			),
 		);
 
@@ -356,7 +356,25 @@ export const subscriptionsHook = defineHook(
 			refuseRecordWriteAs(
 				'subscription_credits',
 				'update',
-				refuseCreditUpdate,
+				refuseCreditWrite,
+			),
+		);
+
+		filter(
+			'subscription_exchange_rates.items.delete',
+			refuseRecordWriteAs(
+				'subscription_exchange_rates',
+				'delete',
+				refuseExchangeRateWrite,
+			),
+		);
+
+		filter(
+			'subscription_credits.items.delete',
+			refuseRecordWriteAs(
+				'subscription_credits',
+				'delete',
+				refuseCreditWrite,
 			),
 		);
 

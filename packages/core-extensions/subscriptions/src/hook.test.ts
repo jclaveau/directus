@@ -10,8 +10,8 @@ import { syncExchangeRates } from './members/stored-exchange-rates.js';
 import { refuseResumedSeatDelete } from './members/subscription-chain.js';
 import {
 	refuseBeneficiaryMove,
-	refuseCreditUpdate,
-	refuseExchangeRateUpdate,
+	refuseCreditWrite,
+	refuseExchangeRateWrite,
 	refuseFrozenPlanUpdate,
 	refuseLastManagerDelete,
 	refuseLastManagerMove,
@@ -476,7 +476,7 @@ describe('subscriptionsHook', () => {
 			13,
 			[{ data: { rate: 2 }, keys: [1] }],
 			{ action: 'update', collection: 'subscription_exchange_rates' },
-			refuseExchangeRateUpdate,
+			refuseExchangeRateWrite,
 			[],
 		],
 		[
@@ -484,7 +484,23 @@ describe('subscriptionsHook', () => {
 			14,
 			[{ data: { amount: 60 }, keys: [1] }],
 			{ action: 'update', collection: 'subscription_credits' },
-			refuseCreditUpdate,
+			refuseCreditWrite,
+			[],
+		],
+		[
+			'subscription_exchange_rates.items.delete',
+			15,
+			[1],
+			{ action: 'delete', collection: 'subscription_exchange_rates' },
+			refuseExchangeRateWrite,
+			[],
+		],
+		[
+			'subscription_credits.items.delete',
+			16,
+			[1],
+			{ action: 'delete', collection: 'subscription_credits' },
+			refuseCreditWrite,
 			[],
 		],
 	] as const;

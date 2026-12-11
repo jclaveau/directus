@@ -560,7 +560,7 @@ Feature: A user's ending subscription credits its unused time to the next one
       |     https://shop.example.com/ok         |       extensions:              |
       |   credited_at: 2000-01-01T00:00:00.000Z |         code: INVALID_PAYLOAD  |
 
-  Scenario: an admin PATCH of a rate or a credit row is refused
+  Scenario: an admin PATCH or DELETE of a rate or a credit row is refused
     Given the rows of directus_policies:
       | id          | name                |
       | <policy224> | Checkout credit 224 |
@@ -608,6 +608,24 @@ Feature: A user's ending subscription credits its unused time to the next one
       | path: /items/subscription_credits/2241        | body:                         |
       | payload:                                      |   errors:                     |
       |   amount: 60                                  |     - message: >-             |
+      |                                               |         Invalid payload. The  |
+      |                                               |         credits are           |
+      |                                               |         read-only.            |
+      |                                               |       extensions:             |
+      |                                               |         code: INVALID_PAYLOAD |
+      | method: DELETE                                | code: 400                     |+
+      | path: /items/subscription_exchange_rates/2241 | body:                         |
+      |                                               |   errors:                     |
+      |                                               |     - message: >-             |
+      |                                               |         Invalid payload. The  |
+      |                                               |         exchange rates are    |
+      |                                               |         read-only.            |
+      |                                               |       extensions:             |
+      |                                               |         code: INVALID_PAYLOAD |
+      | method: DELETE                                | code: 400                     |+
+      | path: /items/subscription_credits/2241        | body:                         |
+      |                                               |   errors:                     |
+      |                                               |     - message: >-             |
       |                                               |         Invalid payload. The  |
       |                                               |         credits are           |
       |                                               |         read-only.            |
