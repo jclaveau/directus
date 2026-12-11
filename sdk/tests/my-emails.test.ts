@@ -1,0 +1,130 @@
+import { expect, it } from 'vitest';
+import {
+	readAuthEvent,
+	readAuthEvents,
+} from '../src/rest/commands/read/auth-events.js';
+import {
+	claimPendingEmail,
+	createMyEmail,
+	createUserEmail,
+	deleteMyEmail,
+	movePendingEmail,
+	registerPendingUser,
+	registerUserVerify,
+	updateMyEmail,
+} from '../src/rest/commands/utils/users.js';
+
+it('createMyEmail asks a link for the address', () => {
+	expect(createMyEmail('ada2@example.com')()).toEqual({
+		method: 'POST',
+		path: '/users/me/emails',
+		body: '{"address":"ada2@example.com"}',
+	});
+});
+
+it('createMyEmail sends the page the link opens', () => {
+	expect(createMyEmail('ada2@example.com', 'https://front.test/verify')()).toEqual({
+		method: 'POST',
+		path: '/users/me/emails',
+		body: '{"address":"ada2@example.com","verification_url":"https://front.test/verify"}',
+	});
+});
+
+it('createMyEmail refuses an empty address', () => {
+	expect(() => createMyEmail('')()).toThrow(new Error('Address cannot be empty'));
+});
+
+it('updateMyEmail patches the address on the authenticated user', () => {
+	expect(updateMyEmail(
+		'4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11',
+		{ primary: true },
+	)()).toEqual({
+		method: 'PATCH',
+		path: '/users/me/emails/4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11',
+		body: '{"primary":true}',
+	});
+});
+
+it('updateMyEmail refuses an empty primary key', () => {
+	expect(() => updateMyEmail('', { primary: true })())
+		.toThrow(new Error('Email cannot be empty'));
+});
+
+it('deleteMyEmail deletes the address of the authenticated user', () => {
+	expect(deleteMyEmail('4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11')()).toEqual({
+		method: 'DELETE',
+		path: '/users/me/emails/4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11',
+	});
+});
+
+it('deleteMyEmail refuses an empty primary key', () => {
+	expect(() => deleteMyEmail('')()).toThrow(new Error('Email cannot be empty'));
+});
+
+it('createUserEmail asks a link for the address of a user', () => {
+	expect(createUserEmail(
+		'9d3c1b9e-6f0b-4a53-9f2e-6d0a4c2b7e10',
+		'ada2@example.com',
+	)()).toEqual({
+		method: 'POST',
+		path: '/users/9d3c1b9e-6f0b-4a53-9f2e-6d0a4c2b7e10/emails',
+		body: '{"address":"ada2@example.com"}',
+	});
+});
+
+it('createUserEmail refuses an empty user', () => {
+	expect(() => createUserEmail('', 'ada2@example.com')())
+		.toThrow(new Error('User cannot be empty'));
+});
+
+it('registerUserVerify posts the token, with the password when given', () => {
+	expect(registerUserVerify('the-token')()).toEqual({
+		method: 'POST',
+		path: '/users/emails/verify',
+		body: '{"token":"the-token"}',
+	});
+
+	expect(registerUserVerify('the-token', 'secret')()).toEqual({
+		method: 'POST',
+		path: '/users/emails/verify',
+		body: '{"token":"the-token","password":"secret"}',
+	});
+});
+
+it('the pending commands post the proof', () => {
+	expect(registerPendingUser('the-proof')()).toEqual({
+		method: 'POST',
+		path: '/users/register/pending',
+		body: '{"pending":"the-proof"}',
+	});
+
+	expect(claimPendingEmail('the-proof', 'secret')()).toEqual({
+		method: 'POST',
+		path: '/users/emails/claim',
+		body: '{"pending":"the-proof","password":"secret"}',
+	});
+
+	expect(movePendingEmail('the-proof')()).toEqual({
+		method: 'POST',
+		path: '/users/me/emails/move',
+		body: '{"pending":"the-proof"}',
+	});
+});
+
+it('movePendingEmail refuses an empty proof', () => {
+	expect(() => movePendingEmail('')()).toThrow(new Error('Pending cannot be empty'));
+});
+
+it('the auth events are read like the activity', () => {
+	expect(readAuthEvents({ limit: 1 })()).toEqual({
+		method: 'GET',
+		path: '/auth-events',
+		params: { limit: 1 },
+	});
+
+	expect(readAuthEvent(12)()).toEqual({
+		method: 'GET',
+		path: '/auth-events/12',
+		params: {},
+	});
+});

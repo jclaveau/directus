@@ -1,4 +1,6 @@
+import type { DirectusUserEmail } from '../../../schema/user-email.js';
 import type { DirectusUserIdentity } from '../../../schema/user-identity.js';
+import type { DirectusUser } from '../../../schema/user.js';
 import type { RestCommand } from '../../types.js';
 import { throwIfEmpty } from '../../utils/index.js';
 
@@ -68,19 +70,71 @@ export const registerUser =
 	});
 
 /**
- * Verify a registered user email using a token sent to the address.
+ * Verify an email address using a token sent to it, for a registered user as
+ * for an added address. The token alone isn't enough: send the session of the
+ * account it was sent for, or that account's password.
  *
- * @param token Accept registration token.
+ * @param token The token of the mailed link.
+ * @param password The password of the account, without a session of it.
  *
  * @returns Nothing
  */
 export const registerUserVerify =
-	<Schema>(token: string): RestCommand<void, Schema> =>
+	<Schema>(token: string, password?: string): RestCommand<void, Schema> =>
 	() => ({
-		path: `/users/register/verify-email`,
-		params: { token },
-		method: 'GET',
+		path: `/users/emails/verify`,
+		method: 'POST',
+		body: JSON.stringify({
+			token,
+			password,
+		}),
 	});
+
+/**
+ * Open a new account with the address an `ADDRESS_ON_OTHER_ACCOUNT` error's
+ * `pending` token proved. The address leaves the account that held it.
+ *
+ * @param pending The `pending` extension of the error.
+ * @param password The password of the new account, needed when no SSO identity
+ * proved the address.
+ *
+ * @returns The id of the new user
+ */
+export const registerPendingUser = <Schema>(
+	pending: string,
+	password?: string,
+): RestCommand<{ id: string }, Schema> => {
+	return () => {
+		return {
+			path: `/users/register/pending`,
+			method: 'POST',
+			body: JSON.stringify({ pending, password }),
+		};
+	};
+};
+
+/**
+ * Keep the account holding the address an `ADDRESS_ON_OTHER_ACCOUNT` error's
+ * `pending` token proved: the address turns verified and the SSO identity that
+ * proved it joins the account.
+ *
+ * @param pending The `pending` extension of the error.
+ * @param password The password of the account, without a session of it.
+ *
+ * @returns Nothing
+ */
+export const claimPendingEmail = <Schema>(
+	pending: string,
+	password?: string,
+): RestCommand<void, Schema> => {
+	return () => {
+		return {
+			path: `/users/emails/claim`,
+			method: 'POST',
+			body: JSON.stringify({ pending, password }),
+		};
+	};
+};
 
 /**
  * Generates a secret and returns the URL to be used in an authenticator app.
@@ -156,49 +210,123 @@ export const deleteMyIdentity = <Schema>(
 };
 
 /**
- * Adds an email identity to the authenticated user. Its address starts
- * unverified; `updateMe` sets the account's password.
+ * Mails an address a link adding it to the authenticated user. No row is
+ * written until the link is used: see `registerUserVerify`.
  *
- * @param value The address of the identity.
+ * @param address The address to add.
+ * @param verification_url The page the link opens, the token as its parameter.
  *
- * @returns The added identity, as the user may read it
- * @throws Will throw if value is empty
+ * @returns Nothing
+ * @throws Will throw if address is empty
  */
-export const createMyIdentity = <Schema>(
-	value: DirectusUserIdentity<Schema>['value'],
-): RestCommand<DirectusUserIdentity<Schema>, Schema> => {
+export const createMyEmail = <Schema>(
+	address: DirectusUserEmail<Schema>['address'],
+	verification_url?: string,
+): RestCommand<void, Schema> => {
 	return () => {
-		throwIfEmpty(value, 'Value cannot be empty');
+		throwIfEmpty(address, 'Address cannot be empty');
 
 		return {
-			path: `/users/me/identities`,
+			path: `/users/me/emails`,
 			method: 'POST',
-			body: JSON.stringify({ kind: 'email', value }),
+			body: JSON.stringify({ address, verification_url }),
 		};
 	};
 };
 
 /**
- * Updates one of the authenticated user's identities: only `primary` is
- * patchable, the api refuses every other key.
+ * Moves to the authenticated user the address an `ADDRESS_ON_OTHER_ACCOUNT`
+ * error's `pending` token proved, when their own link or add asked it.
  *
- * @param identity The primary key of the identity.
- * @param item The identity's changed keys.
+ * @param pending The `pending` extension of the error.
  *
  * @returns Nothing
- * @throws Will throw if identity is empty
+ * @throws Will throw if pending is empty
  */
-export const updateMyIdentity = <Schema>(
-	identity: DirectusUserIdentity<Schema>['id'],
-	item: Pick<Partial<DirectusUserIdentity<Schema>>, 'primary'>,
+export const movePendingEmail = <Schema>(
+	pending: string,
 ): RestCommand<void, Schema> => {
 	return () => {
-		throwIfEmpty(identity, 'Identity cannot be empty');
+		throwIfEmpty(pending, 'Pending cannot be empty');
 
 		return {
-			path: `/users/me/identities/${identity}`,
+			path: `/users/me/emails/move`,
+			method: 'POST',
+			body: JSON.stringify({ pending }),
+		};
+	};
+};
+
+/**
+ * Updates one of the authenticated user's addresses: only `primary` is
+ * patchable, the api refuses every other key.
+ *
+ * @param email The primary key of the address.
+ * @param item The address's changed keys.
+ *
+ * @returns Nothing
+ * @throws Will throw if email is empty
+ */
+export const updateMyEmail = <Schema>(
+	email: DirectusUserEmail<Schema>['id'],
+	item: Pick<Partial<DirectusUserEmail<Schema>>, 'primary'>,
+): RestCommand<void, Schema> => {
+	return () => {
+		throwIfEmpty(email, 'Email cannot be empty');
+
+		return {
+			path: `/users/me/emails/${email}`,
 			method: 'PATCH',
 			body: JSON.stringify(item),
+		};
+	};
+};
+
+/**
+ * Removes one of the authenticated user's addresses. The api refuses to
+ * remove the last one.
+ *
+ * @param email The primary key of the address.
+ *
+ * @returns Nothing
+ * @throws Will throw if email is empty
+ */
+export const deleteMyEmail = <Schema>(
+	email: DirectusUserEmail<Schema>['id'],
+): RestCommand<void, Schema> => {
+	return () => {
+		throwIfEmpty(email, 'Email cannot be empty');
+
+		return {
+			path: `/users/me/emails/${email}`,
+			method: 'DELETE',
+		};
+	};
+};
+
+/**
+ * Mails an address a link adding it to a user. Admins only.
+ *
+ * @param user The primary key of the user.
+ * @param address The address to add.
+ * @param verification_url The page the link opens, the token as its parameter.
+ *
+ * @returns Nothing
+ * @throws Will throw if user or address is empty
+ */
+export const createUserEmail = <Schema>(
+	user: DirectusUser<Schema>['id'],
+	address: DirectusUserEmail<Schema>['address'],
+	verification_url?: string,
+): RestCommand<void, Schema> => {
+	return () => {
+		throwIfEmpty(user, 'User cannot be empty');
+		throwIfEmpty(address, 'Address cannot be empty');
+
+		return {
+			path: `/users/${user}/emails`,
+			method: 'POST',
+			body: JSON.stringify({ address, verification_url }),
 		};
 	};
 };
