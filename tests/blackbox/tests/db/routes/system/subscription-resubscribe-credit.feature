@@ -75,6 +75,8 @@ Feature: A user's ending subscription credits its unused time to the next one
       |          |                                       |           by credit        |
       |          |                                       |         amount: "0.06"     |
       |          |                                       |     due_today: "0.02"      |
+      |          |                                       |     credited_at: >-        |
+      |          |                                       |       <credited_at>        |
       | stripe   | as: payer-<id>-token                  | code: 200                  |+
       |          | method: POST                          | body:                      |
       |          | path: /subscriptions/checkout/preview |   data:                    |
@@ -91,6 +93,8 @@ Feature: A user's ending subscription credits its unused time to the next one
       |          |                                       |           later payments   |
       |          |                                       |         amount: "0.04"     |
       |          |                                       |     due_today: "0.00"      |
+      |          |                                       |     credited_at: >-        |
+      |          |                                       |       <credited_at>        |
     And these requests get these responses:
       | request                               | response                         |
       | as: payer-<id>-token                  | code: 200                        |+
@@ -101,6 +105,7 @@ Feature: A user's ending subscription credits its unused time to the next one
       |   provider: <provider>                |                                  |
       |   redirect_url: >-                    |                                  |
       |     https://shop.example.com/ok       |                                  |
+      |   credited_at: <credited_at>          |                                  |
     Then the providers eventually received these writes:
       | provider | write                                      |
       | stripe   | method: POST                               |+
@@ -532,6 +537,28 @@ Feature: A user's ending subscription credits its unused time to the next one
       |     https://shop.example.com/ok |         [214] seat 2.                 |
       |                                 |       extensions:                     |
       |                                 |         code: INVALID_PAYLOAD         |
+
+  Scenario: a checkout echoing a preview more than 1 hour old is refused
+    Given the rows of directus_policies:
+      | id          | name                |
+      | <policy226> | Checkout credit 226 |
+    And the rows of directus_users:
+      | id          | email                 | token           |
+      | <payer_226> | payer-226@example.com | payer-226-token |
+    And the rows of subscription_plans:
+      | id  | code   | name | policy      | amount | currency | interval     |
+      | 226 | pro226 | Pro  | <policy226> | 0.03   | EUR      | {"months":1} |
+    Then these requests get these responses:
+      | request                                 | response                       |
+      | as: payer-226-token                     | code: 400                      |+
+      | method: POST                            | body:                          |
+      | path: /subscriptions/checkout           |   errors:                      |
+      | payload:                                |     - message: >-              |
+      |   plan: pro226                          |         Invalid payload.       |
+      |   provider: stripe                      |         "credited_at" is more  |
+      |   redirect_url: >-                      |         than 1 hour old.       |
+      |     https://shop.example.com/ok         |       extensions:              |
+      |   credited_at: 2000-01-01T00:00:00.000Z |         code: INVALID_PAYLOAD  |
 
   Scenario: an admin PATCH of a rate or a credit row is refused
     Given the rows of directus_policies:

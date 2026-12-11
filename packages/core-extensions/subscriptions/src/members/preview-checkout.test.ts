@@ -128,6 +128,7 @@ describe('previewCheckout', () => {
 			lines: checkoutLines,
 			due_today: dueToday,
 			due_today_period: dueTodayPeriod,
+			credited_at: '2026-11-13T00:00:00.000Z',
 		});
 	});
 
@@ -215,6 +216,7 @@ describe('previewCheckout', () => {
 			],
 			due_today: '0.00',
 			due_today_period: { start: '2026-11-13', end: '2026-12-13' },
+			credited_at: '2026-11-13T00:00:00.000Z',
 		});
 	});
 
@@ -281,6 +283,7 @@ describe('previewCheckout', () => {
 			lines: checkoutLines,
 			due_today: dueToday,
 			due_today_period: dueTodayPeriod,
+			credited_at: '2026-12-04T10:12:00.000Z',
 		});
 	});
 
@@ -316,6 +319,7 @@ describe('previewCheckout', () => {
 			lines: checkoutLines,
 			due_today: dueToday,
 			due_today_period: { start: '2026-11-13', end: '2026-12-13' },
+			credited_at: '2026-11-13T00:00:00.000Z',
 		});
 	});
 
@@ -345,6 +349,7 @@ describe('previewCheckout', () => {
 			],
 			due_today: '7.00',
 			due_today_period: { start: '2026-11-13', end: '2026-12-13' },
+			credited_at: '2026-11-13T00:00:00.000Z',
 		});
 	});
 
@@ -396,6 +401,7 @@ describe('previewCheckout', () => {
 			],
 			due_today: '2.00',
 			due_today_period: { start: '2027-02-28', end: '2027-03-31' },
+			credited_at: '2027-01-31T00:00:00.000Z',
 		});
 	});
 
@@ -450,6 +456,7 @@ describe('previewCheckout', () => {
 			lines: [{ label: 'Free', amount: '0.00' }],
 			due_today: '0.00',
 			due_today_period: { start: '2026-11-13', end: '2026-12-13' },
+			credited_at: '2026-11-13T00:00:00.000Z',
 		});
 	});
 
@@ -480,6 +487,7 @@ describe('previewCheckout', () => {
 			lines: checkoutLines,
 			due_today: dueToday,
 			due_today_period: { start: '2026-11-13', end: '2026-12-13' },
+			credited_at: '2026-11-13T00:00:00.000Z',
 		});
 
 		expect(readRefundedCents.mock.calls).toEqual([['in_1']]);
@@ -509,6 +517,7 @@ describe('previewCheckout', () => {
 			],
 			due_today: '2.00',
 			due_today_period: { start: '2026-12-13', end: '2027-01-13' },
+			credited_at: '2026-11-13T00:00:00.000Z',
 		});
 
 		expect(warnLogged.mock.calls).toEqual([[

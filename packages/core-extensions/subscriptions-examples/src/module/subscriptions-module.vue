@@ -268,6 +268,8 @@ let stripeCheckout: StripeCheckout | null = null;
 type PreviewedCheckout = {
 	checkoutChoice: Omit<PaidCheckout, 'subscription'>;
 	previewLines: { label: string; amountText: string }[];
+	/** Echoed by the checkout, so it credits what the preview showed. */
+	creditedAt: string;
 };
 
 /** The checkout the user is reading the charge of, null while closed. */
@@ -486,24 +488,30 @@ function subscribePickedPlan(providerName: string): Promise<void> {
 		previewedCheckout.value = {
 			checkoutChoice,
 			previewLines: composePreviewLines(previewResponse.data.data),
+			creditedAt: previewResponse.data.data.credited_at,
 		};
 	});
 }
 
 /** The user saw what is due today: on to the provider's page. */
 function continuePreviewedCheckout(): Promise<void> {
-	const { checkoutChoice } = previewedCheckout.value as PreviewedCheckout;
+	const { checkoutChoice, creditedAt }
+		= previewedCheckout.value as PreviewedCheckout;
 
 	previewedCheckout.value = null;
 
-	return runAction(() => startCheckout(checkoutChoice));
+	return runAction(() => startCheckout(checkoutChoice, creditedAt));
 }
 
 async function startCheckout(
 	checkoutChoice: Omit<PaidCheckout, 'subscription'>,
+	creditedAt?: string,
 ): Promise<void> {
 	const checkoutAnswer = await postCheckout({
 		...checkoutChoice,
+		...creditedAt === undefined
+			? {}
+			: { credited_at: creditedAt },
 		redirect_url: checkoutChoice.provider === 'mollie'
 			? composeMollieRedirectUrl()
 			: window.location.href,

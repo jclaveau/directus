@@ -661,6 +661,7 @@ export type CheckoutPreview = {
 	lines: { label: string; amount: string }[];
 	due_today: string;
 	due_today_period: { start: string; end: string };
+	credited_at: string;
 };
 
 /**

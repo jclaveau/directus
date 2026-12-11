@@ -40,6 +40,7 @@ type CheckoutPayload = {
 	providerName: string;
 	customAmount: string | null;
 	redirectUrl: string;
+	creditedAt: Date;
 };
 
 type SoldPlan = {
@@ -65,6 +66,9 @@ type CreditRowInsert = {
 };
 
 const CHECKOUT_AMOUNT = /^\d+\.\d{2}$/;
+
+/** A forged `credited_at` gains at most this much unused time. */
+const CREDITED_AT_MAX_AGE_MS = 60 * 60 * 1000;
 
 /**
  * `POST /subscriptions/checkout`: the payer manages and benefits from the
@@ -94,7 +98,7 @@ export async function createCheckout({
 		checkoutPayload.providerName,
 	) as SubscriptionProvider;
 
-	const creditedAt = new Date();
+	const { creditedAt } = checkoutPayload;
 
 	// Provider calls stay out of the transaction.
 	const creditRefunds = await readCreditRefunds(database, {
@@ -171,6 +175,7 @@ function readCheckoutPayload(
 		provider: providerName,
 		custom_amount: customAmount,
 		redirect_url: redirectUrl,
+		credited_at: creditedAt,
 	} = payloadFields;
 
 	// Before the other fields, as the preview: a provider not enabled is named
@@ -190,7 +195,45 @@ function readCheckoutPayload(
 		providerName: enabledName,
 		customAmount: checkedAmount,
 		redirectUrl,
+		creditedAt: readCreditedAt(creditedAt),
 	};
+}
+
+/**
+ * The preview's time, so the checkout credits what the preview showed; now
+ * when the payload names none.
+ */
+function readCreditedAt(creditedAt: unknown): Date {
+	const checkedAt = new Date();
+
+	if (creditedAt === undefined || creditedAt === null) {
+		return checkedAt;
+	}
+
+	const creditedTime = typeof creditedAt === 'string'
+		? Date.parse(creditedAt)
+		: Number.NaN;
+
+	if (Number.isNaN(creditedTime)) {
+		throw new InvalidPayloadError({
+			reason: '"credited_at" must be an ISO time like'
+				+ ` "2026-12-08T23:50:00.000Z", got ${JSON.stringify(creditedAt)}`,
+		});
+	}
+
+	if (creditedTime > checkedAt.getTime()) {
+		throw new InvalidPayloadError({
+			reason: `"credited_at" ${JSON.stringify(creditedAt)} is in the future`,
+		});
+	}
+
+	if (checkedAt.getTime() - creditedTime > CREDITED_AT_MAX_AGE_MS) {
+		throw new InvalidPayloadError({
+			reason: '"credited_at" is more than 1 hour old',
+		});
+	}
+
+	return new Date(creditedTime);
 }
 
 /** The checkout's and the preview's one answer to a provider not enabled. */

@@ -26,6 +26,8 @@ export type CheckoutPreview = {
 	lines: CheckoutLine[];
 	due_today: string;
 	due_today_period: { start: string; end: string };
+	/** Echoed by the checkout, which then credits what this preview showed. */
+	credited_at: string;
 };
 
 /**
@@ -153,6 +155,7 @@ export async function previewCheckout({
 				addBillingInterval(checkoutDate, planInterval, coveredPeriods + 1),
 			),
 		},
+		credited_at: creditedAt.toISOString(),
 	};
 }
 

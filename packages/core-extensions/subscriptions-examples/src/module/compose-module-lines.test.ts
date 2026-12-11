@@ -1169,6 +1169,7 @@ describe('composePreviewLines', () => {
 			],
 			due_today: '2.00',
 			due_today_period: { start: '2027-01-04', end: '2027-02-04' },
+			credited_at: '2027-01-04T10:00:00.000Z',
 		})).toEqual([
 			{ label: 'Pro', amountText: '4.00 €' },
 			{ label: 'Unused time of plan Basic', amountText: '-6.00 €' },

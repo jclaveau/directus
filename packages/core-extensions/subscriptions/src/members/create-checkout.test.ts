@@ -1,4 +1,5 @@
 import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
+import { oneLine } from '@directus/utils';
 import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
@@ -150,7 +151,14 @@ describe('createCheckout', () => {
 			.toEqual([{ subscription: 1, user: 'user-1' }]);
 	});
 
-	test('stores the rate its credit converted at, for the activation', async () => {
+	test.each([
+		[undefined, 6.92],
+		// The preview's day: one more unused day than at the checkout's.
+		['2026-11-04T23:30:00.000Z', 7.2],
+	])(oneLine`
+		stores the credit at "credited_at" %j, and the rate it converted at,
+		for the activation
+	`, async (creditedAt, creditAmount) => {
 		await database('subscription_plans').insert({
 			code: 'pro-usd',
 			exclusive_group: 'pro-usd',
@@ -211,6 +219,7 @@ describe('createCheckout', () => {
 				plan: 'pro',
 				provider: 'stripe',
 				redirect_url: 'https://shop.example.com/ok',
+				credited_at: creditedAt,
 			},
 		});
 
@@ -220,7 +229,7 @@ describe('createCheckout', () => {
 					id: 1,
 					subscription: 2,
 					credited_subscription: 1,
-					amount: 6.92,
+					amount: creditAmount,
 					exchange_rate: 1,
 					date_applied: null,
 				},
@@ -899,6 +908,48 @@ describe('createCheckout', () => {
 				redirect_url: 'https://shop.example.com/ok',
 			},
 			'"custom_amount" must be at least "9.90", got "5.00"',
+		],
+		[
+			{
+				plan: 'pro',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+				credited_at: '2026-11-04T22:59:59.999Z',
+			},
+			'"credited_at" is more than 1 hour old',
+		],
+		[
+			{
+				plan: 'pro',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+				credited_at: '2026-11-05T00:00:00.001Z',
+			},
+			'"credited_at" "2026-11-05T00:00:00.001Z" is in the future',
+		],
+		[
+			{
+				plan: 'pro',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+				credited_at: 'yesterday',
+			},
+			oneLine`
+				"credited_at" must be an ISO time like "2026-12-08T23:50:00.000Z",
+				got "yesterday"
+			`,
+		],
+		[
+			{
+				plan: 'pro',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+				credited_at: 1_793_836_800_000,
+			},
+			oneLine`
+				"credited_at" must be an ISO time like "2026-12-08T23:50:00.000Z",
+				got 1793836800000
+			`,
 		],
 	])('refuses %j, opening no page', async (requestBody, refusalReason) => {
 		const stripeCheckout = vi.fn();
