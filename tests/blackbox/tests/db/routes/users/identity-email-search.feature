@@ -1,21 +1,21 @@
-Feature: A users search matches the email of their identities
+Feature: A users search matches the address of their emails
 
-  - `search` on the users also matches the `email` of their identities, as it
-    matched the users' own `email` column before the identities held it. A
-    reader matches only the identity rows whose `email` they may read.
+  - `search` on the users also matches the `address` of their emails, as it
+    matched the users' own `email` column before the addresses had a table. A
+    reader matches only the email rows whose `address` they may read.
   - A request authenticates as the admin, or with the token its `as` cell
     holds. `<run>` stands for a value unique to the scenario, and any other
     `<name>` for a uuid of its own. A response cell states the keys it checks.
 
-  Scenario: a users search finds the users holding the identity email
+  Scenario: a users search finds the users holding the address
     Given the rows of directus_users:
       | id    |
       | <ada> |
       | <bob> |
-    And the rows of directus_user_identities:
-      | id         | user  | kind   | value            | email            | primary |
-      | <ada-mail> | <ada> | email  | ada-<run>@x.test | ada-<run>@x.test | true    |
-      | <bob-sso>  | <bob> | github | bob-<run>        | bob-<run>@x.test | true    |
+    And the rows of directus_user_emails:
+      | id         | user  | address          | primary |
+      | <ada-mail> | <ada> | ada-<run>@x.test | true    |
+      | <bob-mail> | <bob> | bob-<run>@x.test | true    |
     Then these requests get these responses:
       | request                    | response        |
       | method: GET                | code: 200       |+
@@ -29,17 +29,17 @@ Feature: A users search matches the email of their identities
       |   fields: id               |     - id: <bob> |
       |   search: bob-<run>@x.test |                 |
 
-  Scenario: a reader who may not read the identities' email finds no user by it
+  Scenario: a reader who may not read the addresses finds no user by them
     Given the rows of directus_users:
       | id    |
       | <ada> |
-    And the rows of directus_user_identities:
-      | id         | user  | kind  | value            | email            | primary |
-      | <ada-mail> | <ada> | email | ada-<run>@x.test | ada-<run>@x.test | true    |
+    And the rows of directus_user_emails:
+      | id         | user  | address          | primary |
+      | <ada-mail> | <ada> | ada-<run>@x.test | true    |
     And a user whose token is <reader-token> may read:
-      | collection               | fields             | permissions |
-      | directus_users           | '*'                | {}          |
-      | directus_user_identities | kind,value,primary | {}          |
+      | collection           | fields           | permissions |
+      | directus_users       | '*'              | {}          |
+      | directus_user_emails | primary,verified | {}          |
     Then these requests get these responses:
       | request                    | response    |
       | as: <reader-token>         | code: 200   |+
@@ -49,19 +49,19 @@ Feature: A users search matches the email of their identities
       |   fields: id               |             |
       |   search: ada-<run>@x.test |             |
 
-  Scenario: a reader finds users by the identity rows whose email they may read
+  Scenario: a reader finds users by the email rows whose address they may read
     Given the rows of directus_users:
       | id    |
       | <ada> |
       | <bob> |
-    And the rows of directus_user_identities:
-      | id         | user  | kind   | value            | email            | primary |
-      | <ada-mail> | <ada> | email  | ada-<run>@x.test | ada-<run>@x.test | true    |
-      | <bob-sso>  | <bob> | github | bob-<run>        | bob-<run>@x.test | true    |
+    And the rows of directus_user_emails:
+      | id         | user  | address          | primary | verified |
+      | <ada-mail> | <ada> | ada-<run>@x.test | true    | true     |
+      | <bob-mail> | <bob> | bob-<run>@x.test | true    | false    |
     And a user whose token is <reader-token> may read:
-      | collection               | fields | permissions        |
-      | directus_users           | '*'    | {}                 |
-      | directus_user_identities | '*'    | kind: {_eq: email} |
+      | collection           | fields | permissions           |
+      | directus_users       | '*'    | {}                    |
+      | directus_user_emails | '*'    | verified: {_eq: true} |
     Then these requests get these responses:
       | request                    | response        |
       | as: <reader-token>         | code: 200       |+

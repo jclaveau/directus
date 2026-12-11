@@ -122,7 +122,7 @@ export async function CreateUser(vendor: Vendor, options: Partial<OptionsCreateU
 	const userResponse = await request(getUrl(vendor))
 		.get(`/users`)
 		.query({
-			filter: { identities: { value: { _eq: options.email } } },
+			filter: { emails: { address: { _eq: options.email } } },
 		})
 		.set('Authorization', `Bearer ${USER.TESTS_FLOW.TOKEN}`);
 
@@ -155,7 +155,7 @@ export async function CreateUser(vendor: Vendor, options: Partial<OptionsCreateU
 		.set('Authorization', `Bearer ${USER.TESTS_FLOW.TOKEN}`)
 		.send({
 			...userFields,
-			identities: [{ kind: 'email', value: emailAddress }],
+			emails: [{ address: emailAddress }],
 		});
 
 	return dataOrThrow(response, `user "${emailAddress}"`);

@@ -46,12 +46,11 @@ export async function seed(knex) {
 		},
 	]);
 
-	await knex('directus_user_identities').insert([
+	await knex('directus_user_emails').insert([
 		{
 			id: '0c6f3e2a-8d4b-4f1e-9a7c-5b2d1e3f4a60',
 			user: '3d075128-c073-4f5d-891c-ed2eb2790a1c',
-			kind: 'email',
-			value: 'flow@tests.com',
+			address: 'flow@tests.com',
 			verified: false,
 			primary: true,
 		},

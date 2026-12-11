@@ -7,28 +7,27 @@ Feature: A single permission reaches its policy's users from the next request on
 
   Scenario: a permission created, narrowed and deleted reaches its user at once
     Given these requests are sent:
-      | request                                | response  |
-      | method: POST                           | code: 200 |+
-      | path: /items/test_singular_permissions |           |
-      | payload:                               |           |
-      |   name: <run>                          |           |
-      | method: POST                           | code: 200 |+
-      | path: /policies                        |           |
-      | payload:                               |           |
-      |   id: <reader-policy>                  |           |
-      |   name: reader-<run>                   |           |
-      |   app_access: false                    |           |
-      |   admin_access: false                  |           |
-      | method: POST                           | code: 200 |+
-      | path: /users                           |           |
-      | payload:                               |           |
-      |   password: user-password              |           |
-      |   identities:                          |           |
-      |     - kind: email                      |           |
-      |       value: reader-<run>@example.com  |           |
-      |   token: <reader-token>                |           |
-      |   policies:                            |           |
-      |     - policy: <reader-policy>          |           |
+      | request                                 | response  |
+      | method: POST                            | code: 200 |+
+      | path: /items/test_singular_permissions  |           |
+      | payload:                                |           |
+      |   name: <run>                           |           |
+      | method: POST                            | code: 200 |+
+      | path: /policies                         |           |
+      | payload:                                |           |
+      |   id: <reader-policy>                   |           |
+      |   name: reader-<run>                    |           |
+      |   app_access: false                     |           |
+      |   admin_access: false                   |           |
+      | method: POST                            | code: 200 |+
+      | path: /users                            |           |
+      | payload:                                |           |
+      |   password: user-password               |           |
+      |   emails:                               |           |
+      |     - address: reader-<run>@example.com |           |
+      |   token: <reader-token>                 |           |
+      |   policies:                             |           |
+      |     - policy: <reader-policy>           |           |
     Then these requests get these responses:
       | request                                 | response                              |
       | as: <reader-token>                      | code: 403                             |+

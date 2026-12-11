@@ -11,49 +11,47 @@ Feature: An asset is cached publicly with no role, privately with one
 
   Scenario: an asset is public to a user with no role, private to a role
     Given these requests are sent:
-      | request                                  | response  |
-      | method: POST                             | code: 200 |+
-      | path: /files                             |           |
-      | form:                                    |           |
-      |   title: cached-<run>                    |           |
-      | file:                                    |           |
-      |   name: cached-<run>.txt                 |           |
-      |   content: cached                        |           |
-      | remember: cached                         |           |
-      | method: POST                             | code: 200 |+
-      | path: /policies                          |           |
-      | payload:                                 |           |
-      |   id: <file-reader-policy>               |           |
-      |   name: file-reader-<run>                |           |
-      |   app_access: false                      |           |
-      |   admin_access: false                    |           |
-      |   permissions:                           |           |
-      |     - collection: directus_files         |           |
-      |       action: read                       |           |
-      |       fields: ['*']                      |           |
-      | method: POST                             | code: 200 |+
-      | path: /roles                             |           |
-      | payload:                                 |           |
-      |   id: <reader-role>                      |           |
-      |   name: reader-<run>                     |           |
-      |   policies:                              |           |
-      |     - policy: <file-reader-policy>       |           |
-      | method: POST                             | code: 200 |+
-      | path: /users                             |           |
-      | payload:                                 |           |
-      |   - password: user-password              |           |
-      |     identities:                          |           |
-      |       - kind: email                      |           |
-      |         value: no-role-<run>@example.com |           |
-      |     token: no-role-<run>                 |           |
-      |     policies:                            |           |
-      |       - policy: <file-reader-policy>     |           |
-      |   - password: user-password              |           |
-      |     identities:                          |           |
-      |       - kind: email                      |           |
-      |         value: in-role-<run>@example.com |           |
-      |     token: in-role-<run>                 |           |
-      |     role: <reader-role>                  |           |
+      | request                                    | response  |
+      | method: POST                               | code: 200 |+
+      | path: /files                               |           |
+      | form:                                      |           |
+      |   title: cached-<run>                      |           |
+      | file:                                      |           |
+      |   name: cached-<run>.txt                   |           |
+      |   content: cached                          |           |
+      | remember: cached                           |           |
+      | method: POST                               | code: 200 |+
+      | path: /policies                            |           |
+      | payload:                                   |           |
+      |   id: <file-reader-policy>                 |           |
+      |   name: file-reader-<run>                  |           |
+      |   app_access: false                        |           |
+      |   admin_access: false                      |           |
+      |   permissions:                             |           |
+      |     - collection: directus_files           |           |
+      |       action: read                         |           |
+      |       fields: ['*']                        |           |
+      | method: POST                               | code: 200 |+
+      | path: /roles                               |           |
+      | payload:                                   |           |
+      |   id: <reader-role>                        |           |
+      |   name: reader-<run>                       |           |
+      |   policies:                                |           |
+      |     - policy: <file-reader-policy>         |           |
+      | method: POST                               | code: 200 |+
+      | path: /users                               |           |
+      | payload:                                   |           |
+      |   - password: user-password                |           |
+      |     emails:                                |           |
+      |       - address: no-role-<run>@example.com |           |
+      |     token: no-role-<run>                   |           |
+      |     policies:                              |           |
+      |       - policy: <file-reader-policy>       |           |
+      |   - password: user-password                |           |
+      |     emails:                                |           |
+      |       - address: in-role-<run>@example.com |           |
+      |     token: in-role-<run>                   |           |
+      |     role: <reader-role>                    |           |
     Then these requests get these responses:
       | request                | response                                  |
       | as: no-role-<run>      | code: 200                                 |+

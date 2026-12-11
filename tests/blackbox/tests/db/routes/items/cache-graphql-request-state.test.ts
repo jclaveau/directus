@@ -127,9 +127,8 @@ describe.each(vendors)('%s', (vendor) => {
 			.post('/users')
 			.send({
 				password: 'user-password',
-				identities: [{
-					kind: 'email',
-					value: `reader-${token}@request-state.example.com`,
+				emails: [{
+					address: `reader-${token}@request-state.example.com`,
 				}],
 				token,
 				role: adminRoleId,

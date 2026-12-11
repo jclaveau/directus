@@ -207,7 +207,7 @@ describe('/auth/login/saml', () => {
 			const createdUser = await request(getUrl(vendor))
 				.post('/users')
 				.send({
-					identities: [{ kind: 'email', value: linkEmail }],
+					emails: [{ address: linkEmail }],
 					password: 'saml-link-pass',
 				})
 				.set('Authorization', `Bearer ${USER.ADMIN.TOKEN}`)
@@ -222,6 +222,13 @@ describe('/auth/login/saml', () => {
 				.get('Set-Cookie')!
 				.find((cookie) => cookie.startsWith('directus_session_token='))!
 				.split(';')[0]!;
+
+			// 157 A: a link asks a session that proved its user
+			await request(getUrl(vendor))
+				.post('/auth/reauthenticate')
+				.set('Cookie', sessionCookie)
+				.send({ password: 'saml-link-pass' })
+				.expect(204);
 
 			const linkStart = await request(getUrl(vendor))
 				.get('/users/me/identities/saml')

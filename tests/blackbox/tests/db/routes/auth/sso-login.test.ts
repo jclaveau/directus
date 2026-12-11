@@ -10,6 +10,14 @@ import {
 
 const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
 
+// The subjects the feature's flows leave an account to, no other feature's
+const SSO_SUBJECTS = [
+	'ada-oauth',
+	'grace-openid',
+	'kay-oauth',
+	'lin-openid',
+];
+
 // The roles the feature names `sso_staff` and `sso_auditors`.
 const STAFF_ROLE_ID = '5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04';
 const AUDITORS_ROLE_ID = '0c6f2a9d-3e18-4b57-9d40-7a1e5c8b2f63';
@@ -70,15 +78,14 @@ defineSsoFeature(
 
 			expect(created.statusCode).toBe(200);
 		},
-		// The users the registers created, then their role. Another feature's flows
-		// share the providers, never the email domain.
+		// The users the registers created, then their role.
 		async afterFeature(vendor) {
 			const ssoUsers = await request(getUrl(vendor))
 				.get('/users')
 				.query({
 					fields: 'id',
 					filter: JSON.stringify({
-						identities: { email: { _ends_with: '@sso.example.com' } },
+						identities: { value: { _in: SSO_SUBJECTS } },
 					}),
 				})
 				.set('Authorization', AUTH);

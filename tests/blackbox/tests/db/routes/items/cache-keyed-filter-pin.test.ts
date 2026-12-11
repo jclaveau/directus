@@ -1212,7 +1212,7 @@ describe(oneLine`
 				.post('/users')
 				.send({
 					password: 'user-password',
-					identities: [{ kind: 'email', value: `${readerToken}@example.com` }],
+					emails: [{ address: `${readerToken}@example.com` }],
 					token: readerToken,
 					policies: [{ policy: policy.body.data.id }],
 				})

@@ -386,9 +386,8 @@ async function createReader(
 		.post('/users')
 		.send({
 			password: `reader-${scenarioKeys.run}-password`,
-			identities: [{
-				kind: 'email',
-				value: `reader-${scenarioKeys.run}@example.com`,
+			emails: [{
+				address: `reader-${scenarioKeys.run}@example.com`,
 			}],
 			token: withKeys(tokenCell, scenarioKeys),
 			policies,
@@ -396,6 +395,19 @@ async function createReader(
 		.set('Authorization', AUTH);
 
 	expect(response.statusCode).toEqual(200);
+}
+
+/** The key of the row a response answers, alone or in a list of one */
+function answeredKey(answeredData: unknown): unknown {
+	const answeredRows = [answeredData].flat() as ({ id?: unknown } | undefined)[];
+
+	if (answeredRows.length !== 1) {
+		throw new Error(
+			`A remembered row is one row, not ${answeredRows.length}`,
+		);
+	}
+
+	return answeredRows[0]?.id;
 }
 
 // One row at a time, so a row can name the key one before it remembered. A
@@ -449,7 +461,7 @@ async function sendRows(
 		if (requestCell.remember !== undefined) {
 			scenarioKeys.keysByName[requestCell.remember] = rememberedText(
 				requestCell.remember,
-				response.body.data?.id,
+				answeredKey(response.body.data),
 			);
 		}
 

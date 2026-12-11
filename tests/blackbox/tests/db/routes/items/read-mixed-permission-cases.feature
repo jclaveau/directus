@@ -66,9 +66,8 @@ Feature: A read joins the relation a permission case filters on
       | path: /users                               |           |
       | payload:                                   |           |
       |   password: user-password                  |           |
-      |   identities:                              |           |
-      |     - kind: email                          |           |
-      |       value: mc-<run>@example.com          |           |
+      |   emails:                                  |           |
+      |     - address: mc-<run>@example.com        |           |
       |   token: <reader-token>                    |           |
       |   policies:                                |           |
       |     - policy: <open-policy>                |           |

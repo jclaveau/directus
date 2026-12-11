@@ -7,58 +7,56 @@ Feature: A single share is created only for an item its sender may share
 
   Scenario: a share is created only for an item its sender may share
     Given these requests are sent:
-      | request                                 | response  |
-      | method: POST                            | code: 200 |+
-      | path: /items/test_singular_shares       |           |
-      | payload:                                |           |
-      |   name: open-<run>                      |           |
-      | remember: open                          |           |
-      | method: POST                            | code: 200 |+
-      | path: /items/test_singular_shares       |           |
-      | payload:                                |           |
-      |   name: closed-<run>                    |           |
-      | remember: closed                        |           |
-      | method: POST                            | code: 200 |+
-      | path: /policies                         |           |
-      | payload:                                |           |
-      |   id: <sharer-policy>                   |           |
-      |   name: sharer-<run>                    |           |
-      |   app_access: false                     |           |
-      |   admin_access: false                   |           |
-      |   permissions:                          |           |
-      |     - collection: test_singular_shares  |           |
-      |       action: share                     |           |
-      |       fields:                           |           |
-      |         - '*'                           |           |
-      |       permissions:                      |           |
-      |         name:                           |           |
-      |           _eq: open-<run>               |           |
-      |     - collection: directus_shares       |           |
-      |       action: create                    |           |
-      |       fields:                           |           |
-      |         - '*'                           |           |
-      |     - collection: directus_shares       |           |
-      |       action: read                      |           |
-      |       fields:                           |           |
-      |         - '*'                           |           |
-      | method: POST                            | code: 200 |+
-      | path: /users                            |           |
-      | payload:                                |           |
-      |   password: user-password               |           |
-      |   identities:                           |           |
-      |     - kind: email                       |           |
-      |       value: sharer-<run>@example.com   |           |
-      |   token: <sharer-token>                 |           |
-      |   policies:                             |           |
-      |     - policy: <sharer-policy>           |           |
-      | method: POST                            | code: 200 |+
-      | path: /users                            |           |
-      | payload:                                |           |
-      |   password: user-password               |           |
-      |   identities:                           |           |
-      |     - kind: email                       |           |
-      |       value: stranger-<run>@example.com |           |
-      |   token: <stranger-token>               |           |
+      | request                                   | response  |
+      | method: POST                              | code: 200 |+
+      | path: /items/test_singular_shares         |           |
+      | payload:                                  |           |
+      |   name: open-<run>                        |           |
+      | remember: open                            |           |
+      | method: POST                              | code: 200 |+
+      | path: /items/test_singular_shares         |           |
+      | payload:                                  |           |
+      |   name: closed-<run>                      |           |
+      | remember: closed                          |           |
+      | method: POST                              | code: 200 |+
+      | path: /policies                           |           |
+      | payload:                                  |           |
+      |   id: <sharer-policy>                     |           |
+      |   name: sharer-<run>                      |           |
+      |   app_access: false                       |           |
+      |   admin_access: false                     |           |
+      |   permissions:                            |           |
+      |     - collection: test_singular_shares    |           |
+      |       action: share                       |           |
+      |       fields:                             |           |
+      |         - '*'                             |           |
+      |       permissions:                        |           |
+      |         name:                             |           |
+      |           _eq: open-<run>                 |           |
+      |     - collection: directus_shares         |           |
+      |       action: create                      |           |
+      |       fields:                             |           |
+      |         - '*'                             |           |
+      |     - collection: directus_shares         |           |
+      |       action: read                        |           |
+      |       fields:                             |           |
+      |         - '*'                             |           |
+      | method: POST                              | code: 200 |+
+      | path: /users                              |           |
+      | payload:                                  |           |
+      |   password: user-password                 |           |
+      |   emails:                                 |           |
+      |     - address: sharer-<run>@example.com   |           |
+      |   token: <sharer-token>                   |           |
+      |   policies:                               |           |
+      |     - policy: <sharer-policy>             |           |
+      | method: POST                              | code: 200 |+
+      | path: /users                              |           |
+      | payload:                                  |           |
+      |   password: user-password                 |           |
+      |   emails:                                 |           |
+      |     - address: stranger-<run>@example.com |           |
+      |   token: <stranger-token>                 |           |
     Then these requests get these responses:
       | request                            | response                               |
       | as: <stranger-token>               | code: 403                              |+
@@ -211,50 +209,49 @@ Feature: A single share is created only for an item its sender may share
 
   Scenario: a batch of shares is checked share by share like a single one
     Given these requests are sent:
-      | request                                | response  |
-      | method: POST                           | code: 200 |+
-      | path: /items/test_singular_shares      |           |
-      | payload:                               |           |
-      |   name: open-<run>                     |           |
-      | remember: open                         |           |
-      | method: POST                           | code: 200 |+
-      | path: /items/test_singular_shares      |           |
-      | payload:                               |           |
-      |   name: closed-<run>                   |           |
-      | remember: closed                       |           |
-      | method: POST                           | code: 200 |+
-      | path: /policies                        |           |
-      | payload:                               |           |
-      |   id: <sharer-policy>                  |           |
-      |   name: sharer-<run>                   |           |
-      |   app_access: false                    |           |
-      |   admin_access: false                  |           |
-      |   permissions:                         |           |
-      |     - collection: test_singular_shares |           |
-      |       action: share                    |           |
-      |       fields:                          |           |
-      |         - '*'                          |           |
-      |       permissions:                     |           |
-      |         name:                          |           |
-      |           _eq: open-<run>              |           |
-      |     - collection: directus_shares      |           |
-      |       action: create                   |           |
-      |       fields:                          |           |
-      |         - '*'                          |           |
-      |     - collection: directus_shares      |           |
-      |       action: read                     |           |
-      |       fields:                          |           |
-      |         - '*'                          |           |
-      | method: POST                           | code: 200 |+
-      | path: /users                           |           |
-      | payload:                               |           |
-      |   password: user-password              |           |
-      |   identities:                          |           |
-      |     - kind: email                      |           |
-      |       value: sharer-<run>@example.com  |           |
-      |   token: <sharer-token>                |           |
-      |   policies:                            |           |
-      |     - policy: <sharer-policy>          |           |
+      | request                                 | response  |
+      | method: POST                            | code: 200 |+
+      | path: /items/test_singular_shares       |           |
+      | payload:                                |           |
+      |   name: open-<run>                      |           |
+      | remember: open                          |           |
+      | method: POST                            | code: 200 |+
+      | path: /items/test_singular_shares       |           |
+      | payload:                                |           |
+      |   name: closed-<run>                    |           |
+      | remember: closed                        |           |
+      | method: POST                            | code: 200 |+
+      | path: /policies                         |           |
+      | payload:                                |           |
+      |   id: <sharer-policy>                   |           |
+      |   name: sharer-<run>                    |           |
+      |   app_access: false                     |           |
+      |   admin_access: false                   |           |
+      |   permissions:                          |           |
+      |     - collection: test_singular_shares  |           |
+      |       action: share                     |           |
+      |       fields:                           |           |
+      |         - '*'                           |           |
+      |       permissions:                      |           |
+      |         name:                           |           |
+      |           _eq: open-<run>               |           |
+      |     - collection: directus_shares       |           |
+      |       action: create                    |           |
+      |       fields:                           |           |
+      |         - '*'                           |           |
+      |     - collection: directus_shares       |           |
+      |       action: read                      |           |
+      |       fields:                           |           |
+      |         - '*'                           |           |
+      | method: POST                            | code: 200 |+
+      | path: /users                            |           |
+      | payload:                                |           |
+      |   password: user-password               |           |
+      |   emails:                               |           |
+      |     - address: sharer-<run>@example.com |           |
+      |   token: <sharer-token>                 |           |
+      |   policies:                             |           |
+      |     - policy: <sharer-policy>           |           |
     Then these requests get these responses:
       | request                                | response                               |
       | as: <sharer-token>                     | code: 403                              |+
@@ -304,57 +301,56 @@ Feature: A single share is created only for an item its sender may share
 
   Scenario: a share is re-pointed only to an item its editor may share
     Given these requests are sent:
-      | request                                | response  |
-      | method: POST                           | code: 200 |+
-      | path: /items/test_singular_shares      |           |
-      | payload:                               |           |
-      |   name: open-<run>                     |           |
-      | remember: open                         |           |
-      | method: POST                           | code: 200 |+
-      | path: /items/test_singular_shares      |           |
-      | payload:                               |           |
-      |   name: closed-<run>                   |           |
-      | remember: closed                       |           |
-      | method: POST                           | code: 200 |+
-      | path: /shares                          |           |
-      | payload:                               |           |
-      |   id: <share>                          |           |
-      |   name: created-<run>                  |           |
-      |   collection: test_singular_shares     |           |
-      |   item: '<open>'                       |           |
-      | method: POST                           | code: 200 |+
-      | path: /policies                        |           |
-      | payload:                               |           |
-      |   id: <editor-policy>                  |           |
-      |   name: editor-<run>                   |           |
-      |   app_access: false                    |           |
-      |   admin_access: false                  |           |
-      |   permissions:                         |           |
-      |     - collection: test_singular_shares |           |
-      |       action: share                    |           |
-      |       fields:                          |           |
-      |         - '*'                          |           |
-      |       permissions:                     |           |
-      |         name:                          |           |
-      |           _eq: open-<run>              |           |
-      |     - collection: directus_shares      |           |
-      |       action: update                   |           |
-      |       fields:                          |           |
-      |         - '*'                          |           |
-      |     - collection: directus_shares      |           |
-      |       action: read                     |           |
-      |       fields:                          |           |
-      |         - '*'                          |           |
-      | method: POST                           | code: 200 |+
-      | path: /users                           |           |
-      | payload:                               |           |
-      |   password: user-password              |           |
-      |   identities:                          |           |
-      |     - kind: email                      |           |
-      |       value: editor-<run>@example.com  |           |
-      |   token: <editor-token>                |           |
-      |   policies:                            |           |
-      |     - policy: <editor-policy>          |           |
+      | request                                 | response  |
+      | method: POST                            | code: 200 |+
+      | path: /items/test_singular_shares       |           |
+      | payload:                                |           |
+      |   name: open-<run>                      |           |
+      | remember: open                          |           |
+      | method: POST                            | code: 200 |+
+      | path: /items/test_singular_shares       |           |
+      | payload:                                |           |
+      |   name: closed-<run>                    |           |
+      | remember: closed                        |           |
+      | method: POST                            | code: 200 |+
+      | path: /shares                           |           |
+      | payload:                                |           |
+      |   id: <share>                           |           |
+      |   name: created-<run>                   |           |
+      |   collection: test_singular_shares      |           |
+      |   item: '<open>'                        |           |
+      | method: POST                            | code: 200 |+
+      | path: /policies                         |           |
+      | payload:                                |           |
+      |   id: <editor-policy>                   |           |
+      |   name: editor-<run>                    |           |
+      |   app_access: false                     |           |
+      |   admin_access: false                   |           |
+      |   permissions:                          |           |
+      |     - collection: test_singular_shares  |           |
+      |       action: share                     |           |
+      |       fields:                           |           |
+      |         - '*'                           |           |
+      |       permissions:                      |           |
+      |         name:                           |           |
+      |           _eq: open-<run>               |           |
+      |     - collection: directus_shares       |           |
+      |       action: update                    |           |
+      |       fields:                           |           |
+      |         - '*'                           |           |
+      |     - collection: directus_shares       |           |
+      |       action: read                      |           |
+      |       fields:                           |           |
+      |         - '*'                           |           |
+      | method: POST                            | code: 200 |+
+      | path: /users                            |           |
+      | payload:                                |           |
+      |   password: user-password               |           |
+      |   emails:                               |           |
+      |     - address: editor-<run>@example.com |           |
+      |   token: <editor-token>                 |           |
+      |   policies:                             |           |
+      |     - policy: <editor-policy>           |           |
     Then these requests get these responses:
       | request                              | response                               |
       | as: <editor-token>                   | code: 403                              |+

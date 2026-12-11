@@ -11,8 +11,8 @@ Feature: A batch update of a system collection is checked as a single update is
 
   Scenario: a batch setting a tfa_secret is refused and writes nothing
     Given the rows of /users:
-      | as  | first_name | identities                                               |
-      | tfa | tfa        | [{"kind": "password", "value": "tfa-<run>@example.com"}] |
+      | as  | first_name | emails                                 |
+      | tfa | tfa        | [{"address": "tfa-<run>@example.com"}] |
     Then these requests get these responses:
       | request                 | response               |
       | method: PATCH           | code: 400              |+
@@ -35,44 +35,42 @@ Feature: A batch update of a system collection is checked as a single update is
 
   Scenario: a batch giving two users one email is refused and writes nothing
     Given the rows of /users:
-      | as  | first_name | identities                                               |
-      | ann | ann        | [{"kind": "password", "value": "ann-<run>@example.com"}] |
-      | bob | bob        | [{"kind": "password", "value": "bob-<run>@example.com"}] |
+      | as  | first_name | emails                                 |
+      | ann | ann        | [{"address": "ann-<run>@example.com"}] |
+      | bob | bob        | [{"address": "bob-<run>@example.com"}] |
     Then these requests get these responses:
       | request                            | response                        |
       | method: PATCH                      | code: 400                       |+
       | path: /users                       | body:                           |
       | payload:                           |   errors:                       |
       |   - id: <ann>                      |     - extensions:               |
-      |     identities:                    |         code:                   |
+      |     emails:                        |         code:                   |
       |       create:                      |           RECORD_NOT_UNIQUE     |
-      |         - kind: email              |                                 |
-      |           value: >-                |                                 |
+      |         - address: >-              |                                 |
       |             same-<run>@example.com |                                 |
       |   - id: <bob>                      |                                 |
-      |     identities:                    |                                 |
+      |     emails:                        |                                 |
       |       create:                      |                                 |
-      |         - kind: email              |                                 |
-      |           value: >-                |                                 |
+      |         - address: >-              |                                 |
       |             same-<run>@example.com |                                 |
       | method: GET                        | code: 200                       |+
       | path: /users/<ann>                 | body:                           |
       | query:                             |   data:                         |
-      |   fields: identities.value         |     identities:                 |
-      |                                    |       - value: >-               |
+      |   fields: emails.address           |     emails:                     |
+      |                                    |       - address: >-             |
       |                                    |           ann-<run>@example.com |
       | method: GET                        | code: 200                       |+
       | path: /users/<bob>                 | body:                           |
       | query:                             |   data:                         |
-      |   fields: identities.value         |     identities:                 |
-      |                                    |       - value: >-               |
+      |   fields: emails.address           |     emails:                     |
+      |                                    |       - address: >-             |
       |                                    |           bob-<run>@example.com |
 
   Scenario: a batch naming a user its sender may not update is forbidden
     Given the rows of /users:
-      | as    | first_name | identities                                                 |
-      | owner | owner      | [{"kind": "password", "value": "owner-<run>@example.com"}] |
-      | other | other      | [{"kind": "password", "value": "other-<run>@example.com"}] |
+      | as    | first_name | emails                                   |
+      | owner | owner      | [{"address": "owner-<run>@example.com"}] |
+      | other | other      | [{"address": "other-<run>@example.com"}] |
     And a user who may update only their own row, as self
     Then these requests get these responses:
       | request                            | response                        |

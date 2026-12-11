@@ -48,27 +48,26 @@ Feature: A write takes the less travelled side of each payload rule
 
   Scenario: a user of no role records no role on the rows it writes
     Given these requests are sent:
-      | request                                 | response  |
-      | method: POST                            | code: 200 |+
-      | path: /policies                         |           |
-      | payload:                                |           |
-      |   id: <roleless-policy>                 |           |
-      |   name: roleless-<run>                  |           |
-      |   admin_access: true                    |           |
-      | method: POST                            | code: 200 |+
-      | path: /users                            |           |
-      | payload:                                |           |
-      |   id: <roleless-user>                   |           |
-      |   password: user-password               |           |
-      |   identities:                           |           |
-      |     - kind: email                       |           |
-      |       value: roleless-<run>@example.com |           |
-      |   token: roleless-<run>                 |           |
-      | method: POST                            | code: 200 |+
-      | path: /access                           |           |
-      | payload:                                |           |
-      |   user: <roleless-user>                 |           |
-      |   policy: <roleless-policy>             |           |
+      | request                                   | response  |
+      | method: POST                              | code: 200 |+
+      | path: /policies                           |           |
+      | payload:                                  |           |
+      |   id: <roleless-policy>                   |           |
+      |   name: roleless-<run>                    |           |
+      |   admin_access: true                      |           |
+      | method: POST                              | code: 200 |+
+      | path: /users                              |           |
+      | payload:                                  |           |
+      |   id: <roleless-user>                     |           |
+      |   password: user-password                 |           |
+      |   emails:                                 |           |
+      |     - address: roleless-<run>@example.com |           |
+      |   token: roleless-<run>                   |           |
+      | method: POST                              | code: 200 |+
+      | path: /access                             |           |
+      | payload:                                  |           |
+      |   user: <roleless-user>                   |           |
+      |   policy: <roleless-policy>               |           |
     Then these requests get these responses:
       | request                                  | response               |
       | method: POST                             | code: 200              |+

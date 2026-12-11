@@ -192,9 +192,8 @@ describe.each(vendors)('%s', (vendor) => {
 					return {
 						first_name: user.name,
 						password: 'user-password',
-						identities: [{
-							kind: 'email',
-							value: `${user.name}-${randomUUID()}@example.com`,
+						emails: [{
+							address: `${user.name}-${randomUUID()}@example.com`,
 						}],
 					};
 				}))

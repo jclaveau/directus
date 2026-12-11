@@ -18,7 +18,9 @@ Feature: The password login is the email provider, listed like any other
     "Google", ICON "google"; and "discord" (point 133 A): PROTOCOL "oauth2",
     the discord.com endpoints, SCOPE "identify email", IDENTIFIER_KEY "id",
     EMAIL_KEY "email", EMAIL_VERIFIED_KEY "verified", LABEL "Discord", ICON
-    "discord". A variable the env sets wins over the preset's.
+    "discord"; and "github" (point 182 A), which reads the verified address from
+    EMAILS_URL "https://api.github.com/user/emails". A variable the env sets
+    wins over the preset's.
   - The protocols oauth2, openid, ldap and saml come from their bundles,
     "@scalabus/auth-protocol-<name>": an instance loads them unless a scenario
     says no protocol bundle is installed. Core keeps "password" alone.

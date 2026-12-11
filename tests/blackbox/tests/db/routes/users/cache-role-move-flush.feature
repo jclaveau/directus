@@ -54,9 +54,8 @@ Feature: A user moved to another role through the role drops the cached reads
       | payload:                                |           |
       |   id: <mover>                           |           |
       |   password: user-password               |           |
-      |   identities:                           |           |
-      |     - kind: email                       |           |
-      |       value: mover-<run>@example.com    |           |
+      |   emails:                               |           |
+      |     - address: mover-<run>@example.com  |           |
       |   role: <reader-role>                   |           |
       |   token: mover-<run>                    |           |
     Then these requests get these responses:
@@ -89,10 +88,10 @@ Feature: A user moved to another role through the role drops the cached reads
       |                                    |         or it does not exist.   |
       |                                    |         Queried in root.        |
     And on postgres the requests ran these statements:
-      | request | table                    | select | insert | update | delete |
-      | 3       | directus_access          | 4      | 0      | 0      | 0      |
-      | 3       | directus_activity        | 0      | 2      | 0      | 0      |
-      | 3       | directus_revisions       | 0      | 1      | 0      | 0      |
-      | 3       | directus_roles           | 6      | 0      | 0      | 0      |
-      | 3       | directus_user_identities | 1      | 0      | 0      | 0      |
-      | 3       | directus_users           | 8      | 0      | 1      | 0      |
+      | request | table                | select | insert | update | delete |
+      | 3       | directus_access      | 4      | 0      | 0      | 0      |
+      | 3       | directus_activity    | 0      | 2      | 0      | 0      |
+      | 3       | directus_revisions   | 0      | 1      | 0      | 0      |
+      | 3       | directus_roles       | 6      | 0      | 0      | 0      |
+      | 3       | directus_user_emails | 1      | 0      | 0      | 0      |
+      | 3       | directus_users       | 8      | 0      | 1      | 0      |

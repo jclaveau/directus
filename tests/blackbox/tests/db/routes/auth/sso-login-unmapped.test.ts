@@ -10,6 +10,12 @@ import {
 
 const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
 
+// The subjects the feature's flows leave an account to, no other feature's
+const SSO_SUBJECTS = [
+	'noa-oauth',
+	'ida-openid',
+];
+
 defineSsoFeature(
 	'./tests/db/routes/auth/sso-login-unmapped.feature',
 	(issuerUrlByProvider) => {
@@ -41,15 +47,14 @@ defineSsoFeature(
 		};
 	},
 	{
-		// The users the registers created. Another feature's flows share the
-		// providers, never the email domain.
+		// The users the registers created.
 		async afterFeature(vendor) {
 			const ssoUsers = await request(getUrl(vendor))
 				.get('/users')
 				.query({
 					fields: 'id',
 					filter: JSON.stringify({
-						identities: { email: { _ends_with: '@nomap.example.com' } },
+						identities: { value: { _in: SSO_SUBJECTS } },
 					}),
 				})
 				.set('Authorization', AUTH);

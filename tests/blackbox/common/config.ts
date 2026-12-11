@@ -108,6 +108,8 @@ const directusConfig = {
 	PRESSURE_LIMITER_ENABLED: 'false',
 	LOG_LEVEL: logLevel,
 	SERVE_APP: 'false',
+	// The suites sign up on example.com, whose null MX receives no mail
+	AUTH_EMAIL_CHECK_DOMAIN: 'false',
 	DB_EXCLUDE_TABLES: 'knex_migrations,knex_migrations_lock,spatial_ref_sys,sysdiagrams',
 	MAX_RELATIONAL_DEPTH: '5',
 	MAX_PAYLOAD_SIZE: '10mb',

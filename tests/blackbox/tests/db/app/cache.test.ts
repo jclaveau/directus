@@ -1355,9 +1355,8 @@ describe('App Caching Tests', () => {
 				await request(url).post('/users')
 					.send({
 						password: 'user-password',
-						identities: [{
-							kind: 'email',
-							value: `cache-case-scope-${suffix}@example.com`,
+						emails: [{
+							address: `cache-case-scope-${suffix}@example.com`,
 						}],
 						password: randomUUID(),
 						role: role.id,
@@ -1466,9 +1465,8 @@ describe('App Caching Tests', () => {
 				await request(url).post('/users')
 					.send({
 						password: 'user-password',
-						identities: [{
-							kind: 'email',
-							value: `cache-case-token-${suffix}@example.com`,
+						emails: [{
+							address: `cache-case-token-${suffix}@example.com`,
 						}],
 						password: randomUUID(),
 						role: role.id,
@@ -1579,9 +1577,8 @@ describe('App Caching Tests', () => {
 				await request(url).post('/users')
 					.send({
 						password: 'user-password',
-						identities: [{
-							kind: 'email',
-							value: `cache-multicase-${suffix}@example.com`,
+						emails: [{
+							address: `cache-multicase-${suffix}@example.com`,
 						}],
 						password: randomUUID(),
 						role: role.id,
@@ -1679,9 +1676,8 @@ describe('App Caching Tests', () => {
 				await request(url).post('/users')
 					.send({
 						password: 'user-password',
-						identities: [{
-							kind: 'email',
-							value: `cache-nested-${suffix}@example.com`,
+						emails: [{
+							address: `cache-nested-${suffix}@example.com`,
 						}],
 						password: randomUUID(),
 						role: role.id,
@@ -1791,9 +1787,8 @@ describe('App Caching Tests', () => {
 				await request(url).post('/users')
 					.send({
 						password: 'user-password',
-						identities: [{
-							kind: 'email',
-							value: `cache-union-${suffix}@example.com`,
+						emails: [{
+							address: `cache-union-${suffix}@example.com`,
 						}],
 						password: randomUUID(),
 						role: role.id,
@@ -2159,9 +2154,8 @@ describe('App Caching Tests', () => {
 			await request(url).post('/users')
 				.send({
 					password: 'user-password',
-					identities: [{
-						kind: 'email',
-						value: `cache-case-rel-${suffix}@example.com`,
+					emails: [{
+						address: `cache-case-rel-${suffix}@example.com`,
 					}],
 					password: randomUUID(),
 					role: role.id,
@@ -2266,9 +2260,8 @@ describe('App Caching Tests', () => {
 			await request(url).post('/users')
 				.send({
 					password: 'user-password',
-					identities: [{
-						kind: 'email',
-						value: `cache-multifield-${suffix}@example.com`,
+					emails: [{
+						address: `cache-multifield-${suffix}@example.com`,
 					}],
 					password: randomUUID(),
 					role: role.id,

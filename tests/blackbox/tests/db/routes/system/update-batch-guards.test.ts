@@ -179,9 +179,8 @@ describe.each(vendors)('%s', (vendor) => {
 					.send({
 						first_name: name,
 						password: 'user-password',
-						identities: [{
-							kind: 'email',
-							value: `${name}-${batch.run}@example.com`,
+						emails: [{
+							address: `${name}-${batch.run}@example.com`,
 						}],
 						token,
 						policies: [{ policy: policyResponse.body.data.id }],

@@ -31,12 +31,13 @@ type LoginCell = {
 	login?: string;
 	register?: string;
 	link?: string;
+	reauthenticate?: string;
 	session?: string;
 	profile: IdentityProfile;
 	code?: string;
 	registered_client?: Partial<RegisteredClient>;
 	remember_session?: string;
-	remember_token?: string;
+	remember_pending?: string;
 };
 
 type RequestCell = {
@@ -44,18 +45,22 @@ type RequestCell = {
 	path: string;
 	query?: Record<string, string>;
 	payload?: unknown;
+	remember?: string;
 };
+
+const FLOW_PURPOSES = ['login', 'register', 'link', 'reauthenticate'] as const;
 
 const LOGIN_CELL_KEYS = [
 	'login',
 	'register',
 	'link',
+	'reauthenticate',
 	'session',
 	'profile',
 	'code',
 	'registered_client',
 	'remember_session',
-	'remember_token',
+	'remember_pending',
 ] as const satisfies readonly (keyof LoginCell)[];
 
 const REQUEST_CELL_KEYS = [
@@ -63,6 +68,7 @@ const REQUEST_CELL_KEYS = [
 	'path',
 	'query',
 	'payload',
+	'remember',
 ] as const satisfies readonly (keyof RequestCell)[];
 
 const RESPONSE_CELL_KEYS = ['code', 'headers', 'body'] as const;
@@ -95,8 +101,12 @@ const REGISTRATION_FIELDS = [
  * `registered_client` changes the client the provider knows for that login.
  * A `register: <provider>` walks the same flow from `/users/register/<provider>`,
  * public registration open the time the feature runs. A `link: <provider>`
- * walks it from `/users/me/identities/<provider>`, `session` sent as the
- * session cookie; `remember_token: name` keeps a flow's access token.
+ * walks it from `/users/me/identities/<provider>`, a `reauthenticate:
+ * <provider>` from `/auth/reauthenticate/<provider>`, `session` sent as the
+ * refresh-token cookie; a start refused before the provider is the row's
+ * response. `remember_session: name` keeps a flow's refresh token,
+ * `remember_pending: name` the `pending` proof of its error, and a request's
+ * `remember: name` the id of the item it answers.
  * A scenario may end with the statements its requests ran on postgres.
  */
 export function defineSsoFeature(
@@ -169,6 +179,7 @@ export function defineSsoFeature(
 					`auth/login/${providerName}/callback`,
 					`users/register/${providerName}/callback`,
 					`users/me/identities/${providerName}/callback`,
+					`auth/reauthenticate/${providerName}/callback`,
 				].map((callbackPath) => `${vendorEnv['PUBLIC_URL']}/${callbackPath}`);
 			}
 
@@ -231,7 +242,7 @@ export function defineSsoFeature(
 	});
 }
 
-// A `<name>` stands for what a `remember_session: name` row stored.
+// A `<name>` stands for what a `remember: name` row or one of its kinds stored.
 function withKeys(cell: string, ssoInstance: SsoInstance) {
 	return cell.replaceAll(/<([\w-]+)>/g, (_placeholder, name: string) => {
 		return ssoInstance.keysByName[name] ?? `<${name}>`;
@@ -254,12 +265,12 @@ async function logIn(
 ) {
 	const instanceUrl = getUrl(vendor, ssoInstance.vendorEnv);
 
-	const flowPurposes = (['login', 'register', 'link'] as const)
+	const flowPurposes = FLOW_PURPOSES
 		.filter((flowPurpose) => loginCell[flowPurpose] !== undefined);
 
 	if (flowPurposes.length !== 1) {
 		throw new Error(
-			`A row names not one of "login", "register", "link": ${
+			`A row names not one of ${JSON.stringify(FLOW_PURPOSES)}: ${
 				JSON.stringify(loginCell)
 			}`,
 		);
@@ -278,21 +289,25 @@ async function logIn(
 			login: `/auth/login/${providerName}`,
 			register: `/users/register/${providerName}`,
 			link: `/users/me/identities/${providerName}`,
+			reauthenticate: `/auth/reauthenticate/${providerName}`,
 		};
 
 		const pendingStart = request(instanceUrl).get(startPaths[flowPurpose]);
 
 		if (loginCell.session !== undefined) {
-			const sessionCookieName = ssoInstance.vendorEnv[vendor][
-				'SESSION_COOKIE_NAME'
-			] ?? 'directus_session_token';
+			const refreshCookieName = ssoInstance.vendorEnv[vendor][
+				'REFRESH_TOKEN_COOKIE_NAME'
+			] ?? 'directus_refresh_token';
 
-			pendingStart.set('Cookie', `${sessionCookieName}=${loginCell.session}`);
+			pendingStart.set('Cookie', `${refreshCookieName}=${loginCell.session}`);
 		}
 
 		const loginStart = await pendingStart;
 
-		expect(loginStart.statusCode).toBe(302);
+		// Refused before the provider, as a link without a session
+		if (loginStart.statusCode !== 302) {
+			return loginStart;
+		}
 
 		// `<protocol>.<provider>.<purpose>`, the protocol `oauth2` or `openid`
 		const cookieSuffix = `.${providerName}.${flowPurpose}=`;
@@ -361,16 +376,15 @@ async function sendRows(
 		const requestCell = loadYaml(withKeys(requestText, ssoInstance)) as
 			LoginCell | RequestCell;
 
-		const isFlowCell = 'login' in requestCell
-			|| 'register' in requestCell
-			|| 'link' in requestCell;
+		const isFlowCell = FLOW_PURPOSES
+			.some((flowPurpose) => flowPurpose in requestCell);
 
 		cellOfKnownKeys(
 			'request',
 			requestCell,
 			isFlowCell
-? LOGIN_CELL_KEYS
-: REQUEST_CELL_KEYS,
+				? LOGIN_CELL_KEYS
+				: REQUEST_CELL_KEYS,
 			'sso-steps.ts',
 		);
 
@@ -384,7 +398,7 @@ async function sendRows(
 			body: response.body,
 		})
 			.toMatchObject(responseCellOf<object>(
-				loadYaml(responseText),
+				loadYaml(withKeys(responseText, ssoInstance)),
 				RESPONSE_CELL_KEYS,
 				'sso-steps.ts',
 			));
@@ -400,14 +414,25 @@ async function sendRows(
 			);
 		}
 
-		const rememberedTokenName = isFlowCell
-			? (requestCell as LoginCell).remember_token
+		const rememberedIdName = isFlowCell
+			? undefined
+			: (requestCell as RequestCell).remember;
+
+		if (rememberedIdName) {
+			ssoInstance.keysByName[rememberedIdName] = rememberedText(
+				rememberedIdName,
+				response.body.data.id,
+			);
+		}
+
+		const rememberedPendingName = isFlowCell
+			? (requestCell as LoginCell).remember_pending
 			: undefined;
 
-		if (rememberedTokenName) {
-			ssoInstance.keysByName[rememberedTokenName] = rememberedText(
-				rememberedTokenName,
-				response.body.data.access_token,
+		if (rememberedPendingName) {
+			ssoInstance.keysByName[rememberedPendingName] = rememberedText(
+				rememberedPendingName,
+				response.body.errors[0].extensions.pending,
 			);
 		}
 

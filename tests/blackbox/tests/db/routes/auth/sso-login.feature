@@ -13,6 +13,9 @@ Feature: An SSO register creates the user, a later login updates it
     `client_id` or `client_secret` with `invalid_client`, which Directus
     answers 503; a `redirect_uri` outside its `redirect_uris` with
     `invalid_grant`, on which Directus sends the browser back to log in again.
+  - `mockoauth` tells no verified address and `mockopenid` tells it in
+    `email_verified`: the account gets the address its provider verified only,
+    both letting a login in without one (REQUIRE_VERIFIED_EMAIL false).
   - Public registration is a setting every user shares: the feature opens it,
     and puts it back as it found it once its scenarios ran.
   - The providers hand `<sub>-refresh-<n>` out as refresh tokens, n counting
@@ -27,173 +30,169 @@ Feature: An SSO register creates the user, a later login updates it
 
   Scenario: an OAuth2 register creates the user, a later login updates it
     Then these requests get these responses:
-      | request                         | response                                   |
-      | register: mockoauth             | code: 200                                  |+
-      | profile:                        |                                            |
-      |   sub: ada-oauth                |                                            |
-      |   email: ada@sso.example.com    |                                            |
-      |   given_name: Ada               |                                            |
-      |   family_name: Lovelace         |                                            |
-      |   groups: [staff]               |                                            |
-      | method: GET                     | code: 200                                  |+
-      | path: /users                    | body:                                      |
-      | query:                          |   data:                                    |
-      |   fields:                       |   - identities:                            |
-      |     - identities.kind           |     - kind: mockoauth                      |
-      |     - identities.value          |       value: ada-oauth                     |
-      |     - identities.email          |       email: ada@sso.example.com           |
-      |     - identities.auth_data      |       auth_data: '**********'              |
-      |     - first_name                |                                            |
-      |     - last_name                 |     first_name: Ada                        |
-      |     - role                      |     last_name: Lovelace                    |
-      |   filter:                       |     role: >-                               |
-      |     identities:                 |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
-      |       email:                    |                                            |
-      |         _eq: >-                 |                                            |
-      |           ada@sso.example.com   |                                            |
-      | login: mockoauth                | code: 200                                  |+
-      | profile:                        |                                            |
-      |   sub: ada-oauth                |                                            |
-      |   email: ada@sso.example.com    |                                            |
-      |   given_name: Augusta           |                                            |
-      |   family_name: King             |                                            |
-      |   groups: []                    |                                            |
-      | remember_session: ada_session   |                                            |
-      | method: GET                     | code: 200                                  |+
-      | path: /users                    | body:                                      |
-      | query:                          |   data:                                    |
-      |   fields:                       |   - identities:                            |
-      |     - identities.kind           |     - kind: mockoauth                      |
-      |     - identities.value          |       value: ada-oauth                     |
-      |     - identities.email          |       email: ada@sso.example.com           |
-      |     - identities.auth_data      |       auth_data: '**********'              |
-      |     - first_name                |                                            |
-      |     - last_name                 |     first_name: Augusta                    |
-      |     - role                      |     last_name: King                        |
-      |   filter:                       |     role: >-                               |
-      |     identities:                 |       d70c0943-5b55-4c5d-a613-f539a27a57f5 |
-      |       email:                    |                                            |
-      |         _eq: >-                 |                                            |
-      |           ada@sso.example.com   |                                            |
-      | method: POST                    | code: 200                                  |+
-      | path: /auth/refresh             |                                            |
-      | payload:                        |                                            |
-      |   refresh_token: <ada_session>  |                                            |
-      |   mode: json                    |                                            |
-      | method: GET                     | code: 200                                  |+
-      | path: /users                    | body:                                      |
-      | query:                          |   data:                                    |
-      |   fields:                       |   - identities:                            |
-      |     - identities.kind           |     - kind: mockoauth                      |
-      |     - identities.auth_data      |       auth_data: '**********'              |
-      |   filter:                       |                                            |
-      |     identities:                 |                                            |
-      |       email:                    |                                            |
-      |         _eq: >-                 |                                            |
-      |           ada@sso.example.com   |                                            |
+      | request                        | response                                   |
+      | register: mockoauth            | code: 200                                  |+
+      | profile:                       |                                            |
+      |   sub: ada-oauth               |                                            |
+      |   email: ada@sso.example.com   |                                            |
+      |   given_name: Ada              |                                            |
+      |   family_name: Lovelace        |                                            |
+      |   groups: [staff]              |                                            |
+      | method: GET                    | code: 200                                  |+
+      | path: /users                   | body:                                      |
+      | query:                         |   data:                                    |
+      |   fields:                      |   - identities:                            |
+      |     - identities.kind          |     - kind: mockoauth                      |
+      |     - identities.value         |       value: ada-oauth                     |
+      |     - identities.email         |       email: null                          |
+      |     - identities.auth_data     |       auth_data: '**********'              |
+      |     - first_name               |                                            |
+      |     - last_name                |     first_name: Ada                        |
+      |     - role                     |     last_name: Lovelace                    |
+      |   filter:                      |     role: >-                               |
+      |     identities:                |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
+      |       value:                   |                                            |
+      |         _eq: ada-oauth         |                                            |
+      | login: mockoauth               | code: 200                                  |+
+      | profile:                       |                                            |
+      |   sub: ada-oauth               |                                            |
+      |   email: ada@sso.example.com   |                                            |
+      |   given_name: Augusta          |                                            |
+      |   family_name: King            |                                            |
+      |   groups: []                   |                                            |
+      | remember_session: ada_session  |                                            |
+      | method: GET                    | code: 200                                  |+
+      | path: /users                   | body:                                      |
+      | query:                         |   data:                                    |
+      |   fields:                      |   - identities:                            |
+      |     - identities.kind          |     - kind: mockoauth                      |
+      |     - identities.value         |       value: ada-oauth                     |
+      |     - identities.email         |       email: null                          |
+      |     - identities.auth_data     |       auth_data: '**********'              |
+      |     - first_name               |                                            |
+      |     - last_name                |     first_name: Augusta                    |
+      |     - role                     |     last_name: King                        |
+      |   filter:                      |     role: >-                               |
+      |     identities:                |       d70c0943-5b55-4c5d-a613-f539a27a57f5 |
+      |       value:                   |                                            |
+      |         _eq: ada-oauth         |                                            |
+      | method: POST                   | code: 200                                  |+
+      | path: /auth/refresh            |                                            |
+      | payload:                       |                                            |
+      |   refresh_token: <ada_session> |                                            |
+      |   mode: json                   |                                            |
+      | method: GET                    | code: 200                                  |+
+      | path: /users                   | body:                                      |
+      | query:                         |   data:                                    |
+      |   fields:                      |   - identities:                            |
+      |     - identities.kind          |     - kind: mockoauth                      |
+      |     - identities.auth_data     |       auth_data: '**********'              |
+      |   filter:                      |                                            |
+      |     identities:                |                                            |
+      |       value:                   |                                            |
+      |         _eq: ada-oauth         |                                            |
 
   Scenario: an OpenID register creates the user, a later login updates it
     Then these requests get these responses:
-      | request                          | response                                     |
-      | register: mockopenid             | code: 200                                    |+
-      | profile:                         |                                              |
-      |   sub: grace-openid              |                                              |
-      |   email: grace@sso.example.com   |                                              |
-      |   given_name: Grace              |                                              |
-      |   family_name: Hopper            |                                              |
-      | method: GET                      | code: 200                                    |+
-      | path: /users                     | body:                                        |
-      | query:                           |   data:                                      |
-      |   fields:                        |   - identities:                              |
-      |     - identities.kind            |     - kind: mockopenid                       |
-      |     - identities.value           |       value: grace-openid                    |
-      |     - identities.email           |       email: grace@sso.example.com           |
-      |     - identities.auth_data       |       auth_data: '**********'                |
-      |     - first_name                 |                                              |
-      |     - last_name                  |     first_name: Grace                        |
-      |     - role                       |     last_name: Hopper                        |
-      |   filter:                        |     role: >-                                 |
-      |     identities:                  |       d70c0943-5b55-4c5d-a613-f539a27a57f5   |
-      |       email:                     |                                              |
-      |         _eq: >-                  |                                              |
-      |           grace@sso.example.com  |                                              |
-      | login: mockopenid                | code: 200                                    |+
-      | profile:                         |                                              |
-      |   sub: grace-openid              |                                              |
-      |   email: grace@sso.example.com   |                                              |
-      |   given_name: Amazing            |                                              |
-      |   family_name: Grace             |                                              |
-      | remember_session: grace_session  |                                              |
-      | method: GET                      | code: 200                                    |+
-      | path: /users                     | body:                                        |
-      | query:                           |   data:                                      |
-      |   fields:                        |   - identities:                              |
-      |     - identities.kind            |     - kind: mockopenid                       |
-      |     - identities.value           |       value: grace-openid                    |
-      |     - identities.email           |       email: grace@sso.example.com           |
-      |     - identities.auth_data       |       auth_data: '**********'                |
-      |     - first_name                 |                                              |
-      |     - last_name                  |     first_name: Amazing                      |
-      |     - role                       |     last_name: Grace                         |
-      |   filter:                        |     role: >-                                 |
-      |     identities:                  |       d70c0943-5b55-4c5d-a613-f539a27a57f5   |
-      |       email:                     |                                              |
-      |         _eq: >-                  |                                              |
-      |           grace@sso.example.com  |                                              |
-      | method: POST                     | code: 200                                    |+
-      | path: /auth/refresh              |                                              |
-      | payload:                         |                                              |
-      |   refresh_token: <grace_session> |                                              |
-      |   mode: json                     |                                              |
-      | method: GET                      | code: 200                                    |+
-      | path: /users                     | body:                                        |
-      | query:                           |   data:                                      |
-      |   fields:                        |   - identities:                              |
-      |     - identities.kind            |     - kind: mockopenid                       |
-      |     - identities.auth_data       |       auth_data: '**********'                |
-      |   filter:                        |                                              |
-      |     identities:                  |                                              |
-      |       email:                     |                                              |
-      |         _eq: >-                  |                                              |
-      |           grace@sso.example.com  |                                              |
+      | request                          | response                                   |
+      | register: mockopenid             | code: 200                                  |+
+      | profile:                         |                                            |
+      |   sub: grace-openid              |                                            |
+      |   email: grace@sso.example.com   |                                            |
+      |   email_verified: true           |                                            |
+      |   given_name: Grace              |                                            |
+      |   family_name: Hopper            |                                            |
+      | method: GET                      | code: 200                                  |+
+      | path: /users                     | body:                                      |
+      | query:                           |   data:                                    |
+      |   fields:                        |   - identities:                            |
+      |     - identities.kind            |     - kind: mockopenid                     |
+      |     - identities.value           |       value: grace-openid                  |
+      |     - identities.auth_data       |       auth_data: '**********'              |
+      |     - emails.address             |     emails:                                |
+      |     - emails.verified            |     - address: grace@sso.example.com       |
+      |     - first_name                 |       verified: true                       |
+      |     - last_name                  |     first_name: Grace                      |
+      |     - role                       |     last_name: Hopper                      |
+      |   filter:                        |     role: >-                               |
+      |     identities:                  |       d70c0943-5b55-4c5d-a613-f539a27a57f5 |
+      |       value:                     |                                            |
+      |         _eq: grace-openid        |                                            |
+      | login: mockopenid                | code: 200                                  |+
+      | profile:                         |                                            |
+      |   sub: grace-openid              |                                            |
+      |   email: grace@sso.example.com   |                                            |
+      |   email_verified: true           |                                            |
+      |   given_name: Amazing            |                                            |
+      |   family_name: Grace             |                                            |
+      | remember_session: grace_session  |                                            |
+      | method: GET                      | code: 200                                  |+
+      | path: /users                     | body:                                      |
+      | query:                           |   data:                                    |
+      |   fields:                        |   - identities:                            |
+      |     - identities.kind            |     - kind: mockopenid                     |
+      |     - identities.value           |       value: grace-openid                  |
+      |     - identities.auth_data       |       auth_data: '**********'              |
+      |     - emails.address             |     emails:                                |
+      |     - emails.verified            |     - address: grace@sso.example.com       |
+      |     - first_name                 |       verified: true                       |
+      |     - last_name                  |     first_name: Amazing                    |
+      |     - role                       |     last_name: Grace                       |
+      |   filter:                        |     role: >-                               |
+      |     identities:                  |       d70c0943-5b55-4c5d-a613-f539a27a57f5 |
+      |       value:                     |                                            |
+      |         _eq: grace-openid        |                                            |
+      | method: POST                     | code: 200                                  |+
+      | path: /auth/refresh              |                                            |
+      | payload:                         |                                            |
+      |   refresh_token: <grace_session> |                                            |
+      |   mode: json                     |                                            |
+      | method: GET                      | code: 200                                  |+
+      | path: /users                     | body:                                      |
+      | query:                           |   data:                                    |
+      |   fields:                        |   - identities:                            |
+      |     - identities.kind            |     - kind: mockopenid                     |
+      |     - identities.auth_data       |       auth_data: '**********'              |
+      |   filter:                        |                                            |
+      |     identities:                  |                                            |
+      |       value:                     |                                            |
+      |         _eq: grace-openid        |                                            |
 
   Scenario: an OAuth2 user in two mapped groups gets the role mapped first
     Then these requests get these responses:
-      | request                       | response                                   |
-      | register: mockoauth           | code: 200                                  |+
-      | profile:                      |                                            |
-      |   sub: kay-oauth              |                                            |
-      |   email: kay@sso.example.com  |                                            |
-      |   given_name: Kay             |                                            |
-      |   family_name: Antonelli      |                                            |
-      |   groups: [auditors, staff]   |                                            |
-      | method: GET                   | code: 200                                  |+
-      | path: /users                  | body:                                      |
-      | query:                        |   data:                                    |
-      |   fields:                     |   - role: >-                               |
-      |     - role                    |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
-      |   filter:                     |                                            |
-      |     identities:               |                                            |
-      |       email:                  |                                            |
-      |         _eq: >-               |                                            |
-      |           kay@sso.example.com |                                            |
-      | login: mockoauth              | code: 200                                  |+
-      | profile:                      |                                            |
-      |   sub: kay-oauth              |                                            |
-      |   email: kay@sso.example.com  |                                            |
-      |   given_name: Kay             |                                            |
-      |   family_name: Antonelli      |                                            |
-      |   groups: [auditors]          |                                            |
-      | method: GET                   | code: 200                                  |+
-      | path: /users                  | body:                                      |
-      | query:                        |   data:                                    |
-      |   fields:                     |   - role: >-                               |
-      |     - role                    |       0c6f2a9d-3e18-4b57-9d40-7a1e5c8b2f63 |
-      |   filter:                     |                                            |
-      |     identities:               |                                            |
-      |       email:                  |                                            |
-      |         _eq: >-               |                                            |
-      |           kay@sso.example.com |                                            |
+      | request                      | response                                   |
+      | register: mockoauth          | code: 200                                  |+
+      | profile:                     |                                            |
+      |   sub: kay-oauth             |                                            |
+      |   email: kay@sso.example.com |                                            |
+      |   given_name: Kay            |                                            |
+      |   family_name: Antonelli     |                                            |
+      |   groups: [auditors, staff]  |                                            |
+      | method: GET                  | code: 200                                  |+
+      | path: /users                 | body:                                      |
+      | query:                       |   data:                                    |
+      |   fields:                    |   - role: >-                               |
+      |     - role                   |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
+      |   filter:                    |                                            |
+      |     identities:              |                                            |
+      |       value:                 |                                            |
+      |         _eq: kay-oauth       |                                            |
+      | login: mockoauth             | code: 200                                  |+
+      | profile:                     |                                            |
+      |   sub: kay-oauth             |                                            |
+      |   email: kay@sso.example.com |                                            |
+      |   given_name: Kay            |                                            |
+      |   family_name: Antonelli     |                                            |
+      |   groups: [auditors]         |                                            |
+      | method: GET                  | code: 200                                  |+
+      | path: /users                 | body:                                      |
+      | query:                       |   data:                                    |
+      |   fields:                    |   - role: >-                               |
+      |     - role                   |       0c6f2a9d-3e18-4b57-9d40-7a1e5c8b2f63 |
+      |   filter:                    |                                            |
+      |     identities:              |                                            |
+      |       value:                 |                                            |
+      |         _eq: kay-oauth       |                                            |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete | with |
       | 1       | directus_access          | 2      | 0      | 0      | 0      | 0    |
@@ -225,41 +224,39 @@ Feature: An SSO register creates the user, a later login updates it
 
   Scenario: an OpenID user's group maps their role, a later login changes it
     Then these requests get these responses:
-      | request                       | response                                   |
-      | register: mockopenid          | code: 200                                  |+
-      | profile:                      |                                            |
-      |   sub: lin-openid             |                                            |
-      |   email: lin@sso.example.com  |                                            |
-      |   given_name: Lin             |                                            |
-      |   family_name: Hua            |                                            |
-      |   groups: [staff]             |                                            |
-      | method: GET                   | code: 200                                  |+
-      | path: /users                  | body:                                      |
-      | query:                        |   data:                                    |
-      |   fields:                     |   - role: >-                               |
-      |     - role                    |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
-      |   filter:                     |                                            |
-      |     identities:               |                                            |
-      |       email:                  |                                            |
-      |         _eq: >-               |                                            |
-      |           lin@sso.example.com |                                            |
-      | login: mockopenid             | code: 200                                  |+
-      | profile:                      |                                            |
-      |   sub: lin-openid             |                                            |
-      |   email: lin@sso.example.com  |                                            |
-      |   given_name: Lin             |                                            |
-      |   family_name: Hua            |                                            |
-      |   groups: [auditors]          |                                            |
-      | method: GET                   | code: 200                                  |+
-      | path: /users                  | body:                                      |
-      | query:                        |   data:                                    |
-      |   fields:                     |   - role: >-                               |
-      |     - role                    |       0c6f2a9d-3e18-4b57-9d40-7a1e5c8b2f63 |
-      |   filter:                     |                                            |
-      |     identities:               |                                            |
-      |       email:                  |                                            |
-      |         _eq: >-               |                                            |
-      |           lin@sso.example.com |                                            |
+      | request                      | response                                   |
+      | register: mockopenid         | code: 200                                  |+
+      | profile:                     |                                            |
+      |   sub: lin-openid            |                                            |
+      |   email: lin@sso.example.com |                                            |
+      |   given_name: Lin            |                                            |
+      |   family_name: Hua           |                                            |
+      |   groups: [staff]            |                                            |
+      | method: GET                  | code: 200                                  |+
+      | path: /users                 | body:                                      |
+      | query:                       |   data:                                    |
+      |   fields:                    |   - role: >-                               |
+      |     - role                   |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
+      |   filter:                    |                                            |
+      |     identities:              |                                            |
+      |       value:                 |                                            |
+      |         _eq: lin-openid      |                                            |
+      | login: mockopenid            | code: 200                                  |+
+      | profile:                     |                                            |
+      |   sub: lin-openid            |                                            |
+      |   email: lin@sso.example.com |                                            |
+      |   given_name: Lin            |                                            |
+      |   family_name: Hua           |                                            |
+      |   groups: [auditors]         |                                            |
+      | method: GET                  | code: 200                                  |+
+      | path: /users                 | body:                                      |
+      | query:                       |   data:                                    |
+      |   fields:                    |   - role: >-                               |
+      |     - role                   |       0c6f2a9d-3e18-4b57-9d40-7a1e5c8b2f63 |
+      |   filter:                    |                                            |
+      |     identities:              |                                            |
+      |       value:                 |                                            |
+      |         _eq: lin-openid      |                                            |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete | with |
       | 1       | directus_access          | 2      | 0      | 0      | 0      | 0    |
@@ -291,49 +288,49 @@ Feature: An SSO register creates the user, a later login updates it
 
   Scenario: a login of a subject no account holds creates no user
     Then these requests get these responses:
-      | request                          | response                                 |
-      | login: mockoauth                 | code: 401                                |+
-      | profile:                         | body:                                    |
-      |   sub: eve-oauth                 |   errors:                                |
-      |   email: eve@sso.example.com     |     - message: Invalid user credentials. |
-      | method: GET                      | code: 200                                |+
-      | path: /users                     | body:                                    |
-      | query:                           |   data: []                               |
-      |   fields:                        |                                          |
-      |     - id                         |                                          |
-      |   filter:                        |                                          |
-      |     identities:                  |                                          |
-      |       email:                     |                                          |
-      |         _eq: eve@sso.example.com |                                          |
+      | request                      | response                                 |
+      | login: mockoauth             | code: 401                                |+
+      | profile:                     | body:                                    |
+      |   sub: eve-oauth             |   errors:                                |
+      |   email: eve@sso.example.com |     - message: Invalid user credentials. |
+      | method: GET                  | code: 200                                |+
+      | path: /users                 | body:                                    |
+      | query:                       |   data: []                               |
+      |   fields:                    |                                          |
+      |     - id                     |                                          |
+      |   filter:                    |                                          |
+      |     identities:              |                                          |
+      |       value:                 |                                          |
+      |         _eq: eve-oauth       |                                          |
 
   Scenario: a register outside the email filter creates no user (point 2 A)
     Then these requests get these responses:
-      | request                                   | response               |
-      | method: PATCH                             | code: 200              |+
-      | path: /settings                           |                        |
-      | payload:                                  |                        |
-      |   public_registration_email_filter:       |                        |
-      |     email:                                |                        |
-      |       _ends_with: '@corp.sso.example.com' |                        |
-      | register: mockoauth                       | code: 403              |+
-      | profile:                                  | body:                  |
-      |   sub: eve-filtered-oauth                 |   errors:              |
-      |   email: eve-filtered@sso.example.com     |     - message: >-      |
-      |                                           |         Invalid        |
-      |                                           |         payload        |
-      | method: GET                               | code: 200              |+
-      | path: /users                              | body:                  |
-      | query:                                    |   data: []             |
-      |   fields:                                 |                        |
-      |     - id                                  |                        |
-      |   filter:                                 |                        |
-      |     identities:                           |                        |
-      |       value:                              |                        |
-      |         _eq: eve-filtered-oauth           |                        |
-      | method: PATCH                             | code: 200              |+
-      | path: /settings                           |                        |
-      | payload:                                  |                        |
-      |   public_registration_email_filter: null  |                        |
+      | request                                   | response          |
+      | method: PATCH                             | code: 200         |+
+      | path: /settings                           |                   |
+      | payload:                                  |                   |
+      |   public_registration_email_filter:       |                   |
+      |     email:                                |                   |
+      |       _ends_with: '@corp.sso.example.com' |                   |
+      | register: mockopenid                      | code: 403         |+
+      | profile:                                  | body:             |
+      |   sub: eve-filtered-openid                |   errors:         |
+      |   email: eve-filtered@sso.example.com     |     - message: >- |
+      |   email_verified: true                    |         Invalid   |
+      |                                           |         payload   |
+      | method: GET                               | code: 200         |+
+      | path: /users                              | body:             |
+      | query:                                    |   data: []        |
+      |   fields:                                 |                   |
+      |     - id                                  |                   |
+      |   filter:                                 |                   |
+      |     identities:                           |                   |
+      |       value:                              |                   |
+      |         _eq: eve-filtered-openid          |                   |
+      | method: PATCH                             | code: 200         |+
+      | path: /settings                           |                   |
+      | payload:                                  |                   |
+      |   public_registration_email_filter: null  |                   |
 
   Scenario: an OAuth2 login fails when the provider knows another client_id
     Then these requests get these responses:
