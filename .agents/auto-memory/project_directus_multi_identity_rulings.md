@@ -1,6 +1,6 @@
 ---
 name: project_directus_multi_identity_rulings
-description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (its rulings built through 68 A; merged into #772 as 9c923a70ed 2026-12-02); 37 B + 38 A built in #772 (head bc5f5cdd42, 100%); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes; rounds of 2026-12-09/11 (172-186: verified-address, dispute, verify-link, sign-up rules, none built) at the end of the file, 184 closed, 187 open
+description: Multi-identity design (#772) — jean's rulings 2026-11-26/30, later rounds overturn earlier ones, rulings up to 17 and 30-32 built (head d8d54acbf4, autoreviewed 100%, not merged; Rule 34 withdrawn); 35 A built (identity-only operations on UserIdentitiesService, inside #772; autoreview reset), 36 keep (getUserByEmail stays on UsersService); 3 B + 7 A bundles = PR #782 stacked on #772 (its rulings built through 68 A; merged into #772 as 9c923a70ed 2026-12-02); 37 B + 38 A built in #772 (head bc5f5cdd42, 100%); email column dropped, primary flag, identity kind AND built-in provider `email` (never `password` / `default`), its protocol (ex "driver") `password` (was `local`), login / link / register as separate routes; rounds of 2026-12-09/11 (172-186: verified-address, dispute, verify-link, sign-up rules, none built) at the end of the file, 184 and 187 closed
 metadata:
   type: project
   repeated_on: [2026-12-08]
@@ -1626,12 +1626,17 @@ Check all of these BEFORE handing over a login to try:
   counts per process, so the real limit is 5 x workers; `IP_TRUST_PROXY=true`
   believes the first X-Forwarded-For entry, so the proxy in front must
   overwrite that header. 184 is closed. No build go. Next new choice: 187.
-- **187 asked, unruled (2026-12-11):** the reset mail of an account with only a
+- **187 → A (jean 2026-12-11):** the reset mail of an account with only a
   password (no row in `directus_user_identities`) and an unverified address: a
   stranger signed up with eve's address, so eve's reset lands in their account.
   173.3 A covers accounts with another login only.
-  A (recommended): the mail also offers "not my account" → new empty account via
+  A: the mail also offers "not my account" → new empty account via
   `/users/register/pending`, the address moves to it, logged as `address_move`;
   the old account keeps no address, so only an admin can recover it, and the
-  page behind the link should say so before confirming. B: only the reset, as
-  now. Verified address: reset only either way. After the ruling: the build go.
+  page behind the link should say so before confirming. Verified address: reset only.
+  jean's condition: the event must be logged, so that eve, having clicked "not
+  my account" on an account that was theirs, can file a bug and get their data
+  back. The `address_move` row does it: `from_user` is the old account, which
+  is never deleted by the move. Recovery follows 186: an admin gives the old
+  account another, unused address; eve@proton.me stays on the new one.
+  Rejected B: only the reset, as now. No build go. Next new choice: 188.
