@@ -179,6 +179,8 @@ describe('subscriptionsHook', () => {
 			['subscription_invoices.items.delete', expect.any(Function)],
 			['subscription_exchange_rates.items.update', expect.any(Function)],
 			['subscription_credits.items.update', expect.any(Function)],
+			['subscription_exchange_rates.items.delete', expect.any(Function)],
+			['subscription_credits.items.delete', expect.any(Function)],
 		]);
 	});
 
