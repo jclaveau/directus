@@ -36,6 +36,7 @@ import permissionsRouter from './controllers/permissions.js';
 import policiesRouter from './controllers/policies.js';
 import presetsRouter from './controllers/presets.js';
 import relationsRouter from './controllers/relations.js';
+import authEventsRouter from './controllers/auth-events.js';
 import revisionsRouter from './controllers/revisions.js';
 import rolesRouter from './controllers/roles.js';
 import schemaRouter from './controllers/schema.js';
@@ -460,6 +461,7 @@ export default async function createApp(): Promise<express.Application> {
 		'/presets': presetsRouter,
 		'/translations': translationsRouter,
 		'/relations': relationsRouter,
+		'/auth-events': authEventsRouter,
 		'/revisions': revisionsRouter,
 		'/roles': rolesRouter,
 		'/schema': schemaRouter,

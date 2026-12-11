@@ -250,8 +250,9 @@ export const ENV_VAR_DECLARATIONS = {
 
 	ACCESS_TOKEN_TTL: { type: 'string', default: '15m' },
 
+	AUTH_EMAIL_CHECK_DOMAIN: { type: 'boolean', default: true },
+
 	EMAIL_VERIFICATION_TOKEN_TTL: { type: 'string', default: '7d' },
-	EMAIL_VERIFICATION_ON_IDENTITY_ADD: { type: 'boolean', default: false },
 	EMAIL_FROM: { type: 'string', default: 'no-reply@example.com' },
 	EMAIL_VERIFY_SETUP: { type: 'boolean', default: true },
 	EMAIL_TRANSPORT: { type: 'string', default: 'sendmail' },
@@ -632,6 +633,7 @@ export const ENV_VAR_PATTERN_DECLARATIONS = {
 	'AUTH_*_AUTHORIZE_URL': { type: 'string' },
 	'AUTH_*_ACCESS_URL': { type: 'string' },
 	'AUTH_*_PROFILE_URL': { type: 'string' },
+	'AUTH_*_EMAILS_URL': { type: 'string' },
 	'AUTH_*_IDENTIFIER_KEY': { type: 'string' },
 	'AUTH_*_EMAIL_KEY': { type: 'string' },
 	'AUTH_*_FIRST_NAME_KEY': { type: 'string' },

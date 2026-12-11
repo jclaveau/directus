@@ -209,7 +209,7 @@ test(`All field(s) are searched for admin`, async () => {
 	expect(rawQuery.bindings).toEqual(['%1%', '%1%', 1, 1]);
 });
 
-test('a users search matches the email of their identities (113 A)', async () => {
+test('a users search matches their addresses (113 A)', async () => {
 	const db = knex.default({ client: Client_SQLite3 });
 	const queryBuilder = db.queryBuilder();
 
@@ -217,12 +217,12 @@ test('a users search matches the email of their identities (113 A)', async () =>
 		.collection('directus_users', (c) => {
 			c.field('id').id();
 			c.field('first_name').string();
-			c.field('identities').o2m('directus_user_identities', 'user');
+			c.field('emails').o2m('directus_user_emails', 'user');
 		})
-		.collection('directus_user_identities', (c) => {
+		.collection('directus_user_emails', (c) => {
 			c.field('id').id();
-			c.field('kind').string();
-			c.field('email').string();
+			c.field('verified').boolean();
+			c.field('address').string();
 		})
 		.build();
 
@@ -241,18 +241,18 @@ test('a users search matches the email of their identities (113 A)', async () =>
 
 	expect(rawQuery.sql).toEqual(oneLine`
 		select * where (LOWER("directus_users"."first_name") LIKE ?
-		or ("directus_users"."id" in (select "directus_user_identities"."user"
-		as "user" from "directus_user_identities"
-		where "directus_user_identities"."user" is not null
-		and LOWER("directus_user_identities"."email") LIKE ?)))
+		or ("directus_users"."id" in (select "directus_user_emails"."user"
+		as "user" from "directus_user_emails"
+		where "directus_user_emails"."user" is not null
+		and LOWER("directus_user_emails"."address") LIKE ?)))
 	`);
 
 	expect(rawQuery.bindings).toEqual(['%ada@x.test%', '%ada@x.test%']);
 });
 
 test(oneLine`
-	a users search matches the identities' email only in the rows a reader
-	may read it in (113 A)
+	a users search matches the addresses only in the rows a reader
+	may read them in (113 A)
 `, async () => {
 	const db = knex.default({ client: Client_SQLite3 });
 	const queryBuilder = db.queryBuilder();
@@ -261,12 +261,12 @@ test(oneLine`
 		.collection('directus_users', (c) => {
 			c.field('id').id();
 			c.field('first_name').string();
-			c.field('identities').o2m('directus_user_identities', 'user');
+			c.field('emails').o2m('directus_user_emails', 'user');
 		})
-		.collection('directus_user_identities', (c) => {
+		.collection('directus_user_emails', (c) => {
 			c.field('id').id();
-			c.field('kind').string();
-			c.field('email').string();
+			c.field('verified').boolean();
+			c.field('address').string();
 		})
 		.build();
 
@@ -278,10 +278,10 @@ test(oneLine`
 			permissions: {},
 		},
 		{
-			collection: 'directus_user_identities',
+			collection: 'directus_user_emails',
 			action: 'read',
-			fields: ['email'],
-			permissions: { kind: { _eq: 'email' } },
+			fields: ['address'],
+			permissions: { verified: { _eq: true } },
 		},
 	] as unknown as Permission[], aliasFn);
 
@@ -289,24 +289,24 @@ test(oneLine`
 
 	expect(rawQuery.sql).toEqual(oneLine`
 		select * where (LOWER("directus_users"."first_name") LIKE ?
-		or ("directus_users"."id" in (select "directus_user_identities"."user"
-		as "user" from "directus_user_identities"
-		where "directus_user_identities"."user" is not null
-		and ((LOWER("directus_user_identities"."email") LIKE ?
-		and ("directus_user_identities"."kind" = ?))
-		and ("directus_user_identities"."kind" = ?)))))
+		or ("directus_users"."id" in (select "directus_user_emails"."user"
+		as "user" from "directus_user_emails"
+		where "directus_user_emails"."user" is not null
+		and ((LOWER("directus_user_emails"."address") LIKE ?
+		and ("directus_user_emails"."verified" = ?))
+		and ("directus_user_emails"."verified" = ?)))))
 	`);
 
 	expect(rawQuery.bindings).toEqual([
 		'%ada@x.test%',
 		'%ada@x.test%',
-		'email',
-		'email',
+		true,
+		true,
 	]);
 });
 
 test(oneLine`
-	a users search leaves out the identities' email a reader may not read
+	a users search leaves out the addresses a reader may not read
 	(113 A)
 `, async () => {
 	const db = knex.default({ client: Client_SQLite3 });
@@ -316,12 +316,12 @@ test(oneLine`
 		.collection('directus_users', (c) => {
 			c.field('id').id();
 			c.field('first_name').string();
-			c.field('identities').o2m('directus_user_identities', 'user');
+			c.field('emails').o2m('directus_user_emails', 'user');
 		})
-		.collection('directus_user_identities', (c) => {
+		.collection('directus_user_emails', (c) => {
 			c.field('id').id();
-			c.field('kind').string();
-			c.field('email').string();
+			c.field('verified').boolean();
+			c.field('address').string();
 		})
 		.build();
 
@@ -333,9 +333,9 @@ test(oneLine`
 			permissions: {},
 		},
 		{
-			collection: 'directus_user_identities',
+			collection: 'directus_user_emails',
 			action: 'read',
-			fields: ['kind'],
+			fields: ['verified'],
 			permissions: {},
 		},
 	] as unknown as Permission[], aliasFn);
@@ -350,8 +350,8 @@ test(oneLine`
 });
 
 test(oneLine`
-	a users search leaves out the identities of a reader who may not read
-	the users' identities (113 A)
+	a users search leaves out the addresses of a reader who may not read
+	the users' emails (113 A)
 `, async () => {
 	const db = knex.default({ client: Client_SQLite3 });
 	const queryBuilder = db.queryBuilder();
@@ -360,12 +360,12 @@ test(oneLine`
 		.collection('directus_users', (c) => {
 			c.field('id').id();
 			c.field('first_name').string();
-			c.field('identities').o2m('directus_user_identities', 'user');
+			c.field('emails').o2m('directus_user_emails', 'user');
 		})
-		.collection('directus_user_identities', (c) => {
+		.collection('directus_user_emails', (c) => {
 			c.field('id').id();
-			c.field('kind').string();
-			c.field('email').string();
+			c.field('verified').boolean();
+			c.field('address').string();
 		})
 		.build();
 
@@ -377,7 +377,7 @@ test(oneLine`
 			permissions: {},
 		},
 		{
-			collection: 'directus_user_identities',
+			collection: 'directus_user_emails',
 			action: 'read',
 			fields: ['*'],
 			permissions: {},

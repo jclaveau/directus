@@ -14,7 +14,7 @@ vi.mock('./get-auth-providers.js', () => {
 });
 
 test(oneLine`
-	the identity kind field offers password then each non-password provider
+	the identity kind field offers each non-password provider (168 A)
 `, () => {
 	const kindField = getSystemFieldRowsWithAuthProviders().find((field) => {
 		return field.collection === 'directus_user_identities'
@@ -22,7 +22,6 @@ test(oneLine`
 	});
 
 	expect(kindField?.options?.['choices']).toEqual([
-		{ text: '$t:email', value: 'email' },
 		{ text: 'Acme', value: 'acme' },
 	]);
 });

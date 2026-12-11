@@ -90,7 +90,7 @@ export function createSamlAuthProtocol(
 					email: email
 						? String(email)
 						: undefined,
-					emailUnverified: authKit.isEmailUnverified(this.config, undefined),
+					requireVerifiedEmail: this.config['requireVerifiedEmail'] !== false,
 					userInfo: { ...payload },
 					scope: null,
 					updatePayload: {},

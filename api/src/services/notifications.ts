@@ -14,7 +14,7 @@ import { queueAfterCommit } from '../utils/transaction.js';
 import { Url } from '../utils/url.js';
 import { ItemsService } from './items.js';
 import { MailService } from './mail/index.js';
-import { UserIdentitiesService } from './user-identities.js';
+import { UserEmailsService } from './user-emails.js';
 import { UsersService } from './users.js';
 
 const env = useEnv();
@@ -35,10 +35,10 @@ export class NotificationsService extends ItemsService<Notification> {
 				{ fields: ['id', 'email_notifications', 'role'] },
 			);
 
-			const recipientEmail = await new UserIdentitiesService({
+			const recipientEmail = await new UserEmailsService({
 				knex: this.knex,
 				schema: this.schema,
-			}).readPasswordAddress(user['id']);
+			}).readMailAddress(user['id']);
 
 			if (recipientEmail && user['email_notifications'] === true) {
 				const manageUserAccountUrl = new Url(env['PUBLIC_URL'])

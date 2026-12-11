@@ -28,6 +28,8 @@ const DEFAULT_SCOPE = 'email';
 
 type RoleMap = { [key: string]: string };
 
+type ProviderAddress = { email: string; primary: boolean; verified: boolean };
+
 export function createOAuth2AuthProtocol(
 	context: AuthProtocolContext,
 ): AuthProtocolConfig {
@@ -229,6 +231,12 @@ export function createOAuth2AuthProtocol(
 				throw toProtocolError(caughtError, this.providerConfig['provider']);
 			}
 
+			const { emailsUrl } = this.providerConfig;
+
+			const primaryAddress = emailsUrl === undefined
+				? null
+				: await this.fetchPrimaryAddress(emailsUrl, tokenSet.access_token!);
+
 			let mappedRole = this.providerConfig['defaultRoleId'];
 
 			const groupClaimName: string = this.providerConfig['groupClaimName']
@@ -275,9 +283,14 @@ export function createOAuth2AuthProtocol(
 				'emailVerifiedKey'
 			];
 
-			const profileEmail = userInfo[emailKey ?? 'email']
+			const claimedEmail = userInfo[emailKey ?? 'email']
 				? String(userInfo[emailKey ?? 'email'])
 				: undefined;
+
+			// 182 A: the profile's email says nothing of its verification there
+			const profileEmail = emailsUrl === undefined
+				? claimedEmail
+				: primaryAddress?.email;
 
 			// Falls back to the email when the identifier key finds nothing
 			const profileIdentifier = userInfo[identifierKey]
@@ -304,27 +317,13 @@ export function createOAuth2AuthProtocol(
 					&& JSON.stringify({ refreshToken: tokenSet.refresh_token }),
 			};
 
-			const emailVerifiedClaim = emailVerifiedKey === undefined
+			const profileVerifiedClaim = emailVerifiedKey === undefined
 				? undefined
 				: userInfo[emailVerifiedKey];
 
-			// No email, nothing to verify: the account holds the SSO identity (8E)
-			const emailUnverified = profileEmail !== undefined
-				&& context.auth.isEmailUnverified(
-					this.providerConfig,
-					emailVerifiedClaim,
-				);
-
-			// The email stands in for the identifier, so it can't be unverified
-			if (emailUnverified && !userInfo[identifierKey]) {
-				context.logger.warn(
-					`[oauth2:${providerName}] Unverified email can't be the identifier`
-						+ ' for provider'
-						+ ` ${JSON.stringify(providerName)}`,
-				);
-
-				throw new InvalidCredentialsError();
-			}
+			const emailVerifiedClaim = emailsUrl === undefined
+				? profileVerifiedClaim
+				: primaryAddress?.verified;
 
 			const updatePayload: Record<string, unknown> = {
 				auth_data: userPayload.auth_data,
@@ -350,7 +349,8 @@ export function createOAuth2AuthProtocol(
 					provider: providerName,
 					identifier: profileIdentifier,
 					email: profileEmail,
-					emailUnverified,
+					requireVerifiedEmail:
+						this.providerConfig['requireVerifiedEmail'] !== false,
 					emailVerifiedClaim,
 					userInfo,
 					scope: tokenSet.scope ?? this.providerConfig['scope'] ?? DEFAULT_SCOPE,
@@ -369,6 +369,57 @@ export function createOAuth2AuthProtocol(
 				},
 				options,
 			);
+		}
+
+		/**
+		 * 182 A: the primary address of `AUTH_<P>_EMAILS_URL`, GitHub's
+		 * `/user/emails`. Null when the user shares none, or only GitHub's
+		 * no-reply one, which receives no mail.
+		 */
+		private async fetchPrimaryAddress(
+			emailsUrl: string,
+			accessToken: string,
+		): Promise<ProviderAddress | null> {
+			const providerName: string = this.providerConfig['provider'];
+
+			let emailsResponse: Awaited<ReturnType<Client['requestResource']>>;
+
+			try {
+				emailsResponse = await this.client.requestResource(
+					emailsUrl,
+					accessToken,
+					{ headers: { Accept: 'application/json' } },
+				);
+			}
+			catch (caughtError) {
+				throw toProtocolError(caughtError, providerName);
+			}
+
+			const { statusCode = 0, body } = emailsResponse;
+
+			// GitHub answers 404 to a token without the `user:email` scope
+			if ([401, 403, 404].includes(statusCode)) {
+				context.logger.warn(
+					`[oauth2:${providerName}] ${JSON.stringify(emailsUrl)} refused the`
+						+ ` addresses with a ${statusCode}`,
+				);
+
+				return null;
+			}
+
+			if (statusCode !== 200) {
+				throw new ServiceUnavailableError({
+					service: 'oauth2',
+					reason: `${JSON.stringify(emailsUrl)} answered ${statusCode}`,
+				});
+			}
+
+			const providerAddresses = JSON.parse(String(body)) as ProviderAddress[];
+
+			return providerAddresses.find(({ email, primary }) => {
+				return primary
+					&& !email.toLowerCase().endsWith('@users.noreply.github.com');
+			}) ?? null;
 		}
 
 		override async login(user: User): Promise<void> {

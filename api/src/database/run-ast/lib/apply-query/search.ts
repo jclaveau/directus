@@ -5,9 +5,9 @@ import type { Knex } from 'knex';
 import { getCases } from '../../../../permissions/modules/process-ast/lib/get-cases.js';
 import type { AliasMap } from '../../../../utils/get-column-path.js';
 import {
-	IDENTITIES_ALIAS_FIELD,
-	identityEmailSearchFilter,
-} from '../../../../utils/identity-email-search.js';
+	EMAILS_ALIAS_FIELD,
+	userAddressSearchFilter,
+} from '../../../../utils/user-address-search.js';
 import { isValidUuid } from '../../../../utils/is-valid-uuid.js';
 import { parseNumericString } from '../../../../utils/parse-numeric-string.js';
 import { getHelpers } from '../../../helpers/index.js';
@@ -73,22 +73,22 @@ export function applySearch(
 			}
 		});
 
-		const identityEmailFilter = identityEmailSearchFilter(
+		const userAddressFilter = userAddressSearchFilter(
 			collection,
 			searchQuery,
 			permissions,
 		);
 
-		const identitiesReadable = cases.length === 0
+		const addressesReadable = cases.length === 0
 			|| allowedFields.has('*')
-			|| allowedFields.has(IDENTITIES_ALIAS_FIELD);
+			|| allowedFields.has(EMAILS_ALIAS_FIELD);
 
-		if (identityEmailFilter !== null && identitiesReadable) {
+		if (userAddressFilter !== null && addressesReadable) {
 			needsFallbackCondition = false;
 
-			const identitiesCases = cases.length === 0 || allowedFields.has('*')
+			const addressCases = cases.length === 0 || allowedFields.has('*')
 				? []
-				: (caseMap[IDENTITIES_ALIAS_FIELD] ?? [])
+				: (caseMap[EMAILS_ALIAS_FIELD] ?? [])
 					.map((caseIndex) => cases[caseIndex]!);
 
 			queryBuilder.orWhere((subQuery) => {
@@ -96,9 +96,9 @@ export function applySearch(
 					knex,
 					schema,
 					subQuery,
-					identitiesCases.length === 0
-						? identityEmailFilter
-						: { _and: [identityEmailFilter, { _or: identitiesCases }] },
+					addressCases.length === 0
+						? userAddressFilter
+						: { _and: [userAddressFilter, { _or: addressCases }] },
 					collection,
 					aliasMap,
 					cases,

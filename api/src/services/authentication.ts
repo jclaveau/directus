@@ -20,8 +20,8 @@ import {
 	getAuthProvider,
 } from '../auth.js';
 import {
-	fetchIdentityById,
 	EMAIL_IDENTITY_KIND,
+	fetchIdentityById,
 } from '../auth/utils/user-identities.js';
 import { EMAIL_AUTH_PROVIDER } from '../constants.js';
 import getDatabase from '../database/index.js';
@@ -108,13 +108,17 @@ export class AuthenticationService {
 
 		const provider = getAuthProvider(providerName);
 
-		let loginIdentity: UserIdentity;
+		let loginUserId: string;
+		let loginIdentity: UserIdentity | null;
 
 		try {
-			loginIdentity = await provider.getIdentity(cloneDeep(payload), {
-				purpose: options?.purpose ?? 'login',
-				linkUserId: null,
-			});
+			const loginAccount = await provider.getLoginAccount(
+				cloneDeep(payload),
+				{ purpose: options?.purpose ?? 'login', linkUserId: null },
+			);
+
+			loginUserId = loginAccount.userId;
+			loginIdentity = loginAccount.identity;
 		} catch (err) {
 			await stall(STALL_TIME, timeStart);
 			throw err;
@@ -133,12 +137,12 @@ export class AuthenticationService {
 				'tfa_secret',
 			)
 			.from('directus_users')
-			.where('id', loginIdentity.user)
+			.where('id', loginUserId)
 			.first();
 
 		const user = userRow
-? { ...userRow, identity: loginIdentity }
-: undefined;
+			? { ...userRow, identity: loginIdentity }
+			: undefined;
 
 		const updatedPayload = await emitter.emitFilter(
 			'auth.login',
@@ -172,7 +176,10 @@ export class AuthenticationService {
 			);
 		};
 
-		if (user?.status !== 'active' || loginIdentity.kind !== provider.identityKind) {
+		if (
+			user?.status !== 'active'
+			|| (loginIdentity !== null && loginIdentity.kind !== provider.identityKind)
+		) {
 			emitStatus('fail');
 			await stall(STALL_TIME, timeStart);
 			throw new InvalidCredentialsError();
@@ -291,7 +298,7 @@ export class AuthenticationService {
 		await this.knex('directus_sessions').insert({
 			token: refreshToken,
 			user: user.id,
-			identity: loginIdentity.id,
+			identity: loginIdentity?.id ?? null,
 			expires: refreshTokenExpiration,
 			ip: this.accountability?.ip,
 			user_agent: this.accountability?.userAgent,
@@ -353,11 +360,7 @@ export class AuthenticationService {
 				identity_id: 'i.id',
 				identity_kind: 'i.kind',
 				identity_value: 'i.value',
-				identity_verified: 'i.verified',
-				identity_primary: 'i.primary',
 				identity_date_created: 'i.date_created',
-				identity_date_verified: 'i.date_verified',
-				identity_user_verified: 'i.user_verified',
 				identity_email: 'i.email',
 				identity_auth_data: 'i.auth_data',
 				identity_user_info: 'i.user_info',
@@ -416,21 +419,19 @@ export class AuthenticationService {
 				last_name: record.user_last_name,
 				password: record.user_password,
 				status: record.user_status,
-				identity: {
-					id: record.identity_id,
-					user: record.user_id,
-					kind: record.identity_kind,
-					value: record.identity_value,
-					verified: record.identity_verified,
-					primary: record.identity_primary,
-					date_created: record.identity_date_created,
-					date_verified: record.identity_date_verified,
-					user_verified: record.identity_user_verified,
-					email: record.identity_email,
-					auth_data: record.identity_auth_data,
-					user_info: record.identity_user_info,
-					scope: record.identity_scope,
-				},
+				identity: record.identity_id === null
+					? null
+					: {
+						id: record.identity_id,
+						user: record.user_id,
+						kind: record.identity_kind,
+						value: record.identity_value,
+						date_created: record.identity_date_created,
+						email: record.identity_email,
+						auth_data: record.identity_auth_data,
+						user_info: record.identity_user_info,
+						scope: record.identity_scope,
+					},
 				role: record.user_role,
 				app_access: globalAccess.app,
 				admin_access: globalAccess.admin,
@@ -579,7 +580,7 @@ export class AuthenticationService {
 	async logout(refreshToken: string): Promise<void> {
 		const record = await this.knex
 			.select<
-				Omit<User, 'identity'> & Session & { identity_id: string }
+				Omit<User, 'identity'> & Session & { identity_id: string | null }
 			>(
 				'u.id',
 				'u.first_name',
@@ -597,11 +598,14 @@ export class AuthenticationService {
 		if (record) {
 			const { identity_id: identityId, ...userRow } = record;
 
-			const sessionIdentity = await fetchIdentityById(this.knex, identityId);
+			const sessionIdentity = identityId === null
+				? null
+				: await fetchIdentityById(this.knex, identityId) ?? null;
 
 			// Rule 4 A: a provider no longer listed still ends its sessions
-			const provider = sessionIdentity
-				&& findAuthProvider(toSessionProviderName(sessionIdentity.kind));
+			const provider = findAuthProvider(
+				toSessionProviderName(sessionIdentity?.kind ?? null),
+			);
 
 			if (provider) {
 				await provider.logout(clone({ ...userRow, identity: sessionIdentity }));
@@ -645,7 +649,6 @@ export class AuthenticationService {
 			.select<UserIdentity[]>('*')
 			.from('directus_user_identities')
 			.where('user', userID)
-			.andWhereNot('kind', EMAIL_IDENTITY_KIND)
 			.orderBy('id');
 
 		for (const ssoIdentity of ssoIdentities) {
@@ -677,9 +680,11 @@ export class AuthenticationService {
 }
 
 /**
- * The provider that opened a session, from its identity's kind: every user
- * session names its identity (`directus_sessions.identity` is NOT NULL).
+ * The provider that opened a user session, from its identity's kind: a session
+ * with no identity was opened with the password.
  */
-function toSessionProviderName(identityKind: string): string {
-	return findProviderNameByKind(identityKind) ?? identityKind;
+function toSessionProviderName(identityKind: string | null): string {
+	const sessionKind = identityKind ?? EMAIL_IDENTITY_KIND;
+
+	return findProviderNameByKind(sessionKind) ?? sessionKind;
 }

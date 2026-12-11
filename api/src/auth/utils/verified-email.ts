@@ -1,22 +1,6 @@
 /**
- * Whether a provider's login carries an email it doesn't vouch for while
- * REQUIRE_VERIFIED_EMAIL is on, its default. Cognito sends the flag as the
- * string "true".
- */
-export function isEmailUnverified(
-	providerConfig: Record<string, any>,
-	verifiedFlag: unknown,
-): boolean {
-	if (providerConfig['requireVerifiedEmail'] === false) {
-		return false;
-	}
-
-	return !isEmailVouched(verifiedFlag);
-}
-
-/**
- * Whether a provider's verified flag vouches for its email: the `verified` of
- * the email identity it adds.
+ * Whether a provider's verified flag vouches for its email. Cognito sends
+ * the string "true".
  */
 export function isEmailVouched(verifiedFlag: unknown): boolean {
 	return verifiedFlag === true || verifiedFlag === 'true';
@@ -24,8 +8,9 @@ export function isEmailVouched(verifiedFlag: unknown): boolean {
 
 /**
  * The boot refusal of a provider whose protocol can't tell a verified email
- * while REQUIRE_VERIFIED_EMAIL is on: oauth2 without EMAIL_VERIFIED_KEY,
- * saml and ldap. Null when the provider can tell, or doesn't require it.
+ * while REQUIRE_VERIFIED_EMAIL is on: oauth2 without EMAIL_VERIFIED_KEY nor
+ * EMAILS_URL, saml and ldap. Null when the provider can tell, or doesn't
+ * require it.
  * An openid IdP that never sends email_verified still boots: every first
  * login is then refused, with a warn line.
  */
@@ -33,10 +18,15 @@ export function describeUnverifiableEmail(
 	providerName: string,
 	providerConfig: Record<string, any>,
 ): string | null {
-	const { protocol, requireVerifiedEmail, emailVerifiedKey } = providerConfig;
+	const {
+		protocol,
+		requireVerifiedEmail,
+		emailVerifiedKey,
+		emailsUrl,
+	} = providerConfig;
 
 	const protocolTells = protocol === 'openid'
-		|| (protocol === 'oauth2' && Boolean(emailVerifiedKey))
+		|| (protocol === 'oauth2' && Boolean(emailVerifiedKey || emailsUrl))
 		|| ![
 			'oauth2',
 			'saml',

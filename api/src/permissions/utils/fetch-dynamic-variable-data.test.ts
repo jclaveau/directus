@@ -64,12 +64,12 @@ test('Returns filter context for current user', async () => {
 	expect(UsersService.prototype.readOne).toHaveBeenCalledWith('user', { fields: ['email'] });
 });
 
-test('computes identities.verified_email (94 A)', async () => {
+test('computes emails.verified_address (94 A)', async () => {
 	vi.mocked(UsersService.prototype.readOne).mockResolvedValue(withMeta({
-		identities: [
-			{ email: 'ada@x.test', verified: true },
-			{ email: 'guest@x.test', verified: false },
-			{ email: null, verified: true },
+		emails: [
+			{ address: 'ada@x.test', verified: true },
+			{ address: 'guest@x.test', verified: false },
+			{ address: null, verified: true },
 		],
 	}, { scopedCacheFingerprints: [] }));
 
@@ -78,7 +78,7 @@ test('computes identities.verified_email (94 A)', async () => {
 			accountability: { user: 'user', roles: [] as string[] } as Accountability,
 			policies: [],
 			dynamicVariableContext: {
-				$CURRENT_USER: new Set(['identities.verified_email']),
+				$CURRENT_USER: new Set(['emails.verified_address']),
 				$CURRENT_ROLE: new Set(),
 				$CURRENT_ROLES: new Set(),
 				$CURRENT_POLICIES: new Set(),
@@ -88,21 +88,21 @@ test('computes identities.verified_email (94 A)', async () => {
 	);
 
 	expect(UsersService.prototype.readOne).toHaveBeenCalledWith('user', {
-		fields: ['identities.email', 'identities.verified'],
+		fields: ['emails.address', 'emails.verified'],
 	});
 
 	expect(res['$CURRENT_USER']).toStrictEqual({
-		identities: [
-			{ email: 'ada@x.test', verified: true, verified_email: 'ada@x.test' },
-			{ email: 'guest@x.test', verified: false, verified_email: null },
-			{ email: null, verified: true, verified_email: null },
+		emails: [
+			{ address: 'ada@x.test', verified: true, verified_address: 'ada@x.test' },
+			{ address: 'guest@x.test', verified: false, verified_address: null },
+			{ address: null, verified: true, verified_address: null },
 		],
 	});
 });
 
-test('reads identities.email once beside verified_email (94 A)', async () => {
+test('reads emails.address once beside verified_address (94 A)', async () => {
 	vi.mocked(UsersService.prototype.readOne).mockResolvedValue(withMeta({
-		identities: [],
+		emails: [],
 	}, { scopedCacheFingerprints: [] }));
 
 	await fetchDynamicVariableData(
@@ -111,8 +111,8 @@ test('reads identities.email once beside verified_email (94 A)', async () => {
 			policies: [],
 			dynamicVariableContext: {
 				$CURRENT_USER: new Set([
-					'identities.email',
-					'identities.verified_email',
+					'emails.address',
+					'emails.verified_address',
 				]),
 				$CURRENT_ROLE: new Set(),
 				$CURRENT_ROLES: new Set(),
@@ -123,7 +123,7 @@ test('reads identities.email once beside verified_email (94 A)', async () => {
 	);
 
 	expect(UsersService.prototype.readOne).toHaveBeenCalledWith('user', {
-		fields: ['identities.email', 'identities.verified'],
+		fields: ['emails.address', 'emails.verified'],
 	});
 });
 

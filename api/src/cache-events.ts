@@ -21,10 +21,8 @@ import { CACHE_ENTRY_VERIFIED_AT } from './utils/cache-entry-verified-at.js';
 import { getMilliseconds } from './utils/get-milliseconds.js';
 import { storedScopedCachePin } from './utils/printable-scoped-cache-pins.js';
 import { userName } from './utils/user-name.js';
-import {
-	IDENTITIES_COLLECTION,
-	EMAIL_IDENTITY_KIND,
-} from './auth/utils/user-identities.js';
+import { EMAILS_COLLECTION } from './auth/utils/user-emails.js';
+import { IDENTITIES_COLLECTION } from './auth/utils/user-identities.js';
 
 // The timeseries wire types live in @directus/types so the app chart shares them.
 // Re-exported for consumers; the import above is what binds them in this file.
@@ -1835,6 +1833,21 @@ export async function listCacheEntries(
 		: await db('directus_cache_stats_descriptors as d')
 			.leftJoin('directus_users as u', 'u.id', 'd.user_id')
 			.leftJoin(
+				'directus_user_emails as ue',
+				'ue.id',
+				db.raw('(?)', [
+					db({ first: EMAILS_COLLECTION })
+						.select('first.id')
+						.where('first.user', db.ref('u.id'))
+						.orderBy([
+							{ column: 'first.primary', order: 'desc' },
+							{ column: 'first.date_created', order: 'asc' },
+							{ column: 'first.id', order: 'asc' },
+						])
+						.limit(1),
+				]),
+			)
+			.leftJoin(
 				'directus_user_identities as ui',
 				'ui.id',
 				db.raw('(?)', [
@@ -1842,7 +1855,6 @@ export async function listCacheEntries(
 						.select('first.id')
 						.where('first.user', db.ref('u.id'))
 						.orderBy([
-							{ column: 'first.primary', order: 'desc' },
 							{ column: 'first.date_created', order: 'asc' },
 							{ column: 'first.id', order: 'asc' },
 						])
@@ -1860,6 +1872,7 @@ export async function listCacheEntries(
 				'd.user_id',
 				'u.first_name as user_first_name',
 				'u.last_name as user_last_name',
+				'ue.address as user_address',
 				'ui.kind as user_identity_kind',
 				'ui.value as user_identity_value',
 				'd.query',
@@ -3003,25 +3016,22 @@ function toCacheEntryUser(
 	row: Record<string, unknown>,
 ): { id: string; email: string | null; name: string } {
 	const identityKind = (row['user_identity_kind'] as string | null) ?? null;
-	const identityValue = (row['user_identity_value'] as string | null) ?? null;
-
-	const identityEmail = identityKind === EMAIL_IDENTITY_KIND
-		? identityValue
-		: null;
+	const userAddress = (row['user_address'] as string | null) ?? null;
 
 	return {
 		id: userId,
-		email: identityEmail,
+		email: userAddress,
 		name: userName({
 			first_name: (row['user_first_name'] as string | null) ?? null,
 			last_name: (row['user_last_name'] as string | null) ?? null,
+			emails: userAddress === null
+				? []
+				: [{ address: userAddress, primary: true }] as any,
 			identities: identityKind === null
 				? []
 				: [{
 					kind: identityKind,
-					value: identityValue ?? '',
-					email: identityEmail,
-					primary: true,
+					value: (row['user_identity_value'] as string | null) ?? '',
 				}] as any,
 		}),
 	};

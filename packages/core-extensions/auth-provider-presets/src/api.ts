@@ -27,4 +27,17 @@ export default defineBundleApi([
 		ICON: 'discord',
 		MODE: 'cookie',
 	}),
+	// 182 A: GitHub's profile can't tell a verified email, its addresses can
+	defineAuthProviderPreset('github', {
+		PROTOCOL: 'oauth2',
+		AUTHORIZE_URL: 'https://github.com/login/oauth/authorize',
+		ACCESS_URL: 'https://github.com/login/oauth/access_token',
+		PROFILE_URL: 'https://api.github.com/user',
+		EMAILS_URL: 'https://api.github.com/user/emails',
+		SCOPE: 'read:user user:email',
+		IDENTIFIER_KEY: 'id',
+		LABEL: 'GitHub',
+		ICON: 'github',
+		MODE: 'cookie',
+	}),
 ]);

@@ -38,7 +38,6 @@ function createFakeContext() {
 			PasswordAuthProtocol: FakePasswordAuthProtocol,
 			getConfigFromEnv: vi.fn((envPrefix: string) => ({ envPrefix })),
 			resolveSsoIdentity: vi.fn(async () => ({ id: 'identity-1' })),
-			isEmailUnverified: vi.fn(() => false),
 		},
 	};
 }
@@ -133,18 +132,6 @@ describe('SamlAuthProtocol getIdentity', () => {
 			{ purpose: 'login', linkUserId: null },
 		)).rejects.toThrow(new InvalidCredentialsError());
 
-		expect(fakeContext.auth.isEmailUnverified).toHaveBeenCalledWith(
-			{
-				provider: 'saml',
-				requireVerifiedEmail: false,
-				allowPublicRegistration: true,
-				defaultRoleId: 'role-default',
-				identifierKey: 'uid',
-				emailKey: 'mail',
-			},
-			undefined,
-		);
-
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledWith(
 			{ knex: 'knex-handle', schema: 'schema-overview' },
 			{
@@ -152,7 +139,7 @@ describe('SamlAuthProtocol getIdentity', () => {
 				provider: 'saml',
 				identifier: 'ada',
 				email: 'ada@example.com',
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: { uid: 'Ada', mail: 'ada@example.com' },
 				scope: null,
 				updatePayload: {},
@@ -247,7 +234,7 @@ describe('SamlAuthProtocol getIdentity', () => {
 				provider: 'saml',
 				identifier: 'ada',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: true,
 				userInfo: { uid: 'Ada', givenName: 'Ada', sn: 'Lovelace' },
 				scope: null,
 				updatePayload: {},
@@ -270,10 +257,8 @@ describe('SamlAuthProtocol getIdentity', () => {
 		);
 	});
 
-	test('flags the email unverified when the kit says so', async () => {
+	test('requires a verified email unless the provider opts out', async () => {
 		const fakeContext = createFakeContext();
-
-		fakeContext.auth.isEmailUnverified.mockReturnValueOnce(true);
 
 		// as any: the context stub carries only what the factory reads
 		const SamlAuthProtocol = createSamlAuthProtocol(fakeContext as any);
@@ -289,7 +274,7 @@ describe('SamlAuthProtocol getIdentity', () => {
 
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledWith(
 			{ knex: 'knex-handle', schema: 'schema-overview' },
-			expect.objectContaining({ emailUnverified: true }),
+			expect.objectContaining({ requireVerifiedEmail: true }),
 			{ purpose: 'register', linkUserId: null },
 		);
 	});

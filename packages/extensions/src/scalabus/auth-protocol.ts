@@ -69,6 +69,11 @@ export interface AuthProtocolInstance {
 		payload: Record<string, any>,
 		options: IdentityLookupOptions,
 	): Promise<UserIdentity>;
+	/** The account a payload logs in to, a password login proving no identity */
+	getLoginAccount(
+		payload: Record<string, any>,
+		options: IdentityLookupOptions,
+	): Promise<{ userId: string; identity: UserIdentity | null }>;
 	verify(user: User, password?: string): Promise<void>;
 	login(user: User, payload: Record<string, any>): Promise<void>;
 	refresh(user: User): Promise<void>;
@@ -97,14 +102,11 @@ export type SsoProfile = {
 	identifier: string;
 	email: string | undefined;
 	/**
-	 * The email can't create an account: unverified, and the provider requires
-	 * a verified one
+	 * `AUTH_<P>_REQUIRE_VERIFIED_EMAIL`: a login bringing no address its
+	 * provider verified is refused (181 A)
 	 */
-	emailUnverified: boolean;
-	/**
-	 * The provider's raw email-verified claim, absent when it sends none: the
-	 * register email filter reads it as `email_verified` (81 C)
-	 */
+	requireVerifiedEmail: boolean;
+	/** The provider's raw email-verified claim, absent when it sends none */
 	emailVerifiedClaim?: unknown;
 	userInfo: Record<string, unknown> | null;
 	/**
@@ -164,10 +166,6 @@ export interface AuthProtocolKit {
 		context: AuthProtocolOptions,
 		providerFlag: unknown,
 	): Promise<unknown>;
-	isEmailUnverified(
-		providerConfig: Record<string, any>,
-		verifiedFlag: unknown,
-	): boolean;
 	FLOW_PURPOSES: FlowPurpose[];
 	toCallbackUrl(providerName: string, flowPurpose: FlowPurpose): string;
 	toFlowCookieName(

@@ -17,7 +17,7 @@ import {
 	getInfoForPath,
 } from '../permissions/modules/process-ast/utils/get-info-for-path.js';
 import type { AST, M2ONode, O2MNode } from '../types/ast.js';
-import { identityEmailSearchFilter } from '../utils/identity-email-search.js';
+import { userAddressSearchFilter } from '../utils/user-address-search.js';
 import { parseFilterKey } from '../utils/parse-filter-key.js';
 import {
 	getRelationInfo,
@@ -444,23 +444,23 @@ export function scopedCacheNestedRowBindings(
 }
 
 /**
- * 113 A: a users search also matches the email of their identities, which the
- * query's own filter never names.
+ * 113 A: a users search also matches their addresses, which the query's own
+ * filter never names.
  */
-function withIdentityEmailSearch(collection: CollectionKey, query: Query): Query {
-	const identityEmailFilter = query.search
-		? identityEmailSearchFilter(collection, query.search, [])
+function withUserAddressSearch(collection: CollectionKey, query: Query): Query {
+	const userAddressFilter = query.search
+		? userAddressSearchFilter(collection, query.search, [])
 		: null;
 
-	if (identityEmailFilter === null) {
+	if (userAddressFilter === null) {
 		return query;
 	}
 
 	return {
 		...query,
 		filter: query.filter
-			? { _and: [query.filter, identityEmailFilter] }
-			: identityEmailFilter,
+			? { _and: [query.filter, userAddressFilter] }
+			: userAddressFilter,
 	};
 }
 
@@ -525,14 +525,14 @@ export function scopedCacheViewFieldsBeyondFieldMap(
 			}
 		}
 
-		const identityEmailFilter = query.search
-			? identityEmailSearchFilter(collection, query.search, [])
+		const userAddressFilter = query.search
+			? userAddressSearchFilter(collection, query.search, [])
 			: null;
 
-		if (identityEmailFilter !== null) {
+		if (userAddressFilter !== null) {
 			extractFieldsFromQuery(
 				collection,
-				{ filter: identityEmailFilter },
+				{ filter: userAddressFilter },
 				viewFieldMap,
 				schema,
 				path,
@@ -799,7 +799,7 @@ export function scopedCacheCollectionsBeyondNestedRows(
 		// The aliased path of a to-many node, whose sort may be deferred to the rows.
 		nodePath: string[] | null = null,
 	): void => {
-		const query = withIdentityEmailSearch(collection, nodeQuery);
+		const query = withUserAddressSearch(collection, nodeQuery);
 
 		const ownColumn = (
 			[path, entry]: [string, { collection: CollectionKey }],

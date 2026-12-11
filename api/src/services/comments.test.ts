@@ -112,13 +112,13 @@ describe('Services / Comments', () => {
 				id: senderUuid,
 				first_name: 'Sam',
 				last_name: 'Sender',
-				identities: [{ kind: 'email', value: 'sam@x.com' }],
+				emails: [{ address: 'sam@x.com' }],
 			}, { scopedCacheFingerprints: [] }))
 			.mockResolvedValueOnce(withMeta({
 				id: mentionUuid,
 				first_name: 'Jane',
 				last_name: 'Doe',
-				identities: [{ kind: 'email', value: 'jane@x.com' }],
+				emails: [{ address: 'jane@x.com' }],
 				role: { id: null },
 			}, { scopedCacheFingerprints: [] }));
 
@@ -127,7 +127,7 @@ describe('Services / Comments', () => {
 				id: mentionUuid,
 				first_name: 'Jane',
 				last_name: 'Doe',
-				identities: [{ kind: 'email', value: 'jane@x.com' }],
+				emails: [{ address: 'jane@x.com' }],
 			},
 		], { scopedCacheFingerprints: [] }));
 
@@ -187,13 +187,13 @@ describe('Services / Comments', () => {
 				id: senderUuid,
 				first_name: 'Sam',
 				last_name: 'Sender',
-				identities: [{ kind: 'email', value: 'sam@x.com' }],
+				emails: [{ address: 'sam@x.com' }],
 			}, { scopedCacheFingerprints: [] }))
 			.mockResolvedValueOnce(withMeta({
 				id: mentionUuid,
 				first_name: 'Jane',
 				last_name: 'Doe',
-				identities: [{ kind: 'email', value: 'jane@x.com' }],
+				emails: [{ address: 'jane@x.com' }],
 				role: { id: null },
 			}, { scopedCacheFingerprints: [] }));
 
@@ -280,13 +280,13 @@ Sam Sender has mentioned you in a comment:
 				id: senderUuid,
 				first_name: 'Sam',
 				last_name: 'Sender',
-				identities: [{ kind: 'email', value: 'sam@x.com' }],
+				emails: [{ address: 'sam@x.com' }],
 			}, { scopedCacheFingerprints: [] }))
 			.mockResolvedValueOnce(withMeta({
 				id: mentionUuid,
 				first_name: 'Jane',
 				last_name: 'Doe',
-				identities: [{ kind: 'email', value: 'jane@x.com' }],
+				emails: [{ address: 'jane@x.com' }],
 				role: { id: null },
 			}, { scopedCacheFingerprints: [] }));
 
@@ -321,10 +321,12 @@ Sam Sender has mentioned you in a comment:
 					'id',
 					'first_name',
 					'last_name',
+					'emails.address',
+					'emails.primary',
+					'emails.date_created',
+					'emails.id',
 					'identities.kind',
 					'identities.value',
-					'identities.email',
-					'identities.primary',
 					'identities.date_created',
 					'identities.id',
 					'role.id',
@@ -343,10 +345,12 @@ Sam Sender has mentioned you in a comment:
 					'id',
 					'first_name',
 					'last_name',
+					'emails.address',
+					'emails.primary',
+					'emails.date_created',
+					'emails.id',
 					'identities.kind',
 					'identities.value',
-					'identities.email',
-					'identities.primary',
 					'identities.date_created',
 					'identities.id',
 				],
@@ -384,13 +388,13 @@ Sam Sender has mentioned you in a comment:
 				id: senderUuid,
 				first_name: 'Sam',
 				last_name: 'Sender',
-				identities: [{ kind: 'email', value: 'sam@x.com' }],
+				emails: [{ address: 'sam@x.com' }],
 			}, { scopedCacheFingerprints: [] }))
 			.mockResolvedValue(withMeta({
 				id: mentionUuid,
 				first_name: 'Jane',
 				last_name: 'Doe',
-				identities: [{ kind: 'email', value: 'jane@x.com' }],
+				emails: [{ address: 'jane@x.com' }],
 				role: { id: null },
 			}, { scopedCacheFingerprints: [] }));
 
@@ -444,10 +448,12 @@ Sam Sender has mentioned you in a comment:
 					'id',
 					'first_name',
 					'last_name',
+					'emails.address',
+					'emails.primary',
+					'emails.date_created',
+					'emails.id',
 					'identities.kind',
 					'identities.value',
-					'identities.email',
-					'identities.primary',
 					'identities.date_created',
 					'identities.id',
 				],
@@ -481,7 +487,7 @@ Sam Sender has mentioned you in a comment:
 					id: senderUuid,
 					first_name: 'Sam',
 					last_name: 'Sender',
-					identities: [{ kind: 'email', value: 'sam@x.com' }],
+					emails: [{ address: 'sam@x.com' }],
 				}, { scopedCacheFingerprints: [] }));
 
 			vi.mocked(UsersService.prototype.readByQuery)
@@ -520,7 +526,7 @@ Sam Sender has mentioned you in a comment:
 					id: senderUuid,
 					first_name: 'Sam',
 					last_name: 'Sender',
-					identities: [{ kind: 'email', value: 'sam@x.com' }],
+					emails: [{ address: 'sam@x.com' }],
 				}, { scopedCacheFingerprints: [] }));
 
 			vi.mocked(UsersService.prototype.readByQuery)
@@ -569,13 +575,13 @@ Sam Sender has mentioned you in a comment:
 					id: senderUuid,
 					first_name: 'Sam',
 					last_name: 'Sender',
-					identities: [{ kind: 'email', value: 'sam@x.com' }],
+					emails: [{ address: 'sam@x.com' }],
 				}, { scopedCacheFingerprints: [] }))
 				.mockResolvedValueOnce(withMeta({
 					id: mentionUuid,
 					first_name: 'Jane',
 					last_name: 'Doe',
-					identities: [{ kind: 'email', value: 'jane@x.com' }],
+					emails: [{ address: 'jane@x.com' }],
 					role: { id: null },
 				}, { scopedCacheFingerprints: [] }));
 
@@ -598,7 +604,7 @@ Sam Sender has mentioned you in a comment:
 						id: mentionUuid,
 						first_name: 'Jane',
 						last_name: 'Doe',
-						identities: [{ kind: 'email', value: 'jane@x.com' }],
+						emails: [{ address: 'jane@x.com' }],
 					},
 				], { scopedCacheFingerprints: [] }));
 

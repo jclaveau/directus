@@ -58,7 +58,11 @@ export const SYSTEM_DENY_LIST = [
 	'directus_scoped_cache_pending_purges',
 ];
 
-export const READ_ONLY = ['directus_activity', 'directus_revisions'];
+export const READ_ONLY = [
+	'directus_activity',
+	'directus_revisions',
+	'directus_auth_events',
+];
 
 const env = useEnv();
 

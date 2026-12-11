@@ -1,5 +1,6 @@
 import { InvalidAuthProviderConfigError } from '@directus/errors';
 import type { AuthProtocol } from './auth/auth.js';
+import { authProviders } from './auth/auth-providers.js';
 import { describeUnverifiableEmail } from './auth/utils/verified-email.js';
 import {
 	findAuthProtocol,
@@ -15,6 +16,8 @@ import { getConfigFromEnv } from './utils/get-config-from-env.js';
 import { getSchema } from './utils/get-schema.js';
 import { listAuthProviderNames } from './utils/list-auth-provider-names.js';
 
+export { findProviderNameByKind } from './auth/auth-providers.js';
+
 // Point 50 A: core keeps password, the other protocols are extensions
 registerAuthProtocol('password', {
 	protocolClass: PasswordAuthProtocol,
@@ -25,36 +28,19 @@ registerAuthProtocol('password', {
 	},
 });
 
-const providers: Map<string, AuthProtocol> = new Map();
-
 export function getAuthProvider(provider: string): AuthProtocol {
 	const logger = useLogger();
 
-	if (!providers.has(provider)) {
+	if (!authProviders.has(provider)) {
 		logger.error('Auth provider not configured');
 		throw new InvalidAuthProviderConfigError({ provider });
 	}
 
-	return providers.get(provider)!;
+	return authProviders.get(provider)!;
 }
 
 export function findAuthProvider(provider: string): AuthProtocol | undefined {
-	return providers.get(provider);
-}
-
-/**
- * The name of the provider that logs in with identities of that kind: the
- * first password provider registered for `email`, the SSO provider of that
- * name else, undefined when no provider is registered for it.
- */
-export function findProviderNameByKind(identityKind: string): string | undefined {
-	for (const [providerName, provider] of providers) {
-		if (provider.identityKind === identityKind) {
-			return providerName;
-		}
-	}
-
-	return undefined;
+	return authProviders.get(provider);
 }
 
 export async function registerAuthProviders(): Promise<void> {
@@ -85,7 +71,7 @@ export async function registerAuthProviders(): Promise<void> {
 			);
 		}
 
-		providers.set(
+		authProviders.set(
 			name,
 			new protocolConfig.protocolClass(options, { provider: name, ...config }),
 		);

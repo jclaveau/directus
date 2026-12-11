@@ -409,23 +409,6 @@ export function createOpenIDAuthProtocol(
 					&& JSON.stringify({ refreshToken: tokenSet.refresh_token }),
 			};
 
-			// No email, nothing to verify: the account holds the SSO identity (8E)
-			const emailUnverified = email !== undefined
-				&& authKit.isEmailUnverified(
-					this.config,
-					flatUserInfo['email_verified'],
-				);
-
-			// The email stands in for the identifier, so it can't be unverified
-			if (emailUnverified && !identifierClaim) {
-				logger.warn(
-					`[openid:${provider}] Unverified email can't be the identifier for`
-						+ ` provider ${JSON.stringify(provider)}`,
-				);
-
-				throw new InvalidCredentialsError();
-			}
-
 			const updatePayload: Record<string, unknown> = {
 				auth_data: userPayload.auth_data,
 			};
@@ -450,7 +433,7 @@ export function createOpenIDAuthProtocol(
 					provider,
 					identifier,
 					email,
-					emailUnverified,
+					requireVerifiedEmail: this.config['requireVerifiedEmail'] !== false,
 					emailVerifiedClaim: flatUserInfo['email_verified'],
 					...(typeof userInfo['auth_time'] === 'number'
 						&& { authTime: userInfo['auth_time'] }),

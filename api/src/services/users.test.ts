@@ -1,9 +1,11 @@
 import { useEnv } from '@directus/env';
 import {
 	ForbiddenError,
+	HitRateLimitError,
 	InvalidPayloadError,
 	ReauthenticationRequiredError,
 	RecordNotUniqueError,
+	ServiceUnavailableError,
 } from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
 import type { Accountability, MutationOptions } from '@directus/types';
@@ -16,6 +18,7 @@ import {
 import jwt from 'jsonwebtoken';
 import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
+import { resolveMx } from 'node:dns/promises';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { clearSystemCache } from '../cache.js';
 import { validateRemainingAdminUsers } from '../permissions/modules/validate-remaining-admin/validate-remaining-admin-users.js';
@@ -28,14 +31,27 @@ import { useLogger } from '../logger/index.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { transaction } from '../utils/transaction.js';
 import { withMeta } from '../utils/read-meta.js';
+import { stall } from '../utils/stall.js';
+import { AddressOnOtherAccountError } from '../auth/utils/address-errors.js';
 import {
 	ItemsService,
 	MailService,
-	UserIdentitiesService,
+	UserEmailsService,
 	UsersService,
 } from './index.js';
 import { SettingsService } from './settings.js';
-import { readPublicRegistrationOrRefuse } from './users.js';
+import {
+	readAddressRegistrationOrRefuse,
+	readPublicRegistrationOrRefuse,
+} from './users.js';
+
+vi.mock('node:dns/promises', () => {
+	return {
+		resolveMx: vi.fn().mockResolvedValue([
+			{ exchange: 'mx.example.com', priority: 10 },
+		]),
+	};
+});
 
 vi.mock('../../src/database/index', () => ({
 	default: vi.fn(),
@@ -65,6 +81,7 @@ vi.mock('@directus/env', () => ({
 		USER_REGISTER_URL_ALLOW_LIST: ['https://app.example.com/verify'],
 		PASSWORD_RESET_URL_ALLOW_LIST: ['https://app.example.com/reset'],
 		REAUTHENTICATION_TTL: '5m',
+		SECRET: 'test-secret-of-32-characters-long',
 	}),
 }));
 
@@ -94,6 +111,15 @@ vi.mock(
 	},
 );
 
+// Only the providers a mail names are read there
+vi.mock('../auth/auth-providers.js', () => {
+	return {
+		findProviderNameByKind: vi.fn((identityKind) => identityKind),
+		findAuthProvider: vi.fn(),
+		getAuthProvider: vi.fn(),
+	};
+});
+
 vi.mock('../utils/stall.js', () => ({
 	stall: vi.fn().mockResolvedValue(undefined),
 }));
@@ -118,10 +144,26 @@ const schema = new SchemaBuilder()
 		c.field('user').uuid();
 		c.field('kind').string();
 		c.field('value').string();
-		c.field('verified').boolean();
-		c.field('primary').boolean();
 		c.field('date_created').timestamp();
 		c.field('auth_data').json();
+	})
+	.collection('directus_user_emails', (c) => {
+		c.field('id').uuid()
+			.primary();
+
+		c.field('user').uuid();
+		c.field('address').string();
+		c.field('primary').boolean();
+		c.field('verified').boolean();
+		c.field('date_created').timestamp();
+	})
+	.collection('directus_auth_events', (c) => {
+		c.field('id').id();
+		c.field('event').string();
+		c.field('address').string();
+		c.field('from_user').uuid();
+		c.field('to_user').uuid();
+		c.field('date').timestamp();
 	})
 	.collection('directus_comments', (c) => {
 		c.field('id').uuid()
@@ -169,7 +211,7 @@ describe('Integration Tests', () => {
 			.mockResolvedValue(['user-id-2']);
 
 		const checkUniqueEmailsSpy = vi
-			.spyOn(UserIdentitiesService.prototype, 'checkUniqueEmails');
+			.spyOn(UserEmailsService.prototype, 'checkUniqueEmails');
 
 		const checkPasswordPolicySpy = vi
 			.spyOn(UsersService.prototype as any, 'checkPasswordPolicy')
@@ -186,9 +228,9 @@ describe('Integration Tests', () => {
 		describe('createMany', () => {
 			vi.spyOn(ItemsService.prototype, 'createMany').mockResolvedValue([1]);
 
-			it('leaves the address checks to the identities (point 11 A)', async () => {
+			it('leaves the address checks to their service (point 11 A)', async () => {
 				await service.createMany([{
-					identities: [{ kind: 'email', value: 'test@example.com' }],
+					emails: [{ address: 'test@example.com' }],
 					password: 'testpassword',
 				}]);
 
@@ -196,41 +238,35 @@ describe('Integration Tests', () => {
 
 				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
 					[{
-						identities: [
-							{ kind: 'email', value: 'test@example.com', primary: true },
-						],
+						emails: [{ address: 'test@example.com', primary: true }],
 						password: 'testpassword',
 					}],
 					{ userIntegrityCheckFlags: UserIntegrityCheckFlag.UserLimits },
 				);
 			});
 
-			it('creates an email identity with no password (point 14 B)', async () => {
+			it('creates an address with no password (point 14 B)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([
-					{ identities: [{ kind: 'email', value: 'ann@example.com' }] },
+					{ emails: [{ address: 'ann@example.com' }] },
 				], opts);
 
 				expect(opts.preMutationError).toBe(undefined);
 
 				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
 					[{
-						identities: [
-							{ kind: 'email', value: 'ann@example.com', primary: true },
-						],
+						emails: [{ address: 'ann@example.com', primary: true }],
 					}],
 					{ userIntegrityCheckFlags: UserIntegrityCheckFlag.UserLimits },
 				);
 			});
 
-			it('creates a user from a create-shaped identities payload', async () => {
+			it('creates a user from a create-shaped emails payload', async () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
-					identities: {
-						create: [{ kind: 'email', value: 'ada@example.com' }],
-					},
+					emails: { create: [{ address: 'ada@example.com' }] },
 					password: 'testpassword',
 				}], opts);
 
@@ -238,10 +274,8 @@ describe('Integration Tests', () => {
 
 				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
 					[{
-						identities: {
-							create: [
-								{ kind: 'email', value: 'ada@example.com', primary: true },
-							],
+						emails: {
+							create: [{ address: 'ada@example.com', primary: true }],
 						},
 						password: 'testpassword',
 					}],
@@ -259,7 +293,7 @@ describe('Integration Tests', () => {
 
 			it('should checkPasswordPolicy once', async () => {
 				await service.createMany([{
-					identities: [{ kind: 'email', value: 'test@example.com' }],
+					emails: [{ address: 'test@example.com' }],
 					password: 'testpassword',
 				}]);
 
@@ -268,7 +302,7 @@ describe('Integration Tests', () => {
 
 			it('checks an empty password against the policy', async () => {
 				await service.createMany([{
-					identities: [{ kind: 'email', value: 'test@example.com' }],
+					emails: [{ address: 'test@example.com' }],
 					password: '',
 				}]);
 
@@ -282,7 +316,7 @@ describe('Integration Tests', () => {
 						password: null,
 					},
 					{
-						identities: [{ kind: 'email', value: 'second@example.com' }],
+						emails: [{ address: 'second@example.com' }],
 						password: 'testpassword',
 					},
 				]);
@@ -291,12 +325,13 @@ describe('Integration Tests', () => {
 			});
 
 			it.each([
-				['email', 'ada@example.com'],
-				['provider', 'github'],
-				['external_identifier', 'octocat'],
-				['auth_data', '{"refreshToken":"rotated"}'],
-			])('refuses the identity key %s, even from an admin', async (
+				['email', 'emails', 'ada@example.com'],
+				['provider', 'identities', 'github'],
+				['external_identifier', 'identities', 'octocat'],
+				['auth_data', 'identities', '{"refreshToken":"rotated"}'],
+			])('refuses the key %s for "%s", even from an admin', async (
 				identityKey,
+				writtenKey,
 				identityValue,
 			) => {
 				const opts: MutationOptions = {};
@@ -307,75 +342,112 @@ describe('Integration Tests', () => {
 					accountability: { role: 'admin', admin: true } as Accountability,
 				}).createMany(
 					[{
-						identities: [{ kind: 'email', value: 'ada@example.com' }],
+						emails: [{ address: 'ada@example.com' }],
 						[identityKey]: identityValue,
 					}],
 					opts,
 				);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: `Users have no "${identityKey}" field: write the identity`
-						+ ' itself',
+					reason: `Users have no "${identityKey}" field: write`
+						+ ` "${writtenKey}" instead`,
 				}));
 			});
 
-			it('flags a single identity primary, whatever it sends (102 B)', async () => {
+			it('flags a single address primary, whatever it sends (102 B)', async () => {
 				await service.createMany([{
-					identities: [{ kind: 'github', value: 'octocat', primary: false }],
+					emails: [{ address: 'ada@example.com', primary: false }],
+					identities: [{ kind: 'github', value: 'octocat' }],
 				}]);
 
 				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
 					[{
-						identities: [{ kind: 'github', value: 'octocat', primary: true }],
+						emails: [{ address: 'ada@example.com', primary: true }],
+						identities: [{ kind: 'github', value: 'octocat' }],
 					}],
 					{ userIntegrityCheckFlags: UserIntegrityCheckFlag.UserLimits },
 				);
 			});
 
-			it('refuses several identities none flagged primary (102 B)', async () => {
+			it('creates an account holding an identity and no address', async () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
 					identities: [
-						{ kind: 'email', value: 'ada@example.com' },
-						{ kind: 'github', value: 'octocat', primary: false },
+						{ kind: 'github', value: 'octocat' },
+						{ kind: 'google', value: '12345' },
+					],
+				}], opts);
+
+				expect(opts.preMutationError).toBe(undefined);
+
+				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
+					[{
+						identities: [
+							{ kind: 'github', value: 'octocat' },
+							{ kind: 'google', value: '12345' },
+						],
+					}],
+					{ userIntegrityCheckFlags: UserIntegrityCheckFlag.UserLimits },
+				);
+			});
+
+			it('refuses several addresses none flagged primary (102 B)', async () => {
+				const opts: MutationOptions = {};
+
+				await service.createMany([{
+					emails: [
+						{ address: 'ada@example.com' },
+						{ address: 'ada@example.org', primary: false },
 					],
 				}], opts);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'An account with several identities flags one of them'
+					reason: 'An account with several addresses flags one of them'
 						+ ' "primary"',
 				}));
 			});
 
-			it('refuses several identities flagged primary (102 B)', async () => {
+			it('refuses several addresses flagged primary (102 B)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
-					identities: {
+					emails: {
 						create: [
-							{ kind: 'email', value: 'ada@example.com', primary: true },
-							{ kind: 'github', value: 'octocat', primary: true },
+							{ address: 'ada@example.com', primary: true },
+							{ address: 'ada@example.org', primary: true },
 						],
 					},
 				}], opts);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'An account flags only one of its identities "primary"',
+					reason: 'An account flags only one of its addresses "primary"',
 				}));
 			});
 
-			it('passes several identities one flagged primary (102 B)', async () => {
+			it('passes several addresses one flagged primary (102 B)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
-					identities: [
-						{ kind: 'email', value: 'ada@example.com', primary: true },
-						{ kind: 'github', value: 'octocat' },
+					emails: [
+						{ address: 'ada@example.com', primary: true },
+						{ address: 'ada@example.org' },
 					],
 				}], opts);
 
 				expect(opts.preMutationError).toBe(undefined);
+			});
+
+			it('refuses a created address\'s string primary (point 18 A)', async () => {
+				const opts: MutationOptions = {};
+
+				await service.createMany([{
+					emails: [{ address: 'ada@example.com', primary: 'false' }],
+				}], opts);
+
+				expect(opts.preMutationError).toStrictEqual(
+					new InvalidPayloadError({ reason: '"primary" must be a boolean' }),
+				);
 			});
 
 			it.each(['primary_email', 'primary_identifier'])(
@@ -384,44 +456,56 @@ describe('Integration Tests', () => {
 					const opts: MutationOptions = {};
 
 					await service.createMany([{
-						identities: [{ kind: 'email', value: 'ada@example.com' }],
+						emails: [{ address: 'ada@example.com' }],
 						[computedField]: 'ada@example.com',
 					}], opts);
 
 					expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
 						reason: `"${computedField}" of "directus_users" is computed from`
-							+ ' the identities: write the primary identity instead',
+							+ ' the addresses and the identities: write those instead',
 					}));
 				},
 			);
 
-			it('refuses a user without an identity (point 23 A)', async () => {
+			it.each([
+				[{ first_name: 'Ada' }],
+				[{ first_name: 'Ada', emails: [], identities: [] }],
+				[{ first_name: 'Ada', emails: null, identities: null }],
+			])('refuses a user without an address nor an identity, as %j (23 A)', async (
+				userPayload,
+			) => {
 				const opts: MutationOptions = {};
 
-				await service.createMany([{ first_name: 'Ada' }], opts);
+				await service.createMany([userPayload], opts);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'A user needs an identity',
+					reason: 'A user needs an address or an identity',
 				}));
 			});
 
-			it('refuses an empty email through its identity (point 11 A)', async () => {
+			it.each([
+				[['email-id-4']],
+				[[{ id: 'email-id-4', address: 'ada@example.com' }]],
+				[{ update: [{ id: 'email-id-4', primary: true }] }],
+			])('refuses a nested address named by id, as %j (point 28 A)', async (
+				nestedEmails,
+			) => {
 				const opts: MutationOptions = {};
 
-				await new UserIdentitiesService({ knex: db, schema }).createMany(
-					[{ user: 'user-id-1', kind: 'email', value: '' }],
+				await service.createMany(
+					[{ emails: nestedEmails, password: 'testpassword' }],
 					opts,
 				);
 
-				expect(opts.preMutationError?.message).toBe(oneLine`
-					Validation failed for field "value". Value has to be a valid email
-					address.
-				`);
+				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
+					reason: 'A new address takes "address", "primary", "verified",'
+						+ ' "date_verified" and "user_verified" only',
+				}));
 			});
 
 			it.each([
 				[['identity-id-4']],
-				[[{ id: 'identity-id-4', kind: 'email', value: 'ada@example.com' }]],
+				[[{ id: 'identity-id-4', kind: 'github', value: '12345' }]],
 			])('refuses a nested identity named by id, as %j (point 28 A)', async (
 				nestedIdentities,
 			) => {
@@ -433,31 +517,38 @@ describe('Integration Tests', () => {
 				);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'A new identity takes "kind", "value", "primary",'
-						+ ' "verified", "date_verified" and "user_verified" only',
+					reason: 'A new identity takes "kind" and "value" only',
 				}));
 			});
 
-			it('refuses an unknown key on a created identity (point 28 A)', async () => {
+			it.each([
+				[
+					{ identities: [{ kind: 'github', value: '12345', scope: 'openid' }] },
+					'A new identity takes "kind" and "value" only',
+				],
+				[
+					{ emails: [{ address: 'ann@example.com', user: 'user-eve' }] },
+					'A new address takes "address", "primary", "verified",'
+					+ ' "date_verified" and "user_verified" only',
+				],
+			])('refuses an unknown key on a created row, as %j (28 A)', async (
+				userPayload,
+				refusalReason,
+			) => {
 				const opts: MutationOptions = {};
 
 				await new UsersService({
 					knex: db,
 					schema,
 					accountability: { admin: true } as Accountability,
-				}).createMany(
-					[{ identities: [{ kind: 'github', value: '12345', scope: 'openid' }] }],
-					opts,
-				);
+				}).createMany([userPayload], opts);
 
-				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'A new identity takes "kind", "value", "primary",'
-						+ ' "verified", "date_verified" and "user_verified" only',
-				}));
+				expect(opts.preMutationError)
+					.toStrictEqual(new InvalidPayloadError({ reason: refusalReason }));
 			});
 
 			it(oneLine`
-				lets an admin create an identity verified on a date, by a user
+				lets an admin create an address verified on a date, by a user
 				(91 A')
 			`, async () => {
 				const opts: MutationOptions = {};
@@ -467,9 +558,8 @@ describe('Integration Tests', () => {
 					schema,
 					accountability: { admin: true } as Accountability,
 				}).createMany([{
-					identities: [{
-						kind: 'email',
-						value: 'ann@example.com',
+					emails: [{
+						address: 'ann@example.com',
 						verified: true,
 						date_verified: '2026-11-02T09:00:00.000Z',
 						user_verified: 'user-admin',
@@ -479,7 +569,19 @@ describe('Integration Tests', () => {
 				expect(opts.preMutationError).toBe(undefined);
 			});
 
-			it('refuses a non-admin creating an identity (88 A\')', async () => {
+			it.each([
+				[
+					{ emails: [{ address: 'ann@example.com' }] },
+					'Only the register, login and invite flows write an address',
+				],
+				[
+					{ identities: [{ kind: 'github', value: '12345' }] },
+					'Only the register, login and invite flows write an identity',
+				],
+			])('refuses a non-admin creating %j (88 A\')', async (
+				userPayload,
+				refusalReason,
+			) => {
 				const opts: MutationOptions = {};
 
 				await new UsersService({
@@ -490,14 +592,10 @@ describe('Integration Tests', () => {
 						role: 'staff',
 						admin: false,
 					} as Accountability,
-				}).createMany([
-					{ identities: [{ kind: 'email', value: 'ann@example.com' }] },
-				], opts);
+				}).createMany([userPayload], opts);
 
-				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'Only the register, login and invite flows write an'
-						+ ' identity',
-				}));
+				expect(opts.preMutationError)
+					.toStrictEqual(new InvalidPayloadError({ reason: refusalReason }));
 			});
 
 			it('should request user limits checks', async () => {
@@ -685,22 +783,14 @@ describe('Integration Tests', () => {
 			it('leaves a nested address to its service (rule 16 A)', async () => {
 				await service.updateMany(
 					['8e2b4c10-5d3a-4f6e-9a7b-000000000009'],
-					{
-						identities: {
-							create: [{ kind: 'email', value: 'test@example.com' }],
-						},
-					},
+					{ emails: { create: [{ address: 'test@example.com' }] } },
 				);
 
 				expect(checkUniqueEmailsSpy).not.toBeCalled();
 
 				expect(superUpdateGroupsSpy).toHaveBeenCalledWith(
 					[{
-						data: {
-							identities: {
-								create: [{ kind: 'email', value: 'test@example.com' }],
-							},
-						},
+						data: { emails: { create: [{ address: 'test@example.com' }] } },
 						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000009'],
 					}],
 					{},
@@ -708,21 +798,29 @@ describe('Integration Tests', () => {
 			});
 
 			it.each([
-				[{ update: [{ id: 'identity-id-1', value: 'new@example.com' }] }, `"value"`],
-				[[{ id: 'identity-id-1', value: 'new@example.com' }], `"value"`],
-				[{ update: [{ id: 'identity-id-1', kind: 'github' }] }, `"kind"`],
-				[[{ id: 'identity-id-1', user: 'user-id-53' }], `"user"`],
-			])('refuses a nested identity update of %j, naming %s', async (
-				nestedIdentities,
+				[
+					{ emails: { update: [{ id: 'email-id-1', address: 'a@x.com' }] } },
+					`"address"`,
+				],
+				[{ emails: [{ id: 'email-id-1', address: 'a@x.com' }] }, `"address"`],
+				[
+					{ emails: { update: [{ id: 'email-id-1', verified: true }] } },
+					`"verified"`,
+				],
+				[{ emails: [{ id: 'email-id-1', user: 'user-id-53' }] }, `"user"`],
+				[
+					{ identities: { update: [{ id: 'identity-id-1', value: '9' }] } },
+					`"value"`,
+				],
+				[{ identities: [{ id: 'identity-id-1', kind: 'github' }] }, `"kind"`],
+				[{ identities: [{ id: 'identity-id-1', user: 'user-id-53' }] }, `"user"`],
+			])('refuses a nested update of %j, naming %s', async (
+				userPayload,
 				refusedKey,
 			) => {
 				const opts: MutationOptions = {};
 
-				await service.updateMany(
-					['user-id-52'],
-					{ identities: nestedIdentities },
-					opts,
-				);
+				await service.updateMany(['user-id-52'], userPayload, opts);
 
 				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
 					'user-id-52',
@@ -732,16 +830,16 @@ describe('Integration Tests', () => {
 				]]));
 			});
 
-			it('passes a nested identity update of its primary flag', async () => {
-				tracker.on.select('directus_user_identities').response([
-					{ id: 'identity-id-2', user: 'user-id-51' },
+			it('passes a nested address update of its primary flag', async () => {
+				tracker.on.select('"directus_user_emails"').response([
+					{ id: 'email-id-2', user: 'user-id-51', primary: false },
 				]);
 
 				const opts: MutationOptions = {};
 
 				await service.updateMany(
 					['user-id-51'],
-					{ identities: [{ id: 'identity-id-2', primary: true }] },
+					{ emails: [{ id: 'email-id-2', primary: true }] },
 					opts,
 				);
 
@@ -749,12 +847,28 @@ describe('Integration Tests', () => {
 				expect(checkUniqueEmailsSpy).not.toBeCalled();
 			});
 
+			it('passes a nested identity the account keeps', async () => {
+				tracker.on.select('"directus_user_identities"').response([
+					{ id: 'identity-id-2', user: 'user-id-51' },
+				]);
+
+				const opts: MutationOptions = {};
+
+				await service.updateMany(
+					['user-id-51'],
+					{ identities: ['identity-id-2'] },
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toBe(undefined);
+			});
+
 			it('refuses a nested update\'s string primary (point 18 A)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.updateMany(
 					['user-id-54'],
-					{ identities: [{ id: 'identity-id-3', primary: 'false' }] },
+					{ emails: [{ id: 'email-id-3', primary: 'false' }] },
 					opts,
 				);
 
@@ -770,8 +884,8 @@ describe('Integration Tests', () => {
 				await service.updateMany(
 					['user-id-54'],
 					{
-						identities: {
-							create: [{ kind: 'github', value: '12345', primary: 'false' }],
+						emails: {
+							create: [{ address: 'ada@example.com', primary: 'false' }],
 						},
 					},
 					opts,
@@ -781,13 +895,40 @@ describe('Integration Tests', () => {
 			});
 
 			it.each([
+				[['email-id-5']],
+				[[{ id: 'email-id-5', primary: true }]],
+				[{ update: [{ id: 'email-id-5', primary: true }] }],
+			])('refuses naming an address of another user, as %j (point 28 A)', async (
+				nestedEmails,
+			) => {
+				tracker.on.select('"directus_user_emails"').response([
+					{ id: 'email-id-5', user: 'user-id-56', primary: true },
+				]);
+
+				const opts: MutationOptions = {};
+
+				await service.updateMany(
+					['user-id-55'],
+					{ emails: nestedEmails },
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+					'user-id-55',
+					new ForbiddenError({
+						reason: `The address "email-id-5" isn't one of the account's`,
+					}),
+				]]));
+			});
+
+			it.each([
 				[['identity-id-5']],
-				[[{ id: 'identity-id-5', primary: true }]],
-				[{ update: [{ id: 'identity-id-5', primary: true }] }],
+				[[{ id: 'identity-id-5' }]],
+				[{ update: [{ id: 'identity-id-5' }] }],
 			])('refuses naming an identity of another user, as %j (point 28 A)', async (
 				nestedIdentities,
 			) => {
-				tracker.on.select('directus_user_identities').response([
+				tracker.on.select('"directus_user_identities"').response([
 					{ id: 'identity-id-5', user: 'user-id-56' },
 				]);
 
@@ -807,33 +948,29 @@ describe('Integration Tests', () => {
 				]]));
 			});
 
-			it('refuses unflagging the account\'s primary identity (101 A)', async () => {
-				tracker.on.select('directus_user_identities').response([
-					{ id: 'identity-id-7', user: 'user-id-59', primary: true },
+			it('refuses unflagging the account\'s primary address (101 A)', async () => {
+				tracker.on.select('"directus_user_emails"').response([
+					{ id: 'email-id-7', user: 'user-id-59', primary: true },
 				]);
 
 				const opts: MutationOptions = {};
 
 				await service.updateMany(
 					['user-id-59'],
-					{ identities: { update: [{ id: 'identity-id-7', primary: false }] } },
+					{ emails: { update: [{ id: 'email-id-7', primary: false }] } },
 					opts,
 				);
 
 				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
 					'user-id-59',
 					new InvalidPayloadError({
-						reason: 'The identity "identity-id-7" is the account\'s primary'
-							+ ' identity: flag another one primary instead',
+						reason: 'The address "email-id-7" is the account\'s primary'
+							+ ' address: flag another one primary instead',
 					}),
 				]]));
 			});
 
-			it('refuses two nested identities flagged primary (102 B)', async () => {
-				tracker.on.select('directus_user_identities').response([
-					{ id: 'identity-id-8', user: 'user-id-65', primary: false },
-				]);
-
+			it('refuses two nested addresses flagged primary (102 B)', async () => {
 				const opts: MutationOptions = {};
 
 				await new UsersService({
@@ -843,9 +980,9 @@ describe('Integration Tests', () => {
 				}).updateMany(
 					['user-id-65'],
 					{
-						identities: {
-							create: [{ kind: 'github', value: '12345', primary: true }],
-							update: [{ id: 'identity-id-8', primary: true }],
+						emails: {
+							create: [{ address: 'ada@example.com', primary: true }],
+							update: [{ id: 'email-id-8', primary: true }],
 						},
 					},
 					opts,
@@ -854,7 +991,7 @@ describe('Integration Tests', () => {
 				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
 					'user-id-65',
 					new InvalidPayloadError({
-						reason: 'An account flags only one of its identities "primary"',
+						reason: 'An account flags only one of its addresses "primary"',
 					}),
 				]]));
 			});
@@ -874,22 +1011,23 @@ describe('Integration Tests', () => {
 						'user-id-66',
 						new InvalidPayloadError({
 							reason: `"${computedField}" of "directus_users" is computed`
-								+ ' from the identities: write the primary identity instead',
+								+ ' from the addresses and the identities: write those'
+								+ ' instead',
 						}),
 					]]));
 				},
 			);
 
-			it('refuses naming one identity for several users (point 28 A)', async () => {
-				tracker.on.select('directus_user_identities').response([
-					{ id: 'identity-id-6', user: 'user-id-57' },
+			it('refuses naming one address for several users (point 28 A)', async () => {
+				tracker.on.select('"directus_user_emails"').response([
+					{ id: 'email-id-6', user: 'user-id-57', primary: true },
 				]);
 
 				const opts: MutationOptions = {};
 
 				await service.updateMany(
 					['user-id-57', 'user-id-58'],
-					{ identities: ['identity-id-6'] },
+					{ emails: ['email-id-6'] },
 					opts,
 				);
 
@@ -897,68 +1035,83 @@ describe('Integration Tests', () => {
 					[
 						'user-id-57',
 						new ForbiddenError({
-							reason: `The identity "identity-id-6" isn't one of the account's`,
+							reason: `The address "email-id-6" isn't one of the account's`,
 						}),
 					],
 					[
 						'user-id-58',
 						new ForbiddenError({
-							reason: `The identity "identity-id-6" isn't one of the account's`,
+							reason: `The address "email-id-6" isn't one of the account's`,
 						}),
 					],
 				]));
 			});
 
-			it('leaves emptying the identities to their service (rule 16 A)', async () => {
+			it.each([
+				[{ emails: [] }],
+				[{ identities: [] }],
+				[{ emails: { delete: ['email-id-7'] } }],
+				[{ identities: { delete: ['identity-id-7'] } }],
+			])('leaves removing the rows with %j to their service (16 A)', async (
+				userPayload,
+			) => {
 				const opts: MutationOptions = {};
 
-				await service.updateMany(['user-id-59'], { identities: [] }, opts);
-
-				expect(opts.preMutationErrorsByKey).toBe(undefined);
-
-				expect(tracker.history.select).toStrictEqual([]);
-			});
-
-			it('leaves deleting the last identity to its service (16 A)', async () => {
-				const opts: MutationOptions = {};
-
-				await service.updateMany(
-					['user-id-60'],
-					{ identities: { delete: ['identity-id-7'] } },
-					opts,
-				);
+				await service.updateMany(['user-id-59'], userPayload, opts);
 
 				expect(opts.preMutationErrorsByKey).toBe(undefined);
 				expect(tracker.history.select).toStrictEqual([]);
 			});
 
-			it('refuses a nested create with an unknown key (point 28 A)', async () => {
+			it.each([
+				[
+					{
+						identities: {
+							create: [{ kind: 'github', value: '12345', user: 'user-id-63' }],
+						},
+					},
+					'A new identity takes "kind" and "value" only',
+				],
+				[
+					{
+						emails: {
+							create: [{ address: 'ann@example.com', user: 'user-id-63' }],
+						},
+					},
+					'A new address takes "address", "primary", "verified",'
+					+ ' "date_verified" and "user_verified" only',
+				],
+			])('refuses a nested create with an unknown key, as %j (28 A)', async (
+				userPayload,
+				refusalReason,
+			) => {
 				const opts: MutationOptions = {};
 
 				await new UsersService({
 					knex: db,
 					schema,
 					accountability: { admin: true } as Accountability,
-				}).updateMany(
-					['user-id-62'],
-					{
-						identities: {
-							create: [{ kind: 'github', value: '12345', user: 'user-id-63' }],
-						},
-					},
-					opts,
-				);
+				}).updateMany(['user-id-62'], userPayload, opts);
 
 				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
 					'user-id-62',
-					new InvalidPayloadError({
-						reason: 'A new identity takes "kind", "value", "primary",'
-							+ ' "verified", "date_verified" and "user_verified" only',
-					}),
+					new InvalidPayloadError({ reason: refusalReason }),
 				]]));
 			});
 
-			it('refuses a non-admin nested identity create (88 A\')', async () => {
+			it.each([
+				[
+					{ emails: { create: [{ address: 'ann@example.com' }] } },
+					'Only the register, login and invite flows write an address',
+				],
+				[
+					{ identities: { create: [{ kind: 'github', value: '12345' }] } },
+					'Only the register, login and invite flows write an identity',
+				],
+			])('refuses a non-admin nested create of %j (88 A\')', async (
+				userPayload,
+				refusalReason,
+			) => {
 				const opts: MutationOptions = {};
 
 				await new UsersService({
@@ -969,22 +1122,11 @@ describe('Integration Tests', () => {
 						role: 'staff',
 						admin: false,
 					} as Accountability,
-				}).updateMany(
-					['user-id-64'],
-					{
-						identities: {
-							create: [{ kind: 'email', value: 'ann@example.com' }],
-						},
-					},
-					opts,
-				);
+				}).updateMany(['user-id-64'], userPayload, opts);
 
 				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
 					'user-id-64',
-					new InvalidPayloadError({
-						reason: 'Only the register, login and invite flows write an'
-							+ ' identity',
-					}),
+					new InvalidPayloadError({ reason: refusalReason }),
 				]]));
 			});
 
@@ -993,11 +1135,7 @@ describe('Integration Tests', () => {
 
 				await service.updateMany(
 					['user-id-10', 'user-id-11'],
-					{
-						identities: {
-							create: [{ kind: 'email', value: 'test@example.com' }],
-						},
-					},
+					{ emails: { create: [{ address: 'test@example.com' }] } },
 					opts,
 				);
 
@@ -1007,16 +1145,16 @@ describe('Integration Tests', () => {
 					[
 						'user-id-10',
 						new RecordNotUniqueError({
-							collection: 'directus_user_identities',
-							field: 'value',
+							collection: 'directus_user_emails',
+							field: 'address',
 							value: null,
 						}),
 					],
 					[
 						'user-id-11',
 						new RecordNotUniqueError({
-							collection: 'directus_user_identities',
-							field: 'value',
+							collection: 'directus_user_emails',
+							field: 'address',
 							value: null,
 						}),
 					],
@@ -1062,12 +1200,17 @@ describe('Integration Tests', () => {
 				it.each([
 					['sets the password', { password: 'n3w-pass' }],
 					['clears the password', { password: null }],
-					['adds an identity', {
-						identities: { create: [{ kind: 'email', value: 'a@x.test' }] },
+					['adds an address', {
+						emails: { create: [{ address: 'ada@example.com' }] },
 					}],
+					['adds an identity', {
+						identities: { create: [{ kind: 'github', value: '12345' }] },
+					}],
+					['removes an address', { emails: { delete: ['email-id-7'] } }],
 					['removes an identity', {
 						identities: { delete: ['identity-id-7'] },
 					}],
+					['replaces the addresses', { emails: [] }],
 					['replaces the identities', { identities: [] }],
 				])('refuses one that %s, its session proving nothing lately', async (
 					_writeName,
@@ -1100,19 +1243,15 @@ describe('Integration Tests', () => {
 				});
 
 				it('leaves the primary flag unchecked', async () => {
-					tracker.on.select('directus_user_identities').response([
-						{ id: 'identity-id-7', user: 'user-ada', primary: false },
+					tracker.on.select('"directus_user_emails"').response([
+						{ id: 'email-id-7', user: 'user-ada', primary: false },
 					]);
 
 					const opts: MutationOptions = {};
 
 					await ownService.updateMany(
 						['user-ada'],
-						{
-							identities: {
-								update: [{ id: 'identity-id-7', primary: true }],
-							},
-						},
+						{ emails: { update: [{ id: 'email-id-7', primary: true }] } },
 						opts,
 					);
 
@@ -1121,8 +1260,7 @@ describe('Integration Tests', () => {
 					expect(tracker.history.select).toMatchObject([
 						{
 							sql: oneLine`
-								select "id", "user", "primary" from "directus_user_identities"
-								where "id" in (?)
+								select * from "directus_user_emails" where "id" in (?)
 							`,
 						},
 					]);
@@ -1181,11 +1319,11 @@ describe('Integration Tests', () => {
 					});
 
 					it.each([
-						'email',
-						'provider',
-						'external_identifier',
-						'auth_data',
-					])('%s', async (identityKey) => {
+						['email', 'emails'],
+						['provider', 'identities'],
+						['external_identifier', 'identities'],
+						['auth_data', 'identities'],
+					])('%s', async (identityKey, writtenKey) => {
 						const opts: MutationOptions = {};
 
 						await service.updateMany(
@@ -1197,8 +1335,8 @@ describe('Integration Tests', () => {
 						expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
 							'user-id-14',
 							new InvalidPayloadError({
-								reason: `Users have no "${identityKey}" field: write the`
-									+ ' identity itself',
+								reason: `Users have no "${identityKey}" field: write`
+									+ ` "${writtenKey}" instead`,
 							}),
 						]]));
 					});
@@ -1240,15 +1378,11 @@ describe('Integration Tests', () => {
 				await service.updateBatch([
 					{
 						id: 'user-id-23',
-						identities: {
-							create: [{ kind: 'email', value: 'first@example.com' }],
-						},
+						emails: { create: [{ address: 'first@example.com' }] },
 					},
 					{
 						id: 'user-id-24',
-						identities: {
-							create: [{ kind: 'email', value: 'second@example.com' }],
-						},
+						emails: { create: [{ address: 'second@example.com' }] },
 					},
 				]);
 
@@ -1280,7 +1414,7 @@ describe('Integration Tests', () => {
 					[
 						'user-id-28',
 						new InvalidPayloadError({
-							reason: 'Users have no "email" field: write the identity itself',
+							reason: 'Users have no "email" field: write "emails" instead',
 						}),
 					],
 				]));
@@ -1481,11 +1615,7 @@ describe('Integration Tests', () => {
 
 				expect(superCreateOneSpy.mock.lastCall![0]).toEqual(
 					expect.objectContaining({
-						identities: [{
-							kind: 'email',
-							value: 'user@example.com',
-							primary: true,
-						}],
+						emails: [{ address: 'user@example.com', primary: true }],
 						status: 'invited',
 						role: 'invite-role',
 					}),
@@ -1615,7 +1745,7 @@ describe('Integration Tests', () => {
 		describe('invite by a non-admin (88 A\')', () => {
 			it(oneLine`
 				checks the inviter's users create permission, then writes the
-				identity under the inviter, past its permissions (88 invite A)
+				address under the inviter, past its permissions (88 invite A)
 			`, async () => {
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce(undefined);
@@ -1652,11 +1782,7 @@ describe('Integration Tests', () => {
 					{
 						role: 'invite-role',
 						status: 'invited',
-						identities: [{
-							kind: 'email',
-							value: 'ann@example.com',
-							primary: true,
-						}],
+						emails: [{ address: 'ann@example.com', primary: true }],
 					},
 					{},
 				);
@@ -1682,6 +1808,22 @@ describe('Integration Tests', () => {
 				expect(getUserByEmailSpy).not.toBeCalled();
 			});
 
+			it('refuses an address holding no pending invite', async () => {
+				vi.mocked(verifyJWT).mockReturnValue({
+					email: 'ann@example.com',
+					scope: 'invite',
+				} as any);
+
+				tracker.on.select('"directus_user_emails"').response(undefined);
+
+				await expect(service.acceptInvite('invite-token', 'new-password'))
+					.rejects.toStrictEqual(new InvalidPayloadError({
+						reason: 'Email address ann@example.com hasn\'t been invited',
+					}));
+
+				expect(superUpdateGroupsSpy).not.toHaveBeenCalled();
+			});
+
 			it('verifies the invited address (point 1.7 A)', async () => {
 				vi.useFakeTimers({ now: 1_764_460_800_000, toFake: ['Date'] });
 
@@ -1698,7 +1840,7 @@ describe('Integration Tests', () => {
 					.mockResolvedValueOnce({
 						id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b0',
 						status: 'invited',
-						emailIdentityId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b1',
+						emailId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b1',
 					});
 
 				const writtenInTransaction: boolean[] = [];
@@ -1716,7 +1858,7 @@ describe('Integration Tests', () => {
 					[{
 						data: {
 							verified: true,
-							date_verified: new Date(1_764_460_800_000),
+							date_verified: '2025-11-30T00:00:00.000Z',
 							user_verified: null,
 						},
 						keys: ['8e2b4c10-5d3a-4f6e-9a7b-0000000000b1'],
@@ -1725,21 +1867,6 @@ describe('Integration Tests', () => {
 				);
 
 				expect(writtenInTransaction).toStrictEqual([true, true]);
-			});
-		});
-
-		describe('verifyRegistration', () => {
-			it('should reject a token whose scope is not "pending-registration" (users.ts L551)', async () => {
-				vi.mocked(verifyJWT).mockReturnValue({ email: 'user@example.com', scope: 'invite' } as any);
-
-				const getUserByEmailSpy = vi.spyOn(UsersService.prototype as any, 'getUserByEmail');
-
-				const promise = service.verifyRegistration('bad-token');
-
-				await expect(promise).rejects.toThrowError(ForbiddenError);
-				await expect(promise).rejects.toThrowError('Not a pending registration token');
-
-				expect(getUserByEmailSpy).not.toBeCalled();
 			});
 		});
 
@@ -1825,7 +1952,8 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000160',
 						status: 'active',
 						password: null,
-						emailIdentityId: '8e2b4c10-5d3a-4f6e-9a7b-000000000161',
+						emailId: '8e2b4c10-5d3a-4f6e-9a7b-000000000161',
+						emailVerified: true,
 					});
 
 				tracker.on.select('directus_users')
@@ -1847,8 +1975,6 @@ describe('Integration Tests', () => {
 
 		describe('requestPasswordReset', () => {
 			it('should reject when the target user is not active (users.ts L575)', async () => {
-				tracker.on.select('directus_user_identities').response(undefined);
-
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail').mockResolvedValueOnce({
 					id: 'user-id-req-1',
 					status: 'suspended',
@@ -1861,14 +1987,13 @@ describe('Integration Tests', () => {
 			});
 
 			it('mails an account without a password (point 16 A)', async () => {
-				tracker.on.select('directus_user_identities').response(undefined);
-
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({
 						id: 'user-id-req-2',
 						status: 'active',
 						password: null,
 						email: 'user@example.com',
+						emailVerified: true,
 					});
 
 				const signToken = vi.spyOn(jwt, 'sign')
@@ -1959,6 +2084,302 @@ describe('Integration Tests', () => {
 				await expect(promise).rejects.toThrowError('Invalid payload');
 			});
 
+			it('refuses a domain receiving no mail (172.1 A)', async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton').mockResolvedValueOnce(
+					withMeta({ public_registration: true }, { scopedCacheFingerprints: [] }),
+				);
+
+				vi.mocked(resolveMx).mockRejectedValueOnce(
+					Object.assign(new Error('queryMx ENOTFOUND gmail.fr'), {
+						code: 'ENOTFOUND',
+					}),
+				);
+
+				await expect(service.registerUser({
+					email: 'eve@gmail.fr',
+					password: 'new-password',
+				})).rejects.toStrictEqual(
+					new InvalidPayloadError({ reason: '"gmail.fr" receives no mail' }),
+				);
+
+				expect(vi.mocked(resolveMx).mock.calls).toStrictEqual([['gmail.fr']]);
+				expect(vi.mocked(stall).mock.calls.length).toBe(1);
+				expect(tracker.history.select).toStrictEqual([]);
+				expect(superCreateOneSpy).not.toHaveBeenCalled();
+			});
+
+			it('answers 503 while the DNS server doesn\'t answer (172.1 A)', async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton').mockResolvedValueOnce(
+					withMeta({ public_registration: true }, { scopedCacheFingerprints: [] }),
+				);
+
+				vi.mocked(resolveMx).mockRejectedValueOnce(
+					Object.assign(new Error('queryMx ETIMEOUT example.com'), {
+						code: 'ETIMEOUT',
+					}),
+				);
+
+				await expect(service.registerUser({
+					email: 'eve@example.com',
+					password: 'new-password',
+				})).rejects.toStrictEqual(new ServiceUnavailableError({
+					service: 'dns',
+					reason: 'Could not check that "example.com" receives mail: "ETIMEOUT"',
+				}));
+
+				expect(superCreateOneSpy).not.toHaveBeenCalled();
+			});
+
+			it('registers an active user, mailing nothing', async () => {
+				vi.useFakeTimers({ now: 1_764_460_800_000, toFake: ['Date'] });
+
+				onTestFinished(() => {
+					vi.useRealTimers();
+				});
+
+				vi.spyOn(SettingsService.prototype, 'readSingleton').mockResolvedValueOnce(
+					withMeta({ public_registration: true }, { scopedCacheFingerprints: [] }),
+				);
+
+				tracker.on.select('"directus_user_emails"').response(undefined);
+
+				await service.registerUser({
+					email: 'ada@example.com',
+					password: 'new-password',
+				});
+
+				expect(superCreateOneSpy.mock.calls).toStrictEqual([[{
+					emails: [{
+						address: 'ada@example.com',
+						verified: false,
+						primary: true,
+					}],
+					password: 'new-password',
+					role: null,
+					status: 'active',
+					first_name: null,
+					last_name: null,
+				}]]);
+
+				expect(vi.mocked(ItemsService.prototype.createMany).mock.calls)
+					.toStrictEqual([[[{
+						from_user: null,
+						to_user: 'user-id-1',
+						event: 'address_register',
+						address: 'ada@example.com',
+						date: new Date(1_764_460_800_000),
+					}]]]);
+
+				expect(vi.mocked(ItemsService.prototype.createMany).mock.contexts[0])
+					.toMatchObject({
+						collection: 'directus_auth_events',
+						accountability: null,
+					});
+
+				expect(vi.mocked(ItemsService.prototype.createMany).mock.contexts[0])
+					.toHaveProperty('knex.isTransaction', true);
+
+				expect(superCreateOneSpy.mock.contexts[0])
+					.toHaveProperty('knex.isTransaction', true);
+
+				expect(MailService.prototype.send).not.toHaveBeenCalled();
+				expect(vi.mocked(stall).mock.calls.length).toBe(1);
+			});
+
+			it.each([
+				[true, false],
+				[false, true],
+				[false, false],
+			])(oneLine`
+				refuses an address an active account holds, mailed verification %s and
+				address verified %s (184.2 A)
+			`, async (mailsVerification, emailVerified) => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta({
+						public_registration: true,
+						public_registration_verify_email: mailsVerification,
+					}, { scopedCacheFingerprints: [] }));
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-id-1',
+						status: 'active',
+						email: 'held@example.com',
+						emailVerified,
+					});
+
+				await expect(service.registerUser({
+					email: 'held@example.com',
+					password: 'new-password',
+				})).rejects.toStrictEqual(new RecordNotUniqueError({
+					collection: 'directus_user_emails',
+					field: 'address',
+					value: null,
+				}));
+
+				expect(superCreateOneSpy).not.toHaveBeenCalled();
+				expect(MailService.prototype.send).not.toHaveBeenCalled();
+				expect(vi.mocked(stall).mock.calls.length).toBe(1);
+			});
+
+			it('tells the holder of a verified address by mail (184.1 A)', async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta({
+						public_registration: true,
+						public_registration_verify_email: true,
+					}, { scopedCacheFingerprints: [] }))
+					.mockResolvedValueOnce(withMeta(
+						{ auth_login_attempts: null },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				tracker.on.select('"directus_user_emails"').response({
+					id: 'email-ada',
+					user: 'user-ada',
+					address: 'Ada@Example.com',
+					verified: true,
+				});
+
+				tracker.on.select('select "id", "role"').response({
+					id: 'user-ada',
+					role: null,
+					status: 'active',
+					password: 'hashed',
+				});
+
+				tracker.on.select('"directus_user_identities"')
+					.response([{ kind: 'google' }]);
+
+				tracker.on.select('select "password"').response({ password: 'hashed' });
+
+				await expect(service.registerUser({
+					email: 'ada@example.com',
+					password: 'new-password',
+				})).resolves.toBe(undefined);
+
+				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+					to: 'Ada@Example.com',
+					subject: 'You already have an account',
+					template: {
+						name: 'user-registration-held',
+						data: {
+							url: 'http://localhost:8055/admin/login',
+							providers: 'Google or a password',
+						},
+					},
+				}]]);
+
+				expect(superCreateOneSpy).not.toHaveBeenCalled();
+				expect(vi.mocked(stall).mock.calls.length).toBe(1);
+			});
+
+			it('logs a failing mail to the holder (184.1 A)', async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta({
+						public_registration: true,
+						public_registration_verify_email: true,
+					}, { scopedCacheFingerprints: [] }))
+					.mockResolvedValueOnce(withMeta(
+						{ auth_login_attempts: null },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-ada',
+						status: 'active',
+						email: 'ada@example.com',
+						emailVerified: true,
+					});
+
+				tracker.on.select('"directus_user_identities"').response([]);
+				tracker.on.select('select "password"').response({ password: 'hashed' });
+
+				const mailError = new Error('SMTP down');
+				vi.mocked(MailService.prototype.send).mockRejectedValueOnce(mailError);
+				const logError = vi.spyOn(useLogger(), 'error').mockReturnValue();
+				onTestFinished(() => logError.mockRestore());
+
+				await service.registerUser({
+					email: 'ada@example.com',
+					password: 'new-password',
+				});
+
+				await vi.waitFor(() => {
+					expect(logError.mock.calls)
+						.toStrictEqual([[mailError, 'Could not send the account mail']]);
+				});
+			});
+
+			it(oneLine`
+				mails the holder auth_login_attempts times whatever the casing, then
+				answers the same without a mail (184.1 A)
+			`, async () => {
+				vi.useFakeTimers({ now: 1_764_460_800_000, toFake: ['Date'] });
+
+				onTestFinished(() => {
+					vi.useRealTimers();
+				});
+
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta({
+						public_registration: true,
+						public_registration_verify_email: true,
+					}, { scopedCacheFingerprints: [] }))
+					.mockResolvedValueOnce(withMeta(
+						{ auth_login_attempts: 1 },
+						{ scopedCacheFingerprints: [] },
+					))
+					.mockResolvedValueOnce(withMeta({
+						public_registration: true,
+						public_registration_verify_email: true,
+					}, { scopedCacheFingerprints: [] }))
+					.mockResolvedValueOnce(withMeta(
+						{ auth_login_attempts: 1 },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-ada',
+						status: 'active',
+						email: 'Limited@Example.com',
+						emailVerified: true,
+					})
+					.mockResolvedValueOnce({
+						id: 'user-ada',
+						status: 'active',
+						email: 'limited@example.com',
+						emailVerified: true,
+					});
+
+				tracker.on.select('"directus_user_identities"').response([]);
+				tracker.on.select('select "password"').response({ password: 'hashed' });
+				const logWarning = vi.spyOn(useLogger(), 'warn').mockReturnValue();
+				onTestFinished(() => logWarning.mockRestore());
+
+				await service.registerUser({
+					email: 'limited@example.com',
+					password: 'new-password',
+				});
+
+				await expect(service.registerUser({
+					email: 'limited@example.com',
+					password: 'new-password',
+				})).resolves.toBe(undefined);
+
+				expect(vi.mocked(MailService.prototype.send).mock.calls.length).toBe(1);
+				expect(vi.mocked(stall).mock.calls.length).toBe(2);
+
+				expect(logWarning.mock.calls).toStrictEqual([[
+					new HitRateLimitError({
+						limit: 1,
+						reset: new Date(1_764_460_801_000),
+					}),
+					'Account mail of a registered address not sent',
+				]]);
+			});
+
 			it('mails a verification: email_verified true (81 C)', async () => {
 				vi.spyOn(SettingsService.prototype, 'readSingleton').mockResolvedValueOnce(
 					withMeta({
@@ -1979,45 +2400,6 @@ describe('Integration Tests', () => {
 			});
 		});
 
-		describe('email uniqueness', () => {
-			it('refuses two addresses differing by casing (point 11 A)', async () => {
-				const opts: MutationOptions = {};
-
-				await new UserIdentitiesService({ knex: db, schema }).createMany([
-					{ user: 'user-id-1', kind: 'email', value: 'Ada@example.com' },
-					{ user: 'user-id-2', kind: 'email', value: 'ada@example.com' },
-				], opts);
-
-				expect(opts.preMutationError?.message).toBe(oneLine`
-					Value "[ada@example.com]" for field "value" in collection
-					"directus_user_identities" has to be unique.
-				`);
-			});
-
-			it('refuses an address another user holds (point 11 A)', async () => {
-				tracker.on.select('directus_user_identities')
-					.response([{ user: 'user-id-2', value: 'ada@example.com' }]);
-
-				const opts: MutationOptions = {};
-
-				await new UserIdentitiesService({ knex: db, schema }).createMany(
-					[{ user: 'user-id-1', kind: 'email', value: 'Ada@Example.com' }],
-					opts,
-				);
-
-				expect(opts.preMutationError?.message)
-					.toBe('ada@example.com is already linked to another account.');
-
-				expect(tracker.history.select[0]?.sql).toBe(oneLine`
-					select "user", "value" from "directus_user_identities"
-					where "kind" = ? and LOWER("value") IN (LOWER(?))
-				`);
-
-				expect(tracker.history.select[0]?.bindings)
-					.toStrictEqual(['email', 'Ada@Example.com']);
-			});
-		});
-
 		describe('password policy', () => {
 			it('accepts any password when no policy is set', async () => {
 				checkPasswordPolicySpy.mockImplementationOnce(usersCheckPasswordPolicy);
@@ -2031,7 +2413,7 @@ describe('Integration Tests', () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
-					identities: [{ kind: 'email', value: 'ada@example.com' }],
+					emails: [{ address: 'ada@example.com' }],
 					password: 'x',
 				}], opts);
 
@@ -2053,7 +2435,7 @@ describe('Integration Tests', () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
-					identities: [{ kind: 'email', value: 'ada@example.com' }],
+					emails: [{ address: 'ada@example.com' }],
 					password: 'short',
 				}], opts);
 
@@ -2079,7 +2461,7 @@ describe('Integration Tests', () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
-					identities: [{ kind: 'email', value: 'ada@example.com' }],
+					emails: [{ address: 'ada@example.com' }],
 					password: 'long-enough',
 				}], opts);
 
@@ -2098,7 +2480,7 @@ describe('Integration Tests', () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
-					identities: [{ kind: 'email', value: 'ada@example.com' }],
+					emails: [{ address: 'ada@example.com' }],
 					password: 'long-enough',
 				}], opts);
 
@@ -2241,117 +2623,54 @@ describe('Integration Tests', () => {
 		});
 
 		describe('requestPasswordReset by email', () => {
-			it('refuses an identity whose account row is gone', async () => {
-				tracker.on.select('directus_user_identities').response({
+			it('refuses an address whose account row is gone', async () => {
+				tracker.on.select('"directus_user_emails"').response({
 					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000061',
 					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000060',
-					kind: 'email',
-					value: 'gone@example.com',
+					address: 'gone@example.com',
 					verified: true,
 				});
 
-				tracker.on.select('directus_users').response(undefined);
+				tracker.on.select('"directus_users"').response(undefined);
 
-				await expect(service.requestPasswordReset('gone@example.com', null))
+				await expect(service.requestPasswordReset('Gone@example.com', null))
 					.rejects.toStrictEqual(new ForbiddenError({ reason: 'Inactive user' }));
 
-				expect(tracker.history.select[1]?.bindings)
-					.toStrictEqual(['8e2b4c10-5d3a-4f6e-9a7b-000000000060', 1]);
-			});
-		});
-
-		describe('verifyRegistration by email', () => {
-			it('activates the user and verifies the registered email', async () => {
-				vi.useFakeTimers({ now: 1_764_460_800_000, toFake: ['Date'] });
-
-				onTestFinished(() => {
-					vi.useRealTimers();
-				});
-
-				vi.mocked(verifyJWT).mockReturnValue({
-					email: 'Ada@Example.com',
-					scope: 'pending-registration',
-				} as any);
-
-				tracker.on.select('directus_user_identities').response({
-					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000043',
-					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000042',
-					kind: 'email',
-					value: 'ada@example.com',
-				});
-
-				tracker.on.select('directus_users').response({
-					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000042',
-					status: 'unverified',
-				});
-
-				await expect(service.verifyRegistration('verify-token'))
-					.resolves.toBe('8e2b4c10-5d3a-4f6e-9a7b-000000000042');
-
-				expect(tracker.history.select[0]?.bindings)
-					.toStrictEqual(['email', 'Ada@Example.com', 1]);
-
-				expect(tracker.history.select[1]?.bindings)
-					.toStrictEqual(['8e2b4c10-5d3a-4f6e-9a7b-000000000042', 1]);
-
-				expect(superUpdateGroupsSpy).toHaveBeenNthCalledWith(
-					1,
-					[{
-						data: { status: 'active' },
-						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000042'],
-					}],
-					expect.anything(),
-				);
-
-				expect(superUpdateGroupsSpy).toHaveBeenNthCalledWith(
-					2,
-					[{
-						data: {
-							verified: true,
-							date_verified: new Date(1_764_460_800_000),
-							user_verified: null,
-						},
-						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000043'],
-					}],
-					expect.anything(),
-				);
-
-				expect(superUpdateGroupsSpy).toHaveBeenCalledTimes(2);
+				expect(tracker.history.select).toMatchObject([
+					{
+						sql: oneLine`
+							select * from "directus_user_emails"
+							where LOWER("address") = LOWER(?) limit ?
+						`,
+						bindings: ['Gone@example.com', 1],
+					},
+					{
+						sql: oneLine`
+							select "id", "role", "status", "password" from "directus_users"
+							where "id" = ? limit ?
+						`,
+						bindings: ['8e2b4c10-5d3a-4f6e-9a7b-000000000060', 1],
+					},
+				]);
 			});
 
-			it('verifies the registration in one transaction', async () => {
-				vi.mocked(verifyJWT).mockReturnValue({
-					email: 'ada@example.com',
-					scope: 'pending-registration',
-				} as any);
+			it('refuses an address no account holds', async () => {
+				tracker.on.select('"directus_user_emails"').response(undefined);
 
-				tracker.on.select('directus_user_identities').response({
-					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000045',
-					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000044',
-					kind: 'email',
-					value: 'ada@example.com',
-				});
+				await expect(service.requestPasswordReset('free@example.com', null))
+					.rejects.toStrictEqual(new ForbiddenError({ reason: 'Inactive user' }));
 
-				tracker.on.select('directus_users').response({
-					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000044',
-					status: 'unverified',
-				});
+				expect(vi.mocked(stall).mock.calls.length).toBe(1);
+			});
 
-				const writtenInTransaction: boolean[] = [];
-
-				superUpdateGroupsSpy.mockImplementation(async function (this: any) {
-					writtenInTransaction.push(this.knex.isTransaction === true);
-
-					return ['8e2b4c10-5d3a-4f6e-9a7b-000000000044'];
-				});
-
-				onTestFinished(() => {
-					superUpdateGroupsSpy.mockResolvedValue(['user-id-2']);
-				});
-
-				await service.verifyRegistration('verify-token');
-
-				expect(writtenInTransaction).toStrictEqual([true, true]);
+			it('refuses a reset url off the allow list', async () => {
+				await expect(service.requestPasswordReset(
+					'ada@example.com',
+					'https://evil.example.com/reset',
+				)).rejects.toStrictEqual(new InvalidPayloadError({
+					reason: 'URL "https://evil.example.com/reset" can\'t be used to'
+						+ ' reset passwords',
+				}));
 			});
 		});
 
@@ -2424,27 +2743,6 @@ describe('Integration Tests', () => {
 				});
 			});
 
-			it('refuses an address an active account holds', async () => {
-				vi.spyOn(SettingsService.prototype, 'readSingleton')
-					.mockResolvedValueOnce(withMeta({
-						public_registration: true,
-					}, { scopedCacheFingerprints: [] }));
-
-				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
-					.mockResolvedValueOnce({ id: 'user-id-1', status: 'active' });
-
-				await expect(service.registerUser({
-					email: 'held@example.com',
-					password: 'new-password',
-				})).rejects.toStrictEqual(new RecordNotUniqueError({
-					collection: 'directus_user_identities',
-					field: 'value',
-					value: null,
-				}));
-
-				expect(superCreateOneSpy).not.toHaveBeenCalled();
-			});
-
 			it('refuses a registration verification url off the allow list', async () => {
 				await expect(service.registerUser({
 					email: 'ada@example.com',
@@ -2485,9 +2783,8 @@ describe('Integration Tests', () => {
 
 				expect(superCreateOneSpy).toHaveBeenCalledWith(
 					{
-						identities: [{
-							kind: 'email',
-							value: 'ada@example.com',
+						emails: [{
+							address: 'ada@example.com',
 							verified: false,
 							primary: true,
 						}],
@@ -2521,7 +2818,7 @@ describe('Integration Tests', () => {
 				});
 			});
 
-			it('mails the verification to the api when no url is given', async () => {
+			it('mails the admin app\'s verification with no url given', async () => {
 				vi.spyOn(SettingsService.prototype, 'readSingleton')
 					.mockResolvedValueOnce(withMeta({
 						public_registration: true,
@@ -2531,7 +2828,15 @@ describe('Integration Tests', () => {
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({ id: 'user-id-46', status: 'unverified' });
 
-				vi.spyOn(jwt, 'sign').mockReturnValueOnce('verify-token' as any);
+				vi.useFakeTimers({ now: 1_764_460_800_123, toFake: ['Date'] });
+
+				onTestFinished(() => {
+					vi.useRealTimers();
+				});
+
+				const signToken = vi.spyOn(jwt, 'sign')
+					.mockReturnValueOnce('verify-token' as any);
+
 				const sendMail = vi.mocked(MailService.prototype.send);
 
 				await service.registerUser({
@@ -2541,13 +2846,25 @@ describe('Integration Tests', () => {
 
 				expect(superCreateOneSpy).not.toHaveBeenCalled();
 
+				expect(signToken.mock.calls).toStrictEqual([[
+					{
+						user: 'user-id-46',
+						address: 'ada@example.com',
+						flow: 'sign-up',
+						scope: 'email-verification',
+						iat: 1_764_460_800.123,
+					},
+					'test-secret-of-32-characters-long',
+					{ expiresIn: '7d', issuer: 'directus' },
+				]]);
+
 				expect(sendMail).toHaveBeenCalledWith({
 					to: 'ada@example.com',
 					subject: 'Verify your email address',
 					template: {
 						name: 'user-registration',
 						data: {
-							url: 'http://localhost:8055/users/register/verify-email'
+							url: 'http://localhost:8055/admin/verify-email'
 								+ '?token=verify-token',
 							email: 'ada@example.com',
 							first_name: null,
@@ -2558,13 +2875,12 @@ describe('Integration Tests', () => {
 			});
 
 			it('mails a reset link to an allowed url and logs a failure', async () => {
-				tracker.on.select('directus_user_identities').response(undefined);
-
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({
 						id: 'user-id-47',
 						status: 'active',
 						email: 'ada@example.com',
+						emailVerified: true,
 						password: 'hashed',
 					});
 
@@ -2604,13 +2920,12 @@ describe('Integration Tests', () => {
 			});
 
 			it('mails a reset link to the admin app when no url is given', async () => {
-				tracker.on.select('directus_user_identities').response(undefined);
-
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({
 						id: 'user-id-48',
 						status: 'active',
 						email: 'ada@example.com',
+						emailVerified: true,
 						password: 'hashed',
 					});
 
@@ -2647,7 +2962,8 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000049',
 						status: 'active',
 						password: 'hashed',
-						emailIdentityId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000f8',
+						emailId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000f8',
+						emailVerified: true,
 					});
 
 				tracker.on.select('directus_users')
@@ -2679,7 +2995,8 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000050',
 						status: 'active',
 						password: 'hashed',
-						emailIdentityId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000f9',
+						emailId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000f9',
+						emailVerified: true,
 					});
 
 				tracker.on.select('directus_users')
@@ -2712,36 +3029,340 @@ describe('Integration Tests', () => {
 		});
 
 		describe('a reset on an unverified address (point 1 A)', () => {
-			it('mails the reset token to the unverified address', async () => {
-				tracker.on.select('directus_user_identities').response({
-					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000081',
-					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000080',
-					kind: 'email',
-					value: 'ada@example.com',
+			it('mails its reset and a new account (187 A)', async () => {
+				vi.useFakeTimers({ now: 1_764_460_800_123, toFake: ['Date'] });
+
+				onTestFinished(() => {
+					vi.useRealTimers();
+				});
+
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta(
+						{ public_registration: true },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				tracker.on.select('"directus_user_emails"').response({
+					id: 'email-ada',
+					user: 'user-ada',
+					address: 'ada@example.com',
 					verified: false,
 				});
 
-				tracker.on.select('directus_users').response({
-					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000080',
+				tracker.on.select('select "id", "role"').response({
+					id: 'user-ada',
+					role: null,
 					status: 'active',
 					password: 'hashed',
 				});
 
+				tracker.on.select('"directus_user_identities"').response([]);
+				tracker.on.select('select "password"').response({ password: 'hashed' });
+
+				const signToken = vi.spyOn(jwt, 'sign')
+					.mockReturnValueOnce('reset-token' as any)
+					.mockReturnValueOnce('pending-token' as any);
+
+				await service.requestPasswordReset('ada@example.com', null);
+
+				expect(signToken.mock.calls).toStrictEqual([
+					[
+						{
+							email: 'ada@example.com',
+							scope: 'password-reset',
+							hash: '48fb3dd3',
+						},
+						'test-secret-of-32-characters-long',
+						{ expiresIn: '1d', issuer: 'directus' },
+					],
+					[
+						{
+							address: 'ada@example.com',
+							providers: ['email'],
+							canRegister: true,
+							scope: 'pending-address',
+						},
+						'test-secret-of-32-characters-long',
+						{ expiresIn: '1d', issuer: 'directus' },
+					],
+				]);
+
+				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+					to: 'ada@example.com',
+					subject: 'Password Reset Request',
+					template: {
+						name: 'password-reset-unverified',
+						data: {
+							url: 'http://localhost:8055/admin/reset-password'
+								+ '?token=reset-token',
+							email: 'ada@example.com',
+							newAccountUrl: 'http://localhost:8055/admin/reset-password'
+								+ '?pending=pending-token',
+						},
+					},
+				}]]);
+			});
+
+			it.each([
+				[{ public_registration: false }],
+				[{
+					public_registration: true,
+					public_registration_email_filter: {
+						email: { _ends_with: '@allowed.com' },
+					},
+				}],
+			])('offers no new account with the settings %j (187 A)', async (
+				registrationSettings,
+			) => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta(
+						registrationSettings,
+						{ scopedCacheFingerprints: [] },
+					));
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-ada',
+						status: 'active',
+						password: 'hashed',
+						email: 'ada@example.com',
+						emailVerified: false,
+					});
+
+				tracker.on.select('"directus_user_identities"').response([]);
+				tracker.on.select('select "password"').response({ password: 'hashed' });
 				vi.spyOn(jwt, 'sign').mockReturnValueOnce('reset-token' as any);
 
 				await service.requestPasswordReset('ada@example.com', null);
 
-				expect(MailService.prototype.send).toHaveBeenCalledWith({
+				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 					to: 'ada@example.com',
 					subject: 'Password Reset Request',
 					template: {
-						name: 'password-reset',
+						name: 'password-reset-unverified',
 						data: {
-							url: 'http://localhost:8055/admin/reset-password?token=reset-token',
+							url: 'http://localhost:8055/admin/reset-password'
+								+ '?token=reset-token',
 							email: 'ada@example.com',
+							newAccountUrl: '',
 						},
 					},
+				}]]);
+			});
+
+			it(oneLine`
+				sends an account with another login to that login first, on the page
+				asked (173.3 A)
+			`, async () => {
+				vi.useFakeTimers({ now: 1_764_460_800_123, toFake: ['Date'] });
+
+				onTestFinished(() => {
+					vi.useRealTimers();
 				});
+
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta(
+						{ public_registration: true },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-ada',
+						status: 'active',
+						password: 'hashed',
+						email: 'ada@example.com',
+						emailVerified: false,
+					});
+
+				tracker.on.select('"directus_user_identities"')
+					.response([{ kind: 'google' }, { kind: 'github' }]);
+
+				tracker.on.select('select "password"').response({ password: 'hashed' });
+
+				const signToken = vi.spyOn(jwt, 'sign')
+					.mockReturnValueOnce('reset-token' as any)
+					.mockReturnValueOnce('pending-token' as any)
+					.mockReturnValueOnce('verify-token' as any);
+
+				await service.requestPasswordReset(
+					'ada@example.com',
+					'https://app.example.com/reset',
+				);
+
+				expect(signToken.mock.calls.slice(1)).toStrictEqual([
+					[
+						{
+							address: 'ada@example.com',
+							providers: ['google', 'github', 'email'],
+							canRegister: true,
+							scope: 'pending-address',
+						},
+						'test-secret-of-32-characters-long',
+						{ expiresIn: '1d', issuer: 'directus' },
+					],
+					[
+						{
+							user: 'user-ada',
+							address: 'ada@example.com',
+							flow: 'sign-up',
+							scope: 'email-verification',
+							iat: 1_764_460_800.123,
+						},
+						'test-secret-of-32-characters-long',
+						{ expiresIn: '7d', issuer: 'directus' },
+					],
+				]);
+
+				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+					to: 'ada@example.com',
+					subject: 'Password Reset Request',
+					template: {
+						name: 'password-reset-login',
+						data: {
+							url: 'https://app.example.com/reset'
+								+ '?verify=verify-token&token=reset-token',
+							email: 'ada@example.com',
+							newAccountUrl: 'https://app.example.com/reset'
+								+ '?pending=pending-token',
+							providers: 'Google or GitHub',
+						},
+					},
+				}]]);
+			});
+
+			it('throws a settings read that fails, mailing nothing', async () => {
+				const readError = new Error('connection lost');
+
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockRejectedValueOnce(readError);
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-ada',
+						status: 'active',
+						password: 'hashed',
+						email: 'ada@example.com',
+						emailVerified: false,
+					});
+
+				tracker.on.select('"directus_user_identities"').response([]);
+				tracker.on.select('select "password"').response({ password: 'hashed' });
+				vi.spyOn(jwt, 'sign').mockReturnValueOnce('reset-token' as any);
+
+				await expect(service.requestPasswordReset('ada@example.com', null))
+					.rejects.toBe(readError);
+
+				expect(MailService.prototype.send).not.toHaveBeenCalled();
+			});
+
+			it.each([
+				[
+					true,
+					'This account also opens with Google. Log in with it to confirm the'
+					+ ' account is yours, or open a new account with ada@example.com.',
+				],
+				[
+					false,
+					'This account also opens with Google. Log in with it to confirm the'
+					+ ' account is yours.',
+				],
+			])(oneLine`
+				refuses the reset of an account that got another login since the mail,
+				registration open %s (173.3 A)
+			`, async (publicRegistration, refusalMessage) => {
+				vi.mocked(verifyJWT).mockReturnValue({
+					email: 'ada@example.com',
+					scope: 'password-reset',
+					hash: '48fb3dd3',
+				} as any);
+
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta(
+						{ public_registration: publicRegistration },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-ada',
+						status: 'active',
+						password: 'hashed',
+						email: 'ada@example.com',
+						emailId: 'email-ada',
+						emailVerified: false,
+					});
+
+				tracker.on.select('"directus_user_identities"')
+					.response([{ kind: 'google' }]);
+
+				tracker.on.select('select "password"').response({ password: 'hashed' });
+
+				const signToken = vi.spyOn(jwt, 'sign')
+					.mockReturnValueOnce('pending-token' as any);
+
+				const refusedReset = service.resetPassword('reset-token', 'new-password');
+
+				await expect(refusedReset).rejects
+					.toStrictEqual(new AddressOnOtherAccountError({
+						address: 'ada@example.com',
+						providers: ['google'],
+						canRegister: publicRegistration,
+						resetRefused: true,
+						pending: 'pending-token',
+					}));
+
+				await expect(refusedReset).rejects
+					.toHaveProperty('message', refusalMessage);
+
+				expect(signToken.mock.calls).toStrictEqual([[
+					{
+						address: 'ada@example.com',
+						providers: ['google'],
+						canRegister: publicRegistration,
+						scope: 'pending-address',
+					},
+					'test-secret-of-32-characters-long',
+					{ expiresIn: '1d', issuer: 'directus' },
+				]]);
+
+				expect(superUpdateGroupsSpy).not.toHaveBeenCalled();
+			});
+
+			it('keeps a password off the policy for the update to refuse', async () => {
+				vi.mocked(verifyJWT).mockReturnValue({
+					email: 'ada@example.com',
+					scope: 'password-reset',
+					hash: '48fb3dd3',
+				} as any);
+
+				const policyError = new FailedValidationError(
+					joiValidationErrorItemToErrorExtensions({
+						message: `Provided password doesn't match password policy`,
+						path: ['password'],
+						type: 'custom.pattern.base',
+						context: { value: 'short' },
+					}),
+				);
+
+				checkPasswordPolicySpy.mockRejectedValueOnce(policyError);
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000084',
+						status: 'active',
+						password: 'hashed',
+						email: 'ada@example.com',
+						emailId: '8e2b4c10-5d3a-4f6e-9a7b-000000000085',
+						emailVerified: true,
+					});
+
+				superUpdateGroupsSpy.mockImplementationOnce(itemsUpdateGroups);
+
+				await expect(service.resetPassword('reset-token', 'short'))
+					.rejects.toBe(policyError);
+
+				expect(superUpdateGroupsSpy.mock.calls.length).toBe(1);
 			});
 
 			it('marks the reset address verified with the password', async () => {
@@ -2762,8 +3383,12 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000082',
 						status: 'active',
 						password: 'hashed',
-						emailIdentityId: '8e2b4c10-5d3a-4f6e-9a7b-000000000083',
+						emailId: '8e2b4c10-5d3a-4f6e-9a7b-000000000083',
+						emailVerified: false,
 					});
+
+				tracker.on.select('"directus_user_identities"').response([]);
+				tracker.on.select('select "password"').response({ password: 'hashed' });
 
 				tracker.on.select('directus_users')
 					.response({ id: '8e2b4c10-5d3a-4f6e-9a7b-000000000082' });
@@ -2783,7 +3408,7 @@ describe('Integration Tests', () => {
 					[{
 						data: {
 							verified: true,
-							date_verified: new Date(1_764_460_800_000),
+							date_verified: '2025-11-30T00:00:00.000Z',
 							user_verified: null,
 						},
 						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000083'],
@@ -2792,6 +3417,49 @@ describe('Integration Tests', () => {
 				);
 
 				expect(writtenInTransaction).toStrictEqual([true, true]);
+			});
+		});
+
+		describe('readAddressRegistrationOrRefuse', () => {
+			it('opens to a proven address: email_verified true (81 C)', async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta({
+						public_registration: true,
+						public_registration_verify_email: true,
+						public_registration_email_filter: {
+							email_verified: { _eq: true },
+						},
+					}, { scopedCacheFingerprints: [] }));
+
+				await expect(readAddressRegistrationOrRefuse(
+					{ knex: db, schema },
+					'ada@example.com',
+					undefined,
+				)).resolves.toStrictEqual({
+					public_registration_role: null,
+					public_registration_verify_email: true,
+					public_registration_email_filter: {
+						email_verified: { _eq: true },
+					},
+				});
+			});
+
+			it('refuses an address the filter leaves out', async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta({
+						public_registration: true,
+						public_registration_email_filter: {
+							email: { _ends_with: '@allowed.com' },
+						},
+					}, { scopedCacheFingerprints: [] }));
+
+				await expect(readAddressRegistrationOrRefuse(
+					{ knex: db, schema },
+					'ada@example.com',
+					undefined,
+				)).rejects.toStrictEqual(
+					new ForbiddenError({ reason: 'Invalid payload' }),
+				);
 			});
 		});
 

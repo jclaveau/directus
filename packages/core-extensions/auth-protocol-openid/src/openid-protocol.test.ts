@@ -112,7 +112,6 @@ beforeEach(() => {
 				return callbackUrls[flowPurpose];
 			},
 			getConfigFromEnv: vi.fn(),
-			isEmailUnverified: vi.fn(() => false),
 			resolveSsoIdentity: vi.fn(async () => ({ id: 'identity-1' })),
 			updateIdentityAuthData: vi.fn(),
 		},
@@ -660,17 +659,6 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 
 		expect(fakeClient.userinfo).not.toHaveBeenCalled();
 
-		expect(fakeContext.auth.isEmailUnverified).toHaveBeenCalledExactlyOnceWith(
-			{
-				provider: 'oidc',
-				issuerUrl: 'https://idp.example.com',
-				clientId: 'client-id',
-				clientSecret: 'secret',
-				allowPublicRegistration: true,
-			},
-			true,
-		);
-
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
 			{
@@ -678,7 +666,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 				provider: 'oidc',
 				identifier: 'Ada',
 				email: 'ada@example.com',
-				emailUnverified: false,
+				requireVerifiedEmail: true,
 				emailVerifiedClaim: true,
 				userInfo: {
 					sub: 'Ada',
@@ -763,8 +751,6 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			address: { country: 'UK' },
 		});
 
-		fakeContext.auth.isEmailUnverified.mockReturnValue(true);
-
 		await new OpenIDAuthProtocol(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
 			{
@@ -795,7 +781,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 				provider: 'oidc',
 				identifier: 'Ada',
 				email: 'ada@example.com',
-				emailUnverified: true,
+				requireVerifiedEmail: true,
 				userInfo: {
 					'sub': 'Ada',
 					'email': 'ada@example.com',
@@ -1013,11 +999,10 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			'[openid:oidc] Failed to find user identifier for provider "oidc"',
 		);
 
-		expect(fakeContext.auth.isEmailUnverified).not.toHaveBeenCalled();
 		expect(fakeContext.auth.resolveSsoIdentity).not.toHaveBeenCalled();
 	});
 
-	test('no email is never unverified (8E)', async () => {
+	test('hands a profile without an email, and the opt out', async () => {
 		fakeClient.callback.mockResolvedValue({ claims: () => ({ sub: 'Ada' }) });
 
 		await new OpenIDAuthProtocol(
@@ -1027,23 +1012,38 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 				issuerUrl: 'https://idp.example.com',
 				clientId: 'client-id',
 				clientSecret: 'secret',
+				requireVerifiedEmail: false,
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
 			{ purpose: 'register', linkUserId: null },
 		);
 
-		expect(fakeContext.auth.isEmailUnverified).not.toHaveBeenCalled();
-
-		expect(
-			fakeContext.auth.resolveSsoIdentity.mock.calls[0][1].emailUnverified,
-		).toBe(false);
+		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
+			{ knex: 'knex-handle', schema: 'schema-handle' },
+			expect.objectContaining({
+				identifier: 'Ada',
+				email: undefined,
+				requireVerifiedEmail: false,
+				emailVerifiedClaim: undefined,
+			}),
+			{ purpose: 'register', linkUserId: null },
+		);
 	});
 
-	test('an unverified email identifier logs no one in', async () => {
-		fakeContext.auth.isEmailUnverified.mockReturnValue(true);
+	// Refused, unverified, by the identity lookup
+	test('an email standing in for the identifier goes with its claim', async () => {
+		fakeClient.callback.mockResolvedValue({
+			claims: () => {
+				return {
+					sub: 'Ada',
+					email: 'ada@example.com',
+					email_verified: false,
+				};
+			},
+		});
 
-		await expect(new OpenIDAuthProtocol(
+		await new OpenIDAuthProtocol(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
 			{
 				provider: 'oidc',
@@ -1055,14 +1055,18 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
 			{ purpose: 'login', linkUserId: null },
-		)).rejects.toThrow(new InvalidCredentialsError());
-
-		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
-			'[openid:oidc] Unverified email can\'t be the identifier for provider'
-				+ ' "oidc"',
 		);
 
-		expect(fakeContext.auth.resolveSsoIdentity).not.toHaveBeenCalled();
+		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
+			{ knex: 'knex-handle', schema: 'schema-handle' },
+			expect.objectContaining({
+				identifier: 'ada@example.com',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: false,
+			}),
+			{ purpose: 'login', linkUserId: null },
+		);
 	});
 
 	test('an invalid grant turns into an invalid token error', async () => {

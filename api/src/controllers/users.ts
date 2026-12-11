@@ -3,12 +3,12 @@ import {
 	ForbiddenError,
 	InvalidCredentialsError,
 	InvalidPayloadError,
-	InvalidTokenError,
 	isDirectusError,
 } from '@directus/errors';
 import type { PrimaryKey, RegisterUserInput } from '@directus/types';
 import express from 'express';
 import Joi from 'joi';
+import checkAuthRateLimit from '../middleware/rate-limiter-auth.js';
 import checkRateLimit, {
 	checkRegistrationCallbackLimit,
 } from '../middleware/rate-limiter-registration.js';
@@ -19,12 +19,13 @@ import { scopedCachePurgeEnabled } from '../scoped-cache/index.js';
 import { AuthenticationService } from '../services/authentication.js';
 import { refuseStaleReauthentication } from '../auth/utils/reauthentication.js';
 import getDatabase from '../database/index.js';
+import { AddressProofsService } from '../services/address-proofs.js';
 import { MetaService } from '../services/meta.js';
 import { TFAService } from '../services/tfa.js';
+import { UserEmailsService } from '../services/user-emails.js';
 import { UserIdentitiesService } from '../services/user-identities.js';
 import { UsersService } from '../services/users.js';
 import { findAuthProtocol } from '../auth/protocol-registry.js';
-import { EMAIL_IDENTITY_KIND } from '../auth/utils/user-identities.js';
 import asyncHandler from '../utils/async-handler.js';
 import { getAuthProviders } from '../utils/get-auth-providers.js';
 import { mutationBatchingFromQuery } from '../utils/mutation-batching-from-query.js';
@@ -312,98 +313,37 @@ router.delete(
 	respond,
 );
 
-const addIdentitySchema = Joi.object({
-	kind: Joi.string().valid(EMAIL_IDENTITY_KIND)
+const addAddressSchema = Joi.object<{
+	address: string;
+	verification_url?: string;
+}>({
+	address: Joi.string().email()
 		.required(),
-	value: Joi.string().email()
-		.required(),
-	password: Joi.any().forbidden()
-		.messages({
-			'any.unknown': 'An identity takes no password: PATCH /users/me sets it',
-		}),
 	verification_url: Joi.string().uri(),
 });
 
 /**
- * Point 6 C: an identity is added, never rewritten. An email identity
- * starts unverified, its address mailed a token only when
- * EMAIL_VERIFICATION_ON_IDENTITY_ADD is true (point 29.1 A), linking to
- * `verification_url` when given (point 132 A).
+ * 179.1 A: mails the address a link to `verification_url` when given (point
+ * 132 A), and writes no row: the click does. An address the account holds
+ * unverified is mailed again.
  */
 router.post(
-	'/me/identities',
-	asyncHandler(async (req, res, next) => {
-		if (!req.accountability?.user) {
-			throw new InvalidCredentialsError();
-		}
-
-		const { error, value } = addIdentitySchema.validate(req.body);
-
-		if (error) {
-			throw new InvalidPayloadError({ reason: error.message });
-		}
-
-		const identitiesService = new UserIdentitiesService({
-			accountability: req.accountability,
-			schema: req.schema,
-		});
-
-		const identityId = await identitiesService.addEmailIdentity(
-			req.accountability.user,
-			value.value,
-			value.verification_url ?? null,
-		);
-
-		// Point 23 A: the row, as the user may read it
-		try {
-			const identityRow = await identitiesService.readOne(identityId);
-			res.locals['payload'] = { data: identityRow };
-		}
-		catch (error: any) {
-			if (!isDirectusError(error, ErrorCode.Forbidden)) {
-				throw error;
-			}
-
-			res.locals['payload'] = { data: { id: identityId } };
-		}
-
-		return next();
-	}),
-	respond,
-);
-
-const verificationTokenSchema = Joi.string();
-
-const requestVerificationSchema = Joi.object({
-	verification_url: Joi.string().uri(),
-});
-
-/**
- * Point 20 A: mails a token verifying an unverified email identity, under
- * the account's login attempts. Point 132 A: the mail links to the
- * `verification_url` of the body when given, a front-end page sending the
- * token to `GET /users/identities/verify-email`.
- */
-router.post(
-	'/me/identities/:identity/verify',
+	'/me/emails',
 	asyncHandler(async (req, _res, next) => {
 		if (!req.accountability?.user) {
 			throw new InvalidCredentialsError();
 		}
 
-		const { error, value } = requestVerificationSchema.validate(req.body);
+		const { address, verification_url }
+			= validateBody(addAddressSchema, req.body);
 
-		if (error) {
-			throw new InvalidPayloadError({ reason: error.message });
-		}
-
-		await new UserIdentitiesService({
+		await new AddressProofsService({
 			accountability: req.accountability,
 			schema: req.schema,
-		}).requestIdentityVerification(
+		}).requestAddress(
 			req.accountability.user,
-			req.params['identity']!,
-			value?.verification_url ?? null,
+			address,
+			verification_url ?? null,
 		);
 
 		return next();
@@ -411,18 +351,24 @@ router.post(
 	respond,
 );
 
-/** Point 20 A: the mailed token comes back, verifying its address */
-router.get(
-	'/identities/verify-email',
-	asyncHandler(async (req, _res, next) => {
-		const { error, value } = verificationTokenSchema.validate(req.query['token']);
+const pendingMoveSchema = Joi.object<{ pending: string }>({
+	pending: Joi.string().required(),
+});
 
-		if (error) {
-			throw new InvalidTokenError();
+/** 173.1 A: the address a link or an add proved leaves its account for mine */
+router.post(
+	'/me/emails/move',
+	asyncHandler(async (req, _res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
 		}
 
-		await new UserIdentitiesService({ accountability: null, schema: req.schema })
-			.verifyEmailIdentity(value);
+		const { pending } = validateBody(pendingMoveSchema, req.body);
+
+		await new AddressProofsService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).moveAddress(pending);
 
 		return next();
 	}),
@@ -430,22 +376,116 @@ router.get(
 );
 
 router.patch(
-	'/me/identities/:identity',
+	'/me/emails/:email',
 	asyncHandler(async (req, _res, next) => {
 		if (!req.accountability?.user) {
 			throw new InvalidCredentialsError();
 		}
 
-		const service = new UserIdentitiesService({
+		await new UserEmailsService({
 			accountability: req.accountability,
 			schema: req.schema,
-		});
-
-		await service.updateAccountIdentity(
+		}).updateAccountEmail(
 			req.accountability.user,
-			req.params['identity']!,
+			req.params['email']!,
 			req.body ?? {},
 		);
+
+		return next();
+	}),
+	respond,
+);
+
+router.delete(
+	'/me/emails/:email',
+	asyncHandler(async (req, _res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
+		}
+
+		await new UserEmailsService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).removeAccountEmail(req.accountability.user, req.params['email']!);
+
+		return next();
+	}),
+	respond,
+);
+
+const verifyAddressSchema = Joi.object<{ token: string; password?: string }>({
+	token: Joi.string().required(),
+	password: Joi.string(),
+});
+
+/**
+ * 185 A: the token a link mailed verifies its address, for the account's
+ * session or its password
+ */
+router.post(
+	'/emails/verify',
+	checkAuthRateLimit,
+	asyncHandler(async (req, _res, next) => {
+		const { token, password } = validateBody(verifyAddressSchema, req.body);
+
+		await new AddressProofsService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).verifyAddress(token, password ?? null);
+
+		return next();
+	}),
+	respond,
+);
+
+const pendingAddressSchema = Joi.object<{ pending: string; password?: string }>({
+	pending: Joi.string().required(),
+	password: Joi.string(),
+});
+
+/**
+ * 173.1 A: the account holding the proven address logs in to keep it, the SSO
+ * identity that proved it joining
+ */
+router.post(
+	'/emails/claim',
+	checkAuthRateLimit,
+	asyncHandler(async (req, _res, next) => {
+		const { pending, password } = validateBody(pendingAddressSchema, req.body);
+
+		await new AddressProofsService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).claimAddress(pending, password ?? null);
+
+		return next();
+	}),
+	respond,
+);
+
+/** 186: an admin adds an address, its owner proves it by the mailed link */
+router.post(
+	'/:pk/emails',
+	asyncHandler(async (req, _res, next) => {
+		if (req.accountability?.admin !== true) {
+			throw new ForbiddenError();
+		}
+
+		const { address, verification_url }
+			= validateBody(addAddressSchema, req.body);
+
+		const userId = req.params['pk']!;
+
+		// An unknown account is refused before a mail leaves
+		await new UsersService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).readOne(userId, { fields: ['id'] });
+
+		await new AddressProofsService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).requestAddress(userId, address, verification_url ?? null);
 
 		return next();
 	}),
@@ -671,19 +711,24 @@ router.post(
 	respond,
 );
 
-router.get(
-	'/register/verify-email',
-	asyncHandler(async (req, res, _next) => {
-		const { error, value } = verificationTokenSchema.validate(req.query['token']);
+/**
+ * 173.1 A, 187 A: a new account for the one who proved an address an account
+ * holds unverified
+ */
+router.post(
+	'/register/pending',
+	checkRateLimit,
+	asyncHandler(async (req, res, next) => {
+		const { pending, password } = validateBody(pendingAddressSchema, req.body);
 
-		if (error) {
-			throw new InvalidTokenError();
-		}
+		const userId = await new AddressProofsService({
+			accountability: null,
+			schema: req.schema,
+		}).registerAddress(pending, password ?? null);
 
-		const service = new UsersService({ accountability: null, schema: req.schema });
-		const id = await service.verifyRegistration(value);
+		res.locals['payload'] = { data: { id: userId } };
 
-		return res.redirect(`/admin/users/${id}`);
+		return next();
 	}),
 	respond,
 );
@@ -721,6 +766,16 @@ export function mountLinkAndRegisterRouters(): void {
 			router.use(mountPath, identityRouter);
 		}
 	}
+}
+
+function validateBody<T>(bodySchema: Joi.ObjectSchema<T>, body: unknown): T {
+	const { error, value } = bodySchema.validate(body ?? {});
+
+	if (error) {
+		throw new InvalidPayloadError({ reason: error.message });
+	}
+
+	return value;
 }
 
 export default router;

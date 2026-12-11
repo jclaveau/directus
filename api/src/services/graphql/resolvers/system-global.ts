@@ -27,6 +27,7 @@ import { getIPFromReq } from '../../../utils/get-ip-from-req.js';
 import { getSecret } from '../../../utils/get-secret.js';
 import isDirectusJWT from '../../../utils/is-directus-jwt.js';
 import { verifyAccessJWT } from '../../../utils/jwt.js';
+import { AddressProofsService } from '../../address-proofs.js';
 import { AuthenticationService } from '../../authentication.js';
 import {
 	refuseStaleReauthentication,
@@ -519,10 +520,22 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 			type: GraphQLBoolean,
 			args: {
 				token: new GraphQLNonNull(GraphQLString),
+				password: GraphQLString,
 			},
-			resolve: async (_, args) => {
-				const service = new UsersService({ accountability: null, schema: gql.schema });
-				await service.verifyRegistration(args.token);
+			resolve: async (_, args, { req }) => {
+				const ip = req
+					? getIPFromReq(req)
+					: null;
+
+				if (ip) {
+					await rateLimiter.consume(ip);
+				}
+
+				await new AddressProofsService({
+					accountability: gql.accountability,
+					schema: gql.schema,
+				}).verifyAddress(args.token, args.password ?? null);
+
 				return true;
 			},
 		},

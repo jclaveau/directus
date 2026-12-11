@@ -32,7 +32,7 @@ export async function fetchDynamicVariableData(options: FetchDynamicVariableCont
 					fields: toUserReadFields(fields),
 				});
 
-				return withVerifiedEmail(userRow, fields);
+				return withVerifiedAddress(userRow, fields);
 			},
 		);
 	}
@@ -98,36 +98,36 @@ export async function fetchDynamicVariableData(options: FetchDynamicVariableCont
 }
 
 /**
- * 94 A: `$CURRENT_USER.identities.verified_email` is no column. It is the
- * identity's email while the identity is verified, else null, so an `_in`
- * filter on it matches only the addresses the user proved.
+ * 94 A: `$CURRENT_USER.emails.verified_address` is no column. It is the
+ * address while it is verified, else null, so an `_in` filter on it matches only
+ * the addresses the user proved.
  */
-const VERIFIED_EMAIL_FIELD = 'identities.verified_email';
+const VERIFIED_ADDRESS_FIELD = 'emails.verified_address';
 
 function toUserReadFields(fields: string[]): string[] {
-	if (!fields.includes(VERIFIED_EMAIL_FIELD)) {
+	if (!fields.includes(VERIFIED_ADDRESS_FIELD)) {
 		return fields;
 	}
 
-	const readFields = fields.filter((field) => field !== VERIFIED_EMAIL_FIELD);
+	const readFields = fields.filter((field) => field !== VERIFIED_ADDRESS_FIELD);
 
-	return [...new Set([...readFields, 'identities.email', 'identities.verified'])];
+	return [...new Set([...readFields, 'emails.address', 'emails.verified'])];
 }
 
-function withVerifiedEmail(
+function withVerifiedAddress(
 	userRow: Record<string, any>,
 	fields: string[],
 ): Record<string, any> {
-	const identityRows = userRow['identities'];
+	const addressRows = userRow['emails'];
 
-	if (!fields.includes(VERIFIED_EMAIL_FIELD) || !Array.isArray(identityRows)) {
+	if (!fields.includes(VERIFIED_ADDRESS_FIELD) || !Array.isArray(addressRows)) {
 		return userRow;
 	}
 
 	// In place: the row carries the read meta the scoped cache tags with
-	for (const identityRow of identityRows) {
-		identityRow.verified_email = identityRow.verified
-			? (identityRow.email ?? null)
+	for (const addressRow of addressRows) {
+		addressRow.verified_address = addressRow.verified
+			? (addressRow.address ?? null)
 			: null;
 	}
 

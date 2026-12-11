@@ -1,28 +1,26 @@
 import { expect, test } from 'vitest';
 import {
 	describeUnverifiableEmail,
-	isEmailUnverified,
+	isEmailVouched,
 } from './verified-email.js';
 
 test.each([
-	[{}, true, false],
-	[{}, 'true', false],
-	[{}, false, true],
-	[{}, 'false', true],
-	[{}, undefined, true],
-	[{ requireVerifiedEmail: true }, undefined, true],
-	[{ requireVerifiedEmail: false }, undefined, false],
-	[{ requireVerifiedEmail: false }, false, false],
-])(
-	'a provider configured %j sees the flag %j as unverified: %s',
-	(providerConfig, verifiedFlag, isUnverified) => {
-		expect(isEmailUnverified(providerConfig, verifiedFlag)).toBe(isUnverified);
-	},
-);
+	[true, true],
+	['true', true],
+	[false, false],
+	['false', false],
+	['TRUE', false],
+	[1, false],
+	[null, false],
+	[undefined, false],
+])('the flag %j vouches for the email: %s', (verifiedFlag, isVouched) => {
+	expect(isEmailVouched(verifiedFlag)).toBe(isVouched);
+});
 
 test.each([
 	[{ protocol: 'openid' }],
 	[{ protocol: 'oauth2', emailVerifiedKey: 'verified' }],
+	[{ protocol: 'oauth2', emailsUrl: 'https://api.github.com/user/emails' }],
 	[{ protocol: 'oauth2', requireVerifiedEmail: false }],
 	[{ protocol: 'saml', requireVerifiedEmail: false }],
 	[{ protocol: 'ldap', requireVerifiedEmail: false }],

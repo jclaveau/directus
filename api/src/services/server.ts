@@ -30,6 +30,13 @@ import { responseCacheWanted } from '../cache-settings.js';
 const env = useEnv();
 const logger = useLogger();
 
+/** `"Scalabus" <hello@proton.me>` → `hello@proton.me` */
+function readContactAddress(mailSender: unknown): string | null {
+	const senderText = String(mailSender ?? '');
+
+	return /<([^>]+)>/.exec(senderText)?.[1] ?? (senderText || null);
+}
+
 export class ServerService {
 	knex: Knex;
 	accountability: Accountability | null;
@@ -70,6 +77,7 @@ export class ServerService {
 		});
 
 		info['project'] = projectInfo;
+		info['contactAddress'] = readContactAddress(env['EMAIL_FROM']);
 
 		if (this.accountability?.user) {
 			if (env['RATE_LIMITER_ENABLED']) {

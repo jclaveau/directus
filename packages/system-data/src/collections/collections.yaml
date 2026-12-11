@@ -21,6 +21,10 @@ data:
     note: $t:directus_collection.directus_activity
     accountability: null
 
+  - collection: directus_auth_events
+    accountability: null
+    note: $t:directus_collection.directus_auth_events
+
   - collection: directus_collections
     icon: database
     note: $t:directus_collection.directus_collections
@@ -78,10 +82,6 @@ data:
 
   - collection: directus_user_emails
     note: $t:directus_collection.directus_user_emails
-
-  - collection: directus_auth_events
-    accountability: null
-    note: $t:directus_collection.directus_auth_events
 
   - collection: directus_user_identities
     note: $t:directus_collection.directus_user_identities

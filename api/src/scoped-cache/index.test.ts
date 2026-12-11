@@ -6448,16 +6448,16 @@ describe('ScopedCacheReadPlan.fieldsByCollection', () => {
 		]));
 	});
 
-	it('names the identities\' email a users search matches (113 A)', () => {
+	it('names the addresses a users search matches (113 A)', () => {
 		const schema = new SchemaBuilder()
 			.collection('directus_users', (c) => {
 				c.field('id').id();
 				c.field('first_name').string();
-				c.field('identities').o2m('directus_user_identities', 'user');
+				c.field('emails').o2m('directus_user_emails', 'user');
 			})
-			.collection('directus_user_identities', (c) => {
+			.collection('directus_user_emails', (c) => {
 				c.field('id').id();
-				c.field('email').string();
+				c.field('address').string();
 			})
 			.build();
 
@@ -6475,11 +6475,11 @@ describe('ScopedCacheReadPlan.fieldsByCollection', () => {
 		} as unknown as AST, []);
 
 		expect(plan.fieldsByCollection()).toEqual(new Map([
-			['directus_users', ['first_name', 'id', 'identities']],
-			['directus_user_identities', ['email', 'user']],
+			['directus_users', ['emails', 'first_name', 'id']],
+			['directus_user_emails', ['address', 'user']],
 		]));
 
-		expect([...plan.beyondNestedRows]).toContain('directus_user_identities');
+		expect([...plan.beyondNestedRows]).toContain('directus_user_emails');
 	});
 
 	it('names every column a nested node\'s deep search can match', () => {

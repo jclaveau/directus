@@ -687,6 +687,22 @@ describe('Services / Shares', () => {
 			expect(first?.template?.data['html']).toContain(
 				'Ada Lovelace has invited you',
 			);
+
+			expect(readOne.mock.calls[1]).toStrictEqual(['user-1', {
+				fields: [
+					'first_name',
+					'last_name',
+					'emails.address',
+					'emails.primary',
+					'emails.date_created',
+					'emails.id',
+					'identities.kind',
+					'identities.value',
+					'identities.date_created',
+					'identities.id',
+					'id',
+				],
+			}]);
 		});
 
 		it('logs an invite mail that fails to send', async () => {

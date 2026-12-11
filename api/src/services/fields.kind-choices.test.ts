@@ -44,7 +44,6 @@ test('readOne lists in kind a provider added after module load', async () => {
 			meta: {
 				options: {
 					choices: [
-						{ text: '$t:email', value: 'email' },
 						{ text: 'Google', value: 'google' },
 					],
 				},

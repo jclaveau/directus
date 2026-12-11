@@ -10,27 +10,33 @@ import {
 import type { SchemaOverview } from '@directus/types';
 import { validatePayload } from '@directus/utils';
 import type { Knex } from 'knex';
-import { getCache } from '../../cache.js';
 import emitter from '../../emitter.js';
 import { useLogger } from '../../logger/index.js';
-import { UserIdentitiesService } from '../../services/user-identities.js';
+import { recordAuthEvents } from '../../services/auth-events.js';
+import { SettingsService } from '../../services/settings.js';
+import { systemIdentitiesService } from '../../services/user-identities.js';
 import {
+	type PublicRegistrationSettings,
 	readPublicRegistrationOrRefuse,
 	UsersService,
 } from '../../services/users.js';
 import type { IdentityLookupOptions, UserIdentity } from '../../types/index.js';
 import { omit } from '../../utils/lodash-es-used.js';
-import {
-	flushResponseCacheAfterCommit,
-} from '../../utils/clear-caches-after-commit.js';
 import { transaction } from '../../utils/transaction.js';
 import {
 	fetchIdentityByKindValue,
 	fetchIdentityById,
 	IDENTITIES_COLLECTION,
-	EMAIL_IDENTITY_KIND,
 } from './user-identities.js';
+import { AddressNotSentError, AddressNotVouchedError } from './address-errors.js';
+import {
+	claimHeldAddress,
+	describeHeldAddress,
+	mailLinkedIdentity,
+	writeProvenAddress,
+} from './proven-addresses.js';
 import { readReauthenticationTtl } from './reauthentication.js';
+import { fetchEmailByAddress } from './user-emails.js';
 import { isEmailVouched } from './verified-email.js';
 
 /**
@@ -61,14 +67,11 @@ export type SsoProfile = {
 	identifier: string;
 	email: string | undefined;
 	/**
-	 * The email can't create an account: unverified, and the provider requires
-	 * a verified one
+	 * `AUTH_<P>_REQUIRE_VERIFIED_EMAIL`: a login bringing no address its
+	 * provider verified is refused (181 A)
 	 */
-	emailUnverified: boolean;
-	/**
-	 * The provider's raw email-verified claim, absent when it sends none: the
-	 * register email filter reads it as `email_verified` (81 C)
-	 */
+	requireVerifiedEmail: boolean;
+	/** The provider's raw email-verified claim, absent when it sends none */
 	emailVerifiedClaim?: unknown;
 	userInfo: Record<string, unknown> | null;
 	/**
@@ -143,9 +146,10 @@ export async function reauthenticateSsoIdentity(
 	ssoProfile: SsoProfile,
 	reauthenticateUserId: string,
 ): Promise<UserIdentity> {
-	const knownIdentity = await loginSsoIdentity(context, ssoProfile);
+	// Never joined to an account by its address: the proof is one it holds
+	const storedIdentity = await fetchSsoIdentity(context, ssoProfile);
 
-	if (knownIdentity.user !== reauthenticateUserId) {
+	if (storedIdentity?.user !== reauthenticateUserId) {
 		useLogger().warn(
 			`${ssoProfile.logPrefix} The identity is not one of the account`
 			+ ` ${JSON.stringify(reauthenticateUserId)}`,
@@ -153,6 +157,8 @@ export async function reauthenticateSsoIdentity(
 
 		throw new InvalidCredentialsError();
 	}
+
+	const knownIdentity = await loginSsoIdentity(context, ssoProfile);
 
 	if (ssoProfile.authTime === undefined) {
 		// TODO(#772): untested whether Google sends auth_time for max_age=0
@@ -177,60 +183,109 @@ export async function reauthenticateSsoIdentity(
 }
 
 /**
- * Point 26 C: the login callback finds the identity, and never writes one.
+ * 177.2 A, 181 A: the address a login proves, the one its provider verified.
+ * An unverified address counts as none, and none is refused while the
+ * provider's REQUIRE_VERIFIED_EMAIL is on, its default.
  *
- * @throws InvalidCredentialsError when no account holds the identity
+ * @throws AddressNotSentError when the provider sends no address
+ * @throws AddressNotVouchedError when it sends one it did not verify
+ */
+async function readProvenAddress(
+	context: SsoContext,
+	ssoProfile: SsoProfile,
+): Promise<string | null> {
+	const { provider, email } = ssoProfile;
+
+	if (email && isEmailVouched(ssoProfile.emailVerifiedClaim)) {
+		return email;
+	}
+
+	if (!ssoProfile.requireVerifiedEmail) {
+		return null;
+	}
+
+	if (!email) {
+		useLogger().warn(
+			`${ssoProfile.logPrefix} Provider ${JSON.stringify(provider)} sent no`
+			+ ` email for the scope ${JSON.stringify(ssoProfile.scope)}`,
+		);
+
+		throw new AddressNotSentError({ provider });
+	}
+
+	const settings = await new SettingsService(context)
+		.readSingleton({ fields: ['public_registration'] });
+
+	throw new AddressNotVouchedError({
+		provider,
+		address: email,
+		publicRegistration: Boolean(settings['public_registration']),
+	});
+}
+
+/**
+ * Point 26 C: the login callback finds the identity. 173.2.1 A: one no account
+ * holds joins the account holding its address.
+ *
+ * @throws InvalidCredentialsError when no account holds the identity nor its
+ * address
+ * @throws AddressOnOtherAccountError when the account holds it unverified
  */
 export async function loginSsoIdentity(
 	context: SsoContext,
 	ssoProfile: SsoProfile,
 ): Promise<UserIdentity> {
-	const knownIdentity = await fetchIdentityByKindValue(
-		context.knex,
-		ssoProfile.provider,
-		ssoProfile.identifier,
-	);
+	const provenAddress = await readProvenAddress(context, ssoProfile);
 
-	if (!knownIdentity) {
-		useLogger().warn(
-			`${ssoProfile.logPrefix} No user holds this identity of provider`
-			+ ` ${JSON.stringify(ssoProfile.provider)}`,
+	const knownIdentity = await fetchSsoIdentity(context, ssoProfile);
+
+	if (knownIdentity) {
+		return await updateSsoIdentity(
+			context,
+			ssoProfile,
+			knownIdentity,
+			provenAddress,
 		);
-
-		throw new InvalidCredentialsError();
 	}
 
-	return await updateSsoIdentity(context, ssoProfile, knownIdentity);
+	const joinedIdentity = await joinAccountByAddress(
+		context,
+		ssoProfile,
+		provenAddress,
+	);
+
+	if (joinedIdentity) {
+		return joinedIdentity;
+	}
+
+	useLogger().warn(
+		`${ssoProfile.logPrefix} No user holds this identity of provider`
+		+ ` ${JSON.stringify(ssoProfile.provider)}`,
+	);
+
+	throw new InvalidCredentialsError();
 }
 
 /**
- * Point 5 A: a link adds its own identity to the session's account, and only
- * it. Point 25 A: `auth.update` runs, the role aside (21 A).
+ * Point 5 A: a link adds its identity to the session's account, with the
+ * address it proves (168 A). Point 25 A: `auth.update` runs, the role aside
+ * (21 A).
  *
  * @throws UserSuspendedError when the account is not active (point 38 A)
  * @throws RecordNotUniqueError when another account holds the identity
+ * @throws AddressOnOtherAccountError when another account holds the address
  */
 export async function linkSsoIdentity(
 	context: SsoContext,
 	ssoProfile: SsoProfile,
 	linkUserId: string,
 ): Promise<UserIdentity> {
-	const linkUser: { status: string } | undefined = await context.knex
-		.select('status')
-		.from('directus_users')
-		.where('id', linkUserId)
-		.first();
-
 	// The session's access token outlives a suspension, as the link cookie does
-	if (linkUser?.status !== 'active') {
-		throw new UserSuspendedError();
-	}
+	await refuseInactiveUser(context, linkUserId);
 
-	const knownIdentity = await fetchIdentityByKindValue(
-		context.knex,
-		ssoProfile.provider,
-		ssoProfile.identifier,
-	);
+	const provenAddress = await readProvenAddress(context, ssoProfile);
+
+	const knownIdentity = await fetchSsoIdentity(context, ssoProfile);
 
 	if (knownIdentity && knownIdentity.user !== linkUserId) {
 		throw new RecordNotUniqueError({
@@ -240,45 +295,51 @@ export async function linkSsoIdentity(
 		});
 	}
 
-	if (knownIdentity) {
-		return await updateSsoIdentity(context, ssoProfile, knownIdentity);
+	const addressRow = provenAddress === null
+		? undefined
+		: await fetchEmailByAddress(context.knex, provenAddress);
+
+	if (addressRow && addressRow.user !== linkUserId) {
+		if (addressRow.verified) {
+			throw await describeHeldAddress(context, addressRow);
+		}
+
+		throw await claimHeldAddress(context, addressRow, {
+			moveTo: linkUserId,
+			canRegister: false,
+			identity: { kind: ssoProfile.provider, value: ssoProfile.identifier },
+		});
 	}
 
-	const updatedPayload = await emitAuthUpdate(context, ssoProfile);
+	if (knownIdentity) {
+		return await updateSsoIdentity(
+			context,
+			ssoProfile,
+			knownIdentity,
+			provenAddress,
+		);
+	}
 
-	const linkedIdentity = await transaction(context.knex, async (trx) => {
-		const trxContext = { knex: trx, schema: context.schema };
-
-		const identityId = await systemIdentitiesService(trxContext).createOne({
-			user: linkUserId,
-			kind: ssoProfile.provider,
-			value: ssoProfile.identifier,
-			verified: true,
-			primary: false,
-			email: toVouchedEmail(ssoProfile),
-			auth_data: (updatedPayload['auth_data'] ?? null) as
-				UserIdentity['auth_data'],
-			user_info: toStoredUserInfo(ssoProfile.userInfo),
-			scope: ssoProfile.scope,
-		});
-
-		await updateUserFields(trxContext, linkUserId, updatedPayload, false);
-
-		return (await fetchIdentityById(trx, identityId as string))!;
+	return await transaction(context.knex, async (trx) => {
+		return await createAccountIdentity(
+			{ knex: trx, schema: context.schema },
+			ssoProfile,
+			linkUserId,
+			provenAddress,
+		);
 	});
-
-	return linkedIdentity;
 }
 
 /**
- * Point 31 B: the register callback creates the account and its first
- * identity, the provider's, and no email identity (2 A).
+ * Point 31 B: the register callback creates the account, its first identity,
+ * the provider's, and the address it proved. 173.2.1 A: an address another
+ * account holds logs in to that account.
  *
  * @throws ForbiddenError when public registration is closed for the provider,
  * or the address fails `public_registration_email_filter`
- * @throws InvalidCredentialsError when the provider's email is unverified
- * @throws InvalidProviderError when the identity or the provider's email is
- * held by another account
+ * @throws AddressOnOtherAccountError when an account holds the address
+ * unverified
+ * @throws InvalidProviderError when another account holds the identity
  */
 export async function registerSsoAccount(
 	context: SsoContext,
@@ -291,64 +352,39 @@ export async function registerSsoAccount(
 		ssoProfile.allowPublicRegistration,
 	);
 
-	if (ssoProfile.emailUnverified) {
+	const provenAddress = await readProvenAddress(context, ssoProfile);
+
+	if (await fetchSsoIdentity(context, ssoProfile)) {
 		logger.warn(
-			`${ssoProfile.logPrefix} Unverified email can't create a user for provider`
-			+ ` ${JSON.stringify(ssoProfile.provider)}`,
-		);
-
-		throw new InvalidCredentialsError();
-	}
-
-	// Point 33 A: the role mapping, then the provider's default role, then the
-	// public registration role
-	const createPayload = {
-		...ssoProfile.createPayload,
-		role: ssoProfile.createPayload['role'] ?? settings.public_registration_role,
-	};
-
-	const createdPayload: Record<string, unknown> = await emitter.emitFilter(
-		'auth.create',
-		createPayload,
-		ssoProfile.hookMeta,
-		{ database: context.knex, schema: context.schema, accountability: null },
-	);
-
-	const createdEmail = createdPayload['email'];
-
-	const accountEmail = typeof createdEmail === 'string' && createdEmail !== ''
-		? createdEmail
-		: null;
-
-	const emailFilter = settings.public_registration_email_filter;
-
-	// Point 2 A: the filter the email register applies, on the address that
-	// lands on the account; 81 C: and whether the provider proved it
-	const filteredInput = {
-		email: accountEmail,
-		email_verified: isEmailVouched(ssoProfile.emailVerifiedClaim),
-	};
-
-	if (emailFilter && validatePayload(emailFilter, filteredInput).length !== 0) {
-		throw new ForbiddenError({ reason: 'Invalid payload' });
-	}
-
-	// Never added to the account holding the email, by email match alone
-	const isEmailHeld = accountEmail !== null
-		&& await fetchIdentityByKindValue(
-			context.knex,
-			EMAIL_IDENTITY_KIND,
-			accountEmail,
-		);
-
-	if (isEmailHeld) {
-		logger.warn(
-			`${ssoProfile.logPrefix} Failed to register user. Email held by another user`
-			+ ` for provider ${JSON.stringify(ssoProfile.provider)}`,
+			`${ssoProfile.logPrefix} Failed to register user. User not unique`,
 		);
 
 		throw new InvalidProviderError();
 	}
+
+	const joinedIdentity = await joinAccountByAddress(
+		context,
+		ssoProfile,
+		provenAddress,
+	);
+
+	if (joinedIdentity) {
+		return joinedIdentity;
+	}
+
+	const createdPayload = await buildRegisteredAccount(
+		context,
+		ssoProfile,
+		settings,
+		provenAddress,
+	);
+
+	const createdEmail = createdPayload['email'];
+
+	// The hook's address is trusted as the provider's verified one is
+	const accountAddress = typeof createdEmail === 'string' && createdEmail !== ''
+		? createdEmail
+		: null;
 
 	const identityValue = typeof createdPayload['external_identifier'] === 'string'
 		? createdPayload['external_identifier']
@@ -356,21 +392,22 @@ export async function registerSsoAccount(
 
 	try {
 		return await transaction(context.knex, async (trx) => {
-			const userId = await new UsersService({ knex: trx, schema: context.schema })
-				.createOne({
-					...omit(createdPayload, IDENTITY_PAYLOAD_KEYS),
-					identities: [{
-						kind: ssoProfile.provider,
-						value: identityValue,
-						verified: true,
-						primary: true,
-						email: accountEmail,
-						auth_data: (createdPayload['auth_data'] ?? null) as
-							UserIdentity['auth_data'],
-						user_info: toStoredUserInfo(ssoProfile.userInfo),
-						scope: ssoProfile.scope,
-					}],
-				});
+			const trxContext = { knex: trx, schema: context.schema };
+
+			const userId = await new UsersService(trxContext).createOne({
+				...omit(createdPayload, IDENTITY_PAYLOAD_KEYS),
+				...accountAddress !== null && {
+					emails: [{ address: accountAddress, primary: true, verified: true }],
+				},
+				identities: [{
+					kind: ssoProfile.provider,
+					value: identityValue,
+					auth_data: (createdPayload['auth_data'] ?? null) as
+						UserIdentity['auth_data'],
+					user_info: toStoredUserInfo(ssoProfile.userInfo),
+					scope: ssoProfile.scope,
+				}],
+			}) as string;
 
 			const createdIdentity = await fetchIdentityByKindValue(
 				trx,
@@ -384,7 +421,21 @@ export async function registerSsoAccount(
 				);
 			}
 
-			return createdIdentity;
+			if (accountAddress === null) {
+				return createdIdentity;
+			}
+
+			await systemIdentitiesService(trxContext).updateOne(createdIdentity.id, {
+				email: await writeProvenAddress(trxContext, userId, accountAddress),
+			});
+
+			await recordAuthEvents(trxContext, [{
+				event: 'address_register',
+				address: accountAddress,
+				to_user: userId,
+			}]);
+
+			return (await fetchIdentityById(trx, createdIdentity.id))!;
 		});
 	}
 	catch (error) {
@@ -399,6 +450,197 @@ export async function registerSsoAccount(
 
 		throw error;
 	}
+}
+
+/**
+ * The fields of a new account, as the `auth.create` hook leaves them.
+ *
+ * @throws ForbiddenError when its address fails
+ * `public_registration_email_filter`
+ */
+async function buildRegisteredAccount(
+	context: SsoContext,
+	ssoProfile: SsoProfile,
+	settings: PublicRegistrationSettings,
+	provenAddress: string | null,
+): Promise<Record<string, unknown>> {
+	// Point 33 A: the role mapping, then the provider's default role, then the
+	// public registration role
+	const createPayload = {
+		...ssoProfile.createPayload,
+		email: provenAddress ?? undefined,
+		role: ssoProfile.createPayload['role'] ?? settings.public_registration_role,
+	};
+
+	const createdPayload: Record<string, unknown> = await emitter.emitFilter(
+		'auth.create',
+		createPayload,
+		ssoProfile.hookMeta,
+		{ database: context.knex, schema: context.schema, accountability: null },
+	);
+
+	const emailFilter = settings.public_registration_email_filter;
+
+	// Point 2 A: the filter the email register applies, on the address that
+	// lands on the account; 81 C: and whether the provider proved it
+	const filteredInput = {
+		email: createdPayload['email'] || null,
+		email_verified: Boolean(createdPayload['email']),
+	};
+
+	if (emailFilter && validatePayload(emailFilter, filteredInput).length !== 0) {
+		throw new ForbiddenError({ reason: 'Invalid payload' });
+	}
+
+	return createdPayload;
+}
+
+/**
+ * 173.2.1 A: the identity joins the account holding its proven address, when
+ * that account proved it too. Undefined when no account holds it.
+ *
+ * @throws UserSuspendedError when that account is not active
+ * @throws AddressOnOtherAccountError when it holds the address unverified
+ */
+async function joinAccountByAddress(
+	context: SsoContext,
+	ssoProfile: SsoProfile,
+	provenAddress: string | null,
+): Promise<UserIdentity | undefined> {
+	const addressRow = provenAddress === null
+		? undefined
+		: await fetchEmailByAddress(context.knex, provenAddress);
+
+	if (provenAddress === null || addressRow === undefined) {
+		return undefined;
+	}
+
+	if (!addressRow.verified) {
+		const account = await readOfferedAccount(
+			context,
+			ssoProfile,
+			provenAddress,
+		);
+
+		throw await claimHeldAddress(context, addressRow, {
+			canRegister: account !== null,
+			identity: {
+				kind: ssoProfile.provider,
+				value: ssoProfile.identifier,
+				...account !== null && { account },
+			},
+		});
+	}
+
+	await refuseInactiveUser(context, addressRow.user);
+
+	const joinedIdentity = await transaction(context.knex, async (trx) => {
+		const trxContext = { knex: trx, schema: context.schema };
+
+		const createdIdentity = await createAccountIdentity(
+			trxContext,
+			ssoProfile,
+			addressRow.user,
+			provenAddress,
+		);
+
+		await recordAuthEvents(trxContext, [{
+			event: 'identity_link',
+			address: provenAddress,
+			to_user: addressRow.user,
+		}]);
+
+		return createdIdentity;
+	});
+
+	await mailLinkedIdentity(context, addressRow.user, {
+		provider: ssoProfile.provider,
+		address: provenAddress,
+	});
+
+	return joinedIdentity;
+}
+
+/**
+ * The fields of the new account a pending proof offers, null when public
+ * registration refuses it. No token: the browser can read them.
+ */
+async function readOfferedAccount(
+	context: SsoContext,
+	ssoProfile: SsoProfile,
+	provenAddress: string,
+): Promise<Record<string, unknown> | null> {
+	try {
+		const settings = await readPublicRegistrationOrRefuse(
+			context,
+			ssoProfile.allowPublicRegistration,
+		);
+
+		return omit(
+			await buildRegisteredAccount(context, ssoProfile, settings, provenAddress),
+			IDENTITY_PAYLOAD_KEYS,
+		);
+	}
+	catch (error) {
+		if (isDirectusError(error, ErrorCode.Forbidden)) {
+			return null;
+		}
+
+		throw error;
+	}
+}
+
+async function refuseInactiveUser(
+	context: SsoContext,
+	userId: string,
+): Promise<void> {
+	const userRow: { status: string } | undefined = await context.knex
+		.select('status')
+		.from('directus_users')
+		.where('id', userId)
+		.first();
+
+	if (userRow?.status !== 'active') {
+		throw new UserSuspendedError();
+	}
+}
+
+async function fetchSsoIdentity(
+	context: SsoContext,
+	ssoProfile: SsoProfile,
+): Promise<UserIdentity | undefined> {
+	return await fetchIdentityByKindValue(
+		context.knex,
+		ssoProfile.provider,
+		ssoProfile.identifier,
+	);
+}
+
+/** Adds the profile's identity to an account that exists already */
+async function createAccountIdentity(
+	trxContext: SsoContext,
+	ssoProfile: SsoProfile,
+	userId: string,
+	provenAddress: string | null,
+): Promise<UserIdentity> {
+	const updatedPayload = await emitAuthUpdate(trxContext, ssoProfile);
+
+	const identityId = await systemIdentitiesService(trxContext).createOne({
+		user: userId,
+		kind: ssoProfile.provider,
+		value: ssoProfile.identifier,
+		email: provenAddress === null
+			? null
+			: await writeProvenAddress(trxContext, userId, provenAddress),
+		auth_data: (updatedPayload['auth_data'] ?? null) as
+			UserIdentity['auth_data'],
+		user_info: toStoredUserInfo(ssoProfile.userInfo),
+		scope: ssoProfile.scope,
+	});
+
+	await updateUserFields(trxContext, userId, updatedPayload, false);
+
+	return (await fetchIdentityById(trxContext.knex, identityId as string))!;
 }
 
 /**
@@ -436,6 +678,7 @@ async function updateSsoIdentity(
 	context: SsoContext,
 	ssoProfile: SsoProfile,
 	knownIdentity: UserIdentity,
+	provenAddress: string | null,
 ): Promise<UserIdentity> {
 	const updatedPayload = await emitAuthUpdate(context, ssoProfile);
 
@@ -450,9 +693,7 @@ async function updateSsoIdentity(
 		isAccountCreatorIdentity,
 	);
 
-	// Point 14 A: the address the provider sent is kept on its row, never a login
 	const identityFields: Partial<UserIdentity> = {
-		email: toVouchedEmail(ssoProfile),
 		user_info: toStoredUserInfo(ssoProfile.userInfo),
 		scope: ssoProfile.scope,
 	};
@@ -462,28 +703,48 @@ async function updateSsoIdentity(
 			UserIdentity['auth_data'];
 	}
 
-	await systemIdentitiesService(context).updateOne(knownIdentity.id, identityFields);
+	const addressId = provenAddress === null
+		? null
+		: await writeLoginAddress(
+			context,
+			ssoProfile,
+			knownIdentity.user,
+			provenAddress,
+		);
 
-	// Point 3 A: only a changed address can change what a filter context read;
-	// a login rewrites its tokens every time
-	if (knownIdentity.email !== identityFields.email) {
-		await flushResponseCacheAfterCommit(context.knex, getCache().cache);
+	// Rule 15 B: an unchanged address leaves the response cache alone
+	if (addressId !== null && addressId !== knownIdentity.email) {
+		identityFields.email = addressId;
 	}
+
+	await systemIdentitiesService(context).updateOne(knownIdentity.id, identityFields);
 
 	return (await fetchIdentityById(context.knex, knownIdentity.id))!;
 }
 
 /**
- * 93 B': the address a link or a login stores on its row. One the provider
- * does not vouch for is dropped while REQUIRE_VERIFIED_EMAIL is on, so a
- * `$CURRENT_USER.identities.email` filter never matches an unproven claim.
+ * The address a known identity proves lands on its account, or stays on the
+ * one holding it: the identity logs in either way, null then.
  */
-function toVouchedEmail(ssoProfile: SsoProfile): string | null {
-	if (ssoProfile.emailUnverified) {
+async function writeLoginAddress(
+	context: SsoContext,
+	ssoProfile: SsoProfile,
+	userId: string,
+	provenAddress: string,
+): Promise<string | null> {
+	const addressRow = await fetchEmailByAddress(context.knex, provenAddress);
+
+	if (addressRow && addressRow.user !== userId) {
+		useLogger().warn(
+			`${ssoProfile.logPrefix} The address of a login of the account`
+			+ ` ${JSON.stringify(userId)} is on the account`
+			+ ` ${JSON.stringify(addressRow.user)}: left there`,
+		);
+
 		return null;
 	}
 
-	return ssoProfile.email ?? null;
+	return await writeProvenAddress(context, userId, provenAddress);
 }
 
 async function emitAuthUpdate(
@@ -543,16 +804,4 @@ export async function updateIdentityAuthData(
 ): Promise<void> {
 	await systemIdentitiesService(context)
 		.updateOne(identityId, { auth_data: authData });
-}
-
-/**
- * Null accountability: the sync writes no activity and no revision, and
- * `auth_data` stays out of `directus_revisions`.
- */
-function systemIdentitiesService(context: SsoContext): UserIdentitiesService {
-	return new UserIdentitiesService({
-		knex: context.knex,
-		schema: context.schema,
-		accountability: null,
-	});
 }

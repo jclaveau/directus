@@ -68,12 +68,30 @@ describe('unique violation (23505)', () => {
 		});
 	});
 
+	it('names the address field of the folded address index', () => {
+		const result = extractError(
+			pgError({
+				code: '23505',
+				table: 'directus_user_emails',
+				constraint: 'directus_user_emails_address_unique',
+				detail: 'Key (lower(address::text))=(ada@x.test) already exists.',
+			}),
+			{ address: 'Ada@x.test' },
+		);
+
+		expect((result as any).extensions).toStrictEqual({
+			collection: 'directus_user_emails',
+			field: 'address',
+			value: 'Ada@x.test',
+		});
+	});
+
 	it('names the primary field of the one-primary-per-user index', () => {
 		const result = extractError(
 			pgError({
 				code: '23505',
-				table: 'directus_user_identities',
-				constraint: 'directus_user_identities_user_primary_unique',
+				table: 'directus_user_emails',
+				constraint: 'directus_user_emails_user_primary_unique',
 				detail: oneLine`
 					Key ("user")=(8e2b4c10-5d3a-4f6e-9a7b-0000000000c1) already
 					exists.
@@ -83,7 +101,7 @@ describe('unique violation (23505)', () => {
 		);
 
 		expect((result as any).extensions).toStrictEqual({
-			collection: 'directus_user_identities',
+			collection: 'directus_user_emails',
 			field: 'primary',
 			value: true,
 		});

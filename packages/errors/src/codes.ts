@@ -1,4 +1,8 @@
 export enum ErrorCode {
+	AccountLoginRequired = 'ACCOUNT_LOGIN_REQUIRED',
+	AddressNotSent = 'ADDRESS_NOT_SENT',
+	AddressNotVouched = 'ADDRESS_NOT_VOUCHED',
+	AddressOnOtherAccount = 'ADDRESS_ON_OTHER_ACCOUNT',
 	ContainsNullValues = 'CONTAINS_NULL_VALUES',
 	ContentTooLarge = 'CONTENT_TOO_LARGE',
 	DatabasePoolExhausted = 'DATABASE_POOL_EXHAUSTED',

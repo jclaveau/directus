@@ -399,7 +399,8 @@ export function createLdapProtocol(
 					provider: this.providerConfig['provider'],
 					identifier: userInfo.dn,
 					email: userInfo.email,
-					emailUnverified: authKit.isEmailUnverified(this.providerConfig, undefined),
+					requireVerifiedEmail:
+						this.providerConfig['requireVerifiedEmail'] !== false,
 					userInfo: { ...userInfo },
 					scope: null,
 					updatePayload,

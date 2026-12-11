@@ -20,38 +20,45 @@ import asyncHandler from '../../utils/async-handler.js';
 import { getIPFromReq } from '../../utils/get-ip-from-req.js';
 import { stall } from '../../utils/stall.js';
 import { AuthProtocol } from '../auth.js';
-import { UserIdentitiesService } from '../../services/user-identities.js';
+import { fetchEmailByAddress } from '../utils/user-emails.js';
 import { EMAIL_IDENTITY_KIND } from '../utils/user-identities.js';
 
 export class PasswordAuthProtocol extends AuthProtocol {
 	constructor(options: AuthProtocolOptions, config: Record<string, any>) {
 		super(options, config);
 
-		// Every password provider logs in with an `email` identity, whatever its
-		// name; an SSO protocol extending this one keeps its provider's kind
+		// Every password provider logs in by an address, whatever its name; an
+		// SSO protocol extending this one keeps its provider's kind
 		if (new.target === PasswordAuthProtocol) {
 			this.identityKind = EMAIL_IDENTITY_KIND;
 		}
 	}
 
-	override async getIdentity(
+	override async getLoginAccount(
 		payload: Record<string, any>,
+		options: IdentityLookupOptions,
+	): Promise<{ userId: string; identity: UserIdentity | null }> {
+		if (this.identityKind !== EMAIL_IDENTITY_KIND) {
+			return await super.getLoginAccount(payload, options);
+		}
+
+		const loginEmail = payload['email']
+			? await fetchEmailByAddress(this.knex, payload['email'])
+			: undefined;
+
+		if (loginEmail === undefined) {
+			throw new InvalidCredentialsError();
+		}
+
+		return { userId: loginEmail.user, identity: null };
+	}
+
+	/** 168 A: a password account has no identity */
+	override async getIdentity(
+		_payload: Record<string, any>,
 		_options: IdentityLookupOptions,
 	): Promise<UserIdentity> {
-		if (!payload['email']) {
-			throw new InvalidCredentialsError();
-		}
-
-		const identity = await new UserIdentitiesService({
-			knex: this.knex,
-			schema: this.schema,
-		}).readPasswordLoginIdentity(payload['email']);
-
-		if (!identity) {
-			throw new InvalidCredentialsError();
-		}
-
-		return identity;
+		throw new InvalidCredentialsError();
 	}
 
 	async verify(user: User, password?: string): Promise<void> {

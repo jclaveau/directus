@@ -27,8 +27,9 @@ enum PostgresErrorCodes {
  */
 const UNIQUE_INDEX_FIELDS: Record<string, string> = {
 	directus_user_identities_kind_value_unique: 'value',
+	directus_user_emails_address_unique: 'address',
 	// Its detail reads `Key ("user")=(…)`, quoted, about an account's 2nd primary
-	directus_user_identities_user_primary_unique: 'primary',
+	directus_user_emails_user_primary_unique: 'primary',
 };
 
 /**

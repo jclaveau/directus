@@ -109,14 +109,8 @@ describe('notification emails', () => {
 	`, async () => {
 		tracker.on.insert('directus_notifications').response([1]);
 
-		tracker.on.select('directus_user_identities')
-			.response([
-				{
-					kind: 'email',
-					value: 'user-a@example.com',
-					email: 'user-a@example.com',
-				},
-			]);
+		tracker.on.select('directus_user_emails')
+			.response([{ address: 'user-a@example.com' }]);
 
 		await new NotificationsService({ knex: database, schema })
 			.createMany([{ recipient: 'user-a', subject: 'Hi' }]);
@@ -128,11 +122,11 @@ describe('notification emails', () => {
 
 		expect(tracker.history.select).toMatchObject([{
 			sql: oneLine`
-				select "email" from "directus_user_identities"
-				where "user" = ?
-				order by "primary" desc, "date_created" asc, "id" asc
+				select "address" from "directus_user_emails"
+				where "user" = ? and "verified" = ?
+				order by "primary" desc, "date_created" asc, "id" asc limit ?
 			`,
-			bindings: ['user-a'],
+			bindings: ['user-a', true, 1],
 		}]);
 
 		expect(vi.mocked(MailService.prototype.send).mock.calls).toEqual([[{
@@ -140,6 +134,17 @@ describe('notification emails', () => {
 			to: 'user-a@example.com',
 			subject: 'Hi',
 		}]]);
+	});
+
+	test('sends no email to an account with no verified address (171 A)', async () => {
+		tracker.on.insert('directus_notifications').response([1]);
+		tracker.on.select('directus_user_emails').response([]);
+
+		await new NotificationsService({ knex: database, schema })
+			.createMany([{ recipient: 'user-a', subject: 'Hi' }]);
+
+		expect(tracker.history.select).toHaveLength(1);
+		expect(MailService.prototype.send).not.toHaveBeenCalled();
 	});
 
 	test(oneLine`
@@ -162,14 +167,8 @@ describe('notification emails', () => {
 	`, async () => {
 		tracker.on.insert('directus_notifications').response([1]);
 
-		tracker.on.select('directus_user_identities')
-			.response([
-				{
-					kind: 'email',
-					value: 'user-a@example.com',
-					email: 'user-a@example.com',
-				},
-			]);
+		tracker.on.select('directus_user_emails')
+			.response([{ address: 'user-a@example.com' }]);
 
 		await transaction(database, async (trx) => {
 			await new NotificationsService({ knex: trx, schema })
@@ -191,14 +190,8 @@ describe('notification emails', () => {
 	`, async () => {
 		tracker.on.insert('directus_notifications').response([1]);
 
-		tracker.on.select('directus_user_identities')
-			.response([
-				{
-					kind: 'email',
-					value: 'user-b@example.com',
-					email: 'user-b@example.com',
-				},
-			]);
+		tracker.on.select('directus_user_emails')
+			.response([{ address: 'user-b@example.com' }]);
 
 		const reshapeRows = () => {
 			return [
@@ -251,14 +244,8 @@ describe('notification emails', () => {
 	`, async () => {
 		tracker.on.insert('directus_notifications').response([1, 2]);
 
-		tracker.on.select('directus_user_identities')
-			.response([
-				{
-					kind: 'email',
-					value: 'user-b@example.com',
-					email: 'user-b@example.com',
-				},
-			]);
+		tracker.on.select('directus_user_emails')
+			.response([{ address: 'user-b@example.com' }]);
 
 		const readError = new Error('user-a deleted');
 
@@ -298,14 +285,8 @@ describe('notification emails', () => {
 	`, async () => {
 		tracker.on.insert('directus_notifications').response([1]);
 
-		tracker.on.select('directus_user_identities')
-			.response([
-				{
-					kind: 'email',
-					value: 'user-a@example.com',
-					email: 'user-a@example.com',
-				},
-			]);
+		tracker.on.select('directus_user_emails')
+			.response([{ address: 'user-a@example.com' }]);
 
 		await new NotificationsService({ knex: database, schema })
 			.createMany([{ recipient: { id: 'user-a' } as never, subject: 'A' }]);
@@ -338,14 +319,8 @@ describe('notification emails', () => {
 		emails at once the notifications a created hook is handed outside a
 		transaction
 	`, async () => {
-		tracker.on.select('directus_user_identities')
-			.response([
-				{
-					kind: 'email',
-					value: 'user-a@example.com',
-					email: 'user-a@example.com',
-				},
-			]);
+		tracker.on.select('directus_user_emails')
+			.response([{ address: 'user-a@example.com' }]);
 
 		await emitter.emitWrittenFilter(
 			'notifications.created',

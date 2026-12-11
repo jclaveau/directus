@@ -4,18 +4,18 @@ import { MockClient, createTracker } from 'knex-mock-client';
 import { authenticator } from 'otplib';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { TFAService } from './tfa.js';
-import { UserIdentitiesService } from './user-identities.js';
+import { UserEmailsService } from './user-emails.js';
 
 vi.mock('../database/index.js', () => ({ default: vi.fn() }));
 
-const { readPasswordAddress } = vi.hoisted(() => {
-	return { readPasswordAddress: vi.fn() };
+const { readPrimaryAddress } = vi.hoisted(() => {
+	return { readPrimaryAddress: vi.fn() };
 });
 
-vi.mock('./user-identities.js', () => {
+vi.mock('./user-emails.js', () => {
 	return {
-		UserIdentitiesService: vi.fn(function () {
-			return { readPasswordAddress };
+		UserEmailsService: vi.fn(function () {
+			return { readPrimaryAddress };
 		}),
 	};
 });
@@ -35,7 +35,7 @@ describe('generateTFA', () => {
 		tracker.on.select('directus_settings')
 			.response({ project_name: 'Scalabus' });
 
-		readPasswordAddress.mockResolvedValue('ada@example.com');
+		readPrimaryAddress.mockResolvedValue('ada@example.com');
 		vi.spyOn(authenticator, 'generateSecret').mockReturnValue('SECRET');
 
 		const generated = await new TFAService({ knex: db, schema: {} as any })
@@ -47,17 +47,17 @@ describe('generateTFA', () => {
 				+ '?secret=SECRET&period=30&digits=6&algorithm=SHA1&issuer=Scalabus',
 		});
 
-		expect(UserIdentitiesService).toHaveBeenCalledWith({
+		expect(UserEmailsService).toHaveBeenCalledWith({
 			knex: db,
 			schema: {},
 		});
 
-		expect(readPasswordAddress).toHaveBeenCalledWith('user-id-1');
+		expect(readPrimaryAddress).toHaveBeenCalledWith('user-id-1');
 	});
 
 	test('refuses an account without email', async () => {
 		tracker.on.select('directus_users').response({ tfa_secret: null });
-		readPasswordAddress.mockResolvedValue(null);
+		readPrimaryAddress.mockResolvedValue(null);
 
 		await expect(new TFAService({ knex: db, schema: {} as any })
 			.generateTFA('user-id-2'))

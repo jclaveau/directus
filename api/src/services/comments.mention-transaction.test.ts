@@ -134,12 +134,8 @@ describe('a comment mention in its caller\'s transaction', () => {
 		queryTracker.on.insert('directus_comments').response([1]);
 		queryTracker.on.insert('directus_notifications').response([7]);
 
-		queryTracker.on.select('directus_user_identities')
-			.response([{
-				kind: 'email',
-				value: 'jane@example.com',
-				email: 'jane@example.com',
-			}]);
+		queryTracker.on.select('directus_user_emails')
+			.response({ address: 'jane@example.com' });
 
 		vi.mocked(UsersService.prototype.readByQuery).mockResolvedValue(withMeta([{
 			id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -158,7 +154,7 @@ describe('a comment mention in its caller\'s transaction', () => {
 				id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
 				first_name: 'Jane',
 				last_name: 'Doe',
-				identities: [{ kind: 'email', value: 'jane@example.com' }],
+				emails: [{ address: 'jane@example.com' }],
 				email_notifications: true,
 				role: null,
 			}, { scopedCacheFingerprints: [] }));

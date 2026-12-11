@@ -9,7 +9,9 @@ import { afterEach, expect, test, vi } from 'vitest';
 const logout = vi.fn();
 const verifyPassword = vi.fn();
 
-vi.mock('../auth/protocol-registry.js', () => ({ findAuthProtocol: vi.fn() }));
+vi.mock('../auth/protocol-registry.js', () => {
+	return { findAuthProtocol: vi.fn(), registerAuthProtocol: vi.fn() };
+});
 
 vi.mock('../utils/get-auth-providers.js', async (importOriginal) => {
 	return {

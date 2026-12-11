@@ -1,7 +1,4 @@
-import {
-	EMAIL_IDENTITY_KIND,
-	fetchIdentityByKindValue,
-} from '../../../auth/utils/user-identities.js';
+import { fetchEmailByAddress } from '../../../auth/utils/user-emails.js';
 import getDatabase from '../../../database/index.js';
 import { useLogger } from '../../../logger/index.js';
 import { UsersService } from '../../../services/users.js';
@@ -22,14 +19,10 @@ export default async function usersPasswd({ email, password }: { email?: string;
 		const schema = await getSchema();
 		const service = new UsersService({ schema, knex: database });
 
-		const emailIdentity = await fetchIdentityByKindValue(
-			database,
-			EMAIL_IDENTITY_KIND,
-			email,
-		);
+		const heldEmail = await fetchEmailByAddress(database, email);
 
-		const user = emailIdentity
-			? { id: emailIdentity.user }
+		const user = heldEmail
+			? { id: heldEmail.user }
 			: undefined;
 
 		if (user) {

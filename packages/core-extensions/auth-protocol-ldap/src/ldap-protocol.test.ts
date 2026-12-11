@@ -40,7 +40,6 @@ vi.mock('ldapjs', async (importOriginal) => {
 
 beforeEach(() => {
 	mockedDeps.readSettings.mockResolvedValue({ auth_login_attempts: null });
-	vi.mocked(fakeContext.auth.isEmailUnverified).mockReturnValue(false);
 });
 
 afterEach(() => {
@@ -705,17 +704,6 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 				{ purpose: 'login', linkUserId: null },
 			)).resolves.toStrictEqual({ id: 'identity-1', user: 'user-1' });
 
-			expect(fakeContext.auth.isEmailUnverified).toHaveBeenCalledWith(
-				{
-					bindDn: 'cn=admin',
-					bindPassword: 'secret',
-					userDn: 'ou=users,dc=example',
-					provider: 'ldap',
-					clientUrl: 'ldap://ldap.example',
-				},
-				undefined,
-			);
-
 			expect(vi.mocked(fakeContext.auth.resolveSsoIdentity).mock.calls)
 				.toStrictEqual([[
 					{ knex: 'knex-handle', schema: { collections: {} } },
@@ -724,7 +712,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 						provider: 'ldap',
 						identifier: 'cn=jdoe,ou=users,dc=example',
 						email: undefined,
-						emailUnverified: false,
+						requireVerifiedEmail: true,
 						userInfo: {
 							dn: 'cn=jdoe,ou=users,dc=example',
 							userAccountControl: 0,
@@ -793,7 +781,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 			).toBe('CN=JDoe,OU=Users,DC=Example');
 		});
 
-		test('passes the unverified email flag of the provider', async () => {
+		test('passes the REQUIRE_VERIFIED_EMAIL of the provider', async () => {
 			const { protocolClass: LdapProtocol } = createLdapProtocol(fakeContext);
 
 			const ldapProtocol = new LdapProtocol(
@@ -804,7 +792,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 					userDn: 'ou=users,dc=example',
 					provider: 'ldap',
 					clientUrl: 'ldap://ldap.example',
-					requireVerifiedEmail: true,
+					requireVerifiedEmail: false,
 				},
 			);
 
@@ -814,8 +802,6 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 				pojo: { objectName: 'cn=jdoe,ou=users,dc=example', attributes: [] },
 			}]);
 
-			vi.mocked(fakeContext.auth.isEmailUnverified).mockReturnValueOnce(true);
-
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
 				{ purpose: 'login', linkUserId: null },
@@ -823,8 +809,8 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			expect(
 				vi.mocked(fakeContext.auth.resolveSsoIdentity).mock.calls[0]![1]
-					.emailUnverified,
-			).toBe(true);
+					.requireVerifiedEmail,
+			).toBe(false);
 		});
 
 		test('rethrows what the identity resolution refuses', async () => {
@@ -898,7 +884,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 					provider: 'ldap',
 					identifier: 'cn=jdoe,ou=users,dc=example',
 					email: 'john@example.com',
-					emailUnverified: false,
+					requireVerifiedEmail: true,
 					userInfo: {
 						dn: 'cn=jdoe,ou=users,dc=example',
 						userAccountControl: 512,
@@ -1352,7 +1338,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 						provider: 'ldap',
 						identifier: 'cn=jdoe,ou=users,dc=example',
 						email: 'john@example.com',
-						emailUnverified: false,
+						requireVerifiedEmail: false,
 						userInfo: {
 							dn: 'cn=jdoe,ou=users,dc=example',
 							userAccountControl: 0,

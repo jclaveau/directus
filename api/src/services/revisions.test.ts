@@ -66,6 +66,35 @@ describe('Services / Revisions', () => {
 			expect(updateOne).not.toHaveBeenCalled();
 		});
 
+		it('refuses an address revision, admin included (80 C)', async () => {
+			vi.spyOn(ItemsService.prototype, 'readOne').mockResolvedValue({
+				id: 1,
+				collection: 'directus_user_emails',
+				item: 'email-own',
+				data: { address: 'old@example.com', verified: true },
+			});
+
+			const updateOne = vi.spyOn(ItemsService.prototype, 'updateOne')
+				.mockResolvedValue('email-own');
+
+			await expect(new RevisionsService({
+				accountability: {
+					admin: true,
+					app: true,
+					ip: null,
+					role: 'admin',
+					roles: ['admin'],
+					user: 'user-admin',
+				},
+				knex: knex.default({ client: MockClient }),
+				schema,
+			}).revert(1)).rejects.toStrictEqual(new InvalidPayloadError({
+				reason: 'An address revision can\'t be reverted',
+			}));
+
+			expect(updateOne).not.toHaveBeenCalled();
+		});
+
 		it('writes the revision\'s data back onto its item', async () => {
 			const readOne = vi.spyOn(ItemsService.prototype, 'readOne')
 				.mockResolvedValue({

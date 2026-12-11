@@ -88,3 +88,7 @@ test('leaves the websocket paths out when websockets are off', () => {
 
 	expect(coreRootPaths()).not.toContain('/websocket');
 });
+
+test('mounts the auth events', () => {
+	expect(coreMountPaths()).toContain('/auth-events');
+});

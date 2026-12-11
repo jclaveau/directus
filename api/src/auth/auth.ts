@@ -34,6 +34,21 @@ export abstract class AuthProtocol {
 	): Promise<UserIdentity>;
 
 	/**
+	 * 168 A: the account a payload logs in to, and the identity proving it,
+	 * null for a password login: an address is no identity.
+	 *
+	 * @throws InvalidCredentialsError
+	 */
+	async getLoginAccount(
+		payload: Record<string, any>,
+		options: IdentityLookupOptions,
+	): Promise<{ userId: string; identity: UserIdentity | null }> {
+		const loginIdentity = await this.getIdentity(payload, options);
+
+		return { userId: String(loginIdentity.user), identity: loginIdentity };
+	}
+
+	/**
 	 * Verify user password
 	 *
 	 * @param user User information

@@ -18,15 +18,20 @@ import {
 	vi,
 } from 'vitest';
 import emitter from '../../emitter.js';
+import { recordAuthEvents } from '../../services/auth-events.js';
 import { readPublicRegistrationOrRefuse } from '../../services/users.js';
 import {
-	flushResponseCacheAfterCommit,
-} from '../../utils/clear-caches-after-commit.js';
+	claimHeldAddress,
+	describeHeldAddress,
+	mailLinkedIdentity,
+	writeProvenAddress,
+} from './proven-addresses.js';
 import {
 	resolveSsoIdentity,
 	toStoredUserInfo,
 	updateIdentityAuthData,
 } from './sso-identity.js';
+import { fetchEmailByAddress } from './user-emails.js';
 import { fetchIdentityByKindValue, fetchIdentityById } from './user-identities.js';
 
 const mockedDeps = vi.hoisted(() => {
@@ -36,6 +41,19 @@ const mockedDeps = vi.hoisted(() => {
 		updateUser: vi.fn(),
 		createIdentity: vi.fn(),
 		updateIdentity: vi.fn(),
+		readSettings: vi.fn(),
+	};
+});
+
+vi.mock('@directus/env', () => {
+	return {
+		useEnv: () => {
+			return {
+				AUTH_PROVIDERS: ['github', 'google', 'email'],
+				AUTH_EMAIL_PROTOCOL: 'password',
+				REAUTHENTICATION_TTL: '5m',
+			};
+		},
 	};
 });
 
@@ -63,34 +81,43 @@ vi.mock('../../services/users.js', () => {
 	};
 });
 
-vi.mock('../../services/items.js', () => {
+vi.mock('../../services/user-identities.js', () => {
 	return {
-		ItemsService: vi.fn(function () {
+		systemIdentitiesService: () => {
 			return {
 				createOne: mockedDeps.createIdentity,
 				updateOne: mockedDeps.updateIdentity,
 			};
+		},
+	};
+});
+
+vi.mock('../../services/settings.js', () => {
+	return {
+		SettingsService: vi.fn(function () {
+			return { readSingleton: mockedDeps.readSettings };
 		}),
 	};
 });
 
-vi.mock('../../cache.js', () => {
-	return {
-		getCache: () => ({ cache: 'response-cache' }),
-	};
-});
-
-vi.mock('../../utils/clear-caches-after-commit.js', () => {
-	return {
-		flushResponseCacheAfterCommit: vi.fn(),
-	};
-});
+vi.mock('../../services/auth-events.js', () => ({ recordAuthEvents: vi.fn() }));
 
 vi.mock('../../utils/transaction.js', () => {
 	return {
 		transaction: vi.fn((trxKnex, runInTransaction) => runInTransaction(trxKnex)),
 	};
 });
+
+vi.mock('./proven-addresses.js', () => {
+	return {
+		claimHeldAddress: vi.fn(),
+		describeHeldAddress: vi.fn(),
+		mailLinkedIdentity: vi.fn(),
+		writeProvenAddress: vi.fn(),
+	};
+});
+
+vi.mock('./user-emails.js', () => ({ fetchEmailByAddress: vi.fn() }));
 
 vi.mock('./user-identities.js', async (importOriginal) => {
 	return {
@@ -169,6 +196,7 @@ describe('updateIdentityAuthData', () => {
 describe('resolveSsoIdentity for a login', () => {
 	test('never creates an account for an unknown subject', async () => {
 		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce(undefined);
 
 		await expect(resolveSsoIdentity(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
@@ -177,7 +205,8 @@ describe('resolveSsoIdentity for a login', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: 'ada@example.com',
-				emailUnverified: false,
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
 				userInfo: null,
 				scope: null,
 				updatePayload: {},
@@ -198,18 +227,23 @@ describe('resolveSsoIdentity for a login', () => {
 		expect(mockedDeps.updateIdentity).not.toHaveBeenCalled();
 	});
 
-	test('syncs the known identity and adds no email identity', async () => {
+	test('syncs the known identity and the address it proves', async () => {
 		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
 			id: 'identity-1',
 			user: 'known-user',
 			kind: 'github',
 			value: 'ada-sub',
+			email: null,
 		} as any);
 
 		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
 			id: 'identity-1',
 			user: 'known-user',
+			email: 'email-1',
 		} as any);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce(undefined);
+		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-1');
 
 		knexTracker.on.select('directus_user_identities')
 			.response({ id: 'identity-1' });
@@ -221,7 +255,8 @@ describe('resolveSsoIdentity for a login', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: 'ada@example.com',
-				emailUnverified: false,
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
 				userInfo: { sub: 'ada-sub', access_token: 'access' },
 				scope: 'read:user',
 				updatePayload: {
@@ -234,40 +269,141 @@ describe('resolveSsoIdentity for a login', () => {
 				allowPublicRegistration: true,
 			},
 			{ purpose: 'login', linkUserId: null },
-		)).resolves.toStrictEqual({ id: 'identity-1', user: 'known-user' });
+		)).resolves.toStrictEqual({
+			id: 'identity-1',
+			user: 'known-user',
+			email: 'email-1',
+		});
 
 		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([
 			['known-user', { role: 'mapped-role' }],
 		]);
 
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			'known-user',
+			'ada@example.com',
+		]]);
+
 		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
 			'identity-1',
 			{
-				email: 'ada@example.com',
 				user_info: { sub: 'ada-sub' },
 				scope: 'read:user',
 				auth_data: '{"refreshToken":"next"}',
+				email: 'email-1',
 			},
 		]]);
 
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
-
-		expect(vi.mocked(flushResponseCacheAfterCommit).mock.calls).toStrictEqual([
-			[mockedKnex, 'response-cache'],
-		]);
 	});
 
-	test('stores no address the provider does not vouch for (93 B\')', async () => {
+	test('rewrites no unchanged address of the identity (rule 15 B)', async () => {
 		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
 			id: 'identity-1',
 			user: 'known-user',
-			kind: 'github',
-			value: 'eve-sub',
+			email: 'email-1',
+		} as any);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-1',
+			user: 'known-user',
+			address: 'ada@example.com',
+			verified: true,
+		} as any);
+
+		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-1');
+
+		knexTracker.on.select('directus_user_identities')
+			.response({ id: 'identity-1' });
+
+		await resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: { auth_data: '{"refreshToken":"next"}' },
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'login', linkUserId: null },
+		);
+
+		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
+			'identity-1',
+			{
+				user_info: null,
+				scope: null,
+				auth_data: '{"refreshToken":"next"}',
+			},
+		]]);
+	});
+
+	test('logs in and leaves its address on the other account', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'known-user',
+			email: 'email-1',
 		} as any);
 
 		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
 			id: 'identity-1',
 			user: 'known-user',
+		} as any);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-2',
+			user: 'other-user',
+			address: 'ada@example.com',
+			verified: false,
+		} as any);
+
+		knexTracker.on.select('directus_user_identities')
+			.response({ id: 'identity-1' });
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'login', linkUserId: null },
+		)).resolves.toStrictEqual({ id: 'identity-1', user: 'known-user' });
+
+		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([[
+			'[OAuth2] The address of a login of the account "known-user" is on the'
+			+ ' account "other-user": left there',
+		]]);
+
+		expect(writeProvenAddress).not.toHaveBeenCalled();
+
+		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([
+			['identity-1', { user_info: null, scope: null }],
+		]);
+	});
+
+	test('counts an unvouched address as none when not required', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'known-user',
+			email: null,
 		} as any);
 
 		knexTracker.on.select('directus_user_identities')
@@ -280,7 +416,8 @@ describe('resolveSsoIdentity for a login', () => {
 				provider: 'github',
 				identifier: 'eve-sub',
 				email: 'ann@example.com',
-				emailUnverified: true,
+				requireVerifiedEmail: false,
+				emailVerifiedClaim: false,
 				userInfo: { sub: 'eve-sub' },
 				scope: 'read:user',
 				updatePayload: {},
@@ -291,14 +428,101 @@ describe('resolveSsoIdentity for a login', () => {
 			{ purpose: 'login', linkUserId: null },
 		);
 
+		expect(fetchEmailByAddress).not.toHaveBeenCalled();
+		expect(writeProvenAddress).not.toHaveBeenCalled();
+
 		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
 			'identity-1',
-			{
-				email: null,
-				user_info: { sub: 'eve-sub' },
-				scope: 'read:user',
-			},
+			{ user_info: { sub: 'eve-sub' }, scope: 'read:user' },
 		]]);
+	});
+
+	test.each([
+		{
+			publicRegistration: true,
+			message: 'GitHub doesn\'t vouch for ann@example.com. Sign in with an'
+				+ ' external provider that verified your email (Google) or with a'
+				+ ' password, please.',
+		},
+		{
+			publicRegistration: false,
+			message: 'GitHub doesn\'t vouch for ann@example.com. Sign in with an'
+				+ ' external provider that verified your email (Google), please.',
+		},
+	])(
+		'refuses an unvouched address, registration open: $publicRegistration',
+		async ({ publicRegistration, message }) => {
+			mockedDeps.readSettings.mockResolvedValueOnce({
+				public_registration: publicRegistration,
+			});
+
+			await expect(resolveSsoIdentity(
+				{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+				{
+					logPrefix: '[OAuth2]',
+					provider: 'github',
+					identifier: 'eve-sub',
+					email: 'ann@example.com',
+					requireVerifiedEmail: true,
+					emailVerifiedClaim: 'false',
+					userInfo: null,
+					scope: null,
+					updatePayload: {},
+					createPayload: {},
+					hookMeta: {},
+					allowPublicRegistration: true,
+				},
+				{ purpose: 'login', linkUserId: null },
+			)).rejects.toMatchObject({
+				code: 'ADDRESS_NOT_VOUCHED',
+				status: 403,
+				message,
+				extensions: {
+					provider: 'github',
+					address: 'ann@example.com',
+					publicRegistration,
+				},
+			});
+
+			expect(mockedDeps.readSettings.mock.calls).toStrictEqual([
+				[{ fields: ['public_registration'] }],
+			]);
+
+			expect(fetchIdentityByKindValue).not.toHaveBeenCalled();
+		},
+	);
+
+	test('refuses a login bringing no address (176 A)', async () => {
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: undefined,
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: undefined,
+				userInfo: null,
+				scope: 'read:user',
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'login', linkUserId: null },
+		)).rejects.toMatchObject({
+			code: 'ADDRESS_NOT_SENT',
+			status: 403,
+			message: 'GitHub sent no email address. Add one in GitHub and verify it,'
+				+ ' then sign in again.',
+			extensions: { provider: 'github' },
+		});
+
+		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([[
+			'[OAuth2] Provider "github" sent no email for the scope "read:user"',
+		]]);
+
+		expect(fetchIdentityByKindValue).not.toHaveBeenCalled();
 	});
 
 	test('updates with what the auth.update hook returns', async () => {
@@ -328,58 +552,31 @@ describe('resolveSsoIdentity for a login', () => {
 				provider: 'ldap',
 				identifier: 'cn=ada,ou=users,dc=example',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: null,
 				scope: null,
 				updatePayload: { first_name: 'Ada' },
 				createPayload: {},
-				hookMeta: {},
-				allowPublicRegistration: undefined,
+				hookMeta: { provider: 'ldap' },
+				allowPublicRegistration: true,
 			},
 			{ purpose: 'login', linkUserId: null },
 		)).resolves.toStrictEqual({ id: 'identity-1', user: 'known-user' });
 
+		expect(vi.mocked(emitter.emitFilter).mock.calls).toStrictEqual([[
+			'auth.update',
+			{ first_name: 'Ada' },
+			{ provider: 'ldap' },
+			{
+				database: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				accountability: null,
+			},
+		]]);
+
 		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([
 			['known-user', { title: 'Engineer' }],
 		]);
-	});
-
-	test('flushes nothing when the address did not change (point 3 A)', async () => {
-		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
-			id: 'identity-1',
-			user: 'known-user',
-			kind: 'github',
-			value: 'ada-sub',
-			email: 'ada@example.com',
-		} as any);
-
-		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
-			id: 'identity-1',
-			user: 'known-user',
-		} as any);
-
-		knexTracker.on.select('directus_user_identities')
-			.response({ id: 'identity-1' });
-
-		await resolveSsoIdentity(
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
-			{
-				logPrefix: '[OAuth2]',
-				provider: 'github',
-				identifier: 'ada-sub',
-				email: 'ada@example.com',
-				emailUnverified: false,
-				userInfo: null,
-				scope: null,
-				updatePayload: { auth_data: '{"refreshToken":"next"}' },
-				createPayload: {},
-				hookMeta: {},
-				allowPublicRegistration: true,
-			},
-			{ purpose: 'login', linkUserId: null },
-		);
-
-		expect(flushResponseCacheAfterCommit).not.toHaveBeenCalled();
 	});
 
 	test('keeps the role of an account another provider created', async () => {
@@ -388,11 +585,6 @@ describe('resolveSsoIdentity for a login', () => {
 			user: 'known-user',
 			kind: 'github',
 			value: 'ada-sub',
-		} as any);
-
-		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
-			id: 'identity-2',
-			user: 'known-user',
 		} as any);
 
 		knexTracker.on.select('directus_user_identities')
@@ -405,7 +597,7 @@ describe('resolveSsoIdentity for a login', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: null,
 				scope: null,
 				updatePayload: { role: 'mapped-role', first_name: 'Ada' },
@@ -420,10 +612,269 @@ describe('resolveSsoIdentity for a login', () => {
 			['known-user', { first_name: 'Ada' }],
 		]);
 
-		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
-			'identity-2',
-			{ email: null, user_info: null, scope: null },
+		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([
+			['identity-2', { user_info: null, scope: null }],
+		]);
+	});
+});
+
+describe('resolveSsoIdentity joining an account by its address', () => {
+	test('adds the identity to the account that proved it (173.2.1 A)', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-1',
+			user: 'ada',
+			address: 'ada@example.com',
+			verified: true,
+		} as any);
+
+		knexTracker.on.select('directus_users').response({ status: 'active' });
+		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-1');
+		mockedDeps.createIdentity.mockResolvedValueOnce('identity-2');
+
+		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
+			id: 'identity-2',
+			user: 'ada',
+			email: 'email-1',
+		} as any);
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: { role: 'mapped-role', first_name: 'Ada' },
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'login', linkUserId: null },
+		)).resolves.toStrictEqual({
+			id: 'identity-2',
+			user: 'ada',
+			email: 'email-1',
+		});
+
+		expect(mockedDeps.createIdentity.mock.calls).toStrictEqual([[{
+			user: 'ada',
+			kind: 'github',
+			value: 'ada-sub',
+			email: 'email-1',
+			auth_data: null,
+			user_info: null,
+			scope: null,
+		}]]);
+
+		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([
+			['ada', { first_name: 'Ada' }],
+		]);
+
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			[{
+				event: 'identity_link',
+				address: 'ada@example.com',
+				to_user: 'ada',
+			}],
 		]]);
+
+		expect(vi.mocked(mailLinkedIdentity).mock.calls).toStrictEqual([[
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			'ada',
+			{ provider: 'github', address: 'ada@example.com' },
+		]]);
+	});
+
+	test('joins no suspended account', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-1',
+			user: 'ada',
+			address: 'ada@example.com',
+			verified: true,
+		} as any);
+
+		knexTracker.on.select('directus_users').response({ status: 'suspended' });
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'login', linkUserId: null },
+		)).rejects.toStrictEqual(new UserSuspendedError());
+
+		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+		expect(recordAuthEvents).not.toHaveBeenCalled();
+		expect(mailLinkedIdentity).not.toHaveBeenCalled();
+	});
+
+	test('claims an unproven address, offering a new account', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-1',
+			user: 'squatter',
+			address: 'ada@example.com',
+			verified: false,
+		} as any);
+
+		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
+			public_registration_role: 'public-role',
+			public_registration_verify_email: true,
+			public_registration_email_filter: null,
+		});
+
+		vi.mocked(claimHeldAddress).mockResolvedValueOnce(new Error('claimed'));
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {
+					provider: 'github',
+					first_name: 'Ada',
+					email: 'ada@example.com',
+					external_identifier: 'ada-sub',
+					auth_data: '{"refreshToken":"first"}',
+				},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'login', linkUserId: null },
+		)).rejects.toStrictEqual(new Error('claimed'));
+
+		expect(vi.mocked(claimHeldAddress).mock.calls).toStrictEqual([[
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			{
+				id: 'email-1',
+				user: 'squatter',
+				address: 'ada@example.com',
+				verified: false,
+			},
+			{
+				canRegister: true,
+				identity: {
+					kind: 'github',
+					value: 'ada-sub',
+					account: { first_name: 'Ada', role: 'public-role' },
+				},
+			},
+		]]);
+
+		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+	});
+
+	test('claims an unproven address with registration closed', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-1',
+			user: 'squatter',
+			address: 'ada@example.com',
+			verified: false,
+		} as any);
+
+		vi.mocked(readPublicRegistrationOrRefuse).mockRejectedValueOnce(
+			new ForbiddenError({ reason: 'Public registration is disabled' }),
+		);
+
+		vi.mocked(claimHeldAddress).mockResolvedValueOnce(new Error('claimed'));
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: false,
+			},
+			{ purpose: 'login', linkUserId: null },
+		)).rejects.toStrictEqual(new Error('claimed'));
+
+		expect(vi.mocked(claimHeldAddress).mock.calls).toStrictEqual([[
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			{
+				id: 'email-1',
+				user: 'squatter',
+				address: 'ada@example.com',
+				verified: false,
+			},
+			{
+				canRegister: false,
+				identity: { kind: 'github', value: 'ada-sub' },
+			},
+		]]);
+	});
+
+	test('rethrows a settings read that fails', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-1',
+			user: 'squatter',
+			address: 'ada@example.com',
+			verified: false,
+		} as any);
+
+		vi.mocked(readPublicRegistrationOrRefuse)
+			.mockRejectedValueOnce(new Error('connection lost'));
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'login', linkUserId: null },
+		)).rejects.toStrictEqual(new Error('connection lost'));
+
+		expect(claimHeldAddress).not.toHaveBeenCalled();
 	});
 });
 
@@ -444,7 +895,7 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 				provider: 'google',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: null,
 				scope: null,
 				updatePayload: {},
@@ -468,14 +919,6 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 			value: 'bob-sub',
 		} as any);
 
-		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
-			id: 'identity-1',
-			user: 'bob',
-		} as any);
-
-		knexTracker.on.select('directus_user_identities')
-			.response({ id: 'identity-1' });
-
 		await expect(resolveSsoIdentity(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
@@ -483,7 +926,7 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 				provider: 'google',
 				identifier: 'bob-sub',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: null,
 				authTime: 1_764_460_790,
 				scope: null,
@@ -498,10 +941,39 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([
 			['[openid:google] The identity is not one of the account "ada"'],
 		]);
+
+		expect(mockedDeps.updateIdentity).not.toHaveBeenCalled();
+	});
+
+	test('joins no unknown identity by its address', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[openid:google]',
+				provider: 'google',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				authTime: 1_764_460_790,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'reauthenticate', linkUserId: 'ada' },
+		)).rejects.toStrictEqual(new InvalidCredentialsError());
+
+		expect(fetchEmailByAddress).not.toHaveBeenCalled();
+		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 	});
 
 	test('refuses a provider login older than REAUTHENTICATION_TTL', async () => {
-		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValue({
 			id: 'identity-1',
 			user: 'ada',
 			kind: 'google',
@@ -523,7 +995,7 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 				provider: 'google',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: null,
 				authTime: 1_764_460_499,
 				scope: null,
@@ -544,7 +1016,7 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 	});
 
 	test('proves the account with a login within REAUTHENTICATION_TTL', async () => {
-		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValue({
 			id: 'identity-1',
 			user: 'ada',
 			kind: 'google',
@@ -566,7 +1038,7 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 				provider: 'google',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: null,
 				authTime: 1_764_460_500,
 				scope: null,
@@ -582,7 +1054,7 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 	});
 
 	test('trusts prompt=login when the provider sends no auth_time', async () => {
-		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValue({
 			id: 'identity-1',
 			user: 'ada',
 			kind: 'github',
@@ -604,7 +1076,7 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: null,
 				scope: null,
 				updatePayload: {},
@@ -630,7 +1102,7 @@ describe('resolveSsoIdentity for a link', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: null,
 				scope: null,
 				updatePayload: {},
@@ -659,7 +1131,8 @@ describe('resolveSsoIdentity for a link', () => {
 					provider: 'github',
 					identifier: 'ada-sub',
 					email: 'ada@example.com',
-					emailUnverified: false,
+					requireVerifiedEmail: true,
+					emailVerifiedClaim: true,
 					userInfo: null,
 					scope: null,
 					updatePayload: {},
@@ -694,7 +1167,7 @@ describe('resolveSsoIdentity for a link', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: null,
 				scope: null,
 				updatePayload: {},
@@ -713,10 +1186,117 @@ describe('resolveSsoIdentity for a link', () => {
 		expect(mockedDeps.updateIdentity).not.toHaveBeenCalled();
 	});
 
-	test('adds only its own identity to the session account', async () => {
+	test('refuses an address another account proved (180.1 A)', async () => {
 		knexTracker.on.select('directus_users').response({ status: 'active' });
 
 		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-1',
+			user: 'other-user',
+			address: 'ada@example.com',
+			verified: true,
+		} as any);
+
+		vi.mocked(describeHeldAddress).mockResolvedValueOnce(new Error('held'));
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'link', linkUserId: 'session-user' },
+		)).rejects.toStrictEqual(new Error('held'));
+
+		expect(vi.mocked(describeHeldAddress).mock.calls).toStrictEqual([[
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			{
+				id: 'email-1',
+				user: 'other-user',
+				address: 'ada@example.com',
+				verified: true,
+			},
+		]]);
+
+		expect(claimHeldAddress).not.toHaveBeenCalled();
+		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+	});
+
+	test('claims an address another account holds unproven', async () => {
+		knexTracker.on.select('directus_users').response({ status: 'active' });
+
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-1',
+			user: 'squatter',
+			address: 'ada@example.com',
+			verified: false,
+		} as any);
+
+		vi.mocked(claimHeldAddress).mockResolvedValueOnce(new Error('claimed'));
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'link', linkUserId: 'session-user' },
+		)).rejects.toStrictEqual(new Error('claimed'));
+
+		expect(vi.mocked(claimHeldAddress).mock.calls).toStrictEqual([[
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			{
+				id: 'email-1',
+				user: 'squatter',
+				address: 'ada@example.com',
+				verified: false,
+			},
+			{
+				moveTo: 'session-user',
+				canRegister: false,
+				identity: { kind: 'github', value: 'ada-sub' },
+			},
+		]]);
+
+		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+	});
+
+	test('adds its identity and address to the session account', async () => {
+		knexTracker.on.select('directus_users').response({ status: 'active' });
+
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-1',
+			user: 'session-user',
+			address: 'ada@example.com',
+			verified: false,
+		} as any);
+
+		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-1');
 		mockedDeps.createIdentity.mockResolvedValueOnce('identity-2');
 
 		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
@@ -733,7 +1313,8 @@ describe('resolveSsoIdentity for a link', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: 'ada@example.com',
-				emailUnverified: false,
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
 				userInfo: { sub: 'ada-sub', access_token: 'access' },
 				scope: 'read:user',
 				updatePayload: {
@@ -754,13 +1335,17 @@ describe('resolveSsoIdentity for a link', () => {
 			value: 'ada-sub',
 		});
 
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			'session-user',
+			'ada@example.com',
+		]]);
+
 		expect(mockedDeps.createIdentity.mock.calls).toStrictEqual([[{
 			user: 'session-user',
 			kind: 'github',
 			value: 'ada-sub',
-			verified: true,
-			primary: false,
-			email: 'ada@example.com',
+			email: 'email-1',
 			auth_data: '{"refreshToken":"first"}',
 			user_info: { sub: 'ada-sub' },
 			scope: 'read:user',
@@ -770,19 +1355,18 @@ describe('resolveSsoIdentity for a link', () => {
 			['session-user', { first_name: 'Ada' }],
 		]);
 
-		expect(fetchIdentityById).toHaveBeenCalledWith(mockedKnex, 'identity-2');
+		expect(vi.mocked(fetchIdentityById).mock.calls).toStrictEqual([
+			[mockedKnex, 'identity-2'],
+		]);
+
+		expect(mailLinkedIdentity).not.toHaveBeenCalled();
 	});
 
-	test('links with no address its provider does not vouch (93 B\')', async () => {
+	test('links without an address its provider does not vouch for', async () => {
 		knexTracker.on.select('directus_users').response({ status: 'active' });
 
 		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
 		mockedDeps.createIdentity.mockResolvedValueOnce('identity-2');
-
-		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
-			id: 'identity-2',
-			user: 'session-user',
-		} as any);
 
 		await resolveSsoIdentity(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
@@ -791,7 +1375,8 @@ describe('resolveSsoIdentity for a link', () => {
 				provider: 'github',
 				identifier: 'eve-sub',
 				email: 'ann@example.com',
-				emailUnverified: true,
+				requireVerifiedEmail: false,
+				emailVerifiedClaim: undefined,
 				userInfo: { sub: 'eve-sub' },
 				scope: 'read:user',
 				updatePayload: {},
@@ -802,12 +1387,13 @@ describe('resolveSsoIdentity for a link', () => {
 			{ purpose: 'link', linkUserId: 'session-user' },
 		);
 
+		expect(writeProvenAddress).not.toHaveBeenCalled();
+		expect(mockedDeps.updateUser).not.toHaveBeenCalled();
+
 		expect(mockedDeps.createIdentity.mock.calls).toStrictEqual([[{
 			user: 'session-user',
 			kind: 'github',
 			value: 'eve-sub',
-			verified: true,
-			primary: false,
 			email: null,
 			auth_data: null,
 			user_info: { sub: 'eve-sub' },
@@ -840,7 +1426,7 @@ describe('resolveSsoIdentity for a link', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: null,
 				scope: null,
 				updatePayload: {},
@@ -851,10 +1437,9 @@ describe('resolveSsoIdentity for a link', () => {
 			{ purpose: 'link', linkUserId: 'session-user' },
 		)).resolves.toStrictEqual({ id: 'identity-2', user: 'session-user' });
 
-		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
-			'identity-2',
-			{ email: null, user_info: null, scope: null },
-		]]);
+		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([
+			['identity-2', { user_info: null, scope: null }],
+		]);
 
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 	});
@@ -873,7 +1458,8 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: 'ada@example.com',
-				emailUnverified: false,
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
 				userInfo: null,
 				scope: null,
 				updatePayload: {},
@@ -894,12 +1480,14 @@ describe('resolveSsoIdentity for a register', () => {
 		expect(mockedDeps.createUser).not.toHaveBeenCalled();
 	});
 
-	test('refuses an unverified email', async () => {
+	test('refuses an unvouched address', async () => {
 		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
 			public_registration_role: 'public-role',
 			public_registration_verify_email: false,
 			public_registration_email_filter: null,
 		});
+
+		mockedDeps.readSettings.mockResolvedValueOnce({ public_registration: true });
 
 		await expect(resolveSsoIdentity(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
@@ -908,20 +1496,114 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: 'ada@example.com',
-				emailUnverified: true,
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: false,
 				userInfo: null,
 				scope: null,
 				updatePayload: {},
-				createPayload: { first_name: 'Ada' },
+				createPayload: {},
 				hookMeta: {},
-				allowPublicRegistration: undefined,
+				allowPublicRegistration: true,
 			},
 			{ purpose: 'register', linkUserId: null },
-		)).rejects.toStrictEqual(new InvalidCredentialsError());
+		)).rejects.toMatchObject({
+			code: 'ADDRESS_NOT_VOUCHED',
+			status: 403,
+			message: 'GitHub doesn\'t vouch for ada@example.com. Sign in with an'
+				+ ' external provider that verified your email (Google) or with a'
+				+ ' password, please.',
+			extensions: {
+				provider: 'github',
+				address: 'ada@example.com',
+				publicRegistration: true,
+			},
+		});
 
-		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([[
-			'[OAuth2] Unverified email can\'t create a user for provider "github"',
-		]]);
+		expect(mockedDeps.createUser).not.toHaveBeenCalled();
+	});
+
+	test('refuses an identity an account holds already', async () => {
+		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
+			public_registration_role: 'public-role',
+			public_registration_verify_email: false,
+			public_registration_email_filter: null,
+		});
+
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'ada',
+		} as any);
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'register', linkUserId: null },
+		)).rejects.toStrictEqual(new InvalidProviderError());
+
+		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([
+			['[OAuth2] Failed to register user. User not unique'],
+		]);
+
+		expect(fetchEmailByAddress).not.toHaveBeenCalled();
+		expect(mockedDeps.createUser).not.toHaveBeenCalled();
+	});
+
+	test('logs in to the account that proved its address', async () => {
+		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
+			public_registration_role: 'public-role',
+			public_registration_verify_email: false,
+			public_registration_email_filter: null,
+		});
+
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-1',
+			user: 'ada',
+			address: 'ada@example.com',
+			verified: true,
+		} as any);
+
+		knexTracker.on.select('directus_users').response({ status: 'active' });
+		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-1');
+		mockedDeps.createIdentity.mockResolvedValueOnce('identity-2');
+
+		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
+			id: 'identity-2',
+			user: 'ada',
+		} as any);
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'register', linkUserId: null },
+		)).resolves.toStrictEqual({ id: 'identity-2', user: 'ada' });
 
 		expect(mockedDeps.createUser).not.toHaveBeenCalled();
 	});
@@ -942,7 +1624,8 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'eve-sub',
 				email: 'eve@else.test',
-				emailUnverified: false,
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
 				userInfo: null,
 				scope: null,
 				updatePayload: {},
@@ -956,41 +1639,7 @@ describe('resolveSsoIdentity for a register', () => {
 		expect(mockedDeps.createUser).not.toHaveBeenCalled();
 	});
 
-	test('registers an address the email filter accepts (point 2 A)', async () => {
-		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
-			public_registration_role: 'public-role',
-			public_registration_verify_email: false,
-			public_registration_email_filter: {
-				email: { _ends_with: '@corp.test' },
-			},
-		});
-
-		mockedDeps.createUser.mockResolvedValueOnce('ada');
-
-		vi.mocked(fetchIdentityByKindValue)
-			.mockResolvedValueOnce(undefined)
-			.mockResolvedValueOnce({ id: 'identity-1', user: 'ada' } as any);
-
-		await expect(resolveSsoIdentity(
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
-			{
-				logPrefix: '[OAuth2]',
-				provider: 'github',
-				identifier: 'ada-sub',
-				email: 'ada@corp.test',
-				emailUnverified: false,
-				userInfo: null,
-				scope: null,
-				updatePayload: {},
-				createPayload: { email: 'ada@corp.test' },
-				hookMeta: {},
-				allowPublicRegistration: undefined,
-			},
-			{ purpose: 'register', linkUserId: null },
-		)).resolves.toStrictEqual({ id: 'identity-1', user: 'ada' });
-	});
-
-	test('refuses an unproven address the filter wants verified (81 C)', async () => {
+	test('refuses no address when the filter wants it verified (81 C)', async () => {
 		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
 			public_registration_role: 'public-role',
 			public_registration_verify_email: false,
@@ -1006,7 +1655,7 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'eve-sub',
 				email: 'eve@corp.test',
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				emailVerifiedClaim: 'false',
 				userInfo: null,
 				scope: null,
@@ -1021,18 +1670,29 @@ describe('resolveSsoIdentity for a register', () => {
 		expect(mockedDeps.createUser).not.toHaveBeenCalled();
 	});
 
-	test('refuses an email another account logs in with', async () => {
+	test('creates the account, its address and its identity', async () => {
 		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
 			public_registration_role: 'public-role',
-			public_registration_verify_email: false,
-			public_registration_email_filter: null,
+			public_registration_verify_email: true,
+			public_registration_email_filter: {
+				_and: [
+					{ email: { _ends_with: '@example.com' } },
+					{ email_verified: { _eq: true } },
+				],
+			},
 		});
 
-		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+		vi.mocked(fetchIdentityByKindValue)
+			.mockResolvedValueOnce(undefined)
+			.mockResolvedValueOnce({ id: 'identity-1', user: 'new-user' } as any);
+
+		mockedDeps.createUser.mockResolvedValueOnce('new-user');
+		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-1');
+
+		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
 			id: 'identity-1',
-			user: 'other-user',
-			kind: 'email',
-			value: 'ada@example.com',
+			user: 'new-user',
+			email: 'email-1',
 		} as any);
 
 		await expect(resolveSsoIdentity(
@@ -1042,55 +1702,8 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: 'ada@example.com',
-				emailUnverified: false,
-				userInfo: null,
-				scope: null,
-				updatePayload: {},
-				createPayload: { email: 'ada@example.com' },
-				hookMeta: {},
-				allowPublicRegistration: undefined,
-			},
-			{ purpose: 'register', linkUserId: null },
-		)).rejects.toStrictEqual(new InvalidProviderError());
-
-		expect(vi.mocked(fetchIdentityByKindValue).mock.calls).toStrictEqual([
-			[mockedKnex, 'email', 'ada@example.com'],
-		]);
-
-		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([[
-			'[OAuth2] Failed to register user. Email held by another user'
-			+ ' for provider "github"',
-		]]);
-
-		expect(mockedDeps.createUser).not.toHaveBeenCalled();
-	});
-
-	test('creates the account with only the provider identity', async () => {
-		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
-			public_registration_role: 'public-role',
-			public_registration_verify_email: true,
-			public_registration_email_filter: null,
-		});
-
-		vi.mocked(fetchIdentityByKindValue)
-			.mockResolvedValueOnce(undefined)
-			.mockResolvedValueOnce({
-				id: 'identity-1',
-				user: 'new-user',
-				kind: 'github',
-				value: 'ada-sub',
-			} as any);
-
-		mockedDeps.createUser.mockResolvedValueOnce('new-user');
-
-		await expect(resolveSsoIdentity(
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
-			{
-				logPrefix: '[OAuth2]',
-				provider: 'github',
-				identifier: 'ada-sub',
-				email: 'ada@example.com',
-				emailUnverified: false,
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
 				userInfo: { sub: 'ada-sub', id_token: 'id' },
 				scope: 'read:user',
 				updatePayload: {},
@@ -1108,50 +1721,69 @@ describe('resolveSsoIdentity for a register', () => {
 		)).resolves.toStrictEqual({
 			id: 'identity-1',
 			user: 'new-user',
-			kind: 'github',
-			value: 'ada-sub',
+			email: 'email-1',
 		});
 
 		expect(mockedDeps.createUser.mock.calls).toStrictEqual([[{
 			first_name: 'Ada',
 			role: 'public-role',
+			emails: [{
+				address: 'ada@example.com',
+				primary: true,
+				verified: true,
+			}],
 			identities: [{
 				kind: 'github',
 				value: 'ada-sub',
-				verified: true,
-				primary: true,
-				email: 'ada@example.com',
 				auth_data: '{"refreshToken":"first"}',
 				user_info: { sub: 'ada-sub' },
 				scope: 'read:user',
 			}],
 		}]]);
 
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			'new-user',
+			'ada@example.com',
+		]]);
+
+		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([
+			['identity-1', { email: 'email-1' }],
+		]);
+
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			[{
+				event: 'address_register',
+				address: 'ada@example.com',
+				to_user: 'new-user',
+			}],
+		]]);
+
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 	});
 
-	test('keeps the mapped role over the public registration role', async () => {
+	test('creates an account with no address, keeping its mapped role', async () => {
 		vi.mocked(readPublicRegistrationOrRefuse).mockResolvedValueOnce({
 			public_registration_role: 'public-role',
 			public_registration_verify_email: false,
 			public_registration_email_filter: null,
 		});
 
-		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
-			id: 'identity-1',
-			user: 'new-user',
-		} as any);
+		vi.mocked(fetchIdentityByKindValue)
+			.mockResolvedValueOnce(undefined)
+			.mockResolvedValueOnce({ id: 'identity-1', user: 'new-user' } as any);
 
 		mockedDeps.createUser.mockResolvedValueOnce('new-user');
 
-		await resolveSsoIdentity(
+		await expect(resolveSsoIdentity(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
 				logPrefix: '[OAuth2]',
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: null,
 				scope: null,
 				updatePayload: {},
@@ -1160,21 +1792,21 @@ describe('resolveSsoIdentity for a register', () => {
 				allowPublicRegistration: undefined,
 			},
 			{ purpose: 'register', linkUserId: null },
-		);
+		)).resolves.toStrictEqual({ id: 'identity-1', user: 'new-user' });
 
 		expect(mockedDeps.createUser.mock.calls).toStrictEqual([[{
 			role: 'mapped-role',
 			identities: [{
 				kind: 'github',
 				value: 'ada-sub',
-				verified: true,
-				primary: true,
-				email: null,
 				auth_data: null,
 				user_info: null,
 				scope: null,
 			}],
 		}]]);
+
+		expect(mockedDeps.updateIdentity).not.toHaveBeenCalled();
+		expect(recordAuthEvents).not.toHaveBeenCalled();
 	});
 
 	test('refuses an identity another account took first', async () => {
@@ -1184,11 +1816,13 @@ describe('resolveSsoIdentity for a register', () => {
 			public_registration_email_filter: null,
 		});
 
-		mockedDeps.createUser.mockRejectedValueOnce(new RecordNotUniqueError({
+		const takenError = new RecordNotUniqueError({
 			collection: 'directus_user_identities',
 			field: 'value',
 			value: 'ada-sub',
-		}));
+		});
+
+		mockedDeps.createUser.mockRejectedValueOnce(takenError);
 
 		await expect(resolveSsoIdentity(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
@@ -1197,16 +1831,20 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: null,
 				scope: null,
 				updatePayload: {},
 				createPayload: {},
 				hookMeta: {},
-				allowPublicRegistration: undefined,
+				allowPublicRegistration: true,
 			},
 			{ purpose: 'register', linkUserId: null },
 		)).rejects.toStrictEqual(new InvalidProviderError());
+
+		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([
+			[takenError, '[OAuth2] Failed to register user. User not unique'],
+		]);
 	});
 
 	test('creates with what the auth.create hook returns', async () => {
@@ -1218,17 +1856,23 @@ describe('resolveSsoIdentity for a register', () => {
 
 		vi.mocked(emitter.emitFilter).mockResolvedValueOnce({
 			external_identifier: 'cn=john,ou=users,dc=example',
+			email: 'john@corp.test',
 			status: 'draft',
 		});
 
-		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+		vi.mocked(fetchIdentityByKindValue)
+			.mockResolvedValueOnce(undefined)
+			.mockResolvedValueOnce({ id: 'identity-1', user: 'new-user' } as any);
+
+		mockedDeps.createUser.mockResolvedValueOnce('new-user');
+		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-1');
+
+		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
 			id: 'identity-1',
 			user: 'new-user',
 			kind: 'ldap',
 			value: 'cn=john,ou=users,dc=example',
 		} as any);
-
-		mockedDeps.createUser.mockResolvedValueOnce('new-user');
 
 		await expect(resolveSsoIdentity(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
@@ -1237,7 +1881,7 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'ldap',
 				identifier: 'cn=jdoe,ou=users,dc=example',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: null,
 				scope: null,
 				updatePayload: {},
@@ -1246,8 +1890,8 @@ describe('resolveSsoIdentity for a register', () => {
 					first_name: 'John',
 					external_identifier: 'cn=jdoe,ou=users,dc=example',
 				},
-				hookMeta: {},
-				allowPublicRegistration: undefined,
+				hookMeta: { provider: 'ldap' },
+				allowPublicRegistration: true,
 			},
 			{ purpose: 'register', linkUserId: null },
 		)).resolves.toStrictEqual({
@@ -1257,14 +1901,38 @@ describe('resolveSsoIdentity for a register', () => {
 			value: 'cn=john,ou=users,dc=example',
 		});
 
+		expect(vi.mocked(emitter.emitFilter).mock.calls).toStrictEqual([[
+			'auth.create',
+			{
+				provider: 'ldap',
+				first_name: 'John',
+				external_identifier: 'cn=jdoe,ou=users,dc=example',
+				email: undefined,
+				role: 'public-role',
+			},
+			{ provider: 'ldap' },
+			{
+				database: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				accountability: null,
+			},
+		]]);
+
+		expect(vi.mocked(fetchIdentityByKindValue).mock.calls).toStrictEqual([
+			[mockedKnex, 'ldap', 'cn=jdoe,ou=users,dc=example'],
+			[mockedKnex, 'ldap', 'cn=john,ou=users,dc=example'],
+		]);
+
 		expect(mockedDeps.createUser.mock.calls).toStrictEqual([[{
 			status: 'draft',
+			emails: [{
+				address: 'john@corp.test',
+				primary: true,
+				verified: true,
+			}],
 			identities: [{
 				kind: 'ldap',
 				value: 'cn=john,ou=users,dc=example',
-				verified: true,
-				primary: true,
-				email: null,
 				auth_data: null,
 				user_info: null,
 				scope: null,
@@ -1286,17 +1954,17 @@ describe('resolveSsoIdentity for a register', () => {
 		await expect(resolveSsoIdentity(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
 			{
-				logPrefix: '[LDAP]',
-				provider: 'ldap',
-				identifier: 'cn=jdoe,ou=users,dc=example',
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: null,
 				scope: null,
 				updatePayload: {},
 				createPayload: {},
 				hookMeta: {},
-				allowPublicRegistration: undefined,
+				allowPublicRegistration: true,
 			},
 			{ purpose: 'register', linkUserId: null },
 		)).rejects.toStrictEqual(
@@ -1313,7 +1981,6 @@ describe('resolveSsoIdentity for a register', () => {
 			public_registration_email_filter: null,
 		});
 
-		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
 		mockedDeps.createUser.mockResolvedValueOnce('new-user');
 
 		await expect(resolveSsoIdentity(
@@ -1323,13 +1990,13 @@ describe('resolveSsoIdentity for a register', () => {
 				provider: 'github',
 				identifier: 'ada-sub',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: false,
 				userInfo: null,
 				scope: null,
 				updatePayload: {},
 				createPayload: {},
 				hookMeta: {},
-				allowPublicRegistration: undefined,
+				allowPublicRegistration: true,
 			},
 			{ purpose: 'register', linkUserId: null },
 		)).rejects.toStrictEqual(

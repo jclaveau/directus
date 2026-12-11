@@ -60,7 +60,6 @@ export const fakeContext = {
 		stall: vi.fn(),
 		resolveSsoIdentity: vi.fn(),
 		readPublicRegistrationOrRefuse: vi.fn(),
-		isEmailUnverified: vi.fn(),
 		getAuthProvider: vi.fn(),
 		readLinkSessionUser: vi.fn(),
 		asyncHandler: vi.fn((routeHandler: unknown) => routeHandler),

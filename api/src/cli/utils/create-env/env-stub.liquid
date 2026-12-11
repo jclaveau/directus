@@ -591,10 +591,10 @@ AUTH_EMAIL_PROTOCOL="password"
 # AUTH_GITHUB_DEFAULT_ROLE_ID="82424427-c9d4-4289-8bc5-ed1bf8422c90"
 # AUTH_GITHUB_ICON="github"
 # AUTH_GITHUB_LABEL="GitHub"
-# AUTH_GITHUB_EMAIL_KEY="email"
-# AUTH_GITHUB_IDENTIFIER_KEY="login"
-# GitHub can't tell a verified email: without this line, the boot fails
-# AUTH_GITHUB_REQUIRE_VERIFIED_EMAIL=false
+# AUTH_GITHUB_IDENTIFIER_KEY="id"
+# GitHub's profile can't tell a verified email, its list of addresses can
+# AUTH_GITHUB_EMAILS_URL="https://api.github.com/user/emails"
+# AUTH_GITHUB_SCOPE="read:user user:email"
 
 ####################################################################################################
 ### Extensions

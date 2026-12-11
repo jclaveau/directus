@@ -1091,7 +1091,7 @@ describe('event flows on item creates', () => {
 });
 
 describe('a log operation of a users create', () => {
-	test('redacts the nested identities of the payload', async () => {
+	test('redacts the nested addresses and identities of the payload', async () => {
 		const recordLogOptions = vi.fn();
 
 		getFlowManager().addOperation('log', (options) => {
@@ -1134,6 +1134,7 @@ describe('a log operation of a users create', () => {
 			[{
 				data: {
 					first_name: 'Ada',
+					emails: [{ address: 'ada@x.test', primary: true }],
 					identities: [{
 						kind: 'mockoauth',
 						value: 'ada-oauth',
@@ -1149,6 +1150,7 @@ describe('a log operation of a users create', () => {
 			[{
 				payload: {
 					first_name: 'Ada',
+					emails: [{ address: '--redacted--', primary: true }],
 					identities: [{
 						kind: 'mockoauth',
 						value: '--redacted--',
@@ -1157,6 +1159,82 @@ describe('a log operation of a users create', () => {
 					}],
 				},
 			}],
+		]);
+	});
+});
+
+describe('a log operation of a flow on a collection', () => {
+	test.each([
+		[
+			'directus_user_identities',
+			'user_identities.create',
+			{ kind: 'github', value: '--redacted--', address: 'ada@x.test' },
+		],
+		[
+			'directus_user_emails',
+			'user_emails.create',
+			{ kind: 'github', value: 'ada-sub', address: '--redacted--' },
+		],
+		[
+			'directus_auth_events',
+			'auth_events.create',
+			{ kind: 'github', value: 'ada-sub', address: '--redacted--' },
+		],
+		[
+			'articles',
+			'articles.items.create',
+			{ kind: 'github', value: 'ada-sub', address: 'ada@x.test' },
+		],
+	])('redacts what identifies a user in %s', async (
+		collection,
+		eventName,
+		loggedPayload,
+	) => {
+		const recordLogOptions = vi.fn();
+
+		getFlowManager().addOperation('log', (options) => {
+			recordLogOptions(options);
+
+			return { status: 'logged' };
+		});
+
+		vi.mocked(FlowsService).mockImplementation(function () {
+			return {
+				readByQuery: async (): Promise<FlowRaw[]> => {
+					return [{
+						id: 'flow-1',
+						trigger: 'event',
+						accountability: null,
+						options: {
+							type: 'filter',
+							scope: ['items.create'],
+							collections: [collection],
+						},
+						operation: 'op-1',
+						operations: [{
+							id: 'op-1',
+							key: 'log',
+							type: 'log',
+							options: { payload: '{{$trigger}}' },
+							resolve: null,
+							reject: null,
+							flow: 'flow-1',
+						}],
+					} as unknown as FlowRaw];
+				},
+			} as unknown as FlowsService;
+		});
+
+		await (getFlowManager() as any).load();
+
+		await emitter.emitFilter(
+			eventName,
+			[{ data: { kind: 'github', value: 'ada-sub', address: 'ada@x.test' } }],
+			{ collection },
+		);
+
+		expect(recordLogOptions.mock.calls).toMatchObject([
+			[{ payload: { collection, payload: loggedPayload } }],
 		]);
 	});
 });

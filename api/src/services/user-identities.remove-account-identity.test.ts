@@ -33,7 +33,6 @@ const schema = new SchemaBuilder()
 
 		c.field('user').uuid();
 		c.field('kind').string();
-		c.field('verified').boolean();
 	})
 	.build();
 
@@ -48,30 +47,30 @@ afterEach(() => {
 });
 
 test('refuses an identity of another account', async () => {
-	tracker.on.select('directus_user_identities').response([
-		{
-			id: 'identity-email',
-			kind: 'email',
-			verified: true,
-		},
-	]);
+	tracker.on.select('directus_user_identities').response(undefined);
 
 	await expect(service.removeAccountIdentity('user-id-1', 'identity-other'))
-		.rejects.toEqual(new ForbiddenError({
+		.rejects.toStrictEqual(new ForbiddenError({
 			reason: `The identity "identity-other" isn't one of the account's`,
 		}));
+
+	expect(tracker.history.select).toMatchObject([{
+		sql: 'select "id" from "directus_user_identities"'
+			+ ' where "id" = $1 and "user" = $2 limit $3',
+		bindings: ['identity-other', 'user-id-1', 1],
+	}]);
 });
 
 test('hands deleteMany the last identity to refuse (rule 14 A)', async () => {
-	tracker.on.select('directus_user_identities').response([
+	tracker.on.select('directus_user_identities').response(
 		{ id: '6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c' },
-	]);
+	);
 
-	const deleteMany = vi.spyOn(ItemsService.prototype, 'deleteMany')
+	const superDeleteMany = vi.spyOn(ItemsService.prototype, 'deleteMany')
 		.mockResolvedValue(['6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c']);
 
 	onTestFinished(() => {
-		deleteMany.mockRestore();
+		superDeleteMany.mockRestore();
 	});
 
 	await service.removeAccountIdentity(
@@ -80,27 +79,10 @@ test('hands deleteMany the last identity to refuse (rule 14 A)', async () => {
 	);
 
 	// Its validateKeysToDelete refuses the last one, in the delete's transaction
-	expect(deleteMany).toHaveBeenCalledWith(
-		['6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c'],
-		{},
-	);
-});
-
-test('deletes an identity the account holds others of', async () => {
-	tracker.on.select('directus_user_identities').response([
-		{ id: 'identity-github' },
-		{ id: 'identity-removed' },
+	expect(superDeleteMany.mock.calls).toStrictEqual([
+		[['6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c'], {}],
 	]);
 
-	const deleteOne = vi.spyOn(ItemsService.prototype, 'deleteOne')
-		.mockResolvedValue('identity-removed');
-
-	onTestFinished(() => {
-		deleteOne.mockRestore();
-	});
-
-	await service.removeAccountIdentity('user-id-1', 'identity-removed');
-
-	expect(deleteOne).toHaveBeenCalledWith('identity-removed');
-	expect(tracker.history.update).toStrictEqual([]);
+	// No accountability: the owner's own delete writes no revision
+	expect(superDeleteMany.mock.contexts[0]).toMatchObject({ accountability: null });
 });

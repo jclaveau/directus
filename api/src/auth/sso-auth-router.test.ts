@@ -10,6 +10,7 @@ import { getAuthProvider } from '../auth.js';
 import getDatabase from '../database/index.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { createSsoAuthRouter } from './sso-auth-router.js';
+import { AddressOnOtherAccountError } from './utils/address-errors.js';
 import { recordReauthentication } from './utils/reauthentication.js';
 
 const {
@@ -265,6 +266,55 @@ test(oneLine`
 		new Error('database unreachable'),
 		'[openid:sso] Unexpected error during the login',
 	);
+});
+
+test.each([
+	{
+		title: 'carries the pending proof in the fragment (173.1 A)',
+		extensions: {
+			address: 'ann@example.com',
+			providers: ['email'],
+			pending: 'pending-token',
+			provider: 'sso',
+			canRegister: true,
+		},
+		location: 'http://localhost:8055/admin?reason=ADDRESS_ON_OTHER_ACCOUNT'
+			+ '#pending=pending-token',
+	},
+	{
+		title: 'has no fragment without a pending proof',
+		extensions: { address: 'ann@example.com', providers: ['email'] },
+		location: 'http://localhost:8055/admin?reason=ADDRESS_ON_OTHER_ACCOUNT',
+	},
+])('an address of another account $title', async ({ extensions, location }) => {
+	vi.mocked(verifyJWT).mockReturnValue({
+		verifier: 'verifier',
+		redirect: 'http://localhost:8055/admin?tab=1',
+		prompt: false,
+	});
+
+	mockLogin.mockRejectedValueOnce(new AddressOnOtherAccountError(extensions));
+
+	const responseRedirect = vi.fn();
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/callback' && layer.route.methods.get;
+		})
+		.route.stack.at(-2).handle(
+			{
+				cookies: {},
+				ip: '127.0.0.1',
+				query: { code: 'code' },
+				get: () => undefined,
+			},
+			{ cookie: vi.fn(), clearCookie: vi.fn(), redirect: responseRedirect },
+			vi.fn(),
+		);
+
+	expect(responseRedirect).toHaveBeenCalledExactlyOnceWith(location);
+	expect(mockLoggerWarn).not.toHaveBeenCalled();
 });
 
 test('an openid login failing without a redirect passes the error on', async () => {

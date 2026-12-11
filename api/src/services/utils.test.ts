@@ -940,14 +940,8 @@ describe('Services / Utils', () => {
 		it('names the user behind the id it stamped', async () => {
 			stored({ maxWorkers: 8, setBy: 'writer-id' });
 
-			tracker.on.select('directus_user_identities')
-				.response([
-					{
-						kind: 'email',
-						value: 'ann@example.com',
-						email: 'ann@example.com',
-					},
-				]);
+			tracker.on.select('directus_user_emails')
+				.response([{ address: 'ann@example.com' }]);
 
 			await expect(service(admin).readAutoscaleConfig()).resolves.toMatchObject({
 				key: 'directus_settings.autoscale_settings',
@@ -973,7 +967,7 @@ describe('Services / Utils', () => {
 		it('names nobody where the id matches no user', async () => {
 			stored({ maxWorkers: 8, setBy: 'not-an-id' });
 
-			tracker.on.select('directus_user_identities')
+			tracker.on.select('directus_user_emails')
 				.simulateError('invalid input syntax');
 
 			await expect(service(admin).readAutoscaleConfig())
@@ -984,14 +978,8 @@ describe('Services / Utils', () => {
 		it('stamps the surface the change came in through', async () => {
 			stored(null);
 
-			tracker.on.select('directus_user_identities')
-				.response([
-					{
-						kind: 'email',
-						value: 'ann@example.com',
-						email: 'ann@example.com',
-					},
-				]);
+			tracker.on.select('directus_user_emails')
+				.response([{ address: 'ann@example.com' }]);
 
 			await service(admin).updateAutoscaleConfig({ maxWorkers: 8 }, 'mcp');
 
@@ -1069,14 +1057,8 @@ describe('Services / Utils', () => {
 			vi.mocked(readSharedSettings)
 				.mockResolvedValue({ audit_limit: 40, value_max_size: '2mb' });
 
-			tracker.on.select('directus_user_identities')
-				.response([
-					{
-						kind: 'email',
-						value: 'ann@example.com',
-						email: 'ann@example.com',
-					},
-				]);
+			tracker.on.select('directus_user_emails')
+				.response([{ address: 'ann@example.com' }]);
 
 			const answer = await service(admin).updateCacheSettings({
 				value_max_size: null,
@@ -1122,14 +1104,8 @@ describe('Services / Utils', () => {
 		it('stamps a write from the MCP with its surface', async () => {
 			vi.mocked(readSharedSettings).mockResolvedValue(null);
 
-			tracker.on.select('directus_user_identities')
-				.response([
-					{
-						kind: 'email',
-						value: 'ann@example.com',
-						email: 'ann@example.com',
-					},
-				]);
+			tracker.on.select('directus_user_emails')
+				.response([{ address: 'ann@example.com' }]);
 
 			const answer = await service(admin)
 				.updateCacheSettings({ audit_limit: 40 }, 'mcp');
@@ -1194,14 +1170,8 @@ describe('Services / Utils', () => {
 			vi.mocked(readSharedSettings)
 				.mockResolvedValue({ audit_limit: 40, setBy: 'writer-id' });
 
-			tracker.on.select('directus_user_identities')
-				.response([
-					{
-						kind: 'email',
-						value: 'ann@example.com',
-						email: 'ann@example.com',
-					},
-				]);
+			tracker.on.select('directus_user_emails')
+				.response([{ address: 'ann@example.com' }]);
 
 			await expect(service(admin).readCacheSettings()).resolves.toMatchObject({
 				sharedSettings: { audit_limit: 40, setBy: 'writer-id' },
@@ -1440,14 +1410,8 @@ describe('Services / Utils', () => {
 		// Nothing reads these but pm2, when it starts a worker, so the write is
 		// stamped with where it came from exactly as the configuration's is.
 		it('stamps the surface the change came in through', async () => {
-			tracker.on.select('directus_user_identities')
-				.response([
-					{
-						kind: 'email',
-						value: 'ann@example.com',
-						email: 'ann@example.com',
-					},
-				]);
+			tracker.on.select('directus_user_emails')
+				.response([{ address: 'ann@example.com' }]);
 
 			await expect(service(admin).updateSupervisorConfig(
 				{ listenTimeout: 20_000 },

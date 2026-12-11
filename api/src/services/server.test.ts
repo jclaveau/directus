@@ -283,6 +283,7 @@ describe('ServerService health', () => {
 describe('ServerService serverInfo', () => {
 	afterEach(() => {
 		delete mockEnv['MARKETPLACE_ENABLED'];
+		delete mockEnv['EMAIL_FROM'];
 	});
 
 	it.each([
@@ -303,5 +304,27 @@ describe('ServerService serverInfo', () => {
 		}).serverInfo();
 
 		expect(info['extensions']).toEqual({ limit: null, marketplace });
+	});
+
+	it.each([
+		{ mailSender: 'hello@proton.me', contactAddress: 'hello@proton.me' },
+		{
+			mailSender: '"Scalabus" <hello@proton.me>',
+			contactAddress: 'hello@proton.me',
+		},
+		{ mailSender: undefined, contactAddress: null },
+	])(oneLine`
+		tells a visitor to write to $contactAddress under EMAIL_FROM $mailSender
+	`, async ({ mailSender, contactAddress }) => {
+		mockEnv['EMAIL_FROM'] = mailSender;
+		vi.resetModules();
+		const { ServerService } = await import('./server.js');
+
+		const info = await new ServerService({
+			accountability: null,
+			schema: { collections: {}, relations: [] } as any,
+		}).serverInfo();
+
+		expect(info['contactAddress']).toBe(contactAddress);
 	});
 });

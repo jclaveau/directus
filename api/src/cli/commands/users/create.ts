@@ -1,4 +1,3 @@
-import { EMAIL_IDENTITY_KIND } from '../../../auth/utils/user-identities.js';
 import getDatabase from '../../../database/index.js';
 import { useLogger } from '../../../logger/index.js';
 import { UsersService } from '../../../services/users.js';
@@ -26,11 +25,7 @@ export default async function usersCreate({
 		const service = new UsersService({ schema, knex: database });
 
 		const id = await service.createOne({
-			identities: [{
-				kind: EMAIL_IDENTITY_KIND,
-				value: email,
-				primary: true,
-			}],
+			emails: [{ address: email, primary: true }],
 			password,
 			role,
 			status: 'active',

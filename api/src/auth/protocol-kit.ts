@@ -34,7 +34,6 @@ import {
 	toCallbackUrl,
 	toFlowCookieName,
 } from './utils/sso-purpose.js';
-import { isEmailUnverified } from './utils/verified-email.js';
 
 /**
  * Point 50 A: what core gives a protocol extension as `context.auth`, so the
@@ -48,7 +47,6 @@ export const authProtocolKit: AuthProtocolKit = {
 	updateIdentityAuthData,
 	readLinkSessionUser,
 	readPublicRegistrationOrRefuse,
-	isEmailUnverified,
 	FLOW_PURPOSES,
 	toCallbackUrl,
 	toFlowCookieName,

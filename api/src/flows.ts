@@ -736,12 +736,11 @@ class FlowManager {
 						['**', 'payload', 'external_identifier'],
 						['**', 'payload', 'auth_data'],
 						['**', 'payload', 'user_info'],
+						['**', 'emails', '**', 'address'],
 						['**', 'identities', '**', 'value'],
 						['**', 'identities', '**', 'user_info'],
 						['**', 'identities', '**', 'auth_data'],
-						...isIdentityTrigger(keyedData)
-							? [['**', 'payload', 'value']]
-							: [],
+						...triggerRedactions(keyedData),
 					],
 				},
 				getRedactedString,
@@ -801,11 +800,19 @@ class FlowManager {
 }
 
 /**
- * An identity's `value` is its email or the provider's identifier: redacted
- * from a Flow log when the Flow runs on `directus_user_identities`.
+ * An identity's `value` is the provider's identifier, an `address` the user's:
+ * redacted from the log of a Flow running on their collection.
  */
-function isIdentityTrigger(keyedData: Record<string, unknown>): boolean {
+function triggerRedactions(keyedData: Record<string, unknown>): string[][] {
 	const triggerData = keyedData[TRIGGER_KEY] as { collection?: unknown } | undefined;
 
-	return triggerData?.collection === 'directus_user_identities';
+	switch (triggerData?.collection) {
+		case 'directus_user_identities':
+			return [['**', 'payload', 'value']];
+		case 'directus_user_emails':
+		case 'directus_auth_events':
+			return [['**', 'payload', 'address']];
+		default:
+			return [];
+	}
 }

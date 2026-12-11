@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import bundleApi from './api.js';
 
 describe('bundle api', () => {
-	test('declares the google and discord presets (point 133 A)', () => {
+	test('declares the google, discord and github presets (133 A, 182 A)', () => {
 		expect(bundleApi).toEqual({
 			format: 'scalabus/1',
 			entries: [
@@ -31,6 +31,22 @@ describe('bundle api', () => {
 						EMAIL_VERIFIED_KEY: 'verified',
 						LABEL: 'Discord',
 						ICON: 'discord',
+						MODE: 'cookie',
+					},
+				},
+				{
+					type: 'auth-provider-preset',
+					name: 'github',
+					config: {
+						PROTOCOL: 'oauth2',
+						AUTHORIZE_URL: 'https://github.com/login/oauth/authorize',
+						ACCESS_URL: 'https://github.com/login/oauth/access_token',
+						PROFILE_URL: 'https://api.github.com/user',
+						EMAILS_URL: 'https://api.github.com/user/emails',
+						SCOPE: 'read:user user:email',
+						IDENTIFIER_KEY: 'id',
+						LABEL: 'GitHub',
+						ICON: 'github',
 						MODE: 'cookie',
 					},
 				},

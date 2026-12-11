@@ -95,7 +95,6 @@ const fakeKit = {
 	toCallbackUrl: vi.fn((providerName: string, flowPurpose: string) => {
 		return `http://localhost:8055/${flowPurpose}/${providerName}/callback`;
 	}),
-	isEmailUnverified: vi.fn(() => false),
 	resolveSsoIdentity: vi.fn(async () => ({ id: 'identity-1' })),
 	updateIdentityAuthData: vi.fn(),
 };
@@ -442,8 +441,6 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 	});
 
 	test('a known user login hands its profile to the identity lookup', async () => {
-		fakeKit.isEmailUnverified.mockReturnValue(false);
-
 		const knownIdentity = await new OAuth2AuthProtocol(providerOptions, {
 			provider: 'github',
 			authorizeUrl: 'https://idp.example.com/authorize',
@@ -469,16 +466,6 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 
 		expect(mockedDeps.userinfo).toHaveBeenCalledExactlyOnceWith('access');
 
-		expect(fakeKit.isEmailUnverified).toHaveBeenCalledExactlyOnceWith(
-			{
-				provider: 'github',
-				identifierKey: 'login',
-				emailVerifiedKey: 'verified',
-				syncUserInfo: true,
-			},
-			true,
-		);
-
 		expect(fakeKit.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
 			{
@@ -486,7 +473,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 				provider: 'github',
 				identifier: 'Ada',
 				email: 'ada@example.com',
-				emailUnverified: false,
+				requireVerifiedEmail: true,
 				emailVerifiedClaim: true,
 				userInfo: {
 					login: 'Ada',
@@ -530,9 +517,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 		);
 	});
 
-	test('a login with an unverified email flags it to the lookup', async () => {
-		fakeKit.isEmailUnverified.mockReturnValue(true);
-
+	test('a login hands its unverified email claim to the lookup', async () => {
 		mockedDeps.userinfo.mockResolvedValue({
 			login: 'Ada',
 			email: 'ada@example.com',
@@ -557,21 +542,11 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			{ purpose: 'login', linkUserId: null },
 		);
 
-		expect(fakeKit.isEmailUnverified).toHaveBeenCalledExactlyOnceWith(
-			{
-				provider: 'github',
-				identifierKey: 'login',
-				emailVerifiedKey: 'verified',
-				firstNameKey: 'given',
-				lastNameKey: 'family',
-			},
-			false,
-		);
-
 		expect(fakeKit.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
 			expect.objectContaining({
-				emailUnverified: true,
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: false,
 				updatePayload: { auth_data: '{"refreshToken":"refresh"}' },
 				createPayload: {
 					provider: 'github',
@@ -589,10 +564,14 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 		expect(fakeLogger.warn).not.toHaveBeenCalled();
 	});
 
-	test('an unverified email identifier logs no one in', async () => {
-		fakeKit.isEmailUnverified.mockReturnValue(true);
+	// Refused, unverified, by the identity lookup
+	test('an email standing in for the identifier goes with its claim', async () => {
+		mockedDeps.userinfo.mockResolvedValue({
+			email: 'ada@example.com',
+			verified: false,
+		});
 
-		await expect(new OAuth2AuthProtocol(providerOptions, {
+		await new OAuth2AuthProtocol(providerOptions, {
 			provider: 'github',
 			authorizeUrl: 'https://idp.example.com/authorize',
 			accessUrl: 'https://idp.example.com/token',
@@ -604,14 +583,18 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 		}).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
 			{ purpose: 'login', linkUserId: null },
-		)).rejects.toThrow(new InvalidCredentialsError());
-
-		expect(fakeLogger.warn).toHaveBeenCalledExactlyOnceWith(
-			'[oauth2:github] Unverified email can\'t be the identifier for provider'
-			+ ' "github"',
 		);
 
-		expect(fakeKit.resolveSsoIdentity).not.toHaveBeenCalled();
+		expect(fakeKit.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
+			{ knex: 'knex-handle', schema: 'schema-handle' },
+			expect.objectContaining({
+				identifier: 'ada@example.com',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: false,
+			}),
+			{ purpose: 'login', linkUserId: null },
+		);
 	});
 
 	test('a profile without identifier nor email logs no one in', async () => {
@@ -637,9 +620,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 		expect(fakeKit.resolveSsoIdentity).not.toHaveBeenCalled();
 	});
 
-	test('a register without the verified key flags the email', async () => {
-		fakeKit.isEmailUnverified.mockReturnValue(true);
-
+	test('a register without the verified key hands no claim', async () => {
 		await new OAuth2AuthProtocol(providerOptions, {
 			provider: 'github',
 			authorizeUrl: 'https://idp.example.com/authorize',
@@ -649,31 +630,24 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			clientSecret: 'client-secret',
 			identifierKey: 'login',
 			allowPublicRegistration: true,
+			requireVerifiedEmail: false,
 		}).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
 			{ purpose: 'register', linkUserId: null },
 		);
 
-		expect(fakeKit.isEmailUnverified).toHaveBeenCalledExactlyOnceWith(
-			{
-				provider: 'github',
-				identifierKey: 'login',
-				allowPublicRegistration: true,
-			},
-			undefined,
-		);
-
 		expect(fakeKit.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
 			expect.objectContaining({
-				emailUnverified: true,
+				requireVerifiedEmail: false,
+				emailVerifiedClaim: undefined,
 				allowPublicRegistration: true,
 			}),
 			{ purpose: 'register', linkUserId: null },
 		);
 	});
 
-	test('a register without an email has nothing to verify', async () => {
+	test('a register hands a profile without an email', async () => {
 		mockedDeps.userinfo.mockResolvedValue({ login: 'Ada', groups: [] });
 
 		mockedDeps.oauthCallback.mockResolvedValue({
@@ -703,14 +677,12 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			{ code_verifier: 'verifier', state: 'challenge' },
 		);
 
-		expect(fakeKit.isEmailUnverified).not.toHaveBeenCalled();
-
 		expect(fakeKit.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
 			expect.objectContaining({
 				identifier: 'Ada',
 				email: undefined,
-				emailUnverified: false,
+				requireVerifiedEmail: true,
 				userInfo: { login: 'Ada', groups: [] },
 				scope: 'read:user',
 			}),
