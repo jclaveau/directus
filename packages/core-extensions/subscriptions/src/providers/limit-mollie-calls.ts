@@ -9,7 +9,8 @@ type PagedIterator = { next: () => Promise<unknown> };
 /**
  * The Mollie client sets no timeout on its requests: each call, and each call
  * on an iterator, fails as unavailable once `callTimeoutMs` passed. The
- * request itself is not aborted, only no longer waited for.
+ * request itself is not aborted, only no longer waited for: client 4.6.0
+ * takes no abort signal, its requests going through its own node-fetch.
  */
 export function limitMollieCalls(
 	mollieClient: MollieClient,
@@ -107,7 +108,6 @@ function isPagedIterator(callResult: unknown): callResult is PagedIterator {
 		&& typeof (callResult as PagedIterator).next === 'function';
 }
 
-/** Also the in-page session's, which Mollie's client has no binder for. */
 export async function raceMollieTimeout<T>(
 	mollieCall: Promise<T>,
 	callTimeoutMs: number,

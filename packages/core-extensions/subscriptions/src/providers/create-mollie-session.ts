@@ -1,8 +1,6 @@
 import https from 'node:https';
-import {
-	MOLLIE_CALL_TIMEOUT_MS,
-	raceMollieTimeout,
-} from './limit-mollie-calls.js';
+import { ServiceUnavailableError } from '@directus/errors';
+import { MOLLIE_CALL_TIMEOUT_MS } from './limit-mollie-calls.js';
 import type { CheckoutAmount } from './types.js';
 
 export type MollieSessionStart = {
@@ -52,9 +50,9 @@ export function createMollieSessionCreator(
 			metadata,
 		});
 
-		const { statusCode, responseText } = await raceMollieTimeout(
-			postMollieSession(requestBody, apiKey),
-			MOLLIE_CALL_TIMEOUT_MS,
+		const { statusCode, responseText } = await postMollieSession(
+			requestBody,
+			apiKey,
 		);
 
 		const sessionAnswer = readSessionAnswer(responseText);
@@ -84,11 +82,17 @@ function readSessionAnswer(responseText: string): {
 	}
 }
 
+/** Aborted, its socket closed, once `MOLLIE_CALL_TIMEOUT_MS` passed. */
 function postMollieSession(
 	requestBody: string,
 	apiKey: string,
 ): Promise<{ statusCode: number | undefined; responseText: string }> {
-	return new Promise((resolve, reject) => {
+	let callTimer: NodeJS.Timeout | undefined;
+
+	return new Promise<{
+		statusCode: number | undefined;
+		responseText: string;
+	}>((resolve, reject) => {
 		const sessionRequest = https.request(
 			{
 				method: 'POST',
@@ -120,6 +124,18 @@ function postMollieSession(
 		);
 
 		sessionRequest.on('error', reject);
+
+		callTimer = setTimeout(() => {
+			reject(new ServiceUnavailableError({
+				service: 'mollie',
+				reason: `No answer within ${JSON.stringify(MOLLIE_CALL_TIMEOUT_MS)} ms`,
+			}));
+
+			sessionRequest.destroy();
+		}, MOLLIE_CALL_TIMEOUT_MS);
+
 		sessionRequest.end(requestBody);
+	}).finally(() => {
+		clearTimeout(callTimer);
 	});
 }

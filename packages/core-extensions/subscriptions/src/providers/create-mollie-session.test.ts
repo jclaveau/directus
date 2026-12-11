@@ -1,9 +1,11 @@
 import { EventEmitter } from 'node:events';
 import https from 'node:https';
+import { ServiceUnavailableError } from '@directus/errors';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createMollieSessionCreator } from './create-mollie-session.js';
 
 afterEach(() => {
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 });
 
@@ -118,5 +120,43 @@ describe('createMollieSessionCreator', () => {
 			customerId: 'cst_5',
 			metadata: { directus_subscription: '5' },
 		})).rejects.toThrow(new Error('getaddrinfo ENOTFOUND'));
+	});
+
+	test('aborts a request Mollie does not answer within 80 s', async () => {
+		vi.useFakeTimers();
+
+		const requestDestroy = vi.fn();
+
+		vi.spyOn(https, 'request').mockImplementation((() => {
+			return Object.assign(new EventEmitter(), {
+				end: vi.fn(),
+				destroy: requestDestroy,
+			});
+		}) as never);
+
+		const sessionToken = createMollieSessionCreator('test_key_1')({
+			amount: { currency: 'EUR', value: '14.90' },
+			description: 'Subscription 5',
+			planName: 'Pro',
+			redirectUrl: 'https://shop.example.com/ok',
+			customerId: 'cst_5',
+			metadata: { directus_subscription: '5' },
+		});
+
+		const sessionRefusal = expect(sessionToken).rejects.toThrow(
+			new ServiceUnavailableError({
+				service: 'mollie',
+				reason: 'No answer within 80000 ms',
+			}),
+		);
+
+		await vi.advanceTimersByTimeAsync(79_999);
+
+		expect(requestDestroy).not.toHaveBeenCalled();
+
+		await vi.advanceTimersByTimeAsync(1);
+
+		await sessionRefusal;
+		expect(requestDestroy).toHaveBeenCalledWith();
 	});
 });
