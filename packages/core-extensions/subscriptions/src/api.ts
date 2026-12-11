@@ -5,6 +5,9 @@ import { subscriptionsHook } from './hook.js';
 import { subscriptionsEnv } from './subscriptions-env.js';
 import { addCheckoutColumns } from './migrations/add-checkout-columns.js';
 import { addCreditColumns } from './migrations/add-credit-columns.js';
+import {
+	addExclusiveGroupTable,
+} from './migrations/add-exclusive-group-table.js';
 import { addExclusiveGroups } from './migrations/add-exclusive-groups.js';
 import { createCreditsTable } from './migrations/create-credits-table.js';
 import { addPlanFeatures } from './migrations/add-plan-features.js';
@@ -28,6 +31,9 @@ import {
 	showExclusiveGroupFields,
 } from './migrations/show-exclusive-group-fields.js';
 import {
+	showExclusiveGroupTable,
+} from './migrations/show-exclusive-group-table.js';
+import {
 	showSubscriptionCollections,
 } from './migrations/show-subscription-collections.js';
 
@@ -47,6 +53,8 @@ export default defineBundleApi({
 		addExclusiveGroups,
 		showExclusiveGroupFields,
 		requireSubscriptionExclusiveGroups,
+		addExclusiveGroupTable,
+		showExclusiveGroupTable,
 		subscriptionsCliHook,
 		subscriptionsHook,
 		subscriptionsEndpoint,
