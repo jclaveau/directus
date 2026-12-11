@@ -1,6 +1,6 @@
 ---
 name: project_directus_pr758_credit_choices
-description: PR #758 subscriptions credit choices jean decided 2026-12-08 (14-33), incl. cross-group credit and exclusive_group
+description: PR #758 subscriptions credit choices jean decided 2026-12-08 (14-33) + 2026-12-11 (34-36), incl. cross-group credit and exclusive_group
 metadata:
   type: project
 ---
@@ -16,6 +16,13 @@ jean's picks on the #758 credit choices, 2026-12-08: 15 A, 17 C, 18 A, 19 B, 20 
 - **Refunds:** oos #794. 17 C: a refunded invoice gives no credit.
 - **26 C:** the confirm route queues the Mollie payment lookup (one queue row per
   checkout) instead of reading Mollie inline.
+- **2026-12-11, 34 A:** a Stripe preview adds the line "Credit kept for later
+  payments" (credit beyond the plan), so the lines sum to due_today.
+- **35 B:** 17 C with the old row's provider disabled → the stored paid invoice
+  counts, a warning naming the row is logged; no 503, no lost credit.
+- **36 A:** the preview returns `credited_at`, the checkout echoes it; older than
+  1 h → 400 `"credited_at" is more than 1 hour old.` The 1 h caps the echoed
+  time's age, NOT the credit (whole days → a forger gains 1 day at most).
 
 **Why:** reviewers re-raise these; they are settled.
 **How to apply:** read before reviewing #758 or proposing credit changes; don't
