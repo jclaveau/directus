@@ -1,16 +1,13 @@
-import type { UserIdentity } from '@directus/types';
-import { sortIdentities } from './find-first-identity.js';
+import type { UserEmail } from '@directus/types';
+import { sortAccountRows } from './find-first-identity.js';
 
-/**
- * A user's `primary_email`: the email of the first identity holding one, in
- * `sortIdentities` order, else null
- */
+/** A user's `primary_email`: its primary address, else its oldest, else null */
 export function findPrimaryEmail(
-	identities: (string | Partial<UserIdentity> | null)[],
+	emails: (string | Partial<UserEmail> | null)[],
 ): string | null {
-	const emailIdentity = sortIdentities(identities).find((identity) => {
-		return typeof identity.email === 'string' && identity.email !== '';
+	const addressRow = sortAccountRows<UserEmail>(emails).find((emailRow) => {
+		return typeof emailRow.address === 'string' && emailRow.address !== '';
 	});
 
-	return emailIdentity?.email ?? null;
+	return addressRow?.address ?? null;
 }

@@ -224,6 +224,14 @@ fields:
     display_options:
       relative: true
 
+  - field: emails
+    special:
+      - o2m
+    interface: list-o2m
+    options:
+      template: '{{address}}'
+    width: full
+
   - field: identities
     special:
       - o2m
@@ -232,7 +240,7 @@ fields:
       template: '{{kind}}: {{value}}'
     width: full
 
-  # 103 A: no column, computed at read time from the identities
+  # 103 A: no column, computed at read time from the emails and identities
   - field: primary_email
     special:
       - alias

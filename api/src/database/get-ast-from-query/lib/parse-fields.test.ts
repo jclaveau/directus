@@ -531,15 +531,21 @@ const schemaIdentities = new SchemaBuilder()
 		c.field('first_name').string();
 		c.field('primary_email').string();
 		c.field('primary_identifier').string();
+		c.field('emails').o2m('directus_user_emails', 'user');
 		c.field('identities').o2m('directus_user_identities', 'user');
+	})
+	.collection('directus_user_emails', (c) => {
+		c.field('id').id();
+		c.field('user').integer();
+		c.field('address').string();
+		c.field('primary').boolean();
+		c.field('date_created').dateTime();
 	})
 	.collection('directus_user_identities', (c) => {
 		c.field('id').id();
 		c.field('user').integer();
 		c.field('kind').string();
 		c.field('value').string();
-		c.field('email').string();
-		c.field('primary').boolean();
 		c.field('date_created').dateTime();
 		c.field('auth_data').json();
 	})
@@ -549,7 +555,7 @@ const schemaIdentities = new SchemaBuilder()
 	})
 	.build();
 
-test('primary_email reads the identity rows it is computed from', async () => {
+test('primary_email reads the email rows it is computed from', async () => {
 	const result = await parseFields(
 		{
 			accountability,
@@ -587,22 +593,8 @@ test('primary_email reads the identity rows it is computed from', async () => {
 				},
 				{
 					alias: false,
-					fieldKey: 'kind',
-					name: 'kind',
-					type: 'field',
-					whenCase: [],
-				},
-				{
-					alias: false,
-					fieldKey: 'value',
-					name: 'value',
-					type: 'field',
-					whenCase: [],
-				},
-				{
-					alias: false,
-					fieldKey: 'email',
-					name: 'email',
+					fieldKey: 'address',
+					name: 'address',
 					type: 'field',
 					whenCase: [],
 				},
@@ -621,15 +613,15 @@ test('primary_email reads the identity rows it is computed from', async () => {
 					whenCase: [],
 				},
 			],
-			fieldKey: '__primary_identity_rows',
-			name: 'directus_user_identities',
+			fieldKey: '__primary_email_rows',
+			name: 'directus_user_emails',
 			parentKey: 'id',
 			query: { sort: ['id'], limit: -1 },
 			relatedKey: 'id',
 			relation: getRelation(
 				schemaIdentities.relations,
 				'directus_users',
-				'identities',
+				'emails',
 			),
 			type: 'o2m',
 			whenCase: [],
@@ -637,7 +629,7 @@ test('primary_email reads the identity rows it is computed from', async () => {
 	]);
 });
 
-test('primary_email and an aliased primary_identifier share one read', async () => {
+test('primary_email and an aliased primary_identifier share one read of the emails', async () => {
 	const result = await parseFields(
 		{
 			accountability,
@@ -675,6 +667,51 @@ test('primary_email and an aliased primary_identifier share one read', async () 
 				},
 				{
 					alias: false,
+					fieldKey: 'address',
+					name: 'address',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'primary',
+					name: 'primary',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
+					fieldKey: 'date_created',
+					name: 'date_created',
+					type: 'field',
+					whenCase: [],
+				},
+			],
+			fieldKey: '__primary_email_rows',
+			name: 'directus_user_emails',
+			parentKey: 'id',
+			query: { sort: ['id'], limit: -1 },
+			relatedKey: 'id',
+			relation: getRelation(
+				schemaIdentities.relations,
+				'directus_users',
+				'emails',
+			),
+			type: 'o2m',
+			whenCase: [],
+		},
+		{
+			cases: [],
+			children: [
+				{
+					alias: false,
+					fieldKey: 'id',
+					name: 'id',
+					type: 'field',
+					whenCase: [],
+				},
+				{
+					alias: false,
 					fieldKey: 'kind',
 					name: 'kind',
 					type: 'field',
@@ -684,20 +721,6 @@ test('primary_email and an aliased primary_identifier share one read', async () 
 					alias: false,
 					fieldKey: 'value',
 					name: 'value',
-					type: 'field',
-					whenCase: [],
-				},
-				{
-					alias: false,
-					fieldKey: 'email',
-					name: 'email',
-					type: 'field',
-					whenCase: [],
-				},
-				{
-					alias: false,
-					fieldKey: 'primary',
-					name: 'primary',
 					type: 'field',
 					whenCase: [],
 				},
@@ -725,15 +748,15 @@ test('primary_email and an aliased primary_identifier share one read', async () 
 	]);
 });
 
-test('primary_email reads only the identity columns allowed', async () => {
+test('primary_email reads only the email columns allowed', async () => {
 	vi.mocked(fetchPolicies).mockResolvedValue(['reader-policy']);
 
 	fetchAllowedFieldsMock.mockImplementation(async ({ collection }) => {
 		if (collection === 'directus_users') {
-			return ['id', 'identities', 'primary_email'];
+			return ['id', 'emails', 'primary_email'];
 		}
 
-		return ['kind', 'email', 'primary', 'date_created'];
+		return ['address', 'primary', 'date_created'];
 	});
 
 	const result = await parseFields(
@@ -761,15 +784,8 @@ test('primary_email reads only the identity columns allowed', async () => {
 			children: [
 				{
 					alias: false,
-					fieldKey: 'kind',
-					name: 'kind',
-					type: 'field',
-					whenCase: [],
-				},
-				{
-					alias: false,
-					fieldKey: 'email',
-					name: 'email',
+					fieldKey: 'address',
+					name: 'address',
 					type: 'field',
 					whenCase: [],
 				},
@@ -788,15 +804,15 @@ test('primary_email reads only the identity columns allowed', async () => {
 					whenCase: [],
 				},
 			],
-			fieldKey: '__primary_identity_rows',
-			name: 'directus_user_identities',
+			fieldKey: '__primary_email_rows',
+			name: 'directus_user_emails',
 			parentKey: 'id',
-			query: { sort: ['kind'], limit: -1 },
+			query: { sort: ['address'], limit: -1 },
 			relatedKey: 'id',
 			relation: getRelation(
 				schemaIdentities.relations,
 				'directus_users',
-				'identities',
+				'emails',
 			),
 			type: 'o2m',
 			whenCase: [],
@@ -812,10 +828,16 @@ test(oneLine`
 
 	fetchAllowedFieldsMock.mockImplementation(async ({ collection }) => {
 		if (collection === 'directus_users') {
-			return ['id', 'identities', 'primary_email', 'primary_identifier'];
+			return [
+				'id',
+				'emails',
+				'identities',
+				'primary_email',
+				'primary_identifier',
+			];
 		}
 
-		return ['id', 'kind', 'email', 'primary', 'date_created'];
+		return ['id', 'kind', 'address', 'primary', 'date_created'];
 	});
 
 	await expect(parseFields(
@@ -835,7 +857,7 @@ test(oneLine`
 
 test(oneLine`
 	the computed fields are refused
-	when identities is unreadable (110 B)
+	when emails is unreadable (110 B)
 `, async () => {
 	vi.mocked(fetchPolicies).mockResolvedValue(['reader-policy']);
 
@@ -864,7 +886,7 @@ test(oneLine`
 
 test(oneLine`
 	primary_email is refused when the
-	identities' order is unreadable (110 B)
+	emails' order is unreadable (110 B)
 `, async () => {
 	vi.mocked(fetchPolicies).mockResolvedValue(['reader-policy']);
 
@@ -873,7 +895,7 @@ test(oneLine`
 			return ['*'];
 		}
 
-		return ['id', 'kind', 'value', 'email', 'primary'];
+		return ['id', 'address', 'primary'];
 	});
 
 	await expect(parseFields(

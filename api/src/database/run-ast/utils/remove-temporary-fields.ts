@@ -3,7 +3,7 @@ import { toArray } from '@directus/utils';
 import type { AST, NestedCollectionNode } from '../../../types/ast.js';
 import { cloneDeep, pick } from '../../../utils/lodash-es-used.js';
 import {
-	PRIMARY_IDENTITY_ROWS_KEY,
+	isComputedSourceKey,
 } from '../../../utils/primary-identity-fields.js';
 import { applyFunctionToColumnName } from './apply-function-to-column-name.js';
 
@@ -37,7 +37,7 @@ export function removeTemporaryFields(
 
 			for (const child of ast.children[relatedCollection]!) {
 				// The rows computed fields were filled from, dropped by then
-				if (child.fieldKey === PRIMARY_IDENTITY_ROWS_KEY) {
+				if (isComputedSourceKey(child.fieldKey)) {
 					continue;
 				}
 
@@ -82,7 +82,7 @@ export function removeTemporaryFields(
 
 		for (const child of ast.children) {
 			// The rows computed fields were filled from, dropped by then
-			if (child.fieldKey === PRIMARY_IDENTITY_ROWS_KEY) {
+			if (isComputedSourceKey(child.fieldKey)) {
 				continue;
 			}
 

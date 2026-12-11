@@ -76,6 +76,13 @@ data:
     singleton: true
     note: $t:directus_collection.directus_settings
 
+  - collection: directus_user_emails
+    note: $t:directus_collection.directus_user_emails
+
+  - collection: directus_auth_events
+    accountability: null
+    note: $t:directus_collection.directus_auth_events
+
   - collection: directus_user_identities
     note: $t:directus_collection.directus_user_identities
 

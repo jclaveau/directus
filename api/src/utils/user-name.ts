@@ -14,5 +14,6 @@ export function userName(user: MaybeWithMeta<Partial<User>>): string {
 		return user.first_name;
 	}
 
-	return findPrimaryIdentifier(user.identities ?? []) ?? 'Unknown User';
+	return findPrimaryIdentifier(user.emails ?? [], user.identities ?? [])
+		?? 'Unknown User';
 }

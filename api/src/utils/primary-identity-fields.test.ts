@@ -1,41 +1,38 @@
 import { expect, test } from 'vitest';
 import { fillPrimaryIdentityFields } from './primary-identity-fields.js';
 
-test('fills the computed fields from the identity rows, then drops the rows', () => {
+test('fills the computed fields from the nested rows, then drops the rows', () => {
 	const items = [
 		{
 			id: 1,
-			__primary_identity_rows: [
+			__primary_email_rows: [
 				{
 					id: 'b',
 					user: 1,
-					kind: 'email',
-					value: 'ada@example.com',
-					email: 'ada@example.com',
-					primary: false,
+					address: 'ada@example.com',
+					primary: true,
 					date_created: '2026-02-01T10:00:00Z',
 				},
+			],
+			__primary_identity_rows: [
 				{
 					id: 'a',
 					user: 1,
 					kind: 'github',
 					value: 'octocat',
-					email: null,
-					primary: true,
 					date_created: '2026-01-01T10:00:00Z',
 				},
 			],
 		},
 		{
 			id: 2,
+			__primary_email_rows: [],
 			__primary_identity_rows: [
 				{
 					id: 'c',
 					user: 2,
 					kind: 'github',
 					value: 'hubot',
-					email: null,
-					primary: true,
 					date_created: '2026-01-01T10:00:00Z',
 				},
 			],
@@ -64,8 +61,12 @@ test('fills the computed fields from the identity rows, then drops the rows', ()
 	]);
 });
 
-test('fills null for a user whose identity rows are unread', () => {
-	const item = { id: 1, __primary_identity_rows: null };
+test('fills null for a user whose rows are unread', () => {
+	const item = {
+		id: 1,
+		__primary_email_rows: null,
+		__primary_identity_rows: null,
+	};
 
 	fillPrimaryIdentityFields(
 		[

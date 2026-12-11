@@ -13,22 +13,31 @@ export type Avatar = {
 	id: string;
 };
 
-export type UserIdentity = {
+export type UserEmail = {
 	id: string;
 	user: string | User;
-	/** `email`, or the name of the SSO provider that vouches for `value` */
-	kind: string;
-	value: string;
-	verified: boolean;
-	/** The identity the account is shown by; with none flagged, the oldest */
+	address: string;
+	/** The address the account is shown and mailed by; none flagged, the oldest */
 	primary: boolean;
+	verified: boolean;
 	date_created: string;
-	/** When the identity was verified; null while unverified */
+	/** When the address was verified; null while unverified */
 	date_verified: string | null;
 	/** Who verified it; null for the api's flows or a deleted user */
 	user_verified: string | null;
-	/** An email identity's address; an SSO one's as its provider sent it */
-	email: string | null;
+	/** The SSO identities whose provider proved the address */
+	identities?: (string | UserIdentity)[];
+};
+
+export type UserIdentity = {
+	id: string;
+	user: string | User;
+	/** The name of the SSO provider that vouches for `value` */
+	kind: string;
+	value: string;
+	date_created: string;
+	/** The address its provider proved, null when it proved none */
+	email: string | UserEmail | null;
 	auth_data: Record<string, any> | null;
 	user_info: Record<string, unknown> | null;
 	scope: string | null;
@@ -39,10 +48,11 @@ export type User = {
 	status: 'draft' | 'invited' | 'unverified' | 'active' | 'suspended' | 'archived';
 	first_name: string | null;
 	last_name: string | null;
+	emails: (string | UserEmail)[];
 	identities: (string | UserIdentity)[];
-	/** Computed from the identities: the primary email identity's address */
+	/** Computed from the emails: the primary address */
 	primary_email?: string | null;
-	/** Computed from the identities: the primary email, else `kind:value` */
+	/** Computed: the primary address, else an identity's `kind:value` */
 	primary_identifier?: string | null;
 	password: string | null;
 	token: string | null;

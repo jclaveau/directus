@@ -393,12 +393,12 @@ describe('an empty relation', () => {
 	});
 });
 
-test('keeps the computed fields, not their identity rows', () => {
+test('keeps the computed fields, not the rows they read', () => {
 	const usersSchema = new SchemaBuilder()
 		.collection('directus_users', (c) => {
 			c.field('id').id();
 			c.field('primary_email').string();
-			c.field('identities').o2m('directus_user_identities', 'user');
+			c.field('emails').o2m('directus_user_emails', 'user');
 		})
 		.build();
 
@@ -416,8 +416,8 @@ test('keeps the computed fields, not their identity rows', () => {
 			},
 			{
 				type: 'o2m',
-				name: 'directus_user_identities',
-				fieldKey: '__primary_identity_rows',
+				name: 'directus_user_emails',
+				fieldKey: '__primary_email_rows',
 				parentKey: 'id',
 				relatedKey: 'id',
 				relation: usersSchema.relations[0]!,
@@ -427,8 +427,8 @@ test('keeps the computed fields, not their identity rows', () => {
 				children: [
 					{
 						type: 'field',
-						name: 'email',
-						fieldKey: 'email',
+						name: 'address',
+						fieldKey: 'address',
 						whenCase: [],
 						alias: false,
 					},

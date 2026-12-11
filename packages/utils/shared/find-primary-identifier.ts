@@ -1,16 +1,16 @@
-import type { UserIdentity } from '@directus/types';
+import type { UserEmail, UserIdentity } from '@directus/types';
 import { findFirstIdentity } from './find-first-identity.js';
 import { findPrimaryEmail } from './find-primary-email.js';
-import { getIdentityIdentifier } from './get-identity-identifier.js';
 
 /**
  * A user's `primary_identifier`: its `primary_email`, else `<kind>:<value>` of
- * its first identity, else null when that identity or its value is unread
+ * its oldest identity, else null when that identity or its value is unread
  */
 export function findPrimaryIdentifier(
+	emails: (string | Partial<UserEmail> | null)[],
 	identities: (string | Partial<UserIdentity> | null)[],
 ): string | null {
-	const primaryEmail = findPrimaryEmail(identities);
+	const primaryEmail = findPrimaryEmail(emails);
 
 	if (primaryEmail !== null) {
 		return primaryEmail;
@@ -18,7 +18,9 @@ export function findPrimaryIdentifier(
 
 	const firstIdentity = findFirstIdentity(identities);
 
-	return firstIdentity
-		? getIdentityIdentifier(firstIdentity)
-		: null;
+	if (!firstIdentity?.kind || !firstIdentity.value) {
+		return null;
+	}
+
+	return `${firstIdentity.kind}:${firstIdentity.value}`;
 }

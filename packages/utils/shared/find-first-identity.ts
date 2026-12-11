@@ -1,19 +1,19 @@
-import type { UserIdentity } from '@directus/types';
+import type { UserEmail, UserIdentity } from '@directus/types';
 
 /**
- * Identities in the order an account is shown and mailed by: the one flagged
- * `primary` first, then the oldest, the smaller id first on a tie, as the SQL
- * read of `UserIdentitiesService.readFirstIdentity` orders them. Identities
- * read as their keys are skipped: a reader reads its own identities only.
+ * A user's emails or identities in the order the account is shown and mailed
+ * by: the one flagged `primary` first, then the oldest, the smaller id first
+ * on a tie, as the SQL reads order them. Rows read as their keys are skipped:
+ * a reader reads its own only.
  */
-export function sortIdentities(
-	identities: (string | Partial<UserIdentity> | null)[],
-): Partial<UserIdentity>[] {
-	const identityRows = identities.filter((identity) => {
-		return typeof identity === 'object' && identity !== null;
-	}) as Partial<UserIdentity>[];
+export function sortAccountRows<AccountRow extends UserEmail | UserIdentity>(
+	accountRows: (string | Partial<AccountRow> | null)[],
+): Partial<AccountRow>[] {
+	const readRows = accountRows.filter((accountRow) => {
+		return typeof accountRow === 'object' && accountRow !== null;
+	}) as Partial<UserEmail>[];
 
-	return [...identityRows].sort((left, right) => {
+	return [...readRows].sort((left, right) => {
 		if (Boolean(left.primary) !== Boolean(right.primary)) {
 			return left.primary
 				? -1
@@ -32,12 +32,12 @@ export function sortIdentities(
 		return String(left.id ?? '') < String(right.id ?? '')
 			? -1
 			: 1;
-	});
+	}) as Partial<AccountRow>[];
 }
 
-/** The first identity in `sortIdentities` order */
+/** A user's oldest identity */
 export function findFirstIdentity(
 	identities: (string | Partial<UserIdentity> | null)[],
 ): Partial<UserIdentity> | undefined {
-	return sortIdentities(identities)[0];
+	return sortAccountRows<UserIdentity>(identities)[0];
 }

@@ -2,34 +2,19 @@ import { useEnv } from '@directus/env';
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { listAuthProviderNames } from '../../utils/list-auth-provider-names.js';
-import { getDatabaseClient } from '../index.js';
 
+const EMAILS_TABLE = 'directus_user_emails';
 const IDENTITIES_TABLE = 'directus_user_identities';
-const UNIQUE_INDEX_NAME = 'directus_user_identities_kind_value_unique';
-const PRIMARY_INDEX_NAME = 'directus_user_identities_user_primary_unique';
-const EMAIL_INDEX_NAME = 'directus_user_identities_email';
-const CONFLICTS_VIEW = 'directus_user_identity_conflicts';
+const AUTH_EVENTS_TABLE = 'directus_auth_events';
+const ADDRESS_INDEX_NAME = 'directus_user_emails_address_unique';
+const PRIMARY_INDEX_NAME = 'directus_user_emails_user_primary_unique';
+const IDENTITY_INDEX_NAME = 'directus_user_identities_kind_value_unique';
 const UPSTREAM_DEFAULT_PROVIDER = 'default';
-const EMAIL_KIND = 'email';
 const PASSWORD_PROTOCOLS = ['password', 'local'];
 const INSERT_CHUNK_SIZE = 1000;
 const LEGACY_EMAIL_LENGTH = 128;
 
 const DROPPED_USER_COLUMNS = ['email', 'external_identifier', 'provider'];
-
-// The order a grant lists its identity columns in
-const IDENTITY_GRANT_FIELDS = [
-	'id',
-	'kind',
-	'value',
-	'email',
-	'primary',
-	'date_created',
-];
-
-// 105: the columns ordering a user's identities, which the computed fields
-// read
-const IDENTITY_BASE_FIELDS = ['id', 'kind', 'primary', 'date_created'];
 
 type LegacyUserRow = {
 	id: string;
@@ -39,25 +24,31 @@ type LegacyUserRow = {
 	auth_data: unknown;
 };
 
+type EmailRow = {
+	id: string;
+	user: string;
+	address: string;
+	verified: boolean;
+	primary: boolean;
+	date_created: Date;
+};
+
 type IdentityRow = {
 	id: string;
 	user: string;
 	kind: string;
 	value: string;
-	verified: boolean;
-	primary: boolean;
-	date_created: Date;
-	date_verified: Date | null;
 	email: string | null;
+	date_created: Date;
 	auth_data: unknown;
 };
 
 /**
- * Several identities per account: each email address and each SSO
- * identifier is a row of `directus_user_identities`, the row flagged `primary`
- * is the one shown first, and a session names the identity that opened it: a
- * session naming none, a share's or one of a user without an identity, is
- * dropped.
+ * 168 A: each email address of an account is a row of `directus_user_emails`,
+ * the one flagged `primary` shown first, and each SSO identifier a row of
+ * `directus_user_identities`, pointing at the address its provider proved. A
+ * session names the identity that opened it, none for a password or a share.
+ * 174 B: `directus_auth_events` logs the addresses moving between accounts.
  *
  * An instance holding one address or one identifier twice, case aside, is
  * refused rather than merged: which account keeps it is its owner's call.
@@ -71,10 +62,24 @@ export async function up(knex: Knex): Promise<void> {
 
 	refuseDroppedPasswordUserData(legacyRows, passwordProviders);
 
-	const identityRows = toIdentityRows(legacyRows, passwordProviders);
+	const { emailRows, identityRows } = toAccountRows(
+		legacyRows,
+		passwordProviders,
+	);
 
-	refuseUsersWithoutIdentity(legacyRows, identityRows);
-	refuseDuplicateIdentities(identityRows);
+	refuseUsersWithoutLogin(legacyRows, emailRows, identityRows);
+
+	refuseDuplicates([
+		...emailRows.map((emailRow) => {
+			return { user: emailRow.user, heldKey: ['email', emailRow.address] };
+		}),
+		...identityRows.map((identityRow) => {
+			return {
+				user: identityRow.user,
+				heldKey: [identityRow.kind, identityRow.value],
+			};
+		}),
+	]);
 
 	const userPermissions: PermissionRow[] = await knex
 		.select('id', 'policy', 'action', 'permissions', 'validation', 'fields')
@@ -83,56 +88,7 @@ export async function up(knex: Knex): Promise<void> {
 
 	refuseUserCreateEmailRules(userPermissions);
 
-	await knex.schema.createTable(IDENTITIES_TABLE, (table) => {
-		table.uuid('id').primary()
-			.notNullable();
-
-		table.uuid('user')
-			.notNullable()
-			.references('id')
-			.inTable('directus_users')
-			.onDelete('CASCADE');
-
-		table.string('kind', 128).notNullable();
-		table.string('value', 255).notNullable();
-
-		table.boolean('verified').notNullable()
-			.defaultTo(false);
-
-		table.boolean('primary').notNullable()
-			.defaultTo(false);
-
-		table.timestamp('date_created', { useTz: true })
-			.notNullable()
-			.defaultTo(knex.fn.now());
-
-		// 91 A': who verified an identity, null for the api's own flows
-		table.timestamp('date_verified', { useTz: true });
-
-		table.uuid('user_verified')
-			.references('id')
-			.inTable('directus_users')
-			.onDelete('SET NULL');
-
-		table.string('email', 255);
-		table.json('auth_data');
-		table.jsonb('user_info');
-		table.text('scope');
-	});
-
-	// TODO(#610): MariaDB has no expression index: this throws there, and its
-	// DDL commits on its own, so the table it leaves fails the next run's create.
-	// A generated lower(value) column is needed
-	await knex.raw(
-		`CREATE UNIQUE INDEX ?? ON ?? (??, lower(??))`,
-		[UNIQUE_INDEX_NAME, IDENTITIES_TABLE, 'kind', 'value'],
-	);
-
-	// TODO(#610): MariaDB has no partial index
-	await knex.raw(
-		`CREATE UNIQUE INDEX ?? ON ?? (??) WHERE ??`,
-		[PRIMARY_INDEX_NAME, IDENTITIES_TABLE, 'user', 'primary'],
-	);
+	await createAccountTables(knex);
 
 	await knex.schema.alterTable('directus_sessions', (table) => {
 		table.uuid('identity')
@@ -141,20 +97,9 @@ export async function up(knex: Knex): Promise<void> {
 			.onDelete('CASCADE');
 	});
 
-	for (let start = 0; start < identityRows.length; start += INSERT_CHUNK_SIZE) {
-		await knex(IDENTITIES_TABLE)
-			.insert(identityRows.slice(start, start + INSERT_CHUNK_SIZE));
-	}
-
-	await setSessionIdentities(knex, passwordProviders);
-
-	// A share session, or one of a user left without an identity, names none
-	await knex('directus_sessions').delete()
-		.whereNull('identity');
-
-	await knex.schema.alterTable('directus_sessions', (table) => {
-		table.dropNullable('identity');
-	});
+	await insertRows(knex, EMAILS_TABLE, emailRows);
+	await insertRows(knex, IDENTITIES_TABLE, identityRows);
+	await setSessionIdentities(knex);
 
 	await migratePermissionFields(knex, userPermissions);
 	await rewriteCurrentUserEmailRules(knex);
@@ -165,19 +110,20 @@ export async function up(knex: Knex): Promise<void> {
 		table.dropColumn('external_identifier');
 		table.dropColumn('auth_data');
 	});
-
-	await createConflictsView(knex);
 }
 
 export async function down(knex: Knex): Promise<void> {
+	const emailRows: EmailRow[] = await knex(EMAILS_TABLE)
+		.select('*')
+		.orderBy('user');
+
 	const identityRows: IdentityRow[] = await knex(IDENTITIES_TABLE)
 		.select('*')
 		.orderBy('user');
 
-	const legacyByUser = toLegacyRows(identityRows);
+	refuseUnrevertibleUsers(emailRows, identityRows);
 
-	await refuseUnrevertibleUsers(knex, legacyByUser);
-	await dropConflictsView(knex);
+	const legacyByUser = toLegacyRows(emailRows, identityRows);
 
 	await knex.schema.alterTable('directus_users', (table) => {
 		table.string('email', LEGACY_EMAIL_LENGTH).unique();
@@ -200,7 +146,119 @@ export async function down(knex: Knex): Promise<void> {
 	});
 
 	await revertPermissionFields(knex);
+	await knex.schema.dropTable(AUTH_EVENTS_TABLE);
 	await knex.schema.dropTable(IDENTITIES_TABLE);
+	await knex.schema.dropTable(EMAILS_TABLE);
+}
+
+async function createAccountTables(knex: Knex): Promise<void> {
+	await knex.schema.createTable(EMAILS_TABLE, (table) => {
+		table.uuid('id').primary()
+			.notNullable();
+
+		table.uuid('user')
+			.notNullable()
+			.references('id')
+			.inTable('directus_users')
+			.onDelete('CASCADE')
+			.index();
+
+		table.string('address', 255).notNullable();
+
+		table.boolean('verified').notNullable()
+			.defaultTo(false);
+
+		table.boolean('primary').notNullable()
+			.defaultTo(false);
+
+		table.timestamp('date_created', { useTz: true })
+			.notNullable()
+			.defaultTo(knex.fn.now());
+
+		// 91 A': who verified an address, null for the api's own flows
+		table.timestamp('date_verified', { useTz: true });
+
+		table.uuid('user_verified')
+			.references('id')
+			.inTable('directus_users')
+			.onDelete('SET NULL');
+	});
+
+	// TODO(#610): MariaDB has no expression index: this throws there, and its
+	// DDL commits on its own, so the table it leaves fails the next run's create.
+	// A generated lower(address) column is needed
+	await knex.raw(
+		`CREATE UNIQUE INDEX ?? ON ?? (lower(??))`,
+		[ADDRESS_INDEX_NAME, EMAILS_TABLE, 'address'],
+	);
+
+	// TODO(#610): MariaDB has no partial index
+	await knex.raw(
+		`CREATE UNIQUE INDEX ?? ON ?? (??) WHERE ??`,
+		[PRIMARY_INDEX_NAME, EMAILS_TABLE, 'user', 'primary'],
+	);
+
+	await knex.schema.createTable(IDENTITIES_TABLE, (table) => {
+		table.uuid('id').primary()
+			.notNullable();
+
+		table.uuid('user')
+			.notNullable()
+			.references('id')
+			.inTable('directus_users')
+			.onDelete('CASCADE')
+			.index();
+
+		table.string('kind', 128).notNullable();
+		table.string('value', 255).notNullable();
+
+		// Null: its provider proved no address
+		table.uuid('email')
+			.references('id')
+			.inTable(EMAILS_TABLE)
+			.onDelete('SET NULL')
+			.index();
+
+		table.timestamp('date_created', { useTz: true })
+			.notNullable()
+			.defaultTo(knex.fn.now());
+
+		table.json('auth_data');
+		table.jsonb('user_info');
+		table.text('scope');
+	});
+
+	// TODO(#610): as the address index above
+	await knex.raw(
+		`CREATE UNIQUE INDEX ?? ON ?? (??, lower(??))`,
+		[IDENTITY_INDEX_NAME, IDENTITIES_TABLE, 'kind', 'value'],
+	);
+
+	// No foreign key: an event outlives the accounts it names
+	await knex.schema.createTable(AUTH_EVENTS_TABLE, (table) => {
+		table.increments('id');
+
+		table.string('event', 64).notNullable();
+		table.string('address', 255);
+
+		table.uuid('from_user').index();
+		table.uuid('to_user').index();
+
+		table.timestamp('date', { useTz: true })
+			.notNullable()
+			.defaultTo(knex.fn.now());
+	});
+}
+
+async function insertRows(
+	knex: Knex,
+	tableName: string,
+	tableRows: Record<string, unknown>[],
+): Promise<void> {
+	for (let start = 0; start < tableRows.length; start += INSERT_CHUNK_SIZE) {
+		await knex(tableName)
+			.insert(tableRows.slice(start, start + INSERT_CHUNK_SIZE));
+	}
 }
 
 type PermissionRow = {
@@ -214,10 +272,10 @@ type PermissionRow = {
 
 /**
  * Point 11 A: a permission listing `email` on directus_users lists the
- * `identities` alias instead. 86 C': a read rule on `email` reads the user's
- * identities' `email` instead. 109 B: each users read permission maps each
- * dropped column it reads on its own, see `mapReadColumns`, its identity
- * grants filtered by its own users rule.
+ * `emails` alias instead. 86 C': a read rule on `email` reads the `address` of
+ * the user's emails instead. 109 B: each users read permission maps each
+ * dropped column it reads on its own, see `mapReadColumns`, the grants it adds
+ * filtered by its own users rule.
  */
 async function migratePermissionFields(
 	knex: Knex,
@@ -270,29 +328,34 @@ async function migratePermissionFields(
 				.where('id', permissionRow.id);
 		}
 
-		const identityGrants = toIdentityGrants(
-			columnMapping,
-			userFilter,
-		).filter((identityGrant) => {
-			const grantKey = JSON.stringify([permissionRow.policy, identityGrant]);
-			const isNewGrant = !insertedGrantKeys.has(grantKey);
+		const addedGrants = columnMapping.grants
+			.map((columnGrant) => {
+				return {
+					...columnGrant,
+					permissions: JSON.stringify(userFilter
+						? { user: userFilter }
+						: {}),
+				};
+			})
+			.filter((addedGrant) => {
+				const grantKey = JSON.stringify([permissionRow.policy, addedGrant]);
+				const isNewGrant = !insertedGrantKeys.has(grantKey);
 
-			insertedGrantKeys.add(grantKey);
+				insertedGrantKeys.add(grantKey);
 
-			return isNewGrant;
-		});
+				return isNewGrant;
+			});
 
-		if (identityGrants.length === 0) {
+		if (addedGrants.length === 0) {
 			continue;
 		}
 
 		await knex('directus_permissions').insert(
-			identityGrants.map((identityGrant) => {
+			addedGrants.map((addedGrant) => {
 				return {
 					policy: permissionRow.policy,
-					collection: IDENTITIES_TABLE,
 					action: 'read',
-					...identityGrant,
+					...addedGrant,
 				};
 			}),
 		);
@@ -301,117 +364,59 @@ async function migratePermissionFields(
 
 type ColumnMapping = {
 	userFields: string[];
-	emailKindFields: string[] | null;
-	otherKindFields: string[] | null;
+	grants: { collection: string; fields: string }[];
 };
 
 /**
  * 109 B, for a users read reading the dropped columns `readColumns`:
- * - `email`: `identities` and `primary_email`; an email identity's value and
- *   email, any other's email
- * - `external_identifier`: `identities`; a non-email identity's value
- * - `provider`: `identities`; any identity's kind
+ * - `email`: `emails` and `primary_email`; the addresses
+ * - `external_identifier`: `identities`; an identity's kind and value
+ * - `provider`: `identities`; an identity's kind
  * - `email` and `external_identifier`: `primary_identifier` too
  */
 function mapReadColumns(readColumns: string[]): ColumnMapping {
-	if (readColumns.length === 0) {
-		return { userFields: [], emailKindFields: null, otherKindFields: null };
-	}
-
 	const readsEmail = readColumns.includes('email');
 	const readsIdentifier = readColumns.includes('external_identifier');
-	const userFields = ['identities'];
-	const otherKindFields = [...IDENTITY_BASE_FIELDS];
+	const readsIdentities = readsIdentifier || readColumns.includes('provider');
 
-	let emailKindFields = readColumns.includes('provider')
-		? [...IDENTITY_BASE_FIELDS]
-		: null;
+	const userFields: string[] = [];
+	const grants: ColumnMapping['grants'] = [];
 
 	if (readsEmail) {
-		userFields.push('primary_email');
-		emailKindFields = [...IDENTITY_BASE_FIELDS, 'value', 'email'];
-		otherKindFields.push('email');
+		userFields.push('emails', 'primary_email');
+
+		grants.push({
+			collection: EMAILS_TABLE,
+			fields: 'id,address,primary,date_created',
+		});
 	}
 
-	if (readsIdentifier) {
-		otherKindFields.push('value');
+	if (readsIdentities) {
+		userFields.push('identities');
+
+		grants.push({
+			collection: IDENTITIES_TABLE,
+			fields: readsIdentifier
+				? 'id,kind,value,date_created'
+				: 'id,kind,date_created',
+		});
 	}
 
 	if (readsEmail && readsIdentifier) {
 		userFields.push('primary_identifier');
 	}
 
-	return { userFields, emailKindFields, otherKindFields };
+	return { userFields, grants };
 }
 
-/** A users create or update writing `email` writes `identities` instead */
+/** A users create or update writing `email` writes `emails` instead */
 function mapWriteColumns(writtenColumns: string[]): ColumnMapping {
 	return {
 		userFields: writtenColumns.includes('email')
-			? ['identities']
+			? ['emails']
 			: [],
-		emailKindFields: null,
-		otherKindFields: null,
+		grants: [],
 	};
-}
-
-type IdentityGrant = {
-	permissions: string;
-	fields: string;
-};
-
-/**
- * One grant per kind of identity read, or a single one for both when they
- * read the same columns, each filtered by the users rule it comes from.
- */
-function toIdentityGrants(
-	columnMapping: ColumnMapping,
-	userFilter: unknown,
-): IdentityGrant[] {
-	const toGrant = (
-		grantFields: string[],
-		kindFilter: Record<string, unknown> | null,
-	): IdentityGrant => {
-		const grantRules: Record<string, unknown>[] = [];
-
-		if (userFilter) {
-			grantRules.push({ user: userFilter });
-		}
-
-		if (kindFilter) {
-			grantRules.push({ kind: kindFilter });
-		}
-
-		return {
-			permissions: JSON.stringify(grantRules.length > 1
-				? { _and: grantRules }
-				: grantRules[0] ?? {}),
-			fields: IDENTITY_GRANT_FIELDS.filter((grantField) => {
-				return grantFields.includes(grantField);
-			}).join(','),
-		};
-	};
-
-	const { emailKindFields, otherKindFields } = columnMapping;
-	const identityGrants: IdentityGrant[] = [];
-
-	if (emailKindFields) {
-		identityGrants.push(toGrant(emailKindFields, { _eq: EMAIL_KIND }));
-	}
-
-	if (otherKindFields) {
-		identityGrants.push(toGrant(otherKindFields, { _neq: EMAIL_KIND }));
-	}
-
-	const [emailKindGrant, otherKindGrant] = identityGrants;
-
-	// Both kinds read the same columns: one grant reads every identity
-	if (emailKindFields && otherKindGrant
-		&& emailKindGrant?.fields === otherKindGrant.fields) {
-		return [toGrant(emailKindFields, null)];
-	}
-
-	return identityGrants;
 }
 
 function parseStoredRule(storedRule: PermissionRow['permissions']): unknown {
@@ -420,7 +425,7 @@ function parseStoredRule(storedRule: PermissionRow['permissions']): unknown {
 		: storedRule;
 }
 
-/** 86 C': `{"email":R}` becomes `{"identities":{"_some":{"email":R}}}` */
+/** 86 C': `{"email":R}` becomes `{"emails":{"_some":{"address":R}}}` */
 function moveEmailRules(ruleNode: unknown): unknown {
 	if (Array.isArray(ruleNode)) {
 		return ruleNode.map(moveEmailRules);
@@ -433,7 +438,7 @@ function moveEmailRules(ruleNode: unknown): unknown {
 	return Object.fromEntries(
 		Object.entries(ruleNode).map(([ruleKey, ruleValue]) => {
 			if (ruleKey === 'email') {
-				return ['identities', { _some: { email: ruleValue } }];
+				return ['emails', { _some: { address: ruleValue } }];
 			}
 
 			return [ruleKey, ruleKey === '_and' || ruleKey === '_or'
@@ -466,14 +471,14 @@ function refuseUserCreateEmailRules(userPermissions: PermissionRow[]): void {
 	if (permissionIds.length > 0) {
 		throw new Error(
 			`The permissions ${JSON.stringify(permissionIds)} validate "email" on`
-			+ ` a directus_users create, which identities replace: drop the rule,`
+			+ ` a directus_users create, which emails replace: drop the rule,`
 			+ ` then migrate.`,
 		);
 	}
 }
 
 const CURRENT_USER_EMAIL_RULE = { _eq: '$CURRENT_USER.email' };
-const CURRENT_USER_EMAILS_RULE = { _in: '$CURRENT_USER.identities.email' };
+const CURRENT_USER_EMAILS_RULE = { _in: '$CURRENT_USER.emails.address' };
 
 type RuleRow = {
 	id: number;
@@ -483,7 +488,7 @@ type RuleRow = {
 
 /**
  * 78 D: `$CURRENT_USER.email` reads a dropped column; a rule comparing to it
- * compares to the addresses of the user's identities instead.
+ * compares to the user's addresses instead.
  */
 async function rewriteCurrentUserEmailRules(knex: Knex): Promise<void> {
 	const ruleRows: RuleRow[] = await knex
@@ -530,12 +535,12 @@ function rewriteEmailRule(ruleNode: unknown): unknown {
 	);
 }
 
-// 103 A: no column, computed from the identities this migration creates
+// 103 A: no column, computed from the rows this migration creates
 const computedUserFields = ['primary_email', 'primary_identifier'];
 
 async function revertPermissionFields(knex: Knex): Promise<void> {
 	await knex('directus_permissions').delete()
-		.where('collection', IDENTITIES_TABLE);
+		.whereIn('collection', [EMAILS_TABLE, IDENTITIES_TABLE]);
 
 	const userPermissions: PermissionRow[] = await knex
 		.select('id', 'fields')
@@ -546,7 +551,8 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
 		const permissionFields = (permissionRow.fields ?? '').split(',');
 
 		const namesNewField = permissionFields.some((permissionField) => {
-			return permissionField === 'identities'
+			return permissionField === 'emails'
+				|| permissionField === 'identities'
 				|| computedUserFields.includes(permissionField);
 		});
 
@@ -556,10 +562,11 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
 
 		const revertedFields = permissionFields
 			.filter((permissionField) => {
-				return !computedUserFields.includes(permissionField);
+				return permissionField !== 'identities'
+					&& !computedUserFields.includes(permissionField);
 			})
 			.map((permissionField) => {
-				return permissionField === 'identities'
+				return permissionField === 'emails'
 					? 'email'
 					: permissionField;
 			});
@@ -595,35 +602,36 @@ function listPasswordProviders(): string[] {
 	return [UPSTREAM_DEFAULT_PROVIDER, ...configuredProviders];
 }
 
-function toIdentityRows(
+function toAccountRows(
 	legacyRows: LegacyUserRow[],
 	passwordProviders: string[],
-): IdentityRow[] {
+): { emailRows: EmailRow[]; identityRows: IdentityRow[] } {
+	const emailRows: EmailRow[] = [];
 	const identityRows: IdentityRow[] = [];
-	const migratedAt = Date.now();
+	const migratedAt = new Date(Date.now());
 
 	for (const legacyRow of legacyRows) {
+		// Point 1: unverified, SSO addresses too: upstream kept the ones their
+		// provider never proved. The next login proving one verifies it
+		const emailRow = legacyRow.email
+			? {
+				id: randomUUID(),
+				user: legacyRow.id,
+				address: legacyRow.email,
+				verified: false,
+				primary: true,
+				date_created: migratedAt,
+			}
+			: null;
+
+		if (emailRow) {
+			emailRows.push(emailRow);
+		}
+
 		const ssoProvider = legacyRow.provider
 			&& !passwordProviders.includes(legacyRow.provider)
 			? legacyRow.provider
 			: null;
-
-		// An SSO user never logged in with a password: its address stays on
-		// its SSO row, which down() copies back
-		if (legacyRow.email && !ssoProvider) {
-			identityRows.push({
-				id: randomUUID(),
-				user: legacyRow.id,
-				kind: EMAIL_KIND,
-				value: legacyRow.email,
-				verified: false,
-				primary: true,
-				date_created: new Date(migratedAt),
-				date_verified: null,
-				email: legacyRow.email,
-				auth_data: null,
-			});
-		}
 
 		// An SSO user created before its provider sent an identifier logs in
 		// by its email
@@ -635,28 +643,28 @@ function toIdentityRows(
 				user: legacyRow.id,
 				kind: ssoProvider,
 				value: ssoValue,
-				verified: true,
-				primary: true,
-				date_created: new Date(migratedAt),
-				date_verified: new Date(migratedAt),
-				email: legacyRow.email,
+				email: emailRow?.id ?? null,
+				date_created: migratedAt,
 				auth_data: legacyRow.auth_data ?? null,
 			});
 		}
 	}
 
-	return identityRows;
+	return { emailRows, identityRows };
 }
 
-function refuseUsersWithoutIdentity(
+function refuseUsersWithoutLogin(
 	legacyRows: LegacyUserRow[],
+	emailRows: EmailRow[],
 	identityRows: IdentityRow[],
 ): void {
-	const usersWithIdentity = new Set(identityRows.map((row) => row.user));
+	const usersWithLogin = new Set(
+		[...emailRows, ...identityRows].map((accountRow) => accountRow.user),
+	);
 
 	const userIds = legacyRows
 		.map((legacyRow) => legacyRow.id)
-		.filter((userId) => !usersWithIdentity.has(userId));
+		.filter((userId) => !usersWithLogin.has(userId));
 
 	if (userIds.length > 0) {
 		throw new Error(
@@ -695,25 +703,28 @@ function refuseDroppedPasswordUserData(
 	}
 }
 
-function refuseDuplicateIdentities(identityRows: IdentityRow[]): void {
-	const usersByIdentity = new Map<string, string[]>();
+function refuseDuplicates(
+	heldRows: { user: string; heldKey: string[] }[],
+): void {
+	const usersByHeldKey = new Map<string, string[]>();
 
-	for (const identityRow of identityRows) {
-		const identityKey = JSON.stringify([
-			identityRow.kind,
-			identityRow.value.toLowerCase(),
-		]);
+	for (const { user, heldKey } of heldRows) {
+		const storedKey = JSON.stringify(heldKey.map((heldPart, position) => {
+			return position === 0
+				? heldPart
+				: heldPart.toLowerCase();
+		}));
 
-		usersByIdentity.set(identityKey, [
-			...usersByIdentity.get(identityKey) ?? [],
-			identityRow.user,
+		usersByHeldKey.set(storedKey, [
+			...usersByHeldKey.get(storedKey) ?? [],
+			user,
 		]);
 	}
 
-	const duplicateList = [...usersByIdentity]
+	const duplicateList = [...usersByHeldKey]
 		.filter(([, userIds]) => userIds.length > 1)
-		.map(([identityKey, userIds]) => {
-			return `${identityKey} (users ${JSON.stringify(userIds)})`;
+		.map(([storedKey, userIds]) => {
+			return `${storedKey} (users ${JSON.stringify(userIds)})`;
 		});
 
 	if (duplicateList.length > 0) {
@@ -725,25 +736,11 @@ function refuseDuplicateIdentities(identityRows: IdentityRow[]): void {
 	}
 }
 
-async function setSessionIdentities(
-	knex: Knex,
-	passwordProviders: string[],
-): Promise<void> {
-	const providerPlaceholders = passwordProviders.map(() => '?').join(', ');
-
+/** A password session, or a share's, names no identity */
+async function setSessionIdentities(knex: Knex): Promise<void> {
 	const identitySubquery = knex({ identity: IDENTITIES_TABLE })
 		.select('identity.id')
-		.innerJoin({ owner: 'directus_users' }, 'owner.id', 'identity.user')
 		.where('identity.user', knex.ref('directus_sessions.user'))
-		.andWhere(
-			'identity.kind',
-			knex.raw(`CASE WHEN ?? IN (${providerPlaceholders}) THEN ? ELSE ?? END`, [
-				'owner.provider',
-				...passwordProviders,
-				EMAIL_KIND,
-				'owner.provider',
-			]),
-		)
 		.limit(1);
 
 	await knex('directus_sessions')
@@ -752,43 +749,20 @@ async function setSessionIdentities(
 }
 
 /**
- * `directus_users` held one email address and one SSO identifier, and one
- * unique address of 128 characters at most: any other account can't be
+ * `directus_users` held one email address of 128 characters at most and one
+ * SSO identifier, unique over every provider: any other account can't be
  * reverted.
  */
-async function refuseUnrevertibleUsers(
-	knex: Knex,
-	legacyByUser: Map<string, Partial<LegacyUserRow>>,
-): Promise<void> {
-	// knex types a `count` row with its count alone
-	const countRows = await knex(IDENTITIES_TABLE)
-		.select('user')
-		.select(knex.raw(`(?? = ?) AS ??`, ['kind', EMAIL_KIND, 'is_email']))
-		.count({ total: '*' })
-		.groupBy('user', knex.raw(`(?? = ?)`, ['kind', EMAIL_KIND]))
-		.havingRaw('COUNT(*) > 1')
-		.orderBy('user') as {
-			user: string;
-			is_email: boolean;
-			total: number | string;
-		}[];
+function refuseUnrevertibleUsers(
+	emailRows: EmailRow[],
+	identityRows: IdentityRow[],
+): void {
+	refuseSeveralRows(emailRows, 'email addresses');
+	refuseSeveralRows(identityRows, 'SSO identities');
 
-	const countRow = countRows[0];
-
-	if (countRow) {
-		const identityLabel = countRow.is_email
-			? 'email identities'
-			: 'SSO identities';
-
-		throw new Error(
-			`The user ${JSON.stringify(countRow.user)} holds ${Number(countRow.total)}`
-			+ ` ${identityLabel}: keep one, then revert`,
-		);
-	}
-
-	const tooLongUsers = [...legacyByUser]
-		.filter(([, legacyRow]) => (legacyRow.email?.length ?? 0) > LEGACY_EMAIL_LENGTH)
-		.map(([userId]) => userId);
+	const tooLongUsers = emailRows
+		.filter((emailRow) => emailRow.address.length > LEGACY_EMAIL_LENGTH)
+		.map((emailRow) => emailRow.user);
 
 	if (tooLongUsers.length > 0) {
 		throw new Error(
@@ -797,16 +771,13 @@ async function refuseUnrevertibleUsers(
 		);
 	}
 
-	// `external_identifier` comes back with a unique index over every provider
 	const usersByIdentifier = new Map<string, string[]>();
 
-	for (const [userId, legacyRow] of legacyByUser) {
-		if (legacyRow.external_identifier) {
-			usersByIdentifier.set(legacyRow.external_identifier, [
-				...usersByIdentifier.get(legacyRow.external_identifier) ?? [],
-				userId,
-			]);
-		}
+	for (const identityRow of identityRows) {
+		usersByIdentifier.set(identityRow.value, [
+			...usersByIdentifier.get(identityRow.value) ?? [],
+			identityRow.user,
+		]);
 	}
 
 	const identifierSharingUsers = [...usersByIdentifier.values()]
@@ -818,99 +789,48 @@ async function refuseUnrevertibleUsers(
 			+ ' identifier: remove one of these identities, then revert.',
 		);
 	}
+}
 
-	const usersByAddress = new Map<string, string[]>();
+function refuseSeveralRows(
+	accountRows: { user: string }[],
+	rowsLabel: string,
+): void {
+	const totalByUser = new Map<string, number>();
 
-	for (const [userId, legacyRow] of legacyByUser) {
-		if (legacyRow.email) {
-			const addressKey = legacyRow.email.toLowerCase();
-
-			usersByAddress.set(addressKey, [
-				...usersByAddress.get(addressKey) ?? [],
-				userId,
-			]);
-		}
+	for (const { user } of accountRows) {
+		totalByUser.set(user, (totalByUser.get(user) ?? 0) + 1);
 	}
 
-	const sharingUsers = [...usersByAddress.values()]
-		.find((userIds) => userIds.length > 1);
+	const severalRows = [...totalByUser].find(([, total]) => total > 1);
 
-	if (sharingUsers) {
+	if (severalRows) {
+		const [userId, total] = severalRows;
+
 		throw new Error(
-			`The users ${JSON.stringify(sharingUsers)} hold the same address: give`
-			+ ` one of them another address, then revert.`,
+			`The user ${JSON.stringify(userId)} holds ${total} ${rowsLabel}: keep`
+			+ ` one, then revert`,
 		);
 	}
 }
 
-/**
- * The legacy columns of each user: the email identity's address, else the
- * address its SSO provider sent.
- */
 function toLegacyRows(
+	emailRows: EmailRow[],
 	identityRows: IdentityRow[],
 ): Map<string, Partial<LegacyUserRow>> {
 	const legacyByUser = new Map<string, Partial<LegacyUserRow>>();
 
+	for (const emailRow of emailRows) {
+		legacyByUser.set(emailRow.user, { email: emailRow.address });
+	}
+
 	for (const identityRow of identityRows) {
-		const legacyRow = legacyByUser.get(identityRow.user) ?? {};
-
-		if (identityRow.kind === EMAIL_KIND) {
-			legacyRow.email = identityRow.value;
-		}
-		else {
-			legacyRow.provider = identityRow.kind;
-			legacyRow.external_identifier = identityRow.value;
-			legacyRow.auth_data = identityRow.auth_data;
-			legacyRow.email = legacyRow.email ?? identityRow.email;
-		}
-
-		legacyByUser.set(identityRow.user, legacyRow);
+		legacyByUser.set(identityRow.user, {
+			...legacyByUser.get(identityRow.user),
+			provider: identityRow.kind,
+			external_identifier: identityRow.value,
+			auth_data: identityRow.auth_data,
+		});
 	}
 
 	return legacyByUser;
-}
-
-/**
- * The SSO identities whose provider sends an address another account holds:
- * the login passes, the address stays on the SSO row, an operator reconciles.
- */
-async function createConflictsView(knex: Knex): Promise<void> {
-	// TODO(#610): the view and its index on the other databases
-	if (getDatabaseClient(knex) !== 'postgres') {
-		return;
-	}
-
-	await knex.raw(
-		`CREATE INDEX ?? ON ?? ((lower(??)))`,
-		[EMAIL_INDEX_NAME, IDENTITIES_TABLE, 'email'],
-	);
-
-	// A view takes no bound value: the email kind is written into its SQL
-	await knex.raw(
-		`CREATE VIEW ?? AS
-		SELECT
-			sso.id AS identity,
-			sso."user" AS "user",
-			sso.kind AS kind,
-			sso.email AS email,
-			held.id AS held_identity,
-			held."user" AS held_user
-		FROM ?? AS sso
-		INNER JOIN ?? AS held
-			ON held.kind = '${EMAIL_KIND}'
-			AND lower(held.value) = lower(sso.email)
-			AND held."user" <> sso."user"
-		WHERE sso.kind <> '${EMAIL_KIND}'`,
-		[CONFLICTS_VIEW, IDENTITIES_TABLE, IDENTITIES_TABLE],
-	);
-}
-
-async function dropConflictsView(knex: Knex): Promise<void> {
-	if (getDatabaseClient(knex) !== 'postgres') {
-		return;
-	}
-
-	await knex.raw(`DROP VIEW IF EXISTS ??`, [CONFLICTS_VIEW]);
-	await knex.raw(`DROP INDEX IF EXISTS ??`, [EMAIL_INDEX_NAME]);
 }

@@ -1332,7 +1332,9 @@ directus_collection:
   directus_settings: Project configuration options
   directus_shares: Tracks externally shared items
   directus_users: System users for the platform
-  directus_user_identities: Emails and auth provider accounts users log in with
+  directus_user_emails: Email addresses of users
+  directus_user_identities: Auth provider accounts users log in with
+  directus_auth_events: Email addresses registered, claimed or moved between users
   directus_webhooks: Configuration for event-based HTTP requests
   directus_translations: Custom translations
   directus_versions: Content Versions for items
@@ -1415,6 +1417,7 @@ fields:
     status_archived: Archived
     role: Role
     token: Token
+    emails: Emails
     identities: Identities
     last_page: Last Page
     last_access: Last Access
@@ -1487,17 +1490,28 @@ fields:
     public_registration_verify_email_note:
       Sends an email to the registering user asking them to click on a verification link before they can sign in.
     visual_editor_urls: Visual Editor URLs
+  directus_user_emails:
+    user: User
+    address: Address
+    primary: Primary
+    verified: Verified
+    date_created: Date Created
+    date_verified: Date Verified
+    user_verified: Verified By
+    identities: Proved By
   directus_user_identities:
     user: User
     kind: Kind
     value: Value
-    verified: Verified
-    primary: Primary
-    date_created: Date Created
-    date_verified: Date Verified
-    user_verified: Verified By
     email: Email
+    date_created: Date Created
     scope: Scope
+  directus_auth_events:
+    event: Event
+    address: Address
+    from_user: From User
+    to_user: To User
+    date: Date
   directus_shares:
     name: Name
     role: Role

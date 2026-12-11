@@ -20,16 +20,11 @@ export interface AuthProtocolOptions {
 export interface UserIdentity {
 	id: string;
 	user: string;
-	/** `email`, or the name of the SSO provider that vouches for `value` */
+	/** The name of the SSO provider that vouches for `value` */
 	kind: string;
 	value: string;
-	verified: boolean;
-	/** The identity the account is shown by; one per account at most */
-	primary: boolean;
 	date_created: string | Date;
-	date_verified: string | Date | null;
-	user_verified: string | null;
-	/** An email identity's address; an SSO one's as its provider sent it last */
+	/** The `directus_user_emails` row its provider proved, null for none */
 	email: string | null;
 	auth_data: string | Record<string, unknown> | null;
 	user_info: string | Record<string, unknown> | null;

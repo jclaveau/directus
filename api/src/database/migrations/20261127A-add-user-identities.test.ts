@@ -18,8 +18,6 @@ vi.mock('@directus/env', () => {
 	};
 });
 
-vi.mock('../index.js', () => ({ getDatabaseClient: () => 'postgres' }));
-
 vi.mock('node:crypto', async (importOriginal) => {
 	return {
 		...await importOriginal<typeof import('node:crypto')>(),
@@ -36,7 +34,7 @@ afterEach(() => {
 });
 
 describe('up', () => {
-	it('gives an SSO user its SSO identity only (point 1.3 A)', async () => {
+	it('gives an SSO user its address and its SSO identity (168 A)', async () => {
 		vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
 
 		tracker.on.select('directus_users').response([{
@@ -47,22 +45,29 @@ describe('up', () => {
 			auth_data: null,
 		}]);
 
-		tracker.on.insert('directus_user_identities').response([]);
+		tracker.on.insert('directus_user_').response([]);
 		tracker.on.any(() => true).response([]);
 
 		await up(db);
 
-		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
-			null,
-			new Date(1_764_460_800_000),
-			new Date(1_764_460_800_000),
-			'ada@x.test',
-			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
-			'github',
-			true,
-			'ada',
-			'12345',
-			true,
+		expect(tracker.history.insert.map((query) => query.bindings)).toStrictEqual([
+			[
+				'ada@x.test',
+				new Date(1_764_460_800_000),
+				'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
+				true,
+				'ada',
+				false,
+			],
+			[
+				null,
+				new Date(1_764_460_800_000),
+				'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
+				'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
+				'github',
+				'ada',
+				'12345',
+			],
 		]);
 	});
 
@@ -137,81 +142,72 @@ describe('up', () => {
 		await up(db);
 
 		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
-			['first_name,identities,primary_email', 1],
-			['identities,primary_email', 3],
+			['first_name,emails,primary_email', 1],
+			['emails,primary_email', 3],
 			['id,identities', 6],
 			['identities,id', 7],
-			['identities,primary_email,primary_identifier,first_name', 8],
+			['emails,primary_email,identities,primary_identifier,first_name', 8],
 			['identities', 9],
 		]);
 
 		expect(tracker.history.insert.map((query) => query.bindings)).toStrictEqual([
 			[
 				'read',
-				'directus_user_identities',
-				'id,kind,value,email,primary,date_created',
-				'{"_and":[{"user":{"id":{"_eq":"$CURRENT_USER"}}},'
-				+ '{"kind":{"_eq":"email"}}]}',
-				'editor',
-				'read',
-				'directus_user_identities',
-				'id,kind,email,primary,date_created',
-				'{"_and":[{"user":{"id":{"_eq":"$CURRENT_USER"}}},'
-				+ '{"kind":{"_neq":"email"}}]}',
+				'directus_user_emails',
+				'id,address,primary,date_created',
+				'{"user":{"id":{"_eq":"$CURRENT_USER"}}}',
 				'editor',
 			],
 			[
 				'read',
-				'directus_user_identities',
-				'id,kind,value,email,primary,date_created',
-				'{"_and":[{"user":{"status":{"_eq":"active"}}},'
-				+ '{"kind":{"_eq":"email"}}]}',
-				'editor',
-				'read',
-				'directus_user_identities',
-				'id,kind,email,primary,date_created',
-				'{"_and":[{"user":{"status":{"_eq":"active"}}},'
-				+ '{"kind":{"_neq":"email"}}]}',
+				'directus_user_emails',
+				'id,address,primary,date_created',
+				'{"user":{"status":{"_eq":"active"}}}',
 				'editor',
 			],
 			[
 				'read',
+				'directus_user_emails',
+				'id,address,primary,date_created',
+				'{}',
+				'viewer',
+				'read',
 				'directus_user_identities',
-				'id,kind,value,email,primary,date_created',
+				'id,kind,value,date_created',
 				'{}',
 				'viewer',
 			],
 			[
 				'read',
 				'directus_user_identities',
-				'id,kind,value,primary,date_created',
-				'{"kind":{"_neq":"email"}}',
+				'id,kind,value,date_created',
+				'{}',
 				'support',
 			],
 			[
 				'read',
 				'directus_user_identities',
-				'id,kind,primary,date_created',
+				'id,kind,date_created',
 				'{}',
 				'auditor',
 			],
 			[
 				'read',
+				'directus_user_emails',
+				'id,address,primary,date_created',
+				'{}',
+				'mailer',
+				'read',
 				'directus_user_identities',
-				'id,kind,value,email,primary,date_created',
+				'id,kind,value,date_created',
 				'{}',
 				'mailer',
 			],
 			[
 				'read',
 				'directus_user_identities',
-				'id,kind,primary,date_created',
-				'{"kind":{"_eq":"email"}}',
-				'linker',
-				'read',
-				'directus_user_identities',
-				'id,kind,value,primary,date_created',
-				'{"kind":{"_neq":"email"}}',
+				'id,kind,value,date_created',
+				'{}',
 				'linker',
 			],
 		]);
@@ -219,7 +215,7 @@ describe('up', () => {
 
 	it(oneLine`
 		drops external_identifier and provider from a users write, its email
-		becoming identities (11 A, 109 B)
+		becoming emails (11 A, 109 B)
 	`, async () => {
 		tracker.on.select('directus_permissions').response([
 			{
@@ -245,7 +241,7 @@ describe('up', () => {
 		await up(db);
 
 		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
-			['identities', 2],
+			['emails', 2],
 			['first_name', 10],
 		]);
 
@@ -284,7 +280,7 @@ describe('up', () => {
 			[
 				'read',
 				'directus_user_identities',
-				'id,kind,primary,date_created',
+				'id,kind,date_created',
 				'{}',
 				'auditor',
 			],
@@ -292,8 +288,7 @@ describe('up', () => {
 	});
 
 	it(oneLine`
-		rewrites a rule on $CURRENT_USER.email to the user's identity emails
-		(78 D)
+		rewrites a rule on $CURRENT_USER.email to the user's addresses (78 D)
 	`, async () => {
 		tracker.on.select('directus_permissions').response([
 			{
@@ -321,8 +316,8 @@ describe('up', () => {
 		await up(db);
 
 		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
-			['{"owner_email":{"_in":"$CURRENT_USER.identities.email"}}', 7],
-			['{"owner_email":{"_in":"$CURRENT_USER.identities.email"}}', 8],
+			['{"owner_email":{"_in":"$CURRENT_USER.emails.address"}}', 7],
+			['{"owner_email":{"_in":"$CURRENT_USER.emails.address"}}', 8],
 		]);
 	});
 
@@ -367,7 +362,7 @@ describe('up', () => {
 	});
 
 	it(oneLine`
-		moves a users read rule on "email" onto the user's identities, at the
+		moves a users read rule on "email" onto the user's addresses, at the
 		top or inside _and/_or (86 C')
 	`, async () => {
 		tracker.on.select('directus_permissions').response([
@@ -397,17 +392,17 @@ describe('up', () => {
 		await up(db);
 
 		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
-			['{"identities":{"_some":{"email":{"_ends_with":"@x.test"}}}}', 5],
+			['{"emails":{"_some":{"address":{"_ends_with":"@x.test"}}}}', 5],
 			[
 				'{"_and":[{"status":{"_eq":"active"}},'
-				+ '{"_or":[{"identities":{"_some":{"email":{"_eq":"boss@x.test"}}}}]}]}',
+				+ '{"_or":[{"emails":{"_some":{"address":{"_eq":"boss@x.test"}}}}]}]}',
 				6,
 			],
 		]);
 	});
 
 	it(oneLine`
-		filters the identities a policy reads by its moved users rule (86 C')
+		filters the rows a policy reads by its moved users rule (86 C')
 	`, async () => {
 		tracker.on.select('directus_permissions').response([{
 			id: 5,
@@ -428,9 +423,15 @@ describe('up', () => {
 		expect(tracker.history.insert.map((query) => query.bindings)).toStrictEqual([
 			[
 				'read',
+				'directus_user_emails',
+				'id,address,primary,date_created',
+				'{"user":{"emails":{"_some":{"address":'
+				+ '{"_ends_with":"@x.test"}}}}}',
+				'staff',
+				'read',
 				'directus_user_identities',
-				'id,kind,value,email,primary,date_created',
-				'{"user":{"identities":{"_some":{"email":'
+				'id,kind,value,date_created',
+				'{"user":{"emails":{"_some":{"address":'
 				+ '{"_ends_with":"@x.test"}}}}}',
 				'staff',
 			],
@@ -472,7 +473,7 @@ describe('up', () => {
 
 		await expect(up(db)).rejects.toStrictEqual(new Error(oneLine`
 			The permissions [4854,4855] validate "email" on a directus_users
-			create, which identities replace: drop the rule, then migrate.
+			create, which emails replace: drop the rule, then migrate.
 		`));
 
 		expect(tracker.history.all.map((query) => query.sql)).not.toContainEqual(
@@ -481,7 +482,7 @@ describe('up', () => {
 	});
 
 	it(oneLine`
-		links the user who verified an identity, unlinked on their delete (91 A')
+		links the user who verified an address, unlinked on their delete (91 A')
 	`, async () => {
 		tracker.on.select('directus_users').response([]);
 		tracker.on.any(() => true).response([]);
@@ -489,14 +490,14 @@ describe('up', () => {
 		await up(db);
 
 		expect(tracker.history.all.map((query) => query.sql)).toContain(
-			'alter table "directus_user_identities" add constraint'
-			+ ' "directus_user_identities_user_verified_foreign" foreign key'
+			'alter table "directus_user_emails" add constraint'
+			+ ' "directus_user_emails_user_verified_foreign" foreign key'
 			+ ' ("user_verified") references "directus_users" ("id")'
 			+ ' on delete SET NULL',
 		);
 	});
 
-	it('gives a password user its email identity', async () => {
+	it('gives a password user its address, and no identity (168 A)', async () => {
 		vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
 
 		tracker.on.select('directus_users').response([{
@@ -507,27 +508,23 @@ describe('up', () => {
 			auth_data: null,
 		}]);
 
-		tracker.on.insert('directus_user_identities').response([]);
+		tracker.on.insert('directus_user_').response([]);
 		tracker.on.any(() => true).response([]);
 
 		await up(db);
 
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
-			null,
-			new Date(1_764_460_800_000),
-			null,
 			'bob@x.test',
+			new Date(1_764_460_800_000),
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
-			'email',
 			true,
 			'bob',
-			'bob@x.test',
 			false,
 		]);
 	});
 
 	it(oneLine`
-		gives a user of a password or local protocol provider its email identity
+		gives a user of a password or local protocol provider its address only
 	`, async () => {
 		vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
 
@@ -548,38 +545,30 @@ describe('up', () => {
 			},
 		]);
 
-		tracker.on.insert('directus_user_identities').response([]);
+		tracker.on.insert('directus_user_').response([]);
 		tracker.on.any(() => true).response([]);
 
 		await up(db);
 
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
-			null,
-			new Date(1_764_460_800_000),
-			null,
 			'own@x.test',
+			new Date(1_764_460_800_000),
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
-			'email',
 			true,
 			'own',
-			'own@x.test',
 			false,
-			null,
-			new Date(1_764_460_800_000),
-			null,
 			'old@x.test',
+			new Date(1_764_460_800_000),
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
-			'email',
 			true,
 			'old',
-			'old@x.test',
 			false,
 		]);
 	});
 
 	it(oneLine`
-		gives a user of an upstream AUTH_<P>_DRIVER=local provider its email
-		identity, as bootstrap migrates before the boot refuses the key
+		gives a user of an upstream AUTH_<P>_DRIVER=local provider its
+		address only, as bootstrap migrates before the boot refuses the key
 	`, async () => {
 		vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
 
@@ -591,51 +580,71 @@ describe('up', () => {
 			auth_data: null,
 		}]);
 
-		tracker.on.insert('directus_user_identities').response([]);
+		tracker.on.insert('directus_user_').response([]);
 		tracker.on.any(() => true).response([]);
 
 		await up(db);
 
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
-			null,
-			new Date(1_764_460_800_000),
-			null,
 			'boss@x.test',
+			new Date(1_764_460_800_000),
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
-			'email',
 			true,
 			'boss',
-			'boss@x.test',
 			false,
 		]);
 	});
 
-	it(oneLine`
-		drops each session naming no identity, then makes the session identity
-		NOT NULL (rule 7)
-	`, async () => {
+	it('names the identity of the SSO sessions, none for the others', async () => {
 		tracker.on.select('directus_users').response([]);
+		tracker.on.update('directus_sessions').response([]);
 		tracker.on.any(() => true).response([]);
 
 		await up(db);
 
-		expect(tracker.history.any.map((query) => query.sql)).toContain(
-			'delete from "directus_sessions" where "identity" is null',
-		);
+		expect(tracker.history.update.map((query) => query.sql)).toStrictEqual([
+			'update "directus_sessions" set "identity" = (select "identity"."id"'
+			+ ' from "directus_user_identities" as "identity"'
+			+ ' where "identity"."user" = "directus_sessions"."user" limit $1)'
+			+ ' where "user" is not null',
+		]);
+	});
 
-		expect(tracker.history.any.map((query) => query.sql)).toContain(
-			'alter table "directus_sessions" alter column "identity" set not null',
-		);
+	it('refuses two users holding one address, case aside', async () => {
+		tracker.on.select('directus_users').response([
+			{
+				id: 'ada',
+				email: 'ada@x.test',
+				provider: 'default',
+				external_identifier: null,
+				auth_data: null,
+			},
+			{
+				id: 'eve',
+				email: 'ADA@x.test',
+				provider: 'github',
+				external_identifier: '777',
+				auth_data: null,
+			},
+		]);
+
+		await expect(up(db)).rejects.toStrictEqual(new Error(oneLine`
+			directus_users holds one identity, case aside, on more than one user:
+			["email","ada@x.test"] (users ["ada","eve"]). Give each user its own
+			email and external identifier, then run the migrations again.
+		`));
+
+		expect(tracker.history.any).toStrictEqual([]);
 	});
 });
 
 describe('down', () => {
 	it('reverts the users permissions to email (points 11 A, 103 A)', async () => {
-		tracker.on.select(/count\(/i).response([]);
+		tracker.on.select('directus_user_emails').response([]);
 		tracker.on.select('directus_user_identities').response([]);
 
 		tracker.on.select('directus_permissions').response([
-			{ id: 1, fields: 'first_name,identities,primary_email,primary_identifier' },
+			{ id: 1, fields: 'first_name,emails,identities,primary_email' },
 			{ id: 3, fields: '*' },
 			{ id: 4, fields: 'id,primary_identifier' },
 		]);
@@ -647,7 +656,7 @@ describe('down', () => {
 		await down(db);
 
 		expect(tracker.history.delete.map((query) => query.bindings)).toStrictEqual([
-			['directus_user_identities'],
+			['directus_user_emails', 'directus_user_identities'],
 		]);
 
 		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
@@ -656,14 +665,17 @@ describe('down', () => {
 		]);
 	});
 
-	it('copies the address back from the SSO row (point 13 A)', async () => {
-		tracker.on.select(/count\(/i).response([]);
+	it('copies the address and the SSO identity back', async () => {
+		tracker.on.select('directus_user_emails').response([{
+			user: 'ada',
+			address: 'ada@x.test',
+		}]);
 
 		tracker.on.select('directus_user_identities').response([{
 			user: 'ada',
 			kind: 'github',
 			value: '12345',
-			email: 'ada@x.test',
+			email: '<adr>',
 			auth_data: null,
 		}]);
 
@@ -672,41 +684,32 @@ describe('down', () => {
 
 		await down(db);
 
-		expect(tracker.history.update[0]!.bindings).toStrictEqual(
-			expect.arrayContaining(['github', '12345', 'ada@x.test', 'ada']),
-		);
+		expect(tracker.history.update[0]!.bindings).toStrictEqual([
+			'ada@x.test',
+			'github',
+			'12345',
+			null,
+			'ada',
+		]);
 	});
 
-	it('refuses two accounts holding one address (point 13 A)', async () => {
-		tracker.on.select(/count\(/i).response([]);
-
-		tracker.on.select('directus_user_identities').response([
-			{
-				user: 'ada',
-				kind: 'github',
-				value: '12345',
-				email: 'ada@x.test',
-				auth_data: null,
-			},
-			{
-				user: 'bob',
-				kind: 'email',
-				value: 'ada@x.test',
-				email: 'ada@x.test',
-				auth_data: null,
-			},
+	it('refuses a user holding two addresses', async () => {
+		tracker.on.select('directus_user_emails').response([
+			{ user: 'ada', address: 'ada@x.test' },
+			{ user: 'ada', address: 'ada@y.test' },
 		]);
 
+		tracker.on.select('directus_user_identities').response([]);
+
 		await expect(down(db)).rejects.toStrictEqual(new Error(
-			'The users ["ada","bob"] hold the same address: give one of them'
-			+ ' another address, then revert.',
+			'The user "ada" holds 2 email addresses: keep one, then revert',
 		));
 
 		expect(tracker.history.any).toStrictEqual([]);
 	});
 
 	it('refuses two accounts holding one SSO identifier', async () => {
-		tracker.on.select(/count\(/i).response([]);
+		tracker.on.select('directus_user_emails').response([]);
 
 		tracker.on.select('directus_user_identities').response([
 			{
@@ -734,15 +737,12 @@ describe('down', () => {
 	});
 
 	it('refuses an address over 128 characters (point 13 A)', async () => {
-		tracker.on.select(/count\(/i).response([]);
-
-		tracker.on.select('directus_user_identities').response([{
+		tracker.on.select('directus_user_emails').response([{
 			user: 'ann',
-			kind: 'email',
-			value: `${'a'.repeat(200)}@x.test`,
-			email: `${'a'.repeat(200)}@x.test`,
-			auth_data: null,
+			address: `${'a'.repeat(200)}@x.test`,
 		}]);
+
+		tracker.on.select('directus_user_identities').response([]);
 
 		await expect(down(db)).rejects.toStrictEqual(new Error(
 			'The users ["ann"] hold an address over 128 characters: shorten it,'
