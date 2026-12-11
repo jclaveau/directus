@@ -1555,9 +1555,13 @@ Check all of these BEFORE handing over a login to try:
   - So a sign-up event is needed in `directus_auth_events` too (which account
     registered with which address, when), next to `address_claim` /
     `address_move`. Read from jean's "subscription event"; name not ruled.
-  - Claude's readings, told to jean, not confirmed: "added" = its link clicked
-    (179.1 writes no row before); log out stays possible; no blocking page
-    when the account still has an SSO login (181.2 A allows no address).
-  - Rejected B: refused until an admin acts. To write as 186: the admin's
-    side of the dispute (the new account holds the address by then, unique).
-  No build go. Next new choice: 186.
+  - jean's details: "added" = a VERIFIED address; NO log out from that page;
+    an account with any other identity is not blocked.
+  - Rejected B: refused until an admin acts.
+- **186 (jean 2026-12-11):** the dispute gives the old account an UNUSED
+  address, never the one taken back, and no address moves between accounts.
+  Claude's follow-ups, told to jean, not confirmed: an address the owner used
+  to sign up anew is freed by deleting that new account first; the admin's add
+  mails the 179.1 link, and 185 A asks the old account's password there, which
+  proves the owner without the admin judging. No build go. Next new choice:
+  187.
