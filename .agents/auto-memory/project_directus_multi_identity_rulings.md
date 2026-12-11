@@ -1615,3 +1615,14 @@ Check all of these BEFORE handing over a login to try:
   Offered twice, never answered: the "it's not my account" link in a
   password-only account's reset mail too (without it, the address's real owner
   who resets lands in the stranger's account).
+- **184.1 → A, 184.2 → A (jean 2026-12-11):** a password sign-up on an address
+  a verified account holds. `public_registration_verify_email` on: 204 as for
+  a free address, plus a mail to the holder naming how to get in, limited per
+  address; the 400 of `132a9324fe` goes (points 9 A and 1 D, this case only).
+  Off: the 400 RECORD_NOT_UNIQUE stays. jean's points: a free address is in at
+  once (171 A) and a taken one can't be, so a 204 hides nothing there; the
+  registration limiter (5 per 60 s per IP, REST and GraphQL) slows a scan.
+  Told to jean: one known address stays testable; `RATE_LIMITER_STORE=memory`
+  counts per process, so the real limit is 5 x workers; `IP_TRUST_PROXY=true`
+  believes the first X-Forwarded-For entry, so the proxy in front must
+  overwrite that header. 184 is closed. No build go. Next new choice: 187.
