@@ -208,8 +208,48 @@ describe('requestAddress (179.1 A)', () => {
 		}]]);
 	});
 
+	test('the own unverified address asks for no fresh proof (20 A)', async () => {
+		tracker.on.select('"directus_sessions"').response(undefined);
+
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-work',
+			user: 'user-ada',
+			address: 'ada@example.com',
+			verified: false,
+		});
+
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValue({ auth_login_attempts: null } as any);
+
+		vi.spyOn(jwt, 'sign').mockReturnValue('verify-token' as any);
+
+		await new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada', session: 'session-ada' } as any,
+		}).requestAddress('user-ada', 'ada@example.com', null);
+
+		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+			to: 'ada@example.com',
+			subject: 'Verify your email address',
+			template: {
+				name: 'address-verification',
+				data: {
+					url: 'http://localhost:8055/admin/verify-email?token=verify-token',
+				},
+			},
+		}]]);
+	});
+
 	test('a session that proved nothing lately is refused (157 A)', async () => {
 		tracker.on.select('"directus_sessions"').response(undefined);
+
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-work',
+			user: 'user-bob',
+			address: 'ada@example.com',
+			verified: false,
+		});
 
 		await expect(new AddressProofsService({
 			knex: db,
@@ -218,7 +258,6 @@ describe('requestAddress (179.1 A)', () => {
 		}).requestAddress('user-ada', 'ada@example.com', null))
 			.rejects.toStrictEqual(new ReauthenticationRequiredError());
 
-		expect(tracker.history.select.length).toBe(1);
 		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([]);
 	});
 

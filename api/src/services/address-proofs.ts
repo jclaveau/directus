@@ -65,7 +65,8 @@ export class AddressProofsService {
 	 * 179.1 A: mails a link to the address and writes no row, the click does.
 	 * An address the account holds unverified gets its link again.
 	 *
-	 * @throws ReauthenticationRequiredError on the session's own account
+	 * @throws ReauthenticationRequiredError on an address new to the session's
+	 * own account
 	 * @throws EmailHeldByThisAccountError on an address verified already
 	 * @throws EmailHeldByAnotherAccountError on one verified by another account
 	 * @throws HitRateLimitError past the account's mail budget
@@ -76,12 +77,22 @@ export class AddressProofsService {
 		address: string,
 		verificationUrl: string | null,
 	): Promise<void> {
-		await refuseStaleReauthentication(this.knex, this.accountability, [userId]);
-
 		refuseUnlistedVerificationUrl(verificationUrl);
 		refuseInvalidEmails([address]);
 
 		const addressRow = await fetchEmailByAddress(this.knex, address);
+
+		// Mailing its link again gives the account nothing new
+		const isOwnUnverifiedAddress = addressRow?.user === userId
+			&& !addressRow.verified;
+
+		if (!isOwnUnverifiedAddress) {
+			await refuseStaleReauthentication(
+				this.knex,
+				this.accountability,
+				[userId],
+			);
+		}
 
 		if (addressRow?.verified) {
 			const HeldEmailError = addressRow.user === userId
