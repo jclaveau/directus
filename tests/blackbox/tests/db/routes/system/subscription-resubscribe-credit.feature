@@ -76,7 +76,7 @@ Feature: A user's ending subscription credits its unused time to the next one
       |          |                                       |         amount: "0.06"     |
       |          |                                       |     due_today: "0.02"      |
       |          |                                       |     credited_at: >-        |
-      |          |                                       |       <credited_at>        |
+      |          |                                       |       <credited_at<id>>    |
       | stripe   | as: payer-<id>-token                  | code: 200                  |+
       |          | method: POST                          | body:                      |
       |          | path: /subscriptions/checkout/preview |   data:                    |
@@ -94,7 +94,7 @@ Feature: A user's ending subscription credits its unused time to the next one
       |          |                                       |         amount: "0.04"     |
       |          |                                       |     due_today: "0.00"      |
       |          |                                       |     credited_at: >-        |
-      |          |                                       |       <credited_at>        |
+      |          |                                       |       <credited_at<id>>    |
     And these requests get these responses:
       | request                               | response                         |
       | as: payer-<id>-token                  | code: 200                        |+
@@ -105,7 +105,7 @@ Feature: A user's ending subscription credits its unused time to the next one
       |   provider: <provider>                |                                  |
       |   redirect_url: >-                    |                                  |
       |     https://shop.example.com/ok       |                                  |
-      |   credited_at: <credited_at>          |                                  |
+      |   credited_at: <credited_at<id>>      |                                  |
     Then the providers eventually received these writes:
       | provider | write                                      |
       | stripe   | method: POST                               |+
@@ -407,7 +407,7 @@ Feature: A user's ending subscription credits its unused time to the next one
     And this row of subscriptions:
       | column               | value       |
       | id                   | 217         |
-      | plan                 | 215         |
+      | plan                 | 216         |
       | payer                | <payer_215> |
       | provider             | mollie      |
       | status               | pending     |
