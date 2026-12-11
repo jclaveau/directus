@@ -1565,3 +1565,11 @@ Check all of these BEFORE handing over a login to try:
   mails the 179.1 link, and 185 A asks the old account's password there, which
   proves the owner without the admin judging. No build go. Next new choice:
   187.
+- **183's `email: null` text → OK (jean 2026-12-11):** "Discord sent no email
+  address. Add one in Discord and verify it, then sign in again." ("Discord" =
+  the provider's LABEL), 403, for a provider account with no address (a
+  phone-only Discord sign-up) while `AUTH_<P>_REQUIRE_VERIFIED_EMAIL` is on.
+  Told to jean with it, only the text was answered: a code of its own
+  (`ADDRESS_NOT_SENT`, placeholder), as the SSO redirect carries only
+  `?reason=<CODE>`; a server warning naming the provider and its scope, as a
+  scope without `email` gives every user this text. No build go.
