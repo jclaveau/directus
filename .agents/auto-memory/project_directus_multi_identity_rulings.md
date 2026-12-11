@@ -1584,3 +1584,12 @@ Check all of these BEFORE handing over a login to try:
   app's register form shows INVALID_PAYLOAD as "Wrong username or password":
   it must show the reason. 172.2 A (typo list, gamil.com) found weak by jean,
   who offers a "retype email" field instead: open. No build go.
+- **172.2 → A (jean 2026-12-11, jean's idea):** no typo list; the password
+  sign-up form gets a "retype email" field. Pasting is disabled in that field
+  (not in the first one), and the form can't be submitted while the two
+  differ, "The two email addresses don't match." being shown. Form only: the
+  API keeps one `email`, another front end adds its own field. Not on the
+  account page's add form (179.1 A writes nothing before the click). With no
+  list, 172.1's message has no suggestion: `"gmail.fr" receives no mail.`
+  Accepted leftover: a typo made twice on a live domain. 172 is closed. No
+  build go.
