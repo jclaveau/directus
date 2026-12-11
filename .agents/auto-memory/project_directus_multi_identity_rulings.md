@@ -1593,3 +1593,14 @@ Check all of these BEFORE handing over a login to try:
   list, 172.1's message has no suggestion: `"gmail.fr" receives no mail.`
   Accepted leftover: a typo made twice on a live domain. 172 is closed. No
   build go.
+- **180.1 → A (jean 2026-12-11):** the account-page link clicked after another
+  account got the address verified is refused, 409 `ADDRESS_ON_OTHER_ACCOUNT`
+  (placeholder), naming the way in: "Another account uses "ana@new.io". Log in
+  to it with Google." Nothing moves between accounts (as 186). Defaults told to
+  jean, no objection: clicking twice answers a success both times; a sign-up
+  link verifies only an address still on the account that signed up.
+- **180.2 jean leans B (2026-12-11):** the old link of an address removed since
+  is refused, jean's text "You are trying to verify an email you already
+  deleted". Offered back as A: an `address_remove` row (placeholder) in
+  directus_auth_events, the click refused when it is later than the mail's
+  `iat`, so no used link is stored. Awaiting the go on the mechanism and text.
