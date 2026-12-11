@@ -70,14 +70,15 @@ Feature: A payer runs one subscription of each group, and one of each plan in no
       | method: POST                    | code: 400                                 |+
       | path: /items/subscription_plans | body:                                     |
       | payload:                        |   errors:                                 |
-      |   code: max392                  |     - message: >-                         |
-      |   name: Max                     |         Invalid foreign key "392" for     |
-      |   policy: <pol391>              |         field "exclusive_group" in        |
-      |   amount: "0.20"                |         collection "subscription_plans"   |
-      |   currency: EUR                 |         (references                       |
-      |   interval:                     |         "subscription_exclusive_groups"). |
-      |     months: 1                   |       extensions:                         |
-      |   exclusive_group: 392          |         code: INVALID_FOREIGN_KEY         |
+      |   id: 392                       |     - message: >-                         |
+      |   code: max392                  |         Invalid foreign key "392" for     |
+      |   name: Max                     |         field "exclusive_group" in        |
+      |   policy: <pol391>              |         collection "subscription_plans"   |
+      |   amount: "0.20"                |         (references                       |
+      |   currency: EUR                 |         "subscription_exclusive_groups"). |
+      |   interval:                     |       extensions:                         |
+      |     months: 1                   |         code: INVALID_FOREIGN_KEY         |
+      |   exclusive_group: 392          |                                           |
 
   Scenario: the database refuses a 2nd running row in a group, from any writer
     Given the rows of directus_policies:
@@ -102,37 +103,37 @@ Feature: A payer runs one subscription of each group, and one of each plan in no
       | 405 | 404  | <payer_401> | stripe   | active |
       | 407 | 406  | <payer_401> | stripe   | active |
     Then these requests get these responses:
-      | request                             | response                           |
-      | method: POST                        | code: 400                          |+
-      | path: /items/subscriptions          | body:                              |
-      | payload:                            |   errors:                          |
-      |   plan: 402                         |     - message: >-                  |
-      |   payer: <payer_401>                |         Value for field "payer,    |
-      |   provider: stripe                  |         exclusive_group_copy" in   |
-      |   status: active                    |         collection "subscriptions" |
-      |                                     |         has to be unique.          |
-      |                                     |       extensions:                  |
-      |                                     |         code: RECORD_NOT_UNIQUE    |
-      | method: PATCH                       | code: 400                          |+
-      | path: /items/subscription_plans/404 | body:                              |
-      | payload:                            |   errors:                          |
-      |   exclusive_group: 401              |     - message: >-                  |
-      |                                     |         Value for field "payer,    |
-      |                                     |         exclusive_group_copy" in   |
-      |                                     |         collection "subscriptions" |
-      |                                     |         has to be unique.          |
-      |                                     |       extensions:                  |
-      |                                     |         code: RECORD_NOT_UNIQUE    |
-      | method: PATCH                       | code: 400                          |+
-      | path: /items/subscription_plans/406 | body:                              |
-      | payload:                            |   errors:                          |
-      |   exclusive_group: 401              |     - message: >-                  |
-      |                                     |         Value for field "payer,    |
-      |                                     |         exclusive_group_copy" in   |
-      |                                     |         collection "subscriptions" |
-      |                                     |         has to be unique.          |
-      |                                     |       extensions:                  |
-      |                                     |         code: RECORD_NOT_UNIQUE    |
+      | request                              | response                           |
+      | method: POST                         | code: 400                          |+
+      | path: /items/subscriptions           | body:                              |
+      | payload:                             |   errors:                          |
+      |   id: 408                            |     - message: >-                  |
+      |   plan: 402                          |         Value for field "payer,    |
+      |   payer: <payer_401>                 |         exclusive_group_copy" in   |
+      |   provider: stripe                   |         collection "subscriptions" |
+      |   status: active                     |         has to be unique.          |
+      |   date_created: 2026-10-01T00:00:00Z |       extensions:                  |
+      |   date_updated: 2026-10-01T00:00:00Z |         code: RECORD_NOT_UNIQUE    |
+      | method: PATCH                        | code: 400                          |+
+      | path: /items/subscription_plans/404  | body:                              |
+      | payload:                             |   errors:                          |
+      |   exclusive_group: 401               |     - message: >-                  |
+      |                                      |         Value for field "payer,    |
+      |                                      |         exclusive_group_copy" in   |
+      |                                      |         collection "subscriptions" |
+      |                                      |         has to be unique.          |
+      |                                      |       extensions:                  |
+      |                                      |         code: RECORD_NOT_UNIQUE    |
+      | method: PATCH                        | code: 400                          |+
+      | path: /items/subscription_plans/406  | body:                              |
+      | payload:                             |   errors:                          |
+      |   exclusive_group: 401               |     - message: >-                  |
+      |                                      |         Value for field "payer,    |
+      |                                      |         exclusive_group_copy" in   |
+      |                                      |         collection "subscriptions" |
+      |                                      |         has to be unique.          |
+      |                                      |       extensions:                  |
+      |                                      |         code: RECORD_NOT_UNIQUE    |
     And these requests get these responses:
       | request                           | response                         |
       | method: GET                       | code: 200                        |+
