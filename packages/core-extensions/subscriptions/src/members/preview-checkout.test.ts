@@ -103,6 +103,7 @@ describe('previewCheckout', () => {
 		['stripe', [
 			{ label: 'Pro', amount: '4.00' },
 			{ label: 'Unused time of plan Basic (18 of 30 days)', amount: '-6.00' },
+			{ label: 'Credit kept for later payments', amount: '2.00' },
 		], '0.00', { start: '2026-11-13', end: '2026-12-13' }],
 	])('charges %j %j today once the unused time comes off', async (
 		providerName,
@@ -136,6 +137,7 @@ describe('previewCheckout', () => {
 				label: 'Unused time of plan Old (18 of 30 days, 6.00 USD at 0.8000)',
 				amount: '-4.80',
 			},
+			'6.80',
 		],
 		[
 			'2026-11-07',
@@ -144,10 +146,12 @@ describe('previewCheckout', () => {
 					+ ' The newest "USD" rate is from "2026-11-07"',
 				amount: '0.00',
 			},
+			'2.00',
 		],
 	])('converts at the newest rates of %j, or says why not', async (
 		rateDate,
 		foreignLine,
+		keptAmount,
 	) => {
 		await database('subscription_exchange_rates').insert([
 			{ rate_date: rateDate, currency: 'EUR', rate: 1 },
@@ -205,6 +209,7 @@ describe('previewCheckout', () => {
 				{ label: 'Pro', amount: '4.00' },
 				{ label: 'Unused time of plan Basic (18 of 30 days)', amount: '-6.00' },
 				foreignLine,
+				{ label: 'Credit kept for later payments', amount: keptAmount },
 			],
 			due_today: '0.00',
 			due_today_period: { start: '2026-11-13', end: '2026-12-13' },

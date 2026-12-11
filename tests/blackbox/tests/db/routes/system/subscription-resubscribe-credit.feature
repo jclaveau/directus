@@ -86,6 +86,10 @@ Feature: A user's ending subscription credits its unused time to the next one
       |          |                                       |           Unused time of   |
       |          |                                       |           plan Old         |
       |          |                                       |         amount: "-0.07"    |
+      |          |                                       |       - label: >-          |
+      |          |                                       |           Credit kept for  |
+      |          |                                       |           later payments   |
+      |          |                                       |         amount: "0.04"     |
       |          |                                       |     due_today: "0.00"      |
     And these requests get these responses:
       | request                               | response                         |
@@ -205,6 +209,10 @@ Feature: A user's ending subscription credits its unused time to the next one
       |                                       |          Old (0.07 USD at    |
       |                                       |          0.8000)             |
       |                                       |         amount: "-0.05"      |
+      |                                       |       - label: >-            |
+      |                                       |          Credit kept for     |
+      |                                       |          later payments      |
+      |                                       |         amount: "0.02"       |
       |                                       |     due_today: "0.00"        |
 
   Scenario: a credit in a currency the ECB does not list is not credited

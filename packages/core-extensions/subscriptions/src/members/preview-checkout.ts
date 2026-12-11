@@ -132,6 +132,13 @@ export async function previewCheckout({
 						: `${coveredPeriods} periods paid by credit`,
 					amount: formatCents(coveredPeriods * soldCents),
 				}],
+			// Stripe keeps the credit past the plan on the customer's balance.
+			...enabledName === 'mollie' || creditCents <= soldCents
+				? []
+				: [{
+					label: 'Credit kept for later payments',
+					amount: formatCents(creditCents - soldCents),
+				}],
 		],
 		due_today: formatCents(firstPaymentCents),
 		due_today_period: {
