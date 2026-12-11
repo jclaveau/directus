@@ -125,6 +125,7 @@ export const subscriptionsEndpoint = defineEndpoint(
 							enabledProviders: readEnabledProviders(),
 							userId: request.accountability?.user ?? null,
 							requestBody: request.body,
+							logger,
 						});
 					})
 					.then((checkoutPreview) => {

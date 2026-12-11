@@ -101,6 +101,7 @@ export async function createCheckout({
 		enabledProviders,
 		payerId: userId,
 		creditedAt,
+		logger,
 	});
 
 	const checkoutStart = await database.transaction(async (trx) => {

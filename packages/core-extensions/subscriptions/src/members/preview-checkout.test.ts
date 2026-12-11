@@ -113,6 +113,7 @@ describe('previewCheckout', () => {
 	) => {
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
+			logger: { warn: vi.fn() },
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
@@ -194,6 +195,7 @@ describe('previewCheckout', () => {
 
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
+			logger: { warn: vi.fn() },
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
@@ -264,6 +266,7 @@ describe('previewCheckout', () => {
 
 		await expect(previewCheckout({
 			creditTimeUnit,
+			logger: { warn: vi.fn() },
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
@@ -294,6 +297,7 @@ describe('previewCheckout', () => {
 	) => {
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
+			logger: { warn: vi.fn() },
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
@@ -318,6 +322,7 @@ describe('previewCheckout', () => {
 	test('takes the unused time off the custom amount', async () => {
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
+			logger: { warn: vi.fn() },
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
@@ -372,6 +377,7 @@ describe('previewCheckout', () => {
 
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
+			logger: { warn: vi.fn() },
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
@@ -402,6 +408,7 @@ describe('previewCheckout', () => {
 	) => {
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
+			logger: { warn: vi.fn() },
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
@@ -431,6 +438,7 @@ describe('previewCheckout', () => {
 
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
+			logger: { warn: vi.fn() },
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
@@ -460,6 +468,7 @@ describe('previewCheckout', () => {
 
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
+			logger: { warn: vi.fn() },
 			database,
 			enabledProviders: new Map([
 				['stripe', { readRefundedCents } as unknown as SubscriptionProvider],
@@ -477,11 +486,14 @@ describe('previewCheckout', () => {
 	});
 
 	test(oneLine`
-		credits no unused time whose provider is no longer enabled to read its
-		refunds
+		credits the paid invoice of a provider no longer enabled as not
+		refunded, with a warning
 	`, async () => {
+		const warnLogged = vi.fn();
+
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
+			logger: { warn: warnLogged },
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],
@@ -492,20 +504,23 @@ describe('previewCheckout', () => {
 			currency: 'EUR',
 			lines: [
 				{ label: 'Pro', amount: '4.00' },
-				{
-					label: 'Unused time of plan Basic not credited: The provider'
-						+ ' "stripe" is not enabled: its refunds cannot be read',
-					amount: '0.00',
-				},
+				{ label: 'Unused time of plan Basic (18 of 30 days)', amount: '-6.00' },
+				{ label: '1 period paid by credit', amount: '4.00' },
 			],
-			due_today: '4.00',
-			due_today_period: { start: '2026-11-13', end: '2026-12-13' },
+			due_today: '2.00',
+			due_today_period: { start: '2026-12-13', end: '2027-01-13' },
 		});
+
+		expect(warnLogged.mock.calls).toEqual([[
+			'The provider "stripe" is not enabled: the paid invoices of'
+			+ ' subscription 1 count as not refunded',
+		]]);
 	});
 
 	test('refuses a provider not enabled, as the checkout does', async () => {
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
+			logger: { warn: vi.fn() },
 			database,
 			enabledProviders: new Map([
 				['mollie', {} as SubscriptionProvider],

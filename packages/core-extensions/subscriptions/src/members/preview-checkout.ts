@@ -41,12 +41,14 @@ export async function previewCheckout({
 	enabledProviders,
 	userId,
 	requestBody,
+	logger,
 }: {
 	creditTimeUnit: CreditTimeUnit;
 	database: Knex;
 	enabledProviders: SubscriptionProviders;
 	userId: string | null;
 	requestBody: unknown;
+	logger: { warn: (message: string) => void };
 }): Promise<CheckoutPreview> {
 	if (userId === null) {
 		throw new ForbiddenError();
@@ -84,6 +86,7 @@ export async function previewCheckout({
 			enabledProviders,
 			payerId: userId,
 			creditedAt,
+			logger,
 		}),
 	});
 

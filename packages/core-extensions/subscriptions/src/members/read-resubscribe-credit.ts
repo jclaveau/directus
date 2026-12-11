@@ -59,12 +59,9 @@ export type ResubscribeCredit = {
 
 /**
  * What each ending subscription's provider refunded of its period's paid
- * invoices, or why it could not be read: that subscription gives no credit.
+ * invoices.
  */
-export type CreditRefunds = Map<
-	number,
-	{ refundedCents: number } | { refusalReason: string }
->;
+export type CreditRefunds = Map<number, { refundedCents: number }>;
 
 export type CreditedRow = {
 	id: number;
@@ -139,16 +136,6 @@ export async function readResubscribeCredit(
 
 	for (const creditedRow of creditedRows) {
 		const rowRefund = creditRefunds?.get(creditedRow.id);
-
-		if (rowRefund !== undefined && 'refusalReason' in rowRefund) {
-			uncreditedShares.push({
-				subscriptionId: creditedRow.id,
-				planName: creditedRow.plan_name,
-				refusalReason: rowRefund.refusalReason,
-			});
-
-			continue;
-		}
 
 		const { sourceCents, unusedUnits, periodUnits } = await readRowCredit(
 			database,

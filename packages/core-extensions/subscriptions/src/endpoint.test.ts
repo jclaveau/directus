@@ -689,7 +689,7 @@ describe('subscriptionsEndpoint', () => {
 
 		(subscriptionsEndpoint.config as (...args: unknown[]) => void)(
 			subscriptionsRouter,
-			{ env: {}, database: 'database' },
+			{ env: {}, database: 'database', logger: 'logger' },
 		);
 
 		const httpServer = expressApp.listen(0);
@@ -722,6 +722,7 @@ describe('subscriptionsEndpoint', () => {
 			enabledProviders: new Map(),
 			userId: 'user-1',
 			requestBody: { plan: 'pro', provider: 'mollie' },
+			logger: 'logger',
 		});
 	});
 

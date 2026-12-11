@@ -137,20 +137,26 @@ test('sums the refunds of the paid invoices of each credited period', async () =
 		]),
 		payerId: 'user-1',
 		creditedAt: new Date('2026-11-13T00:00:00Z'),
+		logger: { warn: vi.fn() },
 	})).resolves.toEqual(new Map([[1, { refundedCents: 1150 }]]));
 
 	expect(readRefundedCents.mock.calls).toEqual([['tr_1'], ['tr_2']]);
 });
 
-test('refuses the credit of a provider no longer enabled', async () => {
+test('counts the invoices of a disabled provider as not refunded', async () => {
+	const warnLogged = vi.fn();
+
 	await expect(readCreditRefunds(database, {
 		enabledProviders: new Map(),
 		payerId: 'user-1',
 		creditedAt: new Date('2026-11-13T00:00:00Z'),
-	})).resolves.toEqual(new Map([[1, {
-		refusalReason: 'The provider "mollie" is not enabled: its refunds cannot'
-			+ ' be read',
-	}]]));
+		logger: { warn: warnLogged },
+	})).resolves.toEqual(new Map([[1, { refundedCents: 0 }]]));
+
+	expect(warnLogged.mock.calls).toEqual([[
+		'The provider "mollie" is not enabled: the paid invoices of subscription 1'
+		+ ' count as not refunded',
+	]]);
 });
 
 test('rethrows a provider that fails to read a refund', async () => {
@@ -163,5 +169,6 @@ test('rethrows a provider that fails to read a refund', async () => {
 		]),
 		payerId: 'user-1',
 		creditedAt: new Date('2026-11-13T00:00:00Z'),
+		logger: { warn: vi.fn() },
 	})).rejects.toThrow(new Error('Mollie is down'));
 });

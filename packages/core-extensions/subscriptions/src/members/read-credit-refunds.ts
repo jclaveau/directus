@@ -8,14 +8,17 @@ import {
 /**
  * Read before the checkout's transaction, one provider call per paid invoice
  * of each credited period: a refund made in the provider's dashboard comes off
- * the credit. A credit already applied stays applied.
+ * the credit. A credit already applied stays applied. An invoice of a provider
+ * no longer enabled counts as not refunded: refunds are rare and made by hand,
+ * the warning names the subscription to check.
  */
 export async function readCreditRefunds(
 	database: Knex,
-	{ enabledProviders, payerId, creditedAt }: {
+	{ enabledProviders, payerId, creditedAt, logger }: {
 		enabledProviders: SubscriptionProviders;
 		payerId: string;
 		creditedAt: Date;
+		logger: { warn: (message: string) => void };
 	},
 ): Promise<CreditRefunds> {
 	const creditRefunds: CreditRefunds = new Map();
@@ -39,17 +42,15 @@ export async function readCreditRefunds(
 			.orderBy('id');
 
 		let refundedCents = 0;
+		const unreadProviders = new Set<string>();
 
 		for (const paidInvoice of paidInvoices) {
 			const invoiceProvider = enabledProviders.get(paidInvoice.provider);
 
 			if (invoiceProvider === undefined) {
-				creditRefunds.set(creditedRow.id, {
-					refusalReason: `The provider ${JSON.stringify(paidInvoice.provider)}`
-						+ ' is not enabled: its refunds cannot be read',
-				});
+				unreadProviders.add(paidInvoice.provider);
 
-				break;
+				continue;
 			}
 
 			refundedCents += await invoiceProvider.readRefundedCents(
@@ -57,9 +58,15 @@ export async function readCreditRefunds(
 			);
 		}
 
-		if (!creditRefunds.has(creditedRow.id)) {
-			creditRefunds.set(creditedRow.id, { refundedCents });
+		for (const unreadProvider of unreadProviders) {
+			logger.warn(
+				`The provider ${JSON.stringify(unreadProvider)} is not enabled: the`
+				+ ' paid invoices of subscription'
+				+ ` ${JSON.stringify(creditedRow.id)} count as not refunded`,
+			);
 		}
+
+		creditRefunds.set(creditedRow.id, { refundedCents });
 	}
 
 	return creditRefunds;
