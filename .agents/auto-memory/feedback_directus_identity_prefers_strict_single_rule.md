@@ -17,5 +17,8 @@ does not already open (173.2.1).
 
 **How to apply:** before recommending an option with an exception or a flag, say
 what it protects against; if the answer is "a rare lockout" or "an edge org
-setup", recommend the strict option. See
+setup", recommend the strict option. An
+opt-out is fine when strict is the default and it never stores an unproven
+address: 183 (2026-12-11) kept `AUTH_<P>_REQUIRE_VERIFIED_EMAIL`, true by
+default, over removing every flag. See
 [[project_directus_multi_identity_rulings]].

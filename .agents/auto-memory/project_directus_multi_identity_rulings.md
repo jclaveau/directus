@@ -1501,3 +1501,17 @@ Check all of these BEFORE handing over a login to try:
   GitHub login before building. Rejected B (keep 9 C: GitHub accounts have
   no address). Still open: does REQUIRE_EMAIL stay at all. Next new choice:
   183.
+- **183 (jean 2026-12-11): one flag, the existing
+  `AUTH_<P>_REQUIRE_VERIFIED_EMAIL`, kept and true by default (it already
+  is in code); the placeholder `AUTH_<P>_REQUIRE_EMAIL` is dropped.** True or
+  unset → a sign-up, login or link bringing no address or an unvouched one is
+  refused 403 (181.1 A). False → 181.2 A: in with no address, the unvouched
+  one never written. The presets set nothing; github's needed `false` goes
+  with 182 A. Rejected: no flag at all (183 A), a second flag off by default
+  (183 B). To change at build: today the flag on lets `email: null` in, and
+  off stores the unproven address on the identity (`toVouchedEmail`). Kept:
+  the boot refusal of a provider that can't tell a verified email. An
+  existing SSO account with no address gets the 403 after the upgrade until
+  its provider proves one, or the admin sets false. Offered, unruled: the
+  `email: null` text "Discord sent no email address. Add one in Discord and
+  verify it, then sign in again." No build go. Next new choice: 184.
