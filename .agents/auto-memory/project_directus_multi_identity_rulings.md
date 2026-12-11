@@ -1644,3 +1644,6 @@ Check all of these BEFORE handing over a login to try:
   "No build go" notes above are lifted. Local only: commits, no push, no CI,
   review instance left running. The local review database already applied the old
   `20261127A` migration, so the rewritten one does not rerun there by itself.
+  Names settled for the build (tables, endpoints, error codes, mail links) are in
+  `contract.md`, in the scratchpad of session `02554b23` under `/tmp/claude-1000/`;
+  read it before naming anything. Once the code is in, the code wins.
