@@ -25,8 +25,8 @@ Feature: An address goes to the one who proves its mailbox
       | id    | password                                                              |
       | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | user  | address                | primary | verified |
-      | <old> | held-<run>@example.com | true    | false    |
+      | id     | user  | address                | primary | verified |
+      | <held> | <old> | held-<run>@example.com | true    | false    |
     Then these requests get these responses:
       | request                             | response                               |
       | method: POST                        | code: 204                              |+
@@ -118,11 +118,11 @@ Feature: An address goes to the one who proves its mailbox
       | id    | password                                                              |
       | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | user  | address                | primary | verified |
-      | <old> | held-<run>@example.com | true    | false    |
+      | id     | user  | address                | primary | verified |
+      | <held> | <old> | held-<run>@example.com | true    | false    |
     And the rows of directus_user_identities:
-      | user  | kind | value         |
-      | <old> | saml | subject-<run> |
+      | id     | user  | kind | value         |
+      | <saml> | <old> | saml | subject-<run> |
     Then these requests get these responses:
       | request                           | response                             |
       | method: POST                      | code: 204                            |+
@@ -164,9 +164,9 @@ Feature: An address goes to the one who proves its mailbox
       | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | user  | address                | primary | verified |
-      | <old> | held-<run>@example.com | true    | false    |
-      | <own> | own-<run>@example.com  | true    | true     |
+      | id         | user  | address                | primary | verified |
+      | <held>     | <old> | held-<run>@example.com | true    | false    |
+      | <own-mail> | <own> | own-<run>@example.com  | true    | true     |
     Then these requests get these responses:
       | request                             | response                             |
       | method: POST                        | code: 200                            |+

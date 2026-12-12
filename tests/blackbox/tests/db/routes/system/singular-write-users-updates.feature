@@ -921,7 +921,8 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     create_user_emails_item(data: {      |         flows write an address.    |
       |     user: "<member>",                    |                                    |
       |     address: "gql-<run>@example.com",    |                                    |
-      |     primary: false, verified: false }) } |                                    |
+      |     primary: false, verified: false })   |                                    |
+      |     { address } }                        |                                    |
       | as: <member-token>                       | code: 200                          |+
       | method: POST                             | body:                              |
       | path: /graphql/system                    |   errors:                          |
@@ -931,7 +932,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     create_user_identities_item(data: {  |         flows write an identity.   |
       |     user: "<member>",                    |                                    |
       |     kind: "github", value: "gql-<run>"   |                                    |
-      |     }) }                                 |                                    |
+      |     }) { value } }                       |                                    |
       | method: GET                              | code: 200                          |+
       | path: /users/<member>                    | body:                              |
       | query:                                   |   data:                            |
