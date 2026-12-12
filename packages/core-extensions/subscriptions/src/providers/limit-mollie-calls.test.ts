@@ -1,6 +1,6 @@
-import { ServiceUnavailableError } from '@directus/errors';
 import type { MollieClient } from '@mollie/api-client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { ProviderUnavailableError } from '../errors.js';
 import { limitMollieCalls, raceMollieTimeout } from './limit-mollie-calls.js';
 
 beforeEach(() => {
@@ -30,8 +30,8 @@ describe('limitMollieCalls', () => {
 
 		vi.advanceTimersByTime(80_000);
 
-		await expect(customerCreate).rejects.toThrow(new ServiceUnavailableError({
-			service: 'mollie',
+		await expect(customerCreate).rejects.toThrow(new ProviderUnavailableError({
+			provider: 'mollie',
 			reason: 'No answer within 80000 ms',
 		}));
 	});
@@ -56,8 +56,8 @@ describe('limitMollieCalls', () => {
 
 		vi.advanceTimersByTime(80_000);
 
-		await expect(firstPage).rejects.toThrow(new ServiceUnavailableError({
-			service: 'mollie',
+		await expect(firstPage).rejects.toThrow(new ProviderUnavailableError({
+			provider: 'mollie',
 			reason: 'No answer within 80000 ms',
 		}));
 	});
@@ -114,8 +114,8 @@ describe('limitMollieCalls', () => {
 
 		vi.advanceTimersByTime(80_000);
 
-		await expect(paidPayment).rejects.toThrow(new ServiceUnavailableError({
-			service: 'mollie',
+		await expect(paidPayment).rejects.toThrow(new ProviderUnavailableError({
+			provider: 'mollie',
 			reason: 'No answer within 80000 ms',
 		}));
 	});

@@ -539,6 +539,45 @@ describe('readResubscribeCredit', () => {
 		});
 	});
 
+	test('fails on a rate read error rather than credit nothing', async () => {
+		await database('subscriptions').insert({
+			plan: 2,
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+			payer: 'user-1',
+			provider: 'stripe',
+			provider_subscription_id: 'sub_1',
+			status: 'canceled',
+			cancel_at_period_end: true,
+			current_period_start: new Date('2026-11-01T00:00:00Z'),
+			current_period_end: new Date('2026-12-01T00:00:00Z'),
+		});
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 10,
+			currency: 'USD',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await database.schema.dropTable('subscription_exchange_rates');
+
+		await expect(readResubscribeCredit(database, {
+			creditTimeUnit: 'day',
+			payerId: 'user-1',
+			currency: 'EUR',
+			creditedAt: new Date('2026-11-13T00:00:00Z'),
+		})).rejects.toMatchObject({
+			message: 'select `rate_date` from `subscription_exchange_rates`'
+				+ ' order by `rate_date` desc limit 1 - SQLITE_ERROR: no such'
+				+ ' table: subscription_exchange_rates',
+		});
+	});
+
 	test.each([
 		[
 			[{ id: 1, rate_date: '2026-11-12', currency: 'EUR', rate: 1 }],

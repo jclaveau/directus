@@ -233,4 +233,35 @@ describe('addExclusiveGroups', () => {
 
 		await database.destroy();
 	});
+
+	test('drops the running-group index as an index on postgres', async () => {
+		const database = knex({ client: 'pg' });
+		const sentQueries: string[] = [];
+
+		database.client.acquireConnection = async () => ({});
+		database.client.releaseConnection = async () => {};
+
+		database.client._query = async (
+			_connection: unknown,
+			sentQuery: { sql: string },
+		) => {
+			sentQueries.push(sentQuery.sql);
+
+			return sentQuery;
+		};
+
+		database.client.processResponse = () => [];
+
+		await addExclusiveGroups.config.down(database);
+
+		expect(sentQueries).toEqual([
+			'drop index "subscriptions_running_group_unique"',
+			'alter table "subscriptions" drop constraint'
+			+ ' "subscriptions_plan_exclusive_group_foreign"',
+			'alter table "subscriptions" drop column "exclusive_group"',
+			'alter table "subscription_plans" drop constraint'
+			+ ' "subscription_plans_id_exclusive_group_unique"',
+			'alter table "subscription_plans" drop column "exclusive_group"',
+		]);
+	});
 });
