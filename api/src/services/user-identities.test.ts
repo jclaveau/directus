@@ -280,6 +280,33 @@ test(oneLine`
 });
 
 test(oneLine`
+	an admin's create on its own account from a session that proved nothing
+	lately is refused, its user nested as GraphQL sends it (189 A)
+`, async () => {
+	tracker.on.select('directus_sessions').response(undefined);
+
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue([]);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: {
+			user: 'user-admin',
+			admin: true,
+			session: 'session-admin',
+		} as any,
+	}).createMany([
+		{ user: { id: 'user-admin' }, kind: 'google', value: 'g-1' },
+	] as any);
+
+	expect(superCreateMany.mock.calls).toStrictEqual([[
+		[{ user: { id: 'user-admin' }, kind: 'google', value: 'g-1' }],
+		{ preMutationError: new ReauthenticationRequiredError() },
+	]]);
+});
+
+test(oneLine`
 	a delete of an own identity from a session that proved nothing lately is
 	refused (189 A)
 `, async () => {

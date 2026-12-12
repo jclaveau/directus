@@ -304,6 +304,33 @@ describe('who creates an address', () => {
 		]]);
 	});
 
+	test(oneLine`
+		an admin's create on its own account from a session that proved nothing
+		lately is refused, its user nested as GraphQL sends it (189 A)
+	`, async () => {
+		tracker.on.select('directus_sessions').response(undefined);
+
+		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+			.mockResolvedValue([]);
+
+		await new UserEmailsService({
+			knex: db,
+			schema,
+			accountability: {
+				user: 'user-admin',
+				admin: true,
+				session: 'session-admin',
+			} as any,
+		}).createMany([
+			{ user: { id: 'user-admin' }, address: 'new@example.com' } as any,
+		]);
+
+		expect(superCreateMany.mock.calls).toStrictEqual([[
+			[{ user: { id: 'user-admin' }, address: 'new@example.com' }],
+			{ preMutationError: new ReauthenticationRequiredError() },
+		]]);
+	});
+
 	test('an error the caller found first is kept', async () => {
 		const callerError = new Error('found by the caller');
 
