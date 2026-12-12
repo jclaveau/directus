@@ -10,8 +10,11 @@
 // 3. creates a next-gen webhook with the accepted types on <tunnel>/next-gen,
 //    pings it
 // 4. triggers Bancontact one-off payments (paid / failed / canceled / expired /
-//    open, each picked on Mollie's test checkout by headless Playwright), a
-//    recurring payment on a valid mandate, a refund of it, and a subscription
+//    open, each picked on Mollie's test checkout by headless Playwright),
+//    open first payments (no method, card, Bancontact) left on their checkout
+//    page then canceled through the API (what a payer's second checkout
+//    does to the first), a recurring payment on a valid mandate, a refund of
+//    it, and a subscription
 //    created then canceled; each carries a classic webhookUrl <tunnel>/classic
 // 5. listens, then compares what reached which webhook with the baseline
 //
@@ -1372,6 +1375,74 @@ try {
 		);
 	}
 
+	// A payer's new checkout closes their pending one first (PR #758 choice
+	// 2 A): can an open first payment, made as createCheckout makes it and
+	// left on its checkout page, be canceled through the API?
+	console.log('\n== open first payments, canceled through the API');
+
+	const pendingCustomer = await callMollie('POST', '/customers', {
+		body: { name: 'scalabus probe pending checkout' },
+	});
+
+	cleanupSteps.push(async () => {
+		await callMollie('DELETE', `/customers/${pendingCustomer.id}`);
+		console.log(`  deleted customer ${pendingCustomer.id}`);
+	});
+
+	const cancelAnswers = {};
+
+	for (const firstMethod of [null, 'creditcard', 'bancontact']) {
+		const actionName = `open first payment, ${firstMethod ?? 'no method'},`
+			+ ' canceled';
+
+		const firstPayment = await callMollie('POST', '/payments', {
+			body: {
+				amount: { currency: 'EUR', value: '1.00' },
+				description: `scalabus probe ${actionName}`,
+				customerId: pendingCustomer.id,
+				sequenceType: 'first',
+				redirectUrl: `${tunnelUrl}/return`,
+				webhookUrl: classicUrl,
+				...(firstMethod === null
+					? {}
+					: { method: firstMethod }),
+			},
+		});
+
+		const checkoutPage = await checkoutBrowser.newPage();
+
+		await checkoutPage.goto(firstPayment._links.checkout.href, {
+			waitUntil: 'networkidle',
+		});
+
+		await checkoutPage.close();
+		const firstPath = `/payments/${firstPayment.id}`;
+		const openPayment = await callMollie('GET', firstPath);
+		let cancelAnswer = 'ok';
+
+		try {
+			await callMollie('DELETE', firstPath);
+		}
+		catch (cancelError) {
+			cancelAnswer = JSON.stringify(
+				cancelError.httpStatus ?? String(cancelError),
+			);
+		}
+
+		const canceledPayment = await callMollie('GET', firstPath);
+		paymentStatuses[actionName] = canceledPayment.status;
+		actionEntityIds[actionName] = [firstPayment.id];
+
+		cancelAnswers[actionName] = `isCancelable ${
+			JSON.stringify(openPayment.isCancelable ?? null)
+		}; cancel answered ${cancelAnswer}`;
+
+		console.log(
+			`  ${firstPayment.id} ${cancelAnswers[actionName]},`
+			+ ` now ${canceledPayment.status}`,
+		);
+	}
+
 	console.log('\n== recurring payment on the mandate, then a refund');
 
 	const recurringPayment = await callMollie('POST', '/payments', {
@@ -1464,6 +1535,9 @@ try {
 	for (const [actionName, entityIds] of Object.entries(actionEntityIds)) {
 		observedBehaviour.actions[actionName] = {
 			status: paymentStatuses[actionName] ?? null,
+			...(cancelAnswers[actionName] === undefined
+				? {}
+				: { cancel: cancelAnswers[actionName] }),
 			...describeCapturesFor(entityIds),
 		};
 	}
