@@ -6,8 +6,17 @@ import {
 	PaidCheckoutError,
 	UnboundProviderSubscriptionError,
 } from '../errors.js';
+import {
+	type CreditTimeUnit,
+	splitCheckoutCredit,
+} from '../members/read-resubscribe-credit.js';
+import {
+	expirePendingCheckout,
+} from '../members/expire-pending-checkout.js';
 import { findProvider } from '../providers/create-providers.js';
 import type {
+	CheckoutAmount,
+	PaidCheckout,
 	ProviderSubscription,
 	SubscriptionProvider,
 	SubscriptionProviders,
@@ -18,6 +27,10 @@ import {
 	type SyncQueueRow,
 } from '../queue/sync-queue.js';
 import { copySubscriptionInvoices } from './copy-subscription-invoices.js';
+import {
+	CHECKOUT_RESOURCE_PREFIX,
+	findQueuedCheckoutPayment,
+} from './enqueue-checkout-payment.js';
 import {
 	closeMissingSubscription,
 	readPlanInterval,
@@ -42,7 +55,14 @@ export type SyncedAction = {
 	status: string;
 } & SyncedAccess;
 
+/** A paid first payment whose row expired first: refunded, false if before. */
+type RefundedCheckout = {
+	refundedCheckout: PaidCheckout;
+	isRefundedNow: boolean;
+};
+
 export type SyncBatchContext = {
+	creditTimeUnit: CreditTimeUnit;
 	database: Knex;
 	enabledProviders: SubscriptionProviders;
 	createAccessService: (trx: Knex) => AbstractService;
@@ -69,6 +89,7 @@ export async function runSyncBatch(
 }
 
 async function syncNextRow({
+	creditTimeUnit,
 	database,
 	enabledProviders,
 	createAccessService,
@@ -90,11 +111,29 @@ async function syncNextRow({
 			leasedRow.provider,
 		);
 
+		const fetchedResourceId = leasedRow.resource_id
+			.startsWith(CHECKOUT_RESOURCE_PREFIX)
+			? await findQueuedCheckoutPayment(
+				database,
+				subscriptionProvider,
+				leasedRow.resource_id,
+			)
+			: leasedRow.resource_id;
+
+		// The checkout is no longer pending: nothing is left to look up.
+		if (fetchedResourceId === null) {
+			await database('subscription_sync_queue')
+				.where('id', leasedRow.id)
+				.delete();
+
+			return false;
+		}
+
 		// No transaction open: a slow or throttled provider holds no connection.
 		const fetchedSubscription = await fetchLeasedSubscription(
 			database,
 			subscriptionProvider,
-			leasedRow.resource_id,
+			fetchedResourceId,
 		);
 
 		committedSync = await database.transaction(async (trx) => {
@@ -110,8 +149,31 @@ async function syncNextRow({
 				.where('id', leasedRow.id);
 
 			if (fetchedSubscription instanceof AbandonedCheckoutError) {
-				await expireAbandonedCheckout(trx, fetchedSubscription);
+				await expirePendingCheckout(
+					trx,
+					fetchedSubscription.extensions.directusSubscription,
+				);
+
 				await leasedQueueRow.delete();
+
+				return undefined;
+			}
+
+			if ('refundedCheckout' in fetchedSubscription) {
+				await leasedQueueRow.delete();
+
+				const { amount, directusSubscription } = fetchedSubscription
+					.refundedCheckout;
+
+				if (fetchedSubscription.isRefundedNow) {
+					logger.warn(
+						`Subscription sync of ${JSON.stringify(leasedRow.provider)}`
+						+ ` ${JSON.stringify(leasedRow.resource_id)} refunded`
+						+ ` ${amount.value} ${amount.currency}: its subscription`
+						+ ` ${JSON.stringify(directusSubscription)} expired before the`
+						+ ' payment',
+					);
+				}
 
 				return undefined;
 			}
@@ -140,6 +202,7 @@ async function syncNextRow({
 
 			try {
 				syncedSubscription = await syncSubscription({
+					creditTimeUnit,
 					trx,
 					accessService: createAccessService(trx),
 					subscriptionProvider,
@@ -228,6 +291,10 @@ async function syncNextRow({
 			granted: committedSync.granted,
 			revoked: committedSync.revoked,
 		});
+
+		for (const creditedSync of committedSync.creditedSyncs) {
+			emitSyncedAction(creditedSync);
+		}
 	}
 
 	return false;
@@ -235,7 +302,8 @@ async function syncNextRow({
 
 /**
  * A paid Mollie checkout's payment starts its subscription here, outside the
- * sync's transaction, then syncs it like any other.
+ * sync's transaction, then syncs it like any other. One whose row a later
+ * checkout expired starts nothing: it is refunded in full.
  */
 async function fetchLeasedSubscription(
 	database: Knex,
@@ -245,6 +313,7 @@ async function fetchLeasedSubscription(
 	ProviderSubscription
 	| MissingProviderSubscriptionError
 	| AbandonedCheckoutError
+	| RefundedCheckout
 > {
 	try {
 		return await subscriptionProvider.fetchSubscription(resourceId);
@@ -261,25 +330,47 @@ async function fetchLeasedSubscription(
 
 		const paidCheckout = fetchError.extensions;
 
+		const checkoutRow = await database('subscriptions')
+			.select('status', 'provider_subscription_id')
+			.where('id', paidCheckout.directusSubscription)
+			.first();
+
+		if (checkoutRow?.status === 'expired'
+			&& checkoutRow.provider_subscription_id === null) {
+			return {
+				refundedCheckout: paidCheckout,
+				isRefundedNow: await subscriptionProvider
+					.refundPaidCheckout(paidCheckout),
+			};
+		}
+
 		const startedResourceId = await subscriptionProvider.startPaidCheckout({
 			...paidCheckout,
-			interval: await readCheckoutInterval(
-				database,
-				paidCheckout.directusSubscription,
-			),
+			...await readCheckoutTerms(database, paidCheckout),
 		});
 
 		return await subscriptionProvider.fetchSubscription(startedResourceId);
 	}
 }
 
-async function readCheckoutInterval(
+/**
+ * The subscription bills the price sold, not the first payment a credit cut:
+ * the periods that credit paid push its first charge.
+ */
+async function readCheckoutTerms(
 	database: Knex,
-	directusSubscription: number,
-) {
+	paidCheckout: { directusSubscription: number; amount: CheckoutAmount },
+): Promise<Pick<PaidCheckout, 'amount' | 'interval' | 'coveredPeriods'>> {
+	const { directusSubscription } = paidCheckout;
+
 	const soldPlan = await database('subscriptions')
 		.join('subscription_plans', 'subscription_plans.id', 'subscriptions.plan')
-		.select('subscription_plans.code', 'subscription_plans.interval')
+		.select(
+			'subscription_plans.code',
+			'subscription_plans.interval',
+			'subscription_plans.amount',
+			'subscriptions.custom_amount',
+		)
 		.where('subscriptions.id', directusSubscription)
 		.first();
 
@@ -290,19 +381,35 @@ async function readCheckoutInterval(
 		);
 	}
 
-	return readPlanInterval(soldPlan);
-}
+	const interval = readPlanInterval(soldPlan);
 
-/** Only a row no payment bound yet: a paid one keeps the provider's status. */
-async function expireAbandonedCheckout(
-	trx: Knex.Transaction,
-	abandonedCheckout: AbandonedCheckoutError,
-): Promise<void> {
-	await trx('subscriptions')
-		.where('id', abandonedCheckout.extensions.directusSubscription)
-		.andWhere('status', 'pending')
-		.whereNull('provider_subscription_id')
-		.update({ status: 'expired', date_updated: new Date() });
+	const { creditTotal } = await database('subscription_credits')
+		.sum({ creditTotal: 'amount' })
+		.where('subscription', directusSubscription)
+		.whereNull('date_applied')
+		.first();
+
+	if (creditTotal === null) {
+		return { amount: paidCheckout.amount, interval };
+	}
+
+	const soldCents = Math.round(
+		Number(soldPlan.custom_amount ?? soldPlan.amount) * 100,
+	);
+
+	const { coveredPeriods } = splitCheckoutCredit({
+		soldCents,
+		creditCents: Math.round(Number(creditTotal) * 100),
+	});
+
+	return {
+		amount: {
+			currency: paidCheckout.amount.currency,
+			value: (soldCents / 100).toFixed(2),
+		},
+		interval,
+		coveredPeriods,
+	};
 }
 
 /**

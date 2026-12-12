@@ -1,5 +1,10 @@
 import { Command } from 'commander';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { fetchEcbRatesXml } from '../members/ecb-exchange-rates.js';
+import {
+	storeEcbRates,
+	sweepExchangeRates,
+} from '../members/stored-exchange-rates.js';
 import { sweepInvites } from '../members/sweep-invites.js';
 import { subscriptionsCliHook } from './subscriptions-cli-hook.js';
 
@@ -9,6 +14,15 @@ vi.mock('../members/sweep-invites.js', async (importOriginal) => {
 		sweepInvites: vi.fn(),
 	};
 });
+
+vi.mock('../members/ecb-exchange-rates.js', async (importOriginal) => {
+	return {
+		...await importOriginal<object>(),
+		fetchEcbRatesXml: vi.fn(),
+	};
+});
+
+vi.mock('../members/stored-exchange-rates.js');
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -49,6 +63,56 @@ describe('subscriptionsCliHook', () => {
 		expect(sweepInvites).toHaveBeenCalledWith('database');
 		expect(vi.mocked(process.stdout.write).mock.calls).toEqual([[sweepLine]]);
 		expect(exitProcess).toHaveBeenCalledWith(0);
+	});
+
+	test('stores the ECB rates of the day, sweeps, and says so', async () => {
+		const init = vi.fn();
+		const program = new Command();
+
+		vi.useFakeTimers({ now: new Date('2026-12-04T15:00:00Z') });
+
+		vi.mocked(fetchEcbRatesXml).mockResolvedValue(
+			'<Cube time=\'2026-12-04\'><Cube currency=\'USD\' rate=\'1.25\'/>',
+		);
+
+		vi.mocked(storeEcbRates).mockResolvedValue(2);
+		vi.mocked(sweepExchangeRates).mockResolvedValue(3);
+		vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+
+		const exitProcess = vi.spyOn(process, 'exit')
+			.mockReturnValue(undefined as never);
+
+		(subscriptionsCliHook.config as (...args: unknown[]) => void)(
+			{ init },
+			{ env: {}, database: 'database' },
+		);
+
+		init.mock.calls[0]?.[1]({ program });
+
+		await program.parseAsync([
+			'node',
+			'directus',
+			'subscriptions',
+			'sync-exchange-rates',
+		]);
+
+		expect({
+			storeCalls: vi.mocked(storeEcbRates).mock.calls,
+			sweepCalls: vi.mocked(sweepExchangeRates).mock.calls,
+			writtenLines: vi.mocked(process.stdout.write).mock.calls,
+		}).toEqual({
+			storeCalls: [
+				[
+					'database',
+					{ rateDate: '2026-12-04', eurRates: { EUR: 1, USD: 1.25 } },
+				],
+			],
+			sweepCalls: [['database', new Date('2026-12-04T15:00:00Z')]],
+			writtenLines: [['Stored 2 exchange rates, swept 3\n']],
+		});
+
+		expect(exitProcess).toHaveBeenCalledWith(0);
+		vi.useRealTimers();
 	});
 
 	test('creates the Mollie webhook and prints its secret once', async () => {

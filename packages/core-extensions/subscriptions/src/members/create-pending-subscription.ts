@@ -1,5 +1,6 @@
 import { InvalidPayloadError } from '@directus/errors';
 import type { Knex } from 'knex';
+import { refuseSecondRunningRow } from './refuse-running-row.js';
 
 export type PendingSubscriptionCreate = {
 	plan: number;
@@ -14,14 +15,16 @@ export type PendingSubscriptionCreate = {
 /**
  * The row a checkout names in the provider's metadata as
  * `directus_subscription`: its first sync binds the provider's ids to it. The
- * caller adds its managers and beneficiaries.
+ * caller adds its managers and beneficiaries. A concurrent checkout in the
+ * payer's group, or of the plan in no group, past the first read, hits an index
+ * of running rows: the savepoint keeps the transaction usable to read it again.
  */
 export async function createPendingSubscription(
 	trx: Knex,
 	{ plan, provider, checkoutColumns }: PendingSubscriptionCreate,
 ): Promise<number> {
 	const soldPlan = await trx('subscription_plans')
-		.select('code', 'status')
+		.select('code', 'status', 'exclusive_group')
 		.where('id', plan)
 		.first();
 
@@ -38,22 +41,46 @@ export async function createPendingSubscription(
 		});
 	}
 
+	const runningRowCheck = checkoutColumns === undefined
+		? null
+		: {
+			payerId: checkoutColumns.payer,
+			planId: plan,
+			exclusiveGroupCopy: soldPlan.exclusive_group,
+		};
+
+	if (runningRowCheck !== null) {
+		await refuseSecondRunningRow(trx, runningRowCheck);
+	}
+
 	const createdAt = new Date();
 
-	const [insertedRow] = await trx('subscriptions').insert(
-		{
-			plan,
-			provider,
-			status: 'pending',
-			cancel_at_period_end: false,
-			date_created: createdAt,
-			date_updated: createdAt,
-			...checkoutColumns,
-		},
-		['id'],
-	);
+	try {
+		const [insertedRow] = await trx.transaction((groupSavepoint) => {
+			return groupSavepoint('subscriptions').insert(
+				{
+					plan,
+					provider,
+					exclusive_group_copy: soldPlan.exclusive_group,
+					status: 'pending',
+					cancel_at_period_end: false,
+					date_created: createdAt,
+					date_updated: createdAt,
+					...checkoutColumns,
+				},
+				['id'],
+			);
+		});
 
-	return readInsertedId(insertedRow);
+		return readInsertedId(insertedRow);
+	}
+	catch (insertError) {
+		if (runningRowCheck !== null) {
+			await refuseSecondRunningRow(trx, runningRowCheck);
+		}
+
+		throw insertError;
+	}
 }
 
 /** MariaDB has no RETURNING: knex hands back the bare insert id there. */

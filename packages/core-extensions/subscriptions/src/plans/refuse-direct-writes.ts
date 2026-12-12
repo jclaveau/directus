@@ -261,6 +261,18 @@ export function refuseSubscriptionStateUpdate(
 		});
 	}
 
+	// A copy set to null would escape the one-running-per-group index.
+	const isChangingGroupCopy = updateEntries.some((updateEntry) => {
+		return 'data' in updateEntry
+			&& 'exclusive_group_copy' in updateEntry.data;
+	});
+
+	if (isChangingGroupCopy) {
+		throw new InvalidPayloadError({
+			reason: '"exclusive_group_copy" of a subscription follows its plan',
+		});
+	}
+
 	return updateEntries;
 }
 
@@ -324,6 +336,26 @@ export function refuseSubscriptionInvoiceWrite(): never {
 	throw new InvalidPayloadError({
 		reason: '"subscription_invoices" only copies what the providers'
 			+ ' billed',
+	});
+}
+
+/**
+ * A rate a credit was converted at must stay what the ECB published; the sweep
+ * deletes the rates no credit names.
+ */
+export function refuseExchangeRateWrite(): never {
+	throw new InvalidPayloadError({
+		reason: 'The exchange rates are read-only',
+	});
+}
+
+/**
+ * The checkout prices a credit row and its first sync applies it; a deleted
+ * one would credit its unused time again.
+ */
+export function refuseCreditWrite(): never {
+	throw new InvalidPayloadError({
+		reason: 'The credits are read-only',
 	});
 }
 

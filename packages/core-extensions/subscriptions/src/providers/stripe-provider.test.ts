@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { oneLine } from '@directus/utils';
 import Stripe from 'stripe';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
 	AbandonedCheckoutError,
 	MissingProviderSubscriptionError,
+	ProviderUnavailableError,
 	WebhookIgnoredError,
 	WebhookRefusedError,
 } from '../errors.js';
@@ -260,6 +262,7 @@ describe('fetchSubscription', () => {
 			metadata: { directus_subscription: '7' },
 			items: {
 				data: [{
+					current_period_start: 1_793_491_200,
 					current_period_end: 1_796_083_200,
 					price: {
 						id: 'price_1',
@@ -276,6 +279,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cus_1',
 			status: 'active',
+			currentPeriodStart: new Date('2026-11-01T00:00:00Z'),
 			currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
 			cancelAtPeriodEnd: false,
 			directusSubscription: 7,
@@ -300,6 +304,7 @@ describe('fetchSubscription', () => {
 			metadata: {},
 			items: {
 				data: [{
+					current_period_start: 1_793_491_200,
 					current_period_end: 1_796_083_200,
 					price: {
 						id: 'price_1',
@@ -316,6 +321,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cus_2',
 			status: 'canceled',
+			currentPeriodStart: new Date('2026-11-01T00:00:00Z'),
 			currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
 			// Ended at Stripe, even when a cancel at period end was scheduled.
 			cancelAtPeriodEnd: false,
@@ -356,6 +362,7 @@ describe('fetchSubscription', () => {
 			metadata: { directus_subscription: '7' },
 			items: {
 				data: [{
+					current_period_start: 1_793_491_200,
 					current_period_end: 1_796_083_200,
 					price: {
 						id: 'price_1',
@@ -372,6 +379,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cus_1',
 			status: 'active',
+			currentPeriodStart: new Date('2026-11-01T00:00:00Z'),
 			currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
 			cancelAtPeriodEnd: false,
 			directusSubscription: 7,
@@ -404,7 +412,11 @@ describe('fetchSubscription', () => {
 			metadata: { directus_subscription: '7' },
 			items: {
 				data: [
-					{ current_period_end: 1_796_083_200, price: { id: 'price_1' } },
+					{
+						current_period_start: 1_793_491_200,
+						current_period_end: 1_796_083_200,
+						price: { id: 'price_1' },
+					},
 					{ current_period_end: 1_796_083_200, price: { id: 'price_2' } },
 				],
 			},
@@ -415,6 +427,7 @@ describe('fetchSubscription', () => {
 			subscriptionId: 'sub_1',
 			customerId: 'cus_1',
 			status: 'unpaid',
+			currentPeriodStart: new Date(1_793_491_200_000),
 			currentPeriodEnd: new Date(1_796_083_200_000),
 			cancelAtPeriodEnd: false,
 			directusSubscription: 7,
@@ -568,6 +581,53 @@ describe('listInvoices', () => {
 	});
 });
 
+describe('readRefundedCents', () => {
+	test('sums the refunds of each paid charge of the invoice', async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.invoicePayments, 'list').mockReturnValue([
+			{
+				id: 'inpay_1',
+				payment: {
+					type: 'payment_intent',
+					payment_intent: { latest_charge: { amount_refunded: 600 } },
+				},
+			},
+			{
+				id: 'inpay_2',
+				payment: { type: 'charge', charge: { amount_refunded: 400 } },
+			},
+		] as never);
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1')
+			.readRefundedCents('in_1')).resolves.toBe(1000);
+
+		expect(stripeClient.invoicePayments.list).toHaveBeenCalledWith({
+			invoice: 'in_1',
+			status: 'paid',
+			limit: 100,
+			expand: [
+				'data.payment.charge',
+				'data.payment.payment_intent.latest_charge',
+			],
+		});
+	});
+
+	test('refuses a payment with no charge to read refunds from', async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.invoicePayments, 'list').mockReturnValue([
+			{ id: 'inpay_1', payment: { type: 'payment_record' } },
+		] as never);
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1')
+			.readRefundedCents('in_1'))
+			.rejects.toThrow(new Error('Stripe invoice payment "inpay_1" of'
+				+ ' invoice "in_1" has no charge to read refunds from:'
+				+ ' "payment_record"'));
+	});
+});
+
 describe('composeResourceId', () => {
 	test('keys Stripe resources on the subscription id', () => {
 		expect(createStripeProvider(new Stripe('sk_test_1'), 'whsec_1')
@@ -619,7 +679,10 @@ describe('checkout', () => {
 				planName: 'Pro',
 				redirectUrl: 'https://shop.example.com/ok',
 			}))
-			.resolves.toBe('https://checkout.stripe.com/c/pay/cs_5');
+			.resolves.toEqual({
+				url: 'https://checkout.stripe.com/c/pay/cs_5',
+				inPageRefusal: null,
+			});
 
 		expect(stripeClient.checkout.sessions.create).toHaveBeenCalledWith({
 			mode: 'subscription',
@@ -638,6 +701,199 @@ describe('checkout', () => {
 			success_url: 'https://shop.example.com/ok',
 			cancel_url: 'https://shop.example.com/ok',
 		});
+	});
+
+	test('credits the payer\'s unused time as the customer\'s balance', async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.customers, 'create').mockResolvedValue({
+			id: 'cus_5',
+		} as never);
+
+		vi.spyOn(stripeClient.checkout.sessions, 'create').mockResolvedValue({
+			id: 'cs_5',
+			url: 'https://checkout.stripe.com/c/pay/cs_5',
+		} as never);
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1')
+			.createCheckout({
+				directusSubscription: 5,
+				payerEmail: 'payer@example.com',
+				amount: { currency: 'EUR', value: '14.90' },
+				interval: { months: 1, days: 0 },
+				planName: 'Pro',
+				redirectUrl: 'https://shop.example.com/ok',
+				creditCents: 495,
+			}))
+			.resolves.toEqual({
+				url: 'https://checkout.stripe.com/c/pay/cs_5',
+				inPageRefusal: null,
+				providerCustomerId: 'cus_5',
+			});
+
+		expect(stripeClient.customers.create).toHaveBeenCalledWith({
+			email: 'payer@example.com',
+			balance: -495,
+			metadata: { directus_subscription: '5' },
+		});
+
+		expect(stripeClient.checkout.sessions.create).toHaveBeenCalledWith({
+			mode: 'subscription',
+			customer: 'cus_5',
+			line_items: [{
+				quantity: 1,
+				price_data: {
+					currency: 'eur',
+					unit_amount: 1490,
+					recurring: { interval: 'month', interval_count: 1 },
+					product_data: { name: 'Pro' },
+				},
+			}],
+			subscription_data: { metadata: { directus_subscription: '5' } },
+			metadata: { directus_subscription: '5' },
+			success_url: 'https://shop.example.com/ok',
+			cancel_url: 'https://shop.example.com/ok',
+		});
+	});
+
+	test('opens the in-page form under a publishable key', async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.checkout.sessions, 'create').mockResolvedValue({
+			id: 'cs_5',
+			client_secret: 'cs_5_secret_7',
+		} as never);
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1', 'pk_test_1')
+			.createCheckout({
+				directusSubscription: 5,
+				payerEmail: 'payer@example.com',
+				amount: { currency: 'EUR', value: '14.90' },
+				interval: { months: 1, days: 0 },
+				planName: 'Pro',
+				redirectUrl: 'https://shop.example.com/ok',
+			}))
+			.resolves.toEqual({
+				clientToken: 'cs_5_secret_7',
+				publishableKey: 'pk_test_1',
+			});
+
+		expect(stripeClient.checkout.sessions.create).toHaveBeenCalledWith({
+			mode: 'subscription',
+			customer_email: 'payer@example.com',
+			line_items: [{
+				quantity: 1,
+				price_data: {
+					currency: 'eur',
+					unit_amount: 1490,
+					recurring: { interval: 'month', interval_count: 1 },
+					product_data: { name: 'Pro' },
+				},
+			}],
+			subscription_data: { metadata: { directus_subscription: '5' } },
+			metadata: { directus_subscription: '5' },
+			ui_mode: 'elements',
+			return_url: 'https://shop.example.com/ok',
+		});
+	});
+
+	test.each([
+		[
+			new Stripe.errors.StripeInvalidRequestError({
+				type: 'invalid_request_error',
+				message: 'ui_mode elements is not enabled',
+			}),
+			'ui_mode elements is not enabled',
+		],
+		[
+			{ id: 'cs_4', client_secret: null },
+			'Stripe checkout session "cs_4" has no client secret',
+		],
+	])('sends the payer to its page when the form fails: %s', async (
+		inPageAnswer,
+		inPageRefusal,
+	) => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		const createSpy = vi.spyOn(stripeClient.checkout.sessions, 'create');
+
+		if (inPageAnswer instanceof Error) {
+			createSpy.mockRejectedValueOnce(inPageAnswer);
+		}
+		else {
+			createSpy.mockResolvedValueOnce(inPageAnswer as never);
+		}
+
+		createSpy.mockResolvedValueOnce({
+			id: 'cs_5',
+			url: 'https://checkout.stripe.com/c/pay/cs_5',
+		} as never);
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1', 'pk_test_1')
+			.createCheckout({
+				directusSubscription: 5,
+				payerEmail: 'payer@example.com',
+				amount: { currency: 'EUR', value: '14.90' },
+				interval: { months: 1, days: 0 },
+				planName: 'Pro',
+				redirectUrl: 'https://shop.example.com/ok',
+			}))
+			.resolves.toEqual({
+				url: 'https://checkout.stripe.com/c/pay/cs_5',
+				inPageRefusal,
+			});
+
+		expect(createSpy).toHaveBeenLastCalledWith(expect.objectContaining({
+			success_url: 'https://shop.example.com/ok',
+			cancel_url: 'https://shop.example.com/ok',
+		}));
+	});
+
+	test.each([
+		[new Stripe.errors.StripeConnectionError({ message: 'socket hang up' })],
+		[new Stripe.errors.StripeAPIError({ message: 'Internal error' })],
+	])('answers 503 when Stripe is down: %s', async (stripeFailure) => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.checkout.sessions, 'create')
+			.mockRejectedValue(stripeFailure);
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1', 'pk_test_1')
+			.createCheckout({
+				directusSubscription: 5,
+				payerEmail: 'payer@example.com',
+				amount: { currency: 'EUR', value: '14.90' },
+				interval: { months: 1, days: 0 },
+				planName: 'Pro',
+				redirectUrl: 'https://shop.example.com/ok',
+			}))
+			.rejects.toThrow(new ProviderUnavailableError({
+				provider: 'stripe',
+				reason: stripeFailure.message,
+			}));
+	});
+
+	test('throws a refused hosted session as Stripe sent it', async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		const invalidRequest = new Stripe.errors.StripeInvalidRequestError({
+			type: 'invalid_request_error',
+			message: 'Invalid currency: xyz',
+		});
+
+		vi.spyOn(stripeClient.checkout.sessions, 'create')
+			.mockRejectedValue(invalidRequest);
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1')
+			.createCheckout({
+				directusSubscription: 5,
+				payerEmail: 'payer@example.com',
+				amount: { currency: 'XYZ', value: '14.90' },
+				interval: { months: 1, days: 0 },
+				planName: 'Pro',
+				redirectUrl: 'https://shop.example.com/ok',
+			}))
+			.rejects.toBe(invalidRequest);
 	});
 
 	test('refuses a session without a URL', async () => {
@@ -744,6 +1000,116 @@ describe('checkout', () => {
 	});
 });
 
+describe('expireOpenCheckout', () => {
+	test(oneLine`
+		expires each open session of the row, listed from its creation less the
+		clock skew
+	`, async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.checkout.sessions, 'list').mockReturnValue([
+			{ id: 'cs_1', metadata: { directus_subscription: '5' } },
+			{ id: 'cs_2', metadata: { directus_subscription: '6' } },
+			{ id: 'cs_3', metadata: { directus_subscription: '5' } },
+		] as never);
+
+		vi.spyOn(stripeClient.checkout.sessions, 'expire')
+			.mockResolvedValue({} as never);
+
+		await createStripeProvider(stripeClient, 'whsec_1').expireOpenCheckout?.({
+			directusSubscription: 5,
+			customerId: 'cus_5',
+			createdAt: new Date('2026-11-04T00:00:00Z'),
+		});
+
+		expect(stripeClient.checkout.sessions.list).toHaveBeenCalledWith({
+			status: 'open',
+			created: { gte: 1_793_750_100 },
+			customer: 'cus_5',
+			limit: 100,
+		});
+
+		expect(vi.mocked(stripeClient.checkout.sessions.expire).mock.calls)
+			.toEqual([['cs_1'], ['cs_3']]);
+	});
+
+	test('lists the sessions of any customer for a row without one', async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.checkout.sessions, 'list')
+			.mockReturnValue([] as never);
+
+		await createStripeProvider(stripeClient, 'whsec_1').expireOpenCheckout?.({
+			directusSubscription: 5,
+			customerId: null,
+			createdAt: new Date('2026-11-04T00:00:00Z'),
+		});
+
+		expect(stripeClient.checkout.sessions.list).toHaveBeenCalledWith({
+			status: 'open',
+			created: { gte: 1_793_750_100 },
+			limit: 100,
+		});
+	});
+
+	test('answers 503 when the list fails', async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.checkout.sessions, 'list')
+			.mockImplementation(() => {
+				throw new Stripe.errors.StripeConnectionError({
+					message: 'socket hang up',
+				});
+			});
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1')
+			.expireOpenCheckout?.({
+				directusSubscription: 5,
+				customerId: null,
+				createdAt: new Date('2026-11-04T00:00:00Z'),
+			}))
+			.rejects.toThrow(new ProviderUnavailableError({
+				provider: 'stripe',
+				reason: 'socket hang up',
+			}));
+	});
+
+	test('answers 503 when the expire fails', async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.checkout.sessions, 'list').mockReturnValue([
+			{ id: 'cs_1', metadata: { directus_subscription: '5' } },
+		] as never);
+
+		vi.spyOn(stripeClient.checkout.sessions, 'expire').mockRejectedValue(
+			new Stripe.errors.StripeAPIError({ message: 'Internal error' }),
+		);
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1')
+			.expireOpenCheckout?.({
+				directusSubscription: 5,
+				customerId: null,
+				createdAt: new Date('2026-11-04T00:00:00Z'),
+			}))
+			.rejects.toThrow(new ProviderUnavailableError({
+				provider: 'stripe',
+				reason: 'Internal error',
+			}));
+	});
+});
+
+describe('refundPaidCheckout', () => {
+	test('refuses a payment, Stripe expiring the page of the row', async () => {
+		await expect(createStripeProvider(new Stripe('sk_test_1'), 'whsec_1')
+			.refundPaidCheckout({
+				paymentId: 'pi_5',
+				amount: { currency: 'EUR', value: '0.03' },
+			}))
+			.rejects.toThrow(new Error('Stripe pays no checkout row it expired, so'
+				+ ' refunds no payment "pi_5"'));
+	});
+});
+
 describe('recorded Stripe events', () => {
 	test.each([
 		'subscription created: customer.subscription.created',
@@ -790,6 +1156,7 @@ describe('recorded Stripe events', () => {
 			subscriptionId: 'sub_recorded1',
 			customerId: 'cus_recorded1',
 			status: 'active',
+			currentPeriodStart: new Date('2026-11-19T10:15:17Z'),
 			currentPeriodEnd: new Date('2026-12-19T10:15:17Z'),
 			cancelAtPeriodEnd: true,
 			directusSubscription: 424242,
@@ -813,6 +1180,7 @@ describe('recorded Stripe events', () => {
 			subscriptionId: 'sub_recorded1',
 			customerId: 'cus_recorded1',
 			status: 'canceled',
+			currentPeriodStart: new Date('2026-12-19T10:15:17Z'),
 			currentPeriodEnd: new Date('2027-01-19T10:15:17Z'),
 			cancelAtPeriodEnd: false,
 			directusSubscription: 424242,

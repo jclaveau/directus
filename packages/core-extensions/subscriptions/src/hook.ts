@@ -1,20 +1,25 @@
 import { defineHook } from '@directus/extensions-sdk/scalabus';
 import type {
+	CreateEntries,
 	EventContext,
 	ExtensionAccessCheck,
 	PrimaryKey,
 	UpdateEntries,
 } from '@directus/types';
 import {
+	readCreditTimeUnit,
 	readReconcileCron,
 	readSubscriptionsConfig,
 } from './config/read-subscriptions-config.js';
+import { fetchEcbRatesXml } from './members/ecb-exchange-rates.js';
 import {
 	listResumedChainSeatKeys,
 	revokeDeletedBeneficiaryAccesses,
 } from './members/revoke-deleted-beneficiary-accesses.js';
 import {
 	refuseBeneficiaryMove,
+	refuseCreditWrite,
+	refuseExchangeRateWrite,
 	refuseFrozenPlanUpdate,
 	refuseLastManagerDelete,
 	refuseLastManagerMove,
@@ -24,6 +29,11 @@ import {
 	refuseSubscriptionInvoiceWrite,
 	refuseSubscriptionStateUpdate,
 } from './plans/refuse-direct-writes.js';
+import {
+	copyJoinedExclusiveGroup,
+	fillExclusiveGroupCopy,
+} from './plans/exclusive-group-copy.js';
+import { syncExchangeRates } from './members/stored-exchange-rates.js';
 import { refuseResumedSeatDelete } from './members/subscription-chain.js';
 import { createProviders } from './providers/create-providers.js';
 import type { SubscriptionProviders } from './providers/types.js';
@@ -35,6 +45,16 @@ import {
 } from './webhook/mount-raw-body.js';
 
 export const SYNC_BATCH_CRON = '*/10 * * * * *';
+
+/** The ECB publishes once a weekday around 16:00 CET: an hour late at most. */
+export const EXCHANGE_RATES_CRON = '0 0 * * * *';
+
+/**
+ * A new install converts no credit until the first hourly run otherwise. A
+ * schedule, not a boot hook: it waits for the migration and only one worker
+ * runs each tick. Off the hour, beside the hourly sync.
+ */
+export const EMPTY_EXCHANGE_RATES_CRON = '30 * * * * *';
 
 type WriteFilterContext = Pick<
 	EventContext,
@@ -65,6 +85,7 @@ export const subscriptionsHook = defineHook(
 
 		const maxPayloadSize = readMaxPayloadSize(env);
 		const reconcileCron = readReconcileCron(env);
+		const creditTimeUnit = readCreditTimeUnit(env);
 
 		init('middlewares.before', ({ app }) => {
 			mountRawBody(app, maxPayloadSize);
@@ -152,10 +173,19 @@ export const subscriptionsHook = defineHook(
 				);
 
 				await refusePlanStatusUpdate(updateEntries, filterContext.database);
+				await refuseFrozenPlanUpdate(updateEntries, filterContext.database);
 
-				return await refuseFrozenPlanUpdate(
+				// Services, not knex: pg's refusal reaches the caller translated.
+				return await copyJoinedExclusiveGroup(
 					updateEntries,
 					filterContext.database,
+					async (itemCollection, itemKeys, itemData) => {
+						return await new services.ItemsService(itemCollection, {
+							knex: filterContext.database,
+							schema: filterContext.schema!,
+						})
+							.updateMany(itemKeys, itemData, { emitEvents: false });
+					},
 				);
 			},
 		);
@@ -326,10 +356,62 @@ export const subscriptionsHook = defineHook(
 			),
 		);
 
+		filter(
+			'subscription_exchange_rates.items.update',
+			refuseRecordWriteAs(
+				'subscription_exchange_rates',
+				'update',
+				refuseExchangeRateWrite,
+			),
+		);
+
+		filter(
+			'subscription_credits.items.update',
+			refuseRecordWriteAs(
+				'subscription_credits',
+				'update',
+				refuseCreditWrite,
+			),
+		);
+
+		filter(
+			'subscription_exchange_rates.items.delete',
+			refuseRecordWriteAs(
+				'subscription_exchange_rates',
+				'delete',
+				refuseExchangeRateWrite,
+			),
+		);
+
+		filter(
+			'subscription_credits.items.delete',
+			refuseRecordWriteAs(
+				'subscription_credits',
+				'delete',
+				refuseCreditWrite,
+			),
+		);
+
+		filter<CreateEntries>(
+			'subscriptions.items.create',
+			async (createEntries, _eventMeta, filterContext) => {
+				await validateWriteAccess(
+					{ action: 'create', collection: 'subscriptions' },
+					filterContext,
+				);
+
+				return await fillExclusiveGroupCopy(
+					createEntries,
+					filterContext.database,
+				);
+			},
+		);
+
 		schedule(SYNC_BATCH_CRON, async () => {
 			const schemaOverview = await getSchema();
 
 			await runSyncBatch({
+				creditTimeUnit,
 				database,
 				enabledProviders: readEnabledProviders(),
 				logger,
@@ -366,5 +448,33 @@ export const subscriptionsHook = defineHook(
 		schedule(reconcileCron, async () => {
 			await enqueueReconcile(database, readEnabledProviders());
 		});
+
+		schedule(EXCHANGE_RATES_CRON, async () => {
+			await syncExchangeRates({
+				database,
+				fetchRatesXml: fetchEcbRatesXml,
+				syncedAt: new Date(),
+				logger,
+			});
+		});
+
+		schedule(EMPTY_EXCHANGE_RATES_CRON, async () => {
+			await syncExchangeRatesWhileEmpty();
+		});
+
+		async function syncExchangeRatesWhileEmpty(): Promise<void> {
+			const anyStoredRate = await database('subscription_exchange_rates')
+				.select('id')
+				.first();
+
+			if (anyStoredRate === undefined) {
+				await syncExchangeRates({
+					database,
+					fetchRatesXml: fetchEcbRatesXml,
+					syncedAt: new Date(),
+					logger,
+				});
+			}
+		}
 	},
 );

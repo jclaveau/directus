@@ -31,6 +31,7 @@
 	"dependencies": {
 		"@directus/errors": "workspace:*",
 		"@mollie/api-client": "catalog:",
+		"big.js": "catalog:",
 		"express": "catalog:",
 		"stripe": "catalog:"
 	},
@@ -39,6 +40,7 @@
 		"@directus/tsconfig": "catalog:",
 		"@directus/types": "workspace:*",
 		"@directus/utils": "workspace:*",
+		"@types/big.js": "catalog:",
 		"@types/express": "catalog:",
 		"@types/node": "catalog:",
 		"@vitest/coverage-v8": "catalog:",

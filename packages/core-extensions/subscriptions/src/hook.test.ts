@@ -1,13 +1,17 @@
 import { ForbiddenError } from '@directus/errors';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { subscriptionsHook } from './hook.js';
+import { fetchEcbRatesXml } from './members/ecb-exchange-rates.js';
 import {
 	listResumedChainSeatKeys,
 	revokeDeletedBeneficiaryAccesses,
 } from './members/revoke-deleted-beneficiary-accesses.js';
+import { syncExchangeRates } from './members/stored-exchange-rates.js';
 import { refuseResumedSeatDelete } from './members/subscription-chain.js';
 import {
 	refuseBeneficiaryMove,
+	refuseCreditWrite,
+	refuseExchangeRateWrite,
 	refuseFrozenPlanUpdate,
 	refuseLastManagerDelete,
 	refuseLastManagerMove,
@@ -17,12 +21,18 @@ import {
 	refuseSubscriptionInvoiceWrite,
 	refuseSubscriptionStateUpdate,
 } from './plans/refuse-direct-writes.js';
+import {
+	copyJoinedExclusiveGroup,
+	fillExclusiveGroupCopy,
+} from './plans/exclusive-group-copy.js';
 import { enqueueReconcile } from './sync/enqueue-reconcile.js';
 import { runSyncBatch } from './sync/run-sync-batch.js';
 import { mountRawBody } from './webhook/mount-raw-body.js';
 
 vi.mock('./members/revoke-deleted-beneficiary-accesses.js');
+vi.mock('./members/stored-exchange-rates.js');
 vi.mock('./members/subscription-chain.js');
+vi.mock('./plans/exclusive-group-copy.js');
 vi.mock('./plans/refuse-direct-writes.js');
 vi.mock('./sync/enqueue-reconcile.js');
 vi.mock('./sync/run-sync-batch.js');
@@ -75,6 +85,7 @@ describe('subscriptionsHook', () => {
 		await schedule.mock.calls[0]?.[1]();
 
 		expect(runSyncBatch).toHaveBeenCalledWith({
+			creditTimeUnit: 'day',
 			database: 'database',
 			enabledProviders: new Map(),
 			logger,
@@ -171,7 +182,54 @@ describe('subscriptionsHook', () => {
 			['subscription_invoices.items.create', expect.any(Function)],
 			['subscription_invoices.items.update', expect.any(Function)],
 			['subscription_invoices.items.delete', expect.any(Function)],
+			['subscription_exchange_rates.items.update', expect.any(Function)],
+			['subscription_credits.items.update', expect.any(Function)],
+			['subscription_exchange_rates.items.delete', expect.any(Function)],
+			['subscription_credits.items.delete', expect.any(Function)],
+			['subscriptions.items.create', expect.any(Function)],
 		]);
+	});
+
+	test('a plan joining a group updates through the services', async () => {
+		const filter = vi.fn();
+		const itemsService = { updateMany: vi.fn().mockResolvedValue([4]) };
+
+		const ItemsService = vi.fn(function () {
+			return itemsService;
+		});
+
+		(subscriptionsHook.config as (...args: unknown[]) => void)(
+			{ filter, init: vi.fn(), schedule: vi.fn() },
+			{
+				env: { MAX_PAYLOAD_SIZE: '1mb' },
+				database: 'database',
+				services: { ItemsService },
+				validateAccess: vi.fn(),
+			},
+		);
+
+		await filter.mock.calls[1]?.[1](
+			[{ data: { exclusive_group: 2 }, keys: [1] }],
+			{},
+			{ database: 'filter database', schema: 'schema', accountability: null },
+		);
+
+		expect(await vi.mocked(copyJoinedExclusiveGroup).mock.calls[0]?.[2](
+			'subscriptions',
+			[4],
+			{ exclusive_group_copy: 2 },
+		)).toEqual([4]);
+
+		expect(ItemsService).toHaveBeenCalledWith('subscriptions', {
+			knex: 'filter database',
+			schema: 'schema',
+		});
+
+		expect(itemsService.updateMany).toHaveBeenCalledWith(
+			[4],
+			{ exclusive_group_copy: 2 },
+			{ emitEvents: false },
+		);
 	});
 
 	test('a beneficiary delete checks the access, then revokes', async () => {
@@ -365,6 +423,23 @@ describe('subscriptionsHook', () => {
 			[[{ data: { amount: 12 }, keys: [1] }], 'filter database'],
 		],
 		[
+			'subscription_plans.items.update',
+			1,
+			[{ data: { exclusive_group: 2 }, keys: [1] }],
+			{
+				action: 'update',
+				collection: 'subscription_plans',
+				primaryKeys: [1],
+				fields: ['exclusive_group'],
+			},
+			copyJoinedExclusiveGroup,
+			[
+				[{ data: { exclusive_group: 2 }, keys: [1] }],
+				'filter database',
+				expect.any(Function),
+			],
+		],
+		[
 			'subscription_managers.items.delete',
 			2,
 			[1],
@@ -462,6 +537,46 @@ describe('subscriptionsHook', () => {
 			{ action: 'delete', collection: 'subscription_invoices' },
 			refuseSubscriptionInvoiceWrite,
 			[],
+		],
+		[
+			'subscription_exchange_rates.items.update',
+			13,
+			[{ data: { rate: 2 }, keys: [1] }],
+			{ action: 'update', collection: 'subscription_exchange_rates' },
+			refuseExchangeRateWrite,
+			[],
+		],
+		[
+			'subscription_credits.items.update',
+			14,
+			[{ data: { amount: 60 }, keys: [1] }],
+			{ action: 'update', collection: 'subscription_credits' },
+			refuseCreditWrite,
+			[],
+		],
+		[
+			'subscription_exchange_rates.items.delete',
+			15,
+			[1],
+			{ action: 'delete', collection: 'subscription_exchange_rates' },
+			refuseExchangeRateWrite,
+			[],
+		],
+		[
+			'subscription_credits.items.delete',
+			16,
+			[1],
+			{ action: 'delete', collection: 'subscription_credits' },
+			refuseCreditWrite,
+			[],
+		],
+		[
+			'subscriptions.items.create',
+			17,
+			[{ data: { plan: 2 } }],
+			{ action: 'create', collection: 'subscriptions' },
+			fillExclusiveGroupCopy,
+			[[{ data: { plan: 2 } }], 'filter database'],
 		],
 	] as const;
 
@@ -592,5 +707,73 @@ describe('subscriptionsHook', () => {
 		);
 
 		expect(schedule).toHaveBeenCalledWith('0 * * * *', expect.any(Function));
+	});
+
+	test('syncs the exchange rates every hour', async () => {
+		const schedule = vi.fn();
+		const logger = { error: vi.fn() };
+
+		vi.useFakeTimers({ now: new Date('2026-12-04T15:00:00Z') });
+
+		(subscriptionsHook.config as (...args: unknown[]) => void)(
+			{ filter: vi.fn(), init: vi.fn(), schedule },
+			{ env: { MAX_PAYLOAD_SIZE: '1mb' }, database: 'database', logger },
+		);
+
+		expect(schedule).toHaveBeenCalledWith('0 0 * * * *', expect.any(Function));
+		await schedule.mock.calls[2]?.[1]();
+
+		expect(syncExchangeRates).toHaveBeenCalledWith({
+			database: 'database',
+			fetchRatesXml: fetchEcbRatesXml,
+			syncedAt: new Date('2026-12-04T15:00:00Z'),
+			logger,
+		});
+
+		vi.useRealTimers();
+	});
+
+	test.each([
+		[undefined, 1],
+		[{ id: 1 }, 0],
+	])('syncs the exchange rates each minute while none is stored: %j', async (
+		storedRate,
+		syncCount,
+	) => {
+		const schedule = vi.fn();
+		const firstRate = vi.fn().mockResolvedValue(storedRate);
+
+		const database = vi.fn().mockReturnValue({
+			select: vi.fn().mockReturnValue({ first: firstRate }),
+		});
+
+		(subscriptionsHook.config as (...args: unknown[]) => void)(
+			{ filter: vi.fn(), init: vi.fn(), schedule },
+			{ env: { MAX_PAYLOAD_SIZE: '1mb' }, database, logger: { error: vi.fn() } },
+		);
+
+		expect(schedule).toHaveBeenCalledWith('30 * * * * *', expect.any(Function));
+		await schedule.mock.calls[3]?.[1]();
+
+		expect(syncExchangeRates).toHaveBeenCalledTimes(syncCount);
+		expect(database).toHaveBeenCalledWith('subscription_exchange_rates');
+	});
+
+	test('rethrows a failed read of the stored exchange rates', async () => {
+		const schedule = vi.fn();
+
+		const database = vi.fn().mockReturnValue({
+			select: vi.fn().mockReturnValue({
+				first: vi.fn().mockRejectedValue(new Error('connection refused')),
+			}),
+		});
+
+		(subscriptionsHook.config as (...args: unknown[]) => void)(
+			{ filter: vi.fn(), init: vi.fn(), schedule },
+			{ env: { MAX_PAYLOAD_SIZE: '1mb' }, database, logger: { error: vi.fn() } },
+		);
+
+		await expect(schedule.mock.calls[3]?.[1]())
+			.rejects.toThrow(new Error('connection refused'));
 	});
 });

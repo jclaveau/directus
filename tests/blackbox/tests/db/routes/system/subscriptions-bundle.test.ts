@@ -73,16 +73,19 @@ const SYNC_POLL = { timeout: 45_000, interval: 500 };
 const BUNDLE_TABLES = [
 	'subscription_invoices',
 	'subscription_invites',
+	'subscription_credits',
 	'subscription_sync_queue',
 	'subscription_events',
 	'subscription_beneficiaries',
 	'subscription_managers',
 	'subscriptions',
 	'subscription_plans',
+	'subscription_exclusive_groups',
+	'subscription_exchange_rates',
 ];
 
 // The users the features write, as `<prefix>-<id>@example.com` with an `id`
-// from 100 to 199.
+// of three digits.
 const SCENARIO_EMAIL_PREFIXES = [
 	'payer',
 	'friend',
@@ -109,7 +112,7 @@ const CHECKOUT_PAGES = {
 };
 
 // The names a scenario learns from a response: each scenario learns its own.
-const RESPONSE_KEY_NAMES = ['checkout'];
+const RESPONSE_KEY_NAMES = ['checkout', 'replaced'];
 
 const accessFeature = loadFeature(
 	'./tests/db/routes/system/subscription-managed-access.feature',
@@ -127,8 +130,16 @@ const checkoutFeature = loadFeature(
 	'./tests/db/routes/system/subscription-checkout.feature',
 );
 
+const creditFeature = loadFeature(
+	'./tests/db/routes/system/subscription-resubscribe-credit.feature',
+);
+
 const invitesFeature = loadFeature(
 	'./tests/db/routes/system/subscription-beneficiary-invites.feature',
+);
+
+const exclusiveGroupsFeature = loadFeature(
+	'./tests/db/routes/system/subscription-exclusive-groups.feature',
 );
 
 const schemaApplyFeature = loadFeature(
@@ -203,6 +214,9 @@ describe.each(vendors)('%s', (vendor) => {
 				`${MOLLIE_WEBHOOK_SECRET},${MOLLIE_OLD_WEBHOOK_SECRET}`,
 			SUBSCRIPTIONS_STRIPE_SECRET_KEY: 'sk_test_blackbox',
 			SUBSCRIPTIONS_STRIPE_WEBHOOK_SECRET: STRIPE_WEBHOOK_SECRET,
+			// The scenarios pay on the fake pay page; unit tests cover the in-page form.
+			SUBSCRIPTIONS_CHECKOUT_UI: 'hosted',
+			SUBSCRIPTIONS_CREDIT_TIME_UNIT: 'second',
 			BLACKBOX_PROVIDERS_PORT: String(fakeProviders.listeningPort),
 			SUBSCRIPTIONS_CHECKOUT_URL_ALLOW_LIST: 'https://shop.example.com/ok',
 			EMAIL_TRANSPORT: 'smtp',
@@ -244,6 +258,21 @@ describe.each(vendors)('%s', (vendor) => {
 		});
 
 		await awaitDirectusConnection(instancePort);
+
+		// The bundle stores the ECB's rates on its first minute tick past boot;
+		// expect.poll runs only inside a test.
+		const ratesDeadline = Date.now() + 75_000;
+
+		while (await database('subscription_exchange_rates')
+			.first('id') === undefined) {
+			if (Date.now() > ratesDeadline) {
+				throw new Error(
+					'No row in subscription_exchange_rates 75s past the boot',
+				);
+			}
+
+			await new Promise((resolveWait) => setTimeout(resolveWait, 1000));
+		}
 	}, 180_000);
 
 	afterAll(async () => {
@@ -257,10 +286,34 @@ describe.each(vendors)('%s', (vendor) => {
 			.whereIn('version', [
 				'@scalabus/subscriptions:20261105A',
 				'@scalabus/subscriptions:20261107A',
+				'@scalabus/subscriptions:20261113A',
 				'@scalabus/subscriptions:20261121A',
 				'@scalabus/subscriptions:20261122A',
 				'@scalabus/subscriptions:20261123A',
+				'@scalabus/subscriptions:20261203A',
+				'@scalabus/subscriptions:20261204A',
+				'@scalabus/subscriptions:20261205A',
+				'@scalabus/subscriptions:20261205B',
+				'@scalabus/subscriptions:20261208A',
+				'@scalabus/subscriptions:20261208B',
+				'@scalabus/subscriptions:20261211A',
+				'@scalabus/subscriptions:20261211B',
+				'@scalabus/subscriptions:20261211C',
+				'@scalabus/subscriptions:20261212A',
 			])
+			.delete();
+
+		// Rows naming a dropped table: a later file's schema read would find them.
+		await database('directus_relations')
+			.where('one_collection', 'subscription_exclusive_groups')
+			.delete();
+
+		await database('directus_fields')
+			.where('collection', 'subscription_exclusive_groups')
+			.delete();
+
+		await database('directus_collections')
+			.where('collection', 'subscription_exclusive_groups')
 			.delete();
 
 		await database('directus_presets')
@@ -284,7 +337,7 @@ describe.each(vendors)('%s', (vendor) => {
 					scenarioEmails.orWhere(
 						'email',
 						'like',
-						`${emailPrefix}-1__@example.com`,
+						`${emailPrefix}-___@example.com`,
 					);
 				}
 			})
@@ -318,8 +371,16 @@ describe.each(vendors)('%s', (vendor) => {
 
 		const seededAt = new Date();
 
+		// A row takes its plan's group, which the plan FK requires.
 		return database(tableName).insert(seededRows.map((seededRow) => {
-			return { date_created: seededAt, date_updated: seededAt, ...seededRow };
+			return {
+				date_created: seededAt,
+				date_updated: seededAt,
+				exclusive_group_copy: database('subscription_plans')
+					.select('exclusive_group')
+					.where('id', seededRow['plan']),
+				...seededRow,
+			};
 		}));
 	}
 
@@ -960,7 +1021,41 @@ describe.each(vendors)('%s', (vendor) => {
 	}
 
 	// A checkout names the provider a table per provider is read for.
-	function sendRequestRows(rowsTable: Row[]) {
+	// A `provider` column keeps the rows whose payload sends that provider: an
+	// outline's `provider: <provider>` picks its own example's rows.
+	function keepSentProviderRows(allRows: Row[]): Row[] {
+		if (!('provider' in allRows[0]!)) {
+			return allRows;
+		}
+
+		return (allRows as (Row & { provider: string })[])
+			.filter((providerRow) => {
+				const { payload: sentPayload } = loadYaml(providerRow.request) as {
+					payload?: { provider?: unknown };
+				};
+
+				if (typeof sentPayload?.provider !== 'string') {
+					throw new Error(
+						'A row of a table with a provider column sends no provider:'
+						+ ` ${JSON.stringify(providerRow.request)}`,
+					);
+				}
+
+				if (!['stripe', 'mollie'].includes(providerRow.provider)) {
+					throw new Error(
+						'A provider cell names no provider:'
+						+ ` ${JSON.stringify(providerRow.provider)}`,
+					);
+				}
+
+				return sentPayload.provider === providerRow.provider;
+			})
+			.map(({ provider: _provider, ...keptCells }) => keptCells);
+	}
+
+	function sendRequestRows(allRows: Row[]) {
+		const rowsTable = keepSentProviderRows(allRows);
+
 		for (const { request: requestText } of rowsTable) {
 			if (!requestText.includes('/subscriptions/checkout')) {
 				continue;
@@ -1021,13 +1116,15 @@ describe.each(vendors)('%s', (vendor) => {
 			.toEqual({ accessRows: [], syncErrors: [], unansweredPaths: [] });
 	}
 
-	let cliRun: ReturnType<typeof spawnSync> | undefined;
+	let cliRun: { status: number | null; stdout: string; stderr: string }
+		| undefined;
 
-	function runCli(
+	// Not spawnSync: the fake providers a command calls answer from this process.
+	async function runCli(
 		cliArguments: string,
 		variablesTable: { variable: string; value: string }[],
 	) {
-		cliRun = spawnSync('node', [paths.cli, ...cliArguments.split(' ')], {
+		const cliProcess = spawn('node', [paths.cli, ...cliArguments.split(' ')], {
 			cwd: paths.cwd,
 			env: {
 				...vendorEnv,
@@ -1037,12 +1134,37 @@ describe.each(vendors)('%s', (vendor) => {
 			},
 			timeout: 60_000,
 		});
+
+		const stdoutChunks: Buffer[] = [];
+		const stderrChunks: Buffer[] = [];
+
+		cliProcess.stdout.on('data', (outputChunk: Buffer) => {
+			stdoutChunks.push(outputChunk);
+		});
+
+		cliProcess.stderr.on('data', (outputChunk: Buffer) => {
+			stderrChunks.push(outputChunk);
+		});
+
+		const exitStatus = await new Promise<number | null>((resolve, reject) => {
+			cliProcess.on('error', reject);
+			cliProcess.on('close', resolve);
+		});
+
+		cliRun = {
+			status: exitStatus,
+			stdout: Buffer.concat(stdoutChunks)
+				.toString(),
+			stderr: Buffer.concat(stderrChunks)
+				.toString(),
+		};
 	}
 
 	function expectCliExit(exitStatus: string, loggedDocString: string) {
 		expect({
 			status: cliRun?.status,
-			messages: String(cliRun?.stdout)
+			// stderr too: a refused command logs its error there.
+			messages: `${cliRun?.stdout}\n${cliRun?.stderr}`
 				.split('\n')
 				.map(readLogMessage),
 		})
@@ -1087,6 +1209,7 @@ describe.each(vendors)('%s', (vendor) => {
 			seedPendingSubscriptions,
 		],
 		[/^the rows of (\w+):$/, seedRows],
+		[/^this row of (\w+):$/, seedColumnRow],
 		[/^Mollie holds this subscription:$/, holdSubscription],
 		[/^Mollie holds this mandate:$/, holdMandate],
 		[/^Mollie holds this first payment:$/, holdFirstPayment],
@@ -1281,7 +1404,9 @@ describe.each(vendors)('%s', (vendor) => {
 	defineLifecycleFeature(lifecycleFeature);
 	defineLifecycleFeature(mineFeature);
 	defineLifecycleFeature(checkoutFeature);
+	defineLifecycleFeature(creditFeature);
 	defineLifecycleFeature(invitesFeature);
+	defineLifecycleFeature(exclusiveGroupsFeature);
 
 	// Last: the apply drops the sync queue every scenario above relies on.
 	defineFeature(schemaApplyFeature, (scenario) => {

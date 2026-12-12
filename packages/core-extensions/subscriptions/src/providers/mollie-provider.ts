@@ -10,11 +10,16 @@ import {
 	MissingProviderSubscriptionError,
 	NoValidMandateError,
 	PaidCheckoutError,
+	ProviderUnavailableError,
 	WebhookIgnoredError,
 	WebhookSignatureError,
 	WebhookUnreadableError,
 } from '../errors.js';
+import { splitCheckoutCredit } from '../members/read-resubscribe-credit.js';
+import { addBillingInterval } from './add-billing-interval.js';
+import type { MollieSessionCreator } from './create-mollie-session.js';
 import { readDirectusSubscription } from './read-directus-subscription.js';
+import { readThrownMessage } from './read-thrown-message.js';
 import type {
 	BillingInterval,
 	ProviderBilling,
@@ -55,9 +60,11 @@ const NORMALIZED_STATUSES: Record<string, string> = {
 	completed: 'expired',
 };
 
+/** `createMollieSession` null: a hosted checkout, no in-page form tried. */
 export function createMollieProvider(
 	mollieClient: MollieClient,
 	webhookSecrets: string[],
+	createMollieSession: MollieSessionCreator | null = null,
 ): SubscriptionProvider {
 	return {
 		async verifyWebhook(rawBody, requestHeaders) {
@@ -103,15 +110,20 @@ export function createMollieProvider(
 				{ customerId, subscriptionId },
 			);
 
+			const { currentPeriodStart, currentPeriodEnd } = await readPeriodBounds(
+				mollieClient,
+				mollieSubscription,
+			);
+
 			return {
 				subscriptionId,
 				customerId,
-				status: NORMALIZED_STATUSES[mollieSubscription.status]
-					?? mollieSubscription.status,
-				currentPeriodEnd: await readPeriodEnd(
-					mollieClient,
-					mollieSubscription,
+				currentPeriodStart,
+				status: normalizeMollieStatus(
+					mollieSubscription.status,
+					currentPeriodEnd,
 				),
+				currentPeriodEnd,
 				cancelAtPeriodEnd: mollieSubscription.status === 'canceled',
 				directusSubscription: readDirectusSubscription(
 					mollieSubscription.metadata,
@@ -207,30 +219,62 @@ export function createMollieProvider(
 		/**
 		 * A customer per checkout, then its first payment: once paid, it holds
 		 * the mandate `startPaidCheckout` bills the subscription on.
+		 *
+		 * The in-page form first; Mollie refusing its session (a beta) sends the
+		 * payer to the hosted page. Mollie down there too answers 503.
 		 */
 		async createCheckout({
 			directusSubscription,
 			payerEmail,
-			amount,
+			amount: soldAmount,
+			planName,
 			redirectUrl,
+			creditCents,
 		}) {
+			const amount = readFirstPaymentAmount(soldAmount, creditCents);
+
 			const checkoutMetadata = {
 				directus_subscription: String(directusSubscription),
 			};
 
-			const mollieCustomer = await mollieClient.customers.create({
-				email: payerEmail,
-				metadata: checkoutMetadata,
-			});
+			const paymentDescription = `Subscription ${directusSubscription}`;
 
-			const firstPayment = await mollieClient.payments.create({
-				amount,
-				customerId: mollieCustomer.id,
-				sequenceType: SequenceType.first,
-				description: `Subscription ${directusSubscription}`,
-				redirectUrl,
-				metadata: checkoutMetadata,
-			});
+			const mollieCustomer = await mollieClient.customers
+				.create({ email: payerEmail, metadata: checkoutMetadata })
+				.catch(raiseMollieUnavailable);
+
+			let inPageRefusal: string | null = null;
+
+			if (createMollieSession !== null) {
+				try {
+					return {
+						providerCustomerId: mollieCustomer.id,
+						clientToken: await createMollieSession({
+							amount,
+							description: paymentDescription,
+							planName,
+							redirectUrl,
+							customerId: mollieCustomer.id,
+							metadata: checkoutMetadata,
+						}),
+						publishableKey: null,
+					};
+				}
+				catch (sessionError) {
+					inPageRefusal = readThrownMessage(sessionError);
+				}
+			}
+
+			const firstPayment = await mollieClient.payments
+				.create({
+					amount,
+					customerId: mollieCustomer.id,
+					sequenceType: SequenceType.first,
+					description: paymentDescription,
+					redirectUrl,
+					metadata: checkoutMetadata,
+				})
+				.catch(raiseMollieUnavailable);
 
 			const checkoutUrl = firstPayment.getCheckoutUrl();
 
@@ -241,7 +285,30 @@ export function createMollieProvider(
 				);
 			}
 
-			return checkoutUrl;
+			return {
+				providerCustomerId: mollieCustomer.id,
+				url: checkoutUrl,
+				inPageRefusal,
+			};
+		},
+
+		async findCheckoutPayment({ customerId, directusSubscription }) {
+			try {
+				for await (const customerPayment of mollieClient.customerPayments
+					.iterate({ customerId })) {
+					if (customerPayment.sequenceType === SequenceType.first
+						&& customerPayment.status === 'paid'
+						&& readDirectusSubscription(customerPayment.metadata)
+						=== directusSubscription) {
+						return customerPayment.id;
+					}
+				}
+			}
+			catch (paymentsError) {
+				raiseMollieUnavailable(paymentsError);
+			}
+
+			return null;
 		},
 
 		/**
@@ -256,6 +323,7 @@ export function createMollieProvider(
 			amount,
 			directusSubscription,
 			interval,
+			coveredPeriods,
 		}) {
 			for await (const customerSubscription of mollieClient
 				.customerSubscriptions.iterate({ customerId })) {
@@ -278,7 +346,11 @@ export function createMollieProvider(
 					interval: mollieInterval,
 					description: `Subscription ${directusSubscription}`,
 					mandateId,
-					startDate: addMollieInterval(new Date(paidAt), mollieInterval)
+					startDate: addMollieInterval(
+						new Date(paidAt),
+						mollieInterval,
+						1 + (coveredPeriods ?? 0),
+					)
 						.toISOString()
 						.slice(0, 10),
 					metadata: { directus_subscription: String(directusSubscription) },
@@ -329,7 +401,69 @@ export function createMollieProvider(
 
 			return providerInvoices;
 		},
+
+		/** A webhook of the refund itself reads it refunded: none twice. */
+		async refundPaidCheckout({ paymentId, amount }) {
+			const molliePayment = await mollieClient.payments
+				.get(paymentId)
+				.catch(raiseMollieUnavailable);
+
+			if (Number(molliePayment.amountRefunded?.value ?? '0') > 0) {
+				return false;
+			}
+
+			await mollieClient.paymentRefunds
+				.create({ paymentId, amount, idempotencyKey: `refund-${paymentId}` })
+				.catch(raiseMollieUnavailable);
+
+			return true;
+		},
+
+		async readRefundedCents(invoiceReference) {
+			const molliePayment = await mollieClient.payments
+				.get(invoiceReference)
+				.catch(raiseMollieUnavailable);
+
+			// Mollie leaves it out of a payment it cannot refund.
+			return Math.round(
+				Number(molliePayment.amountRefunded?.value ?? '0') * 100,
+			);
+		},
 	};
+}
+
+/**
+ * Unreachable, or a 5xx: Mollie's client gives no status to a failed fetch nor
+ * to a body it cannot read. A 4xx is the request's fault, thrown as is.
+ */
+function raiseMollieUnavailable(callError: unknown): never {
+	if (callError instanceof MollieApiError
+		&& (callError.statusCode === undefined || callError.statusCode >= 500)) {
+		throw new ProviderUnavailableError({
+			provider: 'mollie',
+			reason: callError.message,
+		});
+	}
+
+	throw callError;
+}
+
+/**
+ * Mollie cancels at once, where Stripe cancels at the period end: a canceled
+ * subscription whose paid period runs on reads `active`, as Stripe's does. The
+ * reconcile reads it again past that end, then `canceled`.
+ */
+function normalizeMollieStatus(
+	mollieStatus: string,
+	currentPeriodEnd: Date | null,
+): string {
+	if (mollieStatus === 'canceled'
+		&& currentPeriodEnd !== null
+		&& currentPeriodEnd > new Date()) {
+		return 'active';
+	}
+
+	return NORMALIZED_STATUSES[mollieStatus] ?? mollieStatus;
 }
 
 /** Mollie has no invoice page for a payment: the URLs stay null. */
@@ -633,21 +767,47 @@ function mapMollieNotFound(
  * runs, else the newest paid payment plus one interval. A subscription canceled
  * before its first charge ends at its start date: the checkout's first payment
  * or the resumed subscription paid up to it. With neither, null.
+ *
+ * The period starts at the newest paid charge's creation, else one interval
+ * before its end: the checkout's first payment, on no subscription, paid it.
+ * TODO(#785): the SEPA schedule probe says whether Mollie anchors on createdAt
+ * or on paidAt; createdAt stands till it answers.
  */
-async function readPeriodEnd(
+async function readPeriodBounds(
 	mollieClient: MollieClient,
 	mollieSubscription: MollieSubscription,
-): Promise<Date | null> {
-	if (typeof mollieSubscription.nextPaymentDate === 'string') {
-		return new Date(`${mollieSubscription.nextPaymentDate}T00:00:00Z`);
-	}
-
+): Promise<{ currentPeriodStart: Date | null; currentPeriodEnd: Date | null }> {
 	const newestPaidPayment = await mollieClient.subscriptionPayments
 		.iterate({
 			customerId: mollieSubscription.customerId,
 			subscriptionId: mollieSubscription.id,
 		})
 		.find((molliePayment) => molliePayment.status === 'paid');
+
+	const currentPeriodEnd = readPeriodEnd(mollieSubscription, newestPaidPayment);
+
+	if (newestPaidPayment !== undefined) {
+		return {
+			currentPeriodStart: new Date(newestPaidPayment.createdAt),
+			currentPeriodEnd,
+		};
+	}
+
+	return {
+		currentPeriodStart: currentPeriodEnd === null
+			? null
+			: addMollieInterval(currentPeriodEnd, mollieSubscription.interval, -1),
+		currentPeriodEnd,
+	};
+}
+
+function readPeriodEnd(
+	mollieSubscription: MollieSubscription,
+	newestPaidPayment: { paidAt?: string } | undefined,
+): Date | null {
+	if (typeof mollieSubscription.nextPaymentDate === 'string') {
+		return new Date(`${mollieSubscription.nextPaymentDate}T00:00:00Z`);
+	}
 
 	if (newestPaidPayment?.paidAt === undefined) {
 		return typeof mollieSubscription.startDate === 'string'
@@ -658,29 +818,52 @@ async function readPeriodEnd(
 	return addMollieInterval(
 		new Date(newestPaidPayment.paidAt),
 		mollieSubscription.interval,
+		1,
 	);
+}
+
+/** Mollie sets the mandate up on a first payment above zero. */
+function readFirstPaymentAmount(
+	soldAmount: { currency: string; value: string },
+	creditCents: number | undefined,
+): { currency: string; value: string } {
+	if (creditCents === undefined) {
+		return soldAmount;
+	}
+
+	const { firstPaymentCents } = splitCheckoutCredit({
+		soldCents: Math.round(Number(soldAmount.value) * 100),
+		creditCents,
+	});
+
+	return {
+		currency: soldAmount.currency,
+		value: (firstPaymentCents / 100).toFixed(2),
+	};
 }
 
 function readMollieBilling(
 	mollieSubscription: MollieSubscription,
 ): ProviderBilling {
-	const { intervalCount, intervalUnit } = parseMollieInterval(
-		mollieSubscription.interval,
-	);
-
 	return {
 		// Mollie's value is a decimal string, "10.00" for 10 euros.
 		amountCents: Math.round(Number(mollieSubscription.amount.value) * 100),
 		currency: mollieSubscription.amount.currency.toUpperCase(),
-		interval: intervalUnit === 'month'
-			? { months: intervalCount, days: 0 }
-			: {
-				months: 0,
-				days: intervalUnit === 'week'
-					? 7 * intervalCount
-					: intervalCount,
-			},
+		interval: readMollieBillingInterval(mollieSubscription.interval),
 	};
+}
+
+function readMollieBillingInterval(mollieInterval: string): BillingInterval {
+	const { intervalCount, intervalUnit } = parseMollieInterval(mollieInterval);
+
+	return intervalUnit === 'month'
+		? { months: intervalCount, days: 0 }
+		: {
+			months: 0,
+			days: intervalUnit === 'week'
+				? 7 * intervalCount
+				: intervalCount,
+		};
 }
 
 function parseMollieInterval(mollieInterval: string) {
@@ -699,26 +882,17 @@ function parseMollieInterval(mollieInterval: string) {
 	};
 }
 
-function addMollieInterval(startDate: Date, mollieInterval: string): Date {
-	const { intervalCount, intervalUnit } = parseMollieInterval(mollieInterval);
-	const endDate = new Date(startDate);
-
-	if (intervalUnit === 'month') {
-		endDate.setUTCMonth(endDate.getUTCMonth() + intervalCount);
-
-		// Jan 31 rolled over to March: a paid month ends on the last day of Feb.
-		if (endDate.getUTCDate() !== startDate.getUTCDate()) {
-			endDate.setUTCDate(0);
-		}
-	}
-	else if (intervalUnit === 'week') {
-		endDate.setUTCDate(endDate.getUTCDate() + 7 * intervalCount);
-	}
-	else {
-		endDate.setUTCDate(endDate.getUTCDate() + intervalCount);
-	}
-
-	return endDate;
+/** `intervalTimes` intervals on: negative ones go back. */
+function addMollieInterval(
+	startDate: Date,
+	mollieInterval: string,
+	intervalTimes: number,
+): Date {
+	return addBillingInterval(
+		startDate,
+		readMollieBillingInterval(mollieInterval),
+		intervalTimes,
+	);
 }
 
 function readMetadataObject(

@@ -9,6 +9,16 @@ import {
 	PaidCheckoutError,
 } from '../errors.js';
 import { addCheckoutColumns } from '../migrations/add-checkout-columns.js';
+import { addCreditColumns } from '../migrations/add-credit-columns.js';
+import {
+	addExclusiveGroupTable,
+} from '../migrations/add-exclusive-group-table.js';
+import { addExclusiveGroups } from '../migrations/add-exclusive-groups.js';
+import { createCreditsTable } from '../migrations/create-credits-table.js';
+import { createInvoicesTable } from '../migrations/create-invoices-table.js';
+import {
+	createExchangeRatesTable,
+} from '../migrations/create-exchange-rates-table.js';
 import {
 	createSubscriptionTables,
 } from '../migrations/create-subscription-tables.js';
@@ -37,8 +47,22 @@ beforeEach(async () => {
 		table.uuid('policy');
 	});
 
+	await database.schema.createTable('directus_collections', (table) => {
+		table.string('collection');
+		table.string('icon');
+		table.boolean('hidden');
+		table.integer('sort');
+		table.string('group');
+	});
+
 	await createSubscriptionTables.config.up(database);
 	await addCheckoutColumns.config.up(database);
+	await addCreditColumns.config.up(database);
+	await createExchangeRatesTable.config.up(database);
+	await createCreditsTable.config.up(database);
+	await createInvoicesTable.config.up(database);
+	await addExclusiveGroups.config.up(database);
+	await addExclusiveGroupTable.config.up(database);
 	vi.useFakeTimers({ now: new Date('2026-11-05T00:00:00Z'), toFake: ['Date'] });
 });
 
@@ -52,6 +76,7 @@ afterEach(async () => {
 describe('runSyncBatch', () => {
 	test('claims nothing from an empty queue', async () => {
 		expect(await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map(),
 			createAccessService: vi.fn(),
@@ -112,6 +137,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		expect(await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -163,6 +189,133 @@ describe('runSyncBatch', () => {
 
 		expect(await database('subscription_beneficiaries')).toEqual([
 			{ id: 1, subscription: 1, user: 'user-1', access: 'access-1' },
+		]);
+	});
+
+	test('announces each row the credit ended, with its revoked users', async () => {
+		await database('subscription_plans').insert({
+			code: 'monthly',
+			name: 'Monthly',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+		});
+
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				payer: 'user-1',
+				provider: 'stripe',
+				status: 'pending',
+				cancel_at_period_end: false,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				payer: 'user-1',
+				provider: 'mollie',
+				provider_subscription_id: 'sub_old',
+				status: 'active',
+				cancel_at_period_end: true,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+			},
+		]);
+
+		await database('subscription_invoices').insert({
+			subscription: 2,
+			provider: 'mollie',
+			provider_reference: 'tr_old',
+			status: 'paid',
+			amount: 10,
+			currency: 'EUR',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		await database('subscription_credits').insert({
+			subscription: 1,
+			credited_subscription: 2,
+			amount: '8.66',
+		});
+
+		await database('subscription_managers').insert([
+			{ subscription: 1, user: 'user-1' },
+			{ subscription: 2, user: 'user-1' },
+		]);
+
+		await database('subscription_beneficiaries').insert([
+			{ subscription: 1, user: 'user-2' },
+			{ subscription: 2, user: 'user-2', access: 'access-2' },
+		]);
+
+		await database('directus_access')
+			.insert({ id: 'access-2', user: 'user-2', policy: 'policy-1' });
+
+		await database('subscription_sync_queue').insert({
+			provider: 'stripe',
+			resource_id: 'sub_1',
+			pending: true,
+			attempts: 0,
+			next_attempt_at: new Date('2026-11-04T00:00:00Z'),
+			last_error: null,
+		});
+
+		const accessService = {
+			createOne: vi.fn().mockResolvedValue('access-1'),
+			updateOne: vi.fn(),
+			deleteOne: vi.fn(),
+		};
+
+		const emitSyncedAction = vi.fn();
+
+		await runSyncBatch({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['stripe', {
+					fetchSubscription: vi.fn().mockResolvedValue({
+						subscriptionId: 'sub_1',
+						customerId: 'cus_1',
+						status: 'active',
+						currentPeriodEnd: new Date('2026-12-05T00:00:00Z'),
+						cancelAtPeriodEnd: false,
+						directusSubscription: 1,
+						billing: {
+							amountCents: 1000,
+							currency: 'EUR',
+							interval: { months: 1, days: 0 },
+						},
+					}),
+					composeResourceId: vi.fn().mockReturnValue('sub_1'),
+				} as unknown as SubscriptionProvider],
+			]),
+			createAccessService: () => accessService as unknown as AbstractService,
+			emitSyncedAction,
+			logger: { warn: vi.fn(), error: vi.fn() },
+		});
+
+		expect(emitSyncedAction.mock.calls).toEqual([
+			[{
+				subscription: 1,
+				provider: 'stripe',
+				status: 'active',
+				access: 'granted',
+				granted: ['user-2'],
+				revoked: [],
+			}],
+			[{
+				subscription: 2,
+				provider: 'mollie',
+				status: 'canceled',
+				access: 'revoked',
+				granted: [],
+				revoked: ['user-2'],
+			}],
 		]);
 	});
 
@@ -218,6 +371,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		expect(await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -291,6 +445,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([
 				['stripe', {
@@ -356,6 +511,7 @@ describe('runSyncBatch', () => {
 		});
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'mollie',
@@ -389,6 +545,194 @@ describe('runSyncBatch', () => {
 				provider_customer_id: 'cst_1',
 				provider_subscription_id: 'sub_1',
 			}]);
+	});
+
+	test('looks a queued checkout up, syncs its payment, drops the row', async () => {
+		await database('subscription_plans').insert({
+			code: 'monthly',
+			name: 'Monthly',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+		});
+
+		await database('subscriptions').insert({
+			plan: 1,
+			provider: 'mollie',
+			provider_customer_id: 'cst_1',
+			status: 'pending',
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+		});
+
+		await database('subscription_managers')
+			.insert({ subscription: 1, user: 'user-1' });
+
+		await database('subscription_sync_queue').insert({
+			provider: 'mollie',
+			resource_id: 'checkout_1',
+			pending: true,
+			attempts: 0,
+			next_attempt_at: new Date('2026-11-04T00:00:00Z'),
+			last_error: null,
+		});
+
+		const findCheckoutPayment = vi.fn().mockResolvedValue('tr_1');
+
+		const fetchSubscription = vi.fn().mockResolvedValue({
+			subscriptionId: 'sub_1',
+			customerId: 'cst_1',
+			status: 'active',
+			currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
+			cancelAtPeriodEnd: false,
+			directusSubscription: 1,
+			billing: {
+				amountCents: 1000,
+				currency: 'EUR',
+				interval: { months: 1, days: 0 },
+			},
+		});
+
+		await runSyncBatch({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([[
+				'mollie',
+				{
+					findCheckoutPayment,
+					fetchSubscription,
+					composeResourceId: vi.fn().mockReturnValue('cst_1/sub_1'),
+				} as unknown as SubscriptionProvider,
+			]]),
+			createAccessService: vi.fn(),
+			emitSyncedAction: vi.fn(),
+			logger: { warn: vi.fn(), error: vi.fn() },
+		});
+
+		expect(findCheckoutPayment)
+			.toHaveBeenCalledWith({ customerId: 'cst_1', directusSubscription: 1 });
+
+		expect(fetchSubscription).toHaveBeenCalledWith('tr_1');
+		expect(await database('subscription_sync_queue')).toEqual([]);
+
+		expect(await database('subscriptions')
+			.select('provider_customer_id', 'provider_subscription_id'))
+			.toEqual([{
+				provider_customer_id: 'cst_1',
+				provider_subscription_id: 'sub_1',
+			}]);
+	});
+
+	test('retries the lookup of an unpaid checkout with the backoff', async () => {
+		await database('subscription_plans').insert({
+			code: 'monthly',
+			name: 'Monthly',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+		});
+
+		await database('subscriptions').insert({
+			plan: 1,
+			provider: 'mollie',
+			provider_customer_id: 'cst_1',
+			status: 'pending',
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+		});
+
+		await database('subscription_sync_queue').insert({
+			provider: 'mollie',
+			resource_id: 'checkout_1',
+			pending: true,
+			attempts: 2,
+			next_attempt_at: new Date('2026-11-04T00:00:00Z'),
+			last_error: null,
+		});
+
+		const fetchSubscription = vi.fn();
+		const logger = { warn: vi.fn(), error: vi.fn() };
+
+		await runSyncBatch({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([[
+				'mollie',
+				{
+					findCheckoutPayment: vi.fn().mockResolvedValue(null),
+					fetchSubscription,
+				} as unknown as SubscriptionProvider,
+			]]),
+			createAccessService: vi.fn(),
+			emitSyncedAction: vi.fn(),
+			logger,
+		});
+
+		expect(fetchSubscription).not.toHaveBeenCalled();
+
+		expect(logger.warn).toHaveBeenCalledWith(
+			'Subscription sync of "mollie" "checkout_1" failed, attempt 3:'
+			+ ' "Checkout 1 has no paid payment yet"',
+		);
+
+		expect(await database('subscription_sync_queue')).toEqual([{
+			id: 1,
+			provider: 'mollie',
+			resource_id: 'checkout_1',
+			pending: 1,
+			attempts: 3,
+			next_attempt_at: 1_793_837_040_000,
+			last_error: 'Checkout 1 has no paid payment yet',
+		}]);
+	});
+
+	test('drops the lookup of a checkout no longer pending', async () => {
+		await database('subscription_plans').insert({
+			code: 'monthly',
+			name: 'Monthly',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+		});
+
+		await database('subscriptions').insert({
+			plan: 1,
+			provider: 'mollie',
+			provider_customer_id: 'cst_1',
+			provider_subscription_id: 'sub_1',
+			status: 'active',
+			date_created: new Date('2026-10-01T00:00:00Z'),
+			date_updated: new Date('2026-10-01T00:00:00Z'),
+		});
+
+		await database('subscription_sync_queue').insert({
+			provider: 'mollie',
+			resource_id: 'checkout_1',
+			pending: true,
+			attempts: 0,
+			next_attempt_at: new Date('2026-11-04T00:00:00Z'),
+			last_error: null,
+		});
+
+		const findCheckoutPayment = vi.fn();
+
+		await runSyncBatch({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([[
+				'mollie',
+				{ findCheckoutPayment } as unknown as SubscriptionProvider,
+			]]),
+			createAccessService: vi.fn(),
+			emitSyncedAction: vi.fn(),
+			logger: { warn: vi.fn(), error: vi.fn() },
+		});
+
+		expect(findCheckoutPayment).not.toHaveBeenCalled();
+		expect(await database('subscription_sync_queue')).toEqual([]);
 	});
 
 	test('starts the subscription a paid checkout sold, then syncs it', async () => {
@@ -449,6 +793,7 @@ describe('runSyncBatch', () => {
 		const logger = { warn: vi.fn(), error: vi.fn() };
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'mollie',
@@ -486,6 +831,120 @@ describe('runSyncBatch', () => {
 			}]);
 	});
 
+	test('bills the price sold, its first charge pushed past the credit', async () => {
+		await database('subscription_plans').insert({
+			code: 'monthly',
+			name: 'Monthly',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+		});
+
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				provider: 'mollie',
+				status: 'pending',
+				custom_amount: '14.90',
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				provider: 'stripe',
+				status: 'canceled',
+				provider_subscription_id: 'sub_old',
+				date_created: new Date('2026-09-01T00:00:00Z'),
+				date_updated: new Date('2026-09-01T00:00:00Z'),
+			},
+		]);
+
+		await database('subscription_credits').insert({
+			subscription: 1,
+			credited_subscription: 2,
+			amount: '19.80',
+		});
+
+		await database('subscription_managers')
+			.insert({ subscription: 1, user: 'user-1' });
+
+		await database('subscription_sync_queue').insert({
+			provider: 'mollie',
+			resource_id: 'tr_1',
+			pending: true,
+			attempts: 0,
+			next_attempt_at: new Date('2026-11-04T00:00:00Z'),
+			last_error: null,
+		});
+
+		const fetchSubscription = vi.fn()
+			.mockRejectedValueOnce(new PaidCheckoutError({
+				paymentId: 'tr_1',
+				customerId: 'cst_1',
+				mandateId: 'mdt_1',
+				paidAt: '2026-11-04T10:00:00+00:00',
+				amount: { currency: 'EUR', value: '10.00' },
+				directusSubscription: 1,
+			}))
+			.mockResolvedValueOnce({
+				subscriptionId: 'sub_1',
+				customerId: 'cst_1',
+				status: 'active',
+				currentPeriodEnd: new Date('2026-12-04T00:00:00Z'),
+				cancelAtPeriodEnd: false,
+				directusSubscription: 1,
+				billing: {
+					amountCents: 1490,
+					currency: 'EUR',
+					interval: { months: 1, days: 0 },
+				},
+			});
+
+		const startPaidCheckout = vi.fn().mockResolvedValue('cst_1/sub_1');
+		const logger = { warn: vi.fn(), error: vi.fn() };
+
+		await runSyncBatch({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([[
+				'mollie',
+				{
+					fetchSubscription,
+					startPaidCheckout,
+					composeResourceId: vi.fn().mockReturnValue('cst_1/sub_1'),
+				} as unknown as SubscriptionProvider,
+			]]),
+			createAccessService: vi.fn(),
+			emitSyncedAction: vi.fn(),
+			logger,
+		});
+
+		expect(startPaidCheckout).toHaveBeenCalledWith({
+			paymentId: 'tr_1',
+			customerId: 'cst_1',
+			mandateId: 'mdt_1',
+			paidAt: '2026-11-04T10:00:00+00:00',
+			amount: { currency: 'EUR', value: '14.90' },
+			directusSubscription: 1,
+			interval: { months: 1, days: 0 },
+			coveredPeriods: 1,
+		});
+
+		expect(fetchSubscription.mock.calls).toEqual([['tr_1'], ['cst_1/sub_1']]);
+		expect(logger.error).not.toHaveBeenCalled();
+		expect(await database('subscription_sync_queue')).toEqual([]);
+
+		expect(await database('subscriptions')
+			.select('status', 'provider_customer_id', 'provider_subscription_id')
+			.where('id', 1))
+			.toEqual([{
+				status: 'active',
+				provider_customer_id: 'cst_1',
+				provider_subscription_id: 'sub_1',
+			}]);
+	});
+
 	test('retries a paid checkout whose subscription row is gone', async () => {
 		await database('subscription_sync_queue').insert({
 			provider: 'mollie',
@@ -499,6 +958,7 @@ describe('runSyncBatch', () => {
 		const startPaidCheckout = vi.fn();
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'mollie',
@@ -532,12 +992,19 @@ describe('runSyncBatch', () => {
 	});
 
 	test.each([
-		['pending', null, 'expired'],
-		['pending', 'sub_1', 'pending'],
-		['active', null, 'active'],
+		[
+			true,
+			[[
+				'Subscription sync of "mollie" "tr_old_602" refunded 0.03 EUR: its'
+				+ ' subscription 602 expired before the payment',
+			]],
+		],
+		// Refunded by an earlier try whose queue row came back.
+		[false, []],
 	])(oneLine`
-		expires an abandoned checkout of a %s row bound to %j: %s
-	`, async (storedStatus, providerSubscriptionId, expectedStatus) => {
+		refunds a payment its expired row awaited, starting nothing: refunded now
+		%j, logged %j
+	`, async (isRefundedNow, expectedWarnings) => {
 		await database('subscription_plans').insert({
 			code: 'monthly',
 			name: 'Monthly',
@@ -548,12 +1015,116 @@ describe('runSyncBatch', () => {
 		});
 
 		await database('subscriptions').insert({
+			id: 602,
 			plan: 1,
-			provider: 'stripe',
-			status: storedStatus,
-			provider_subscription_id: providerSubscriptionId,
-			date_created: new Date('2026-10-01T00:00:00Z'),
-			date_updated: new Date('2026-10-01T00:00:00Z'),
+			provider: 'mollie',
+			status: 'expired',
+			date_created: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-02T00:00:00Z'),
+		});
+
+		await database('subscription_sync_queue').insert({
+			provider: 'mollie',
+			resource_id: 'tr_old_602',
+			pending: true,
+			attempts: 0,
+			next_attempt_at: new Date('2026-11-04T00:00:00Z'),
+			last_error: null,
+		});
+
+		const startPaidCheckout = vi.fn();
+		const refundPaidCheckout = vi.fn().mockResolvedValue(isRefundedNow);
+		const logger = { warn: vi.fn(), error: vi.fn() };
+
+		await runSyncBatch({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([[
+				'mollie',
+				{
+					fetchSubscription: vi.fn().mockRejectedValue(
+						new PaidCheckoutError({
+							paymentId: 'tr_old_602',
+							customerId: 'cst_1',
+							mandateId: 'mdt_1',
+							paidAt: '2026-11-04T10:00:00+00:00',
+							amount: { currency: 'EUR', value: '0.03' },
+							directusSubscription: 602,
+						}),
+					),
+					startPaidCheckout,
+					refundPaidCheckout,
+				} as unknown as SubscriptionProvider,
+			]]),
+			createAccessService: vi.fn(),
+			emitSyncedAction: vi.fn(),
+			logger,
+		});
+
+		expect(refundPaidCheckout).toHaveBeenCalledWith({
+			paymentId: 'tr_old_602',
+			customerId: 'cst_1',
+			mandateId: 'mdt_1',
+			paidAt: '2026-11-04T10:00:00+00:00',
+			amount: { currency: 'EUR', value: '0.03' },
+			directusSubscription: 602,
+		});
+
+		expect(startPaidCheckout).not.toHaveBeenCalled();
+		expect(logger.warn.mock.calls).toEqual(expectedWarnings);
+		expect(logger.error).not.toHaveBeenCalled();
+		expect(await database('subscription_sync_queue')).toEqual([]);
+
+		expect(await database('subscriptions')
+			.select('id', 'status', 'provider_subscription_id'))
+			.toEqual([{ id: 602, status: 'expired', provider_subscription_id: null }]);
+	});
+
+	test.each([
+		['pending', null, 'expired', []],
+		['pending', 'sub_1', 'pending', [{ subscription: 1 }]],
+		['active', null, 'active', [{ subscription: 1 }]],
+	])(oneLine`
+		expires an abandoned checkout of a %s row bound to %j: %s, its
+		unapplied credits left %j
+	`, async (
+		storedStatus,
+		providerSubscriptionId,
+		expectedStatus,
+		expectedCredits,
+	) => {
+		await database('subscription_plans').insert({
+			code: 'monthly',
+			name: 'Monthly',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+		});
+
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				provider: 'stripe',
+				status: storedStatus,
+				provider_subscription_id: providerSubscriptionId,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				provider: 'stripe',
+				status: 'canceled',
+				provider_subscription_id: 'sub_old',
+				date_created: new Date('2026-09-01T00:00:00Z'),
+				date_updated: new Date('2026-09-01T00:00:00Z'),
+			},
+		]);
+
+		await database('subscription_credits').insert({
+			subscription: 1,
+			credited_subscription: 2,
+			amount: '4.00',
 		});
 
 		await database('subscription_sync_queue').insert({
@@ -568,6 +1139,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -589,8 +1161,13 @@ describe('runSyncBatch', () => {
 		expect(emitSyncedAction).not.toHaveBeenCalled();
 		expect(await database('subscription_sync_queue')).toEqual([]);
 
-		expect(await database('subscriptions').select('status'))
+		expect(await database('subscriptions')
+			.select('status')
+			.where('id', 1))
 			.toEqual([{ status: expectedStatus }]);
+
+		expect(await database('subscription_credits').select('subscription'))
+			.toEqual(expectedCredits);
 	});
 
 	test('drops a subscription no pending row awaits, logged', async () => {
@@ -607,6 +1184,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		expect(await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -652,6 +1230,7 @@ describe('runSyncBatch', () => {
 		const logger = { warn: vi.fn(), error: vi.fn() };
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'mollie',
@@ -712,6 +1291,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -768,6 +1348,7 @@ describe('runSyncBatch', () => {
 		const logger = { warn: vi.fn(), error: vi.fn() };
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -811,6 +1392,7 @@ describe('runSyncBatch', () => {
 		});
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -849,6 +1431,7 @@ describe('runSyncBatch', () => {
 		});
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -890,6 +1473,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		expect(await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -932,6 +1516,7 @@ describe('runSyncBatch', () => {
 		});
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map(),
 			createAccessService: vi.fn(),
@@ -963,6 +1548,7 @@ describe('runSyncBatch', () => {
 		const logger = { warn: vi.fn(), error: vi.fn() };
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'mollie',
@@ -1005,6 +1591,7 @@ describe('runSyncBatch', () => {
 		const logger = { warn: vi.fn(), error: vi.fn() };
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'mollie',
@@ -1045,6 +1632,7 @@ describe('runSyncBatch', () => {
 		const leasedRows: unknown[] = [];
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -1079,6 +1667,7 @@ describe('runSyncBatch', () => {
 			.mockRejectedValue(new MollieApiError('Too many', { statusCode: 429 }));
 
 		await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'mollie',
@@ -1126,6 +1715,7 @@ describe('runSyncBatch', () => {
 		});
 
 		void runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -1142,6 +1732,7 @@ describe('runSyncBatch', () => {
 			.mockRejectedValue(new Error('Stripe is down'));
 
 		const retakingContext = {
+			creditTimeUnit: 'day' as const,
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -1201,6 +1792,7 @@ describe('runSyncBatch', () => {
 		const emitSyncedAction = vi.fn();
 
 		expect(await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map([[
 				'stripe',
@@ -1256,6 +1848,7 @@ describe('runSyncBatch', () => {
 			.mockRejectedValue(new Error('connection lost'));
 
 		await expect(runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map(),
 			createAccessService: vi.fn(),
@@ -1280,6 +1873,7 @@ describe('runSyncBatch', () => {
 		));
 
 		expect(await runSyncBatch({
+			creditTimeUnit: 'day',
 			database,
 			enabledProviders: new Map(),
 			createAccessService: vi.fn(),

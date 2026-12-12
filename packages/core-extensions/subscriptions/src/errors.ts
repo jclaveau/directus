@@ -128,6 +128,19 @@ export const ArchivedPlanResumeError = createError<{ planCode: string }>(
 	409,
 );
 
+/** Its first payment already counts the credit off: a resume would pay twice. */
+export const CreditTakenResumeError = createError<{
+	takingId: number;
+	creditedId: number;
+}>(
+	'CREDIT_TAKEN_RESUME',
+	({ takingId, creditedId }) => {
+		return `Pending subscription ${JSON.stringify(takingId)} takes the credit`
+			+ ` of subscription ${JSON.stringify(creditedId)}`;
+	},
+	409,
+);
+
 /** A new first payment sets up a mandate: the checkout's job, not a resume's. */
 export const NoValidMandateError = createError<{ customerId: string }>(
 	'NO_VALID_MANDATE',
@@ -203,4 +216,17 @@ export const AbandonedCheckoutError = createError<{
 			+ ` ${JSON.stringify(checkoutStatus)}, unpaid`;
 	},
 	410,
+);
+
+/** The provider answered neither the in-page form nor its own page. */
+export const ProviderUnavailableError = createError<{
+	provider: string;
+	reason: string;
+}>(
+	'PROVIDER_UNAVAILABLE',
+	({ provider, reason }) => {
+		return `Payment provider ${JSON.stringify(provider)} is unavailable:`
+			+ ` ${JSON.stringify(reason)}`;
+	},
+	503,
 );
