@@ -44,6 +44,12 @@ jean's picks on the #758 credit choices, 2026-12-08: 15 A, 17 C, 18 A, 19 B, 20 
   it or wait for it to expire.", nothing changes. Mollie probe (run
   48953567286): an open first payment, no method or card, is NOT cancelable
   (isCancelable false, DELETE 422), so on Mollie the refusal is the normal path.
+- **2026-12-12, autoreview 2 re-decided A (round 17):** no refusal. Stripe:
+  expire the old session. Mollie: expire the old row with no Mollie call; a first
+  payment paid on a row no longer pending starts nothing (today it starts the
+  subscription whatever the status), is refunded in full and logged. Rejected:
+  refuse until the old payment expires (blocks every 2nd Mollie checkout), and
+  letting the late payment start the old row (2 subscriptions billed).
 
 **Why:** reviewers re-raise these; they are settled.
 **How to apply:** read before reviewing #758 or proposing credit changes; don't
