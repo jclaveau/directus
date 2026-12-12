@@ -1,0 +1,42 @@
+{% layout "base" %} {% block content %}
+
+<h1>You already have an account</h1>
+
+<p style="padding-bottom: 30px">
+  Someone signed up to <i>{{ projectName }}</i> with your address. You already
+  have an account here. Log in with {{ providers }}.
+</p>
+
+<a
+  class="button"
+  rel="noopener"
+  target="_blank"
+  href="{{url}}"
+  style="
+    font-size: 16px;
+    font-weight: 600;
+    color: #ffffff;
+    text-decoration: none;
+    display: inline-block;
+    padding: 11px 24px;
+    border-radius: 8px;
+    background: #171717;
+    border: 1px solid #ffffff;
+  "
+>
+  <!--[if mso]>
+    <i style="letter-spacing: 25px; mso-font-width: -100%; mso-text-raise: 30pt"
+      >&nbsp;</i
+    >
+  <![endif]-->
+  <span style="mso-text-raise: 15pt">Log In</span>
+  <!--[if mso]>
+    <i style="letter-spacing: 25px; mso-font-width: -100%">&nbsp;</i>
+  <![endif]-->
+</a>
+
+<p style="padding-top: 30px">
+  If this was not you, you can ignore this mail.
+</p>
+
+{% endblock %}

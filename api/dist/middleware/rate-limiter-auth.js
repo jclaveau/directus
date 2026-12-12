@@ -1,0 +1,51 @@
+import { validateCountEnv } from "../utils/validate-env.js";
+import { createRateLimiter } from "../rate-limiter.js";
+import { Url } from "../utils/url.js";
+import async_handler_default from "../utils/async-handler.js";
+import { getIPFromReq } from "../utils/get-ip-from-req.js";
+import { useEnv } from "@directus/env";
+import { ErrorCode, HitRateLimitError } from "@directus/errors";
+
+//#region src/middleware/rate-limiter-auth.ts
+let checkAuthRateLimit = (_req, _res, next) => next();
+/**
+* The same budget on a route the browser lands on, so past it the browser
+* gets the login page, as for the route's other failures: the sso callbacks
+* (ruling 66 A) and the sso starts (ruling 70 A)
+*/
+let checkCallbackRateLimit = checkAuthRateLimit;
+const env = useEnv();
+if (env["RATE_LIMITER_AUTH_ENABLED"] === true) {
+	validateCountEnv(["RATE_LIMITER_AUTH_POINTS", "RATE_LIMITER_AUTH_DURATION"]);
+	const authRateLimiter = createRateLimiter("RATE_LIMITER_AUTH");
+	const spendAuthBudget = async (req, res) => {
+		const requestIp = getIPFromReq(req);
+		if (requestIp) try {
+			await authRateLimiter.consume(requestIp, 1);
+		} catch (rateLimiterRes) {
+			if (rateLimiterRes instanceof Error) throw rateLimiterRes;
+			res.set("Retry-After", String(Math.round(rateLimiterRes.msBeforeNext / 1e3)));
+			throw new HitRateLimitError({
+				limit: env["RATE_LIMITER_AUTH_POINTS"],
+				reset: new Date(Date.now() + rateLimiterRes.msBeforeNext)
+			});
+		}
+	};
+	checkAuthRateLimit = async_handler_default(async (req, res, next) => {
+		await spendAuthBudget(req, res);
+		next();
+	});
+	checkCallbackRateLimit = async_handler_default(async (req, res, next) => {
+		try {
+			await spendAuthBudget(req, res);
+		} catch (spendError) {
+			if (spendError instanceof HitRateLimitError) return res.redirect(new Url(env["PUBLIC_URL"]).addPath("admin", "login").setQuery("reason", ErrorCode.RequestsExceeded).toString());
+			throw spendError;
+		}
+		next();
+	});
+}
+var rate_limiter_auth_default = checkAuthRateLimit;
+
+//#endregion
+export { checkCallbackRateLimit, rate_limiter_auth_default as default };
