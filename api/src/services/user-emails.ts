@@ -271,7 +271,9 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 				return emailRow.address.toLowerCase() === heldRow.address.toLowerCase();
 			});
 
-			const HeldEmailError = addingRow?.user === heldRow.user
+			const addingUser = readWrittenUserId(addingRow?.user);
+
+			const HeldEmailError = addingUser === heldRow.user
 				? EmailHeldByThisAccountError
 				: EmailHeldByAnotherAccountError;
 

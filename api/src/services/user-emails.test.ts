@@ -5,6 +5,7 @@ import {
 	RecordNotUniqueError,
 } from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
+import type { MutationOptions } from '@directus/types';
 import { oneLine } from '@directus/utils';
 import { FailedValidationError } from '@directus/validation';
 import knex from 'knex';
@@ -172,6 +173,38 @@ describe('an address belongs to one account', () => {
 				}),
 			},
 		]]);
+	});
+
+	test(oneLine`
+		an address its own account holds is named as this account's when
+		GraphQL nests the account as a null-prototype { id } (153 A)
+	`, async () => {
+		tracker.on.select('directus_user_emails').response([
+			{ user: 'user-own', address: 'own@example.com' },
+		]);
+
+		vi.spyOn(ItemsService.prototype, 'createMany')
+			.mockResolvedValue(['email-new']);
+
+		const nestedUser = Object.assign(Object.create(null), { id: 'user-own' });
+		const opts: MutationOptions = {};
+
+		await new UserEmailsService({ knex: db, schema }).createMany(
+			[{ user: nestedUser, address: 'own@example.com' }],
+			opts,
+		);
+
+		expect(opts.preMutationError?.message).toBe(
+			'"own@example.com" is already an address of this account.',
+		);
+
+		expect(opts.preMutationError).toStrictEqual(
+			new EmailHeldByThisAccountError({
+				collection: 'directus_user_emails',
+				field: 'address',
+				value: 'own@example.com',
+			}),
+		);
 	});
 
 	test('153 A: a held address is named with whose account holds it', () => {
