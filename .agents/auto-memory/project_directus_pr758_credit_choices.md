@@ -55,6 +55,11 @@ jean's picks on the #758 credit choices, 2026-12-08: 15 A, 17 C, 18 A, 19 B, 20 
   then resumes (was 409 CREDIT_TAKEN_RESUME for good: an abandoned in-page Mollie
   checkout makes no payment, so nothing expired it). Late payment → 2 A refund.
   Rejected: reconcile expiring pending rows past 30 days (payer waits 30 days).
+- **2026-12-12, autoreview 6 A (round 21):** the checkout locks the credited
+  rows `forUpdate` (the resume already locks its row), so a concurrent resume and
+  checkout of one credit serialize: checkout first → resume expires it (3 A);
+  resume first → no credit (the row no longer ends). Rejected: no lock (both
+  pass, the credit comes off a subscription that keeps billing).
 
 **Why:** reviewers re-raise these; they are settled.
 **How to apply:** read before reviewing #758 or proposing credit changes; don't
