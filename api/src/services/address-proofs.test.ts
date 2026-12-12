@@ -661,6 +661,36 @@ describe('verifyAddress (185 A)', () => {
 			}));
 	});
 
+	test('an old link of a removed address claims nothing (180.2 A)', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'ada@example.com',
+			verified: false,
+		});
+
+		tracker.on.select('"directus_auth_events"').response({ id: 7 });
+		tracker.on.select('"directus_user_identities"').response([]);
+		tracker.on.select('"directus_users"').response({ password: 'hashed' });
+
+		await expect(new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada' } as any,
+		}).verifyAddress(jwt.sign({
+			user: 'user-ada',
+			address: 'ada@example.com',
+			flow: 'add',
+			scope: 'email-verification',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
+			.rejects.toStrictEqual(new InvalidPayloadError({
+				reason: '"ada@example.com" was removed from your account after this mail'
+					+ ' was sent. Add it again to get a new link',
+			}));
+
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([]);
+	});
+
 	test('an add link claims an address held unverified (173.1 A)', async () => {
 		tracker.on.select('"directus_user_emails"').response({
 			id: 'email-bob',
@@ -669,6 +699,7 @@ describe('verifyAddress (185 A)', () => {
 			verified: false,
 		});
 
+		tracker.on.select('"directus_auth_events"').response(undefined);
 		tracker.on.select('"directus_user_identities"').response([]);
 		tracker.on.select('"directus_users"').response({ password: 'hashed' });
 

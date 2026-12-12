@@ -159,6 +159,8 @@ export class AddressProofsService {
 				throw await describeHeldAddress(this, addressRow);
 			}
 
+			await this.refuseRemovedAddress(user, address, mailedAt);
+
 			throw await claimHeldAddress(this, addressRow, {
 				moveTo: user,
 				canRegister: false,
