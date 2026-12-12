@@ -95,6 +95,24 @@
 			"classic": [],
 			"nextGen": []
 		},
+		"open first payment, no method, canceled": {
+			"status": "open",
+			"cancel": "isCancelable false; cancel answered 422",
+			"classic": [],
+			"nextGen": []
+		},
+		"open first payment, creditcard, canceled": {
+			"status": "open",
+			"cancel": "isCancelable false; cancel answered 422",
+			"classic": [],
+			"nextGen": []
+		},
+		"open first payment, bancontact, canceled": {
+			"status": null,
+			"cancel": "create answered 422: The payment method selected does not accept recurring payments",
+			"classic": [],
+			"nextGen": []
+		},
 		"recurring payment": {
 			"status": "paid",
 			"classic": [
