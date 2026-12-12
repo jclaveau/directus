@@ -15,6 +15,7 @@ import { FailedValidationError } from '@directus/validation';
 import Joi from 'joi';
 import type { Knex } from 'knex';
 import {
+	readWrittenUserId,
 	readWrittenUserIds,
 	refuseStaleReauthentication,
 } from '../auth/utils/reauthentication.js';
@@ -372,11 +373,11 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		const rowsByAccount = new Map<string, Partial<StoredUserEmail>[]>();
 
 		for (const createdRow of createdRows) {
-			if (createdRow.user === undefined || createdRow.user === null) {
+			const accountKey = readWrittenUserId(createdRow.user);
+
+			if (accountKey === undefined) {
 				continue;
 			}
-
-			const accountKey = String(createdRow.user);
 
 			rowsByAccount.set(accountKey, [
 				...rowsByAccount.get(accountKey) ?? [],

@@ -434,6 +434,34 @@ describe('the primary address of a create (102 B)', () => {
 		]);
 	});
 
+	test(oneLine`
+		an account GraphQL nests as a null-prototype { id }
+		has its first address flagged primary (189 A)
+	`, async () => {
+		tracker.on.select('LOWER').response([]);
+		tracker.on.select('directus_user_emails').response([]);
+
+		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+			.mockResolvedValue(['email-new']);
+
+		const nestedUser = Object.assign(Object.create(null), { id: 'user-new' });
+
+		await new UserEmailsService({ knex: db, schema }).createMany([
+			{ user: nestedUser, address: 'new@example.com', primary: false },
+		]);
+
+		expect(superCreateMany.mock.calls).toStrictEqual([[
+			[{ user: nestedUser, address: 'new@example.com', primary: true }],
+			{},
+		]]);
+
+		expect(tracker.history.select[1]).toMatchObject({
+			sql: 'select distinct "user" from "directus_user_emails"'
+				+ ' where "user" in ($1)',
+			bindings: ['user-new'],
+		});
+	});
+
 	test('a further address keeps what it says, uuid case aside', async () => {
 		tracker.on.select('LOWER').response([]);
 
