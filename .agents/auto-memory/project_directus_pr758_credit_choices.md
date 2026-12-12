@@ -60,6 +60,11 @@ jean's picks on the #758 credit choices, 2026-12-08: 15 A, 17 C, 18 A, 19 B, 20 
   checkout of one credit serialize: checkout first → resume expires it (3 A);
   resume first → no credit (the row no longer ends). Rejected: no lock (both
   pass, the credit comes off a subscription that keeps billing).
+- **2026-12-12, autoreview 7 A (round 22), done in e6347c3410:** the checkout
+  reads the sold plan FOR SHARE on postgres (`selectSoldPlan`), so a plan PATCHed
+  into a group waits, then copies the group onto the new row. Rejected: refusing
+  the PATCH while the plan has a pending row (its unlocked check stays racy, and
+  an abandoned in-page checkout blocks the PATCH for good).
 
 **Why:** reviewers re-raise these; they are settled.
 **How to apply:** read before reviewing #758 or proposing credit changes; don't
