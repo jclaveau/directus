@@ -17,7 +17,12 @@ Feature: An SSO register creates the user, a later login updates it
     `email_verified`: the account gets the address its provider verified only,
     both letting a login in without one (REQUIRE_VERIFIED_EMAIL false).
   - Public registration is a setting every user shares: the feature opens it,
-    and puts it back as it found it once its scenarios ran.
+    and puts it back as it found it once its scenarios ran. `mockclosed`, a
+    third OAuth2 provider `mockoauth` answers for, closes it for itself
+    (ALLOW_PUBLIC_REGISTRATION false).
+  - A row's `flow_cookie` is the flow cookie its callback sends in place of
+    the one the start signed, `''` sending none; `<public_url>` stands for the
+    instance's PUBLIC_URL.
   - The providers hand `<sub>-refresh-<n>` out as refresh tokens, n counting
     the ones that subject got. Directus stores the one a login brings, then
     trades it at once, and again on every refresh: it keeps the last one, in
@@ -368,3 +373,61 @@ Feature: An SSO register creates the user, a later login updates it
       | registered_client:                           |                            |
       |   redirect_uris:                             |                            |
       |     - https://elsewhere.example.com/callback |                            |
+
+  Scenario: a register while public registration is closed creates no user
+    Then these requests get these responses:
+      | request                       | response                                       |
+      | method: PATCH                 | code: 200                                      |+
+      | path: /settings               |                                                |
+      | payload:                      |                                                |
+      |   public_registration: false  |                                                |
+      | register: mockoauth           | code: 403                                      |+
+      | profile:                      | body:                                          |
+      |   sub: eve-closed-oauth       |   errors:                                      |
+      |                               |     - message: Public registration is disabled |
+      |                               |       extensions:                              |
+      |                               |         code: FORBIDDEN                        |
+      | method: GET                   | code: 200                                      |+
+      | path: /users                  | body:                                          |
+      | query:                        |   data: []                                     |
+      |   fields:                     |                                                |
+      |     - id                      |                                                |
+      |   filter:                     |                                                |
+      |     identities:               |                                                |
+      |       value:                  |                                                |
+      |         _eq: eve-closed-oauth |                                                |
+      | method: PATCH                 | code: 200                                      |+
+      | path: /settings               |                                                |
+      | payload:                      |                                                |
+      |   public_registration: true   |                                                |
+
+  Scenario: a provider whose ALLOW_PUBLIC_REGISTRATION is false registers no user
+    Then these requests get these responses:
+      | request                     | response                                       |
+      | register: mockclosed        | code: 403                                      |+
+      | profile:                    | body:                                          |
+      |   sub: eve-flag-oauth       |   errors:                                      |
+      |                             |     - message: Public registration is disabled |
+      |                             |       extensions:                              |
+      |                             |         code: FORBIDDEN                        |
+      | method: GET                 | code: 200                                      |+
+      | path: /users                | body:                                          |
+      | query:                      |   data: []                                     |
+      |   fields:                   |                                                |
+      |     - id                    |                                                |
+      |   filter:                   |                                                |
+      |     identities:             |                                                |
+      |       value:                |                                                |
+      |         _eq: eve-flag-oauth |                                                |
+
+  Scenario: a callback without the flow cookie it signed is sent back to log in
+    Then these requests get these responses:
+      | request             | response                                                |
+      | register: mockoauth | code: 302                                               |+
+      | profile:            | headers:                                                |
+      |   sub: eve-cookie   |   location: >-                                          |
+      | flow_cookie: forged |     <public_url>/admin/login?reason=INVALID_CREDENTIALS |
+      | register: mockoauth | code: 302                                               |+
+      | profile:            | headers:                                                |
+      |   sub: eve-cookie   |   location: >-                                          |
+      | flow_cookie: ''     |     <public_url>/admin/login?reason=INVALID_CREDENTIALS |

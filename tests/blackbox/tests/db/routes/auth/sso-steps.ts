@@ -38,6 +38,9 @@ type LoginCell = {
 	registered_client?: Partial<RegisteredClient>;
 	remember_session?: string;
 	remember_pending?: string;
+	redirect?: string;
+	flow_cookie?: string;
+	before_callback?: RequestCell;
 };
 
 type RequestCell = {
@@ -61,6 +64,9 @@ const LOGIN_CELL_KEYS = [
 	'registered_client',
 	'remember_session',
 	'remember_pending',
+	'redirect',
+	'flow_cookie',
+	'before_callback',
 ] as const satisfies readonly (keyof LoginCell)[];
 
 const REQUEST_CELL_KEYS = [
@@ -73,12 +79,26 @@ const REQUEST_CELL_KEYS = [
 
 const RESPONSE_CELL_KEYS = ['code', 'headers', 'body'] as const;
 
+const FLOW_RESPONSE_CELL_KEYS = [
+	...RESPONSE_CELL_KEYS,
+	'authorize_query',
+] as const;
+
 type Row = { request: string; response: string };
 
 type SsoInstance = {
 	vendorEnv: Env;
 	providersByName: Record<string, MockIdentityProvider>;
+	mockNameByProvider: Record<string, MockName>;
 	keysByName: Record<string, string>;
+};
+
+type MockName = 'mockoauth' | 'mockopenid';
+
+type FlowAnswer = {
+	response: Response;
+	/** The query Directus sent the browser to the provider with */
+	authorizeQuery?: Record<string, string>;
 };
 
 const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
@@ -106,7 +126,15 @@ const REGISTRATION_FIELDS = [
  * refresh-token cookie; a start refused before the provider is the row's
  * response. `remember_session: name` keeps a flow's refresh token,
  * `remember_pending: name` the `pending` proof of its error, and a request's
- * `remember: name` the id of the item it answers.
+ * `remember: name` the id of the item it answers; `<public_url>` stands for
+ * the instance's PUBLIC_URL.
+ * A flow's `redirect` is the start's `?redirect=`, `before_callback` a request
+ * as the admin sent once the provider answered, `flow_cookie` the value the
+ * callback sends as the flow cookie in place of the signed one (`''` sends
+ * none). A flow's response may state `authorize_query`, the query Directus
+ * sent the browser to the provider with.
+ * `mockNameByProvider` lets a provider the feature declares beside the two
+ * be served by one of them: `{ mockclosed: 'mockoauth' }`.
  * A scenario may end with the statements its requests ran on postgres.
  */
 export function defineSsoFeature(
@@ -118,6 +146,7 @@ export function defineSsoFeature(
 	hooks: {
 		beforeFeature?: (vendor: Vendor) => Promise<void>;
 		afterFeature?: (vendor: Vendor) => Promise<void>;
+		mockNameByProvider?: Record<string, MockName>;
 	} = {},
 ) {
 	const feature = loadFeature(featurePath);
@@ -138,6 +167,7 @@ export function defineSsoFeature(
 					redirect_uris: [],
 				}, true),
 			},
+			mockNameByProvider: hooks.mockNameByProvider ?? {},
 			keysByName: {},
 		};
 
@@ -171,16 +201,27 @@ export function defineSsoFeature(
 
 			vendorEnv.PORT = String(await freePortOfWorker());
 			vendorEnv['PUBLIC_URL'] = `http://127.0.0.1:${vendorEnv.PORT}`;
+			ssoInstance.keysByName['public_url'] = vendorEnv['PUBLIC_URL'];
 
-			for (const [providerName, provider] of Object.entries(
+			for (const [mockName, provider] of Object.entries(
 				ssoInstance.providersByName,
 			)) {
 				provider.registeredClient.redirect_uris = [
-					`auth/login/${providerName}/callback`,
-					`users/register/${providerName}/callback`,
-					`users/me/identities/${providerName}/callback`,
-					`auth/reauthenticate/${providerName}/callback`,
-				].map((callbackPath) => `${vendorEnv['PUBLIC_URL']}/${callbackPath}`);
+					mockName,
+					...Object.keys(ssoInstance.mockNameByProvider)
+						.filter((providerName) => {
+							return ssoInstance.mockNameByProvider[providerName] === mockName;
+						}),
+				]
+					.flatMap((providerName) => {
+						return [
+							`auth/login/${providerName}/callback`,
+							`users/register/${providerName}/callback`,
+							`users/me/identities/${providerName}/callback`,
+							`auth/reauthenticate/${providerName}/callback`,
+						];
+					})
+					.map((callbackPath) => `${vendorEnv['PUBLIC_URL']}/${callbackPath}`);
 			}
 
 			Object.assign(vendorEnv, authEnv({
@@ -262,7 +303,7 @@ async function logIn(
 	vendor: Vendor,
 	ssoInstance: SsoInstance,
 	loginCell: LoginCell,
-) {
+): Promise<FlowAnswer> {
 	const instanceUrl = getUrl(vendor, ssoInstance.vendorEnv);
 
 	const flowPurposes = FLOW_PURPOSES
@@ -278,7 +319,18 @@ async function logIn(
 
 	const flowPurpose = flowPurposes[0]!;
 	const providerName = loginCell[flowPurpose]!;
-	const provider = ssoInstance.providersByName[providerName]!;
+
+	const provider = ssoInstance.providersByName[
+		ssoInstance.mockNameByProvider[providerName] ?? providerName
+	];
+
+	if (provider === undefined) {
+		throw new Error(
+			`No mock provider serves ${JSON.stringify(providerName)}: map it in`
+			+ ' mockNameByProvider',
+		);
+	}
+
 	const knownClient = provider.registeredClient;
 
 	provider.nextProfile = loginCell.profile;
@@ -294,6 +346,10 @@ async function logIn(
 
 		const pendingStart = request(instanceUrl).get(startPaths[flowPurpose]);
 
+		if (loginCell.redirect !== undefined) {
+			pendingStart.query({ redirect: loginCell.redirect });
+		}
+
 		if (loginCell.session !== undefined) {
 			const refreshCookieName = ssoInstance.vendorEnv[vendor][
 				'REFRESH_TOKEN_COOKIE_NAME'
@@ -306,7 +362,7 @@ async function logIn(
 
 		// Refused before the provider, as a link without a session
 		if (loginStart.statusCode !== 302) {
-			return loginStart;
+			return { response: loginStart };
 		}
 
 		// `<protocol>.<provider>.<purpose>`, the protocol `oauth2` or `openid`
@@ -317,8 +373,10 @@ async function logIn(
 			.find((cookie) => cookie.includes(cookieSuffix))
 			?.split(';')[0];
 
+		const authorizeUrl = new URL(loginStart.headers['location']!);
+
 		const authorizeAnswer = await request(provider.issuerUrl)
-			.get(pathOf(loginStart.headers['location']!));
+			.get(pathOf(authorizeUrl.href));
 
 		expect(authorizeAnswer.statusCode).toBe(302);
 
@@ -329,12 +387,61 @@ async function logIn(
 			callbackUrl.searchParams.set('code', loginCell.code);
 		}
 
-		return await request(instanceUrl)
+		if (loginCell.before_callback !== undefined) {
+			await sendBeforeCallback(vendor, ssoInstance, loginCell.before_callback);
+		}
+
+		const callbackResponse = await request(instanceUrl)
 			.get(pathOf(callbackUrl.href))
-			.set('Cookie', flowCookie ?? '');
+			.set('Cookie', callbackCookieOf(flowCookie, loginCell.flow_cookie));
+
+		return {
+			response: callbackResponse,
+			authorizeQuery: Object.fromEntries(authorizeUrl.searchParams),
+		};
 	}
 	finally {
 		provider.registeredClient = knownClient;
+	}
+}
+
+// The signed flow cookie, or the one a row forges in its place
+function callbackCookieOf(
+	flowCookie: string | undefined,
+	forgedValue: string | undefined,
+) {
+	if (forgedValue === undefined) {
+		return flowCookie ?? '';
+	}
+
+	if (forgedValue === '') {
+		return '';
+	}
+
+	if (flowCookie === undefined) {
+		throw new Error(
+			`The start set no flow cookie to forge as ${JSON.stringify(forgedValue)}`,
+		);
+	}
+
+	return `${flowCookie.split('=')[0]}=${forgedValue}`;
+}
+
+async function sendBeforeCallback(
+	vendor: Vendor,
+	ssoInstance: SsoInstance,
+	requestCell: RequestCell,
+) {
+	cellOfKnownKeys('request', requestCell, REQUEST_CELL_KEYS, 'sso-steps.ts');
+
+	const beforeCallback = await sendRequest(vendor, ssoInstance, requestCell);
+
+	if (beforeCallback.statusCode >= 300) {
+		throw new Error(
+			`The before_callback ${JSON.stringify(requestCell)} got`
+			+ ` ${JSON.stringify(beforeCallback.statusCode)}:`
+			+ ` ${JSON.stringify(beforeCallback.body)}`,
+		);
 	}
 }
 
@@ -388,18 +495,29 @@ async function sendRows(
 			'sso-steps.ts',
 		);
 
-		const response = isFlowCell
+		const flowAnswer: FlowAnswer = isFlowCell
 			? await logIn(vendor, ssoInstance, requestCell as LoginCell)
-			: await sendRequest(vendor, ssoInstance, requestCell as RequestCell);
+			: {
+				response: await sendRequest(
+					vendor,
+					ssoInstance,
+					requestCell as RequestCell,
+				),
+			};
+
+		const { response } = flowAnswer;
 
 		expect({
 			code: response.statusCode,
 			headers: response.headers,
 			body: response.body,
+			...isFlowCell && { authorize_query: flowAnswer.authorizeQuery },
 		})
 			.toMatchObject(responseCellOf<object>(
 				loadYaml(withKeys(responseText, ssoInstance)),
-				RESPONSE_CELL_KEYS,
+				isFlowCell
+					? FLOW_RESPONSE_CELL_KEYS
+					: RESPONSE_CELL_KEYS,
 				'sso-steps.ts',
 			));
 

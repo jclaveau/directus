@@ -16,6 +16,8 @@ const SSO_SUBJECTS = [
 	'cam-address-openid',
 	'dan-address-openid',
 	'ira-address-openid',
+	'kim-address-openid',
+	'lea-address-oauth',
 ];
 
 defineSsoFeature(

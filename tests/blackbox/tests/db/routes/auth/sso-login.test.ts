@@ -28,7 +28,7 @@ defineSsoFeature(
 		const oauthUrl = issuerUrlByProvider['mockoauth'];
 
 		return {
-			AUTH_PROVIDERS: 'email,mockoauth,mockopenid',
+			AUTH_PROVIDERS: 'email,mockoauth,mockopenid,mockclosed',
 
 			AUTH_MOCKOAUTH_PROTOCOL: 'oauth2',
 			AUTH_MOCKOAUTH_REQUIRE_VERIFIED_EMAIL: 'false',
@@ -50,6 +50,17 @@ defineSsoFeature(
 					auditors: AUDITORS_ROLE_ID,
 				})}`,
 
+			AUTH_MOCKCLOSED_PROTOCOL: 'oauth2',
+			AUTH_MOCKCLOSED_REQUIRE_VERIFIED_EMAIL: 'false',
+			AUTH_MOCKCLOSED_MODE: 'json',
+			AUTH_MOCKCLOSED_CLIENT_ID: SSO_CLIENT_ID,
+			AUTH_MOCKCLOSED_CLIENT_SECRET: SSO_CLIENT_SECRET,
+			AUTH_MOCKCLOSED_AUTHORIZE_URL: `${oauthUrl}/authorize`,
+			AUTH_MOCKCLOSED_ACCESS_URL: `${oauthUrl}/token`,
+			AUTH_MOCKCLOSED_PROFILE_URL: `${oauthUrl}/userinfo`,
+			AUTH_MOCKCLOSED_IDENTIFIER_KEY: 'sub',
+			AUTH_MOCKCLOSED_ALLOW_PUBLIC_REGISTRATION: 'false',
+
 			AUTH_MOCKOPENID_PROTOCOL: 'openid',
 			AUTH_MOCKOPENID_REQUIRE_VERIFIED_EMAIL: 'false',
 			AUTH_MOCKOPENID_MODE: 'json',
@@ -67,6 +78,7 @@ defineSsoFeature(
 		};
 	},
 	{
+		mockNameByProvider: { mockclosed: 'mockoauth' },
 		async beforeFeature(vendor) {
 			const created = await request(getUrl(vendor))
 				.post('/roles')

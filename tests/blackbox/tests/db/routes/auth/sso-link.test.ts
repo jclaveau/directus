@@ -15,7 +15,13 @@ const SSO_SUBJECTS = [
 	'fay-oauth',
 	'gil-oauth',
 	'eve-link-openid',
+	'ivy-oauth',
+	'hal-link-openid',
+	'kit-oauth',
 ];
+
+// The prompt a link and a reauthenticate ask over (22 A, 14 A)
+const CONSENT_PARAMS = `json:${JSON.stringify({ prompt: 'consent' })}`;
 
 defineSsoFeature(
 	'./tests/db/routes/auth/sso-link.feature',
@@ -35,6 +41,7 @@ defineSsoFeature(
 			AUTH_MOCKOAUTH_PROFILE_URL: `${oauthUrl}/userinfo`,
 			AUTH_MOCKOAUTH_IDENTIFIER_KEY: 'sub',
 			AUTH_MOCKOAUTH_ALLOW_PUBLIC_REGISTRATION: 'true',
+			AUTH_MOCKOAUTH_PARAMS: CONSENT_PARAMS,
 
 			AUTH_MOCKOPENID_PROTOCOL: 'openid',
 			AUTH_MOCKOPENID_REQUIRE_VERIFIED_EMAIL: 'false',
@@ -43,17 +50,21 @@ defineSsoFeature(
 			AUTH_MOCKOPENID_CLIENT_SECRET: SSO_CLIENT_SECRET,
 			AUTH_MOCKOPENID_ISSUER_URL: issuerUrlByProvider['mockopenid']!,
 			AUTH_MOCKOPENID_ALLOW_PUBLIC_REGISTRATION: 'true',
+			AUTH_MOCKOPENID_PARAMS: CONSENT_PARAMS,
 		};
 	},
 	{
-		// The users the registers created.
+		// The users the registers created, and the one the admin did.
 		async afterFeature(vendor) {
 			const linkUsers = await request(getUrl(vendor))
 				.get('/users')
 				.query({
 					fields: 'id',
 					filter: JSON.stringify({
-						identities: { value: { _in: SSO_SUBJECTS } },
+						_or: [
+							{ identities: { value: { _in: SSO_SUBJECTS } } },
+							{ first_name: { _eq: 'Jo of sso-link' } },
+						],
 					}),
 				})
 				.set('Authorization', AUTH);

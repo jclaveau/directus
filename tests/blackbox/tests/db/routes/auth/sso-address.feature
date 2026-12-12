@@ -3,7 +3,8 @@ Feature: An SSO login brings the address its provider verified
   - The instance trusts two providers the file starts, both telling a verified
     address in `email_verified`. `mockopenid` ("Mock OpenID") refuses a login
     without one, the default; `mockoauth` ("Mock OAuth",
-    REQUIRE_VERIFIED_EMAIL false) lets it in with no address (181 A).
+    REQUIRE_VERIFIED_EMAIL false) lets it in with no address (181 A). Both
+    rules hold for the login of an account they know (181.1 A, 181.2 A).
   - A `login: <provider>` row walks the code flow from `/auth/login/<provider>`,
     a `register: <provider>` row from `/users/register/<provider>`, the provider
     answering `profile`. `remember_pending: name` keeps the `pending` proof of
@@ -228,3 +229,45 @@ Feature: An SSO login brings the address its provider verified
       | payload:                               |   errors:                              |
       |   pending: <ira_pending>               |   - message: Invalid user credentials. |
       |   password: held-pass                  |                                        |
+
+  Scenario: a known identity's login with an address unverified is refused
+    Then these requests get these responses:
+      | request                          | response                                |
+      | register: mockopenid             | code: 200                               |+
+      | profile:                         |                                         |
+      |   sub: kim-address-openid        |                                         |
+      |   email: kim@address.example.com |                                         |
+      |   email_verified: true           |                                         |
+      | login: mockopenid                | code: 403                               |+
+      | profile:                         | body:                                   |
+      |   sub: kim-address-openid        |   errors:                               |
+      |   email: kim@address.example.com |   - message: >-                         |
+      |   email_verified: false          |       Mock OpenID doesn't vouch for     |
+      |                                  |       "kim@address.example.com". Sign   |
+      |                                  |       in with an external provider that |
+      |                                  |       verified your email (Mock OAuth)  |
+      |                                  |       or with a password, please.       |
+      |                                  |     extensions:                         |
+      |                                  |       code: ADDRESS_NOT_VOUCHED         |
+
+  Scenario: with REQUIRE_VERIFIED_EMAIL false a login writes no unverified address
+    Then these requests get these responses:
+      | request                          | response              |
+      | register: mockoauth              | code: 200             |+
+      | profile:                         |                       |
+      |   sub: lea-address-oauth         |                       |
+      | login: mockoauth                 | code: 200             |+
+      | profile:                         |                       |
+      |   sub: lea-address-oauth         |                       |
+      |   email: lea@address.example.com |                       |
+      |   email_verified: false          |                       |
+      | method: GET                      | code: 200             |+
+      | path: /users                     | body:                 |
+      | query:                           |   data:               |
+      |   fields:                        |   - emails: []        |
+      |     - emails.address             |     identities:       |
+      |     - identities.kind            |     - kind: mockoauth |
+      |   filter:                        |                       |
+      |     identities:                  |                       |
+      |       value:                     |                       |
+      |         _eq: lea-address-oauth   |                       |

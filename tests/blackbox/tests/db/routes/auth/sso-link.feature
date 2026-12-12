@@ -12,7 +12,14 @@ Feature: A link adds an identity to a logged-in account that proved its user
     (157 A): a `reauthenticate: <provider>` row does, walking the same flow from
     `/auth/reauthenticate/<provider>` with an identity of the account.
   - A suspension ends the account's sessions: its link is refused before the
-    provider.
+    provider. A link's `before_callback` is a request as the admin once the
+    provider answered: a suspension there leaves the callback to refuse it,
+    sending the browser back to the start's `redirect` (38 A).
+  - Both providers' PARAMS ask for `prompt=consent`: a flow's
+    `authorize_query` is the query Directus sent the browser to the provider
+    with, where a link and a reauthenticate ask `prompt=login` (22 A, 14 A).
+  - An address is on one account only: a link proving one another account
+    verified is refused, naming how that account logs in (180.1 A).
   - Any other row is a request as the admin.
 
   Scenario: an active account links an OpenID identity once it proved its user
@@ -109,3 +116,97 @@ Feature: A link adds an identity to a logged-in account that proved its user
       |     identities:                   |                                    |
       |       value:                      |                                    |
       |         _eq: eve-link-openid      |                                    |
+
+  Scenario: a link asks the provider for a login whatever its PARAMS ask
+    Then these requests get these responses:
+      | request                       | response          |
+      | register: mockoauth           | code: 200         |+
+      | profile:                      | authorize_query:  |
+      |   sub: ivy-oauth              |   prompt: consent |
+      | remember_session: ivy_session |                   |
+      | reauthenticate: mockoauth     | code: 204         |+
+      | session: <ivy_session>        | authorize_query:  |
+      | profile:                      |   prompt: login   |
+      |   sub: ivy-oauth              |                   |
+      | link: mockopenid              | code: 200         |+
+      | session: <ivy_session>        | authorize_query:  |
+      | profile:                      |   prompt: login   |
+      |   sub: ivy-openid             |                   |
+
+  Scenario: an account suspended before the link's callback gets no identity
+    Then these requests get these responses:
+      | request                          | response                               |
+      | register: mockopenid             | code: 200                              |+
+      | profile:                         |                                        |
+      |   sub: hal-link-openid           |                                        |
+      | remember_session: hal_session    |                                        |
+      | reauthenticate: mockopenid       | code: 204                              |+
+      | session: <hal_session>           |                                        |
+      | profile:                         |                                        |
+      |   sub: hal-link-openid           |                                        |
+      | link: mockoauth                  | code: 302                              |+
+      | session: <hal_session>           | headers:                               |
+      | redirect: /admin/users           |   location: >-                         |
+      | profile:                         |     /admin/users?reason=USER_SUSPENDED |
+      |   sub: hal-link-oauth            |                                        |
+      | before_callback:                 |                                        |
+      |   method: PATCH                  |                                        |
+      |   path: /users                   |                                        |
+      |   payload:                       |                                        |
+      |     query:                       |                                        |
+      |       filter:                    |                                        |
+      |         identities:              |                                        |
+      |           value:                 |                                        |
+      |             _eq: hal-link-openid |                                        |
+      |     data:                        |                                        |
+      |       status: suspended          |                                        |
+      | method: GET                      | code: 200                              |+
+      | path: /users                     | body:                                  |
+      | query:                           |   data:                                |
+      |   fields:                        |   - identities:                        |
+      |     - identities.kind            |     - kind: mockopenid                 |
+      |     - identities.value           |       value: hal-link-openid           |
+      |   filter:                        |                                        |
+      |     identities:                  |                                        |
+      |       value:                     |                                        |
+      |         _eq: hal-link-openid     |                                        |
+
+  Scenario: a link proving an address another account verified gets no identity
+    Then these requests get these responses:
+      | request                                | response                             |
+      | method: POST                           | code: 200                            |+
+      | path: /users                           |                                      |
+      | payload:                               |                                      |
+      |   first_name: Jo of sso-link           |                                      |
+      |   password: held-pass                  |                                      |
+      |   emails:                              |                                      |
+      |     - address: jo@sso-link.example.com |                                      |
+      |       verified: true                   |                                      |
+      | register: mockoauth                    | code: 200                            |+
+      | profile:                               |                                      |
+      |   sub: kit-oauth                       |                                      |
+      | remember_session: kit_session          |                                      |
+      | reauthenticate: mockoauth              | code: 204                            |+
+      | session: <kit_session>                 |                                      |
+      | profile:                               |                                      |
+      |   sub: kit-oauth                       |                                      |
+      | link: mockopenid                       | code: 409                            |+
+      | session: <kit_session>                 | body:                                |
+      | profile:                               |   errors:                            |
+      |   sub: kit-openid                      |   - message: >-                      |
+      |   email: jo@sso-link.example.com       |       Another account uses           |
+      |   email_verified: true                 |       "jo@sso-link.example.com". Log |
+      |                                        |       in to it with a password.      |
+      |                                        |     extensions:                      |
+      |                                        |       code: ADDRESS_ON_OTHER_ACCOUNT |
+      | method: GET                            | code: 200                            |+
+      | path: /users                           | body:                                |
+      | query:                                 |   data:                              |
+      |   fields:                              |   - emails: []                       |
+      |     - emails.address                   |     identities:                      |
+      |     - identities.kind                  |     - kind: mockoauth                |
+      |     - identities.value                 |       value: kit-oauth               |
+      |   filter:                              |                                      |
+      |     identities:                        |                                      |
+      |       value:                           |                                      |
+      |         _eq: kit-oauth                 |                                      |
