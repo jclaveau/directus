@@ -124,7 +124,7 @@ Feature: An SSO login brings the address its provider verified
       | profile:                               | body:                                  |
       |   sub: dan-address-openid              |   errors:                              |
       |   email: dan@address.example.com       |   - message: >-                        |
-      |   email_verified: true                 |       dan@address.example.com is on    |
+      |   email_verified: true                 |       "dan@address.example.com" is on  |
       | remember_pending: dan_pending          |       another account. Log in to it to |
       |                                        |       add Mock OpenID there, or open a |
       |                                        |       new account.                     |
@@ -182,7 +182,7 @@ Feature: An SSO login brings the address its provider verified
       | profile:                               | body:                                  |
       |   sub: ira-address-openid              |   errors:                              |
       |   email: ira@address.example.com       |   - message: >-                        |
-      |   email_verified: true                 |       ira@address.example.com is on    |
+      |   email_verified: true                 |       "ira@address.example.com" is on  |
       | remember_pending: ira_pending          |       another account. Log in to it to |
       |                                        |       add Mock OpenID there, or open a |
       |                                        |       new account.                     |
