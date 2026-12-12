@@ -44,18 +44,18 @@ jean's picks on the #758 credit choices, 2026-12-08: 15 A, 17 C, 18 A, 19 B, 20 
   it or wait for it to expire.", nothing changes. Mollie probe (run
   48953567286): an open first payment, no method or card, is NOT cancelable
   (isCancelable false, DELETE 422), so on Mollie the refusal is the normal path.
-- **2026-12-12, autoreview 2 re-decided A (round 17):** no refusal. Stripe:
+- **2026-12-12, autoreview 2 re-decided A (round 17), done in d7d02ced84:** no refusal. Stripe:
   expire the old session. Mollie: expire the old row with no Mollie call; a first
   payment paid on a row no longer pending starts nothing (today it starts the
   subscription whatever the status), is refunded in full and logged. Rejected:
   refuse until the old payment expires (blocks every 2nd Mollie checkout), and
   letting the late payment start the old row (2 subscriptions billed).
-- **2026-12-12, autoreview 3 A (round 19):** a resume of a subscription whose
+- **2026-12-12, autoreview 3 A (round 19), done in 8a308c2496:** a resume of a subscription whose
   credit a pending checkout takes expires that checkout and drops its credit,
   then resumes (was 409 CREDIT_TAKEN_RESUME for good: an abandoned in-page Mollie
   checkout makes no payment, so nothing expired it). Late payment → 2 A refund.
   Rejected: reconcile expiring pending rows past 30 days (payer waits 30 days).
-- **2026-12-12, autoreview 6 A (round 21):** the checkout locks the credited
+- **2026-12-12, autoreview 6 A (round 21), done in c113430124:** the checkout locks the credited
   rows `forUpdate` (the resume already locks its row), so a concurrent resume and
   checkout of one credit serialize: checkout first → resume expires it (3 A);
   resume first → no credit (the row no longer ends). Rejected: no lock (both
