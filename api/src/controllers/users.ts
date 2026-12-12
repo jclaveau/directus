@@ -3,22 +3,31 @@ import {
 	ForbiddenError,
 	InvalidCredentialsError,
 	InvalidPayloadError,
-	InvalidTokenError,
 	isDirectusError,
 } from '@directus/errors';
 import type { PrimaryKey, RegisterUserInput } from '@directus/types';
 import express from 'express';
 import Joi from 'joi';
-import checkRateLimit from '../middleware/rate-limiter-registration.js';
+import checkAuthRateLimit from '../middleware/rate-limiter-auth.js';
+import checkRateLimit, {
+	checkRegistrationCallbackLimit,
+} from '../middleware/rate-limiter-registration.js';
 import { respond } from '../middleware/respond.js';
 import useCollection from '../middleware/use-collection.js';
 import { validateBatch } from '../middleware/validate-batch.js';
 import { scopedCachePurgeEnabled } from '../scoped-cache/index.js';
 import { AuthenticationService } from '../services/authentication.js';
+import { refuseStaleReauthentication } from '../auth/utils/reauthentication.js';
+import getDatabase from '../database/index.js';
+import { AddressProofsService } from '../services/address-proofs.js';
 import { MetaService } from '../services/meta.js';
 import { TFAService } from '../services/tfa.js';
+import { UserEmailsService } from '../services/user-emails.js';
+import { UserIdentitiesService } from '../services/user-identities.js';
 import { UsersService } from '../services/users.js';
+import { findAuthProtocol } from '../auth/protocol-registry.js';
 import asyncHandler from '../utils/async-handler.js';
+import { getAuthProviders } from '../utils/get-auth-providers.js';
 import { mutationBatchingFromQuery } from '../utils/mutation-batching-from-query.js';
 import { sanitizeQuery } from '../utils/sanitize-query.js';
 
@@ -304,6 +313,207 @@ router.delete(
 	respond,
 );
 
+const addAddressSchema = Joi.object<{
+	address: string;
+	verification_url?: string;
+}>({
+	address: Joi.string().email()
+		.required(),
+	verification_url: Joi.string().uri(),
+});
+
+/**
+ * 179.1 A: mails the address a link to `verification_url` when given (point
+ * 132 A), and writes no row: the click does. An address the account holds
+ * unverified is mailed again.
+ */
+router.post(
+	'/me/emails',
+	asyncHandler(async (req, _res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
+		}
+
+		const { address, verification_url }
+			= validateBody(addAddressSchema, req.body);
+
+		await new AddressProofsService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).requestAddress(
+			req.accountability.user,
+			address,
+			verification_url ?? null,
+		);
+
+		return next();
+	}),
+	respond,
+);
+
+const pendingMoveSchema = Joi.object<{ pending: string }>({
+	pending: Joi.string().required(),
+});
+
+/** 173.1 A: the address a link or an add proved leaves its account for mine */
+router.post(
+	'/me/emails/move',
+	asyncHandler(async (req, _res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
+		}
+
+		const { pending } = validateBody(pendingMoveSchema, req.body);
+
+		await new AddressProofsService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).moveAddress(pending);
+
+		return next();
+	}),
+	respond,
+);
+
+router.patch(
+	'/me/emails/:email',
+	asyncHandler(async (req, _res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
+		}
+
+		await new UserEmailsService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).updateAccountEmail(
+			req.accountability.user,
+			req.params['email']!,
+			req.body ?? {},
+		);
+
+		return next();
+	}),
+	respond,
+);
+
+router.delete(
+	'/me/emails/:email',
+	asyncHandler(async (req, _res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
+		}
+
+		await new UserEmailsService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).removeAccountEmail(req.accountability.user, req.params['email']!);
+
+		return next();
+	}),
+	respond,
+);
+
+const verifyAddressSchema = Joi.object<{ token: string; password?: string }>({
+	token: Joi.string().required(),
+	password: Joi.string(),
+});
+
+/**
+ * 185 A: the token a link mailed verifies its address, for the account's
+ * session or its password
+ */
+router.post(
+	'/emails/verify',
+	checkAuthRateLimit,
+	asyncHandler(async (req, _res, next) => {
+		const { token, password } = validateBody(verifyAddressSchema, req.body);
+
+		await new AddressProofsService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).verifyAddress(token, password ?? null);
+
+		return next();
+	}),
+	respond,
+);
+
+const pendingAddressSchema = Joi.object<{ pending: string; password?: string }>({
+	pending: Joi.string().required(),
+	password: Joi.string(),
+});
+
+/**
+ * 173.1 A: the account holding the proven address logs in to keep it, the SSO
+ * identity that proved it joining
+ */
+router.post(
+	'/emails/claim',
+	checkAuthRateLimit,
+	asyncHandler(async (req, _res, next) => {
+		const { pending, password } = validateBody(pendingAddressSchema, req.body);
+
+		await new AddressProofsService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).claimAddress(pending, password ?? null);
+
+		return next();
+	}),
+	respond,
+);
+
+/** 186: an admin adds an address, its owner proves it by the mailed link */
+router.post(
+	'/:pk/emails',
+	asyncHandler(async (req, _res, next) => {
+		if (req.accountability?.admin !== true) {
+			throw new ForbiddenError();
+		}
+
+		const { address, verification_url }
+			= validateBody(addAddressSchema, req.body);
+
+		const userId = req.params['pk']!;
+
+		// An unknown account is refused before a mail leaves
+		await new UsersService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).readOne(userId, { fields: ['id'] });
+
+		await new AddressProofsService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).requestAddress(userId, address, verification_url ?? null);
+
+		return next();
+	}),
+	respond,
+);
+
+router.delete(
+	'/me/identities/:identity',
+	asyncHandler(async (req, _res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
+		}
+
+		const service = new UserIdentitiesService({
+			accountability: req.accountability,
+			schema: req.schema,
+		});
+
+		await service.removeAccountIdentity(
+			req.accountability.user,
+			req.params['identity']!,
+		);
+
+		return next();
+	}),
+	respond,
+);
+
 router.delete(
 	'/:pk',
 	asyncHandler(async (req, _res, next) => {
@@ -371,21 +581,25 @@ router.post(
 			throw new InvalidCredentialsError();
 		}
 
-		if (!req.body.password) {
-			throw new InvalidPayloadError({ reason: `"password" is required` });
-		}
-
 		const service = new TFAService({
 			accountability: req.accountability,
 			schema: req.schema,
 		});
 
-		const authService = new AuthenticationService({
-			accountability: req.accountability,
-			schema: req.schema,
-		});
-
-		await authService.verifyPassword(req.accountability.user, req.body.password);
+		// 157 A: the password still passes, a fresh proof passes an SSO account
+		if (req.body.password) {
+			await new AuthenticationService({
+				accountability: req.accountability,
+				schema: req.schema,
+			}).verifyPassword(req.accountability.user, req.body.password);
+		}
+		else {
+			await refuseStaleReauthentication(
+				getDatabase(),
+				req.accountability,
+				[req.accountability.user],
+			);
+		}
 
 		const { url, secret } = await service.generateTFA(req.accountability.user);
 
@@ -483,7 +697,7 @@ const registerSchema = Joi.object<RegisterUserInput>({
 });
 
 router.post(
-	'/register',
+	'/register/email',
 	checkRateLimit,
 	asyncHandler(async (req, _res, next) => {
 		const { error, value } = registerSchema.validate(req.body);
@@ -497,23 +711,71 @@ router.post(
 	respond,
 );
 
-const verifyRegistrationSchema = Joi.string();
+/**
+ * 173.1 A, 187 A: a new account for the one who proved an address an account
+ * holds unverified
+ */
+router.post(
+	'/register/pending',
+	checkRateLimit,
+	asyncHandler(async (req, res, next) => {
+		const { pending, password } = validateBody(pendingAddressSchema, req.body);
 
-router.get(
-	'/register/verify-email',
-	asyncHandler(async (req, res, _next) => {
-		const { error, value } = verifyRegistrationSchema.validate(req.query['token']);
+		const userId = await new AddressProofsService({
+			accountability: null,
+			schema: req.schema,
+		}).registerAddress(pending, password ?? null);
 
-		if (error) {
-			throw new InvalidTokenError();
-		}
+		res.locals['payload'] = { data: { id: userId } };
 
-		const service = new UsersService({ accountability: null, schema: req.schema });
-		const id = await service.verifyRegistration(value);
-
-		return res.redirect(`/admin/users/${id}`);
+		return next();
 	}),
 	respond,
 );
+
+/**
+ * Mounts each provider's link and register routers, once the providers are
+ * registered: a provider whose protocol its AUTH_<P>_PRESET sets has none at
+ * module load. Point 4 A, a link starts at `/users/me/identities/<provider>`;
+ * point 31 B, a register at `/users/register/<provider>`.
+ */
+export function mountLinkAndRegisterRouters(): void {
+	for (const authProvider of getAuthProviders()) {
+		for (const flowPurpose of ['link', 'register'] as const) {
+			// Point 29.2 A: saml's is the start alone, the IdP answers at the
+			// login's ACS; a protocol with no such flow gives none
+			const identityRouter = findAuthProtocol(authProvider.protocol)
+				?.createRouter(authProvider.name, flowPurpose);
+
+			if (identityRouter === undefined) {
+				continue;
+			}
+
+			const mountPath = flowPurpose === 'link'
+				? `/me/identities/${authProvider.name}`
+				: `/register/${authProvider.name}`;
+
+			// #782: the sso callback and the ldap POST create the account, so each
+			// spends the budget of `/register/email` before the router answers.
+			// Ruling 68 A: past it, the callback redirects to the login page.
+			if (flowPurpose === 'register') {
+				router.get(`${mountPath}/callback`, checkRegistrationCallbackLimit);
+				router.post(mountPath, checkRateLimit);
+			}
+
+			router.use(mountPath, identityRouter);
+		}
+	}
+}
+
+function validateBody<T>(bodySchema: Joi.ObjectSchema<T>, body: unknown): T {
+	const { error, value } = bodySchema.validate(body ?? {});
+
+	if (error) {
+		throw new InvalidPayloadError({ reason: error.message });
+	}
+
+	return value;
+}
 
 export default router;

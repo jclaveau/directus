@@ -16,6 +16,9 @@ vi.mock('../../database/index.js', () => {
 	};
 });
 
+// The services import the auth routes, whose modules are not under test
+vi.mock('../../middleware/respond.js', () => ({ respond: vi.fn() }));
+
 const schema = new SchemaBuilder()
 	.collection('directus_shares', (c) => {
 		c.field('id').id();

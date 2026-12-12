@@ -1,25 +1,119 @@
-import { InvalidQueryError } from '@directus/errors';
+import {
+	ForbiddenError,
+	InvalidCredentialsError,
+	InvalidPayloadError,
+	InvalidQueryError,
+	ReauthenticationRequiredError,
+} from '@directus/errors';
 import { oneLine } from '@directus/utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const updateOne = vi.fn();
 const readOne = vi.fn();
+const removeAccountIdentity = vi.fn();
+const requestAddress = vi.fn();
+const moveAddress = vi.fn();
+const verifyAddress = vi.fn();
+const claimAddress = vi.fn();
+const registerAddress = vi.fn();
+const updateAccountEmail = vi.fn();
+const removeAccountEmail = vi.fn();
 
 vi.mock('../services/users.js', () => {
 	return {
 		UsersService: vi.fn(function () {
-			return { updateOne, readOne };
+			return {
+				updateOne,
+				readOne,
+			};
+		}),
+	};
+});
+
+vi.mock('../utils/get-auth-providers.js', () => {
+	return {
+		getAuthProviders: () => {
+			return [
+				{ name: 'github', protocol: 'oauth2' },
+				{ name: 'okta', protocol: 'openid' },
+				{ name: 'ldap', protocol: 'ldap' },
+				{ name: 'saml', protocol: 'saml' },
+			];
+		},
+	};
+});
+
+// Point 50 A: each protocol's router comes from its registry entry
+vi.mock('../auth/protocol-registry.js', () => {
+	return {
+		findAuthProtocol: (protocolName: string) => {
+			return {
+				protocolClass: vi.fn(),
+				createRouter: (providerName: string, flowPurpose: string) => {
+					return Object.assign(() => {}, {
+						routedBy: `${protocolName} ${providerName} ${flowPurpose}`,
+					});
+				},
+			};
+		},
+	};
+});
+
+vi.mock('../services/user-identities.js', () => {
+	return {
+		UserIdentitiesService: vi.fn(function () {
+			return { removeAccountIdentity };
+		}),
+	};
+});
+
+vi.mock('../services/address-proofs.js', () => {
+	return {
+		AddressProofsService: vi.fn(function () {
+			return {
+				requestAddress,
+				moveAddress,
+				verifyAddress,
+				claimAddress,
+				registerAddress,
+			};
+		}),
+	};
+});
+
+vi.mock('../services/user-emails.js', () => {
+	return {
+		UserEmailsService: vi.fn(function () {
+			return { updateAccountEmail, removeAccountEmail };
 		}),
 	};
 });
 
 vi.mock('../services/authentication.js', () => ({ AuthenticationService: vi.fn() }));
 vi.mock('../services/meta.js', () => ({ MetaService: vi.fn() }));
-vi.mock('../services/tfa.js', () => ({ TFAService: vi.fn() }));
+const generateTFA = vi.fn();
+const verifyPassword = vi.fn();
+
+vi.mock('../services/tfa.js', () => {
+	return {
+		TFAService: vi.fn(function () {
+			return { generateTFA };
+		}),
+	};
+});
+
+vi.mock('../database/index.js', () => ({ default: vi.fn(() => 'database') }));
+
+vi.mock('../auth/utils/reauthentication.js', () => {
+	return { refuseStaleReauthentication: vi.fn() };
+});
+
 vi.mock('../middleware/respond.js', () => ({ respond: vi.fn() }));
 
+vi.mock('../middleware/rate-limiter-auth.js', () => ({ default: vi.fn() }));
+
 vi.mock('../middleware/rate-limiter-registration.js', () => {
-	return { default: vi.fn() };
+	return { default: vi.fn(), checkRegistrationCallbackLimit: vi.fn() };
 });
 
 const scopedCachePurgeEnabled = vi.fn();
@@ -28,7 +122,26 @@ vi.mock('../scoped-cache/index.js', () => {
 	return { scopedCachePurgeEnabled: () => scopedCachePurgeEnabled() };
 });
 
-const { default: router } = await import('./users.js');
+const { default: router, mountLinkAndRegisterRouters } = await import('./users.js');
+const { AddressProofsService } = await import('../services/address-proofs.js');
+const { AuthenticationService } = await import('../services/authentication.js');
+const { UserEmailsService } = await import('../services/user-emails.js');
+const { UsersService } = await import('../services/users.js');
+
+const { default: checkAuthRateLimit } = await import(
+	'../middleware/rate-limiter-auth.js'
+);
+
+const { refuseStaleReauthentication } = await import(
+	'../auth/utils/reauthentication.js'
+);
+
+const {
+	default: checkRegistrationRateLimit,
+	checkRegistrationCallbackLimit,
+} = await import('../middleware/rate-limiter-registration.js');
+
+mountLinkAndRegisterRouters();
 
 async function trackPage() {
 	const next = vi.fn();
@@ -140,5 +253,1059 @@ describe('users controller PATCH /:pk', () => {
 		}));
 
 		expect(updateOne).not.toHaveBeenCalled();
+	});
+});
+
+describe('users controller DELETE /me/identities/:identity', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	test('removes the identity from the session account', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/identities/:identity'
+				&& l.route.methods.delete === true;
+		});
+
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: {},
+				params: { identity: 'identity-2' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(removeAccountIdentity).toHaveBeenCalledWith('u-1', 'identity-2');
+		expect(next).toHaveBeenCalledWith();
+	});
+
+	test('refuses a request without a session user', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/identities/:identity'
+				&& l.route.methods.delete === true;
+		});
+
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: null },
+				schema: {},
+				params: { identity: 'identity-2' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
+		expect(removeAccountIdentity).not.toHaveBeenCalled();
+	});
+});
+
+describe('users controller POST /me/tfa/generate (157 A)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+
+		vi.mocked(AuthenticationService).mockImplementation(function () {
+			return { verifyPassword } as any;
+		});
+
+		generateTFA.mockResolvedValue({ url: 'otpauth://x', secret: 'S3CR3T' });
+	});
+
+	test('takes a fresh proof in place of a password', async () => {
+		const next = vi.fn();
+		const response = { locals: {} };
+
+		// as any: request and response stubs carry only what the handler reads
+		await router.stack.find((l: any) => {
+			return l.route?.path === '/me/tfa/generate/' && l.route.methods.post;
+		})!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1', session: 'session-1' },
+				body: {},
+				schema: {},
+			} as any,
+			response as any,
+			next,
+		);
+
+		expect(vi.mocked(refuseStaleReauthentication).mock.calls).toStrictEqual([
+			['database', { user: 'u-1', session: 'session-1' }, ['u-1']],
+		]);
+
+		expect(verifyPassword).not.toHaveBeenCalled();
+
+		expect(response.locals).toStrictEqual({
+			payload: { data: { secret: 'S3CR3T', otpauth_url: 'otpauth://x' } },
+		});
+	});
+
+	test('generates no secret without a password nor a fresh proof', async () => {
+		vi.mocked(refuseStaleReauthentication)
+			.mockRejectedValueOnce(new ReauthenticationRequiredError());
+
+		const next = vi.fn();
+
+		// as any: request and response stubs carry only what the handler reads
+		await router.stack.find((l: any) => {
+			return l.route?.path === '/me/tfa/generate/' && l.route.methods.post;
+		})!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1', session: 'session-1' },
+				body: {},
+				schema: {},
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next).toHaveBeenCalledWith(new ReauthenticationRequiredError());
+		expect(generateTFA).not.toHaveBeenCalled();
+	});
+
+	test('still takes the password', async () => {
+		const next = vi.fn();
+
+		// as any: request and response stubs carry only what the handler reads
+		await router.stack.find((l: any) => {
+			return l.route?.path === '/me/tfa/generate/' && l.route.methods.post;
+		})!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1', session: 'session-1' },
+				body: { password: '0ld-pass' },
+				schema: {},
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(verifyPassword.mock.calls).toStrictEqual([['u-1', '0ld-pass']]);
+		expect(refuseStaleReauthentication).not.toHaveBeenCalled();
+		expect(next).toHaveBeenCalledWith();
+	});
+});
+
+describe('users controller provider identity routers', () => {
+	test.each([
+		['/me/identities/github', 'oauth2 github link'],
+		['/register/github', 'oauth2 github register'],
+		['/me/identities/okta', 'openid okta link'],
+		['/register/okta', 'openid okta register'],
+		['/me/identities/ldap', 'ldap ldap link'],
+		['/register/ldap', 'ldap ldap register'],
+		['/me/identities/saml', 'saml saml link'],
+		['/register/saml', 'saml saml register'],
+	])('mounts at %s the router of %s', (mountPath, routedBy) => {
+		const layer = router.stack.find((l: any) => {
+			return l.handle.routedBy !== undefined && l.match(mountPath);
+		});
+
+		expect((layer?.handle as any)?.routedBy).toBe(routedBy);
+	});
+
+	// #782: every request that can create an account spends one budget per IP
+	test('spends the registration budget on post /register/ldap', () => {
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/register/ldap' && l.route.methods.post;
+		});
+
+		expect(layer?.route?.stack[0]?.handle).toBe(checkRegistrationRateLimit);
+	});
+
+	// Ruling 68 A: the browser lands on a callback, so past the budget it gets
+	// the login page instead of a JSON 429
+	test.each(['/register/github/callback', '/register/okta/callback'])(
+		'spends the registration budget on get %s, redirecting past it',
+		(routePath) => {
+			const layer = router.stack.find((l: any) => {
+				return l.route?.path === routePath && l.route.methods.get;
+			});
+
+			expect(layer?.route?.stack[0]?.handle)
+				.toBe(checkRegistrationCallbackLimit);
+		},
+	);
+});
+
+describe('users controller POST /me/emails (179.1 A)', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	test('mails a link to the address, for the session account', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/emails' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+				body: { address: 'ada@example.com' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(vi.mocked(AddressProofsService).mock.calls).toStrictEqual([
+			[{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+			}],
+		]);
+
+		expect(requestAddress.mock.calls).toStrictEqual([
+			['u-1', 'ada@example.com', null],
+		]);
+
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	test('passes the verification_url of the body (point 132 A)', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/emails' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+				body: {
+					address: 'ada@example.com',
+					verification_url: 'https://app.example.com/verify',
+				},
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(requestAddress.mock.calls).toStrictEqual([
+			['u-1', 'ada@example.com', 'https://app.example.com/verify'],
+		]);
+
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	test('refuses an address that is not an email', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/emails' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+				body: { address: 'ada' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidPayloadError({
+			reason: '"address" must be a valid email',
+		})]]);
+
+		expect(requestAddress).not.toHaveBeenCalled();
+	});
+
+	test('refuses a request without a body', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/emails' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidPayloadError({
+			reason: '"address" is required',
+		})]]);
+
+		expect(requestAddress).not.toHaveBeenCalled();
+	});
+
+	test('refuses a verification_url that is no URL (point 132 A)', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/emails' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+				body: { address: 'ada@example.com', verification_url: 'not a url' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidPayloadError({
+			reason: '"verification_url" must be a valid uri',
+		})]]);
+
+		expect(requestAddress).not.toHaveBeenCalled();
+	});
+
+	test('refuses a verified flag, which only the mailed link sets', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/emails' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+				body: { address: 'ada@example.com', verified: true },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidPayloadError({
+			reason: '"verified" is not allowed',
+		})]]);
+
+		expect(requestAddress).not.toHaveBeenCalled();
+	});
+
+	test('refuses a request without a session user', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/emails' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: null },
+				schema: { collections: {}, relations: [] },
+				body: { address: 'ada@example.com' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidCredentialsError()]]);
+		expect(requestAddress).not.toHaveBeenCalled();
+	});
+});
+
+describe('users controller POST /me/emails/move (173.1 A)', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	test('moves the pending address to the session account', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/emails/move' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+				body: { pending: 'pending-token' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(vi.mocked(AddressProofsService).mock.calls).toStrictEqual([
+			[{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+			}],
+		]);
+
+		expect(moveAddress.mock.calls).toStrictEqual([
+			['pending-token'],
+		]);
+
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	test('refuses a body without the pending token', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/emails/move' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+				body: {},
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidPayloadError({
+			reason: '"pending" is required',
+		})]]);
+
+		expect(moveAddress).not.toHaveBeenCalled();
+	});
+
+	test('refuses a request without a session user', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/emails/move' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: null },
+				schema: { collections: {}, relations: [] },
+				body: { pending: 'pending-token' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidCredentialsError()]]);
+		expect(moveAddress).not.toHaveBeenCalled();
+	});
+});
+
+describe('users controller PATCH /me/emails/:email', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	test('updates the address of the session account', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/emails/:email' && l.route.methods.patch;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+				params: { email: 'email-2' },
+				body: { primary: true },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(vi.mocked(UserEmailsService).mock.calls).toStrictEqual([
+			[{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+			}],
+		]);
+
+		expect(updateAccountEmail.mock.calls).toStrictEqual([
+			['u-1', 'email-2', { primary: true }],
+		]);
+
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	test('gives the service an empty patch for a request without a body', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/emails/:email' && l.route.methods.patch;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+				params: { email: 'email-2' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(updateAccountEmail.mock.calls).toStrictEqual([
+			['u-1', 'email-2', {}],
+		]);
+
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	test('refuses a request without a session user', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/emails/:email' && l.route.methods.patch;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: null },
+				schema: { collections: {}, relations: [] },
+				params: { email: 'email-2' },
+				body: { primary: true },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidCredentialsError()]]);
+		expect(updateAccountEmail).not.toHaveBeenCalled();
+	});
+});
+
+describe('users controller DELETE /me/emails/:email', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	test('removes the address from the session account', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/emails/:email' && l.route.methods.delete;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+				params: { email: 'email-2' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(vi.mocked(UserEmailsService).mock.calls).toStrictEqual([
+			[{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+			}],
+		]);
+
+		expect(removeAccountEmail.mock.calls).toStrictEqual([
+			['u-1', 'email-2'],
+		]);
+
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	test('refuses a request without a session user', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/emails/:email' && l.route.methods.delete;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: null },
+				schema: { collections: {}, relations: [] },
+				params: { email: 'email-2' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidCredentialsError()]]);
+		expect(removeAccountEmail).not.toHaveBeenCalled();
+	});
+});
+
+describe('users controller POST /emails/verify (185 A)', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	test('spends the login budget first', () => {
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/emails/verify' && l.route.methods.post;
+		});
+
+		expect(layer!.route!.stack[0]!.handle).toBe(checkAuthRateLimit);
+	});
+
+	test('verifies the address of the token for a session', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/emails/verify' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[1]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+				body: { token: 'mailed-token' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(vi.mocked(AddressProofsService).mock.calls).toStrictEqual([
+			[{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+			}],
+		]);
+
+		expect(verifyAddress.mock.calls).toStrictEqual([
+			['mailed-token', null],
+		]);
+
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	test('verifies the address of the token for the password', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/emails/verify' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[1]!.handle(
+			{
+				accountability: { user: null },
+				schema: { collections: {}, relations: [] },
+				body: { token: 'mailed-token', password: 'pass-1' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(verifyAddress.mock.calls).toStrictEqual([
+			['mailed-token', 'pass-1'],
+		]);
+
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	test('refuses a body without the token', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/emails/verify' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[1]!.handle(
+			{
+				accountability: { user: null },
+				schema: { collections: {}, relations: [] },
+				body: { password: 'pass-1' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidPayloadError({
+			reason: '"token" is required',
+		})]]);
+
+		expect(verifyAddress).not.toHaveBeenCalled();
+	});
+});
+
+describe('users controller POST /emails/claim (173.1 A)', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	test('spends the login budget first', () => {
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/emails/claim' && l.route.methods.post;
+		});
+
+		expect(layer!.route!.stack[0]!.handle).toBe(checkAuthRateLimit);
+	});
+
+	test('claims the pending address with the session', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/emails/claim' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[1]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+				body: { pending: 'pending-token' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(vi.mocked(AddressProofsService).mock.calls).toStrictEqual([
+			[{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+			}],
+		]);
+
+		expect(claimAddress.mock.calls).toStrictEqual([
+			['pending-token', null],
+		]);
+
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	test('claims the pending address with the password', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/emails/claim' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[1]!.handle(
+			{
+				accountability: { user: null },
+				schema: { collections: {}, relations: [] },
+				body: { pending: 'pending-token', password: 'pass-1' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(claimAddress.mock.calls).toStrictEqual([
+			['pending-token', 'pass-1'],
+		]);
+
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	test('refuses a body without the pending token', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/emails/claim' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[1]!.handle(
+			{
+				accountability: { user: null },
+				schema: { collections: {}, relations: [] },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidPayloadError({
+			reason: '"pending" is required',
+		})]]);
+
+		expect(claimAddress).not.toHaveBeenCalled();
+	});
+});
+
+describe('users controller POST /:pk/emails (186)', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	test('mails a link to the address an admin adds', async () => {
+		readOne.mockResolvedValueOnce({ id: 'u-2' });
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/:pk/emails' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'admin-1', admin: true },
+				schema: { collections: {}, relations: [] },
+				params: { pk: 'u-2' },
+				body: { address: 'ada@example.com' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(vi.mocked(UsersService).mock.calls).toStrictEqual([
+			[{
+				accountability: { user: 'admin-1', admin: true },
+				schema: { collections: {}, relations: [] },
+			}],
+		]);
+
+		expect(readOne.mock.calls).toStrictEqual([
+			['u-2', { fields: ['id'] }],
+		]);
+
+		expect(vi.mocked(AddressProofsService).mock.calls).toStrictEqual([
+			[{
+				accountability: { user: 'admin-1', admin: true },
+				schema: { collections: {}, relations: [] },
+			}],
+		]);
+
+		expect(requestAddress.mock.calls).toStrictEqual([
+			['u-2', 'ada@example.com', null],
+		]);
+
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	test('passes the verification_url of the body (point 132 A)', async () => {
+		readOne.mockResolvedValueOnce({ id: 'u-2' });
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/:pk/emails' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'admin-1', admin: true },
+				schema: { collections: {}, relations: [] },
+				params: { pk: 'u-2' },
+				body: {
+					address: 'ada@example.com',
+					verification_url: 'https://app.example.com/verify',
+				},
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(requestAddress.mock.calls).toStrictEqual([
+			['u-2', 'ada@example.com', 'https://app.example.com/verify'],
+		]);
+
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	test('mails nothing for an unknown account', async () => {
+		readOne.mockRejectedValueOnce(new ForbiddenError());
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/:pk/emails' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'admin-1', admin: true },
+				schema: { collections: {}, relations: [] },
+				params: { pk: 'u-2' },
+				body: { address: 'ada@example.com' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new ForbiddenError()]]);
+		expect(requestAddress).not.toHaveBeenCalled();
+	});
+
+	test('refuses an address that is not an email', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/:pk/emails' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'admin-1', admin: true },
+				schema: { collections: {}, relations: [] },
+				params: { pk: 'u-2' },
+				body: { address: 'ada' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidPayloadError({
+			reason: '"address" must be a valid email',
+		})]]);
+
+		expect(requestAddress).not.toHaveBeenCalled();
+		expect(readOne).not.toHaveBeenCalled();
+	});
+
+	test('refuses a session that is no admin', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/:pk/emails' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-2', admin: false },
+				schema: { collections: {}, relations: [] },
+				params: { pk: 'u-2' },
+				body: { address: 'ada@example.com' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new ForbiddenError()]]);
+		expect(requestAddress).not.toHaveBeenCalled();
+	});
+
+	test('refuses a request without accountability', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/:pk/emails' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: null,
+				schema: { collections: {}, relations: [] },
+				params: { pk: 'u-2' },
+				body: { address: 'ada@example.com' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new ForbiddenError()]]);
+		expect(requestAddress).not.toHaveBeenCalled();
+	});
+});
+
+describe('users controller POST /register/pending (173.1 A, 187 A)', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	test('spends the registration budget first', () => {
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/register/pending' && l.route.methods.post;
+		});
+
+		expect(layer!.route!.stack[0]!.handle).toBe(checkRegistrationRateLimit);
+	});
+
+	test('creates the account of the pending address, whoever asks', async () => {
+		registerAddress.mockResolvedValueOnce('u-9');
+		const next = vi.fn();
+		const response = { locals: {} };
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/register/pending' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[1]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+				body: { pending: 'pending-token' },
+			} as any,
+			response as any,
+			next,
+		);
+
+		expect(vi.mocked(AddressProofsService).mock.calls).toStrictEqual([
+			[{
+				accountability: null,
+				schema: { collections: {}, relations: [] },
+			}],
+		]);
+
+		expect(registerAddress.mock.calls).toStrictEqual([
+			['pending-token', null],
+		]);
+
+		expect(response.locals).toStrictEqual({
+			payload: { data: { id: 'u-9' } },
+		});
+
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	test('gives the new account the password of the body', async () => {
+		registerAddress.mockResolvedValueOnce('u-9');
+		const next = vi.fn();
+		const response = { locals: {} };
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/register/pending' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[1]!.handle(
+			{
+				accountability: null,
+				schema: { collections: {}, relations: [] },
+				body: { pending: 'pending-token', password: 'pass-1' },
+			} as any,
+			response as any,
+			next,
+		);
+
+		expect(registerAddress.mock.calls).toStrictEqual([
+			['pending-token', 'pass-1'],
+		]);
+
+		expect(response.locals).toStrictEqual({
+			payload: { data: { id: 'u-9' } },
+		});
+
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	test('refuses a body without the pending token', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/register/pending' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[1]!.handle(
+			{
+				accountability: null,
+				schema: { collections: {}, relations: [] },
+				body: { password: 'pass-1' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidPayloadError({
+			reason: '"pending" is required',
+		})]]);
+
+		expect(registerAddress).not.toHaveBeenCalled();
 	});
 });

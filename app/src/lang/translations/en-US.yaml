@@ -24,7 +24,6 @@ about: About
 identifier: Identifier
 avatar: Avatar
 application: Application
-default_provider: Default
 method: Method
 published: Published
 draft: Draft
@@ -771,6 +770,13 @@ account_created_successfully: Account Created Successfully
 auto_fill: Auto Fill
 corresponding_field: Corresponding Field
 errors:
+  ACCOUNT_LOGIN_REQUIRED: Log in to the account first
+  ADDRESS_NOT_SENT: >-
+    This provider sent no email address. Add one there and verify it, then sign in again.
+  ADDRESS_NOT_VOUCHED: >-
+    This provider doesn't vouch for your email address. Sign in with a provider that verified it, or with a password,
+    please.
+  ADDRESS_ON_OTHER_ACCOUNT: Another account uses this email address
   COLLECTION_NOT_FOUND: "Collection doesn't exist"
   CONTAINS_NULL_VALUES: Field contains null values
   CONTENT_TOO_LARGE: Submitted item/file is too large
@@ -796,6 +802,7 @@ errors:
   METHOD_NOT_ALLOWED: Method not allowed
   NOT_NULL_VIOLATION: Value can't be null
   RANGE_NOT_SATISFIABLE: Invalid range
+  REAUTHENTICATION_REQUIRED: Confirm it is you again first
   RECORD_NOT_UNIQUE: Duplicate value detected
   REQUESTS_EXCEEDED: Requests limit reached
   ROUTE_NOT_FOUND: Not found
@@ -878,6 +885,48 @@ color: Color
 circle: Circle
 empty_item: Empty Item
 log_in_with: 'Log In with {provider}'
+reauthentication_title: Confirm it is you
+reauthentication_copy: This change to your account needs your password, or a login with one of its providers, first.
+reauthentication_confirm: Confirm
+reauthentication_popup_blocked: Your browser blocked the login window. Allow pop-ups for this site, then try again.
+register_with: 'Register with {provider}'
+link_identity_with: 'Link {provider}'
+add_email_identity: Add an Email
+set_primary_identity: Make Primary
+verify_identity: Verify
+no_email_address: No email address
+email_required_title: This account has no email address left
+email_required_copy: >-
+  Its address now belongs to the account of the person who proved it is theirs. Add an address and click the link we mail
+  you to keep this account. You can't leave this page or sign out before that.
+retype_email: Retype your email
+emails_dont_match: The two email addresses don't match.
+verify_email: Verify your Email
+verify_email_login: Log in to your account to verify this email address.
+email_verified: Your email address is verified.
+account_password: Password of the account
+confirm_with_password: Confirm with the password
+log_in_to_account: Log in to the account
+pending_address_title: Email on Another Account
+pending_address_claim: '{address} is on another account. Is that account yours? Log in to it to confirm it.'
+pending_address_claim_provider: >-
+  {address} is on another account. Is that account yours? Log in to it to add {provider} there.
+pending_address_move: >-
+  {address} is on another account, which never verified it. You proved it is yours: you can move it to your account.
+confirm_address_claim: Confirm the account is mine
+confirm_address_move: Move it to my account
+pending_address_claimed: '{address} is verified on your account.'
+pending_address_moved: '{address} is now on your account.'
+pending_address_registered: 'Your new account is open with {address}. Sign in to it.'
+open_new_account: Open a new account
+new_account_password: Password of the new account
+register_pending_warning: >-
+  Another account uses {address}. Opening a new account takes the address away from it. If the old account has no other
+  way to log in, only an administrator can recover it and its data. Continue only if that account isn't yours.
+contact_administrator: Write to the administrator
+verification_mail_sent: 'A verification mail was sent to {address}'
+remove_email_confirm: 'Type {address} to remove this address.'
+remove_identity_confirm: 'Type {address} to remove this identity. Sessions it opened are logged out.'
 conditional_styles: Conditional Styles
 advanced_settings: Advanced Settings
 advanced_filter: Advanced Filter
@@ -1326,6 +1375,9 @@ directus_collection:
   directus_settings: Project configuration options
   directus_shares: Tracks externally shared items
   directus_users: System users for the platform
+  directus_user_emails: Email addresses of users
+  directus_user_identities: Auth provider accounts users log in with
+  directus_auth_events: Email addresses registered, claimed or moved between users
   directus_webhooks: Configuration for event-based HTTP requests
   directus_translations: Custom translations
   directus_versions: Content Versions for items
@@ -1388,7 +1440,6 @@ fields:
   directus_users:
     first_name: First Name
     last_name: Last Name
-    email: Email
     password: Password
     avatar: Avatar
     location: Location
@@ -1409,8 +1460,8 @@ fields:
     status_archived: Archived
     role: Role
     token: Token
-    provider: Provider
-    external_identifier: External Identifier
+    emails: Emails
+    identities: Identities
     last_page: Last Page
     last_access: Last Access
     email_notifications: Email Notifications
@@ -1474,11 +1525,36 @@ fields:
     public_registration_role_note:
       This role is assigned to users who register using this method. Does not affect already registered users.
     public_registration_email_filter: Email Address Filter
-    public_registration_email_filter_note: Only email addresses matching this filter can register.
+    public_registration_email_filter_note: >-
+      Only email addresses matching this filter can register. The filter also reads
+      email_verified: true when the SSO provider proved the address, or when
+      registering sends a verification email.
     public_registration_verify_email: Verify Email
     public_registration_verify_email_note:
       Sends an email to the registering user asking them to click on a verification link before they can sign in.
     visual_editor_urls: Visual Editor URLs
+  directus_user_emails:
+    user: User
+    address: Address
+    primary: Primary
+    verified: Verified
+    date_created: Date Created
+    date_verified: Date Verified
+    user_verified: Verified By
+    identities: Proved By
+  directus_user_identities:
+    user: User
+    kind: Kind
+    value: Value
+    email: Email
+    date_created: Date Created
+    scope: Scope
+  directus_auth_events:
+    event: Event
+    address: Address
+    from_user: From User
+    to_user: To User
+    date: Date
   directus_shares:
     name: Name
     role: Role

@@ -1,5 +1,5 @@
 import { useEnv } from '@directus/env';
-import { InvalidProviderConfigError, TokenExpiredError } from '@directus/errors';
+import { InvalidAuthProviderConfigError, TokenExpiredError } from '@directus/errors';
 import type { Accountability } from '@directus/types';
 import { WebSocketMessage } from '@directus/types';
 import { parseJSON, toBoolean } from '@directus/utils';
@@ -76,7 +76,7 @@ export default abstract class SocketController {
 			: Number.POSITIVE_INFINITY;
 
 		if (!authMode.success) {
-			throw new InvalidProviderConfigError({
+			throw new InvalidAuthProviderConfigError({
 				provider: 'ws',
 				reason: fromZodError(authMode.error, { prefix: `${configPrefix}_AUTH` }).message,
 			});

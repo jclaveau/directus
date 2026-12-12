@@ -1,4 +1,4 @@
-import { ForbiddenError } from '@directus/errors';
+import { ForbiddenError, InvalidQueryError } from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
 import type { Accountability } from '@directus/types';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -161,4 +161,92 @@ test('Injects permission cases for the provided AST', async () => {
 			},
 		],
 	});
+});
+
+test('refuses a permission filter naming a computed user field', async () => {
+	const ast = {
+		type: 'root',
+		name: 'directus_users',
+		children: [{ type: 'field', fieldKey: 'id', name: 'id' }],
+	} as unknown as AST;
+
+	const schema = new SchemaBuilder()
+		.collection('directus_users', (c) => {
+			c.field('id').uuid()
+				.primary();
+
+			c.field('primary_email').string();
+		})
+		.build();
+
+	const accountability = { user: null, roles: [] } as unknown as Accountability;
+
+	vi.mocked(fetchPolicies).mockResolvedValue(['test-policy-1']);
+
+	vi.mocked(fetchPermissions).mockResolvedValue([
+		{
+			policy: 'test-policy-1',
+			collection: 'directus_users',
+			action: 'read',
+			fields: ['*'],
+			permissions: { primary_email: { _eq: 'ada@example.com' } },
+			validation: null,
+			presets: null,
+		},
+	]);
+
+	await expect(processAst(
+		{ ast, action: 'read', accountability },
+		{ schema } as Context,
+	)).rejects.toStrictEqual(new InvalidQueryError({
+		reason: '"primary_email" of "directus_users" is computed after the read,'
+			+ ' so it can\'t be filtered, sorted, grouped or aggregated',
+	}));
+});
+
+test('refuses a permission filter reaching a computed user field', async () => {
+	const ast = {
+		type: 'root',
+		name: 'articles',
+		children: [{ type: 'field', fieldKey: 'id', name: 'id' }],
+	} as unknown as AST;
+
+	const schema = new SchemaBuilder()
+		.collection('articles', (c) => {
+			c.field('id').id();
+			c.field('owner').m2o('directus_users');
+		})
+		.collection('directus_users', (c) => {
+			c.field('id').uuid()
+				.primary();
+
+			c.field('primary_identifier').string();
+		})
+		.build();
+
+	const accountability = { user: null, roles: [] } as unknown as Accountability;
+
+	vi.mocked(fetchPolicies).mockResolvedValue(['test-policy-1']);
+
+	vi.mocked(fetchPermissions).mockResolvedValue([
+		{
+			policy: 'test-policy-1',
+			collection: 'articles',
+			action: 'read',
+			fields: ['*'],
+			permissions: {
+				_and: [{ owner: { primary_identifier: { _eq: 'ada' } } }],
+			},
+			validation: null,
+			presets: null,
+		},
+	]);
+
+	await expect(processAst(
+		{ ast, action: 'read', accountability },
+		{ schema } as Context,
+	)).rejects.toStrictEqual(new InvalidQueryError({
+		reason: '"primary_identifier" of "directus_users" is computed after the'
+			+ ' read, so it can\'t be filtered, sorted, grouped or aggregated',
+	}));
 });

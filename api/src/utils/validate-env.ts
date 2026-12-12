@@ -1,8 +1,19 @@
-import { type EnvVarName, useEnv } from '@directus/env';
+import {
+	castEnvVarValue,
+	type EnvVarName,
+	getDefaultType,
+	useEnv,
+} from '@directus/env';
 import { parse as parseBytesConfiguration } from 'bytes';
 import { validateHeaderName } from 'node:http';
+import { listAuthProtocolNames } from '../auth/protocol-registry.js';
+import {
+	findAuthProviderPreset,
+	listAuthProviderPresetNames,
+} from '../auth/provider-presets.js';
 import { useLogger } from '../logger/index.js';
 import { getMilliseconds } from './get-milliseconds.js';
+import { listAuthProviderNames } from './list-auth-provider-names.js';
 import {
 	allowedOutOfScopeFeatures,
 	OUT_OF_SCOPE_FEATURE_ISSUES,
@@ -213,6 +224,9 @@ export function validateHeaderNameEnv(key: EnvVarName): void {
 const UNREAD_VARIABLE_ADVICE: Record<string, string> = {
 	EXTENSIONS_PATH: 'extensions load only as the dependencies of the'
 		+ ' package.json in PACKAGE_FILE_LOCATION. Unset it.',
+	AUTH_DISABLE_DEFAULT: 'leave "email" out of AUTH_PROVIDERS. Unset it.',
+	AUTH_DEFAULT_ALLOW_PUBLIC_REGISTRATION:
+		'rename it AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION.',
 };
 
 /**
@@ -295,8 +309,214 @@ export function validateMarketplaceEnabledEnv(): void {
 	}
 }
 
-/** The out-of-scope features an `AUTH_<NAME>_DRIVER` turns on, by its value. */
-const OUT_OF_SCOPE_AUTH_DRIVERS = ['ldap', 'oauth2', 'openid', 'saml'];
+/**
+ * Refuse the auth variables of a deployment configured for upstream's names, at
+ * boot like {@link validateDurationEnv}: `default` in `AUTH_PROVIDERS`, an
+ * `AUTH_<P>_DRIVER`, a `local` protocol, and an `email` provider on another
+ * protocol than `password`. `email` is spelled out: `constants.ts` reads the
+ * env as it loads.
+ *
+ * Point 51 A: reads the env as set, so it runs before the database check; the
+ * refusals a preset or a protocol extension decides wait for
+ * {@link validateAuthProtocolsEnv}.
+ */
+export function validateAuthProvidersEnv(): void {
+	const env: Record<string, unknown> = useEnv(); // per-provider protocol names
+	const refusalMessages: string[] = [];
+
+	for (const providerName of listAuthProviderNames()) {
+		// Upstream's password login, renamed `email`
+		if (providerName === 'default') {
+			refusalMessages.push(
+				`${JSON.stringify('AUTH_PROVIDERS')} lists ${JSON.stringify(providerName)},`
+					+ ' which this build does not read: the password login is'
+					+ ` ${JSON.stringify('email')}.`,
+			);
+
+			continue;
+		}
+
+		const oldEnvVarName = `AUTH_${providerName.toUpperCase()}_DRIVER`;
+		const protocolEnvVarName = `AUTH_${providerName.toUpperCase()}_PROTOCOL`;
+
+		// Upstream's `AUTH_<P>_DRIVER`, renamed `AUTH_<P>_PROTOCOL`
+		if (env[oldEnvVarName] !== undefined) {
+			refusalMessages.push(
+				`${JSON.stringify(oldEnvVarName)} is now`
+					+ ` ${JSON.stringify(protocolEnvVarName)},`
+					+ ' rename it.',
+			);
+		}
+
+		const emailRefusal = describeEmailProtocolRefusal(
+			providerName,
+			env[protocolEnvVarName],
+		);
+
+		// Upstream's `local` protocol, renamed `password`
+		if (env[protocolEnvVarName] === 'local') {
+			refusalMessages.push(
+				`${JSON.stringify(protocolEnvVarName)} is`
+					+ ` ${JSON.stringify('local')}: the protocol is now`
+					+ ` ${JSON.stringify('password')}, rename it.`,
+			);
+		}
+		else if (emailRefusal !== null) {
+			refusalMessages.push(emailRefusal);
+		}
+	}
+
+	exitOnRefusals(refusalMessages);
+}
+
+/**
+ * Sets first the variables of each `AUTH_<P>_PRESET` the env leaves unset
+ * (rule 7 A), then refuses a preset no extension registered, a provider with
+ * no protocol, and a protocol no extension registered (rule 30 A).
+ *
+ * Point 51 A: runs once the extensions registered their presets and protocols.
+ */
+export function validateAuthProtocolsEnv(): void {
+	const env: Record<string, unknown> = useEnv(); // per-provider protocol names
+	const refusalMessages: string[] = [];
+
+	for (const providerName of listAuthProviderNames()) {
+		const presetRefusal = applyAuthProviderPreset(env, providerName);
+
+		if (presetRefusal !== null) {
+			refusalMessages.push(presetRefusal);
+
+			continue;
+		}
+
+		const protocolEnvVarName = `AUTH_${providerName.toUpperCase()}_PROTOCOL`;
+		const protocolName = env[protocolEnvVarName];
+		const presetName = env[`AUTH_${providerName.toUpperCase()}_PRESET`];
+
+		// Rule 7 A: the preset may set it too
+		if (!protocolName && presetName === undefined) {
+			refusalMessages.push(
+				`AUTH_PROVIDERS lists ${JSON.stringify(providerName)}, but`
+					+ ` ${JSON.stringify(protocolEnvVarName)} is not set.`,
+			);
+		}
+		// Rule 61 B: an empty variable would hide the preset's protocol
+		else if (protocolName === '') {
+			refusalMessages.push(
+				`${JSON.stringify(protocolEnvVarName)} is empty: unset it to take`
+					+ ` the protocol of its preset ${JSON.stringify(presetName)}.`,
+			);
+		}
+		else if (!protocolName) {
+			refusalMessages.push(
+				`AUTH_PROVIDERS lists ${JSON.stringify(providerName)}, but neither`
+					+ ` ${JSON.stringify(protocolEnvVarName)} nor its preset`
+					+ ` ${JSON.stringify(presetName)} is set to a protocol.`,
+			);
+		}
+		else if (!listAuthProtocolNames().includes(String(protocolName))) {
+			refusalMessages.push(
+				`${JSON.stringify(protocolEnvVarName)} is ${JSON.stringify(protocolName)},`
+					+ ' which no protocol is: use one of'
+					+ ` ${quoteNames([...listAuthProtocolNames()].sort())}.`,
+			);
+		}
+		else {
+			// A preset's protocol, the env's one passed validateAuthProvidersEnv
+			const emailRefusal = describeEmailProtocolRefusal(
+				providerName,
+				protocolName,
+			);
+
+			if (emailRefusal !== null) {
+				refusalMessages.push(emailRefusal);
+			}
+		}
+	}
+
+	exitOnRefusals(refusalMessages);
+}
+
+/** The refusal of an `email` provider on another protocol than `password` */
+function describeEmailProtocolRefusal(
+	providerName: string,
+	protocolName: unknown,
+): string | null {
+	if (
+		providerName !== 'email'
+		|| protocolName === undefined
+		|| protocolName === 'password'
+	) {
+		return null;
+	}
+
+	return `${JSON.stringify('AUTH_EMAIL_PROTOCOL')}`
+		+ ` is ${JSON.stringify(protocolName)},`
+		+ ' which is not "password": the "email" provider logs in with a'
+		+ ' password.';
+}
+
+function exitOnRefusals(refusalMessages: string[]): void {
+	if (refusalMessages.length === 0) {
+		return;
+	}
+
+	for (const refusalMessage of refusalMessages) {
+		useLogger().error(refusalMessage);
+	}
+
+	process.exit(1);
+}
+
+/**
+ * Sets each variable of the preset `AUTH_<P>_PRESET` names that the env leaves
+ * unset (rule 7 A): the refusal of a name no extension registered, else null.
+ */
+// eslint-disable-next-line local/no-single-caller-function -- names rule 7 A
+function applyAuthProviderPreset(
+	env: Record<string, unknown>,
+	providerName: string,
+): string | null {
+	const envVarPrefix = `AUTH_${providerName.toUpperCase()}_`;
+	const presetEnvVarName = `${envVarPrefix}PRESET`;
+	const presetName = env[presetEnvVarName];
+
+	if (presetName === undefined) {
+		return null;
+	}
+
+	const presetVars = findAuthProviderPreset(String(presetName));
+
+	if (presetVars === undefined) {
+		const presetNames = listAuthProviderPresetNames();
+
+		const presetHint = presetNames.length === 0
+			? 'no extension brings one'
+			: `use one of ${quoteNames(presetNames)}`;
+
+		return `${JSON.stringify(presetEnvVarName)} is ${JSON.stringify(presetName)},`
+			+ ` which no preset is: ${presetHint}.`;
+	}
+
+	for (const [presetVarSuffix, presetValue] of Object.entries(presetVars)) {
+		const presetEnvVarFullName = `${envVarPrefix}${presetVarSuffix}`;
+
+		// The env wins over the preset
+		if (env[presetEnvVarFullName] !== undefined) {
+			continue;
+		}
+
+		// Rule 62 A: a preset's string casts the way the env's own does
+		env[presetEnvVarFullName] = typeof presetValue === 'string'
+			? castEnvVarValue(presetValue, getDefaultType(presetEnvVarFullName))
+			: presetValue;
+	}
+
+	return null;
+}
+
+/** The out-of-scope features an `AUTH_<NAME>_PROTOCOL` turns on, by its value. */
+const OUT_OF_SCOPE_AUTH_PROTOCOLS = ['ldap', 'saml'];
 
 /**
  * Refuse a deployment turning on an out-of-scope feature it did not name in
@@ -306,7 +526,7 @@ const OUT_OF_SCOPE_AUTH_DRIVERS = ['ldap', 'oauth2', 'openid', 'saml'];
  * half done, and keeps the refusal in one place blackbox can test.
  */
 export function validateOutOfScopeFeaturesEnv(): void {
-	const env: Record<string, unknown> = useEnv(); // per-provider driver names
+	const env: Record<string, unknown> = useEnv(); // per-provider protocol names
 	const knownFeatureNames = Object.keys(OUT_OF_SCOPE_FEATURE_ISSUES);
 
 	const allowedFeatureNames = allowedOutOfScopeFeatures();
@@ -325,23 +545,16 @@ export function validateOutOfScopeFeaturesEnv(): void {
 		featureName: string;
 	}[] = [];
 
-	for (const providerName of String(env['AUTH_PROVIDERS'] ?? '').split(',')) {
-		const trimmedProviderName = providerName.trim();
+	for (const providerName of listAuthProviderNames()) {
+		const protocolEnvVarName = `AUTH_${providerName.toUpperCase()}_PROTOCOL`;
 
-		if (trimmedProviderName === '') {
-			continue;
-		}
+		const protocolName = String(env[protocolEnvVarName]);
 
-		const driverEnvVarName
-			= `AUTH_${trimmedProviderName.toUpperCase()}_DRIVER`;
-
-		const driverName = String(env[driverEnvVarName]);
-
-		if (OUT_OF_SCOPE_AUTH_DRIVERS.includes(driverName)) {
+		if (OUT_OF_SCOPE_AUTH_PROTOCOLS.includes(protocolName)) {
 			usedFeatures.push({
-				envVarName: driverEnvVarName,
-				envVarValue: driverName,
-				featureName: driverName,
+				envVarName: protocolEnvVarName,
+				envVarValue: protocolName,
+				featureName: protocolName,
 			});
 		}
 	}
@@ -389,4 +602,9 @@ export function validateOutOfScopeFeaturesEnv(): void {
 	}
 
 	process.exit(1);
+}
+
+/** `"a", "b"`: the names a refusal offers */
+function quoteNames(offeredNames: string[]): string {
+	return offeredNames.map((offeredName) => JSON.stringify(offeredName)).join(', ');
 }

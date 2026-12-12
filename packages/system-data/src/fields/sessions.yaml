@@ -17,3 +17,7 @@ fields:
     width: half
   - field: next_token
     width: half
+  - field: identity
+    width: half
+  - field: last_reauthentication
+    width: half

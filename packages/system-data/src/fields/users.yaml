@@ -13,12 +13,6 @@ fields:
       iconRight: account_circle
     width: half
 
-  - field: email
-    interface: input
-    options:
-      iconRight: email
-    width: half
-
   - field: password
     special:
       - hash
@@ -230,19 +224,33 @@ fields:
     display_options:
       relative: true
 
-  - field: provider
-    width: half
-    interface: select-dropdown
+  - field: emails
+    special:
+      - o2m
+    interface: list-o2m
     options:
-      choices:
-        - text: $t:default_provider
-          value: default
+      template: '{{address}}'
+    width: full
 
-  - field: external_identifier
-    width: half
+  - field: identities
+    special:
+      - o2m
+    interface: list-o2m
     options:
-      iconRight: account_circle
-    interface: input
+      template: '{{kind}}: {{value}}'
+    width: full
 
-  - field: auth_data
+  # 103 A: no column, computed at read time from the emails and identities
+  - field: primary_email
+    special:
+      - alias
+    readonly: true
     hidden: true
+    width: half
+
+  - field: primary_identifier
+    special:
+      - alias
+    readonly: true
+    hidden: true
+    width: half

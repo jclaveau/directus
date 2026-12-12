@@ -81,7 +81,7 @@ const ENTRIES = [
 		method: 'GET',
 		path: '/items/articles',
 		collection: 'articles',
-		user: { id: 'u1', email: 'ann@corp.io' },
+		user: { id: 'u1', email: 'ann@corp.io', name: 'ann@corp.io' },
 		query: '{"limit":5}',
 		url: '/items/articles?limit=5',
 		size: 2048,

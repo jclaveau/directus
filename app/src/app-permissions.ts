@@ -119,7 +119,6 @@ export const appRecommendedPermissions: Partial<Permission>[] = [
 		fields: [
 			'first_name',
 			'last_name',
-			'email',
 			'password',
 			'location',
 			'title',

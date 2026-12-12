@@ -10,6 +10,10 @@
 		"timings": "node setup/timings-summary.mjs"
 	},
 	"dependencies": {
+		"@scalabus/auth-protocol-ldap": "workspace:*",
+		"@scalabus/auth-protocol-oauth2": "workspace:*",
+		"@scalabus/auth-protocol-openid": "workspace:*",
+		"@scalabus/auth-protocol-saml": "workspace:*",
 		"blackbox-extensions": "link:./extensions",
 		"code-entries-probe": "link:./extensions/code-entries-probe",
 		"extension-settings-probe": "link:./extensions/extension-settings-probe"

@@ -1,16 +1,23 @@
 import { InvalidPayloadError } from '@directus/errors';
-import type { AbstractServiceOptions, PrimaryKey } from '@directus/types';
+import type {
+	AbstractServiceOptions,
+	PrimaryKey,
+	SchemaOverview,
+} from '@directus/types';
 import type { Knex } from 'knex';
 import { authenticator } from 'otplib';
 import getDatabase from '../database/index.js';
 import { ItemsService } from './items.js';
+import { UserEmailsService } from './user-emails.js';
 
 export class TFAService {
 	knex: Knex;
+	schema: SchemaOverview;
 	itemsService: ItemsService;
 
 	constructor(options: AbstractServiceOptions) {
 		this.knex = options.knex || getDatabase();
+		this.schema = options.schema;
 		this.itemsService = new ItemsService('directus_users', options);
 	}
 
@@ -29,13 +36,22 @@ export class TFAService {
 	}
 
 	async generateTFA(key: PrimaryKey): Promise<Record<string, string>> {
-		const user = await this.knex.select('email', 'tfa_secret').from('directus_users').where({ id: key }).first();
+		const user = await this.knex
+			.select('tfa_secret')
+			.from('directus_users')
+			.where({ id: key })
+			.first();
+
+		const userEmail = await new UserEmailsService({
+			knex: this.knex,
+			schema: this.schema,
+		}).readPrimaryAddress(String(key));
 
 		if (user?.tfa_secret !== null) {
 			throw new InvalidPayloadError({ reason: 'TFA Secret is already set for this user' });
 		}
 
-		if (!user?.email) {
+		if (!userEmail) {
 			throw new InvalidPayloadError({ reason: 'User must have a valid email to enable TFA' });
 		}
 
@@ -44,7 +60,11 @@ export class TFAService {
 
 		return {
 			secret,
-			url: authenticator.keyuri(user.email, project?.project_name || 'Directus', secret),
+			url: authenticator.keyuri(
+				userEmail,
+				project?.project_name || 'Directus',
+				secret,
+			),
 		};
 	}
 

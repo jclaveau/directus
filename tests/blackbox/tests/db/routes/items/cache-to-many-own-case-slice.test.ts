@@ -156,6 +156,8 @@ describe(oneLine`
 					.send({
 						first_name: name,
 						token,
+						password: 'user-password',
+						emails: [{ address: `${token}@example.com` }],
 						policies: {
 							create: [{
 								policy: {

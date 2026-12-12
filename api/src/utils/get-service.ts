@@ -3,6 +3,7 @@ import type { AbstractServiceOptions } from '@directus/types';
 import {
 	AccessService,
 	ActivityService,
+	AuthEventsService,
 	CommentsService,
 	DashboardsService,
 	FilesService,
@@ -20,10 +21,15 @@ import {
 	SettingsService,
 	SharesService,
 	TranslationsService,
+	UserEmailsService,
+	UserIdentitiesService,
 	UsersService,
 	VersionsService,
 	WebhooksService,
 } from '../services/index.js';
+import { AUTH_EVENTS_COLLECTION } from '../services/auth-events.js';
+import { EMAILS_COLLECTION } from '../auth/utils/user-emails.js';
+import { IDENTITIES_COLLECTION } from '../auth/utils/user-identities.js';
 
 /**
  * Select the correct service for the given collection. This allows the individual services to run
@@ -35,6 +41,8 @@ export function getService(collection: string, opts: AbstractServiceOptions): It
 			return new AccessService(opts);
 		case 'directus_activity':
 			return new ActivityService(opts);
+		case AUTH_EVENTS_COLLECTION:
+			return new AuthEventsService(opts);
 		case 'directus_comments':
 			return new CommentsService(opts);
 		case 'directus_dashboards':
@@ -69,6 +77,10 @@ export function getService(collection: string, opts: AbstractServiceOptions): It
 			return new TranslationsService(opts);
 		case 'directus_users':
 			return new UsersService(opts);
+		case EMAILS_COLLECTION:
+			return new UserEmailsService(opts);
+		case IDENTITIES_COLLECTION:
+			return new UserIdentitiesService(opts);
 		case 'directus_versions':
 			return new VersionsService(opts);
 		case 'directus_webhooks':

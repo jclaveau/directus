@@ -3,6 +3,7 @@ import api from '@/api';
 import { useExtension } from '@/composables/use-extension';
 import { useCollectionPermissions } from '@/composables/use-permissions';
 import { usePreset } from '@/composables/use-preset';
+import { EMAIL_AUTH_PROVIDER } from '@/constants';
 import { useServerStore } from '@/stores/server';
 import { unexpectedError } from '@/utils/unexpected-error';
 import DrawerBatch from '@/views/private/components/drawer-batch.vue';
@@ -66,7 +67,13 @@ const {
 const { readAllowed: rolesReadAllowed } = useCollectionPermissions('directus_roles');
 
 const canInviteUsers = computed(() => {
-	if (serverStore.auth.disableDefault === true) return false;
+	const isEmailProviderListed = serverStore.auth.providers.some((provider) => {
+		return provider.name === EMAIL_AUTH_PROVIDER;
+	});
+
+	if (isEmailProviderListed === false) {
+		return false;
+	}
 
 	return createAllowed.value && rolesReadAllowed.value;
 });

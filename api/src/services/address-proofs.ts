@@ -1,0 +1,462 @@
+import { useEnv } from '@directus/env';
+import {
+	ForbiddenError,
+	InvalidCredentialsError,
+	InvalidPayloadError,
+	ServiceUnavailableError,
+} from '@directus/errors';
+import type {
+	AbstractServiceOptions,
+	Accountability,
+	SchemaOverview,
+} from '@directus/types';
+import type { Knex } from 'knex';
+import { AccountLoginRequiredError } from '../auth/utils/address-errors.js';
+import { spendAddressMail } from '../auth/utils/address-mail-limiter.js';
+import {
+	listAccountProviders,
+	readAddressVerification,
+	readPendingAddress,
+	signAddressVerification,
+} from '../auth/utils/address-tokens.js';
+import {
+	claimHeldAddress,
+	describeHeldAddress,
+	joinPendingIdentity,
+	releaseAddress,
+	writeProvenAddress,
+} from '../auth/utils/proven-addresses.js';
+import { refuseStaleReauthentication } from '../auth/utils/reauthentication.js';
+import {
+	EMAILS_COLLECTION,
+	fetchEmailByAddress,
+} from '../auth/utils/user-emails.js';
+import getDatabase from '../database/index.js';
+import { useLogger } from '../logger/index.js';
+import isUrlAllowed from '../utils/is-url-allowed.js';
+import { transaction } from '../utils/transaction.js';
+import { Url } from '../utils/url.js';
+import { AUTH_EVENTS_COLLECTION, recordAuthEvents } from './auth-events.js';
+import { AuthenticationService } from './authentication.js';
+import { MailService } from './mail/index.js';
+import {
+	EmailHeldByThisAccountError,
+	EmailHeldByAnotherAccountError,
+	refuseInvalidEmails,
+} from './user-emails.js';
+import { readAddressRegistrationOrRefuse, UsersService } from './users.js';
+
+/**
+ * The addresses proven by a mailed link or an SSO login: what adds them to an
+ * account, verifies them there, or moves them off another one.
+ */
+export class AddressProofsService {
+	knex: Knex;
+	schema: SchemaOverview;
+	accountability: Accountability | null;
+
+	constructor(options: AbstractServiceOptions) {
+		this.knex = options.knex ?? getDatabase();
+		this.schema = options.schema;
+		this.accountability = options.accountability ?? null;
+	}
+
+	/**
+	 * 179.1 A: mails a link to the address and writes no row, the click does.
+	 * An address the account holds unverified gets its link again.
+	 *
+	 * @throws ReauthenticationRequiredError on an address new to the session's
+	 * own account
+	 * @throws EmailHeldByThisAccountError on an address verified already
+	 * @throws EmailHeldByAnotherAccountError on one verified by another account
+	 * @throws HitRateLimitError past the account's mail budget
+	 * @throws ServiceUnavailableError when the mail is not sent
+	 */
+	async requestAddress(
+		userId: string,
+		address: string,
+		verificationUrl: string | null,
+	): Promise<void> {
+		refuseUnlistedVerificationUrl(verificationUrl);
+		refuseInvalidEmails([address]);
+
+		const addressRow = await fetchEmailByAddress(this.knex, address);
+
+		// Mailing its link again gives the account nothing new
+		const isOwnUnverifiedAddress = addressRow?.user === userId
+			&& !addressRow.verified;
+
+		if (!isOwnUnverifiedAddress) {
+			await refuseStaleReauthentication(
+				this.knex,
+				this.accountability,
+				[userId],
+			);
+		}
+
+		if (addressRow?.verified) {
+			const HeldEmailError = addressRow.user === userId
+				? EmailHeldByThisAccountError
+				: EmailHeldByAnotherAccountError;
+
+			throw new HeldEmailError({
+				collection: EMAILS_COLLECTION,
+				field: 'address',
+				value: address,
+			});
+		}
+
+		await spendAddressMail(this, userId);
+
+		const token = signAddressVerification({ user: userId, address, flow: 'add' });
+
+		const mailedUrl = verificationUrl === null
+			? new Url(useEnv()['PUBLIC_URL'] as string).addPath('admin', 'verify-email')
+			: new Url(verificationUrl);
+
+		try {
+			await new MailService({
+				schema: this.schema,
+				knex: this.knex,
+				accountability: null,
+			}).send({
+				to: address,
+				subject: 'Verify your email address',
+				template: {
+					name: 'address-verification',
+					data: { url: mailedUrl.setQuery('token', token).toString() },
+				},
+			});
+		}
+		catch (mailError) {
+			useLogger().error(mailError, 'Could not send address verification mail');
+
+			// 151 A: a lost mail is told, the link is the only way on
+			throw new ServiceUnavailableError({
+				service: 'email',
+				reason: 'Could not send the verification mail',
+			});
+		}
+	}
+
+	/**
+	 * 185 A: a mailed link verifies the address for someone who also holds the
+	 * account. Clicking twice succeeds twice (180.1 A).
+	 *
+	 * @throws AccountLoginRequiredError without the account's session or password
+	 * @throws InvalidPayloadError on an address removed since the mail (180.2 A)
+	 * @throws AddressOnOtherAccountError on an address another account holds
+	 */
+	async verifyAddress(token: string, password: string | null): Promise<void> {
+		const { user, address, flow, mailedAt } = readAddressVerification(token);
+
+		await this.refuseForeignAccount(user, password);
+
+		const addressRow = await fetchEmailByAddress(this.knex, address);
+
+		if (addressRow !== undefined && addressRow.user !== user) {
+			if (flow === 'sign-up' || addressRow.verified) {
+				throw await describeHeldAddress(this, addressRow);
+			}
+
+			await this.refuseRemovedAddress(user, address, mailedAt);
+
+			throw await claimHeldAddress(this, addressRow, {
+				moveTo: user,
+				canRegister: false,
+			});
+		}
+
+		if (addressRow === undefined) {
+			await this.refuseRemovedAddress(user, address, mailedAt);
+
+			if (flow === 'sign-up') {
+				throw new InvalidPayloadError({ reason: 'Invalid verification code' });
+			}
+		}
+
+		if (addressRow?.verified) {
+			return;
+		}
+
+		await transaction(this.knex, async (trx) => {
+			const trxContext = { knex: trx, schema: this.schema };
+
+			await writeProvenAddress(trxContext, user, address);
+			await activateRegisteredUser(trxContext, user);
+		});
+	}
+
+	/**
+	 * 173.1 A: the owner of the account holding the address logs in to it. The
+	 * address turns verified, the SSO identity that proved it joins.
+	 *
+	 * @throws AccountLoginRequiredError without the account's session or password
+	 * @throws InvalidPayloadError when no account holds the address any more
+	 */
+	async claimAddress(pending: string, password: string | null): Promise<void> {
+		const { address, identity } = readPendingAddress(pending);
+		const addressRow = await fetchEmailByAddress(this.knex, address);
+
+		if (addressRow === undefined) {
+			throw new InvalidPayloadError({
+				reason: `No account holds ${JSON.stringify(address)} any more`,
+			});
+		}
+
+		await this.refuseForeignAccount(addressRow.user, password);
+
+		if (password === null) {
+			await refuseStaleReauthentication(
+				this.knex,
+				this.accountability,
+				[addressRow.user],
+			);
+		}
+
+		await transaction(this.knex, async (trx) => {
+			const trxContext = { knex: trx, schema: this.schema };
+
+			const addressId = await writeProvenAddress(
+				trxContext,
+				addressRow.user,
+				address,
+			);
+
+			await activateRegisteredUser(trxContext, addressRow.user);
+
+			if (identity === undefined) {
+				return;
+			}
+
+			await joinPendingIdentity(
+				trxContext,
+				addressRow.user,
+				identity,
+				addressId,
+			);
+
+			await recordAuthEvents(trxContext, [{
+				event: 'identity_link',
+				address,
+				to_user: addressRow.user,
+			}]);
+		});
+	}
+
+	/**
+	 * 173.1 A, 187 A: a new account for the one who proved the address. An
+	 * account holding it unverified loses it.
+	 *
+	 * @throws ForbiddenError when public registration is closed
+	 * @throws InvalidPayloadError without a password nor an SSO identity
+	 * @throws AddressOnOtherAccountError when the address was verified since
+	 */
+	async registerAddress(
+		pending: string,
+		password: string | null,
+	): Promise<string> {
+		const { address, identity, canRegister } = readPendingAddress(pending);
+
+		if (!canRegister) {
+			throw new ForbiddenError({ reason: 'Invalid payload' });
+		}
+
+		const registerProvider = identity?.kind.toUpperCase() ?? 'EMAIL';
+
+		const settings = await readAddressRegistrationOrRefuse(
+			this,
+			address,
+			useEnv()[`AUTH_${registerProvider}_ALLOW_PUBLIC_REGISTRATION`],
+		);
+
+		if (identity === undefined && password === null) {
+			throw new InvalidPayloadError({
+				reason: 'A new account without an external provider needs a "password"',
+			});
+		}
+
+		return await transaction(this.knex, async (trx) => {
+			const trxContext = { knex: trx, schema: this.schema };
+			const addressRow = await fetchEmailByAddress(trx, address);
+
+			if (addressRow?.verified) {
+				throw await describeHeldAddress(trxContext, addressRow);
+			}
+
+			if (addressRow !== undefined) {
+				await releaseAddress(trxContext, addressRow);
+			}
+
+			const createdId = await new UsersService(trxContext).createOne({
+				role: settings.public_registration_role,
+				status: 'active',
+				...identity?.account,
+				...password !== null && { password },
+				emails: [{ address, primary: true, verified: true }],
+			}) as string;
+
+			if (identity !== undefined) {
+				const createdRow = await fetchEmailByAddress(trx, address);
+
+				await joinPendingIdentity(
+					trxContext,
+					createdId,
+					identity,
+					createdRow!.id,
+				);
+			}
+
+			await recordAuthEvents(trxContext, [
+				{ event: 'address_register', address, to_user: createdId },
+				...addressRow === undefined
+					? []
+					: [{
+						event: 'address_move' as const,
+						address,
+						from_user: addressRow.user,
+						to_user: createdId,
+					}],
+			]);
+
+			return createdId;
+		});
+	}
+
+	/**
+	 * 173.1 A: the address a link or an add of the session's account proved
+	 * leaves the account holding it unverified.
+	 *
+	 * @throws ForbiddenError on a proof another account asked
+	 * @throws ReauthenticationRequiredError
+	 * @throws AddressOnOtherAccountError when the address was verified since
+	 */
+	async moveAddress(pending: string): Promise<void> {
+		const { address, identity, moveTo } = readPendingAddress(pending);
+
+		if (moveTo === undefined || this.accountability?.user !== moveTo) {
+			throw new ForbiddenError({
+				reason: `Another account asked to add ${JSON.stringify(address)}`,
+			});
+		}
+
+		await refuseStaleReauthentication(this.knex, this.accountability, [moveTo]);
+
+		await transaction(this.knex, async (trx) => {
+			const trxContext = { knex: trx, schema: this.schema };
+			const addressRow = await fetchEmailByAddress(trx, address);
+
+			const isHeldElsewhere = addressRow !== undefined
+				&& addressRow.user !== moveTo;
+
+			if (isHeldElsewhere && addressRow.verified) {
+				throw await describeHeldAddress(trxContext, addressRow);
+			}
+
+			if (isHeldElsewhere) {
+				await releaseAddress(trxContext, addressRow);
+
+				await recordAuthEvents(trxContext, [{
+					event: 'address_move',
+					address,
+					from_user: addressRow.user,
+					to_user: moveTo,
+				}]);
+			}
+
+			const addressId = await writeProvenAddress(trxContext, moveTo, address);
+
+			if (identity !== undefined) {
+				await joinPendingIdentity(trxContext, moveTo, identity, addressId);
+			}
+		});
+	}
+
+	/**
+	 * The request holds the account: its session's, or sends its password.
+	 *
+	 * @throws AccountLoginRequiredError naming the account's providers
+	 * @throws InvalidCredentialsError on a wrong password or a suspended account
+	 */
+	private async refuseForeignAccount(
+		userId: string,
+		password: string | null,
+	): Promise<void> {
+		if (this.accountability?.user === userId) {
+			return;
+		}
+
+		if (password === null) {
+			throw new AccountLoginRequiredError({
+				providers: await listAccountProviders(this.knex, userId),
+			});
+		}
+
+		const accountRow: { status: string } | undefined = await this.knex
+			.select('status')
+			.from('directus_users')
+			.where('id', userId)
+			.first();
+
+		// A registered account waits for this very link to turn active
+		if (!['active', 'unverified'].includes(accountRow?.status ?? '')) {
+			throw new InvalidCredentialsError();
+		}
+
+		await new AuthenticationService({ knex: this.knex, schema: this.schema })
+			.verifyPassword(userId, password);
+	}
+
+	private async refuseRemovedAddress(
+		userId: string,
+		address: string,
+		mailedAt: Date,
+	): Promise<void> {
+		const removedSince = await this.knex
+			.select('id')
+			.from(AUTH_EVENTS_COLLECTION)
+			.where({ event: 'address_remove', from_user: userId })
+			.andWhere('date', '>', mailedAt)
+			.whereRaw('LOWER(??) = LOWER(?)', ['address', address])
+			.first();
+
+		if (removedSince !== undefined) {
+			throw new InvalidPayloadError({
+				reason: `${JSON.stringify(address)} was removed from your account`
+					+ ' after this mail was sent. Add it again to get a new link',
+			});
+		}
+	}
+}
+
+/** Point 132 A: a mail links only to a front-end url the admin listed */
+function refuseUnlistedVerificationUrl(verificationUrl: string | null): void {
+	if (
+		verificationUrl !== null
+		&& isUrlAllowed(
+			verificationUrl,
+			useEnv()['USER_IDENTITY_VERIFY_URL_ALLOW_LIST'],
+		) === false
+	) {
+		throw new InvalidPayloadError({
+			reason: `URL ${JSON.stringify(verificationUrl)} can't be used to`
+				+ ' verify addresses',
+		});
+	}
+}
+
+/** `public_registration_verify_email`: the account waited for its link */
+async function activateRegisteredUser(
+	trxContext: { knex: Knex; schema: SchemaOverview },
+	userId: string,
+): Promise<void> {
+	const unverifiedUser = await trxContext.knex
+		.select('id')
+		.from('directus_users')
+		.where({ id: userId, status: 'unverified' })
+		.first();
+
+	if (unverifiedUser !== undefined) {
+		await new UsersService(trxContext).updateOne(userId, { status: 'active' });
+	}
+}

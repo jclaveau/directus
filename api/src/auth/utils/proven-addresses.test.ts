@@ -1,0 +1,483 @@
+import knex from 'knex';
+import { createTracker, MockClient } from 'knex-mock-client';
+import { afterEach, expect, test, vi } from 'vitest';
+import { recordAuthEvents } from '../../services/auth-events.js';
+import { ItemsService } from '../../services/items.js';
+import { MailService } from '../../services/mail/index.js';
+import { NotificationsService } from '../../services/notifications.js';
+import { listAccountProviders, signPendingAddress } from './address-tokens.js';
+import {
+	claimHeldAddress,
+	describeHeldAddress,
+	joinPendingIdentity,
+	mailLinkedIdentity,
+	releaseAddress,
+	writeProvenAddress,
+} from './proven-addresses.js';
+import { fetchEmailByAddress } from './user-emails.js';
+import { fetchIdentityByKindValue } from './user-identities.js';
+
+const mockedDeps = vi.hoisted(() => {
+	return {
+		logger: { error: vi.fn() },
+		createEmail: vi.fn(),
+		updateEmail: vi.fn(),
+		createIdentity: vi.fn(),
+		updateIdentity: vi.fn(),
+		deleteItem: vi.fn(),
+		sendMail: vi.fn(),
+		createNotification: vi.fn(),
+	};
+});
+
+vi.mock('@directus/env', () => {
+	return {
+		useEnv: () => {
+			return {
+				PUBLIC_URL: 'https://cms.example.com',
+				AUTH_PROVIDERS: ['github', 'google', 'email'],
+				AUTH_EMAIL_PROTOCOL: 'password',
+			};
+		},
+	};
+});
+
+vi.mock('../../logger/index.js', () => {
+	return {
+		useLogger: () => mockedDeps.logger,
+	};
+});
+
+vi.mock('../../services/auth-events.js', () => ({ recordAuthEvents: vi.fn() }));
+
+vi.mock('../../services/items.js', () => {
+	return {
+		ItemsService: vi.fn(function () {
+			return { deleteOne: mockedDeps.deleteItem };
+		}),
+	};
+});
+
+vi.mock('../../services/mail/index.js', () => {
+	return {
+		MailService: vi.fn(function () {
+			return { send: mockedDeps.sendMail };
+		}),
+	};
+});
+
+vi.mock('../../services/notifications.js', () => {
+	return {
+		NotificationsService: vi.fn(function () {
+			return { createOne: mockedDeps.createNotification };
+		}),
+	};
+});
+
+vi.mock('../../services/user-emails.js', () => {
+	return {
+		systemEmailsService: () => {
+			return {
+				createOne: mockedDeps.createEmail,
+				updateOne: mockedDeps.updateEmail,
+			};
+		},
+	};
+});
+
+vi.mock('../../services/user-identities.js', () => {
+	return {
+		systemIdentitiesService: () => {
+			return {
+				createOne: mockedDeps.createIdentity,
+				updateOne: mockedDeps.updateIdentity,
+			};
+		},
+	};
+});
+
+vi.mock('./address-tokens.js', () => {
+	return {
+		listAccountProviders: vi.fn(),
+		signPendingAddress: vi.fn(),
+	};
+});
+
+vi.mock('./user-emails.js', async (importOriginal) => {
+	return {
+		...await importOriginal<object>(),
+		fetchEmailByAddress: vi.fn(),
+	};
+});
+
+vi.mock('./user-identities.js', () => ({ fetchIdentityByKindValue: vi.fn() }));
+
+const mockedKnex = knex.default({ client: MockClient, dialect: 'pg' });
+const knexTracker = createTracker(mockedKnex);
+
+afterEach(() => {
+	knexTracker.reset();
+	vi.resetAllMocks();
+});
+
+test('writeProvenAddress adds an unknown address verified', async () => {
+	vi.mocked(fetchEmailByAddress).mockResolvedValueOnce(undefined);
+	mockedDeps.createEmail.mockResolvedValueOnce('email-1');
+
+	expect(await writeProvenAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		'ann',
+		'ann@example.com',
+	)).toBe('email-1');
+
+	expect(mockedDeps.createEmail.mock.calls).toStrictEqual([
+		[{ user: 'ann', address: 'ann@example.com', verified: true }],
+	]);
+});
+
+test('writeProvenAddress verifies an address of the account', async () => {
+	vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+		id: 'email-1',
+		user: 'ann',
+		address: 'ann@example.com',
+		verified: false,
+	} as any);
+
+	expect(await writeProvenAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		'ann',
+		'ann@example.com',
+	)).toBe('email-1');
+
+	expect(mockedDeps.updateEmail.mock.calls).toStrictEqual([
+		['email-1', { verified: true }],
+	]);
+});
+
+test('writeProvenAddress writes nothing on a verified address', async () => {
+	vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+		id: 'email-1',
+		user: 'ann',
+		address: 'ann@example.com',
+		verified: true,
+	} as any);
+
+	expect(await writeProvenAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		'ann',
+		'ann@example.com',
+	)).toBe('email-1');
+
+	expect(mockedDeps.createEmail).not.toHaveBeenCalled();
+	expect(mockedDeps.updateEmail).not.toHaveBeenCalled();
+});
+
+test('writeProvenAddress refuses an address of another account', async () => {
+	vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+		id: 'email-1',
+		user: 'bob',
+		address: 'ann@example.com',
+		verified: false,
+	} as any);
+
+	vi.mocked(listAccountProviders).mockResolvedValueOnce(['google']);
+
+	await expect(writeProvenAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		'ann',
+		'ann@example.com',
+	)).rejects.toMatchObject({
+		code: 'ADDRESS_ON_OTHER_ACCOUNT',
+		status: 409,
+		message: 'Another account uses "ann@example.com". Log in to it with Google.',
+		extensions: { address: 'ann@example.com', providers: ['google'] },
+	});
+
+	expect(vi.mocked(listAccountProviders).mock.calls).toStrictEqual([
+		[mockedKnex, 'bob'],
+	]);
+
+	expect(mockedDeps.updateEmail).not.toHaveBeenCalled();
+});
+
+test('describeHeldAddress offers nothing to pend (180.1 A)', async () => {
+	vi.mocked(listAccountProviders).mockResolvedValueOnce([]);
+
+	expect(await describeHeldAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{ id: 'email-1', user: 'bob', address: 'ann@example.com' } as any,
+	)).toMatchObject({
+		code: 'ADDRESS_ON_OTHER_ACCOUNT',
+		status: 409,
+		message: 'Another account uses "ann@example.com".',
+		extensions: { address: 'ann@example.com', providers: [] },
+	});
+
+	expect(recordAuthEvents).not.toHaveBeenCalled();
+});
+
+test('claimHeldAddress logs the claim and pends the SSO proof', async () => {
+	vi.mocked(listAccountProviders).mockResolvedValueOnce(['email']);
+	vi.mocked(signPendingAddress).mockReturnValueOnce('pending-token');
+
+	const claimError: any = await claimHeldAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{ id: 'email-1', user: 'bob', address: 'ann@example.com' } as any,
+		{ canRegister: true, identity: { kind: 'github', value: 'ann-sub' } },
+	);
+
+	expect(claimError.message).toBe(
+		'"ann@example.com" is on another account. Log in to it to add GitHub there, or'
+		+ ' open a new account.',
+	);
+
+	expect(claimError.extensions).toStrictEqual({
+		address: 'ann@example.com',
+		providers: ['email'],
+		canRegister: true,
+		pending: 'pending-token',
+		provider: 'github',
+	});
+
+	expect(vi.mocked(signPendingAddress).mock.calls).toStrictEqual([[
+		{
+			address: 'ann@example.com',
+			providers: ['email'],
+			canRegister: true,
+			identity: { kind: 'github', value: 'ann-sub' },
+		},
+		'5m',
+	]]);
+
+	expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
+		{ knex: mockedKnex, schema: 'schema' },
+		[{
+			event: 'address_claim',
+			address: 'ann@example.com',
+			from_user: 'bob',
+		}],
+	]]);
+});
+
+test('claimHeldAddress names no provider for a mailbox proof', async () => {
+	vi.mocked(listAccountProviders).mockResolvedValueOnce(['email']);
+	vi.mocked(signPendingAddress).mockReturnValueOnce('pending-token');
+
+	const claimError: any = await claimHeldAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{ id: 'email-1', user: 'bob', address: 'ann@example.com' } as any,
+		{ canRegister: false, moveTo: 'ann' },
+	);
+
+	expect(claimError.message).toBe(
+		'"ann@example.com" is on another account. Log in to it.',
+	);
+
+	expect(claimError.extensions).toStrictEqual({
+		address: 'ann@example.com',
+		providers: ['email'],
+		canRegister: false,
+		pending: 'pending-token',
+	});
+});
+
+test('releaseAddress hands the primary to the next address', async () => {
+	knexTracker.on.select('directus_user_emails').response({ id: 'email-2' });
+
+	await releaseAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			id: 'email-1',
+			user: 'bob',
+			address: 'ann@example.com',
+			primary: true,
+		} as any,
+	);
+
+	expect(vi.mocked(ItemsService).mock.calls).toStrictEqual([[
+		'directus_user_emails',
+		{ knex: mockedKnex, schema: 'schema', accountability: null },
+	]]);
+
+	expect(mockedDeps.deleteItem.mock.calls).toStrictEqual([['email-1']]);
+
+	expect(knexTracker.history.select[0]!.sql).toBe(
+		'select "id" from "directus_user_emails" where "user" = $1'
+		+ ' order by "verified" desc, "date_created" asc, "id" asc limit $2',
+	);
+
+	expect(knexTracker.history.select[0]!.bindings).toStrictEqual(['bob', 1]);
+
+	expect(mockedDeps.updateEmail.mock.calls).toStrictEqual([
+		['email-2', { primary: true }],
+	]);
+
+	expect(vi.mocked(NotificationsService).mock.calls).toStrictEqual([
+		[{ knex: mockedKnex, schema: 'schema', accountability: null }],
+	]);
+
+	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
+		recipient: 'bob',
+		subject: 'ann@example.com left your account',
+		message: 'The owner of ann@example.com proved it is theirs: it moved to'
+			+ ' their account. Yours keeps everything else.',
+	}]]);
+});
+
+test('releaseAddress leaves an account without address (175 A)', async () => {
+	knexTracker.on.select('directus_user_emails').response(undefined);
+
+	await releaseAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			id: 'email-1',
+			user: 'bob',
+			address: 'ann@example.com',
+			primary: true,
+		} as any,
+	);
+
+	expect(mockedDeps.updateEmail).not.toHaveBeenCalled();
+	expect(mockedDeps.createNotification).toHaveBeenCalledTimes(1);
+});
+
+test('releaseAddress keeps the primary of a secondary address', async () => {
+	await releaseAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			id: 'email-1',
+			user: 'bob',
+			address: 'ann@example.com',
+			primary: false,
+		} as any,
+	);
+
+	expect(mockedDeps.deleteItem.mock.calls).toStrictEqual([['email-1']]);
+	expect(knexTracker.history.select).toStrictEqual([]);
+	expect(mockedDeps.updateEmail).not.toHaveBeenCalled();
+	expect(mockedDeps.createNotification).toHaveBeenCalledTimes(1);
+});
+
+test('joinPendingIdentity points a known identity at its address', async () => {
+	vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+		id: 'identity-1',
+		user: 'ann',
+	} as any);
+
+	await joinPendingIdentity(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		'ann',
+		{ kind: 'github', value: 'ann-sub' },
+		'email-1',
+	);
+
+	expect(vi.mocked(fetchIdentityByKindValue).mock.calls).toStrictEqual([
+		[mockedKnex, 'github', 'ann-sub'],
+	]);
+
+	expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([
+		['identity-1', { email: 'email-1' }],
+	]);
+
+	expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+});
+
+test.each([undefined, { id: 'identity-1', user: 'bob' }])(
+	'joinPendingIdentity creates the identity over %j',
+	async (knownIdentity) => {
+		vi.mocked(fetchIdentityByKindValue)
+			.mockResolvedValueOnce(knownIdentity as any);
+
+		await joinPendingIdentity(
+			{ knex: mockedKnex, schema: 'schema' } as any,
+			'ann',
+			{ kind: 'github', value: 'ann-sub', account: { first_name: 'Ann' } },
+			'email-1',
+		);
+
+		expect(mockedDeps.createIdentity.mock.calls).toStrictEqual([[{
+			user: 'ann',
+			kind: 'github',
+			value: 'ann-sub',
+			email: 'email-1',
+		}]]);
+
+		expect(mockedDeps.updateIdentity).not.toHaveBeenCalled();
+	},
+);
+
+test('mailLinkedIdentity tells the other verified addresses', async () => {
+	knexTracker.on.select('directus_user_emails').response([
+		{ address: 'ann@home.test' },
+		{ address: 'ann@work.test' },
+	]);
+
+	mockedDeps.sendMail.mockResolvedValueOnce(undefined);
+
+	await mailLinkedIdentity(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		'ann',
+		{ provider: 'github', address: 'ann@example.com' },
+	);
+
+	expect(knexTracker.history.select[0]!.sql).toBe(
+		'select "address" from "directus_user_emails"'
+		+ ' where "user" = $1 and "verified" = $2'
+		+ ' and LOWER("address") <> LOWER($3)',
+	);
+
+	expect(knexTracker.history.select[0]!.bindings).toStrictEqual([
+		'ann',
+		true,
+		'ann@example.com',
+	]);
+
+	expect(vi.mocked(MailService).mock.calls).toStrictEqual([
+		[{ knex: mockedKnex, schema: 'schema', accountability: null }],
+	]);
+
+	expect(mockedDeps.sendMail.mock.calls).toStrictEqual([[{
+		to: ['ann@home.test', 'ann@work.test'],
+		subject: 'GitHub now logs in to your account',
+		template: {
+			name: 'identity-linked',
+			data: {
+				url: 'https://cms.example.com/admin/users/ann',
+				provider: 'GitHub',
+				email: 'ann@example.com',
+			},
+		},
+	}]]);
+});
+
+test('mailLinkedIdentity mails nobody without another address', async () => {
+	knexTracker.on.select('directus_user_emails').response([]);
+
+	await mailLinkedIdentity(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		'ann',
+		{ provider: 'github', address: 'ann@example.com' },
+	);
+
+	expect(MailService).not.toHaveBeenCalled();
+});
+
+test('mailLinkedIdentity logs a mail that fails', async () => {
+	knexTracker.on.select('directus_user_emails').response([
+		{ address: 'ann@home.test' },
+	]);
+
+	mockedDeps.sendMail.mockRejectedValueOnce(new Error('smtp down'));
+
+	await mailLinkedIdentity(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		'ann',
+		{ provider: 'github', address: 'ann@example.com' },
+	);
+
+	await vi.waitFor(() => {
+		expect(mockedDeps.logger.error.mock.calls).toStrictEqual([
+			[new Error('smtp down'), 'Could not send the linked identity mail'],
+		]);
+	});
+});

@@ -13,7 +13,10 @@ import { registerAuthProviders } from './auth.js';
 import accessRouter from './controllers/access.js';
 import activityRouter from './controllers/activity.js';
 import assetsRouter from './controllers/assets.js';
-import authRouter from './controllers/auth.js';
+import authRouter, {
+	mountLoginRouters,
+	mountReauthenticateRouters,
+} from './controllers/auth.js';
 import collectionsRouter from './controllers/collections.js';
 import commentsRouter from './controllers/comments.js';
 import dashboardsRouter from './controllers/dashboards.js';
@@ -33,6 +36,7 @@ import permissionsRouter from './controllers/permissions.js';
 import policiesRouter from './controllers/policies.js';
 import presetsRouter from './controllers/presets.js';
 import relationsRouter from './controllers/relations.js';
+import authEventsRouter from './controllers/auth-events.js';
 import revisionsRouter from './controllers/revisions.js';
 import rolesRouter from './controllers/roles.js';
 import schemaRouter from './controllers/schema.js';
@@ -42,7 +46,7 @@ import sharesRouter from './controllers/shares.js';
 import systemMcpRouter from './controllers/system-mcp.js';
 import translationsRouter from './controllers/translations.js';
 import tusRouter from './controllers/tus.js';
-import usersRouter from './controllers/users.js';
+import usersRouter, { mountLinkAndRegisterRouters } from './controllers/users.js';
 import utilsRouter from './controllers/utils.js';
 import versionsRouter from './controllers/versions.js';
 import webhooksRouter from './controllers/webhooks.js';
@@ -68,6 +72,8 @@ import {
 	validateDurationEnv,
 	validateHeaderNameEnv,
 	validateUnreadEnv,
+	validateAuthProtocolsEnv,
+	validateAuthProvidersEnv,
 	validateAutoMigrateEnv,
 	validateMarketplaceEnabledEnv,
 	validateOutOfScopeFeaturesEnv,
@@ -134,7 +140,11 @@ export default async function createApp(): Promise<express.Application> {
 
 	// Ending the process after the listen would pass the deployment's healthcheck
 	// and crash-loop behind it.
-	validateDurationEnv(['CACHE_SCOPED_DEPLOY_FILL_PAUSE_MAX']);
+	validateDurationEnv([
+		'CACHE_SCOPED_DEPLOY_FILL_PAUSE_MAX',
+		'REAUTHENTICATION_TTL',
+	]);
+
 	validateCountEnv(['CACHE_SCOPED_MAX_ON_DELETE_ROWS']);
 	validateChoiceEnv('DEFAULT_MUTATION_BATCHING', MutationBatchingModes);
 	validateCacheSettingsEnv();
@@ -142,6 +152,7 @@ export default async function createApp(): Promise<express.Application> {
 	validateAutoMigrateEnv();
 	validateMarketplaceEnabledEnv();
 	validateOutOfScopeFeaturesEnv();
+	validateAuthProvidersEnv();
 
 	await validateDatabaseConnection();
 
@@ -174,12 +185,20 @@ export default async function createApp(): Promise<express.Application> {
 	assertScopedCacheStoreSupported();
 	warnFullPurgeDeprecated();
 
-	await registerAuthProviders();
-
 	const extensionManager = getExtensionManager();
 	const flowManager = getFlowManager();
 
 	await extensionManager.initialize();
+
+	// After the extensions, whose bundles register the presets (rule 7 A) and
+	// the protocols (point 50 A); point 52 A: a preset's protocol is checked too
+	validateAuthProtocolsEnv();
+	validateOutOfScopeFeaturesEnv();
+	await registerAuthProviders();
+	mountLoginRouters();
+	mountReauthenticateRouters();
+	mountLinkAndRegisterRouters();
+
 	await flowManager.initialize();
 
 	// Extensions + core loaded; heal a redis cache left stale by a code-only deploy.
@@ -442,6 +461,7 @@ export default async function createApp(): Promise<express.Application> {
 		'/presets': presetsRouter,
 		'/translations': translationsRouter,
 		'/relations': relationsRouter,
+		'/auth-events': authEventsRouter,
 		'/revisions': revisionsRouter,
 		'/roles': rolesRouter,
 		'/schema': schemaRouter,

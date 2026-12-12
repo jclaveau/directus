@@ -1,0 +1,273 @@
+Feature: An SSO login brings the address its provider verified
+
+  - The instance trusts two providers the file starts, both telling a verified
+    address in `email_verified`. `mockopenid` ("Mock OpenID") refuses a login
+    without one, the default; `mockoauth` ("Mock OAuth",
+    REQUIRE_VERIFIED_EMAIL false) lets it in with no address (181 A). Both
+    rules hold for the login of an account they know (181.1 A, 181.2 A).
+  - A `login: <provider>` row walks the code flow from `/auth/login/<provider>`,
+    a `register: <provider>` row from `/users/register/<provider>`, the provider
+    answering `profile`. `remember_pending: name` keeps the `pending` proof of
+    the row's error, `remember: name` the id of the account a request creates:
+    `<name>` stands for it afterwards.
+  - An address is on one account only. Verified there, the login joins that
+    account (173.2.1 A). Unverified there, the person logs in to that account
+    (`/users/emails/claim`) or takes the address to a new one
+    (`/users/register/pending`): 173.1 A.
+  - `/auth-events` keeps what happened to an address, last first here: an admin
+    finds the account that lost it by `from_user`.
+  - Any other row is a request as the admin.
+
+  Scenario: an address its provider did not verify is refused by default
+    Then these requests get these responses:
+      | request                          | response                                 |
+      | register: mockopenid             | code: 403                                |+
+      | profile:                         | body:                                    |
+      |   sub: ana-address-openid        |   errors:                                |
+      |   email: ana@address.example.com |   - message: >-                          |
+      |   email_verified: false          |       Mock OpenID doesn't vouch for      |
+      |                                  |       "ana@address.example.com". Sign    |
+      |                                  |       in with an external provider that  |
+      |                                  |       verified your email (Mock OAuth)   |
+      |                                  |       or with a password, please.        |
+      |                                  |     extensions:                          |
+      |                                  |       code: ADDRESS_NOT_VOUCHED          |
+      | register: mockopenid             | code: 403                                |+
+      | profile:                         | body:                                    |
+      |   sub: ana-address-openid        |   errors:                                |
+      |                                  |   - message: >-                          |
+      |                                  |       Mock OpenID sent no email address. |
+      |                                  |       Add one in Mock OpenID and verify  |
+      |                                  |       it, then sign in again.            |
+      |                                  |     extensions:                          |
+      |                                  |       code: ADDRESS_NOT_SENT             |
+      | method: GET                      | code: 200                                |+
+      | path: /users                     | body:                                    |
+      | query:                           |   data: []                               |
+      |   fields:                        |                                          |
+      |     - id                         |                                          |
+      |   filter:                        |                                          |
+      |     identities:                  |                                          |
+      |       value:                     |                                          |
+      |         _eq: ana-address-openid  |                                          |
+
+  Scenario: with REQUIRE_VERIFIED_EMAIL false the account has no address
+    Then these requests get these responses:
+      | request                          | response                          |
+      | register: mockoauth              | code: 200                         |+
+      | profile:                         |                                   |
+      |   sub: ben-address-oauth         |                                   |
+      |   email: ben@address.example.com |                                   |
+      |   email_verified: false          |                                   |
+      | method: GET                      | code: 200                         |+
+      | path: /users                     | body:                             |
+      | query:                           |   data:                           |
+      |   fields:                        |   - emails: []                    |
+      |     - emails.address             |     identities:                   |
+      |     - emails.verified            |     - kind: mockoauth             |
+      |     - identities.kind            |     primary_identifier: >-        |
+      |     - primary_identifier         |       mockoauth:ben-address-oauth |
+      |   filter:                        |                                   |
+      |     identities:                  |                                   |
+      |       value:                     |                                   |
+      |         _eq: ben-address-oauth   |                                   |
+
+  Scenario: a login joins the account that verified its address
+    Then these requests get these responses:
+      | request                                | response                               |
+      | method: POST                           | code: 200                              |+
+      | path: /users                           |                                        |
+      | payload:                               |                                        |
+      |   first_name: Cam of sso-address       |                                        |
+      |   password: held-pass                  |                                        |
+      |   emails:                              |                                        |
+      |     - address: cam@address.example.com |                                        |
+      |       verified: true                   |                                        |
+      | remember: cam                          |                                        |
+      | login: mockopenid                      | code: 200                              |+
+      | profile:                               |                                        |
+      |   sub: cam-address-openid              |                                        |
+      |   email: cam@address.example.com       |                                        |
+      |   email_verified: true                 |                                        |
+      | method: GET                            | code: 200                              |+
+      | path: /users/<cam>                     | body:                                  |
+      | query:                                 |   data:                                |
+      |   fields:                              |     emails:                            |
+      |     - emails.address                   |     - address: cam@address.example.com |
+      |     - emails.verified                  |       verified: true                   |
+      |     - identities.kind                  |     identities:                        |
+      |     - identities.value                 |     - kind: mockopenid                 |
+      |                                        |       value: cam-address-openid        |
+      | method: GET                            | code: 200                              |+
+      | path: /auth-events                     | body:                                  |
+      | query:                                 |   data:                                |
+      |   fields: [event, from_user]           |   - event: identity_link               |
+      |   sort: -id                            |     from_user: null                    |
+      |   limit: 1                             |                                        |
+      |   filter:                              |                                        |
+      |     address:                           |                                        |
+      |       _eq: >-                          |                                        |
+      |         cam@address.example.com        |                                        |
+
+  Scenario: the account holding the address unverified logs in to keep it
+    Then these requests get these responses:
+      | request                                | response                               |
+      | method: POST                           | code: 200                              |+
+      | path: /users                           |                                        |
+      | payload:                               |                                        |
+      |   first_name: Dan of sso-address       |                                        |
+      |   password: held-pass                  |                                        |
+      |   emails:                              |                                        |
+      |     - address: dan@address.example.com |                                        |
+      |       verified: false                  |                                        |
+      | remember: dan                          |                                        |
+      | login: mockopenid                      | code: 409                              |+
+      | profile:                               | body:                                  |
+      |   sub: dan-address-openid              |   errors:                              |
+      |   email: dan@address.example.com       |   - message: >-                        |
+      |   email_verified: true                 |       "dan@address.example.com" is on  |
+      | remember_pending: dan_pending          |       another account. Log in to it to |
+      |                                        |       add Mock OpenID there, or open a |
+      |                                        |       new account.                     |
+      |                                        |     extensions:                        |
+      |                                        |       code: ADDRESS_ON_OTHER_ACCOUNT   |
+      |                                        |       providers: [email]               |
+      | method: POST                           | code: 401                              |+
+      | path: /users/emails/claim              | body:                                  |
+      | payload:                               |   errors:                              |
+      |   pending: <dan_pending>               |   - message: Invalid user credentials. |
+      |   password: wrong-pass                 |                                        |
+      | method: POST                           | code: 204                              |+
+      | path: /users/emails/claim              |                                        |
+      | payload:                               |                                        |
+      |   pending: <dan_pending>               |                                        |
+      |   password: held-pass                  |                                        |
+      | login: mockopenid                      | code: 200                              |+
+      | profile:                               |                                        |
+      |   sub: dan-address-openid              |                                        |
+      |   email: dan@address.example.com       |                                        |
+      |   email_verified: true                 |                                        |
+      | method: GET                            | code: 200                              |+
+      | path: /users/<dan>                     | body:                                  |
+      | query:                                 |   data:                                |
+      |   fields:                              |     emails:                            |
+      |     - emails.address                   |     - address: dan@address.example.com |
+      |     - emails.verified                  |       verified: true                   |
+      |     - identities.kind                  |     identities:                        |
+      |     - identities.value                 |     - kind: mockopenid                 |
+      |                                        |       value: dan-address-openid        |
+      | method: GET                            | code: 200                              |+
+      | path: /auth-events                     | body:                                  |
+      | query:                                 |   data:                                |
+      |   fields: [event, from_user]           |   - event: identity_link               |
+      |   sort: -id                            |     from_user: null                    |
+      |   limit: 2                             |   - event: address_claim               |
+      |   filter:                              |     from_user: <dan>                   |
+      |     address:                           |                                        |
+      |       _eq: >-                          |                                        |
+      |         dan@address.example.com        |                                        |
+
+  Scenario: a new account takes the address, the old one keeps the rest
+    Then these requests get these responses:
+      | request                                | response                               |
+      | method: POST                           | code: 200                              |+
+      | path: /users                           |                                        |
+      | payload:                               |                                        |
+      |   first_name: Ira of sso-address       |                                        |
+      |   password: held-pass                  |                                        |
+      |   emails:                              |                                        |
+      |     - address: ira@address.example.com |                                        |
+      |       verified: false                  |                                        |
+      | remember: ira                          |                                        |
+      | register: mockopenid                   | code: 409                              |+
+      | profile:                               | body:                                  |
+      |   sub: ira-address-openid              |   errors:                              |
+      |   email: ira@address.example.com       |   - message: >-                        |
+      |   email_verified: true                 |       "ira@address.example.com" is on  |
+      | remember_pending: ira_pending          |       another account. Log in to it to |
+      |                                        |       add Mock OpenID there, or open a |
+      |                                        |       new account.                     |
+      |                                        |     extensions:                        |
+      |                                        |       code: ADDRESS_ON_OTHER_ACCOUNT   |
+      |                                        |       providers: [email]               |
+      | method: POST                           | code: 200                              |+
+      | path: /users/register/pending          |                                        |
+      | payload:                               |                                        |
+      |   pending: <ira_pending>               |                                        |
+      | method: GET                            | code: 200                              |+
+      | path: /users/<ira>                     | body:                                  |
+      | query:                                 |   data:                                |
+      |   fields:                              |     emails: []                         |
+      |     - emails.address                   |     identities: []                     |
+      |     - emails.verified                  |                                        |
+      |     - identities.kind                  |                                        |
+      |     - identities.value                 |                                        |
+      | method: GET                            | code: 200                              |+
+      | path: /users                           | body:                                  |
+      | query:                                 |   data:                                |
+      |   fields:                              |   - emails:                            |
+      |     - emails.address                   |     - address: ira@address.example.com |
+      |     - emails.verified                  |       verified: true                   |
+      |     - identities.kind                  |     identities:                        |
+      |     - primary_identifier               |     - kind: mockopenid                 |
+      |   filter:                              |     primary_identifier: >-             |
+      |     identities:                        |       ira@address.example.com          |
+      |       value:                           |                                        |
+      |         _eq: ira-address-openid        |                                        |
+      | method: GET                            | code: 200                              |+
+      | path: /auth-events                     | body:                                  |
+      | query:                                 |   data:                                |
+      |   fields: [event, from_user]           |   - event: address_move                |
+      |   sort: -id                            |     from_user: <ira>                   |
+      |   limit: 3                             |   - event: address_register            |
+      |   filter:                              |     from_user: null                    |
+      |     address:                           |   - event: address_claim               |
+      |       _eq: >-                          |     from_user: <ira>                   |
+      |         ira@address.example.com        |                                        |
+      | method: POST                           | code: 401                              |+
+      | path: /users/emails/claim              | body:                                  |
+      | payload:                               |   errors:                              |
+      |   pending: <ira_pending>               |   - message: Invalid user credentials. |
+      |   password: held-pass                  |                                        |
+
+  Scenario: a known identity's login with an address unverified is refused
+    Then these requests get these responses:
+      | request                          | response                                |
+      | register: mockopenid             | code: 200                               |+
+      | profile:                         |                                         |
+      |   sub: kim-address-openid        |                                         |
+      |   email: kim@address.example.com |                                         |
+      |   email_verified: true           |                                         |
+      | login: mockopenid                | code: 403                               |+
+      | profile:                         | body:                                   |
+      |   sub: kim-address-openid        |   errors:                               |
+      |   email: kim@address.example.com |   - message: >-                         |
+      |   email_verified: false          |       Mock OpenID doesn't vouch for     |
+      |                                  |       "kim@address.example.com". Sign   |
+      |                                  |       in with an external provider that |
+      |                                  |       verified your email (Mock OAuth)  |
+      |                                  |       or with a password, please.       |
+      |                                  |     extensions:                         |
+      |                                  |       code: ADDRESS_NOT_VOUCHED         |
+
+  Scenario: with REQUIRE_VERIFIED_EMAIL false a login writes no unverified address
+    Then these requests get these responses:
+      | request                          | response              |
+      | register: mockoauth              | code: 200             |+
+      | profile:                         |                       |
+      |   sub: lea-address-oauth         |                       |
+      | login: mockoauth                 | code: 200             |+
+      | profile:                         |                       |
+      |   sub: lea-address-oauth         |                       |
+      |   email: lea@address.example.com |                       |
+      |   email_verified: false          |                       |
+      | method: GET                      | code: 200             |+
+      | path: /users                     | body:                 |
+      | query:                           |   data:               |
+      |   fields:                        |   - emails: []        |
+      |     - emails.address             |     identities:       |
+      |     - identities.kind            |     - kind: mockoauth |
+      |   filter:                        |                       |
+      |     identities:                  |                       |
+      |       value:                     |                       |
+      |         _eq: lea-address-oauth   |                       |

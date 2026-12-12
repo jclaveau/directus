@@ -96,7 +96,20 @@ function useUser() {
 		try {
 			const response = await api.get(`/users/${props.file.uploaded_by}`, {
 				params: {
-					fields: ['id', 'email', 'first_name', 'last_name', 'role'],
+					fields: [
+						'id',
+						'emails.address',
+						'emails.primary',
+						'emails.date_created',
+						'emails.id',
+						'identities.kind',
+						'identities.value',
+						'identities.date_created',
+						'identities.id',
+						'first_name',
+						'last_name',
+						'role',
+					],
 				},
 			});
 
@@ -111,7 +124,20 @@ function useUser() {
 			if (props.file.modified_by) {
 				const response = await api.get(`/users/${props.file.modified_by}`, {
 					params: {
-						fields: ['id', 'email', 'first_name', 'last_name', 'role'],
+						fields: [
+							'id',
+							'emails.address',
+							'emails.primary',
+							'emails.date_created',
+							'emails.id',
+							'identities.kind',
+							'identities.value',
+							'identities.date_created',
+							'identities.id',
+							'first_name',
+							'last_name',
+							'role',
+						],
 					},
 				});
 

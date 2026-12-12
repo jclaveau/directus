@@ -4,6 +4,7 @@ description: On this repo run every test in CI and loop on the run — unit, typ
 metadata:
   author: Jean Claveau
   type: feedback
+  repeated_on: [2026-11-30]
 ---
 
 **Run the tests in CI, always, and loop on the CI run — never on a local run.** Every

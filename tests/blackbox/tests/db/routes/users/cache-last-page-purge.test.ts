@@ -77,7 +77,7 @@ describe.each([
 
 		it(title, async () => {
 			const session = await request(getUrl(vendor, env))
-				.post('/auth/login')
+				.post('/auth/login/email')
 				.send({ email: USER.ADMIN.EMAIL, password: USER.ADMIN.PASSWORD });
 
 			expect(session.statusCode).toBe(200);

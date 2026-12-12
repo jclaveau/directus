@@ -468,7 +468,18 @@ export class ExportService {
 				});
 
 				const user = await usersService.readOne(this.accountability.user, {
-					fields: ['first_name', 'last_name', 'email'],
+					fields: [
+						'first_name',
+						'last_name',
+						'emails.address',
+						'emails.primary',
+						'emails.date_created',
+						'emails.id',
+						'identities.kind',
+						'identities.value',
+						'identities.date_created',
+						'identities.id',
+					],
 				});
 
 				const href = new Url(env['PUBLIC_URL'])

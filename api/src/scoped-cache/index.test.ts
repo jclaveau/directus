@@ -6448,6 +6448,40 @@ describe('ScopedCacheReadPlan.fieldsByCollection', () => {
 		]));
 	});
 
+	it('names the addresses a users search matches (113 A)', () => {
+		const schema = new SchemaBuilder()
+			.collection('directus_users', (c) => {
+				c.field('id').id();
+				c.field('first_name').string();
+				c.field('emails').o2m('directus_user_emails', 'user');
+			})
+			.collection('directus_user_emails', (c) => {
+				c.field('id').id();
+				c.field('address').string();
+			})
+			.build();
+
+		const plan = new ScopedCacheReadPlan('directus_users', schema, {
+			type: 'root',
+			name: 'directus_users',
+			query: {
+				search: 'ada@x.test',
+				filter: { first_name: { _eq: 'Ada' } },
+			},
+			cases: [],
+			children: [
+				{ type: 'field', name: 'id', fieldKey: 'id', whenCase: [] },
+			],
+		} as unknown as AST, []);
+
+		expect(plan.fieldsByCollection()).toEqual(new Map([
+			['directus_users', ['emails', 'first_name', 'id']],
+			['directus_user_emails', ['address', 'user']],
+		]));
+
+		expect([...plan.beyondNestedRows]).toContain('directus_user_emails');
+	});
+
 	it('names every column a nested node\'s deep search can match', () => {
 		const schema = new SchemaBuilder()
 			.collection('article', (c) => {

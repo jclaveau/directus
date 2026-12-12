@@ -140,6 +140,9 @@ export const ENV_VAR_DECLARATIONS = {
 	RATE_LIMITER_REGISTRATION_ENABLED: { type: 'boolean', default: true },
 	RATE_LIMITER_REGISTRATION_POINTS: { type: 'number', default: 5 },
 	RATE_LIMITER_REGISTRATION_DURATION: { type: 'number', default: 60 },
+	RATE_LIMITER_AUTH_ENABLED: { type: 'boolean', default: true },
+	RATE_LIMITER_AUTH_POINTS: { type: 'number', default: 100 },
+	RATE_LIMITER_AUTH_DURATION: { type: 'number', default: 60 },
 
 	IMPORT_IP_DENY_LIST: { type: 'string[]', default: ['0.0.0.0', '169.254.169.254'] },
 
@@ -247,6 +250,8 @@ export const ENV_VAR_DECLARATIONS = {
 
 	ACCESS_TOKEN_TTL: { type: 'string', default: '15m' },
 
+	AUTH_EMAIL_CHECK_DOMAIN: { type: 'boolean', default: true },
+
 	EMAIL_VERIFICATION_TOKEN_TTL: { type: 'string', default: '7d' },
 	EMAIL_FROM: { type: 'string', default: 'no-reply@example.com' },
 	EMAIL_VERIFY_SETUP: { type: 'boolean', default: true },
@@ -254,6 +259,8 @@ export const ENV_VAR_DECLARATIONS = {
 	EMAIL_SENDMAIL_NEW_LINE: { type: 'string', default: 'unix' },
 	EMAIL_SENDMAIL_PATH: { type: 'string', default: '/usr/sbin/sendmail' },
 	EMAIL_TEMPLATES_PATH: { type: 'string', default: './templates' },
+
+	REAUTHENTICATION_TTL: { type: 'string', default: '5m' },
 
 	REFRESH_TOKEN_TTL: { type: 'string', default: '7d' },
 	REFRESH_TOKEN_COOKIE_NAME: { type: 'string', default: 'directus_refresh_token' },
@@ -281,8 +288,6 @@ export const ENV_VAR_DECLARATIONS = {
 	CORS_EXPOSED_HEADERS: { type: 'string[]', default: ['Content-Range'] },
 	CORS_CREDENTIALS: { type: 'boolean', default: true },
 	CORS_MAX_AGE: { type: 'number', default: 18000 },
-
-	AUTH_DISABLE_DEFAULT: { type: 'boolean', default: false },
 
 	PACKAGE_FILE_LOCATION: { type: 'string', default: '.' },
 
@@ -376,8 +381,9 @@ export const ENV_VAR_DECLARATIONS = {
 	EMAIL_SMTP_PASSWORD: { type: 'string' },
 	REDIS_PASSWORD: { type: 'string' },
 
-	// `auth.ts` walks the list, so the empty default casts to `[]`: none.
-	AUTH_PROVIDERS: { type: 'string[]', default: [] },
+	// `auth.ts` walks the list: the password login is the `email` provider.
+	AUTH_PROVIDERS: { type: 'string[]', default: ['email'] },
+	AUTH_EMAIL_PROTOCOL: { type: 'string', default: 'password' },
 	// Read straight off `process.env` before any casting runs.
 	CONFIG_PATH: { type: 'string', default: resolve(cwd(), '.env') },
 
@@ -448,6 +454,7 @@ export const ENV_VAR_DECLARATIONS = {
 	SYNCHRONIZATION_STORE: { type: 'string' },
 	TELEMETRY_AUTHORIZATION: { type: 'string' },
 	UNIX_SOCKET_PATH: { type: 'string' },
+	USER_IDENTITY_VERIFY_URL_ALLOW_LIST: { type: 'string[]' },
 	USER_INVITE_URL_ALLOW_LIST: { type: 'string[]' },
 	USER_REGISTER_URL_ALLOW_LIST: { type: 'string[]' },
 	WEBSOCKETS_LOGS_LEVEL: { type: 'string' },
@@ -527,7 +534,7 @@ export const ENV_VAR_DECLARATIONS = {
 	CONTENT_SECURITY_POLICY_REPORT_ONLY: { type: 'boolean' },
 	ASSETS_CONTENT_SECURITY_POLICY_USE_DEFAULTS: { type: 'boolean' },
 	ASSETS_CONTENT_SECURITY_POLICY_REPORT_ONLY: { type: 'boolean' },
-	// Read off RATE_LIMITER_ and its GLOBAL_ and REGISTRATION_ limiters.
+	// Read off RATE_LIMITER_ and its GLOBAL_, REGISTRATION_ and AUTH_ limiters.
 	RATE_LIMITER_HEALTHCHECK_THRESHOLD: { type: 'number' },
 	RATE_LIMITER_GLOBAL_HEALTHCHECK_THRESHOLD: { type: 'number' },
 	RATE_LIMITER_KEY_PREFIX: { type: 'string' },
@@ -542,12 +549,25 @@ export const ENV_VAR_DECLARATIONS = {
 	RATE_LIMITER_GLOBAL_EXEC_EVENLY_MIN_DELAY_MS: { type: 'number' },
 	RATE_LIMITER_GLOBAL_IN_MEMORY_BLOCK_ON_CONSUMED: { type: 'number' },
 	RATE_LIMITER_GLOBAL_IN_MEMORY_BLOCK_DURATION: { type: 'number' },
-	RATE_LIMITER_REGISTRATION_KEY_PREFIX: { type: 'string' },
+	// Its own key, as RATE_LIMITER_AUTH's below: on a redis store the shared
+	// `rlflx:<ip>` closed registration after 5 ordinary requests (ruling 67 A).
+	RATE_LIMITER_REGISTRATION_KEY_PREFIX: {
+		type: 'string',
+		default: 'rlflx-registration',
+	},
 	RATE_LIMITER_REGISTRATION_BLOCK_DURATION: { type: 'number' },
 	RATE_LIMITER_REGISTRATION_EXEC_EVENLY: { type: 'boolean' },
 	RATE_LIMITER_REGISTRATION_EXEC_EVENLY_MIN_DELAY_MS: { type: 'number' },
 	RATE_LIMITER_REGISTRATION_IN_MEMORY_BLOCK_ON_CONSUMED: { type: 'number' },
 	RATE_LIMITER_REGISTRATION_IN_MEMORY_BLOCK_DURATION: { type: 'number' },
+	// Its own key: rate-limiter-flexible keys every limiter `rlflx:<ip>` otherwise,
+	// so on a redis store it would count the per-IP RATE_LIMITER's requests too.
+	RATE_LIMITER_AUTH_KEY_PREFIX: { type: 'string', default: 'rlflx-auth' },
+	RATE_LIMITER_AUTH_BLOCK_DURATION: { type: 'number' },
+	RATE_LIMITER_AUTH_EXEC_EVENLY: { type: 'boolean' },
+	RATE_LIMITER_AUTH_EXEC_EVENLY_MIN_DELAY_MS: { type: 'number' },
+	RATE_LIMITER_AUTH_IN_MEMORY_BLOCK_ON_CONSUMED: { type: 'number' },
+	RATE_LIMITER_AUTH_IN_MEMORY_BLOCK_DURATION: { type: 'number' },
 } as const satisfies Record<string, CoreEnvVarDeclaration>;
 
 /**
@@ -596,6 +616,10 @@ export const ENV_VAR_PATTERN_DECLARATIONS = {
 	'STORAGE_*_FORCE_PATH_STYLE': { type: 'boolean' },
 	'STORAGE_*_HEALTHCHECK_THRESHOLD': { type: 'number' },
 
+	'AUTH_*_PROTOCOL': { type: 'string' },
+	// Rule 7 A: names a preset an extension bundle registers.
+	'AUTH_*_PRESET': { type: 'string' },
+	// Upstream's name, which `validateAuthProvidersEnv` refuses at boot.
 	'AUTH_*_DRIVER': { type: 'string' },
 	'AUTH_*_MODE': { type: 'string' },
 	// jwt.sign reads a number as seconds, a string as a duration.
@@ -609,6 +633,7 @@ export const ENV_VAR_PATTERN_DECLARATIONS = {
 	'AUTH_*_AUTHORIZE_URL': { type: 'string' },
 	'AUTH_*_ACCESS_URL': { type: 'string' },
 	'AUTH_*_PROFILE_URL': { type: 'string' },
+	'AUTH_*_EMAILS_URL': { type: 'string' },
 	'AUTH_*_IDENTIFIER_KEY': { type: 'string' },
 	'AUTH_*_EMAIL_KEY': { type: 'string' },
 	'AUTH_*_FIRST_NAME_KEY': { type: 'string' },
@@ -632,6 +657,7 @@ export const ENV_VAR_PATTERN_DECLARATIONS = {
 	'AUTH_*_CLIENT_HTTP_TIMEOUT': { type: 'number' },
 	'AUTH_*_CLIENT_HTTP_*': {},
 	'AUTH_*_REQUIRE_VERIFIED_EMAIL': { type: 'boolean' },
+	'AUTH_*_EMAIL_VERIFIED_KEY': { type: 'string' },
 	'AUTH_*_PLAIN_CODE_CHALLENGE': { type: 'boolean' },
 	'AUTH_*_GROUP_CLAIM_NAME': { type: 'string' },
 	'AUTH_*_ROLE_MAPPING': { type: 'json' },

@@ -34,11 +34,14 @@ import { fileURLToPath } from 'node:url';
 import type { ReadStream } from 'node:fs';
 import { rolldown } from 'rolldown';
 import { rollup } from 'rollup';
+import { registerAuthProtocol } from '../auth/protocol-registry.js';
+import { registerAuthProviderPreset } from '../auth/provider-presets.js';
 import { useBus } from '../bus/index.js';
 import getDatabase, { outstandingMigrations } from '../database/index.js';
 import runMigrations from '../database/migrations/run.js';
 import type { ExtensionMigration } from '../database/migrations/list.js';
 import {
+	type AuthProtocolFactory,
 	type ExtensionEnvVars,
 	readBundleEntries,
 } from '@directus/extensions/scalabus';
@@ -450,8 +453,11 @@ export class ExtensionManager {
 				continue;
 			}
 
+			// Migrations, presets and protocols get no settings row
 			extension.entries = codeBundle.entries.flatMap((entry) => {
 				return entry.type === 'migration'
+					|| entry.type === 'auth-provider-preset'
+					|| entry.type === 'auth-protocol'
 					? []
 					: [{ type: entry.type, name: entry.name }];
 			});
@@ -707,7 +713,10 @@ export class ExtensionManager {
 	 * Update the chokidar watcher configuration when new extensions are added or existing ones
 	 * removed
 	 */
-	private updateWatchedExtensions(added: Extension[], removed: Extension[] = []): void { // bb-out-of-scope: #627 extension reloads
+	private updateWatchedExtensions(
+		added: Extension[],
+		removed: Extension[] = [],
+	): void {
 		if (!this.watcher) return;
 
 		const registryDir = path.join(
@@ -1077,6 +1086,24 @@ export class ExtensionManager {
 			const unregisterFunctions: PromiseCallback[] = [];
 
 			for (const entry of bundleEntries) {
+				// A preset has no settings row: its bundle's own enables it
+				if (entry.type === 'auth-provider-preset') {
+					unregisterFunctions.push(
+						registerAuthProviderPreset(entry.name, entry.config),
+					);
+
+					continue;
+				}
+
+				// Point 50 A: a protocol, like a preset, is its bundle's to enable
+				if (entry.type === 'auth-protocol') {
+					unregisterFunctions.push(
+						await this.registerAuthProtocolEntry(entry.config, entry.name),
+					);
+
+					continue;
+				}
+
 				if (entry.type === 'migration' || !extensionEnabled(entry.name)) {
 					continue;
 				}
@@ -1247,6 +1274,30 @@ export class ExtensionManager {
 		};
 
 		return unregisterFunction;
+	}
+
+	/**
+	 * Register a protocol `AUTH_<P>_PROTOCOL` names, built from the extension
+	 * context and core's protocol kit (point 50 A)
+	 */
+	private async registerAuthProtocolEntry(
+		protocolFactory: AuthProtocolFactory,
+		protocolName: string,
+	): Promise<PromiseCallback> {
+		// The kit reaches the services and controllers, which import the manager
+		const { authProtocolKit } = await import('../auth/protocol-kit.js');
+
+		const protocolConfig = protocolFactory({
+			services,
+			env,
+			database: getDatabase(),
+			logger: useLogger(),
+			getSchema,
+			scopedCache: createScopedCacheExtensionHandle(getSchema),
+			auth: authProtocolKit,
+		});
+
+		return registerAuthProtocol(protocolName, protocolConfig);
 	}
 
 	/**

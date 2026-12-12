@@ -178,7 +178,10 @@ describe.each(vendors)('%s', (vendor) => {
 					.query({ fields: 'id' })
 					.send({
 						first_name: name,
-						email: `${name}-${batch.run}@example.com`,
+						password: 'user-password',
+						emails: [{
+							address: `${name}-${batch.run}@example.com`,
+						}],
 						token,
 						policies: [{ policy: policyResponse.body.data.id }],
 					})
@@ -233,7 +236,6 @@ describe.each(vendors)('%s', (vendor) => {
 			'a batch giving two translations one key and language is refused',
 			'a batch giving a version the reserved key "main" is refused',
 			'a batch giving two versions of one item the same key is refused',
-			'a batch moving an email to a user while freeing it is applied',
 			'a batch moving a translation key to a row while freeing it is applied',
 			'a batch moving a version key to a version while freeing it is applied',
 			'a batch giving translations keys that join alike is applied',

@@ -8,6 +8,7 @@ import {
 	responseCellOf,
 } from '@common/cucumber';
 import vendors, { type Vendor } from '@common/get-dbs-to-test';
+import { expectMailsSent, type SentMailCell } from '@common/mail-steps';
 import {
 	defineStatementCountsStep,
 	instanceUrlForFeature,
@@ -139,6 +140,20 @@ export function defineSingularWriteFeature(
 						'these requests get these responses:',
 						async (table: Row[]) => {
 							receivedResponses.push(...await sendRows(sentTo, table, false));
+						},
+					);
+
+					and.optional(
+						'these mails were sent:',
+						(table: { to: string; mail: string }[]) => {
+							return expectMailsSent(table.map(({ to, mail }) => {
+								return {
+									to: withKeys(to, scenarioKeys),
+									mail: loadYaml(
+										withKeys(mail, scenarioKeys),
+									) as SentMailCell,
+								};
+							}));
 						},
 					);
 
@@ -370,13 +385,29 @@ async function createReader(
 	const response = await request(instanceUrl())
 		.post('/users')
 		.send({
-			email: `reader-${scenarioKeys.run}@example.com`,
+			password: `reader-${scenarioKeys.run}-password`,
+			emails: [{
+				address: `reader-${scenarioKeys.run}@example.com`,
+			}],
 			token: withKeys(tokenCell, scenarioKeys),
 			policies,
 		})
 		.set('Authorization', AUTH);
 
 	expect(response.statusCode).toEqual(200);
+}
+
+/** The key of the row a response answers, alone or in a list of one */
+function answeredKey(answeredData: unknown): unknown {
+	const answeredRows = [answeredData].flat() as ({ id?: unknown } | undefined)[];
+
+	if (answeredRows.length !== 1) {
+		throw new Error(
+			`A remembered row is one row, not ${answeredRows.length}`,
+		);
+	}
+
+	return answeredRows[0]?.id;
 }
 
 // One row at a time, so a row can name the key one before it remembered. A
@@ -430,7 +461,7 @@ async function sendRows(
 		if (requestCell.remember !== undefined) {
 			scenarioKeys.keysByName[requestCell.remember] = rememberedText(
 				requestCell.remember,
-				response.body.data?.id,
+				answeredKey(response.body.data),
 			);
 		}
 

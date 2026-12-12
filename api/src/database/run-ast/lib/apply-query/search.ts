@@ -4,6 +4,10 @@ import { isIn } from '@directus/utils/values';
 import type { Knex } from 'knex';
 import { getCases } from '../../../../permissions/modules/process-ast/lib/get-cases.js';
 import type { AliasMap } from '../../../../utils/get-column-path.js';
+import {
+	EMAILS_ALIAS_FIELD,
+	userAddressSearchFilter,
+} from '../../../../utils/user-address-search.js';
 import { isValidUuid } from '../../../../utils/is-valid-uuid.js';
 import { parseNumericString } from '../../../../utils/parse-numeric-string.js';
 import { getHelpers } from '../../../helpers/index.js';
@@ -68,6 +72,41 @@ export function applySearch(
 				addSearchCondition(queryBuilder, name, fieldType, 'or');
 			}
 		});
+
+		const userAddressFilter = userAddressSearchFilter(
+			collection,
+			searchQuery,
+			permissions,
+		);
+
+		const addressesReadable = cases.length === 0
+			|| allowedFields.has('*')
+			|| allowedFields.has(EMAILS_ALIAS_FIELD);
+
+		if (userAddressFilter !== null && addressesReadable) {
+			needsFallbackCondition = false;
+
+			const addressCases = cases.length === 0 || allowedFields.has('*')
+				? []
+				: (caseMap[EMAILS_ALIAS_FIELD] ?? [])
+					.map((caseIndex) => cases[caseIndex]!);
+
+			queryBuilder.orWhere((subQuery) => {
+				applyFilter(
+					knex,
+					schema,
+					subQuery,
+					addressCases.length === 0
+						? userAddressFilter
+						: { _and: [userAddressFilter, { _or: addressCases }] },
+					collection,
+					aliasMap,
+					cases,
+					permissions,
+					generateAlias,
+				);
+			});
+		}
 
 		if (needsFallbackCondition) {
 			queryBuilder.orWhereRaw('1 = 0');

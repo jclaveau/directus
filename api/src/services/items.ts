@@ -1083,7 +1083,11 @@ implements AbstractService<Item> {
 				knex: trx,
 				schema: this.schema,
 				nested: this.nested,
-			}).processO2M(parentRows, opts);
+			}).processO2M(
+				parentRows,
+				opts,
+				parentRows.map(({ key }) => key),
+			);
 
 			const postPrepared: PostRow[] = prepared.map((p, index) => {
 				return {

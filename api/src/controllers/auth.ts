@@ -1,24 +1,30 @@
 import { useEnv } from '@directus/env';
-import { ErrorCode, InvalidPayloadError, isDirectusError } from '@directus/errors';
+import {
+	ErrorCode,
+	InvalidCredentialsError,
+	InvalidPayloadError,
+	isDirectusError,
+} from '@directus/errors';
 import type { Accountability } from '@directus/types';
 import type { Request } from 'express';
 import { Router } from 'express';
-import {
-	createLDAPAuthRouter,
-	createLocalAuthRouter,
-	createOAuth2AuthRouter,
-	createOpenIDAuthRouter,
-	createSAMLAuthRouter,
-} from '../auth/drivers/index.js';
-import { DEFAULT_AUTH_PROVIDER, REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../constants.js';
+import { findAuthProtocol } from '../auth/protocol-registry.js';
+import { recordReauthentication } from '../auth/utils/reauthentication.js';
+import getDatabase from '../database/index.js';
+import checkAuthRateLimit from '../middleware/rate-limiter-auth.js';
+import { REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../constants.js';
 import { useLogger } from '../logger/index.js';
 import { respond } from '../middleware/respond.js';
 import { createDefaultAccountability } from '../permissions/utils/create-default-accountability.js';
 import { AuthenticationService } from '../services/authentication.js';
+import { SettingsService } from '../services/settings.js';
 import { UsersService } from '../services/users.js';
 import type { AuthenticationMode } from '../types/auth.js';
 import asyncHandler from '../utils/async-handler.js';
-import { getAuthProviders } from '../utils/get-auth-providers.js';
+import {
+	addPublicRegistration,
+	getAuthProviders,
+} from '../utils/get-auth-providers.js';
 import { getIPFromReq } from '../utils/get-ip-from-req.js';
 import { getSecret } from '../utils/get-secret.js';
 import isDirectusJWT from '../utils/is-directus-jwt.js';
@@ -28,43 +34,41 @@ const router = Router();
 const env = useEnv();
 const logger = useLogger();
 
-const authProviders = getAuthProviders();
+/**
+ * Mounts each provider's login router, once the providers are registered: a
+ * provider whose protocol its AUTH_<P>_PRESET sets has none at module load.
+ */
+export function mountLoginRouters(): void {
+	for (const authProvider of getAuthProviders()) {
+		const authRouter = findAuthProtocol(authProvider.protocol)
+			?.createRouter(authProvider.name, 'login');
 
-for (const authProvider of authProviders) {
-	let authRouter: Router | undefined;
+		if (!authRouter) {
+			logger.warn(
+				`Couldn't create login router for auth provider "${authProvider.name}"`,
+			);
 
-	switch (authProvider.driver) {
-		case 'local':
-			authRouter = createLocalAuthRouter(authProvider.name);
-			break;
+			continue;
+		}
 
-		case 'oauth2':
-			authRouter = createOAuth2AuthRouter(authProvider.name);
-			break;
-
-		case 'openid':
-			authRouter = createOpenIDAuthRouter(authProvider.name);
-			break;
-
-		case 'ldap':
-			authRouter = createLDAPAuthRouter(authProvider.name);
-			break;
-
-		case 'saml':
-			authRouter = createSAMLAuthRouter(authProvider.name);
-			break;
+		router.use(`/login/${authProvider.name}`, authRouter);
 	}
-
-	if (!authRouter) {
-		logger.warn(`Couldn't create login router for auth provider "${authProvider.name}"`);
-		continue;
-	}
-
-	router.use(`/login/${authProvider.name}`, authRouter);
 }
 
-if (!env['AUTH_DISABLE_DEFAULT']) {
-	router.use('/login', createLocalAuthRouter(DEFAULT_AUTH_PROVIDER));
+/**
+ * 160 A: mounts each SSO provider's reauthenticate router at
+ * `/auth/reauthenticate/<provider>`, its own callback beside; a protocol with
+ * no such flow (password, ldap: `POST /auth/reauthenticate`) gives none.
+ */
+export function mountReauthenticateRouters(): void {
+	for (const authProvider of getAuthProviders()) {
+		const reauthenticateRouter = findAuthProtocol(authProvider.protocol)
+			?.createRouter(authProvider.name, 'reauthenticate');
+
+		if (reauthenticateRouter !== undefined) {
+			router.use(`/reauthenticate/${authProvider.name}`, reauthenticateRouter);
+		}
+	}
 }
 
 function getCurrentMode(req: Request): AuthenticationMode {
@@ -254,15 +258,57 @@ router.post(
 	respond,
 );
 
+/**
+ * 156 A: the session proves its user again by the account's password, an
+ * LDAP identity's included; an SSO identity proves it at
+ * `/auth/reauthenticate/<provider>`. Under the login budget, as a login.
+ */
+router.post(
+	'/reauthenticate',
+	checkAuthRateLimit,
+	asyncHandler(async (req, _res, next) => {
+		const accountUser = req.accountability?.user;
+
+		if (!accountUser) {
+			throw new InvalidCredentialsError();
+		}
+
+		if (typeof req.body?.password !== 'string' || req.body.password === '') {
+			throw new InvalidPayloadError({ reason: '"password" is required' });
+		}
+
+		await new AuthenticationService({
+			accountability: req.accountability,
+			schema: req.schema,
+		}).verifyPassword(accountUser, req.body.password);
+
+		await recordReauthentication(
+			getDatabase(),
+			req.accountability?.session,
+			accountUser,
+		);
+
+		return next();
+	}),
+	respond,
+);
+
 router.get(
 	'/',
 	asyncHandler(async (req, res, next) => {
 		const sessionOnly =
 			'sessionOnly' in req.query && (req.query['sessionOnly'] === '' || Boolean(req.query['sessionOnly']));
 
+		const { public_registration: publicRegistrationSetting } =
+			await new SettingsService({ schema: req.schema }).readSingleton({
+				fields: ['public_registration'],
+			});
+
 		res.locals['payload'] = {
-			data: getAuthProviders({ sessionOnly }),
-			disableDefault: env['AUTH_DISABLE_DEFAULT'],
+			data: addPublicRegistration(
+				getAuthProviders({ sessionOnly }),
+				publicRegistrationSetting,
+			),
 		};
 
 		return next();

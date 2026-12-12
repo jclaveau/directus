@@ -1,6 +1,6 @@
 ---
 name: project_directus_codecov_aggregate_patch_gate
-description: The BLOCKING codecov check on this fork is the unflagged `codecov/patch` at a hard 95% — every per-package flag is informational; blackbox coverage feeds it but attributes coarsely, so bb-only code cannot clear the bar
+description: The BLOCKING codecov check on this fork is the unflagged `codecov/patch` at a hard 95% — every per-package flag is informational (`patch/blackbox` turning blocking, #780 open 2026-12-01); blackbox coverage feeds it but attributes coarsely, so bb-only code cannot clear the bar
 metadata:
   author: Jean Claveau
   type: project
@@ -16,6 +16,16 @@ metadata:
 
 So a red `codecov/patch` is real and blocks; a red `codecov/patch/<pkg>` is noise.
 Corrects the older "patch target = auto" note in [[project_directus_codecov_flags]].
+
+**Changing (jean "13 B", 2026-12-01): `codecov/patch/blackbox` turns blocking, target
+`auto` (base blackbox project %, 72.91% that day) — PR #780, `codecov.yaml` only, open
+at that date.** Check whether it merged before applying the "every flag is
+informational" statements here to that flag.
+- While informational it shows SUCCESS under its target: read the percent, not the
+  check state.
+- `hhh-dev` has no branch protection or ruleset: "blocking" is a red check, GitHub
+  refuses no merge.
+- Blackbox runs on every code PR (`Skip Blackbox` opts out).
 
 **Blackbox coverage DOES feed the aggregate** (the `ignore` list for controllers was
 dropped when the `blackbox` flag landed) — but it comes from the *bundled instrumented*
@@ -33,6 +43,9 @@ bb-only code lands near 20% on the aggregate. Unit tests are the only way to cle
 (v8 provider; codecov counts partials against you, so check `branchMap` too).
 A failing blackbox shard leaves the upload incomplete → `codecov/patch` reds for that
 reason alone; fix the shard before reading the number.
+Same while codecov is still merging uploads: on #772 (`9cc479babc`, 2026-12-01)
+`patch/blackbox` first read 67.31%, then settled at 73.93% once all 9 blackbox uploads
+were merged. Read it only after every upload is in.
 
 **Read the misses instead of guessing (2026-08-19).** `report/?sha=<sha>&path=<file>`
 returns full per-line coverage where `file_report/` returns empty — intersect with

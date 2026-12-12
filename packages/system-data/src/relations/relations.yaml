@@ -168,6 +168,31 @@ data:
     many_field: share
     one_collection: directus_shares
 
+  - many_collection: directus_sessions
+    many_field: identity
+    one_collection: directus_user_identities
+
+  ### User identities
+  - many_collection: directus_user_identities
+    many_field: user
+    one_collection: directus_users
+    one_field: identities
+    one_deselect_action: delete
+  - many_collection: directus_user_identities
+    many_field: email
+    one_collection: directus_user_emails
+    one_field: identities
+
+  ### User emails
+  - many_collection: directus_user_emails
+    many_field: user
+    one_collection: directus_users
+    one_field: emails
+    one_deselect_action: delete
+  - many_collection: directus_user_emails
+    many_field: user_verified
+    one_collection: directus_users
+
   ### Dashboards
   - many_collection: directus_dashboards
     many_field: user_created

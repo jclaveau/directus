@@ -1,0 +1,1280 @@
+import {
+	ForbiddenError,
+	HitRateLimitError,
+	InvalidCredentialsError,
+	InvalidPayloadError,
+	ReauthenticationRequiredError,
+	ServiceUnavailableError,
+} from '@directus/errors';
+import { SchemaBuilder } from '@directus/schema-builder';
+import { FailedValidationError } from '@directus/validation';
+import jwt from 'jsonwebtoken';
+import knex from 'knex';
+import { MockClient, createTracker } from 'knex-mock-client';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import {
+	AccountLoginRequiredError,
+	AddressOnOtherAccountError,
+} from '../auth/utils/address-errors.js';
+import {
+	joinPendingIdentity,
+	releaseAddress,
+	writeProvenAddress,
+} from '../auth/utils/proven-addresses.js';
+import getDatabase from '../database/index.js';
+import { useLogger } from '../logger/index.js';
+import { AddressProofsService } from './address-proofs.js';
+import { recordAuthEvents } from './auth-events.js';
+import { AuthenticationService } from './authentication.js';
+import { MailService } from './mail/index.js';
+import { SettingsService } from './settings.js';
+import {
+	EmailHeldByAnotherAccountError,
+	EmailHeldByThisAccountError,
+} from './user-emails.js';
+import { UsersService } from './users.js';
+
+vi.mock('../../src/database/index', () => {
+	return {
+		default: vi.fn(),
+		getDatabaseForAccountability: vi.fn(),
+		getDatabaseClient: vi.fn().mockReturnValue('postgres'),
+	};
+});
+
+vi.mock('./mail', () => {
+	const MailService = vi.fn();
+	MailService.prototype.send = vi.fn().mockImplementation(() => Promise.resolve());
+
+	return { MailService };
+});
+
+vi.mock('@directus/env', () => {
+	return {
+		useEnv: vi.fn().mockReturnValue({
+			AUTH_PROVIDERS: ['google', 'email'],
+			AUTH_EMAIL_PROTOCOL: 'password',
+			AUTH_GITHUB_ALLOW_PUBLIC_REGISTRATION: false,
+			EMAIL_TEMPLATES_PATH: './templates',
+			EMAIL_VERIFICATION_TOKEN_TTL: '7d',
+			PUBLIC_URL: 'http://localhost:8055',
+			REAUTHENTICATION_TTL: '5m',
+			SECRET: 'test-secret-of-32-characters-long',
+			USER_IDENTITY_VERIFY_URL_ALLOW_LIST: [
+				'https://app.example.com/verify-email',
+			],
+		}),
+	};
+});
+
+vi.mock('../auth.js', () => {
+	return {
+		findAuthProvider: vi.fn(),
+		getAuthProvider: vi.fn(),
+	};
+});
+
+// Only the providers a message names are read there
+vi.mock('../auth/auth-providers.js', () => {
+	return { findProviderNameByKind: vi.fn((identityKind) => identityKind) };
+});
+
+vi.mock('../auth/utils/proven-addresses.js', async (importOriginal) => {
+	return {
+		...await importOriginal<object>(),
+		writeProvenAddress: vi.fn(),
+		releaseAddress: vi.fn(),
+		joinPendingIdentity: vi.fn(),
+	};
+});
+
+vi.mock('./auth-events.js', async (importOriginal) => {
+	return {
+		...await importOriginal<object>(),
+		recordAuthEvents: vi.fn(),
+	};
+});
+
+const schema = new SchemaBuilder()
+	.collection('directus_users', (c) => {
+		c.field('id').uuid()
+			.primary();
+
+		c.field('status').string();
+		c.field('password').string();
+	})
+	.collection('directus_user_emails', (c) => {
+		c.field('id').uuid()
+			.primary();
+
+		c.field('user').uuid();
+		c.field('address').string();
+	})
+	.build();
+
+const db = knex.default({ client: MockClient, dialect: 'pg' });
+const tracker = createTracker(db);
+
+afterEach(() => {
+	tracker.reset();
+	vi.restoreAllMocks();
+	vi.clearAllMocks();
+});
+
+test('reads the database itself when given none', () => {
+	vi.mocked(getDatabase).mockReturnValueOnce(db);
+
+	expect({ ...new AddressProofsService({ schema }) })
+		.toStrictEqual({ knex: db, schema, accountability: null });
+});
+
+describe('requestAddress (179.1 A)', () => {
+	test('mails the admin page link of a free address, writing no row', async () => {
+		vi.useFakeTimers({ now: 1_764_460_800_123, toFake: ['Date'] });
+
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+
+		tracker.on.select('"directus_user_emails"').response(undefined);
+
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValue({ auth_login_attempts: null } as any);
+
+		const signToken = vi.spyOn(jwt, 'sign')
+			.mockReturnValue('verify-token' as any);
+
+		await new AddressProofsService({ knex: db, schema })
+			.requestAddress('user-ada', 'ada@example.com', null);
+
+		expect(signToken.mock.calls).toStrictEqual([[
+			{
+				user: 'user-ada',
+				address: 'ada@example.com',
+				flow: 'add',
+				scope: 'email-verification',
+				// 180.2 A: to the millisecond
+				iat: 1_764_460_800.123,
+			},
+			'test-secret-of-32-characters-long',
+			{ expiresIn: '7d', issuer: 'directus' },
+		]]);
+
+		expect(vi.mocked(MailService).mock.calls)
+			.toStrictEqual([[{ knex: db, schema, accountability: null }]]);
+
+		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+			to: 'ada@example.com',
+			subject: 'Verify your email address',
+			template: {
+				name: 'address-verification',
+				data: {
+					url: 'http://localhost:8055/admin/verify-email?token=verify-token',
+				},
+			},
+		}]]);
+
+		expect(tracker.history.insert).toStrictEqual([]);
+	});
+
+	test('mails the own unverified address again, by the url given', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-work',
+			user: 'user-ada',
+			address: 'ada@example.com',
+			verified: false,
+		});
+
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValue({ auth_login_attempts: null } as any);
+
+		vi.spyOn(jwt, 'sign').mockReturnValue('verify-token' as any);
+
+		await new AddressProofsService({ knex: db, schema }).requestAddress(
+			'user-ada',
+			'ada@example.com',
+			'https://app.example.com/verify-email',
+		);
+
+		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+			to: 'ada@example.com',
+			subject: 'Verify your email address',
+			template: {
+				name: 'address-verification',
+				data: {
+					url: 'https://app.example.com/verify-email?token=verify-token',
+				},
+			},
+		}]]);
+	});
+
+	test('the own unverified address asks for no fresh proof (20 A)', async () => {
+		tracker.on.select('"directus_sessions"').response(undefined);
+
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-work',
+			user: 'user-ada',
+			address: 'ada@example.com',
+			verified: false,
+		});
+
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValue({ auth_login_attempts: null } as any);
+
+		vi.spyOn(jwt, 'sign').mockReturnValue('verify-token' as any);
+
+		await new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada', session: 'session-ada' } as any,
+		}).requestAddress('user-ada', 'ada@example.com', null);
+
+		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+			to: 'ada@example.com',
+			subject: 'Verify your email address',
+			template: {
+				name: 'address-verification',
+				data: {
+					url: 'http://localhost:8055/admin/verify-email?token=verify-token',
+				},
+			},
+		}]]);
+	});
+
+	test('a session that proved nothing lately is refused (157 A)', async () => {
+		tracker.on.select('"directus_sessions"').response(undefined);
+
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-work',
+			user: 'user-bob',
+			address: 'ada@example.com',
+			verified: false,
+		});
+
+		await expect(new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada', session: 'session-ada' } as any,
+		}).requestAddress('user-ada', 'ada@example.com', null))
+			.rejects.toStrictEqual(new ReauthenticationRequiredError());
+
+		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([]);
+	});
+
+	test('a verification_url the allow list lacks is refused (132 A)', async () => {
+		await expect(new AddressProofsService({ knex: db, schema }).requestAddress(
+			'user-ada',
+			'ada@example.com',
+			'https://evil.example.com/verify-email',
+		)).rejects.toStrictEqual(new InvalidPayloadError({
+			reason: 'URL "https://evil.example.com/verify-email" can\'t be used to'
+				+ ' verify addresses',
+		}));
+
+		expect(tracker.history.select).toStrictEqual([]);
+	});
+
+	test('an address that is no email is refused', async () => {
+		await expect(new AddressProofsService({ knex: db, schema })
+			.requestAddress('user-ada', 'not-an-email', null))
+			.rejects.toStrictEqual(new FailedValidationError({
+				field: 'address',
+				type: 'email',
+				path: [],
+			}));
+
+		expect(tracker.history.select).toStrictEqual([]);
+	});
+
+	test('an address the account verified is refused (153 A)', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-work',
+			user: 'user-ada',
+			address: 'ada@example.com',
+			verified: true,
+		});
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.requestAddress('user-ada', 'Ada@Example.com', null))
+			.rejects.toStrictEqual(new EmailHeldByThisAccountError({
+				collection: 'directus_user_emails',
+				field: 'address',
+				value: 'Ada@Example.com',
+			}));
+
+		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([]);
+	});
+
+	test('an address another account verified is refused (153 A)', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'bob@example.com',
+			verified: true,
+		});
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.requestAddress('user-ada', 'bob@example.com', null))
+			.rejects.toStrictEqual(new EmailHeldByAnotherAccountError({
+				collection: 'directus_user_emails',
+				field: 'address',
+				value: 'bob@example.com',
+			}));
+
+		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([]);
+	});
+
+	test('past auth_login_attempts the mail is refused (20 A)', async () => {
+		vi.useFakeTimers({ now: 1_764_460_800_000, toFake: ['Date'] });
+
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+
+		tracker.on.select('"directus_user_emails"').response(undefined);
+
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValue({ auth_login_attempts: 1 } as any);
+
+		await new AddressProofsService({ knex: db, schema })
+			.requestAddress('user-limited', 'ada@example.com', null);
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.requestAddress('user-limited', 'ada@example.org', null))
+			.rejects.toStrictEqual(new HitRateLimitError({
+				limit: 1,
+				reset: new Date(1_764_460_801_000),
+			}));
+
+		expect(vi.mocked(MailService.prototype.send).mock.calls.length).toBe(1);
+	});
+
+	test('a mail that fails answers 503 and is logged (151 A)', async () => {
+		tracker.on.select('"directus_user_emails"').response(undefined);
+
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValue({ auth_login_attempts: null } as any);
+
+		const mailError = new Error('SMTP down');
+
+		vi.mocked(MailService.prototype.send).mockRejectedValueOnce(mailError);
+
+		const logError = vi.spyOn(useLogger(), 'error').mockReturnValue();
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.requestAddress('user-ada', 'ada@example.com', null))
+			.rejects.toStrictEqual(new ServiceUnavailableError({
+				service: 'email',
+				reason: 'Could not send the verification mail',
+			}));
+
+		expect(logError.mock.calls).toStrictEqual([
+			[mailError, 'Could not send address verification mail'],
+		]);
+	});
+});
+
+describe('verifyAddress (185 A)', () => {
+	test('writes the address asked, verified, on the session\'s account', async () => {
+		tracker.on.select('"directus_user_emails"').response(undefined);
+		tracker.on.select('"directus_auth_events"').response(undefined);
+		tracker.on.select('"directus_users"').response(undefined);
+
+		const updateUser = vi.spyOn(UsersService.prototype, 'updateOne')
+			.mockResolvedValue('user-ada');
+
+		await new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada' } as any,
+		}).verifyAddress(jwt.sign({
+			user: 'user-ada',
+			address: 'ada@example.com',
+			flow: 'add',
+			scope: 'email-verification',
+			iat: 1_764_460_800.123,
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null);
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
+			[{ knex: expect.any(Function), schema }, 'user-ada', 'ada@example.com'],
+		]);
+
+		// 180.2 A: a removal is looked for since the mail, to the millisecond
+		expect(tracker.history.select).toMatchObject([
+			{
+				sql: 'select * from "directus_user_emails"'
+					+ ' where LOWER("address") = LOWER($1) limit $2',
+				bindings: ['ada@example.com', 1],
+			},
+			{
+				sql: 'select "id" from "directus_auth_events"'
+					+ ' where "event" = $1 and "from_user" = $2 and "date" > $3'
+					+ ' and LOWER("address") = LOWER($4) limit $5',
+				bindings: [
+					'address_remove',
+					'user-ada',
+					new Date(1_764_460_800_123),
+					'ada@example.com',
+					1,
+				],
+			},
+			{
+				sql: 'select "id" from "directus_users"'
+					+ ' where "id" = $1 and "status" = $2 limit $3',
+				bindings: ['user-ada', 'unverified', 1],
+			},
+		]);
+
+		expect(updateUser.mock.calls).toStrictEqual([]);
+	});
+
+	test('a sign-up link with the password activates the account', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-ada',
+			user: 'user-ada',
+			address: 'ada@example.org',
+			verified: false,
+		});
+
+		tracker.on.select('select "status" from "directus_users"')
+			.response({ status: 'unverified' });
+
+		tracker.on.select('select "id" from "directus_users"')
+			.response({ id: 'user-ada' });
+
+		const verifyPassword = vi
+			.spyOn(AuthenticationService.prototype, 'verifyPassword')
+			.mockResolvedValue(undefined as any);
+
+		const updateUser = vi.spyOn(UsersService.prototype, 'updateOne')
+			.mockResolvedValue('user-ada');
+
+		await new AddressProofsService({ knex: db, schema })
+			.verifyAddress(jwt.sign({
+				user: 'user-ada',
+				address: 'ada@example.org',
+				flow: 'sign-up',
+				scope: 'email-verification',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-ada');
+
+		expect(verifyPassword.mock.calls).toStrictEqual([['user-ada', 'pw-ada']]);
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
+			[{ knex: expect.any(Function), schema }, 'user-ada', 'ada@example.org'],
+		]);
+
+		expect(updateUser.mock.calls)
+			.toStrictEqual([['user-ada', { status: 'active' }]]);
+
+		expect(updateUser.mock.contexts[0]).toMatchObject({ accountability: null });
+	});
+
+	test('a second click on the link writes nothing (180.1 A)', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-ada',
+			user: 'user-ada',
+			address: 'ada@example.org',
+			verified: true,
+		});
+
+		await expect(new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada' } as any,
+		}).verifyAddress(jwt.sign({
+			user: 'user-ada',
+			address: 'ada@example.org',
+			flow: 'sign-up',
+			scope: 'email-verification',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
+			.resolves.toBe(undefined);
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([]);
+	});
+
+	test('a token of another scope is refused', async () => {
+		await expect(new AddressProofsService({ knex: db, schema })
+			.verifyAddress(jwt.sign(
+				{ email: 'ada@example.org', scope: 'password-reset' },
+				'test-secret-of-32-characters-long',
+				{ issuer: 'directus' },
+			), 'pw-ada')).rejects.toStrictEqual(new ForbiddenError({
+			reason: 'Not an email verification token',
+		}));
+
+		expect(tracker.history.select).toStrictEqual([]);
+	});
+
+	test('without its session or password the providers are told', async () => {
+		tracker.on.select('"directus_user_identities"')
+			.response([{ kind: 'google' }]);
+
+		tracker.on.select('"directus_users"').response({ password: 'hashed' });
+
+		await expect(new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-bob' } as any,
+		}).verifyAddress(jwt.sign({
+			user: 'user-ada',
+			address: 'ada@example.com',
+			flow: 'add',
+			scope: 'email-verification',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
+			.rejects.toStrictEqual(new AccountLoginRequiredError({
+				providers: ['google', 'email'],
+			}));
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([]);
+	});
+
+	test('a suspended account is refused before its password', async () => {
+		tracker.on.select('"directus_users"').response({ status: 'suspended' });
+
+		const verifyPassword = vi
+			.spyOn(AuthenticationService.prototype, 'verifyPassword')
+			.mockResolvedValue(undefined as any);
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.verifyAddress(jwt.sign({
+				user: 'user-ada',
+				address: 'ada@example.com',
+				flow: 'add',
+				scope: 'email-verification',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-ada'))
+			.rejects.toStrictEqual(new InvalidCredentialsError());
+
+		expect(verifyPassword.mock.calls).toStrictEqual([]);
+	});
+
+	test('a deleted account is refused', async () => {
+		tracker.on.select('"directus_users"').response(undefined);
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.verifyAddress(jwt.sign({
+				user: 'user-gone',
+				address: 'ada@example.com',
+				flow: 'add',
+				scope: 'email-verification',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-ada'))
+			.rejects.toStrictEqual(new InvalidCredentialsError());
+	});
+
+	test('an address removed since the mail is refused (180.2 A)', async () => {
+		tracker.on.select('"directus_user_emails"').response(undefined);
+		tracker.on.select('"directus_auth_events"').response({ id: 7 });
+
+		await expect(new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada' } as any,
+		}).verifyAddress(jwt.sign({
+			user: 'user-ada',
+			address: 'ada@example.com',
+			flow: 'add',
+			scope: 'email-verification',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
+			.rejects.toStrictEqual(new InvalidPayloadError({
+				reason: '"ada@example.com" was removed from your account after this mail'
+					+ ' was sent. Add it again to get a new link',
+			}));
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([]);
+	});
+
+	test('a sign-up link whose address is gone is refused', async () => {
+		tracker.on.select('"directus_user_emails"').response(undefined);
+		tracker.on.select('"directus_auth_events"').response(undefined);
+
+		await expect(new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada' } as any,
+		}).verifyAddress(jwt.sign({
+			user: 'user-ada',
+			address: 'ada@example.org',
+			flow: 'sign-up',
+			scope: 'email-verification',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
+			.rejects.toStrictEqual(new InvalidPayloadError({
+				reason: 'Invalid verification code',
+			}));
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([]);
+	});
+
+	test('an address another account verified since offers nothing', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'Bob@Example.com',
+			verified: true,
+		});
+
+		tracker.on.select('"directus_user_identities"')
+			.response([{ kind: 'google' }]);
+
+		tracker.on.select('"directus_users"').response({ password: null });
+
+		await expect(new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada' } as any,
+		}).verifyAddress(jwt.sign({
+			user: 'user-ada',
+			address: 'bob@example.com',
+			flow: 'add',
+			scope: 'email-verification',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
+			.rejects.toStrictEqual(new AddressOnOtherAccountError({
+				address: 'Bob@Example.com',
+				providers: ['google'],
+			}));
+
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([]);
+	});
+
+	test('a sign-up link never claims an unverified address', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'bob@example.com',
+			verified: false,
+		});
+
+		tracker.on.select('"directus_user_identities"').response([]);
+		tracker.on.select('"directus_users"').response({ password: 'hashed' });
+
+		await expect(new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada' } as any,
+		}).verifyAddress(jwt.sign({
+			user: 'user-ada',
+			address: 'bob@example.com',
+			flow: 'sign-up',
+			scope: 'email-verification',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
+			.rejects.toStrictEqual(new AddressOnOtherAccountError({
+				address: 'bob@example.com',
+				providers: ['email'],
+			}));
+	});
+
+	test('an old link of a removed address claims nothing (180.2 A)', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'ada@example.com',
+			verified: false,
+		});
+
+		tracker.on.select('"directus_auth_events"').response({ id: 7 });
+		tracker.on.select('"directus_user_identities"').response([]);
+		tracker.on.select('"directus_users"').response({ password: 'hashed' });
+
+		await expect(new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada' } as any,
+		}).verifyAddress(jwt.sign({
+			user: 'user-ada',
+			address: 'ada@example.com',
+			flow: 'add',
+			scope: 'email-verification',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
+			.rejects.toStrictEqual(new InvalidPayloadError({
+				reason: '"ada@example.com" was removed from your account after this mail'
+					+ ' was sent. Add it again to get a new link',
+			}));
+
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([]);
+	});
+
+	test('an add link claims an address held unverified (173.1 A)', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'bob@example.com',
+			verified: false,
+		});
+
+		tracker.on.select('"directus_auth_events"').response(undefined);
+		tracker.on.select('"directus_user_identities"').response([]);
+		tracker.on.select('"directus_users"').response({ password: 'hashed' });
+
+		const mailedToken = jwt.sign({
+			user: 'user-ada',
+			address: 'bob@example.com',
+			flow: 'add',
+			scope: 'email-verification',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' });
+
+		const signToken = vi.spyOn(jwt, 'sign')
+			.mockReturnValue('pending-token' as any);
+
+		await expect(new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada' } as any,
+		}).verifyAddress(mailedToken, null))
+			.rejects.toStrictEqual(new AddressOnOtherAccountError({
+				address: 'bob@example.com',
+				providers: ['email'],
+				canRegister: false,
+				pending: 'pending-token',
+			}));
+
+		expect(signToken.mock.calls).toStrictEqual([[
+			{
+				address: 'bob@example.com',
+				providers: ['email'],
+				moveTo: 'user-ada',
+				canRegister: false,
+				scope: 'pending-address',
+			},
+			'test-secret-of-32-characters-long',
+			{ expiresIn: '5m', issuer: 'directus' },
+		]]);
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([]);
+	});
+});
+
+describe('claimAddress (173.1 A)', () => {
+	test('the password verifies the address and joins the identity', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'bob@example.com',
+			verified: false,
+		});
+
+		tracker.on.select('select "status" from "directus_users"')
+			.response({ status: 'active' });
+
+		tracker.on.select('select "id" from "directus_users"').response(undefined);
+
+		const verifyPassword = vi
+			.spyOn(AuthenticationService.prototype, 'verifyPassword')
+			.mockResolvedValue(undefined as any);
+
+		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-bob');
+
+		await new AddressProofsService({ knex: db, schema })
+			.claimAddress(jwt.sign({
+				address: 'bob@example.com',
+				providers: ['email'],
+				canRegister: true,
+				identity: { kind: 'google', value: 'g-bob' },
+				scope: 'pending-address',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-bob');
+
+		expect(verifyPassword.mock.calls).toStrictEqual([['user-bob', 'pw-bob']]);
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
+			[{ knex: expect.any(Function), schema }, 'user-bob', 'bob@example.com'],
+		]);
+
+		expect(vi.mocked(joinPendingIdentity).mock.calls).toStrictEqual([[
+			{ knex: expect.any(Function), schema },
+			'user-bob',
+			{ kind: 'google', value: 'g-bob' },
+			'email-bob',
+		]]);
+
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
+			{ knex: expect.any(Function), schema },
+			[{
+				event: 'identity_link',
+				address: 'bob@example.com',
+				to_user: 'user-bob',
+			}],
+		]]);
+	});
+
+	test('the account\'s fresh session verifies, joining no identity', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'bob@example.com',
+			verified: false,
+		});
+
+		tracker.on.select('"directus_sessions"').response({ token: 'session-bob' });
+
+		tracker.on.select('select "id" from "directus_users"')
+			.response({ id: 'user-bob' });
+
+		const updateUser = vi.spyOn(UsersService.prototype, 'updateOne')
+			.mockResolvedValue('user-bob');
+
+		await new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-bob', session: 'session-bob' } as any,
+		}).claimAddress(jwt.sign({
+			address: 'bob@example.com',
+			providers: ['email'],
+			moveTo: 'user-ada',
+			canRegister: false,
+			scope: 'pending-address',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null);
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
+			[{ knex: expect.any(Function), schema }, 'user-bob', 'bob@example.com'],
+		]);
+
+		expect(updateUser.mock.calls)
+			.toStrictEqual([['user-bob', { status: 'active' }]]);
+
+		expect(vi.mocked(joinPendingIdentity).mock.calls).toStrictEqual([]);
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([]);
+	});
+
+	test('the account\'s stale session is refused (157 A)', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'bob@example.com',
+			verified: false,
+		});
+
+		tracker.on.select('"directus_sessions"').response(undefined);
+
+		await expect(new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-bob', session: 'session-bob' } as any,
+		}).claimAddress(jwt.sign({
+			address: 'bob@example.com',
+			providers: ['email'],
+			canRegister: false,
+			scope: 'pending-address',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
+			.rejects.toStrictEqual(new ReauthenticationRequiredError());
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([]);
+	});
+
+	test('nobody logged in is told the account\'s providers', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'bob@example.com',
+			verified: false,
+		});
+
+		tracker.on.select('"directus_user_identities"').response([]);
+		tracker.on.select('"directus_users"').response({ password: 'hashed' });
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.claimAddress(jwt.sign({
+				address: 'bob@example.com',
+				providers: ['email'],
+				canRegister: false,
+				scope: 'pending-address',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
+			.rejects.toStrictEqual(new AccountLoginRequiredError({
+				providers: ['email'],
+			}));
+	});
+
+	test('an address no account holds any more is refused', async () => {
+		tracker.on.select('"directus_user_emails"').response(undefined);
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.claimAddress(jwt.sign({
+				address: 'bob@example.com',
+				providers: ['email'],
+				canRegister: false,
+				scope: 'pending-address',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-bob'))
+			.rejects.toStrictEqual(new InvalidPayloadError({
+				reason: 'No account holds "bob@example.com" any more',
+			}));
+	});
+
+	test('a token of another scope is refused', async () => {
+		await expect(new AddressProofsService({ knex: db, schema })
+			.claimAddress(jwt.sign(
+				{ address: 'bob@example.com', scope: 'email-verification' },
+				'test-secret-of-32-characters-long',
+				{ issuer: 'directus' },
+			), 'pw-bob')).rejects.toStrictEqual(new ForbiddenError({
+			reason: 'Not a pending address token',
+		}));
+
+		expect(tracker.history.select).toStrictEqual([]);
+	});
+});
+
+describe('registerAddress (173.1 A, 187 A)', () => {
+	test('an SSO proof opens an account taking the held address', async () => {
+		vi.spyOn(SettingsService.prototype, 'readSingleton').mockResolvedValue({
+			public_registration: true,
+			public_registration_role: 'role-member',
+			public_registration_email_filter: null,
+		} as any);
+
+		tracker.on.select('"directus_user_emails"').responseOnce({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'ada@example.com',
+			verified: false,
+		});
+
+		tracker.on.select('"directus_user_emails"').responseOnce({
+			id: 'email-new',
+			user: 'user-new',
+			address: 'ada@example.com',
+			verified: true,
+		});
+
+		const createUser = vi.spyOn(UsersService.prototype, 'createOne')
+			.mockResolvedValue('user-new');
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.registerAddress(jwt.sign({
+				address: 'ada@example.com',
+				providers: ['email'],
+				canRegister: true,
+				identity: {
+					kind: 'google',
+					value: 'g-ada',
+					account: { first_name: 'Ada', role: 'role-hook' },
+				},
+				scope: 'pending-address',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
+			.resolves.toBe('user-new');
+
+		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([[
+			{ knex: expect.any(Function), schema },
+			{
+				id: 'email-bob',
+				user: 'user-bob',
+				address: 'ada@example.com',
+				verified: false,
+			},
+		]]);
+
+		// The `auth.create` hook's role wins over the setting's
+		expect(createUser.mock.calls).toStrictEqual([[{
+			role: 'role-hook',
+			status: 'active',
+			first_name: 'Ada',
+			emails: [{ address: 'ada@example.com', primary: true, verified: true }],
+		}]]);
+
+		expect(createUser.mock.contexts[0]).toMatchObject({ accountability: null });
+
+		expect(vi.mocked(joinPendingIdentity).mock.calls).toStrictEqual([[
+			{ knex: expect.any(Function), schema },
+			'user-new',
+			{
+				kind: 'google',
+				value: 'g-ada',
+				account: { first_name: 'Ada', role: 'role-hook' },
+			},
+			'email-new',
+		]]);
+
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
+			{ knex: expect.any(Function), schema },
+			[
+				{
+					event: 'address_register',
+					address: 'ada@example.com',
+					to_user: 'user-new',
+				},
+				{
+					event: 'address_move',
+					address: 'ada@example.com',
+					from_user: 'user-bob',
+					to_user: 'user-new',
+				},
+			],
+		]]);
+	});
+
+	test('a password opens an account for an address freed since', async () => {
+		vi.spyOn(SettingsService.prototype, 'readSingleton').mockResolvedValue({
+			public_registration: true,
+			public_registration_role: null,
+			public_registration_email_filter: { email: { _ends_with: '@example.com' } },
+		} as any);
+
+		tracker.on.select('"directus_user_emails"').response(undefined);
+
+		const createUser = vi.spyOn(UsersService.prototype, 'createOne')
+			.mockResolvedValue('user-new');
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.registerAddress(jwt.sign({
+				address: 'ada@example.com',
+				providers: ['email'],
+				canRegister: true,
+				scope: 'pending-address',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-ada'))
+			.resolves.toBe('user-new');
+
+		expect(createUser.mock.calls).toStrictEqual([[{
+			role: null,
+			status: 'active',
+			password: 'pw-ada',
+			emails: [{ address: 'ada@example.com', primary: true, verified: true }],
+		}]]);
+
+		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([]);
+		expect(vi.mocked(joinPendingIdentity).mock.calls).toStrictEqual([]);
+
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
+			{ knex: expect.any(Function), schema },
+			[{
+				event: 'address_register',
+				address: 'ada@example.com',
+				to_user: 'user-new',
+			}],
+		]]);
+	});
+
+	test('a proof that offered no new account is refused', async () => {
+		await expect(new AddressProofsService({ knex: db, schema })
+			.registerAddress(jwt.sign({
+				address: 'ada@example.com',
+				providers: ['email'],
+				canRegister: false,
+				scope: 'pending-address',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-ada'))
+			.rejects.toStrictEqual(new ForbiddenError({ reason: 'Invalid payload' }));
+	});
+
+	test('a provider closed to registration since is refused', async () => {
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValue({ public_registration: true } as any);
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.registerAddress(jwt.sign({
+				address: 'ada@example.com',
+				providers: ['email'],
+				canRegister: true,
+				identity: { kind: 'github', value: 'gh-ada' },
+				scope: 'pending-address',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
+			.rejects.toStrictEqual(new ForbiddenError({
+				reason: 'Public registration is disabled',
+			}));
+	});
+
+	test('neither a password nor an identity is refused', async () => {
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValue({ public_registration: true } as any);
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.registerAddress(jwt.sign({
+				address: 'ada@example.com',
+				providers: ['email'],
+				canRegister: true,
+				scope: 'pending-address',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
+			.rejects.toStrictEqual(new InvalidPayloadError({
+				reason: 'A new account without an external provider needs a "password"',
+			}));
+	});
+
+	test('an address verified since the proof is refused', async () => {
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValue({ public_registration: true } as any);
+
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'ada@example.com',
+			verified: true,
+		});
+
+		tracker.on.select('"directus_user_identities"').response([]);
+		tracker.on.select('"directus_users"').response({ password: 'hashed' });
+
+		const createUser = vi.spyOn(UsersService.prototype, 'createOne')
+			.mockResolvedValue('user-new');
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.registerAddress(jwt.sign({
+				address: 'ada@example.com',
+				providers: ['email'],
+				canRegister: true,
+				scope: 'pending-address',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-ada'))
+			.rejects.toStrictEqual(new AddressOnOtherAccountError({
+				address: 'ada@example.com',
+				providers: ['email'],
+			}));
+
+		expect(createUser.mock.calls).toStrictEqual([]);
+		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([]);
+	});
+});
+
+describe('moveAddress (173.1 A)', () => {
+	test('takes the unverified address off the other account', async () => {
+		tracker.on.select('"directus_sessions"').response({ token: 'session-ada' });
+
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'ada@example.com',
+			verified: false,
+		});
+
+		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-new');
+
+		await new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada', session: 'session-ada' } as any,
+		}).moveAddress(jwt.sign({
+			address: 'ada@example.com',
+			providers: ['email'],
+			moveTo: 'user-ada',
+			canRegister: false,
+			identity: { kind: 'google', value: 'g-ada' },
+			scope: 'pending-address',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }));
+
+		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([[
+			{ knex: expect.any(Function), schema },
+			{
+				id: 'email-bob',
+				user: 'user-bob',
+				address: 'ada@example.com',
+				verified: false,
+			},
+		]]);
+
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
+			{ knex: expect.any(Function), schema },
+			[{
+				event: 'address_move',
+				address: 'ada@example.com',
+				from_user: 'user-bob',
+				to_user: 'user-ada',
+			}],
+		]]);
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
+			[{ knex: expect.any(Function), schema }, 'user-ada', 'ada@example.com'],
+		]);
+
+		expect(vi.mocked(joinPendingIdentity).mock.calls).toStrictEqual([[
+			{ knex: expect.any(Function), schema },
+			'user-ada',
+			{ kind: 'google', value: 'g-ada' },
+			'email-new',
+		]]);
+	});
+
+	test('an address freed since is only written', async () => {
+		tracker.on.select('"directus_sessions"').response({ token: 'session-ada' });
+		tracker.on.select('"directus_user_emails"').response(undefined);
+
+		await new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada', session: 'session-ada' } as any,
+		}).moveAddress(jwt.sign({
+			address: 'ada@example.com',
+			providers: ['email'],
+			moveTo: 'user-ada',
+			canRegister: false,
+			scope: 'pending-address',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }));
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
+			[{ knex: expect.any(Function), schema }, 'user-ada', 'ada@example.com'],
+		]);
+
+		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([]);
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([]);
+		expect(vi.mocked(joinPendingIdentity).mock.calls).toStrictEqual([]);
+	});
+
+	test('an address the other account verified since is refused', async () => {
+		tracker.on.select('"directus_sessions"').response({ token: 'session-ada' });
+
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'ada@example.com',
+			verified: true,
+		});
+
+		tracker.on.select('"directus_user_identities"').response([]);
+		tracker.on.select('"directus_users"').response({ password: 'hashed' });
+
+		await expect(new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada', session: 'session-ada' } as any,
+		}).moveAddress(jwt.sign({
+			address: 'ada@example.com',
+			providers: ['email'],
+			moveTo: 'user-ada',
+			canRegister: false,
+			scope: 'pending-address',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' })))
+			.rejects.toStrictEqual(new AddressOnOtherAccountError({
+				address: 'ada@example.com',
+				providers: ['email'],
+			}));
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([]);
+	});
+
+	test('a proof another account asked is refused', async () => {
+		await expect(new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-bob', session: 'session-bob' } as any,
+		}).moveAddress(jwt.sign({
+			address: 'ada@example.com',
+			providers: ['email'],
+			moveTo: 'user-ada',
+			canRegister: false,
+			scope: 'pending-address',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' })))
+			.rejects.toStrictEqual(new ForbiddenError({
+				reason: 'Another account asked to add "ada@example.com"',
+			}));
+	});
+
+	test('a proof no account asked is refused, nobody logged in', async () => {
+		await expect(new AddressProofsService({ knex: db, schema })
+			.moveAddress(jwt.sign({
+				address: 'ada@example.com',
+				providers: ['email'],
+				canRegister: true,
+				scope: 'pending-address',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' })))
+			.rejects.toStrictEqual(new ForbiddenError({
+				reason: 'Another account asked to add "ada@example.com"',
+			}));
+	});
+
+	test('a session that proved nothing lately is refused (157 A)', async () => {
+		tracker.on.select('"directus_sessions"').response(undefined);
+
+		await expect(new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada', session: 'session-ada' } as any,
+		}).moveAddress(jwt.sign({
+			address: 'ada@example.com',
+			providers: ['email'],
+			moveTo: 'user-ada',
+			canRegister: false,
+			scope: 'pending-address',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' })))
+			.rejects.toStrictEqual(new ReauthenticationRequiredError());
+	});
+});

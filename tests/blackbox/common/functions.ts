@@ -94,7 +94,7 @@ export async function CreateRole(vendor: Vendor, options: OptionsCreateRole) {
 export type OptionsCreateUser = {
 	token: string;
 	email: string;
-	password?: string;
+	password: string;
 	name?: string;
 	role?: string;
 	// Automatically removed params
@@ -111,13 +111,18 @@ export async function CreateUser(vendor: Vendor, options: Partial<OptionsCreateU
 		throw new Error('Missing required field: email');
 	}
 
+	// The seeded users log in with it
+	if (!options.password) {
+		throw new Error('Missing required field: password');
+	}
+
 	// Read the existing one back, as CreateRole and CreateField do: a re-seed onto
 	// a database that already holds these users is otherwise a unique violation,
 	// which used to pass unnoticed and now throws.
 	const userResponse = await request(getUrl(vendor))
 		.get(`/users`)
 		.query({
-			filter: { email: { _eq: options.email } },
+			filter: { emails: { address: { _eq: options.email } } },
 		})
 		.set('Authorization', `Bearer ${USER.TESTS_FLOW.TOKEN}`);
 
@@ -142,13 +147,18 @@ export async function CreateUser(vendor: Vendor, options: Partial<OptionsCreateU
 		delete options.roleName;
 	}
 
+	const { email: emailAddress, ...userFields } = options;
+
 	// Action
 	const response = await request(getUrl(vendor))
 		.post(`/users`)
 		.set('Authorization', `Bearer ${USER.TESTS_FLOW.TOKEN}`)
-		.send(options);
+		.send({
+			...userFields,
+			emails: [{ address: emailAddress }],
+		});
 
-	return dataOrThrow(response, `user "${options.email}"`);
+	return dataOrThrow(response, `user "${emailAddress}"`);
 }
 
 /**

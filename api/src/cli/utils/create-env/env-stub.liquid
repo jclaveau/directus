@@ -573,11 +573,15 @@ CORS_MAX_AGE=18000
 ####################################################################################################
 ### Auth Providers
 
-# A comma-separated list of auth providers []
-AUTH_PROVIDERS=""
-# AUTH_PROVIDERS="github"
+# A comma-separated list of auth providers [email]
+AUTH_PROVIDERS="email"
+# AUTH_PROVIDERS="email,github"
 
-# AUTH_GITHUB_DRIVER="oauth2"
+# The password login: leave "email" out of AUTH_PROVIDERS to turn it off
+AUTH_EMAIL_PROTOCOL="password"
+# AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION=false
+
+# AUTH_GITHUB_PROTOCOL="oauth2"
 # AUTH_GITHUB_CLIENT_ID="73e...4b"
 # AUTH_GITHUB_CLIENT_SECRET="b9...98"
 # AUTH_GITHUB_AUTHORIZE_URL="https://github.com/login/oauth/authorize"
@@ -587,8 +591,10 @@ AUTH_PROVIDERS=""
 # AUTH_GITHUB_DEFAULT_ROLE_ID="82424427-c9d4-4289-8bc5-ed1bf8422c90"
 # AUTH_GITHUB_ICON="github"
 # AUTH_GITHUB_LABEL="GitHub"
-# AUTH_GITHUB_EMAIL_KEY="email"
-# AUTH_GITHUB_IDENTIFIER_KEY="login"
+# AUTH_GITHUB_IDENTIFIER_KEY="id"
+# GitHub's profile can't tell a verified email, its list of addresses can
+# AUTH_GITHUB_EMAILS_URL="https://api.github.com/user/emails"
+# AUTH_GITHUB_SCOPE="read:user user:email"
 
 ####################################################################################################
 ### Extensions

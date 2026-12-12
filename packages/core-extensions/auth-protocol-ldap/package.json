@@ -1,0 +1,45 @@
+{
+	"name": "@scalabus/auth-protocol-ldap",
+	"version": "0.1.0",
+	"description": "LDAP login protocol an AUTH_<P>_PROTOCOL names",
+	"private": true,
+	"license": "BUSL-1.1",
+	"type": "module",
+	"exports": {
+		"./package.json": "./package.json"
+	},
+	"directus:extension": {
+		"type": "bundle",
+		"path": {
+			"app": "dist/app.js",
+			"api": "dist/api.js"
+		},
+		"host": "^11.10.0"
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "directus-extension build --external ldapjs,joi,express",
+		"test": "vitest run",
+		"test:coverage": "vitest run --coverage"
+	},
+	"dependencies": {
+		"@directus/errors": "workspace:*",
+		"express": "catalog:",
+		"joi": "catalog:",
+		"ldapjs": "catalog:"
+	},
+	"devDependencies": {
+		"@directus/extensions-sdk": "workspace:*",
+		"@directus/tsconfig": "catalog:",
+		"@directus/types": "workspace:*",
+		"@types/express": "catalog:",
+		"@types/ldapjs": "catalog:",
+		"@types/node": "catalog:",
+		"@vitest/coverage-v8": "catalog:",
+		"knex": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	}
+}

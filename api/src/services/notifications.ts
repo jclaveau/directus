@@ -14,6 +14,7 @@ import { queueAfterCommit } from '../utils/transaction.js';
 import { Url } from '../utils/url.js';
 import { ItemsService } from './items.js';
 import { MailService } from './mail/index.js';
+import { UserEmailsService } from './user-emails.js';
 import { UsersService } from './users.js';
 
 const env = useEnv();
@@ -31,10 +32,15 @@ export class NotificationsService extends ItemsService<Notification> {
 			// A recipient sent as an M2O object (`{ id }`) reaches here as sent
 			const user = await usersService.readOne(
 				(data.recipient as any).id ?? data.recipient,
-				{ fields: ['id', 'email', 'email_notifications', 'role'] },
+				{ fields: ['id', 'email_notifications', 'role'] },
 			);
 
-			if (user['email'] && user['email_notifications'] === true) {
+			const recipientEmail = await new UserEmailsService({
+				knex: this.knex,
+				schema: this.schema,
+			}).readMailAddress(user['id']);
+
+			if (recipientEmail && user['email_notifications'] === true) {
 				const manageUserAccountUrl = new Url(env['PUBLIC_URL'])
 					.addPath('admin', 'users', user['id'])
 					.toString();
@@ -63,7 +69,7 @@ export class NotificationsService extends ItemsService<Notification> {
 							name: 'base',
 							data: app_access ? { url: manageUserAccountUrl, html } : { html },
 						},
-						to: user['email'],
+						to: recipientEmail,
 						subject: data.subject,
 					})
 					.catch((error) => {

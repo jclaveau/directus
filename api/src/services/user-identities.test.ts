@@ -1,0 +1,480 @@
+import {
+	InvalidPayloadError,
+	ReauthenticationRequiredError,
+} from '@directus/errors';
+import { SchemaBuilder } from '@directus/schema-builder';
+import { oneLine } from '@directus/utils';
+import knex from 'knex';
+import { MockClient, createTracker } from 'knex-mock-client';
+import { afterEach, expect, test, vi } from 'vitest';
+import {
+	flushResponseCacheAfterCommit,
+} from '../utils/clear-caches-after-commit.js';
+import { ItemsService } from './items.js';
+import { UserIdentitiesService } from './user-identities.js';
+
+vi.mock('../utils/clear-caches-after-commit.js', () => {
+	return {
+		flushResponseCacheAfterCommit: vi.fn(),
+	};
+});
+
+vi.mock('../../src/database/index', () => {
+	return {
+		default: vi.fn(),
+		getDatabaseForAccountability: vi.fn(),
+		getDatabaseClient: vi.fn().mockReturnValue('postgres'),
+	};
+});
+
+vi.mock('@directus/env', () => {
+	return {
+		useEnv: vi.fn().mockReturnValue({
+			EMAIL_TEMPLATES_PATH: './templates',
+			REAUTHENTICATION_TTL: '5m',
+		}),
+	};
+});
+
+const schema = new SchemaBuilder()
+	.collection('directus_user_identities', (c) => {
+		c.field('id').uuid()
+			.primary();
+
+		c.field('user').uuid();
+		c.field('kind').string();
+		c.field('value').string();
+		c.field('email').uuid();
+	})
+	.build();
+
+const db = knex.default({ client: MockClient, dialect: 'pg' });
+const tracker = createTracker(db);
+
+afterEach(() => {
+	tracker.reset();
+	vi.restoreAllMocks();
+	vi.mocked(flushResponseCacheAfterCommit).mockClear();
+});
+
+test(oneLine`
+	a remove from a session that proved nothing lately is refused (157 A)
+`, async () => {
+	tracker.on.select('directus_sessions').response(undefined);
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-ada', session: 'session-ada' } as any,
+	}).removeAccountIdentity('user-ada', 'identity-7'))
+		.rejects.toStrictEqual(new ReauthenticationRequiredError());
+
+	expect(tracker.history.select).toMatchObject([
+		{
+			sql: oneLine`
+				select "token" from "directus_sessions"
+				where "token" = $1 and "user" = $2 and "expires" >= $3
+				and "last_reauthentication" >= $4 limit $5
+			`,
+		},
+	]);
+
+	expect(tracker.history.delete).toStrictEqual([]);
+});
+
+test('an account\'s last way to log in is refused its delete', async () => {
+	tracker.on.select('"directus_user_emails"').response([]);
+
+	tracker.on.select('"directus_user_identities"').response([
+		{ id: 'identity-google', user: 'user-ada' },
+	]);
+
+	await expect(new UserIdentitiesService({ knex: db, schema })[
+		'validateKeysToDelete'
+	](['identity-google'], {}, db)).rejects.toStrictEqual(new InvalidPayloadError({
+		reason: 'The identity "identity-google" is the account\'s last way to log'
+			+ ' in: add an address first',
+	}));
+
+	// Rule 14 A: the delete committing second reads the first one's commit
+	expect(tracker.history.select).toMatchObject([
+		{
+			sql: 'select "id", "user" from "directus_user_identities"'
+				+ ' where "user" in (select "user" from "directus_user_identities"'
+				+ ' where "id" in ($1)) for update',
+			bindings: ['identity-google'],
+		},
+		{
+			sql: 'select distinct "user" from "directus_user_emails"'
+				+ ' where "user" in ($1)',
+			bindings: ['user-ada'],
+		},
+	]);
+});
+
+test('a delete of both identities of an account is refused', async () => {
+	tracker.on.select('"directus_user_emails"').response([]);
+
+	tracker.on.select('"directus_user_identities"').response([
+		{ id: 'identity-google', user: 'user-ada' },
+		{ id: 'identity-github', user: 'user-ada' },
+	]);
+
+	await expect(new UserIdentitiesService({ knex: db, schema })[
+		'validateKeysToDelete'
+	](['identity-google', 'identity-github'], {}, db))
+		.rejects.toStrictEqual(new InvalidPayloadError({
+			reason: 'The identity "identity-google" is the account\'s last way to'
+				+ ' log in: add an address first',
+		}));
+});
+
+test('the account holding no address is the one named', async () => {
+	tracker.on.select('"directus_user_emails"').response([{ user: 'user-ada' }]);
+
+	tracker.on.select('"directus_user_identities"').response([
+		{ id: 'identity-ada', user: 'user-ada' },
+		{ id: 'identity-bob', user: 'user-bob' },
+	]);
+
+	await expect(new UserIdentitiesService({ knex: db, schema })[
+		'validateKeysToDelete'
+	](['identity-ada', 'identity-bob'], {}, db))
+		.rejects.toStrictEqual(new InvalidPayloadError({
+			reason: 'The identity "identity-bob" is the account\'s last way to log'
+				+ ' in: add an address first',
+		}));
+});
+
+test('the last identity of an account holding an address goes', async () => {
+	tracker.on.select('"directus_user_emails"').response([{ user: 'user-ada' }]);
+
+	tracker.on.select('"directus_user_identities"').response([
+		{ id: 'identity-google', user: 'user-ada' },
+	]);
+
+	await expect(new UserIdentitiesService({ knex: db, schema })[
+		'validateKeysToDelete'
+	](['identity-google'], {}, db)).resolves.toBe(undefined);
+});
+
+test('an identity of an account holding others reads no address', async () => {
+	tracker.on.select('"directus_user_identities"').response([
+		{ id: 'identity-google', user: 'user-ada' },
+		{ id: 'identity-github', user: 'user-ada' },
+	]);
+
+	await expect(new UserIdentitiesService({ knex: db, schema })[
+		'validateKeysToDelete'
+	](['identity-google'], {}, db)).resolves.toBe(undefined);
+
+	expect(tracker.history.select.length).toBe(1);
+});
+
+test('an upper-case key names the same last identity', async () => {
+	tracker.on.select('"directus_user_emails"').response([]);
+
+	tracker.on.select('"directus_user_identities"').response([
+		{ id: '6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c', user: 'user-ada' },
+	]);
+
+	await expect(new UserIdentitiesService({ knex: db, schema })[
+		'validateKeysToDelete'
+	](['6A0E2B1C-3D4F-4E5A-8B9C-0D1E2F3A4B5C'], {}, db))
+		.rejects.toStrictEqual(new InvalidPayloadError({
+			reason: 'The identity "6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c" is the'
+				+ ' account\'s last way to log in: add an address first',
+		}));
+});
+
+test('a delete reads no identity before its transaction', async () => {
+	const superDeleteMany = vi.spyOn(ItemsService.prototype, 'deleteMany')
+		.mockResolvedValue(['identity-google']);
+
+	await expect(new UserIdentitiesService({ knex: db, schema })
+		.deleteMany(['identity-google'])).resolves.toStrictEqual(['identity-google']);
+
+	expect(superDeleteMany.mock.calls).toStrictEqual([[['identity-google'], {}]]);
+	expect(tracker.history.select).toStrictEqual([]);
+});
+
+test('an SSO identity is created unchecked by the api itself', async () => {
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-google']);
+
+	await expect(new UserIdentitiesService({ knex: db, schema }).createMany([
+		{ user: 'user-ada', kind: 'google', value: 'g-1', email: 'email-ada' },
+	] as any)).resolves.toStrictEqual(['identity-google']);
+
+	expect(superCreateMany.mock.calls).toStrictEqual([[
+		[{ user: 'user-ada', kind: 'google', value: 'g-1', email: 'email-ada' }],
+		{},
+	]]);
+
+	expect(tracker.history.select).toStrictEqual([]);
+});
+
+test('a non-admin create outside a login is refused (79 B)', async () => {
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue([]);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-ada', admin: false } as any,
+	}).createMany([{ user: 'user-ada', kind: 'google', value: 'g-1' }] as any);
+
+	expect(superCreateMany.mock.calls).toStrictEqual([[
+		[{ user: 'user-ada', kind: 'google', value: 'g-1' }],
+		{
+			preMutationError: new InvalidPayloadError({
+				reason: 'Only the register, login and invite flows write an identity',
+			}),
+		},
+	]]);
+});
+
+test('a non-admin create keeps the error its parent found', async () => {
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue([]);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-ada', admin: false } as any,
+	}).createMany([{ kind: 'google', value: 'g-1' }] as any, {
+		preMutationError: new InvalidPayloadError({
+			reason: 'Parent refused',
+		}) as any,
+	});
+
+	expect(superCreateMany.mock.calls).toStrictEqual([[
+		[{ kind: 'google', value: 'g-1' }],
+		{ preMutationError: new InvalidPayloadError({ reason: 'Parent refused' }) },
+	]]);
+});
+
+test(oneLine`
+	an admin's create on its own account from a session that proved nothing
+	lately is refused (189 A)
+`, async () => {
+	tracker.on.select('directus_sessions').response(undefined);
+
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue([]);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: {
+			user: 'user-admin',
+			admin: true,
+			session: 'session-admin',
+		} as any,
+	}).createMany([{ user: 'user-admin', kind: 'google', value: 'g-1' }] as any);
+
+	expect(superCreateMany.mock.calls).toStrictEqual([[
+		[{ user: 'user-admin', kind: 'google', value: 'g-1' }],
+		{ preMutationError: new ReauthenticationRequiredError() },
+	]]);
+});
+
+test(oneLine`
+	an admin's create on its own account from a session that proved nothing
+	lately is refused, its user nested as GraphQL sends it (189 A)
+`, async () => {
+	tracker.on.select('directus_sessions').response(undefined);
+
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue([]);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: {
+			user: 'user-admin',
+			admin: true,
+			session: 'session-admin',
+		} as any,
+	}).createMany([
+		{ user: { id: 'user-admin' }, kind: 'google', value: 'g-1' },
+	] as any);
+
+	expect(superCreateMany.mock.calls).toStrictEqual([[
+		[{ user: { id: 'user-admin' }, kind: 'google', value: 'g-1' }],
+		{ preMutationError: new ReauthenticationRequiredError() },
+	]]);
+});
+
+test(oneLine`
+	a delete of an own identity from a session that proved nothing lately is
+	refused (189 A)
+`, async () => {
+	tracker.on.select('"directus_user_identities"').response([
+		{ id: 'identity-google', user: 'user-ada' },
+		{ id: 'identity-github', user: 'user-ada' },
+	]);
+
+	tracker.on.select('directus_sessions').response(undefined);
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-ada', session: 'session-ada' } as any,
+	})['validateKeysToDelete'](['identity-google'], {}, db))
+		.rejects.toStrictEqual(new ReauthenticationRequiredError());
+});
+
+test('an admin create outside a login goes through (79 B)', async () => {
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-google']);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', admin: true } as any,
+	}).createMany([{ user: 'user-ada', kind: 'google', value: 'g-1' }] as any);
+
+	expect(superCreateMany.mock.calls).toStrictEqual([[
+		[{ user: 'user-ada', kind: 'google', value: 'g-1' }],
+		{},
+	]]);
+});
+
+test.each([
+	['kind', 'github', 'You can\'t change the "kind" value manually'],
+	['value', 'g-2', 'You can\'t change the "value" value manually'],
+	['user', 'user-bob', 'You can\'t change the "user" value manually'],
+	['email', 'email-bob', 'You can\'t change the "email" value manually'],
+	['primary', true, 'You can\'t change the "primary" value manually'],
+	['auth_data', {}, 'You can\'t change the "auth_data" value manually'],
+])('an admin\'s write of an identity\'s %s is refused (168 A)', async (
+	fieldName,
+	fieldValue,
+	refusedReason,
+) => {
+	const superUpdateGroups = vi.spyOn(ItemsService.prototype, 'updateGroups')
+		.mockResolvedValue(['identity-1', 'identity-2']);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', admin: true } as any,
+	}).updateGroups([{
+		keys: ['identity-1', 'identity-2'],
+		data: { id: 'identity-1', [fieldName]: fieldValue } as any,
+	}]);
+
+	expect(superUpdateGroups.mock.calls).toStrictEqual([[
+		[{
+			keys: ['identity-1', 'identity-2'],
+			data: { id: 'identity-1', [fieldName]: fieldValue },
+		}],
+		{
+			preMutationErrorsByKey: new Map([
+				['identity-1', new InvalidPayloadError({ reason: refusedReason })],
+				['identity-2', new InvalidPayloadError({ reason: refusedReason })],
+			]),
+		},
+	]]);
+});
+
+test('a refused write keeps the error its key has already', async () => {
+	const superUpdateGroups = vi.spyOn(ItemsService.prototype, 'updateGroups')
+		.mockResolvedValue(['identity-1']);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', admin: true } as any,
+	}).updateGroups([{
+		keys: ['identity-1'],
+		data: { value: 'g-2' },
+	}], {
+		preMutationErrorsByKey: new Map([
+			['identity-1', new InvalidPayloadError({ reason: 'Parent refused' })],
+		]) as any,
+	});
+
+	expect(superUpdateGroups.mock.calls).toStrictEqual([[
+		[{ keys: ['identity-1'], data: { value: 'g-2' } }],
+		{
+			preMutationErrorsByKey: new Map([
+				['identity-1', new InvalidPayloadError({ reason: 'Parent refused' })],
+			]),
+		},
+	]]);
+});
+
+test('a nested write naming an identity by its id alone passes', async () => {
+	const superUpdateGroups = vi.spyOn(ItemsService.prototype, 'updateGroups')
+		.mockResolvedValue(['identity-1']);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', admin: true } as any,
+	}).updateGroups([{ keys: ['identity-1'], data: { id: 'identity-1' } }]);
+
+	expect(superUpdateGroups.mock.calls).toStrictEqual([[
+		[{ keys: ['identity-1'], data: { id: 'identity-1' } }],
+		{},
+	]]);
+});
+
+test('the api\'s own write of an identity\'s SSO fields goes through', async () => {
+	const superUpdateGroups = vi.spyOn(ItemsService.prototype, 'updateGroups')
+		.mockResolvedValue(['identity-1']);
+
+	await expect(new UserIdentitiesService({ knex: db, schema }).updateGroups([{
+		keys: ['identity-1'],
+		data: { auth_data: { refreshToken: 'rt-2' } } as any,
+	}])).resolves.toStrictEqual(['identity-1']);
+
+	expect(superUpdateGroups.mock.calls).toStrictEqual([[
+		[{
+			keys: ['identity-1'],
+			data: { auth_data: { refreshToken: 'rt-2' } },
+		}],
+		{},
+	]]);
+
+	// A rotated refresh token changes no read
+	expect(vi.mocked(flushResponseCacheAfterCommit).mock.calls).toStrictEqual([]);
+});
+
+test('an identity pointed at its address flushes the cache', async () => {
+	vi.spyOn(ItemsService.prototype, 'updateGroups')
+		.mockResolvedValue(['identity-1']);
+
+	await new UserIdentitiesService({ knex: db, schema }).updateGroups([{
+		keys: ['identity-1'],
+		data: { email: 'email-ada' } as any,
+	}], { emitEvents: false });
+
+	expect(vi.mocked(flushResponseCacheAfterCommit).mock.calls)
+		.toStrictEqual([[db, null, { emitEvents: false }]]);
+});
+
+test('an identity created flushes the response cache', async () => {
+	vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['identity-1']);
+
+	await new UserIdentitiesService({ knex: db, schema }).createMany([
+		{ user: 'user-ada', kind: 'google', value: 'g-1' },
+	] as any, { emitEvents: false });
+
+	expect(vi.mocked(flushResponseCacheAfterCommit).mock.calls)
+		.toStrictEqual([[db, null, { emitEvents: false }]]);
+});
+
+test('an identity deleted flushes the response cache', async () => {
+	vi.spyOn(ItemsService.prototype, 'deleteMany')
+		.mockResolvedValue(['identity-1']);
+
+	await new UserIdentitiesService({ knex: db, schema })
+		.deleteMany(['identity-1'], { emitEvents: false });
+
+	expect(vi.mocked(flushResponseCacheAfterCommit).mock.calls)
+		.toStrictEqual([[db, null, { emitEvents: false }]]);
+});

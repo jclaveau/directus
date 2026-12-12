@@ -5,7 +5,11 @@ Feature: A visitor registers and verifies the email address
   - Registration is rate limited per IP, so each registration names its own
     `X-Forwarded-For`.
   - `!jwt` signs its claims with the instance's secret, as Directus signs the
-    token it mails.
+    token it mails. The link also needs the account, its session or its
+    password (rule 185 A), and clicking it twice succeeds twice (rule 180.1 A).
+  - An address a verified account holds is mailed to its holder when a
+    registration waits for a link (rule 184.1 A), and refused when it does not
+    (rule 184.2 A).
   - A request authenticates as the admin. `<run>` stands for a value unique to
     the scenario. A response cell states the keys it checks.
 
@@ -17,29 +21,29 @@ Feature: A visitor registers and verifies the email address
       | payload:                     |           |
       |   public_registration: false |           |
     Then these requests get these responses:
-      | request                           | response                                |
-      | method: POST                      | code: 400                               |+
-      | path: /users/register             | body:                                   |
-      | headers:                          |   errors:                               |
-      |   X-Forwarded-For: 198.51.100.11  |     - message: >-                       |
-      | payload:                          |         Invalid payload. URL            |
-      |   email: off-<run>@example.com    |         "https://elsewhere.test/verify" |
-      |   password: registered-password   |         can't be used to verify         |
-      |   verification_url: >-            |         registered users.               |
-      |     https://elsewhere.test/verify |                                         |
-      | method: POST                      | code: 403                               |+
-      | path: /users/register             | body:                                   |
-      | headers:                          |   errors:                               |
-      |   X-Forwarded-For: 198.51.100.12  |     - message: >-                       |
-      | payload:                          |         Public registration is disabled |
-      |   email: off-<run>@example.com    |                                         |
-      |   password: registered-password   |                                         |
-      | method: GET                       | code: 200                               |+
-      | path: /users                      | body:                                   |
-      | query:                            |   data: []                              |
-      |   fields: id                      |                                         |
-      |   filter[email][_eq]: >-          |                                         |
-      |     off-<run>@example.com         |                                         |
+      | request                            | response                                |
+      | method: POST                       | code: 400                               |+
+      | path: /users/register/email        | body:                                   |
+      | headers:                           |   errors:                               |
+      |   X-Forwarded-For: 198.51.100.11   |     - message: >-                       |
+      | payload:                           |         Invalid payload. URL            |
+      |   email: off-<run>@example.com     |         "https://elsewhere.test/verify" |
+      |   password: registered-password    |         can't be used to verify         |
+      |   verification_url: >-             |         registered users.               |
+      |     https://elsewhere.test/verify  |                                         |
+      | method: POST                       | code: 403                               |+
+      | path: /users/register/email        | body:                                   |
+      | headers:                           |   errors:                               |
+      |   X-Forwarded-For: 198.51.100.12   |     - message: >-                       |
+      | payload:                           |         Public registration is disabled |
+      |   email: off-<run>@example.com     |                                         |
+      |   password: registered-password    |                                         |
+      | method: GET                        | code: 200                               |+
+      | path: /users                       | body:                                   |
+      | query:                             |   data: []                              |
+      |   fields: id                       |                                         |
+      |   filter[emails][address][_eq]: >- |                                         |
+      |     off-<run>@example.com          |                                         |
     And on postgres the requests ran these statements:
       | request | table             | select | insert | update | delete |
       | 1       | directus_access   | 2      | 0      | 0      | 0      |
@@ -61,93 +65,137 @@ Feature: A visitor registers and verifies the email address
       |     email:                               |           |
       |       _ends_with: '@allowed.example.com' |           |
     Then these requests get these responses:
-      | request                                  | response                           |
-      | method: POST                             | code: 403                          |+
-      | path: /users/register                    | body:                              |
-      | headers:                                 |   errors:                          |
-      |   X-Forwarded-For: 198.51.100.13         |     - message: Invalid payload     |
-      | payload:                                 |                                    |
-      |   email: refused-<run>@example.com       |                                    |
-      |   password: registered-password          |                                    |
-      | method: POST                             | code: 204                          |+
-      | path: /users/register                    |                                    |
-      | headers:                                 |                                    |
-      |   X-Forwarded-For: 198.51.100.14         |                                    |
-      | payload:                                 |                                    |
-      |   email: new-<run>@allowed.example.com   |                                    |
-      |   password: registered-password          |                                    |
-      |   first_name: registered-<run>           |                                    |
-      | method: POST                             | code: 204                          |+
-      | path: /users/register                    |                                    |
-      | headers:                                 |                                    |
-      |   X-Forwarded-For: 198.51.100.15         |                                    |
-      | payload:                                 |                                    |
-      |   email: new-<run>@allowed.example.com   |                                    |
-      |   password: registered-password          |                                    |
-      | method: GET                              | code: 200                          |+
-      | path: /users                             | body:                              |
-      | query:                                   |   data:                            |
-      |   fields: status,role                    |     - status: unverified           |
-      |   filter[email][_eq]: >-                 |       role: null                   |
-      |     new-<run>@allowed.example.com        |                                    |
-      | method: GET                              | code: 403                          |+
-      | path: /users/register/verify-email       | body:                              |
-      |                                          |   errors:                          |
-      |                                          |     - message: Invalid token.      |
-      | method: GET                              | code: 403                          |+
-      | path: /users/register/verify-email       | body:                              |
-      | query:                                   |   errors:                          |
-      |   token: ''                              |     - message: Invalid token.      |
-      | method: GET                              | code: 403                          |+
-      | path: >-                                 | body:                              |
-      |   /users/register/verify-email?token[]=x |   errors:                          |
-      |                                          |     - message: Invalid token.      |
-      | method: GET                              | code: 403                          |+
-      | path: /users/register/verify-email       | body:                              |
-      | query:                                   |   errors:                          |
-      |   token: !jwt                            |     - message: >-                  |
-      |     email: new-<run>@allowed.example.com |         Not a pending              |
-      |     scope: invite                        |         registration token         |
-      | method: GET                              | code: 302                          |+
-      | path: /users/register/verify-email       |                                    |
-      | query:                                   |                                    |
-      |   token: !jwt                            |                                    |
-      |     email: new-<run>@allowed.example.com |                                    |
-      |     scope: pending-registration          |                                    |
-      | method: GET                              | code: 400                          |+
-      | path: /users/register/verify-email       | body:                              |
-      | query:                                   |   errors:                          |
-      |   token: !jwt                            |     - message: >-                  |
-      |     email: new-<run>@allowed.example.com |         Invalid payload. Invalid   |
-      |     scope: pending-registration          |         verification code.         |
-      | method: POST                             | code: 204                          |+
-      | path: /users/register                    |                                    |
-      | headers:                                 |                                    |
-      |   X-Forwarded-For: 198.51.100.16         |                                    |
-      | payload:                                 |                                    |
-      |   email: new-<run>@allowed.example.com   |                                    |
-      |   password: registered-password          |                                    |
-      |   first_name: again-<run>                |                                    |
-      | method: GET                              | code: 200                          |+
-      | path: /users                             | body:                              |
-      | query:                                   |   data:                            |
-      |   fields: status,first_name              |     - status: active               |
-      |   filter[email][_eq]: >-                 |       first_name: registered-<run> |
-      |     new-<run>@allowed.example.com        |                                    |
+      | request                                    | response                          |
+      | method: POST                               | code: 403                         |+
+      | path: /users/register/email                | body:                             |
+      | headers:                                   |   errors:                         |
+      |   X-Forwarded-For: 198.51.100.13           |     - message: Invalid payload    |
+      | payload:                                   |                                   |
+      |   email: refused-<run>@example.com         |                                   |
+      |   password: registered-password            |                                   |
+      | method: POST                               | code: 204                         |+
+      | path: /users/register/email                |                                   |
+      | headers:                                   |                                   |
+      |   X-Forwarded-For: 198.51.100.14           |                                   |
+      | payload:                                   |                                   |
+      |   email: new-<run>@allowed.example.com     |                                   |
+      |   password: registered-password            |                                   |
+      |   first_name: first-<run>                  |                                   |
+      | method: POST                               | code: 204                         |+
+      | path: /users/register/email                |                                   |
+      | headers:                                   |                                   |
+      |   X-Forwarded-For: 198.51.100.15           |                                   |
+      | payload:                                   |                                   |
+      |   email: new-<run>@allowed.example.com     |                                   |
+      |   password: registered-password            |                                   |
+      | method: GET                                | code: 200                         |+
+      | path: /users                               | body:                             |
+      | query:                                     |   data:                           |
+      |   fields: id,status,role                   |     - status: unverified          |
+      |   filter[emails][address][_eq]: >-         |       role: null                  |
+      |     new-<run>@allowed.example.com          |                                   |
+      | remember: registered-user                  |                                   |
+      | method: POST                               | code: 400                         |+
+      | path: /users/emails/verify                 | body:                             |
+      | payload: {}                                |   errors:                         |
+      |                                            |     - message: >-                 |
+      |                                            |         Invalid payload. "token"  |
+      |                                            |         is required.              |
+      | method: POST                               | code: 400                         |+
+      | path: /users/emails/verify                 | body:                             |
+      | payload:                                   |   errors:                         |
+      |   token: ''                                |     - message: >-                 |
+      |                                            |         Invalid payload. "token"  |
+      |                                            |         is not allowed to be      |
+      |                                            |         empty.                    |
+      | method: POST                               | code: 400                         |+
+      | path: /users/emails/verify                 | body:                             |
+      | payload:                                   |   errors:                         |
+      |   token:                                   |     - message: >-                 |
+      |     - first-token                          |         Invalid payload. "token"  |
+      |                                            |         must be a string.         |
+      | method: POST                               | code: 403                         |+
+      | path: /users/emails/verify                 | body:                             |
+      | payload:                                   |   errors:                         |
+      |   token: !jwt                              |     - message: >-                 |
+      |     user: <registered-user>                |         Not an email              |
+      |     address: new-<run>@allowed.example.com |         verification token        |
+      |     flow: sign-up                          |                                   |
+      |     scope: invite                          |                                   |
+      |   password: registered-password            |                                   |
+      | method: POST                               | code: 403                         |+
+      | path: /users/emails/verify                 | body:                             |
+      | payload:                                   |   errors:                         |
+      |   token: !jwt                              |     - message: >-                 |
+      |     user: <registered-user>                |         Log in to the account     |
+      |     address: new-<run>@allowed.example.com |         first, with a password.   |
+      |     flow: sign-up                          |       extensions:                 |
+      |     scope: email-verification              |         code: >-                  |
+      |                                            |           ACCOUNT_LOGIN_REQUIRED  |
+      |                                            |         providers:                |
+      |                                            |           - email                 |
+      | method: POST                               | code: 401                         |+
+      | path: /users/emails/verify                 | body:                             |
+      | payload:                                   |   errors:                         |
+      |   token: !jwt                              |     - message: >-                 |
+      |     user: <registered-user>                |         Invalid user credentials. |
+      |     address: new-<run>@allowed.example.com |                                   |
+      |     flow: sign-up                          |                                   |
+      |     scope: email-verification              |                                   |
+      |   password: wrong-password                 |                                   |
+      | method: POST                               | code: 204                         |+
+      | path: /users/emails/verify                 |                                   |
+      | payload:                                   |                                   |
+      |   token: !jwt                              |                                   |
+      |     user: <registered-user>                |                                   |
+      |     address: new-<run>@allowed.example.com |                                   |
+      |     flow: sign-up                          |                                   |
+      |     scope: email-verification              |                                   |
+      |   password: registered-password            |                                   |
+      | method: POST                               | code: 204                         |+
+      | path: /users/emails/verify                 |                                   |
+      | payload:                                   |                                   |
+      |   token: !jwt                              |                                   |
+      |     user: <registered-user>                |                                   |
+      |     address: new-<run>@allowed.example.com |                                   |
+      |     flow: sign-up                          |                                   |
+      |     scope: email-verification              |                                   |
+      |   password: registered-password            |                                   |
+      | method: POST                               | code: 204                         |+
+      | path: /users/register/email                |                                   |
+      | headers:                                   |                                   |
+      |   X-Forwarded-For: 198.51.100.16           |                                   |
+      | payload:                                   |                                   |
+      |   email: new-<run>@allowed.example.com     |                                   |
+      |   password: registered-password            |                                   |
+      |   first_name: again-<run>                  |                                   |
+      | method: GET                                | code: 200                         |+
+      | path: /users                               | body:                             |
+      | query:                                     |   data:                           |
+      |   fields: >-                               |     - status: active              |
+      |     status,first_name,emails.verified      |       first_name: first-<run>     |
+      |   filter[emails][address][_eq]: >-         |       emails:                     |
+      |     new-<run>@allowed.example.com          |         - verified: true          |
+    And these mails were sent:
+      | to                            | mail                                 |
+      | new-<run>@allowed.example.com | subject: Verify your email address   |
+      | new-<run>@allowed.example.com | subject: You already have an account |
     And on postgres the requests ran these statements:
-      | request | table             | select | insert | update | delete |
-      | 1       | directus_access   | 2      | 0      | 0      | 0      |
-      | 1       | directus_settings | 1      | 0      | 0      | 0      |
-      | 1       | directus_users    | 1      | 0      | 0      | 0      |
-      | 2       | directus_access   | 2      | 0      | 0      | 0      |
-      | 2       | directus_settings | 3      | 0      | 0      | 0      |
-      | 2       | directus_users    | 3      | 1      | 0      | 0      |
-      | 3       | directus_access   | 2      | 0      | 0      | 0      |
-      | 3       | directus_settings | 2      | 0      | 0      | 0      |
-      | 3       | directus_users    | 2      | 0      | 0      | 0      |
-      | 11      | directus_access   | 2      | 0      | 0      | 0      |
-      | 11      | directus_settings | 1      | 0      | 0      | 0      |
-      | 11      | directus_users    | 2      | 0      | 0      | 0      |
+      | request | table                | select | insert | update | delete |
+      | 1       | directus_access      | 2      | 0      | 0      | 0      |
+      | 1       | directus_settings    | 1      | 0      | 0      | 0      |
+      | 1       | directus_users       | 1      | 0      | 0      | 0      |
+      | 2       | directus_access      | 2      | 0      | 0      | 0      |
+      | 2       | directus_auth_events | 0      | 1      | 0      | 0      |
+      | 2       | directus_settings    | 3      | 0      | 0      | 0      |
+      | 2       | directus_user_emails | 3      | 1      | 0      | 0      |
+      | 2       | directus_users       | 1      | 1      | 0      | 0      |
+      | 3       | directus_access      | 2      | 0      | 0      | 0      |
+      | 3       | directus_settings    | 2      | 0      | 0      | 0      |
+      | 3       | directus_user_emails | 1      | 0      | 0      | 0      |
+      | 3       | directus_users       | 2      | 0      | 0      | 0      |
+      | 12      | directus_user_emails | 1      | 0      | 0      | 0      |
+      | 12      | directus_users       | 3      | 0      | 0      | 0      |
 
   Scenario: a registered user takes the registration role
     Given these requests are sent:
@@ -165,22 +213,66 @@ Feature: A visitor registers and verifies the email address
       |   public_registration_role: <registration-role> |           |
       |   public_registration_email_filter: null        |           |
     Then these requests get these responses:
-      | request                                      | response                        |
-      | method: POST                                 | code: 204                       |+
-      | path: /users/register                        |                                 |
-      | headers:                                     |                                 |
-      |   X-Forwarded-For: 198.51.100.40             |                                 |
-      | payload:                                     |                                 |
-      |   email: role-<run>@example.com              |                                 |
-      |   password: registered-password              |                                 |
-      | method: GET                                  | code: 200                       |+
-      | path: /users                                 | body:                           |
-      | query:                                       |   data:                         |
-      |   fields: status,role                        |     - status: active            |
-      |   filter[email][_eq]: role-<run>@example.com |       role: <registration-role> |
+      | request                            | response                           |
+      | method: POST                       | code: 204                          |+
+      | path: /users/register/email        |                                    |
+      | headers:                           |                                    |
+      |   X-Forwarded-For: 198.51.100.40   |                                    |
+      | payload:                           |                                    |
+      |   email: role-<run>@example.com    |                                    |
+      |   password: registered-password    |                                    |
+      | method: GET                        | code: 200                          |+
+      | path: /users                       | body:                              |
+      | query:                             |   data:                            |
+      |   fields: status,role              |     - status: active               |
+      |   filter[emails][address][_eq]: >- |       role: <registration-role>    |
+      |     role-<run>@example.com         |                                    |
+      | method: POST                       | code: 400                          |+
+      | path: /users/register/email        | body:                              |
+      | headers:                           |   errors:                          |
+      |   X-Forwarded-For: 198.51.100.43   |     - message: >-                  |
+      | payload:                           |         Value for field "address"  |
+      |   email: ROLE-<run>@example.com    |         in collection              |
+      |   password: registered-password    |         "directus_user_emails" has |
+      |                                    |         to be unique.              |
     And on postgres the requests ran these statements:
-      | request | table             | select | insert | update | delete |
-      | 1       | directus_access   | 2      | 0      | 0      | 0      |
-      | 1       | directus_settings | 2      | 0      | 0      | 0      |
-      | 1       | directus_users    | 3      | 1      | 0      | 0      |
-      | 2       | directus_users    | 2      | 0      | 0      | 0      |
+      | request | table                | select | insert | update | delete |
+      | 1       | directus_access      | 2      | 0      | 0      | 0      |
+      | 1       | directus_auth_events | 0      | 1      | 0      | 0      |
+      | 1       | directus_settings    | 2      | 0      | 0      | 0      |
+      | 1       | directus_user_emails | 3      | 1      | 0      | 0      |
+      | 1       | directus_users       | 1      | 1      | 0      | 0      |
+      | 2       | directus_users       | 2      | 0      | 0      | 0      |
+
+  Scenario: the providers name the registration the setting opens (point 12 A)
+    Given these requests are sent:
+      | request                     | response  |
+      | method: PATCH               | code: 200 |+
+      | path: /settings             |           |
+      | payload:                    |           |
+      |   public_registration: true |           |
+    Then these requests get these responses:
+      | request                      | response                             |
+      | method: GET                  | code: 200                            |+
+      | path: /server/info           | body:                                |
+      |                              |   data:                              |
+      |                              |     project:                         |
+      |                              |       public_registration: true      |
+      | method: GET                  | code: 200                            |+
+      | path: /auth                  | body:                                |
+      |                              |   data:                              |
+      |                              |     - name: email                    |
+      |                              |       allowPublicRegistration: true  |
+      |                              |     - name: saml                     |
+      |                              |       allowPublicRegistration: true  |
+      | method: PATCH                | code: 200                            |+
+      | path: /settings              |                                      |
+      | payload:                     |                                      |
+      |   public_registration: false |                                      |
+      | method: GET                  | code: 200                            |+
+      | path: /auth                  | body:                                |
+      |                              |   data:                              |
+      |                              |     - name: email                    |
+      |                              |       allowPublicRegistration: false |
+      |                              |     - name: saml                     |
+      |                              |       allowPublicRegistration: false |
