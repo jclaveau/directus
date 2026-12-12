@@ -14,7 +14,10 @@ import type {
 import { FailedValidationError } from '@directus/validation';
 import Joi from 'joi';
 import type { Knex } from 'knex';
-import { refuseStaleReauthentication } from '../auth/utils/reauthentication.js';
+import {
+	readWrittenUserIds,
+	refuseStaleReauthentication,
+} from '../auth/utils/reauthentication.js';
 import {
 	EMAILS_COLLECTION,
 	type StoredUserEmail,
@@ -296,9 +299,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			await refuseStaleReauthentication(
 				this.knex,
 				this.accountability,
-				data
-					.map(({ user }) => user)
-					.filter((writtenUser) => typeof writtenUser === 'string'),
+				readWrittenUserIds(data),
 			);
 
 			refuseNonBooleanPrimary(data);

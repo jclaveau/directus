@@ -10,7 +10,10 @@ import type {
 	UpdateGroup,
 } from '@directus/types';
 import type { Knex } from 'knex';
-import { refuseStaleReauthentication } from '../auth/utils/reauthentication.js';
+import {
+	readWrittenUserIds,
+	refuseStaleReauthentication,
+} from '../auth/utils/reauthentication.js';
 import { EMAILS_COLLECTION } from '../auth/utils/user-emails.js';
 import { IDENTITIES_COLLECTION } from '../auth/utils/user-identities.js';
 import type { UserIdentity } from '../types/index.js';
@@ -69,9 +72,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 				await refuseStaleReauthentication(
 					this.knex,
 					this.accountability,
-					data
-						.map(({ user }) => user)
-						.filter((writtenUser) => typeof writtenUser === 'string'),
+					readWrittenUserIds(data),
 				);
 			}
 			catch (error: any) {

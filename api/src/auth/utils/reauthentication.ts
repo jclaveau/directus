@@ -49,6 +49,25 @@ export async function refuseStaleReauthentication(
 }
 
 /**
+ * The users rows are written to: a key, or `{ id }` as GraphQL nests it.
+ *
+ * `[{ user: 'ada' }, { user: { id: 'bob' } }, {}]` → `['ada', 'bob']`
+ */
+export function readWrittenUserIds(
+	writtenRows: readonly { user?: unknown }[],
+): string[] {
+	return writtenRows.flatMap(({ user }) => {
+		const writtenUser = typeof user === 'object' && user !== null
+			? (user as { id?: unknown }).id
+			: user;
+
+		return typeof writtenUser === 'string'
+			? [writtenUser]
+			: [];
+	});
+}
+
+/**
  * REAUTHENTICATION_TTL in milliseconds; the boot already refused a malformed one
  *
  * @throws Error naming the value when it does not parse
