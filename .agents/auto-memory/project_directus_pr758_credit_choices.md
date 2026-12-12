@@ -50,6 +50,11 @@ jean's picks on the #758 credit choices, 2026-12-08: 15 A, 17 C, 18 A, 19 B, 20 
   subscription whatever the status), is refunded in full and logged. Rejected:
   refuse until the old payment expires (blocks every 2nd Mollie checkout), and
   letting the late payment start the old row (2 subscriptions billed).
+- **2026-12-12, autoreview 3 A (round 19):** a resume of a subscription whose
+  credit a pending checkout takes expires that checkout and drops its credit,
+  then resumes (was 409 CREDIT_TAKEN_RESUME for good: an abandoned in-page Mollie
+  checkout makes no payment, so nothing expired it). Late payment → 2 A refund.
+  Rejected: reconcile expiring pending rows past 30 days (payer waits 30 days).
 
 **Why:** reviewers re-raise these; they are settled.
 **How to apply:** read before reviewing #758 or proposing credit changes; don't
