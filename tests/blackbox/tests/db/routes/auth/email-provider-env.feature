@@ -284,7 +284,7 @@ Feature: The password login is the email provider, listed like any other
       | errors                                                      |
       | - >-                                                        |+
       |   "AUTH_GOOGLE_PRESET" is "gogle", which no preset is: use  |
-      |   one of "google", "discord".                               |
+      |   one of "google", "discord", "github".                     |
 
   Scenario: an instance with no protocol bundle refuses the oauth2 protocol
     Given no protocol bundle is installed
