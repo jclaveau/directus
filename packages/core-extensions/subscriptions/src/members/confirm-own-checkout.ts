@@ -42,35 +42,35 @@ export async function confirmOwnCheckout({
 		});
 	}
 
-	const paidCheckout = await database('subscriptions')
+	const confirmedSubscription = await database('subscriptions')
 		.select('id', 'provider', 'status', 'provider_customer_id')
 		.where({ id: subscriptionId, payer: userId })
 		.first();
 
-	if (paidCheckout === undefined) {
+	if (confirmedSubscription === undefined) {
 		throw new ForbiddenError();
 	}
 
-	const subscriptionProvider = enabledProviders.get(paidCheckout.provider);
+	const subscriptionProvider = enabledProviders.get(confirmedSubscription.provider);
 
 	if (subscriptionProvider === undefined) {
 		throw new ServiceUnavailableError({
-			service: paidCheckout.provider,
+			service: confirmedSubscription.provider,
 			reason: 'The subscription provider is not enabled',
 		});
 	}
 
-	const isLookupQueued = paidCheckout.status === 'pending'
-		&& paidCheckout.provider_customer_id !== null
+	const isLookupQueued = confirmedSubscription.status === 'pending'
+		&& confirmedSubscription.provider_customer_id !== null
 		&& subscriptionProvider.findCheckoutPayment !== undefined;
 
 	if (isLookupQueued) {
-		await enqueueCheckoutPayment(database, paidCheckout);
+		await enqueueCheckoutPayment(database, confirmedSubscription);
 	}
 
 	return {
-		subscription: paidCheckout.id,
-		status: paidCheckout.status,
+		subscription: confirmedSubscription.id,
+		status: confirmedSubscription.status,
 		sync_queued: isLookupQueued,
 	};
 }

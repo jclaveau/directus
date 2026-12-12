@@ -178,9 +178,9 @@ export async function syncSubscription({
 
 	// An incomplete or failed first payment ends no credited row yet: the
 	// credit waits for the first sync that finds the subscription running.
-	const isCreditTaken = cappedSubscription.status === 'active';
+	const isSubscriptionActive = cappedSubscription.status === 'active';
 
-	const creditTakes = isCreditTaken
+	const creditTakes = isSubscriptionActive
 		? await readCreditTakes({
 			creditTimeUnit,
 			trx,
@@ -296,7 +296,7 @@ export async function syncSubscription({
 	}
 
 	// A credited subscription renewed since gave nothing: its hold ends.
-	if (isCreditTaken) {
+	if (isSubscriptionActive) {
 		await trx('subscription_credits')
 			.where('subscription', storedSubscription.id)
 			.whereNull('date_applied')

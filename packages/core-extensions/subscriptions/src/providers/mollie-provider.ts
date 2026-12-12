@@ -231,7 +231,7 @@ export function createMollieProvider(
 			redirectUrl,
 			creditCents,
 		}) {
-			const amount = takeCreditOff(soldAmount, creditCents);
+			const amount = readFirstPaymentAmount(soldAmount, creditCents);
 
 			const checkoutMetadata = {
 				directus_subscription: String(directusSubscription),
@@ -806,7 +806,7 @@ function readPeriodEnd(
 }
 
 /** Mollie sets the mandate up on a first payment above zero. */
-function takeCreditOff(
+function readFirstPaymentAmount(
 	soldAmount: { currency: string; value: string },
 	creditCents: number | undefined,
 ): { currency: string; value: string } {

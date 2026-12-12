@@ -42,13 +42,13 @@ export async function readCreditRefunds(
 			.orderBy('id');
 
 		let refundedCents = 0;
-		const unreadProviders = new Set<string>();
+		const disabledProviderNames = new Set<string>();
 
 		for (const paidInvoice of paidInvoices) {
 			const invoiceProvider = enabledProviders.get(paidInvoice.provider);
 
 			if (invoiceProvider === undefined) {
-				unreadProviders.add(paidInvoice.provider);
+				disabledProviderNames.add(paidInvoice.provider);
 
 				continue;
 			}
@@ -58,9 +58,9 @@ export async function readCreditRefunds(
 			);
 		}
 
-		for (const unreadProvider of unreadProviders) {
+		for (const disabledProviderName of disabledProviderNames) {
 			logger.warn(
-				`The provider ${JSON.stringify(unreadProvider)} is not enabled: the`
+				`The provider ${JSON.stringify(disabledProviderName)} is not enabled: the`
 				+ ' paid invoices of subscription'
 				+ ` ${JSON.stringify(creditedRow.id)} count as not refunded`,
 			);
