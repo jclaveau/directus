@@ -567,7 +567,7 @@ Feature: A user's ending subscription credits its unused time to the next one
       |   fields: credited_subscription,amount  |     - credited_subscription: 216 |
       |   filter[subscription][_eq]: <checkout> |       amount: "0.07"             |
 
-  Scenario: a resume of the subscription a pending one takes the credit of is refused
+  Scenario: a resume expires the pending subscription taking its credit
     Given the rows of directus_policies:
       | id          | name                |
       | <policy220> | Checkout credit 220 |
@@ -604,16 +604,37 @@ Feature: A user's ending subscription credits its unused time to the next one
     And the rows of subscription_credits:
       | subscription | credited_subscription | amount |
       | 222          | 221                   | 0.07   |
-    Then these requests get these responses:
-      | request                     | response                                          |
-      | as: payer-220-token         | code: 409                                         |+
-      | method: POST                | body:                                             |
-      | path: /subscriptions/resume |   errors:                                         |
-      |                             |     - message: >-                                 |
-      |                             |         Pending subscription 222 takes the credit |
-      |                             |         of subscription 221                       |
-      |                             |       extensions:                                 |
-      |                             |         code: CREDIT_TAKEN_RESUME                 |
+    And Stripe holds this subscription:
+      | column                | value          |
+      | subscription          | sub_credit_221 |
+      | customer              | cus_credit_221 |
+      | directus_subscription | 221            |
+      | status                | active         |
+      | cancel_at_period_end  | true           |
+    When these requests get these responses:
+      | request                     | response  |
+      | as: payer-220-token         | code: 204 |+
+      | method: POST                |           |
+      | path: /subscriptions/resume |           |
+    Then the providers eventually received these writes:
+      | method | path                             | body                       |
+      | POST   | /v1/subscriptions/sub_credit_221 | cancel_at_period_end=false |
+    And these requests get these responses:
+      | request                                   | response                           |
+      | method: GET                               | code: 200                          |+
+      | path: /items/subscriptions                | body:                              |
+      | query:                                    |   data:                            |
+      |   fields: id,status,cancel_at_period_end  |     - id: 221                      |
+      |   filter[payer][_eq]: <payer_220>         |       status: active               |
+      |   sort: id                                |       cancel_at_period_end: false  |
+      |                                           |     - id: 222                      |
+      |                                           |       status: expired              |
+      |                                           |       cancel_at_period_end: false  |
+      | method: GET                               | code: 200                          |+
+      | path: /items/subscription_credits         | body:                              |
+      | query:                                    |   data: []                         |
+      |   fields: subscription,amount             |                                    |
+      |   filter[credited_subscription][_eq]: 221 |                                    |
 
   Scenario: a plan seating fewer than the credited subscription is refused
     Given the rows of directus_policies:

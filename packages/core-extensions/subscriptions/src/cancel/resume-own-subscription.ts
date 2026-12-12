@@ -15,6 +15,12 @@ import {
 	refuseResumedSubscriptionWrite,
 } from '../members/subscription-chain.js';
 import { refuseSecondRunningRow } from '../members/refuse-running-row.js';
+import {
+	expireCheckoutPage,
+	expirePendingCheckout,
+	type PendingCheckout,
+	selectPendingCheckout,
+} from '../members/expire-pending-checkout.js';
 import { listManagedSubscriptions } from './list-managed-subscriptions.js';
 
 export type OwnSubscriptionResume = {
@@ -121,11 +127,24 @@ export async function resumeOwnSubscription({
 			.whereNull('date_applied')
 			.first();
 
-		if (takingCredit !== undefined) {
+		const takingCheckout: PendingCheckout | undefined = takingCredit
+			=== undefined
+			? undefined
+			: await selectPendingCheckout(trx)
+				.where('id', takingCredit.subscription)
+				.first();
+
+		// A row a payment bound counts the credit off once its sync runs: a resume
+		// would pay twice. A pending checkout gives the credit back.
+		if (takingCredit !== undefined && takingCheckout === undefined) {
 			throw new CreditTakenResumeError({
 				takingId: takingCredit.subscription,
 				creditedId: canceledSubscription.id,
 			});
+		}
+
+		if (takingCheckout !== undefined) {
+			await expirePendingCheckout(trx, takingCheckout.id);
 		}
 
 		// Bought since the cancel, a running row of the group, or of the plan in no
@@ -136,6 +155,11 @@ export async function resumeOwnSubscription({
 				planId: canceledSubscription.plan,
 				exclusiveGroupCopy: canceledSubscription.exclusive_group_copy,
 			});
+		}
+
+		// Last refusal passed: the provider call below is the only one left.
+		if (takingCheckout !== undefined) {
+			await expireCheckoutPage(enabledProviders, takingCheckout);
 		}
 
 		const subscriptionProvider = findProvider(
