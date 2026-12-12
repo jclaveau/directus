@@ -8,6 +8,9 @@ import {
 	addExclusiveGroupTable,
 } from '../migrations/add-exclusive-group-table.js';
 import { addExclusiveGroups } from '../migrations/add-exclusive-groups.js';
+import {
+	addPendingCheckoutIndex,
+} from '../migrations/add-pending-checkout-index.js';
 import { createCreditsTable } from '../migrations/create-credits-table.js';
 import {
 	createExchangeRatesTable,
@@ -53,6 +56,7 @@ beforeEach(async () => {
 	await createCreditsTable.config.up(database);
 	await addExclusiveGroups.config.up(database);
 	await addExclusiveGroupTable.config.up(database);
+	await addPendingCheckoutIndex.config.up(database);
 	vi.useFakeTimers({ now: new Date('2026-11-05T00:00:00Z'), toFake: ['Date'] });
 
 	await database('subscription_plans').insert([
@@ -236,20 +240,57 @@ describe('createCheckout', () => {
 			]);
 	});
 
-	test('reuses the pending row of the same plan and provider', async () => {
-		await database('subscriptions').insert({
-			plan: 1,
-			provider: 'mollie',
-			status: 'pending',
-			payer: 'user-1',
-			custom_amount: 20,
-			date_created: new Date('2026-10-01T00:00:00Z'),
-			date_updated: new Date('2026-10-01T00:00:00Z'),
+	test(oneLine`
+		expires the payer's pending row and its page, then takes its credit on
+		a new row
+	`, async () => {
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'stripe',
+				provider_subscription_id: 'sub_1',
+				status: 'canceled',
+				cancel_at_period_end: true,
+				current_period_start: new Date('2026-11-01T00:00:00Z'),
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				date_created: new Date('2026-11-04T00:00:00Z'),
+				date_updated: new Date('2026-11-04T00:00:00Z'),
+				payer: 'user-1',
+				provider: 'stripe',
+				provider_customer_id: 'cus_2',
+				status: 'pending',
+				cancel_at_period_end: false,
+			},
+		]);
+
+		await database('subscription_credits').insert({
+			subscription: 2,
+			credited_subscription: 1,
+			amount: 8.58,
 		});
+
+		await database('subscription_invoices').insert({
+			subscription: 1,
+			provider: 'stripe',
+			provider_reference: 'in_1',
+			status: 'paid',
+			amount: 9.9,
+			currency: 'EUR',
+			date_issued: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+		});
+
+		const expireOpenCheckout = vi.fn();
 
 		const mollieCheckout = vi.fn()
 			.mockResolvedValue({
-				url: 'https://www.mollie.com/checkout/tr_1',
+				url: 'https://www.mollie.com/checkout/tr_3',
 				inPageRefusal: null,
 			});
 
@@ -260,6 +301,10 @@ describe('createCheckout', () => {
 				['mollie', {
 					createCheckout: mollieCheckout,
 				} as unknown as SubscriptionProvider],
+				['stripe', {
+					readRefundedCents: vi.fn().mockResolvedValue(0),
+					expireOpenCheckout,
+				} as unknown as SubscriptionProvider],
 			]),
 			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
 			userId: 'user-1',
@@ -267,30 +312,121 @@ describe('createCheckout', () => {
 			requestBody: {
 				plan: 'pro',
 				provider: 'mollie',
-				custom_amount: '14.90',
 				redirect_url: 'https://shop.example.com/ok',
 			},
 		})).resolves.toEqual({
-			subscription: 1,
-			url: 'https://www.mollie.com/checkout/tr_1',
+			subscription: 3,
+			url: 'https://www.mollie.com/checkout/tr_3',
+		});
+
+		expect(expireOpenCheckout).toHaveBeenCalledWith({
+			directusSubscription: 2,
+			customerId: 'cus_2',
+			createdAt: new Date('2026-11-04T00:00:00Z'),
 		});
 
 		expect(mollieCheckout).toHaveBeenCalledWith({
-			directusSubscription: 1,
+			directusSubscription: 3,
 			payerEmail: 'payer@example.com',
-			amount: { currency: 'EUR', value: '14.90' },
+			amount: { currency: 'EUR', value: '9.90' },
 			interval: { months: 1, days: 0 },
 			planName: 'Pro',
 			redirectUrl: 'https://shop.example.com/ok',
+			creditCents: 858,
 		});
 
 		expect(await database('subscriptions')
-			.select('id', 'custom_amount', 'date_updated'))
+			.select('id', 'provider', 'status', 'date_updated'))
 			.toEqual([
-				{ id: 1, custom_amount: 14.9, date_updated: 1_793_836_800_000 },
+				{
+					id: 1,
+					provider: 'stripe',
+					status: 'canceled',
+					date_updated: 1_790_812_800_000,
+				},
+				{
+					id: 2,
+					provider: 'stripe',
+					status: 'expired',
+					date_updated: 1_793_836_800_000,
+				},
+				{
+					id: 3,
+					provider: 'mollie',
+					status: 'pending',
+					date_updated: 1_793_836_800_000,
+				},
 			]);
 
-		expect(await database('subscription_managers')).toEqual([]);
+		expect(await database('subscription_credits'))
+			.toEqual([
+				{
+					id: 2,
+					subscription: 3,
+					credited_subscription: 1,
+					amount: 8.58,
+					exchange_rate: null,
+					date_applied: null,
+				},
+			]);
+	});
+
+	test('refuses a pending row stored since the pages were expired', async () => {
+		await database('subscriptions').insert({
+			plan: 1,
+			date_created: new Date('2026-11-04T00:00:00Z'),
+			date_updated: new Date('2026-11-04T00:00:00Z'),
+			payer: 'user-1',
+			provider: 'stripe',
+			status: 'pending',
+			cancel_at_period_end: false,
+		});
+
+		const stripeCheckout = vi.fn();
+
+		await expect(createCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['stripe', {
+					// A concurrent checkout replaces row 1 meanwhile.
+					expireOpenCheckout: vi.fn(async () => {
+						await database('subscriptions')
+							.where('id', 1)
+							.update({ status: 'expired' });
+
+						await database('subscriptions').insert({
+							plan: 1,
+							date_created: new Date('2026-11-05T00:00:00Z'),
+							date_updated: new Date('2026-11-05T00:00:00Z'),
+							payer: 'user-1',
+							provider: 'stripe',
+							status: 'pending',
+							cancel_at_period_end: false,
+						});
+					}),
+					createCheckout: stripeCheckout,
+				} as unknown as SubscriptionProvider],
+			]),
+			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
+			userId: 'user-1',
+			logger: { warn: vi.fn() },
+			requestBody: {
+				plan: 'pro',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+			},
+		})).rejects.toThrow(new InvalidPayloadError({
+			reason: 'Pending subscription 2 was opened meanwhile, check out again',
+		}));
+
+		expect(stripeCheckout).not.toHaveBeenCalled();
+
+		expect(await database('subscriptions').select('id', 'status'))
+			.toEqual([
+				{ id: 1, status: 'expired' },
+				{ id: 2, status: 'pending' },
+			]);
 	});
 
 	test.each([
@@ -323,7 +459,7 @@ describe('createCheckout', () => {
 			.toEqual([{ custom_amount: storedAmount }]);
 	});
 
-	test('refuses a second checkout of the credit an open one takes', async () => {
+	test('refuses the credit a paid row awaiting its sync takes', async () => {
 		await database('subscriptions').insert([
 			{
 				plan: 1,
@@ -344,6 +480,7 @@ describe('createCheckout', () => {
 				payer: 'user-1',
 				provider: 'mollie',
 				provider_customer_id: 'cst_2',
+				provider_subscription_id: 'sub_2',
 				status: 'pending',
 				cancel_at_period_end: false,
 			},
@@ -482,88 +619,22 @@ describe('createCheckout', () => {
 				redirect_url: 'https://shop.example.com/ok',
 			},
 		})).resolves.toEqual({
-			subscription: 2,
+			subscription: 4,
 			url: 'https://www.mollie.com/checkout/tr_3',
 		});
-	});
 
-	test('takes the credit again on the pending row it reuses', async () => {
-		await database('subscriptions').insert([
-			{
-				plan: 1,
-				date_created: new Date('2026-10-01T00:00:00Z'),
-				date_updated: new Date('2026-10-01T00:00:00Z'),
-				payer: 'user-1',
-				provider: 'stripe',
-				provider_subscription_id: 'sub_1',
-				status: 'canceled',
-				cancel_at_period_end: true,
-				current_period_start: new Date('2026-11-01T00:00:00Z'),
-				current_period_end: new Date('2026-12-01T00:00:00Z'),
-			},
-			{
-				plan: 1,
-				date_created: new Date('2026-11-04T00:00:00Z'),
-				date_updated: new Date('2026-11-04T00:00:00Z'),
-				payer: 'user-1',
-				provider: 'stripe',
-				status: 'pending',
-				cancel_at_period_end: false,
-			},
-		]);
-
-		await database('subscription_credits').insert({
-			subscription: 2,
-			credited_subscription: 1,
-			amount: 8.58,
-		});
-
-		await database('subscription_invoices').insert({
-			subscription: 1,
-			provider: 'stripe',
-			provider_reference: 'in_1',
-			status: 'paid',
-			amount: 9.9,
-			currency: 'EUR',
-			date_issued: new Date('2026-11-01T00:00:00Z'),
-			date_updated: new Date('2026-11-01T00:00:00Z'),
-		});
-
-		await expect(createCheckout({
-			creditTimeUnit: 'day',
-			database,
-			enabledProviders: new Map([
-				['stripe', {
-					readRefundedCents: vi.fn().mockResolvedValue(0),
-					createCheckout: vi.fn().mockResolvedValue({
-						url: 'https://checkout.stripe.com/c/pay/cs_1',
-						inPageRefusal: null,
-					}),
-				} as unknown as SubscriptionProvider],
-			]),
-			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
-			userId: 'user-1',
-			logger: { warn: vi.fn() },
-			requestBody: {
-				plan: 'pro',
-				provider: 'stripe',
-				redirect_url: 'https://shop.example.com/ok',
-			},
-		})).resolves.toEqual({
-			subscription: 2,
-			url: 'https://checkout.stripe.com/c/pay/cs_1',
-		});
-
-		expect(await database('subscription_credits'))
+		expect(await database('subscriptions').select('id', 'status'))
 			.toEqual([
-				{
-					id: 2,
-					subscription: 2,
-					credited_subscription: 1,
-					amount: 8.58,
-					exchange_rate: null,
-					date_applied: null,
-				},
+				{ id: 1, status: 'canceled' },
+				{ id: 2, status: 'expired' },
+				{ id: 3, status: 'expired' },
+				{ id: 4, status: 'pending' },
+			]);
+
+		expect(await database('subscription_credits')
+			.select('subscription', 'credited_subscription', 'amount'))
+			.toEqual([
+				{ subscription: 4, credited_subscription: 1, amount: 8.58 },
 			]);
 	});
 

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { oneLine } from '@directus/utils';
 import Stripe from 'stripe';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
@@ -996,6 +997,116 @@ describe('checkout', () => {
 			message: 'The provider has no subscription for "cs_5"',
 			extensions: { resourceId: 'cs_5', subscriptionId: null },
 		});
+	});
+});
+
+describe('expireOpenCheckout', () => {
+	test(oneLine`
+		expires each open session of the row, listed from its creation less the
+		clock skew
+	`, async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.checkout.sessions, 'list').mockReturnValue([
+			{ id: 'cs_1', metadata: { directus_subscription: '5' } },
+			{ id: 'cs_2', metadata: { directus_subscription: '6' } },
+			{ id: 'cs_3', metadata: { directus_subscription: '5' } },
+		] as never);
+
+		vi.spyOn(stripeClient.checkout.sessions, 'expire')
+			.mockResolvedValue({} as never);
+
+		await createStripeProvider(stripeClient, 'whsec_1').expireOpenCheckout?.({
+			directusSubscription: 5,
+			customerId: 'cus_5',
+			createdAt: new Date('2026-11-04T00:00:00Z'),
+		});
+
+		expect(stripeClient.checkout.sessions.list).toHaveBeenCalledWith({
+			status: 'open',
+			created: { gte: 1_793_750_100 },
+			customer: 'cus_5',
+			limit: 100,
+		});
+
+		expect(vi.mocked(stripeClient.checkout.sessions.expire).mock.calls)
+			.toEqual([['cs_1'], ['cs_3']]);
+	});
+
+	test('lists the sessions of any customer for a row without one', async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.checkout.sessions, 'list')
+			.mockReturnValue([] as never);
+
+		await createStripeProvider(stripeClient, 'whsec_1').expireOpenCheckout?.({
+			directusSubscription: 5,
+			customerId: null,
+			createdAt: new Date('2026-11-04T00:00:00Z'),
+		});
+
+		expect(stripeClient.checkout.sessions.list).toHaveBeenCalledWith({
+			status: 'open',
+			created: { gte: 1_793_750_100 },
+			limit: 100,
+		});
+	});
+
+	test('answers 503 when the list fails', async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.checkout.sessions, 'list')
+			.mockImplementation(() => {
+				throw new Stripe.errors.StripeConnectionError({
+					message: 'socket hang up',
+				});
+			});
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1')
+			.expireOpenCheckout?.({
+				directusSubscription: 5,
+				customerId: null,
+				createdAt: new Date('2026-11-04T00:00:00Z'),
+			}))
+			.rejects.toThrow(new ProviderUnavailableError({
+				provider: 'stripe',
+				reason: 'socket hang up',
+			}));
+	});
+
+	test('answers 503 when the expire fails', async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.checkout.sessions, 'list').mockReturnValue([
+			{ id: 'cs_1', metadata: { directus_subscription: '5' } },
+		] as never);
+
+		vi.spyOn(stripeClient.checkout.sessions, 'expire').mockRejectedValue(
+			new Stripe.errors.StripeAPIError({ message: 'Internal error' }),
+		);
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1')
+			.expireOpenCheckout?.({
+				directusSubscription: 5,
+				customerId: null,
+				createdAt: new Date('2026-11-04T00:00:00Z'),
+			}))
+			.rejects.toThrow(new ProviderUnavailableError({
+				provider: 'stripe',
+				reason: 'Internal error',
+			}));
+	});
+});
+
+describe('refundPaidCheckout', () => {
+	test('refuses a payment, Stripe expiring the page of the row', async () => {
+		await expect(createStripeProvider(new Stripe('sk_test_1'), 'whsec_1')
+			.refundPaidCheckout({
+				paymentId: 'pi_5',
+				amount: { currency: 'EUR', value: '0.03' },
+			}))
+			.rejects.toThrow(new Error('Stripe pays no checkout row it expired, so'
+				+ ' refunds no payment "pi_5"'));
 	});
 });
 

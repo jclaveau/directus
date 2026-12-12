@@ -326,7 +326,7 @@ Feature: A user's ending subscription credits its unused time to the next one
       |                                          |       currency: USD           |
       |                                          |       rate: "1.10000000"      |
 
-  Scenario: a second checkout of the credit an open one takes is refused
+  Scenario: a second checkout expires the open one, taking over its credit
     Given the rows of directus_policies:
       | id          | name                |
       | <policy210> | Checkout credit 210 |
@@ -370,17 +370,144 @@ Feature: A user's ending subscription credits its unused time to the next one
       | currency           | EUR           |
       | date_issued        | 2000-01-01    |
       | date_updated       | 2000-01-01    |
+    When these requests get these responses:
+      | request                         | response                         |
+      | as: payer-210-token             | code: 200                        |+
+      | method: POST                    | body:                            |
+      | path: /subscriptions/checkout   |   data:                          |
+      | payload:                        |     subscription: <checkout>     |
+      |   plan: pro210                  |     url: <stripe_page><checkout> |
+      |   provider: stripe              |                                  |
+      |   redirect_url: >-              |                                  |
+      |     https://shop.example.com/ok |                                  |
     Then these requests get these responses:
-      | request                         | response                                |
-      | as: payer-210-token             | code: 400                               |+
-      | method: POST                    | body:                                   |
-      | path: /subscriptions/checkout   |   errors:                               |
-      | payload:                        |     - message: >-                       |
-      |   plan: pro210                  |         Invalid payload. Pending        |
-      |   provider: stripe              |         subscription 212 already takes  |
-      |   redirect_url: >-              |         the credit of subscription 211. |
-      |     https://shop.example.com/ok |       extensions:                       |
-      |                                 |         code: INVALID_PAYLOAD           |
+      | request                                   | response                       |
+      | method: GET                               | code: 200                      |+
+      | path: /items/subscriptions                | body:                          |
+      | query:                                    |   data:                        |
+      |   fields: id,status                       |     - id: 212                  |
+      |   filter[id][_neq]: 211                   |       status: expired          |
+      |   filter[payer][_eq]: <payer_210>         |     - id: <checkout>           |
+      |   sort: id                                |       status: pending          |
+      | method: GET                               | code: 200                      |+
+      | path: /items/subscription_credits         | body:                          |
+      | query:                                    |   data:                        |
+      |   fields: subscription,amount             |     - subscription: <checkout> |
+      |   filter[credited_subscription][_eq]: 211 |       amount: "0.07"           |
+
+  Scenario: a Mollie payment of the checkout a later one expired is refunded in full
+    Given the rows of directus_policies:
+      | id          | name                |
+      | <policy600> | Checkout credit 600 |
+    And the rows of directus_users:
+      | id          | email                 | token           |
+      | <payer_600> | payer-600@example.com | payer-600-token |
+    And the rows of subscription_plans:
+      | id  | code   | name | policy      | amount | currency | interval     |
+      | 600 | pro600 | Pro  | <policy600> | 0.03   | EUR      | {"months":1} |
+      | 601 | o601   | Old  | <policy600> | 0.10   | EUR      | {"months":1} |
+    And this row of subscriptions:
+      | column                   | value          |
+      | id                       | 601            |
+      | plan                     | 601            |
+      | payer                    | <payer_600>    |
+      | provider                 | stripe         |
+      | provider_subscription_id | sub_credit_601 |
+      | status                   | canceled       |
+      | cancel_at_period_end     | true           |
+      | current_period_start     | 2000-01-01     |
+      | current_period_end       | 2100-01-01     |
+    And this row of subscriptions:
+      | column               | value       |
+      | id                   | 602         |
+      | plan                 | 600         |
+      | payer                | <payer_600> |
+      | provider             | mollie      |
+      | provider_customer_id | cst_old_602 |
+      | status               | pending     |
+      | cancel_at_period_end | false       |
+    And the rows of subscription_credits:
+      | subscription | credited_subscription | amount |
+      | 602          | 601                   | 0.07   |
+    And this row of subscription_invoices:
+      | column             | value         |
+      | subscription       | 601           |
+      | provider           | stripe        |
+      | provider_reference | in_credit_601 |
+      | status             | paid          |
+      | amount             | 0.10          |
+      | currency           | EUR           |
+      | date_issued        | 2000-01-01    |
+      | date_updated       | 2000-01-01    |
+    When these requests get these responses:
+      | request                         | response                         |
+      | as: payer-600-token             | code: 200                        |+
+      | method: POST                    | body:                            |
+      | path: /subscriptions/checkout   |   data:                          |
+      | payload:                        |     subscription: <checkout>     |
+      |   plan: pro600                  |     url: <mollie_page><checkout> |
+      |   provider: mollie              |                                  |
+      |   redirect_url: >-              |                                  |
+      |     https://shop.example.com/ok |                                  |
+    Then the providers eventually received these writes:
+      | write                                      |
+      | method: POST                               |+
+      | path: /v2/customers                        |
+      | body:                                      |
+      |   email: payer-600@example.com             |
+      |   metadata:                                |
+      |     directus_subscription: "<checkout>"    |
+      | method: POST                               |+
+      | path: /v2/payments                         |
+      | body:                                      |
+      |   amount:                                  |
+      |     currency: EUR                          |
+      |     value: "0.02"                          |
+      |   customerId: cst_checkout_<checkout>      |
+      |   sequenceType: first                      |
+      |   description: Subscription <checkout>     |
+      |   redirectUrl: https://shop.example.com/ok |
+      |   metadata:                                |
+      |     directus_subscription: "<checkout>"    |
+    When Mollie holds this first payment:
+      | column                | value       |
+      | payment               | tr_old_602  |
+      | customer              | cst_old_602 |
+      | mandate               | mdt_old_602 |
+      | directus_subscription | 602         |
+      | status                | paid        |
+      | amount                | 0.03        |
+      | paid_at               | 2099-01-01  |
+    And Mollie sends these events:
+      | type         | entity     |
+      | payment.paid | tr_old_602 |
+    Then the providers eventually received these writes:
+      | write                                  |
+      | method: POST                           |+
+      | path: /v2/payments/tr_old_602/refunds  |
+      | body:                                  |
+      |   amount:                              |
+      |     currency: EUR                      |
+      |     value: "0.03"                      |
+    And the instance eventually logged:
+      """
+      Subscription sync of "mollie" "tr_old_602" refunded 0.03 EUR: its subscription
+      602 expired before the payment
+      """
+    And these requests get these responses:
+      | request                                   | response                       |
+      | method: GET                               | code: 200                      |+
+      | path: /items/subscriptions                | body:                          |
+      | query:                                    |   data:                        |
+      |   fields: id,status                       |     - id: 602                  |
+      |   filter[id][_neq]: 601                   |       status: expired          |
+      |   filter[payer][_eq]: <payer_600>         |     - id: <checkout>           |
+      |   sort: id                                |       status: pending          |
+      | method: GET                               | code: 200                      |+
+      | path: /items/subscription_credits         | body:                          |
+      | query:                                    |   data:                        |
+      |   fields: subscription,amount             |     - subscription: <checkout> |
+      |   filter[credited_subscription][_eq]: 601 |       amount: "0.07"           |
 
   Scenario: a pending subscription holding no credit leaves it to the next checkout
     Given the rows of directus_policies:

@@ -10,6 +10,9 @@ import {
 } from './migrations/add-exclusive-group-table.js';
 import { addExclusiveGroups } from './migrations/add-exclusive-groups.js';
 import { createCreditsTable } from './migrations/create-credits-table.js';
+import {
+	addPendingCheckoutIndex,
+} from './migrations/add-pending-checkout-index.js';
 import { addPlanFeatures } from './migrations/add-plan-features.js';
 import { createInvitesTable } from './migrations/create-invites-table.js';
 import {
@@ -55,6 +58,7 @@ export default defineBundleApi({
 		requireSubscriptionExclusiveGroups,
 		addExclusiveGroupTable,
 		showExclusiveGroupTable,
+		addPendingCheckoutIndex,
 		subscriptionsCliHook,
 		subscriptionsHook,
 		subscriptionsEndpoint,

@@ -402,6 +402,23 @@ export function createMollieProvider(
 			return providerInvoices;
 		},
 
+		/** A webhook of the refund itself reads it refunded: none twice. */
+		async refundPaidCheckout({ paymentId, amount }) {
+			const molliePayment = await mollieClient.payments
+				.get(paymentId)
+				.catch(raiseMollieUnavailable);
+
+			if (Number(molliePayment.amountRefunded?.value ?? '0') > 0) {
+				return false;
+			}
+
+			await mollieClient.paymentRefunds
+				.create({ paymentId, amount, idempotencyKey: `refund-${paymentId}` })
+				.catch(raiseMollieUnavailable);
+
+			return true;
+		},
+
 		async readRefundedCents(invoiceReference) {
 			const molliePayment = await mollieClient.payments
 				.get(invoiceReference)

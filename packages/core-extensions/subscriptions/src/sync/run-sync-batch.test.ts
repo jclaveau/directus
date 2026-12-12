@@ -992,6 +992,95 @@ describe('runSyncBatch', () => {
 	});
 
 	test.each([
+		[
+			true,
+			[[
+				'Subscription sync of "mollie" "tr_old_602" refunded 0.03 EUR: its'
+				+ ' subscription 602 expired before the payment',
+			]],
+		],
+		// Refunded by an earlier try whose queue row came back.
+		[false, []],
+	])(oneLine`
+		refunds a payment its expired row awaited, starting nothing: refunded now
+		%j, logged %j
+	`, async (isRefundedNow, expectedWarnings) => {
+		await database('subscription_plans').insert({
+			code: 'monthly',
+			name: 'Monthly',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+		});
+
+		await database('subscriptions').insert({
+			id: 602,
+			plan: 1,
+			provider: 'mollie',
+			status: 'expired',
+			date_created: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-02T00:00:00Z'),
+		});
+
+		await database('subscription_sync_queue').insert({
+			provider: 'mollie',
+			resource_id: 'tr_old_602',
+			pending: true,
+			attempts: 0,
+			next_attempt_at: new Date('2026-11-04T00:00:00Z'),
+			last_error: null,
+		});
+
+		const startPaidCheckout = vi.fn();
+		const refundPaidCheckout = vi.fn().mockResolvedValue(isRefundedNow);
+		const logger = { warn: vi.fn(), error: vi.fn() };
+
+		await runSyncBatch({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([[
+				'mollie',
+				{
+					fetchSubscription: vi.fn().mockRejectedValue(
+						new PaidCheckoutError({
+							paymentId: 'tr_old_602',
+							customerId: 'cst_1',
+							mandateId: 'mdt_1',
+							paidAt: '2026-11-04T10:00:00+00:00',
+							amount: { currency: 'EUR', value: '0.03' },
+							directusSubscription: 602,
+						}),
+					),
+					startPaidCheckout,
+					refundPaidCheckout,
+				} as unknown as SubscriptionProvider,
+			]]),
+			createAccessService: vi.fn(),
+			emitSyncedAction: vi.fn(),
+			logger,
+		});
+
+		expect(refundPaidCheckout).toHaveBeenCalledWith({
+			paymentId: 'tr_old_602',
+			customerId: 'cst_1',
+			mandateId: 'mdt_1',
+			paidAt: '2026-11-04T10:00:00+00:00',
+			amount: { currency: 'EUR', value: '0.03' },
+			directusSubscription: 602,
+		});
+
+		expect(startPaidCheckout).not.toHaveBeenCalled();
+		expect(logger.warn.mock.calls).toEqual(expectedWarnings);
+		expect(logger.error).not.toHaveBeenCalled();
+		expect(await database('subscription_sync_queue')).toEqual([]);
+
+		expect(await database('subscriptions')
+			.select('id', 'status', 'provider_subscription_id'))
+			.toEqual([{ id: 602, status: 'expired', provider_subscription_id: null }]);
+	});
+
+	test.each([
 		['pending', null, 'expired', []],
 		['pending', 'sub_1', 'pending', [{ subscription: 1 }]],
 		['active', null, 'active', [{ subscription: 1 }]],

@@ -21,6 +21,7 @@ describe('bundle api', () => {
 			'20261211A-require-subscription-exclusive-groups',
 			'20261211B-add-exclusive-group-table',
 			'20261211C-show-exclusive-group-table',
+			'20261212A-add-pending-checkout-index',
 			'subscriptions-cli',
 			'subscriptions-sync',
 			'subscriptions',
@@ -29,7 +30,7 @@ describe('bundle api', () => {
 
 	test('declares the subscriptions variables on every entry', () => {
 		expect(bundleApi.entries.map((bundleEntry) => bundleEntry.env)).toEqual(
-			Array(18).fill({
+			Array(19).fill({
 				prefix: 'SUBSCRIPTIONS_',
 				vars: {
 					SUBSCRIPTIONS_STRIPE_SECRET_KEY: { type: 'string' },

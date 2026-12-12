@@ -112,7 +112,7 @@ const CHECKOUT_PAGES = {
 };
 
 // The names a scenario learns from a response: each scenario learns its own.
-const RESPONSE_KEY_NAMES = ['checkout'];
+const RESPONSE_KEY_NAMES = ['checkout', 'replaced'];
 
 const accessFeature = loadFeature(
 	'./tests/db/routes/system/subscription-managed-access.feature',
@@ -299,6 +299,7 @@ describe.each(vendors)('%s', (vendor) => {
 				'@scalabus/subscriptions:20261211A',
 				'@scalabus/subscriptions:20261211B',
 				'@scalabus/subscriptions:20261211C',
+				'@scalabus/subscriptions:20261212A',
 			])
 			.delete();
 

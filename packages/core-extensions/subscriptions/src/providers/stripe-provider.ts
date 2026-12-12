@@ -17,6 +17,9 @@ import type {
 
 const STRIPE_CHECKOUT_SESSION_ID = /^cs_\w+$/;
 
+/** Stripe's clock and ours may differ: a page opened past the row is listed. */
+const CHECKOUT_CLOCK_SKEW_S = 300;
+
 const STRIPE_INTERVALS: Record<string, { months: number; days: number }> = {
 	year: { months: 12, days: 0 },
 	month: { months: 1, days: 0 },
@@ -229,9 +232,53 @@ export function createStripeProvider(
 			return { url: checkoutSession.url, inPageRefusal, ...customerFields };
 		},
 
+		/**
+		 * Stripe lists no session by metadata: the open ones since the row, of
+		 * its credited customer when it has one, are read for it.
+		 */
+		async expireOpenCheckout({ directusSubscription, customerId, createdAt }) {
+			const openSessionIds: string[] = [];
+
+			try {
+				for await (const checkoutSession of stripeClient.checkout.sessions
+					.list({
+						status: 'open',
+						created: {
+							gte: Math.floor(createdAt.getTime() / 1000)
+								- CHECKOUT_CLOCK_SKEW_S,
+						},
+						...customerId === null
+							? {}
+							: { customer: customerId },
+						limit: 100,
+					})) {
+					if (readDirectusSubscription(checkoutSession.metadata)
+						=== directusSubscription) {
+						openSessionIds.push(checkoutSession.id);
+					}
+				}
+			}
+			catch (listError) {
+				raiseStripeUnavailable(listError);
+			}
+
+			for (const openSessionId of openSessionIds) {
+				await stripeClient.checkout.sessions
+					.expire(openSessionId)
+					.catch(raiseStripeUnavailable);
+			}
+		},
+
 		async startPaidCheckout({ paymentId }) {
 			throw new Error(
 				`Stripe starts a checkout's subscription itself, not from payment`
+				+ ` ${JSON.stringify(paymentId)}`,
+			);
+		},
+
+		async refundPaidCheckout({ paymentId }) {
+			throw new Error(
+				`Stripe pays no checkout row it expired, so refunds no payment`
 				+ ` ${JSON.stringify(paymentId)}`,
 			);
 		},

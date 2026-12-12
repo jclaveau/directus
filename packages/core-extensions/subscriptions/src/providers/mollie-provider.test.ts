@@ -1271,6 +1271,70 @@ describe('composeResourceId', () => {
 	});
 });
 
+describe('refundPaidCheckout', () => {
+	test('refunds the whole payment once', async () => {
+		const mollieClient = {
+			payments: { get: vi.fn().mockResolvedValue({ id: 'tr_old_602' }) },
+			paymentRefunds: { create: vi.fn().mockResolvedValue({ id: 're_1' }) },
+		};
+
+		await expect(createMollieProvider(
+			mollieClient as unknown as MollieClient,
+			['mollie_secret_1'],
+		).refundPaidCheckout({
+			paymentId: 'tr_old_602',
+			amount: { currency: 'EUR', value: '0.03' },
+		})).resolves.toBe(true);
+
+		expect(mollieClient.paymentRefunds.create).toHaveBeenCalledWith({
+			paymentId: 'tr_old_602',
+			amount: { currency: 'EUR', value: '0.03' },
+			idempotencyKey: 'refund-tr_old_602',
+		});
+	});
+
+	test('refunds no payment refunded before', async () => {
+		const mollieClient = {
+			payments: {
+				get: vi.fn().mockResolvedValue({
+					id: 'tr_old_602',
+					amountRefunded: { currency: 'EUR', value: '0.03' },
+				}),
+			},
+			paymentRefunds: { create: vi.fn() },
+		};
+
+		await expect(createMollieProvider(
+			mollieClient as unknown as MollieClient,
+			['mollie_secret_1'],
+		).refundPaidCheckout({
+			paymentId: 'tr_old_602',
+			amount: { currency: 'EUR', value: '0.03' },
+		})).resolves.toBe(false);
+
+		expect(mollieClient.paymentRefunds.create).not.toHaveBeenCalled();
+	});
+
+	test('reports Mollie unavailable', async () => {
+		await expect(createMollieProvider({
+			payments: { get: vi.fn().mockResolvedValue({ id: 'tr_old_602' }) },
+			paymentRefunds: {
+				create: vi.fn().mockRejectedValue(new MollieApiError('Bad gateway', {
+					statusCode: 502,
+				})),
+			},
+		} as unknown as MollieClient, ['mollie_secret_1'])
+			.refundPaidCheckout({
+				paymentId: 'tr_old_602',
+				amount: { currency: 'EUR', value: '0.03' },
+			}))
+			.rejects.toThrow(new ProviderUnavailableError({
+				provider: 'mollie',
+				reason: 'Bad gateway',
+			}));
+	});
+});
+
 describe('readRefundedCents', () => {
 	test.each([
 		[{ id: 'tr_1', amountRefunded: { currency: 'EUR', value: '10.00' } }, 1000],

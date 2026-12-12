@@ -82,6 +82,15 @@ export type CheckoutPaymentSearch = {
 	directusSubscription: number;
 };
 
+/** A checkout's row no payment bound yet, about to expire. */
+export type OpenCheckout = {
+	directusSubscription: number;
+	/** Stripe: the customer holding a credit, null without one. */
+	customerId: string | null;
+	/** The row's: its provider page opened past it. */
+	createdAt: Date;
+};
+
 /** A Mollie first payment, paid: the mandate a checkout's subscription bills. */
 export type PaidCheckout = {
 	paymentId: string;
@@ -129,6 +138,18 @@ export interface SubscriptionProvider {
 	findCheckoutPayment?(
 		checkoutPaymentSearch: CheckoutPaymentSearch,
 	): Promise<string | null>;
+	/**
+	 * Stripe: expires the row's open checkout pages, so none takes a payment
+	 * once the row expired. Mollie can't close a first payment: none.
+	 */
+	expireOpenCheckout?(openCheckout: OpenCheckout): Promise<void>;
+	/**
+	 * Mollie: refunds in full the first payment of a row expired before it was
+	 * paid. Resolves to false when it was already refunded.
+	 */
+	refundPaidCheckout(
+		paidCheckout: Pick<PaidCheckout, 'paymentId' | 'amount'>,
+	): Promise<boolean>;
 	/** Resolves to the resource id of the subscription the payment started. */
 	startPaidCheckout(paidCheckout: PaidCheckout): Promise<string>;
 	/** What the subscription the resource id names was billed, any order. */

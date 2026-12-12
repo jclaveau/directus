@@ -19,6 +19,8 @@ export type MollieHolding = {
 	sequence_type?: 'first';
 	/** The mandate a paid first payment set up. */
 	mandate?: string;
+	/** What a refund of the sync gave back. */
+	amount_refunded?: string;
 };
 
 export type MollieMandate = {
@@ -163,6 +165,14 @@ export async function startFakeProviders() {
 			mandateId: firstPayment.mandate,
 			paidAt: firstPayment.paid_at,
 			amount: { currency: 'EUR', value: firstPayment.amount ?? '10.00' },
+			...firstPayment.amount_refunded === undefined
+				? {}
+				: {
+					amountRefunded: {
+						currency: 'EUR',
+						value: firstPayment.amount_refunded,
+					},
+				},
 			metadata: {
 				directus_subscription: String(firstPayment.directus_subscription),
 			},
@@ -481,6 +491,48 @@ export async function startFakeProviders() {
 			: { code: 200, body: composeStripeSession(stripeSession) };
 	}
 
+	function expireStripeSession(sessionId: string): FakeAnswer | undefined {
+		const stripeSession = stripeSessions.get(sessionId);
+
+		if (stripeSession === undefined) {
+			return undefined;
+		}
+
+		stripeSession.status = 'expired';
+
+		return { code: 200, body: composeStripeSession(stripeSession) };
+	}
+
+	// Read back on the payment, so a second refund finds it refunded.
+	function refundMolliePayment(
+		paymentId: string,
+		requestBody: string | object | null,
+	): FakeAnswer | undefined {
+		const refundedPayment = mollieHoldings.get(paymentId);
+
+		if (refundedPayment === undefined) {
+			return undefined;
+		}
+
+		const { amount: refundedAmount } = requestBody as {
+			amount: { currency: string; value: string };
+		};
+
+		refundedPayment.amount_refunded = refundedAmount.value;
+
+		return {
+			code: 201,
+			body: {
+				resource: 'refund',
+				id: `re_${paymentId}`,
+				paymentId,
+				amount: refundedAmount,
+				status: 'pending',
+				_links: {},
+			},
+		};
+	}
+
 	function answerProvider(
 		requestMethod: string,
 		requestPath: string,
@@ -498,6 +550,36 @@ export async function startFakeProviders() {
 
 		if (requestPath === '/v1/checkout/sessions' && requestMethod === 'POST') {
 			return createStripeSession(requestBody as string | null);
+		}
+
+		// The open pages a next checkout expires, its row's among them.
+		if (requestPath === '/v1/checkout/sessions' && requestMethod === 'GET') {
+			return {
+				code: 200,
+				body: {
+					object: 'list',
+					data: [...stripeSessions.values()]
+						.filter((stripeSession) => {
+							return stripeSession.status === 'open';
+						})
+						.map(composeStripeSession),
+					has_more: false,
+					url: '/v1/checkout/sessions',
+				},
+			};
+		}
+
+		const expireMatch = /^\/v1\/checkout\/sessions\/(\w+)\/expire$/
+			.exec(requestPath);
+
+		if (expireMatch !== null && requestMethod === 'POST') {
+			return expireStripeSession(expireMatch[1]!);
+		}
+
+		const refundMatch = /^\/v2\/payments\/(\w+)\/refunds$/.exec(requestPath);
+
+		if (refundMatch !== null && requestMethod === 'POST') {
+			return refundMolliePayment(refundMatch[1]!, requestBody);
 		}
 
 		const sessionMatch = /^\/v1\/checkout\/sessions\/(\w+)$/.exec(requestPath);

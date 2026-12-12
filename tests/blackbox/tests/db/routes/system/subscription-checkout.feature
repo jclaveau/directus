@@ -303,7 +303,7 @@ Feature: A user checks out a plan, paying its price or more
       | query:                            |   data: [] |
       |   filter[payer][_eq]: <payer_146> |            |
 
-  Scenario: a second checkout of the same plan reuses the pending subscription
+  Scenario: a second checkout expires the pending subscription and its page
     Given the rows of directus_policies:
       | id          | name         |
       | <policy148> | Checkout 148 |
@@ -318,11 +318,37 @@ Feature: A user checks out a plan, paying its price or more
       | as: payer-148-token             | code: 200                     |+
       | method: POST                    | body:                         |
       | path: /subscriptions/checkout   |   data:                       |
-      | payload:                        |     subscription: <checkout>  |
+      | payload:                        |     subscription: <replaced>  |
       |   plan: pro148                  |     url: >-                   |
-      |   provider: stripe              |       <stripe_page><checkout> |
+      |   provider: stripe              |       <stripe_page><replaced> |
       |   redirect_url: >-              |                               |
       |     https://shop.example.com/ok |                               |
+    Then the providers eventually received these writes:
+      | write                                      |
+      | method: POST                               |+
+      | path: /v1/checkout/sessions                |
+      | body:                                      |
+      |   mode: subscription                       |
+      |   customer_email: payer-148@example.com    |
+      |   line_items:                              |
+      |     - quantity: 1                          |
+      |       price_data:                          |
+      |         currency: eur                      |
+      |         unit_amount: 990                   |
+      |         recurring:                         |
+      |           interval: month                  |
+      |           interval_count: 1                |
+      |         product_data:                      |
+      |           name: Pro                        |
+      |   subscription_data:                       |
+      |     metadata:                              |
+      |       directus_subscription: <replaced>    |
+      |   metadata:                                |
+      |     directus_subscription: <replaced>      |
+      |   success_url: https://shop.example.com/ok |
+      |   cancel_url: https://shop.example.com/ok  |
+    When these requests get these responses:
+      | request                         | response                      |
       | as: payer-148-token             | code: 200                     |+
       | method: POST                    | body:                         |
       | path: /subscriptions/checkout   |   data:                       |
@@ -332,13 +358,43 @@ Feature: A user checks out a plan, paying its price or more
       |   custom_amount: "12.00"        |                               |
       |   redirect_url: >-              |                               |
       |     https://shop.example.com/ok |                               |
-    Then these requests get these responses:
+    Then the providers eventually received these writes:
+      | write                                                     |
+      | method: POST                                              |+
+      | path: /v1/checkout/sessions/cs_checkout_<replaced>/expire |
+      | method: POST                                              |+
+      | path: /v1/checkout/sessions                               |
+      | body:                                                     |
+      |   mode: subscription                                      |
+      |   customer_email: payer-148@example.com                   |
+      |   line_items:                                             |
+      |     - quantity: 1                                         |
+      |       price_data:                                         |
+      |         currency: eur                                     |
+      |         unit_amount: 1200                                 |
+      |         recurring:                                        |
+      |           interval: month                                 |
+      |           interval_count: 1                               |
+      |         product_data:                                     |
+      |           name: Pro                                       |
+      |   subscription_data:                                      |
+      |     metadata:                                             |
+      |       directus_subscription: <checkout>                   |
+      |   metadata:                                               |
+      |     directus_subscription: <checkout>                     |
+      |   success_url: https://shop.example.com/ok                |
+      |   cancel_url: https://shop.example.com/ok                 |
+    And these requests get these responses:
       | request                           | response                     |
       | method: GET                       | code: 200                    |+
       | path: /items/subscriptions        | body:                        |
       | query:                            |   data:                      |
-      |   fields: id,custom_amount        |     - id: <checkout>         |
-      |   filter[payer][_eq]: <payer_148> |       custom_amount: "12.00" |
+      |   fields: id,status,custom_amount |     - id: <replaced>         |
+      |   filter[payer][_eq]: <payer_148> |       status: expired        |
+      |   sort: id                        |       custom_amount: null    |
+      |                                   |     - id: <checkout>         |
+      |                                   |       status: pending        |
+      |                                   |       custom_amount: "12.00" |
 
   Scenario: a paid Mollie first payment starts the subscription at the amount sold
     Given the rows of directus_policies:

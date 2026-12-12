@@ -9,6 +9,12 @@ import { readPlanInterval } from '../sync/sync-subscription.js';
 import { addBeneficiary } from './add-beneficiary.js';
 import { addManager } from './add-manager.js';
 import { createPendingSubscription } from './create-pending-subscription.js';
+import {
+	expireCheckoutPage,
+	expirePendingCheckout,
+	type PendingCheckout,
+	selectPendingCheckout,
+} from './expire-pending-checkout.js';
 import { readCreditRefunds } from './read-credit-refunds.js';
 import {
 	type CreditRefunds,
@@ -100,7 +106,18 @@ export async function createCheckout({
 
 	const { creditedAt } = checkoutPayload;
 
-	// Provider calls stay out of the transaction.
+	// Provider calls stay out of the transaction. The payer's last checkout
+	// replaces any page still open: one pending row per payer.
+	const replacedCheckouts: PendingCheckout[] = await selectPendingCheckout(
+		database,
+	)
+		.where('payer', userId)
+		.orderBy('id');
+
+	for (const replacedCheckout of replacedCheckouts) {
+		await expireCheckoutPage(enabledProviders, replacedCheckout);
+	}
+
 	const creditRefunds = await readCreditRefunds(database, {
 		enabledProviders,
 		payerId: userId,
@@ -115,6 +132,9 @@ export async function createCheckout({
 			checkoutPayload,
 			creditedAt,
 			creditRefunds,
+			replacedIds: replacedCheckouts.map((replacedCheckout) => {
+				return replacedCheckout.id;
+			}),
 		});
 	});
 
@@ -272,8 +292,8 @@ function isAllowedRedirect(
 }
 
 /**
- * A payer checking out the same plan again, with the same provider, reuses the
- * pending row no payment bound yet, so abandoned pages leave one row behind.
+ * The pending rows the payer's checkout replaces expire, their credit taken
+ * anew by the row it stores.
  */
 async function storePendingCheckout(
 	trx: Knex,
@@ -283,16 +303,21 @@ async function storePendingCheckout(
 		checkoutPayload,
 		creditedAt,
 		creditRefunds,
+		replacedIds,
 	}: {
 		userId: string;
 		creditTimeUnit: CreditTimeUnit;
 		checkoutPayload: CheckoutPayload;
 		creditedAt: Date;
 		creditRefunds: CreditRefunds;
+		replacedIds: number[];
 	},
 ): Promise<CheckoutStart> {
 	const { planCode, providerName, customAmount, redirectUrl } = checkoutPayload;
 	const soldPlan = await readSoldPlan(trx, planCode);
+
+	await expireReplacedCheckouts(trx, { payerId: userId, replacedIds });
+
 	const planCents = readAmountCents(soldPlan.amount);
 	const soldCents = readSoldCents(soldPlan.amount, customAmount);
 
@@ -329,17 +354,6 @@ async function storePendingCheckout(
 			};
 		});
 
-	const pendingRow = await trx('subscriptions')
-		.select('id')
-		.where({
-			payer: userId,
-			plan: soldPlan.id,
-			provider: providerName,
-			status: 'pending',
-		})
-		.whereNull('provider_subscription_id')
-		.first();
-
 	const checkoutCreditTake: CheckoutCreditTake = {
 		payerId: userId,
 		creditedIds: creditRows.map((creditRow) => {
@@ -347,48 +361,26 @@ async function storePendingCheckout(
 		}),
 	};
 
-	// A checkout again of this pending row takes the credit anew.
-	if (pendingRow !== undefined) {
-		await trx('subscription_credits')
-			.where('subscription', pendingRow.id)
-			.whereNull('date_applied')
-			.delete();
-	}
-
 	if (checkoutCreditTake.creditedIds.length > 0) {
 		await refuseTakenCredit(trx, checkoutCreditTake);
 		await refuseUnseatedBeneficiaries(trx, soldPlan, checkoutCreditTake);
 	}
 
-	let directusSubscription: number;
+	const directusSubscription = await createPendingSubscription(trx, {
+		plan: soldPlan.id,
+		provider: providerName,
+		checkoutColumns: {
+			payer: userId,
+			custom_amount: storedAmount,
+		},
+	});
 
-	if (pendingRow === undefined) {
-		directusSubscription = await createPendingSubscription(trx, {
-			plan: soldPlan.id,
-			provider: providerName,
-			checkoutColumns: {
-				payer: userId,
-				custom_amount: storedAmount,
-			},
-		});
+	await addManager(trx, { subscription: directusSubscription, user: userId });
 
-		await addManager(trx, { subscription: directusSubscription, user: userId });
-
-		await addBeneficiary(trx, {
-			subscription: directusSubscription,
-			user: userId,
-		});
-	}
-	else {
-		directusSubscription = pendingRow.id;
-
-		await trx('subscriptions')
-			.where('id', directusSubscription)
-			.update({
-				custom_amount: storedAmount,
-				date_updated: new Date(),
-			});
-	}
+	await addBeneficiary(trx, {
+		subscription: directusSubscription,
+		user: userId,
+	});
 
 	if (creditRows.length > 0) {
 		await insertCreditRows(trx, {
@@ -415,9 +407,33 @@ async function storePendingCheckout(
 }
 
 /**
- * Two open checkouts would each promise the same unused time: the second
- * waits until the first is paid, or expired. A pending row whose provider call
- * failed took its credit back.
+ * A pending row stored since the pages were expired has a page still open: the
+ * payer checks out again, which expires it too.
+ */
+async function expireReplacedCheckouts(
+	trx: Knex,
+	{ payerId, replacedIds }: { payerId: string; replacedIds: number[] },
+): Promise<void> {
+	const pendingCheckouts: PendingCheckout[] = await selectPendingCheckout(trx)
+		.where('payer', payerId)
+		.orderBy('id');
+
+	for (const pendingCheckout of pendingCheckouts) {
+		if (!replacedIds.includes(pendingCheckout.id)) {
+			throw new InvalidPayloadError({
+				reason: `Pending subscription ${JSON.stringify(pendingCheckout.id)}`
+					+ ' was opened meanwhile, check out again',
+			});
+		}
+
+		await expirePendingCheckout(trx, pendingCheckout.id);
+	}
+}
+
+/**
+ * Two rows would each promise the same unused time: a row a payment bound
+ * keeps its credit until its sync applies it, the checkout waits. A pending
+ * row whose provider call failed took its credit back.
  */
 async function refuseTakenCredit(
 	trx: Knex,
