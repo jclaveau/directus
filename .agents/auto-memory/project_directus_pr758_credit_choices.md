@@ -36,6 +36,13 @@ jean's picks on the #758 credit choices, 2026-12-08: 15 A, 17 C, 18 A, 19 B, 20 
   `exclusive_group_copy`; accepted (no such role ships; checkout/sync use knex),
   documented in the field note. No pg trigger.
 
+- **2026-12-12, autoreview 2 A:** one pending subscription per payer, a partial
+  unique on `payer` where status = 'pending'. A new checkout closes the old page
+  at the provider through the old `provider_customer_id` (Stripe expires open
+  sessions, Mollie cancels open payments), expires the old row, moves its credit.
+  Mollie refusing the cancel → 400 "Pending subscription 602 is still open: pay
+  it or wait for it to expire.", nothing changes. Mollie probe measures it.
+
 **Why:** reviewers re-raise these; they are settled.
 **How to apply:** read before reviewing #758 or proposing credit changes; don't
 re-propose a per-group credit filter.
