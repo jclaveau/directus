@@ -244,27 +244,29 @@ Feature: A user is invited, re-invited and accepts the invitation
 
   Scenario: a non-admin's invite is written under the inviter's name (88 A')
     Given these requests are sent:
-      | request                          | response  |
-      | method: POST                     | code: 200 |+
-      | path: /policies                  |           |
-      | payload:                         |           |
-      |   id: <inviter-policy>           |           |
-      |   name: inviter-<run>            |           |
-      |   app_access: true               |           |
-      |   admin_access: false            |           |
-      |   permissions:                   |           |
-      |     - collection: directus_users |           |
-      |       action: create             |           |
-      |       fields:                    |           |
-      |         - role                   |           |
-      |         - status                 |           |
-      | method: POST                     | code: 200 |+
-      | path: /users                     |           |
-      | payload:                         |           |
-      |   id: <inviter>                  |           |
-      |   token: <inviter-token>         |           |
-      |   policies:                      |           |
-      |     - policy: <inviter-policy>   |           |
+      | request                                  | response  |
+      | method: POST                             | code: 200 |+
+      | path: /policies                          |           |
+      | payload:                                 |           |
+      |   id: <inviter-policy>                   |           |
+      |   name: inviter-<run>                    |           |
+      |   app_access: true                       |           |
+      |   admin_access: false                    |           |
+      |   permissions:                           |           |
+      |     - collection: directus_users         |           |
+      |       action: create                     |           |
+      |       fields:                            |           |
+      |         - role                           |           |
+      |         - status                         |           |
+      | method: POST                             | code: 200 |+
+      | path: /users                             |           |
+      | payload:                                 |           |
+      |   id: <inviter>                          |           |
+      |   token: <inviter-token>                 |           |
+      |   emails:                                |           |
+      |     - address: inviter-<run>@example.com |           |
+      |   policies:                              |           |
+      |     - policy: <inviter-policy>           |           |
     And the rows of directus_roles:
       | id             | name          |
       | <invitee-role> | invitee-<run> |

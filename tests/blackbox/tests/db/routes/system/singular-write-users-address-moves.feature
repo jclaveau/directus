@@ -14,19 +14,19 @@ Feature: An address goes to the one who proves its mailbox
     the scenario. A response cell states the keys it checks.
 
   Scenario: the reset mail of an unverified address opens a new account (187 A)
-    Given the rows of directus_users:
-      | id    | password                                                              |
-      | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
-    And the rows of directus_user_emails:
-      | user  | address                | primary | verified |
-      | <old> | held-<run>@example.com | true    | false    |
-    And these requests are sent:
+    Given these requests are sent:
       | request                                  | response  |
       | method: PATCH                            | code: 200 |+
       | path: /settings                          |           |
       | payload:                                 |           |
       |   public_registration: true              |           |
       |   public_registration_email_filter: null |           |
+    And the rows of directus_users:
+      | id    | password                                                              |
+      | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | user  | address                | primary | verified |
+      | <old> | held-<run>@example.com | true    | false    |
     Then these requests get these responses:
       | request                             | response                               |
       | method: POST                        | code: 204                              |+
@@ -107,7 +107,14 @@ Feature: An address goes to the one who proves its mailbox
       | new-<run>@example.com  | subject: Verify your email address |
 
   Scenario: an unverified address resets no account another login opens (173.3 A)
-    Given the rows of directus_users:
+    Given these requests are sent:
+      | request                                  | response  |
+      | method: PATCH                            | code: 200 |+
+      | path: /settings                          |           |
+      | payload:                                 |           |
+      |   public_registration: true              |           |
+      |   public_registration_email_filter: null |           |
+    And the rows of directus_users:
       | id    | password                                                              |
       | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
@@ -116,13 +123,6 @@ Feature: An address goes to the one who proves its mailbox
     And the rows of directus_user_identities:
       | user  | kind | value         |
       | <old> | saml | subject-<run> |
-    And these requests are sent:
-      | request                                  | response  |
-      | method: PATCH                            | code: 200 |+
-      | path: /settings                          |           |
-      | payload:                                 |           |
-      |   public_registration: true              |           |
-      |   public_registration_email_filter: null |           |
     Then these requests get these responses:
       | request                           | response                             |
       | method: POST                      | code: 204                            |+

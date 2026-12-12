@@ -40,10 +40,9 @@ Feature: A single user is checked as it is created
       | path: /users                            | body:                               |
       | payload:                                |   errors:                           |
       |   first_name: second-<run>              |     - message: >-                   |
-      |   password: user-password               |         Invalid payload.            |
-      |   emails:                               |         "taken-<run>@example.com"   |
-      |     - address: TAKEN-<run>@example.com  |         is already linked to        |
-      |                                         |         another account.            |
+      |   password: user-password               |         "taken-<run>@example.com"   |
+      |   emails:                               |         is already linked to        |
+      |     - address: TAKEN-<run>@example.com  |         another account.            |
       | method: GET                             | code: 200                           |+
       | path: /users                            | body:                               |
       | query:                                  |   data: []                          |
