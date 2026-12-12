@@ -6,6 +6,8 @@ import LogoutRoute from '@/routes/logout.vue';
 import PendingAddressRoute from '@/routes/pending-address/pending-address.vue';
 import PrivateNotFoundRoute from '@/routes/private-not-found.vue';
 import RegisterRoute from '@/routes/register/register.vue';
+import ReauthenticatedPopupRoute
+	from '@/routes/reauthenticated-popup/reauthenticated-popup.vue';
 import ResetPasswordRoute from '@/routes/reset-password/reset-password.vue';
 import ShareRoute from '@/routes/shared/shared.vue';
 import TFASetup from '@/routes/tfa-setup.vue';
@@ -71,6 +73,14 @@ export const defaultRoutes: RouteRecordRaw[] = [
 		name: 'pending-address',
 		path: '/pending-address',
 		component: PendingAddressRoute,
+		meta: {
+			public: true,
+		},
+	},
+	{
+		name: 'reauthenticated',
+		path: '/reauthenticated',
+		component: ReauthenticatedPopupRoute,
 		meta: {
 			public: true,
 		},

@@ -802,7 +802,7 @@ errors:
   METHOD_NOT_ALLOWED: Method not allowed
   NOT_NULL_VIOLATION: Value can't be null
   RANGE_NOT_SATISFIABLE: Invalid range
-  REAUTHENTICATION_REQUIRED: Log out and log in again to do this
+  REAUTHENTICATION_REQUIRED: Confirm it is you again first
   RECORD_NOT_UNIQUE: Duplicate value detected
   REQUESTS_EXCEEDED: Requests limit reached
   ROUTE_NOT_FOUND: Not found
@@ -885,6 +885,10 @@ color: Color
 circle: Circle
 empty_item: Empty Item
 log_in_with: 'Log In with {provider}'
+reauthentication_title: Confirm it is you
+reauthentication_copy: This change to your account needs your password, or a login with one of its providers, first.
+reauthentication_confirm: Confirm
+reauthentication_popup_blocked: Your browser blocked the login window. Allow pop-ups for this site, then try again.
 register_with: 'Register with {provider}'
 link_identity_with: 'Link {provider}'
 add_email_identity: Add an Email

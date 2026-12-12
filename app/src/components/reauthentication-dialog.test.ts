@@ -1,0 +1,156 @@
+import { createTestingPinia } from '@pinia/testing';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { createMemoryHistory, createRouter } from 'vue-router';
+
+vi.mock('@/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
+
+import api from '@/api';
+import VButton from '@/components/v-button.vue';
+import VInput from '@/components/v-input.vue';
+import { i18n } from '@/lang';
+import {
+	requestReauthentication,
+	settleReauthentication,
+} from '@/utils/reauthentication';
+import ReauthenticationDialog from './reauthentication-dialog.vue';
+
+async function mountDialog() {
+	const wrapper = mount(ReauthenticationDialog, {
+		global: {
+			plugins: [
+				i18n,
+				createRouter({ history: createMemoryHistory(), routes: [] }),
+				createTestingPinia({
+					createSpy: vi.fn,
+					initialState: {
+						serverStore: {
+							auth: {
+								providers: [
+									{ name: 'google', protocol: 'openid' },
+									{ name: 'discord', protocol: 'oauth2' },
+									{ name: 'email', protocol: 'password' },
+								],
+							},
+						},
+					},
+				}),
+			],
+			components: {
+				VButton,
+				VInput,
+				VDialog: {
+					props: ['modelValue'],
+					template: '<div v-if="modelValue"><slot /></div>',
+				},
+				VCard: { template: '<div><slot /></div>' },
+				VCardTitle: { template: '<div><slot /></div>' },
+				VCardText: { template: '<div><slot /></div>' },
+				VCardActions: { template: '<div><slot /></div>' },
+			},
+			directives: { focus: {}, tooltip: {} },
+			stubs: { VIcon: true, VProgressCircular: true },
+		},
+	});
+
+	const givenProof = requestReauthentication();
+	await flushPromises();
+
+	return { wrapper, givenProof };
+}
+
+enableAutoUnmount(afterEach);
+
+beforeEach(() => {
+	vi.mocked(api.get).mockResolvedValue({
+		data: { data: { identities: [{ kind: 'google' }] } },
+	});
+});
+
+afterEach(() => {
+	settleReauthentication(false);
+	vi.mocked(api.get).mockReset();
+	vi.mocked(api.post).mockReset();
+	vi.restoreAllMocks();
+});
+
+test('a typed password proves the session (188 A)', async () => {
+	vi.mocked(api.post).mockResolvedValue({});
+	const { wrapper, givenProof } = await mountDialog();
+
+	await wrapper.find('input[type="password"]').setValue('ada-password');
+	await wrapper.find('.submit-password button').trigger('click');
+
+	await expect(givenProof).resolves.toBe(true);
+
+	expect(vi.mocked(api.post).mock.calls).toStrictEqual([
+		['/auth/reauthenticate', { password: 'ada-password' }],
+	]);
+});
+
+test('a wrong password is told and asked again (188 A)', async () => {
+	vi.mocked(api.post).mockRejectedValue({
+		response: {
+			data: {
+				errors: [{
+					message: 'Invalid user credentials.',
+					extensions: { code: 'INVALID_CREDENTIALS' },
+				}],
+			},
+		},
+	});
+
+	const { wrapper } = await mountDialog();
+
+	await wrapper.find('input[type="password"]').setValue('not-ada-password');
+	await wrapper.find('.submit-password button').trigger('click');
+	await flushPromises();
+
+	expect(wrapper.find('.proof-refusal').text())
+		.toBe('Wrong username or password');
+});
+
+test('an SSO proof opens the providers of the account only (160 A)', async () => {
+	const openedWindow = vi.spyOn(window, 'open').mockReturnValue({} as Window);
+	const { wrapper } = await mountDialog();
+
+	expect(wrapper.findAll('.provider-proof').map((button) => button.text()))
+		.toStrictEqual(['Log In with Google']);
+
+	await wrapper.find('.provider-proof button').trigger('click');
+
+	expect(openedWindow.mock.calls).toStrictEqual([[
+		'http://localhost:3000/auth/reauthenticate/google'
+			+ '?redirect=%2Fadmin%2Freauthenticated',
+		'directus-reauthentication',
+		'popup',
+	]]);
+});
+
+test('a blocked popup is told (188 A)', async () => {
+	vi.spyOn(window, 'open').mockReturnValue(null);
+	const { wrapper } = await mountDialog();
+
+	await wrapper.find('.provider-proof button').trigger('click');
+
+	expect(wrapper.find('.proof-refusal').text()).toBe('Your browser blocked'
+		+ ' the login window. Allow pop-ups for this site, then try again.');
+});
+
+test('the popup\'s proof settles the dialog (188 A)', async () => {
+	const { givenProof } = await mountDialog();
+	const popupChannel = new BroadcastChannel('directus-reauthentication');
+
+	popupChannel.postMessage({ refusalCode: null });
+
+	await expect(givenProof).resolves.toBe(true);
+	popupChannel.close();
+});
+
+test('a cancel leaves the write refused (188 A)', async () => {
+	const { wrapper, givenProof } = await mountDialog();
+
+	await wrapper.find('.cancel-proof button').trigger('click');
+
+	await expect(givenProof).resolves.toBe(false);
+});
