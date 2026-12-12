@@ -1040,6 +1040,13 @@ describe.each(vendors)('%s', (vendor) => {
 					);
 				}
 
+				if (!['stripe', 'mollie'].includes(providerRow.provider)) {
+					throw new Error(
+						'A provider cell names no provider:'
+						+ ` ${JSON.stringify(providerRow.provider)}`,
+					);
+				}
+
 				return sentPayload.provider === providerRow.provider;
 			})
 			.map(({ provider: _provider, ...keptCells }) => keptCells);

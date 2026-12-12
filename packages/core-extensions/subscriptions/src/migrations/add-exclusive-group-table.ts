@@ -148,6 +148,9 @@ export const addExclusiveGroupTable = defineMigration(
 			});
 		},
 
+		// A group named like an ungrouped plan's code merges both back into one
+		// string group: a payer running in both fails the running-group index,
+		// and the down with it, until one of the two is renamed.
 		async down(knex) {
 			const groupNameRows: GroupNameRow[] = await knex('subscription_plans')
 				.leftJoin(

@@ -1,5 +1,5 @@
 import type { MollieClient } from '@mollie/api-client';
-import { ServiceUnavailableError } from '@directus/errors';
+import { ProviderUnavailableError } from '../errors.js';
 
 /** Stripe's SDK default: both providers give up on a call alike. */
 export const MOLLIE_CALL_TIMEOUT_MS = 80_000;
@@ -114,17 +114,17 @@ export async function raceMollieTimeout<T>(
 ): Promise<T> {
 	let callTimer: NodeJS.Timeout | undefined;
 
-	const timedOut = new Promise<never>((_resolve, reject) => {
+	const timeoutRejection = new Promise<never>((_resolve, reject) => {
 		callTimer = setTimeout(() => {
-			reject(new ServiceUnavailableError({
-				service: 'mollie',
+			reject(new ProviderUnavailableError({
+				provider: 'mollie',
 				reason: `No answer within ${JSON.stringify(callTimeoutMs)} ms`,
 			}));
 		}, callTimeoutMs);
 	});
 
 	try {
-		return await Promise.race([mollieCall, timedOut]);
+		return await Promise.race([mollieCall, timeoutRejection]);
 	}
 	finally {
 		clearTimeout(callTimer);

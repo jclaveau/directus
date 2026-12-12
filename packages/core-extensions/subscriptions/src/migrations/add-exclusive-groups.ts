@@ -64,7 +64,7 @@ export const addExclusiveGroups = defineMigration(
 		async down(knex) {
 			await knex.schema.alterTable('subscriptions', (table) => {
 				if (knex.client.dialect !== 'mysql') {
-					table.dropUnique(['payer', 'exclusive_group'], RUNNING_GROUP_INDEX);
+					table.dropIndex(['payer', 'exclusive_group'], RUNNING_GROUP_INDEX);
 				}
 
 				table.dropForeign(['plan', 'exclusive_group']);

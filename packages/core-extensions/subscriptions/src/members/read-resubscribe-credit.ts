@@ -171,9 +171,9 @@ export async function readResubscribeCredit(
 
 		ecbRatesRead ??= readCreditEcbRates(database, checkoutExchangeRateId);
 
-		try {
-			const ecbRates = await ecbRatesRead;
+		const ecbRates = await ecbRatesRead;
 
+		try {
 			refuseUnusableEcbRates({
 				ecbRates,
 				checkoutExchangeRateId,
