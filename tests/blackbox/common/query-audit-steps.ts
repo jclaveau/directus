@@ -63,8 +63,11 @@ export function startAuditedInstance(vendor: Vendor) {
 		env[vendor]['PUBLIC_URL'] = getUrl(vendor, env);
 		Object.assign(env[vendor], QUERY_AUDIT_ENV);
 
+		// Its output is not read, so it is not piped: a full pipe stalls the
+		// instance's synchronous log writes, and every request with them.
 		auditedInstance = spawn('node', [paths.cli, 'start'], {
 			cwd: paths.cwd,
+			stdio: 'ignore',
 			env: env[vendor],
 		});
 
