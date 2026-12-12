@@ -110,7 +110,8 @@ describe('showExclusiveGroupTable', () => {
 				display_options: null,
 				required: 0,
 				note: 'Copy of the plan\'s group, for the one-running-per-group'
-					+ ' index; kept by the FK',
+					+ ' index; kept by the FK. Written on create: a role'
+					+ ' creating subscriptions lists it or uses *',
 				readonly: 1,
 				hidden: 1,
 			},

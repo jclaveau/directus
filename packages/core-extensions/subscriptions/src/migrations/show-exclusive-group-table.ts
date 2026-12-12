@@ -60,7 +60,8 @@ const GROUP_FIELDS = [
 		interface: 'input',
 		required: false,
 		note: 'Copy of the plan\'s group, for the one-running-per-group index;'
-			+ ' kept by the FK',
+			+ ' kept by the FK. Written on create: a role creating'
+			+ ' subscriptions lists it or uses *',
 		readonly: true,
 		hidden: true,
 	},
