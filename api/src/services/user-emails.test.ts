@@ -180,7 +180,7 @@ describe('an address belongs to one account', () => {
 			field: 'address',
 			value: 'own@example.com',
 		})).toMatchObject({
-			message: 'own@example.com is already an address of this account.',
+			message: '"own@example.com" is already an address of this account.',
 			code: 'RECORD_NOT_UNIQUE',
 			status: 400,
 			extensions: {
@@ -195,7 +195,7 @@ describe('an address belongs to one account', () => {
 			field: 'address',
 			value: 'own@example.com',
 		})).toMatchObject({
-			message: 'own@example.com is already linked to another account.',
+			message: '"own@example.com" is already linked to another account.',
 			code: 'RECORD_NOT_UNIQUE',
 			status: 400,
 			extensions: {
@@ -224,7 +224,7 @@ describe('an address belongs to one account', () => {
 				preMutationError: new RecordNotUniqueError({
 					collection: 'directus_user_emails',
 					field: 'address',
-					value: '[new@example.com]',
+					value: '["new@example.com"]',
 				}),
 			},
 		]]);

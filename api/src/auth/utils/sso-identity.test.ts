@@ -440,13 +440,13 @@ describe('resolveSsoIdentity for a login', () => {
 	test.each([
 		{
 			publicRegistration: true,
-			message: 'GitHub doesn\'t vouch for ann@example.com. Sign in with an'
+			message: 'GitHub doesn\'t vouch for "ann@example.com". Sign in with an'
 				+ ' external provider that verified your email (Google) or with a'
 				+ ' password, please.',
 		},
 		{
 			publicRegistration: false,
-			message: 'GitHub doesn\'t vouch for ann@example.com. Sign in with an'
+			message: 'GitHub doesn\'t vouch for "ann@example.com". Sign in with an'
 				+ ' external provider that verified your email (Google), please.',
 		},
 	])(
@@ -1509,7 +1509,7 @@ describe('resolveSsoIdentity for a register', () => {
 		)).rejects.toMatchObject({
 			code: 'ADDRESS_NOT_VOUCHED',
 			status: 403,
-			message: 'GitHub doesn\'t vouch for ada@example.com. Sign in with an'
+			message: 'GitHub doesn\'t vouch for "ada@example.com". Sign in with an'
 				+ ' external provider that verified your email (Google) or with a'
 				+ ' password, please.',
 			extensions: {

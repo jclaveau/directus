@@ -227,7 +227,7 @@ test('claimHeldAddress logs the claim and pends the SSO proof', async () => {
 	);
 
 	expect(claimError.message).toBe(
-		'ann@example.com is on another account. Log in to it to add GitHub there, or'
+		'"ann@example.com" is on another account. Log in to it to add GitHub there, or'
 		+ ' open a new account.',
 	);
 
@@ -270,7 +270,7 @@ test('claimHeldAddress names no provider for a mailbox proof', async () => {
 	);
 
 	expect(claimError.message).toBe(
-		'ann@example.com is on another account. Log in to it.',
+		'"ann@example.com" is on another account. Log in to it.',
 	);
 
 	expect(claimError.extensions).toStrictEqual({

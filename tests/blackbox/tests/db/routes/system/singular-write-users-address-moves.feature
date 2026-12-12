@@ -138,7 +138,7 @@ Feature: An address goes to the one who proves its mailbox
       |     hash: 570182ad                |         confirm the account is       |
       |   password: reset-password        |         yours, or open a new         |
       |                                   |         account with                 |
-      |                                   |         held-<run>@example.com.      |
+      |                                   |         "held-<run>@example.com".    |
       |                                   |       extensions:                    |
       |                                   |         code: >-                     |
       |                                   |           ADDRESS_ON_OTHER_ACCOUNT   |
@@ -180,7 +180,7 @@ Feature: An address goes to the one who proves its mailbox
       | method: POST                        | body:                                |
       | path: /users/emails/verify          |   errors:                            |
       | payload:                            |     - message: >-                    |
-      |   token: !jwt                       |         held-<run>@example.com       |
+      |   token: !jwt                       |         "held-<run>@example.com"     |
       |     user: <own>                     |         is on another account. Log   |
       |     address: held-<run>@example.com |         in to it.                    |
       |     flow: add                       |       extensions:                    |

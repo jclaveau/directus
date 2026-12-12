@@ -34,7 +34,8 @@ export const AddressNotVouchedError = createError<AddressNotVouchedExtensions>(
 			? ' or with a password'
 			: '';
 
-		return `${toProviderLabel(provider)} doesn't vouch for ${address}.`
+		return `${toProviderLabel(provider)} doesn't vouch for`
+			+ ` ${JSON.stringify(address)}.`
 			+ ' Sign in with an external provider that verified your email'
 			+ `${otherList}${passwordOffer}, please.`;
 	},
@@ -97,7 +98,7 @@ export const AddressOnOtherAccountError
 
 			if (resetRefused) {
 				const registerWith = canRegister
-					? `${registerOffer} with ${address}`
+					? `${registerOffer} with ${JSON.stringify(address)}`
 					: '';
 
 				return `This account also opens with ${describeProviders(providers)}.`
@@ -105,8 +106,8 @@ export const AddressOnOtherAccountError
 					+ `${registerWith}.`;
 			}
 
-			return `${address} is on another account. Log in to it${addOffer}`
-				+ `${registerOffer}.`;
+			return `${JSON.stringify(address)} is on another account.`
+				+ ` Log in to it${addOffer}${registerOffer}.`;
 		},
 		409,
 	);

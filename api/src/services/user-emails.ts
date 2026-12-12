@@ -36,7 +36,7 @@ type HeldEmailErrorExtensions = {
 export const EmailHeldByThisAccountError
 	= createError<HeldEmailErrorExtensions>(
 		ErrorCode.RecordNotUnique,
-		({ value }) => `${value} is already an address of this account.`,
+		({ value }) => `${JSON.stringify(value)} is already an address of this account.`,
 		400,
 	);
 
@@ -44,7 +44,7 @@ export const EmailHeldByThisAccountError
 export const EmailHeldByAnotherAccountError
 	= createError<HeldEmailErrorExtensions>(
 		ErrorCode.RecordNotUnique,
-		({ value }) => `${value} is already linked to another account.`,
+		({ value }) => `${JSON.stringify(value)} is already linked to another account.`,
 		400,
 	);
 
@@ -247,7 +247,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			throw new RecordNotUniqueError({
 				collection: EMAILS_COLLECTION,
 				field: 'address',
-				value: `[${String(duplicates)}]`,
+				value: JSON.stringify(duplicates),
 			});
 		}
 

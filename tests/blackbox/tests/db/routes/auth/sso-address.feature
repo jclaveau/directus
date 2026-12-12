@@ -25,7 +25,7 @@ Feature: An SSO login brings the address its provider verified
       |   sub: ana-address-openid        |   errors:                                |
       |   email: ana@address.example.com |   - message: >-                          |
       |   email_verified: false          |       Mock OpenID doesn't vouch for      |
-      |                                  |       ana@address.example.com. Sign      |
+      |                                  |       "ana@address.example.com". Sign    |
       |                                  |       in with an external provider that  |
       |                                  |       verified your email (Mock OAuth)   |
       |                                  |       or with a password, please.        |

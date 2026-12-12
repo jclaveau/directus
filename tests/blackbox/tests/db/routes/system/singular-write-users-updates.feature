@@ -457,9 +457,9 @@ Feature: Users are updated by query, by themselves and in their sessions
       | method: POST                         | body:                                |
       | path: /users/me/emails               |   errors:                            |
       | payload:                             |     - message: >-                    |
-      |   address: added-<run>@example.com   |         added-<run>@example.com is   |
-      |                                      |         already an address of this   |
-      |                                      |         account.                     |
+      |   address: added-<run>@example.com   |         "added-<run>@example.com"    |
+      |                                      |         is already an address of     |
+      |                                      |         this account.                |
       | method: GET                          | code: 200                            |+
       | path: /users/<own>                   | body:                                |
       | query:                               |   data:                              |

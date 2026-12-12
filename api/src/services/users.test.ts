@@ -3260,7 +3260,7 @@ describe('Integration Tests', () => {
 				[
 					true,
 					'This account also opens with Google. Log in with it to confirm the'
-					+ ' account is yours, or open a new account with ada@example.com.',
+					+ ' account is yours, or open a new account with "ada@example.com".',
 				],
 				[
 					false,

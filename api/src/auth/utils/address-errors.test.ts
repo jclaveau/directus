@@ -26,7 +26,7 @@ test.each([
 			AUTH_EMAIL_PROTOCOL: 'password',
 		},
 		publicRegistration: true,
-		message: 'GitHub doesn\'t vouch for ann@example.com. Sign in with an'
+		message: 'GitHub doesn\'t vouch for "ann@example.com". Sign in with an'
 			+ ' external provider that verified your email (Google, LDAP) or with a'
 			+ ' password, please.',
 	},
@@ -37,7 +37,7 @@ test.each([
 			AUTH_EMAIL_PROTOCOL: 'password',
 		},
 		publicRegistration: false,
-		message: 'GitHub doesn\'t vouch for ann@example.com. Sign in with an'
+		message: 'GitHub doesn\'t vouch for "ann@example.com". Sign in with an'
 			+ ' external provider that verified your email (Google), please.',
 	},
 	{
@@ -46,7 +46,7 @@ test.each([
 			AUTH_PROVIDERS: ['github', 'google'],
 		},
 		publicRegistration: true,
-		message: 'GitHub doesn\'t vouch for ann@example.com. Sign in with an'
+		message: 'GitHub doesn\'t vouch for "ann@example.com". Sign in with an'
 			+ ' external provider that verified your email (Google), please.',
 	},
 	{
@@ -55,7 +55,7 @@ test.each([
 			AUTH_PROVIDERS: ['github'],
 		},
 		publicRegistration: false,
-		message: 'GitHub doesn\'t vouch for ann@example.com. Sign in with an'
+		message: 'GitHub doesn\'t vouch for "ann@example.com". Sign in with an'
 			+ ' external provider that verified your email, please.',
 	},
 ])('AddressNotVouchedError offers $title', (
@@ -115,7 +115,7 @@ test.each([
 			provider: 'github',
 			canRegister: true,
 		},
-		message: 'ann@example.com is on another account. Log in to it to add GitHub'
+		message: '"ann@example.com" is on another account. Log in to it to add GitHub'
 			+ ' there, or open a new account.',
 	},
 	{
@@ -127,7 +127,7 @@ test.each([
 			provider: 'github',
 			canRegister: false,
 		},
-		message: 'ann@example.com is on another account. Log in to it to add GitHub'
+		message: '"ann@example.com" is on another account. Log in to it to add GitHub'
 			+ ' there.',
 	},
 	{
@@ -138,7 +138,7 @@ test.each([
 			pending: 'pending-token',
 			canRegister: false,
 		},
-		message: 'ann@example.com is on another account. Log in to it.',
+		message: '"ann@example.com" is on another account. Log in to it.',
 	},
 	{
 		title: 'explains a refused reset, with a new account',
@@ -150,7 +150,7 @@ test.each([
 			resetRefused: true,
 		},
 		message: 'This account also opens with Google. Log in with it to confirm the'
-			+ ' account is yours, or open a new account with ann@example.com.',
+			+ ' account is yours, or open a new account with "ann@example.com".',
 	},
 	{
 		title: 'explains a refused reset, without a new account',
