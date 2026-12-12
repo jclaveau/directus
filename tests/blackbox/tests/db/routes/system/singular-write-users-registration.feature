@@ -245,3 +245,36 @@ Feature: A visitor registers and verifies the email address
       | 1       | directus_user_emails | 3      | 1      | 0      | 0      |
       | 1       | directus_users       | 1      | 1      | 0      | 0      |
       | 2       | directus_users       | 2      | 0      | 0      | 0      |
+
+  Scenario: the providers name the registration the setting opens (point 12 A)
+    Given these requests are sent:
+      | request                     | response  |
+      | method: PATCH               | code: 200 |+
+      | path: /settings             |           |
+      | payload:                    |           |
+      |   public_registration: true |           |
+    Then these requests get these responses:
+      | request                      | response                             |
+      | method: GET                  | code: 200                            |+
+      | path: /server/info           | body:                                |
+      |                              |   data:                              |
+      |                              |     project:                         |
+      |                              |       public_registration: true      |
+      | method: GET                  | code: 200                            |+
+      | path: /auth                  | body:                                |
+      |                              |   data:                              |
+      |                              |     - name: email                    |
+      |                              |       allowPublicRegistration: true  |
+      |                              |     - name: saml                     |
+      |                              |       allowPublicRegistration: true  |
+      | method: PATCH                | code: 200                            |+
+      | path: /settings              |                                      |
+      | payload:                     |                                      |
+      |   public_registration: false |                                      |
+      | method: GET                  | code: 200                            |+
+      | path: /auth                  | body:                                |
+      |                              |   data:                              |
+      |                              |     - name: email                    |
+      |                              |       allowPublicRegistration: false |
+      |                              |     - name: saml                     |
+      |                              |       allowPublicRegistration: false |

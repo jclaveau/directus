@@ -318,3 +318,33 @@ Feature: A user's primary email and identifier are computed from their account
       | 1       | directus_user_emails     | 1      | 0      | 0      | 0      |
       | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
       | 1       | directus_users           | 2      | 0      | 0      | 0      |
+
+  Scenario: a reader's wildcard leaves out the computed fields (104)
+    Given the rows of directus_users:
+      | id     |
+      | <user> |
+    And the rows of directus_user_emails:
+      | id     | user   | address          | primary |
+      | <mail> | <user> | ada-<run>@x.test | true    |
+    And a user whose token is <reader-token> may read:
+      | collection               | fields                              | permissions |
+      | directus_users           | id,primary_email,primary_identifier | {}          |
+      | directus_user_emails     | '*'                                 | {}          |
+      | directus_user_identities | '*'                                 | {}          |
+    Then these requests get these responses:
+      | request             | response                                  |
+      | as: <reader-token>  | code: 200                                 |+
+      | method: GET         | body:                                     |
+      | path: /users/<user> |   data:                                   |
+      | query:              |     id: <user>                            |
+      |   fields: '*'       |                                           |
+      | as: <reader-token>  | code: 403                                 |+
+      | method: GET         | body:                                     |
+      | path: /users/<user> |   errors:                                 |
+      | query:              |     - message: >-                         |
+      |   fields:           |         You don't have permission to      |
+      |     - primary_email |         access field "primary_email" in   |
+      |                     |         collection "directus_users" or it |
+      |                     |         does not exist. Queried in root.  |
+      |                     |       extensions:                         |
+      |                     |         code: FORBIDDEN                   |

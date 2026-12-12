@@ -852,3 +852,438 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     - identities.kind  |     identities:                           |
       |     - identities.value |       - kind: mockoauth                   |
       |     - emails.address   |         value: subject-<run>              |
+
+  Scenario: a non-admin's write never creates an address or an identity (79 B)
+    Given these requests are sent:
+      | request                                    | response  |
+      | method: POST                               | code: 200 |+
+      | path: /policies                            |           |
+      | payload:                                   |           |
+      |   id: <member-policy>                      |           |
+      |   name: member-<run>                       |           |
+      |   app_access: true                         |           |
+      |   admin_access: false                      |           |
+      |   permissions:                             |           |
+      |     - collection: directus_users           |           |
+      |       action: update                       |           |
+      |       fields:                              |           |
+      |         - '*'                              |           |
+      |       permissions:                         |           |
+      |         id:                                |           |
+      |           _eq: $CURRENT_USER               |           |
+      |     - collection: directus_user_emails     |           |
+      |       action: create                       |           |
+      |       fields:                              |           |
+      |         - '*'                              |           |
+      |     - collection: directus_user_identities |           |
+      |       action: create                       |           |
+      |       fields:                              |           |
+      |         - '*'                              |           |
+      | method: POST                               | code: 200 |+
+      | path: /users                               |           |
+      | payload:                                   |           |
+      |   id: <member>                             |           |
+      |   token: <member-token>                    |           |
+      |   emails:                                  |           |
+      |     - address: member-<run>@example.com    |           |
+      |   policies:                                |           |
+      |     - policy: <member-policy>              |           |
+    Then these requests get these responses:
+      | request                                  | response                           |
+      | as: <member-token>                       | code: 400                          |+
+      | method: PATCH                            | body:                              |
+      | path: /users/me                          |   errors:                          |
+      | payload:                                 |     - message: >-                  |
+      |   emails:                                |         Invalid payload. Only the  |
+      |     create:                              |         register, login and invite |
+      |       - address: added-<run>@example.com |         flows write an address.    |
+      | as: <member-token>                       | code: 400                          |+
+      | method: PATCH                            | body:                              |
+      | path: /users/me                          |   errors:                          |
+      | payload:                                 |     - message: >-                  |
+      |   identities:                            |         Invalid payload. Only the  |
+      |     create:                              |         register, login and invite |
+      |       - kind: github                     |         flows write an identity.   |
+      |         value: octocat-<run>             |                                    |
+      | as: <member-token>                       | code: 200                          |+
+      | method: POST                             | body:                              |
+      | path: /graphql/system                    |   errors:                          |
+      | payload:                                 |     - message: >-                  |
+      |   query: >-                              |         Invalid payload. Only the  |
+      |     mutation {                           |         register, login and invite |
+      |     create_user_emails_item(data: {      |         flows write an address.    |
+      |     user: { id: "<member>" },            |                                    |
+      |     address: "gql-<run>@example.com"     |                                    |
+      |     }) { id } }                          |                                    |
+      | as: <member-token>                       | code: 200                          |+
+      | method: POST                             | body:                              |
+      | path: /graphql/system                    |   errors:                          |
+      | payload:                                 |     - message: >-                  |
+      |   query: >-                              |         Invalid payload. Only the  |
+      |     mutation {                           |         register, login and invite |
+      |     create_user_identities_item(data: {  |         flows write an identity.   |
+      |     user: { id: "<member>" },            |                                    |
+      |     kind: "github", value: "gql-<run>"   |                                    |
+      |     }) { id } }                          |                                    |
+      | method: GET                              | code: 200                          |+
+      | path: /users/<member>                    | body:                              |
+      | query:                                   |   data:                            |
+      |   fields:                                |     emails:                        |
+      |     - emails.address                     |       - address: >-                |
+      |     - identities.id                      |           member-<run>@example.com |
+      |                                          |     identities: []                 |
+
+  Scenario: an admin's own address or identity written by GraphQL needs the proof (189 A)
+    Given these requests are sent:
+      | request                              | response  |
+      | method: POST                         | code: 200 |+
+      | path: /policies                      |           |
+      | payload:                             |           |
+      |   id: <own-policy>                   |           |
+      |   name: own-<run>                    |           |
+      |   app_access: true                   |           |
+      |   admin_access: true                 |           |
+      | method: POST                         | code: 200 |+
+      | path: /users                         |           |
+      | payload:                             |           |
+      |   id: <own>                          |           |
+      |   emails:                            |           |
+      |     - address: own-<run>@example.com |           |
+      |   password: first-password           |           |
+      |   policies:                          |           |
+      |     - policy: <own-policy>           |           |
+      | method: POST                         | code: 200 |+
+      | path: /auth/login/email              |           |
+      | payload:                             |           |
+      |   email: own-<run>@example.com       |           |
+      |   password: first-password           |           |
+      |   mode: session                      |           |
+      | remember_session: own-session        |           |
+    And the rows of directus_user_emails:
+      | id      | user  | address                 | primary | verified |
+      | <spare> | <own> | spare-<run>@example.com | false   | true     |
+    And the rows of directus_user_identities:
+      | id    | user  | kind   | value         |
+      | <sso> | <own> | github | octocat-<run> |
+    Then these requests get these responses:
+      | request                                  | response                         |
+      | as: <own-session>                        | code: 403                        |+
+      | method: POST                             | body:                            |
+      | path: /items/directus_user_emails        |   errors:                        |
+      | payload:                                 |     - message: >-                |
+      |   user: <own>                            |         Forbidden access to      |
+      |   address: rest-<run>@example.com        |         directus_* collections   |
+      | as: <own-session>                        | code: 200                        |+
+      | method: POST                             | body:                            |
+      | path: /graphql/system                    |   errors:                        |
+      | payload:                                 |     - message: >-                |
+      |   query: >-                              |         Confirm it is you again  |
+      |     mutation {                           |         first.                   |
+      |     create_user_emails_item(data: {      |                                  |
+      |     user: { id: "<own>" },               |                                  |
+      |     address: "added-<run>@example.com",  |                                  |
+      |     verified: true }) { address } }      |                                  |
+      | as: <own-session>                        | code: 200                        |+
+      | method: POST                             | body:                            |
+      | path: /graphql/system                    |   errors:                        |
+      | payload:                                 |     - message: >-                |
+      |   query: >-                              |         Confirm it is you again  |
+      |     mutation {                           |         first.                   |
+      |     delete_user_emails_item(             |                                  |
+      |     id: "<spare>") { id } }              |                                  |
+      | as: <own-session>                        | code: 200                        |+
+      | method: POST                             | body:                            |
+      | path: /graphql/system                    |   errors:                        |
+      | payload:                                 |     - message: >-                |
+      |   query: >-                              |         Confirm it is you again  |
+      |     mutation {                           |         first.                   |
+      |     create_user_identities_item(data: {  |                                  |
+      |     user: { id: "<own>" },               |                                  |
+      |     kind: "github", value: "added-<run>" |                                  |
+      |     }) { value } }                       |                                  |
+      | as: <own-session>                        | code: 200                        |+
+      | method: POST                             | body:                            |
+      | path: /graphql/system                    |   errors:                        |
+      | payload:                                 |     - message: >-                |
+      |   query: >-                              |         Confirm it is you again  |
+      |     mutation {                           |         first.                   |
+      |     delete_user_identities_item(         |                                  |
+      |     id: "<sso>") { id } }                |                                  |
+      | as: <own-session>                        | code: 204                        |+
+      | method: POST                             |                                  |
+      | path: /auth/reauthenticate               |                                  |
+      | payload:                                 |                                  |
+      |   password: first-password               |                                  |
+      | as: <own-session>                        | code: 200                        |+
+      | method: POST                             | body:                            |
+      | path: /graphql/system                    |   data:                          |
+      | payload:                                 |     create_user_emails_item:     |
+      |   query: >-                              |       address: >-                |
+      |     mutation {                           |         added-<run>@example.com  |
+      |     create_user_emails_item(data: {      |                                  |
+      |     user: { id: "<own>" },               |                                  |
+      |     address: "added-<run>@example.com",  |                                  |
+      |     verified: true }) { address } }      |                                  |
+      | as: <own-session>                        | code: 200                        |+
+      | method: POST                             | body:                            |
+      | path: /graphql/system                    |   data:                          |
+      | payload:                                 |     delete_user_emails_item:     |
+      |   query: >-                              |       id: <spare>                |
+      |     mutation {                           |                                  |
+      |     delete_user_emails_item(             |                                  |
+      |     id: "<spare>") { id } }              |                                  |
+      | as: <own-session>                        | code: 200                        |+
+      | method: POST                             | body:                            |
+      | path: /graphql/system                    |   data:                          |
+      | payload:                                 |     create_user_identities_item: |
+      |   query: >-                              |       value: added-<run>         |
+      |     mutation {                           |                                  |
+      |     create_user_identities_item(data: {  |                                  |
+      |     user: { id: "<own>" },               |                                  |
+      |     kind: "github", value: "added-<run>" |                                  |
+      |     }) { value } }                       |                                  |
+      | as: <own-session>                        | code: 200                        |+
+      | method: POST                             | body:                            |
+      | path: /graphql/system                    |   data:                          |
+      | payload:                                 |     delete_user_identities_item: |
+      |   query: >-                              |       id: <sso>                  |
+      |     mutation {                           |                                  |
+      |     delete_user_identities_item(         |                                  |
+      |     id: "<sso>") { id } }                |                                  |
+
+  Scenario: a revision of an address or an identity is never reverted (80 C)
+    Given these requests are sent:
+      | request                                             | response  |
+      | method: POST                                        | code: 200 |+
+      | path: /users                                        |           |
+      | payload:                                            |           |
+      |   id: <user>                                        |           |
+      |   emails:                                           |           |
+      |     - address: reverted-<run>@example.com           |           |
+      |   identities:                                       |           |
+      |     - kind: github                                  |           |
+      |       value: reverted-<run>                         |           |
+      | method: GET                                         | code: 200 |+
+      | path: /revisions                                    |           |
+      | query:                                              |           |
+      |   fields: id                                        |           |
+      |   filter[collection][_eq]: directus_user_emails     |           |
+      |   filter[parent][item][_eq]: <user>                 |           |
+      | remember: address-revision                          |           |
+      | method: GET                                         | code: 200 |+
+      | path: /revisions                                    |           |
+      | query:                                              |           |
+      |   fields: id                                        |           |
+      |   filter[collection][_eq]: directus_user_identities |           |
+      |   filter[parent][item][_eq]: <user>                 |           |
+      | remember: identity-revision                         |           |
+    Then these requests get these responses:
+      | request                                 | response                             |
+      | method: POST                            | code: 400                            |+
+      | path: /utils/revert/<address-revision>  | body:                                |
+      |                                         |   errors:                            |
+      |                                         |     - message: >-                    |
+      |                                         |         Invalid payload. An address  |
+      |                                         |         revision can't be reverted.  |
+      | method: POST                            | code: 400                            |+
+      | path: /utils/revert/<identity-revision> | body:                                |
+      |                                         |   errors:                            |
+      |                                         |     - message: >-                    |
+      |                                         |         Invalid payload. An identity |
+      |                                         |         revision can't be reverted.  |
+
+  Scenario: an unverified address holds no proof, a verified one gets stamped (92 C)
+    Given the rows of directus_users:
+      | id     |
+      | <user> |
+    And the rows of directus_user_emails:
+      | id      | user   | address                 | primary | verified |
+      | <first> | <user> | first-<run>@example.com | true    | true     |
+    Then these requests get these responses:
+      | request                                  | response                          |
+      | method: PATCH                            | code: 400                         |+
+      | path: /users/<user>                      | body:                             |
+      | payload:                                 |   errors:                         |
+      |   emails:                                |     - message: >-                 |
+      |     create:                              |         Invalid payload. An       |
+      |       - address: dated-<run>@example.com |         unverified address holds  |
+      |         date_verified: >-                |         no "date_verified".       |
+      |           2026-01-01T00:00:00.000Z       |                                   |
+      | method: PATCH                            | code: 400                         |+
+      | path: /users/<user>                      | body:                             |
+      | payload:                                 |   errors:                         |
+      |   emails:                                |     - message: >-                 |
+      |     create:                              |         Invalid payload. An       |
+      |       - address: sign-<run>@example.com  |         unverified address holds  |
+      |         verified: false                  |         no "user_verified".       |
+      |         user_verified: <user>            |                                   |
+      | method: PATCH                            | code: 200                         |+
+      | path: /users/<user>                      |                                   |
+      | payload:                                 |                                   |
+      |   emails:                                |                                   |
+      |     create:                              |                                   |
+      |       - address: stamp-<run>@example.com |                                   |
+      |         verified: true                   |                                   |
+      | method: GET                              | code: 200                         |+
+      | path: /users/<user>                      | body:                             |
+      | query:                                   |   data:                           |
+      |   fields: emails.address                 |     emails:                       |
+      |   deep:                                  |       - address: >-               |
+      |     emails:                              |           stamp-<run>@example.com |
+      |       _filter:                           |                                   |
+      |         date_verified:                   |                                   |
+      |           _nnull: true                   |                                   |
+      |         user_verified:                   |                                   |
+      |           _eq: $CURRENT_USER             |                                   |
+
+  Scenario: an unverified address is flagged primary only as the oldest of none verified
+    Given the rows of directus_users:
+      | id         |
+      | <holder>   |
+      | <newcomer> |
+    And the rows of directus_user_emails:
+      | id     | user       | address                | primary | verified | date_created |
+      | <kept> | <holder>   | kept-<run>@example.com | true    | true     | 2026-01-01   |
+      | <pend> | <holder>   | pend-<run>@example.com | false   | false    | 2026-01-02   |
+      | <old>  | <newcomer> | old-<run>@example.com  | false   | false    | 2026-01-01   |
+      | <new>  | <newcomer> | new-<run>@example.com  | true    | false    | 2026-01-02   |
+    Then these requests get these responses:
+      | request                 | response                             |
+      | method: PATCH           | code: 400                            |+
+      | path: /users/<holder>   | body:                                |
+      | payload:                |   errors:                            |
+      |   emails:               |     - message: >-                    |
+      |     update:             |         Invalid payload. The address |
+      |       - id: <pend>      |         "<pend>" is not verified.    |
+      |         primary: true   |                                      |
+      | method: PATCH           | code: 200                            |+
+      | path: /users/<newcomer> |                                      |
+      | payload:                |                                      |
+      |   emails:               |                                      |
+      |     update:             |                                      |
+      |       - id: <old>       |                                      |
+      |         primary: true   |                                      |
+      | method: PATCH           | code: 400                            |+
+      | path: /users/<newcomer> | body:                                |
+      | payload:                |   errors:                            |
+      |   emails:               |     - message: >-                    |
+      |     update:             |         Invalid payload. The address |
+      |       - id: <new>       |         "<new>" is not verified.     |
+      |         primary: true   |                                      |
+      | method: GET             | code: 200                            |+
+      | path: /users/<newcomer> | body:                                |
+      | query:                  |   data:                              |
+      |   fields:               |     emails:                          |
+      |     - emails.address    |       - address: >-                  |
+      |     - emails.primary    |           new-<run>@example.com      |
+      |   deep:                 |         primary: false               |
+      |     emails:             |       - address: >-                  |
+      |       _sort: address    |           old-<run>@example.com      |
+      |                         |         primary: true                |
+
+  Scenario: a static token adds no address of its own, nor mails a link off the allow list
+    Given these requests are sent:
+      | request                              | response  |
+      | method: POST                         | code: 200 |+
+      | path: /policies                      |           |
+      | payload:                             |           |
+      |   id: <own-policy>                   |           |
+      |   name: own-<run>                    |           |
+      |   app_access: true                   |           |
+      |   admin_access: false                |           |
+      | method: POST                         | code: 200 |+
+      | path: /users                         |           |
+      | payload:                             |           |
+      |   id: <own>                          |           |
+      |   token: <own-token>                 |           |
+      |   emails:                            |           |
+      |     - address: own-<run>@example.com |           |
+      |   password: first-password           |           |
+      |   policies:                          |           |
+      |     - policy: <own-policy>           |           |
+    Then these requests get these responses:
+      | request                            | response                                |
+      | as: <own-token>                    | code: 400                               |+
+      | method: POST                       | body:                                   |
+      | path: /users/me/emails             |   errors:                               |
+      | payload:                           |     - message: >-                       |
+      |   address: added-<run>@example.com |         Invalid payload. URL            |
+      |   verification_url: >-             |         "https://elsewhere.test/verify" |
+      |     https://elsewhere.test/verify  |         can't be used to verify         |
+      |                                    |         addresses.                      |
+      | as: <own-token>                    | code: 403                               |+
+      | method: POST                       | body:                                   |
+      | path: /users/me/emails             |   errors:                               |
+      | payload:                           |     - message: >-                       |
+      |   address: added-<run>@example.com |         Confirm it is you again         |
+      |                                    |         first.                          |
+      | as: <own-token>                    | code: 403                               |+
+      | method: POST                       | body:                                   |
+      | path: /auth/reauthenticate         |   errors:                               |
+      | payload:                           |     - message: >-                       |
+      |   password: first-password         |         Confirm it is you again         |
+      |                                    |         first.                          |
+      | as: <own-token>                    | code: 403                               |+
+      | method: POST                       | body:                                   |
+      | path: /users/me/emails             |   errors:                               |
+      | payload:                           |     - message: >-                       |
+      |   address: added-<run>@example.com |         Confirm it is you again         |
+      |                                    |         first.                          |
+
+  Scenario: a refreshed session keeps the proof of the session it replaces (156 A)
+    Given the rows of directus_users:
+      | id    | password                                                              |
+      | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id            | user  | address               | primary | verified |
+      | <own-address> | <own> | own-<run>@example.com | true    | true     |
+    Then these requests get these responses:
+      | request                                        | response  |
+      | method: POST                                   | code: 200 |+
+      | path: /auth/login/email                        |           |
+      | payload:                                       |           |
+      |   email: own-<run>@example.com                 |           |
+      |   password: first-password                     |           |
+      |   mode: session                                |           |
+      | remember_session: own-session                  |           |
+      | as: <own-session>                              | code: 204 |+
+      | method: POST                                   |           |
+      | path: /auth/reauthenticate                     |           |
+      | payload:                                       |           |
+      |   password: first-password                     |           |
+      | as: <own-session>                              | code: 200 |+
+      | method: POST                                   |           |
+      | path: /auth/refresh                            |           |
+      | headers:                                       |           |
+      |   Cookie: directus_session_token=<own-session> |           |
+      | payload:                                       |           |
+      |   mode: session                                |           |
+      | remember_session: refreshed-session            |           |
+      | as: <refreshed-session>                        | code: 204 |+
+      | method: POST                                   |           |
+      | path: /users/me/emails                         |           |
+      | payload:                                       |           |
+      |   address: added-<run>@example.com             |           |
+    And these mails were sent:
+      | to                      | mail                               |
+      | added-<run>@example.com | subject: Verify your email address |
+
+  Scenario: a refresh token logged out refreshes no session
+    Given the rows of directus_users:
+      | id    |
+      | <own> |
+    And the rows of directus_sessions:
+      | token        | user  | expires              |
+      | logout-<run> | <own> | 2100-01-01T00:00:00Z |
+    Then these requests get these responses:
+      | request                       | response                          |
+      | method: POST                  | code: 204                         |+
+      | path: /auth/logout            |                                   |
+      | payload:                      |                                   |
+      |   refresh_token: logout-<run> |                                   |
+      |   mode: json                  |                                   |
+      | method: POST                  | code: 401                         |+
+      | path: /auth/refresh           | body:                             |
+      | payload:                      |   errors:                         |
+      |   refresh_token: logout-<run> |     - message: >-                 |
+      |   mode: json                  |         Invalid user credentials. |

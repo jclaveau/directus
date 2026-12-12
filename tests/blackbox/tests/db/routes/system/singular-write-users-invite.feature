@@ -241,3 +241,51 @@ Feature: A user is invited, re-invited and accepts the invitation
       | request | table                | select | insert | update | delete |
       | 1       | directus_user_emails | 1      | 0      | 0      | 0      |
       | 1       | directus_users       | 2      | 0      | 0      | 0      |
+
+  Scenario: a non-admin's invite is written under the inviter's name (88 A')
+    Given these requests are sent:
+      | request                          | response  |
+      | method: POST                     | code: 200 |+
+      | path: /policies                  |           |
+      | payload:                         |           |
+      |   id: <inviter-policy>           |           |
+      |   name: inviter-<run>            |           |
+      |   app_access: true               |           |
+      |   admin_access: false            |           |
+      |   permissions:                   |           |
+      |     - collection: directus_users |           |
+      |       action: create             |           |
+      |       fields:                    |           |
+      |         - role                   |           |
+      |         - status                 |           |
+      | method: POST                     | code: 200 |+
+      | path: /users                     |           |
+      | payload:                         |           |
+      |   id: <inviter>                  |           |
+      |   token: <inviter-token>         |           |
+      |   policies:                      |           |
+      |     - policy: <inviter-policy>   |           |
+    And the rows of directus_roles:
+      | id             | name          |
+      | <invitee-role> | invitee-<run> |
+    Then these requests get these responses:
+      | request                                   | response                   |
+      | as: <inviter-token>                       | code: 204                  |+
+      | method: POST                              |                            |
+      | path: /users/invite                       |                            |
+      | payload:                                  |                            |
+      |   email: invited-<run>@example.com        |                            |
+      |   role: <invitee-role>                    |                            |
+      | method: GET                               | code: 200                  |+
+      | path: /users                              | body:                      |
+      | query:                                    |   data:                    |
+      |   fields: status,role                     |     - status: invited      |
+      |   filter[emails][address][_eq]: >-        |       role: <invitee-role> |
+      |     invited-<run>@example.com             |                            |
+      | method: GET                               | code: 200                  |+
+      | path: /activity                           | body:                      |
+      | query:                                    |   data:                    |
+      |   fields: action,user                     |     - action: create       |
+      |   filter[collection][_eq]: directus_users |       user: <inviter>      |
+      |   filter[user][_eq]: <inviter>            |                            |
+      |   filter[action][_eq]: create             |                            |
