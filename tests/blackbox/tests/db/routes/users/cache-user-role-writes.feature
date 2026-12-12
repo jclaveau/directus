@@ -80,33 +80,35 @@ Feature: A user's role, status and deletion purge the cache as today
       |   fields: label                      |   data:                            |
       |                                      |     - label: v1                    |
     And on postgres the requests ran these statements:
-      | request | table                   | select | insert | update | delete | with |
-      | 1       | directus_access         | 2      | 0      | 0      | 0      | 0    |
-      | 1       | directus_activity       | 0      | 1      | 0      | 0      | 0    |
-      | 1       | directus_revisions      | 0      | 1      | 0      | 0      | 0    |
-      | 1       | directus_user_emails    | 2      | 0      | 0      | 0      | 0    |
-      | 1       | directus_users          | 3      | 0      | 1      | 0      | 0    |
-      | 2       | directus_users          | 1      | 0      | 0      | 0      | 0    |
-      | 3       | directus_access         | 3      | 0      | 0      | 0      | 0    |
-      | 3       | directus_activity       | 0      | 1      | 0      | 0      | 0    |
-      | 3       | directus_revisions      | 0      | 1      | 0      | 0      | 0    |
-      | 3       | directus_roles          | 1      | 0      | 0      | 0      | 0    |
-      | 3       | directus_user_emails    | 2      | 0      | 0      | 0      | 0    |
-      | 3       | directus_users          | 4      | 0      | 1      | 0      | 0    |
-      | 4       | cache_user_rename_notes | 1      | 0      | 0      | 0      | 0    |
-      | 4       | directus_access         | 4      | 0      | 0      | 0      | 0    |
-      | 4       | directus_collections    | 1      | 0      | 0      | 0      | 0    |
-      | 4       | directus_fields         | 1      | 0      | 0      | 0      | 0    |
-      | 4       | directus_permissions    | 3      | 0      | 0      | 0      | 0    |
-      | 4       | directus_policies       | 1      | 0      | 0      | 0      | 0    |
-      | 4       | directus_relations      | 1      | 0      | 0      | 0      | 0    |
-      | 4       | directus_roles          | 1      | 0      | 0      | 0      | 0    |
-      | 4       | directus_users          | 1      | 0      | 0      | 0      | 0    |
-      | 4       | geometry_columns        | 0      | 0      | 0      | 0      | 1    |
-      | 4       | information_schema      | 1      | 0      | 0      | 0      | 0    |
-      | 4       | pg_constraint           | 1      | 0      | 0      | 0      | 0    |
-      | 4       | pg_index                | 2      | 0      | 0      | 0      | 0    |
-      | 4       | pg_proc                 | 1      | 0      | 0      | 0      | 0    |
+      | request | table                    | select | insert | update | delete | with |
+      | 1       | directus_access          | 2      | 0      | 0      | 0      | 0    |
+      | 1       | directus_activity        | 0      | 1      | 0      | 0      | 0    |
+      | 1       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
+      | 1       | directus_user_emails     | 2      | 0      | 0      | 0      | 0    |
+      | 1       | directus_user_identities | 2      | 0      | 0      | 0      | 0    |
+      | 1       | directus_users           | 3      | 0      | 1      | 0      | 0    |
+      | 2       | directus_users           | 1      | 0      | 0      | 0      | 0    |
+      | 3       | directus_access          | 3      | 0      | 0      | 0      | 0    |
+      | 3       | directus_activity        | 0      | 1      | 0      | 0      | 0    |
+      | 3       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
+      | 3       | directus_roles           | 1      | 0      | 0      | 0      | 0    |
+      | 3       | directus_user_emails     | 2      | 0      | 0      | 0      | 0    |
+      | 3       | directus_user_identities | 2      | 0      | 0      | 0      | 0    |
+      | 3       | directus_users           | 4      | 0      | 1      | 0      | 0    |
+      | 4       | cache_user_rename_notes  | 1      | 0      | 0      | 0      | 0    |
+      | 4       | directus_access          | 4      | 0      | 0      | 0      | 0    |
+      | 4       | directus_collections     | 1      | 0      | 0      | 0      | 0    |
+      | 4       | directus_fields          | 1      | 0      | 0      | 0      | 0    |
+      | 4       | directus_permissions     | 3      | 0      | 0      | 0      | 0    |
+      | 4       | directus_policies        | 1      | 0      | 0      | 0      | 0    |
+      | 4       | directus_relations       | 1      | 0      | 0      | 0      | 0    |
+      | 4       | directus_roles           | 1      | 0      | 0      | 0      | 0    |
+      | 4       | directus_users           | 1      | 0      | 0      | 0      | 0    |
+      | 4       | geometry_columns         | 0      | 0      | 0      | 0      | 1    |
+      | 4       | information_schema       | 1      | 0      | 0      | 0      | 0    |
+      | 4       | pg_constraint            | 1      | 0      | 0      | 0      | 0    |
+      | 4       | pg_index                 | 2      | 0      | 0      | 0      | 0    |
+      | 4       | pg_proc                  | 1      | 0      | 0      | 0      | 0    |
 
   Scenario: an invited user set active keeps their role and the cached read
     Given the rows of directus_roles:
@@ -144,15 +146,16 @@ Feature: A user's role, status and deletion purge the cache as today
       | query:                                 |   x-cache-status: HIT            |
       |   fields: label                        |                                  |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_access      | 2      | 0      | 0      | 0      |
-      | 1       | directus_activity    | 0      | 1      | 0      | 0      |
-      | 1       | directus_revisions   | 0      | 1      | 0      | 0      |
-      | 1       | directus_user_emails | 2      | 0      | 0      | 0      |
-      | 1       | directus_users       | 3      | 0      | 1      | 0      |
-      | 2       | directus_permissions | 1      | 0      | 0      | 0      |
-      | 2       | directus_users       | 2      | 0      | 0      | 0      |
-      | 3       | directus_users       | 1      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_access          | 2      | 0      | 0      | 0      |
+      | 1       | directus_activity        | 0      | 1      | 0      | 0      |
+      | 1       | directus_revisions       | 0      | 1      | 0      | 0      |
+      | 1       | directus_user_emails     | 2      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 2      | 0      | 0      | 0      |
+      | 1       | directus_users           | 3      | 0      | 1      | 0      |
+      | 2       | directus_permissions     | 1      | 0      | 0      | 0      |
+      | 2       | directus_users           | 2      | 0      | 0      | 0      |
+      | 3       | directus_users           | 1      | 0      | 0      | 0      |
 
   Scenario: a deleted inviter keeps the cached read
     Given the rows of directus_roles:
@@ -191,22 +194,23 @@ Feature: A user's role, status and deletion purge the cache as today
       | query:                               |   x-cache-status: HIT            |
       |   fields: label                      |                                  |
     And on postgres the requests ran these statements:
-      | request | table                  | select | insert | update | delete |
-      | 1       | directus_access        | 2      | 0      | 0      | 0      |
-      | 1       | directus_activity      | 0      | 1      | 0      | 0      |
-      | 1       | directus_comments      | 2      | 0      | 0      | 0      |
-      | 1       | directus_dashboards    | 1      | 0      | 0      | 0      |
-      | 1       | directus_flows         | 1      | 0      | 0      | 0      |
-      | 1       | directus_notifications | 2      | 0      | 0      | 0      |
-      | 1       | directus_operations    | 1      | 0      | 0      | 0      |
-      | 1       | directus_panels        | 1      | 0      | 0      | 0      |
-      | 1       | directus_presets       | 1      | 0      | 0      | 0      |
-      | 1       | directus_roles         | 1      | 0      | 0      | 0      |
-      | 1       | directus_sessions      | 2      | 0      | 0      | 1      |
-      | 1       | directus_shares        | 1      | 0      | 0      | 0      |
-      | 1       | directus_user_emails   | 2      | 0      | 0      | 0      |
-      | 1       | directus_users         | 3      | 0      | 0      | 1      |
-      | 1       | directus_versions      | 2      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_access          | 2      | 0      | 0      | 0      |
+      | 1       | directus_activity        | 0      | 1      | 0      | 0      |
+      | 1       | directus_comments        | 2      | 0      | 0      | 0      |
+      | 1       | directus_dashboards      | 1      | 0      | 0      | 0      |
+      | 1       | directus_flows           | 1      | 0      | 0      | 0      |
+      | 1       | directus_notifications   | 2      | 0      | 0      | 0      |
+      | 1       | directus_operations      | 1      | 0      | 0      | 0      |
+      | 1       | directus_panels          | 1      | 0      | 0      | 0      |
+      | 1       | directus_presets         | 1      | 0      | 0      | 0      |
+      | 1       | directus_roles           | 1      | 0      | 0      | 0      |
+      | 1       | directus_sessions        | 1      | 0      | 0      | 1      |
+      | 1       | directus_shares          | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_emails     | 2      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 2      | 0      | 0      | 0      |
+      | 1       | directus_users           | 3      | 0      | 0      | 1      |
+      | 1       | directus_versions        | 2      | 0      | 0      | 0      |
 
   Scenario: an invitation accepted with its token drops the cached read
     Given the rows of directus_roles:
@@ -322,26 +326,27 @@ Feature: A user's role, status and deletion purge the cache as today
       | query:                               |   x-cache-status: MISS             |
       |   fields: label                      |                                    |
     And on postgres the requests ran these statements:
-      | request | table                   | select | insert | update | delete | with |
-      | 1       | directus_access         | 2      | 0      | 0      | 0      | 0    |
-      | 1       | directus_activity       | 0      | 1      | 0      | 0      | 0    |
-      | 1       | directus_revisions      | 0      | 1      | 0      | 0      | 0    |
-      | 1       | directus_roles          | 1      | 0      | 0      | 0      | 0    |
-      | 1       | directus_user_emails    | 2      | 0      | 0      | 0      | 0    |
-      | 1       | directus_users          | 4      | 0      | 1      | 0      | 0    |
-      | 2       | directus_access         | 4      | 0      | 0      | 0      | 0    |
-      | 2       | directus_collections    | 1      | 0      | 0      | 0      | 0    |
-      | 2       | directus_fields         | 1      | 0      | 0      | 0      | 0    |
-      | 2       | directus_permissions    | 1      | 0      | 0      | 0      | 0    |
-      | 2       | directus_policies       | 1      | 0      | 0      | 0      | 0    |
-      | 2       | directus_relations      | 1      | 0      | 0      | 0      | 0    |
-      | 2       | directus_roles          | 1      | 0      | 0      | 0      | 0    |
-      | 2       | directus_users          | 2      | 0      | 0      | 0      | 0    |
-      | 2       | geometry_columns        | 0      | 0      | 0      | 0      | 1    |
-      | 2       | information_schema      | 1      | 0      | 0      | 0      | 0    |
-      | 2       | pg_constraint           | 1      | 0      | 0      | 0      | 0    |
-      | 2       | pg_index                | 2      | 0      | 0      | 0      | 0    |
-      | 2       | pg_proc                 | 1      | 0      | 0      | 0      | 0    |
-      | 3       | cache_user_second_notes | 1      | 0      | 0      | 0      | 0    |
-      | 3       | directus_permissions    | 1      | 0      | 0      | 0      | 0    |
-      | 3       | directus_users          | 1      | 0      | 0      | 0      | 0    |
+      | request | table                    | select | insert | update | delete | with |
+      | 1       | directus_access          | 2      | 0      | 0      | 0      | 0    |
+      | 1       | directus_activity        | 0      | 1      | 0      | 0      | 0    |
+      | 1       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
+      | 1       | directus_roles           | 1      | 0      | 0      | 0      | 0    |
+      | 1       | directus_user_emails     | 2      | 0      | 0      | 0      | 0    |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      | 0    |
+      | 1       | directus_users           | 4      | 0      | 1      | 0      | 0    |
+      | 2       | directus_access          | 4      | 0      | 0      | 0      | 0    |
+      | 2       | directus_collections     | 1      | 0      | 0      | 0      | 0    |
+      | 2       | directus_fields          | 1      | 0      | 0      | 0      | 0    |
+      | 2       | directus_permissions     | 1      | 0      | 0      | 0      | 0    |
+      | 2       | directus_policies        | 1      | 0      | 0      | 0      | 0    |
+      | 2       | directus_relations       | 1      | 0      | 0      | 0      | 0    |
+      | 2       | directus_roles           | 1      | 0      | 0      | 0      | 0    |
+      | 2       | directus_users           | 2      | 0      | 0      | 0      | 0    |
+      | 2       | geometry_columns         | 0      | 0      | 0      | 0      | 1    |
+      | 2       | information_schema       | 1      | 0      | 0      | 0      | 0    |
+      | 2       | pg_constraint            | 1      | 0      | 0      | 0      | 0    |
+      | 2       | pg_index                 | 2      | 0      | 0      | 0      | 0    |
+      | 2       | pg_proc                  | 1      | 0      | 0      | 0      | 0    |
+      | 3       | cache_user_second_notes  | 1      | 0      | 0      | 0      | 0    |
+      | 3       | directus_permissions     | 1      | 0      | 0      | 0      | 0    |
+      | 3       | directus_users           | 1      | 0      | 0      | 0      | 0    |

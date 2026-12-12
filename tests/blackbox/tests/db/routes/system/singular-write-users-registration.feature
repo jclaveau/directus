@@ -194,10 +194,8 @@ Feature: A visitor registers and verifies the email address
       | 3       | directus_settings    | 2      | 0      | 0      | 0      |
       | 3       | directus_user_emails | 1      | 0      | 0      | 0      |
       | 3       | directus_users       | 2      | 0      | 0      | 0      |
-      | 12      | directus_access      | 2      | 0      | 0      | 0      |
-      | 12      | directus_settings    | 1      | 0      | 0      | 0      |
       | 12      | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 12      | directus_users       | 2      | 0      | 0      | 0      |
+      | 12      | directus_users       | 3      | 0      | 0      | 0      |
 
   Scenario: a registered user takes the registration role
     Given these requests are sent:

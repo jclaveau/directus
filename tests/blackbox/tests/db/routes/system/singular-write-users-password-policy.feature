@@ -35,15 +35,16 @@ Feature: A single user's password is checked against the password policy
       |     - address: long-<run>@example.com      |                                  |
       |   password: long-enough-to-pass-the-policy |                                  |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_settings    | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 1      | 0      | 0      | 0      |
-      | 3       | directus_access      | 1      | 0      | 0      | 0      |
-      | 3       | directus_activity    | 0      | 2      | 0      | 0      |
-      | 3       | directus_revisions   | 0      | 2      | 1      | 0      |
-      | 3       | directus_settings    | 1      | 0      | 0      | 0      |
-      | 3       | directus_user_emails | 3      | 1      | 0      | 0      |
-      | 3       | directus_users       | 2      | 1      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_settings        | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 1      | 0      | 0      | 0      |
+      | 3       | directus_access          | 1      | 0      | 0      | 0      |
+      | 3       | directus_activity        | 0      | 2      | 0      | 0      |
+      | 3       | directus_revisions       | 0      | 2      | 1      | 0      |
+      | 3       | directus_settings        | 1      | 0      | 0      | 0      |
+      | 3       | directus_user_emails     | 3      | 1      | 0      | 0      |
+      | 3       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 3       | directus_users           | 2      | 1      | 0      | 0      |
 
   Scenario: a user created with a held address and a refused password names the password
     Given these requests are sent:
@@ -122,15 +123,16 @@ Feature: A single user's password is checked against the password policy
       |     hash: 570182ad                         |                                  |
       |   password: long-enough-to-pass-the-policy |                                  |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_settings    | 2      | 0      | 0      | 0      |
-      | 1       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 2      | 0      | 0      | 0      |
-      | 2       | directus_access      | 1      | 0      | 0      | 0      |
-      | 2       | directus_activity    | 0      | 1      | 0      | 0      |
-      | 2       | directus_revisions   | 0      | 1      | 0      | 0      |
-      | 2       | directus_sessions    | 0      | 0      | 0      | 1      |
-      | 2       | directus_settings    | 2      | 0      | 0      | 0      |
-      | 2       | directus_user_emails | 2      | 0      | 1      | 0      |
-      | 2       | directus_users       | 3      | 0      | 1      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_settings        | 2      | 0      | 0      | 0      |
+      | 1       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 2      | 0      | 0      | 0      |
+      | 2       | directus_access          | 1      | 0      | 0      | 0      |
+      | 2       | directus_activity        | 0      | 1      | 0      | 0      |
+      | 2       | directus_revisions       | 0      | 1      | 0      | 0      |
+      | 2       | directus_sessions        | 0      | 0      | 0      | 1      |
+      | 2       | directus_settings        | 2      | 0      | 0      | 0      |
+      | 2       | directus_user_emails     | 2      | 0      | 1      | 0      |
+      | 2       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 2       | directus_users           | 3      | 0      | 1      | 0      |
 

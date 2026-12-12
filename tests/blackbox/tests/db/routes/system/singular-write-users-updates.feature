@@ -42,6 +42,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | 1       | directus_activity        | 0      | 1      | 0      | 0      |
       | 1       | directus_revisions       | 0      | 1      | 0      | 0      |
       | 1       | directus_user_emails     | 2      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 2      | 0      | 0      | 0      |
       | 1       | directus_users           | 4      | 0      | 1      | 0      |
 
   Scenario: users created together with one email twice are refused
@@ -118,6 +119,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | 1       | directus_relations       | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
       | 1       | directus_user_emails     | 1      | 0      | 0      | 0      | 0    |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_users           | 3      | 0      | 1      | 0      | 0    |
       | 1       | geometry_columns         | 0      | 0      | 0      | 0      | 1    |
       | 1       | information_schema       | 1      | 0      | 0      | 0      | 0    |
@@ -128,11 +130,13 @@ Feature: Users are updated by query, by themselves and in their sessions
       | 2       | directus_activity        | 0      | 1      | 0      | 0      | 0    |
       | 2       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
       | 2       | directus_user_emails     | 1      | 0      | 0      | 0      | 0    |
+      | 2       | directus_user_identities | 1      | 0      | 0      | 0      | 0    |
       | 2       | directus_users           | 3      | 0      | 1      | 0      | 0    |
       | 4       | directus_access          | 1      | 0      | 0      | 0      | 0    |
       | 4       | directus_activity        | 0      | 1      | 0      | 0      | 0    |
       | 4       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
       | 4       | directus_user_emails     | 1      | 0      | 0      | 0      | 0    |
+      | 4       | directus_user_identities | 1      | 0      | 0      | 0      | 0    |
       | 4       | directus_users           | 2      | 0      | 1      | 0      | 0    |
 
   Scenario: a users write naming a provider, an identifier or an email is refused
@@ -290,9 +294,10 @@ Feature: Users are updated by query, by themselves and in their sessions
       | 3       | directus_access          | 2      | 0      | 0      | 0      |
       | 3       | directus_activity        | 0      | 1      | 0      | 0      |
       | 3       | directus_revisions       | 0      | 1      | 0      | 0      |
-      | 3       | directus_sessions        | 1      | 0      | 0      | 1      |
+      | 3       | directus_sessions        | 2      | 0      | 0      | 1      |
       | 3       | directus_settings        | 1      | 0      | 0      | 0      |
       | 3       | directus_user_emails     | 2      | 0      | 0      | 0      |
+      | 3       | directus_user_identities | 2      | 0      | 0      | 0      |
       | 3       | directus_users           | 2      | 0      | 1      | 0      |
       | 6       | directus_access          | 3      | 0      | 0      | 0      |
       | 6       | directus_activity        | 0      | 1      | 0      | 0      |
@@ -300,11 +305,13 @@ Feature: Users are updated by query, by themselves and in their sessions
       | 6       | directus_roles           | 1      | 0      | 0      | 0      |
       | 6       | directus_sessions        | 0      | 0      | 0      | 1      |
       | 6       | directus_user_emails     | 2      | 0      | 0      | 0      |
+      | 6       | directus_user_identities | 2      | 0      | 0      | 0      |
       | 6       | directus_users           | 4      | 0      | 1      | 0      |
       | 7       | directus_access          | 2      | 0      | 0      | 0      |
       | 7       | directus_activity        | 0      | 1      | 0      | 0      |
       | 7       | directus_revisions       | 0      | 1      | 0      | 0      |
       | 7       | directus_user_emails     | 2      | 0      | 0      | 0      |
+      | 7       | directus_user_identities | 2      | 0      | 0      | 0      |
       | 7       | directus_users           | 3      | 0      | 1      | 0      |
 
   Scenario: an address is added by the link mailed to it, never written before
