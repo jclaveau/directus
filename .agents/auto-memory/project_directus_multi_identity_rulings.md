@@ -1661,3 +1661,27 @@ Check all of these BEFORE handing over a login to try:
   the first CI run (`tests/blackbox/copy-statement-counts.mjs <ci-log>`), and
   182 was never tried against a real GitHub login. Not built: 167 (Apple and
   Microsoft presets) and Yahoo.
+
+## Autoreview #772 rulings 188-190 (jean 2026-12-12 "1, 2, 3 => follow your reco")
+Built 2026-12-12, local commits, not pushed.
+- **188 A** `d50816c417`: the Data Studio's `api` interceptor catches 403
+  `REAUTHENTICATION_REQUIRED`, opens `reauthentication-dialog.vue` (password →
+  `POST /auth/reauthenticate`; an SSO provider the account has an identity of →
+  popup on `/auth/reauthenticate/<p>?redirect=/admin/reauthenticated`, the
+  `reauthenticated-popup` route posts on BroadcastChannel
+  `directus-reauthentication`), then sends the write again ONCE
+  (`reauthenticated: true` on the config). One dialog for every write refused
+  meanwhile; cancel keeps the write refused. en-US text now "Confirm it is you
+  again first". A login stays NOT a proof (B refused).
+- **189 A** `5373f6f565`: `refuseStaleReauthentication` also in
+  `UserEmailsService.createMany` / `validateKeysToDelete` and
+  `UserIdentitiesService.createMany` (admin branch) / `validateKeysToDelete`,
+  so `/items`, nested writes and extensions need the proof too. A null
+  accountability (`system*Service`) is never checked.
+- **190 A** `f2313e8fd4`: every address in an error text goes through
+  `JSON.stringify` (`user-emails.ts` held/linked texts + duplicates value,
+  `address-errors.ts` vouch / register offer / on-another-account).
+Unproven: no bb run yet (CI only on jean's go); a bb scenario where the
+admin's static token adds/removes its OWN address or identity through `/items`
+would now get 403 (158 A). Planner #864 choice 1 A ("a login stamps the
+proof") contradicts 188's refused B: jean to settle.
