@@ -31,6 +31,11 @@ jean's picks on the #758 credit choices, 2026-12-08: 15 A, 17 C, 18 A, 19 B, 20 
   `exclusive_group_copy` (41 A, jean: the name must say it is denormalized);
   37 A a create filter fills the copy from the plan.
 
+- **2026-12-12, 42 now:** the filter adds the copy BEFORE Directus's field check,
+  so a role with field-limited create on subscriptions gets 403 unless it lists
+  `exclusive_group_copy`; accepted (no such role ships; checkout/sync use knex),
+  documented in the field note. No pg trigger.
+
 **Why:** reviewers re-raise these; they are settled.
 **How to apply:** read before reviewing #758 or proposing credit changes; don't
 re-propose a per-group credit filter.
