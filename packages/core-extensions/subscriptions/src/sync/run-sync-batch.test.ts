@@ -995,8 +995,8 @@ describe('runSyncBatch', () => {
 		[
 			true,
 			[[
-				'Subscription sync of "mollie" "tr_old_602" refunded 0.03 EUR: its'
-				+ ' subscription 602 expired before the payment',
+				'Subscription sync of "mollie" "tr_old_602" refunded "0.03" "EUR":'
+				+ ' its subscription 602 expired before the payment',
 			]],
 		],
 		// Refunded by an earlier try whose queue row came back.

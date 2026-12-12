@@ -169,7 +169,8 @@ async function syncNextRow({
 					logger.warn(
 						`Subscription sync of ${JSON.stringify(leasedRow.provider)}`
 						+ ` ${JSON.stringify(leasedRow.resource_id)} refunded`
-						+ ` ${amount.value} ${amount.currency}: its subscription`
+						+ ` ${JSON.stringify(amount.value)}`
+						+ ` ${JSON.stringify(amount.currency)}: its subscription`
 						+ ` ${JSON.stringify(directusSubscription)} expired before the`
 						+ ' payment',
 					);

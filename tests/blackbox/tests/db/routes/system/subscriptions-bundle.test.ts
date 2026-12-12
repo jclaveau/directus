@@ -273,6 +273,16 @@ describe.each(vendors)('%s', (vendor) => {
 
 			await new Promise((resolveWait) => setTimeout(resolveWait, 1000));
 		}
+
+		// A postgres sequence ignores the ids the seeds name: started past them
+		// all, a checkout's row collides with none. Sqlite and MariaDB count from
+		// the highest stored id.
+		if (vendor === 'postgres' || vendor === 'postgres10') {
+			await database.raw(
+				'select setval(pg_get_serial_sequence(?, ?), ?)',
+				['subscriptions', 'id', 100_000],
+			);
+		}
 	}, 180_000);
 
 	afterAll(async () => {

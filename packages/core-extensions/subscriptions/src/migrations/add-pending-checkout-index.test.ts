@@ -109,11 +109,21 @@ beforeEach(async () => {
 			date_updated: '2026-11-01',
 			cancel_at_period_end: false,
 		},
+		{
+			plan: 4,
+			provider: 'stripe',
+			provider_subscription_id: 'sub_5',
+			payer: 'user-1',
+			status: 'canceled',
+			date_created: '2026-10-01',
+			date_updated: '2026-10-01',
+			cancel_at_period_end: true,
+		},
 	]);
 
 	await database('subscription_credits').insert([
 		{ subscription: 1, credited_subscription: 3, amount: '4.00' },
-		{ subscription: 2, credited_subscription: 3, amount: '5.00' },
+		{ subscription: 2, credited_subscription: 5, amount: '5.00' },
 	]);
 });
 
@@ -135,6 +145,7 @@ describe('addPendingCheckoutIndex', () => {
 					{ id: 2, status: 'pending', date_updated: '2026-11-02' },
 					{ id: 3, status: 'pending', date_updated: '2026-11-03' },
 					{ id: 4, status: 'pending', date_updated: '2026-11-01' },
+					{ id: 5, status: 'canceled', date_updated: '2026-10-01' },
 				]);
 
 			expect(await database('subscription_credits')
@@ -169,7 +180,7 @@ describe('addPendingCheckoutIndex', () => {
 		await database('subscriptions').insert({
 			plan: 4,
 			provider: 'mollie',
-			provider_subscription_id: 'sub_5',
+			provider_subscription_id: 'sub_6',
 			payer: 'user-1',
 			status: 'pending',
 			date_created: '2026-11-04',
@@ -181,7 +192,7 @@ describe('addPendingCheckoutIndex', () => {
 			.select('id')
 			.where('payer', 'user-1')
 			.andWhere('status', 'pending'))
-			.toEqual([{ id: 2 }, { id: 3 }, { id: 5 }]);
+			.toEqual([{ id: 2 }, { id: 3 }, { id: 6 }]);
 	});
 
 	test('drops the index', async () => {

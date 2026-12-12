@@ -476,7 +476,7 @@ Feature: A user's ending subscription credits its unused time to the next one
       | mandate               | mdt_old_602 |
       | directus_subscription | 602         |
       | status                | paid        |
-      | amount                | 0.03        |
+      | amount                | "0.03"      |
       | paid_at               | 2099-01-01  |
     And Mollie sends these events:
       | type         | entity     |
@@ -491,8 +491,8 @@ Feature: A user's ending subscription credits its unused time to the next one
       |     value: "0.03"                      |
     And the instance eventually logged:
       """
-      Subscription sync of "mollie" "tr_old_602" refunded 0.03 EUR: its subscription
-      602 expired before the payment
+      Subscription sync of "mollie" "tr_old_602" refunded "0.03" "EUR": its
+      subscription 602 expired before the payment
       """
     And these requests get these responses:
       | request                                   | response                       |

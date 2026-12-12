@@ -21,6 +21,19 @@ import {
 } from '../migrations/create-subscription-tables.js';
 import type { SubscriptionProvider } from '../providers/types.js';
 import { createCheckout, selectSoldPlan } from './create-checkout.js';
+import { readSoldCredit } from './read-resubscribe-credit.js';
+
+// Spied, not replaced: the checkout still reads its credit from the rows.
+vi.mock('./read-resubscribe-credit.js', async (importOriginal) => {
+	const creditModule = await importOriginal<
+		typeof import('./read-resubscribe-credit.js')
+	>();
+
+	return {
+		...creditModule,
+		readSoldCredit: vi.fn(creditModule.readSoldCredit),
+	};
+});
 
 let database: Knex;
 
@@ -369,6 +382,46 @@ describe('createCheckout', () => {
 					date_applied: null,
 				},
 			]);
+	});
+
+	test(oneLine`
+		reads the credit locking the credited rows, so a second checkout waits
+	`, async () => {
+		vi.mocked(readSoldCredit).mockClear();
+
+		await createCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['stripe', {
+					createCheckout: vi.fn().mockResolvedValue({
+						url: 'https://checkout.stripe.com/c/pay/cs_1',
+						inPageRefusal: null,
+					}),
+				} as unknown as SubscriptionProvider],
+			]),
+			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
+			userId: 'user-1',
+			logger: { warn: vi.fn() },
+			requestBody: {
+				plan: 'pro',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+			},
+		});
+
+		expect(vi.mocked(readSoldCredit).mock.calls).toEqual([[
+			expect.anything(),
+			{
+				creditTimeUnit: 'day',
+				payerId: 'user-1',
+				currency: 'eur',
+				creditedAt: new Date('2026-11-05T00:00:00Z'),
+				creditRefunds: new Map(),
+				soldCents: 990,
+				lockCreditedRows: true,
+			},
+		]]);
 	});
 
 	test('refuses a pending row stored since the pages were expired', async () => {

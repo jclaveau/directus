@@ -670,6 +670,15 @@ describe('resumeOwnSubscription', () => {
 	test(oneLine`
 		leaves the page of the pending checkout open when the resume is refused
 	`, async () => {
+		await database('subscription_plans').insert({
+			code: 'yearly',
+			name: 'Yearly',
+			policy: 'policy-1',
+			amount: 100,
+			currency: 'EUR',
+			interval: '{"years":1}',
+		});
+
 		await database('subscriptions').insert([
 			{
 				plan: 1,
@@ -684,7 +693,7 @@ describe('resumeOwnSubscription', () => {
 				date_updated: new Date('2026-10-01T00:00:00Z'),
 			},
 			{
-				plan: 1,
+				plan: 2,
 				provider: 'stripe',
 				provider_customer_id: 'cus_2',
 				payer: 'user-1',
