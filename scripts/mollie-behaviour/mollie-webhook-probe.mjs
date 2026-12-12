@@ -1395,19 +1395,38 @@ try {
 		const actionName = `open first payment, ${firstMethod ?? 'no method'},`
 			+ ' canceled';
 
-		const firstPayment = await callMollie('POST', '/payments', {
-			body: {
-				amount: { currency: 'EUR', value: '1.00' },
-				description: `scalabus probe ${actionName}`,
-				customerId: pendingCustomer.id,
-				sequenceType: 'first',
-				redirectUrl: `${tunnelUrl}/return`,
-				webhookUrl: classicUrl,
-				...(firstMethod === null
-					? {}
-					: { method: firstMethod }),
-			},
-		});
+		let firstPayment = null;
+
+		// A method the profile can't use for a first payment is refused at
+		// create: recorded with Mollie's detail, then the next method.
+		try {
+			firstPayment = await callMollie('POST', '/payments', {
+				body: {
+					amount: { currency: 'EUR', value: '1.00' },
+					description: `scalabus probe ${actionName}`,
+					customerId: pendingCustomer.id,
+					sequenceType: 'first',
+					redirectUrl: `${tunnelUrl}/return`,
+					webhookUrl: classicUrl,
+					...(firstMethod === null
+						? {}
+						: { method: firstMethod }),
+				},
+			});
+		}
+		catch (createError) {
+			if (createError.httpStatus === undefined) {
+				throw createError;
+			}
+
+			cancelAnswers[actionName] = `create answered ${
+				JSON.stringify(createError.httpStatus)
+			}: ${JSON.parse(createError.responseText).detail}`;
+
+			actionEntityIds[actionName] = [];
+			console.log(`  ${cancelAnswers[actionName]}`);
+			continue;
+		}
 
 		const checkoutPage = await checkoutBrowser.newPage();
 
