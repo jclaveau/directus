@@ -919,9 +919,9 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   query: >-                              |         Invalid payload. Only the  |
       |     mutation {                           |         register, login and invite |
       |     create_user_emails_item(data: {      |         flows write an address.    |
-      |     user: { id: "<member>" },            |                                    |
-      |     address: "gql-<run>@example.com"     |                                    |
-      |     }) { id } }                          |                                    |
+      |     user: "<member>",                    |                                    |
+      |     address: "gql-<run>@example.com",    |                                    |
+      |     primary: false, verified: false }) } |                                    |
       | as: <member-token>                       | code: 200                          |+
       | method: POST                             | body:                              |
       | path: /graphql/system                    |   errors:                          |
@@ -929,9 +929,9 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   query: >-                              |         Invalid payload. Only the  |
       |     mutation {                           |         register, login and invite |
       |     create_user_identities_item(data: {  |         flows write an identity.   |
-      |     user: { id: "<member>" },            |                                    |
+      |     user: "<member>",                    |                                    |
       |     kind: "github", value: "gql-<run>"   |                                    |
-      |     }) { id } }                          |                                    |
+      |     }) }                                 |                                    |
       | method: GET                              | code: 200                          |+
       | path: /users/<member>                    | body:                              |
       | query:                                   |   data:                            |
@@ -989,7 +989,8 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     create_user_emails_item(data: {      |                                  |
       |     user: { id: "<own>" },               |                                  |
       |     address: "added-<run>@example.com",  |                                  |
-      |     verified: true }) { address } }      |                                  |
+      |     verified: true, primary: false })    |                                  |
+      |     { address } }                        |                                  |
       | as: <own-session>                        | code: 200                        |+
       | method: POST                             | body:                            |
       | path: /graphql/system                    |   errors:                        |
@@ -1030,7 +1031,8 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     create_user_emails_item(data: {      |                                  |
       |     user: { id: "<own>" },               |                                  |
       |     address: "added-<run>@example.com",  |                                  |
-      |     verified: true }) { address } }      |                                  |
+      |     verified: true, primary: false })    |                                  |
+      |     { address } }                        |                                  |
       | as: <own-session>                        | code: 200                        |+
       | method: POST                             | body:                            |
       | path: /graphql/system                    |   data:                          |
