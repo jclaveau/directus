@@ -629,7 +629,7 @@ test('primary_email reads the email rows it is computed from', async () => {
 	]);
 });
 
-test('primary_email and an aliased primary_identifier share one read of the emails', async () => {
+test('primary_email and an aliased primary_identifier share a read', async () => {
 	const result = await parseFields(
 		{
 			accountability,
