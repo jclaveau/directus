@@ -501,19 +501,7 @@ async function refuseUnseatedBeneficiaries(
 
 export async function readSoldPlan(trx: Knex, planCode: unknown): Promise<SoldPlan> {
 	const soldPlan: SoldPlan | undefined = typeof planCode === 'string'
-		? await trx('subscription_plans')
-			.select(
-				'id',
-				'code',
-				'name',
-				'status',
-				'amount',
-				'currency',
-				'interval',
-				'beneficiaries_max',
-			)
-			.where('code', planCode)
-			.first()
+		? await selectSoldPlan(trx, planCode)
 		: undefined;
 
 	if (soldPlan === undefined) {
@@ -584,4 +572,29 @@ export function readAmountCents(decimalAmount: number | string): number {
 
 function formatAmountCents(amountCents: number): string {
 	return (amountCents / 100).toFixed(2);
+}
+
+export function selectSoldPlan(trx: Knex, planCode: string) {
+	const soldQuery = trx('subscription_plans')
+		.select(
+			'id',
+			'code',
+			'name',
+			'status',
+			'amount',
+			'currency',
+			'interval',
+			'beneficiaries_max',
+		)
+		.where('code', planCode)
+		.first();
+
+	// A plan joining a group waits for this checkout's row, then copies the
+	// group onto it (copyJoinedExclusiveGroup).
+	// TODO(#610): no lock on the other dialects.
+	if (trx.client.dialect === 'postgresql') {
+		soldQuery.forShare();
+	}
+
+	return soldQuery;
 }

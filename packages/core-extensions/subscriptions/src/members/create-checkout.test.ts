@@ -17,7 +17,7 @@ import {
 	createSubscriptionTables,
 } from '../migrations/create-subscription-tables.js';
 import type { SubscriptionProvider } from '../providers/types.js';
-import { createCheckout } from './create-checkout.js';
+import { createCheckout, selectSoldPlan } from './create-checkout.js';
 
 let database: Knex;
 
@@ -973,5 +973,20 @@ describe('createCheckout', () => {
 		})).rejects.toThrow(new InvalidPayloadError({
 			reason: '"provider" must be one of [], got null',
 		}));
+	});
+});
+
+describe('selectSoldPlan', () => {
+	test('locks the plan on postgres, so a plan joining a group waits', () => {
+		expect(selectSoldPlan(knex({ client: 'pg' }), 'pro')
+			.toSQL()
+			.toNative())
+			.toEqual({
+				sql: 'select "id", "code", "name", "status", "amount", "currency",'
+					+ ' "interval", "beneficiaries_max"'
+					+ ' from "subscription_plans"'
+					+ ' where "code" = $1 limit $2 for share',
+				bindings: ['pro', 1],
+			});
 	});
 });
