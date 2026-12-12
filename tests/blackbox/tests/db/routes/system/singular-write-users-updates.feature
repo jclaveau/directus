@@ -47,17 +47,17 @@ Feature: Users are updated by query, by themselves and in their sessions
 
   Scenario: users created together with one email twice are refused
     Then these requests get these responses:
-      | request                                  | response                            |
-      | method: POST                             | code: 400                           |+
-      | path: /users                             | body:                               |
-      | payload:                                 |   errors:                           |
-      |   - password: user-password              |     - message: >-                   |
-      |     emails:                              |         Value                       |
-      |       - address: Twice-<run>@example.com |         "[twice-<run>@example.com]" |
-      |   - password: user-password              |         for field "address" in      |
-      |     emails:                              |         collection                  |
-      |       - address: twice-<run>@example.com |         "directus_user_emails"      |
-      |                                          |         has to be unique.           |
+      | request                                  | response                             |
+      | method: POST                             | code: 400                            |+
+      | path: /users                             | body:                                |
+      | payload:                                 |   errors:                            |
+      |   - password: user-password              |     - message: >-                    |
+      |     emails:                              |        Value                         |
+      |       - address: Twice-<run>@example.com |        "["twice-<run>@example.com"]" |
+      |   - password: user-password              |        for field "address" in        |
+      |     emails:                              |        collection                    |
+      |       - address: twice-<run>@example.com |        "directus_user_emails"        |
+      |                                          |        has to be unique.             |
     And on postgres the requests ran these statements:
       | request | table             | select | insert | update | delete |
       | 1       | directus_settings | 1      | 0      | 0      | 0      |
