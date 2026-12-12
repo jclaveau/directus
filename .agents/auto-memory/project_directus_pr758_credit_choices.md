@@ -65,6 +65,9 @@ jean's picks on the #758 credit choices, 2026-12-08: 15 A, 17 C, 18 A, 19 B, 20 
   into a group waits, then copies the group onto the new row. Rejected: refusing
   the PATCH while the plan has a pending row (its unlocked check stays racy, and
   an abandoned in-page checkout blocks the PATCH for good).
+- **2026-12-12, autoreview 8 A (round 20), done in c02ef7419f:** the plan's
+  `exclusive_group` m2o dropdown sets `enableCreate: false`, since the PATCH filter
+  refuses a nested group create (400). Rejected: the hook creating the nested group.
 
 **Why:** reviewers re-raise these; they are settled.
 **How to apply:** read before reviewing #758 or proposing credit changes; don't
