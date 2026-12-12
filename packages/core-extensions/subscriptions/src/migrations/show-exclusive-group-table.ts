@@ -45,7 +45,9 @@ const GROUP_FIELDS = [
 		field: 'exclusive_group',
 		special: 'm2o',
 		interface: 'select-dropdown-m2o',
-		options: JSON.stringify({ template: '{{name}}' }),
+		// A nested create is refused by copyJoinedExclusiveGroup: a group is
+		// made in its own collection, then picked here.
+		options: JSON.stringify({ template: '{{name}}', enableCreate: false }),
 		display: 'related-values',
 		display_options: JSON.stringify({ template: '{{name}}' }),
 		required: false,

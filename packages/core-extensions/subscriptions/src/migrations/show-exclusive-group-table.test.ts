@@ -90,7 +90,7 @@ describe('showExclusiveGroupTable', () => {
 				field: 'exclusive_group',
 				special: 'm2o',
 				interface: 'select-dropdown-m2o',
-				options: '{"template":"{{name}}"}',
+				options: '{"template":"{{name}}","enableCreate":false}',
 				display: 'related-values',
 				display_options: '{"template":"{{name}}"}',
 				required: 0,
