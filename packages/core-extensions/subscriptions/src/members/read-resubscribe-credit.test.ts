@@ -13,6 +13,7 @@ import {
 } from '../migrations/create-subscription-tables.js';
 import {
 	readResubscribeCredit,
+	selectCreditedRows,
 	splitCheckoutCredit,
 } from './read-resubscribe-credit.js';
 
@@ -669,6 +670,70 @@ describe('readResubscribeCredit', () => {
 			creditShares: [],
 			uncreditedShares: [],
 		});
+	});
+});
+
+describe('selectCreditedRows', () => {
+	test.each([
+		[
+			true,
+			'select "subscriptions"."id", "subscription_plans"."name" as "plan_name",'
+				+ ' "subscription_plans"."currency" as "plan_currency",'
+				+ ' "subscriptions"."current_period_start",'
+				+ ' "subscriptions"."current_period_end"'
+				+ ' from "subscriptions" inner join "subscription_plans"'
+				+ ' on "subscription_plans"."id" = "subscriptions"."plan"'
+				+ ' where "subscriptions"."payer" = $1'
+				+ ' and "subscriptions"."provider_subscription_id" is not null'
+				+ ' and "subscriptions"."current_period_start" is not null'
+				+ ' and "subscriptions"."current_period_end" > $2'
+				+ ' and ("subscriptions"."status" = $3'
+				+ ' or "subscriptions"."cancel_at_period_end" = $4)'
+				+ ' and not exists (select "resuming"."id"'
+				+ ' from "subscriptions" as "resuming"'
+				+ ' where "resuming"."continues" = "subscriptions"."id")'
+				+ ' order by "subscriptions"."id" asc'
+				+ ' for update of "subscriptions"',
+		],
+		[
+			false,
+			'select "subscriptions"."id", "subscription_plans"."name" as "plan_name",'
+				+ ' "subscription_plans"."currency" as "plan_currency",'
+				+ ' "subscriptions"."current_period_start",'
+				+ ' "subscriptions"."current_period_end"'
+				+ ' from "subscriptions" inner join "subscription_plans"'
+				+ ' on "subscription_plans"."id" = "subscriptions"."plan"'
+				+ ' where "subscriptions"."payer" = $1'
+				+ ' and "subscriptions"."provider_subscription_id" is not null'
+				+ ' and "subscriptions"."current_period_start" is not null'
+				+ ' and "subscriptions"."current_period_end" > $2'
+				+ ' and ("subscriptions"."status" = $3'
+				+ ' or "subscriptions"."cancel_at_period_end" = $4)'
+				+ ' and not exists (select "resuming"."id"'
+				+ ' from "subscriptions" as "resuming"'
+				+ ' where "resuming"."continues" = "subscriptions"."id")'
+				+ ' order by "subscriptions"."id" asc',
+		],
+	])(oneLine`
+		locks the credited rows on postgres for lockCreditedRows %j, so a second
+		checkout waits for the first's credit rows
+	`, (lockCreditedRows, creditedSql) => {
+		expect(selectCreditedRows(knex({ client: 'pg' }), {
+			payerId: 'user-1',
+			creditedAt: new Date('2026-11-13T00:00:00Z'),
+			lockCreditedRows,
+		})
+			.toSQL()
+			.toNative())
+			.toEqual({
+				sql: creditedSql,
+				bindings: [
+					'user-1',
+					new Date('2026-11-13T00:00:00Z'),
+					'canceled',
+					true,
+				],
+			});
 	});
 });
 

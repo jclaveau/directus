@@ -112,6 +112,8 @@ export async function readResubscribeCredit(
 		creditedAt: Date;
 		checkoutExchangeRateId?: number | null;
 		creditRefunds?: CreditRefunds;
+		/** A checkout's: two would each credit the same unused time. */
+		lockCreditedRows?: boolean;
 	},
 ): Promise<ResubscribeCredit> {
 	const {
@@ -121,6 +123,7 @@ export async function readResubscribeCredit(
 		creditedAt,
 		checkoutExchangeRateId,
 		creditRefunds,
+		lockCreditedRows,
 	} = creditQuery;
 
 	const soldCurrency = currency.toUpperCase();
@@ -128,6 +131,7 @@ export async function readResubscribeCredit(
 	const creditedRows = await selectCreditedRows(database, {
 		payerId,
 		creditedAt,
+		lockCreditedRows,
 	});
 
 	const creditShares: CreditShare[] = [];
@@ -227,13 +231,19 @@ export async function readResubscribeCredit(
 
 /**
  * The payer's subscriptions that end at their period end, still running at
- * `creditedAt`: the ones whose unused time a checkout credits.
+ * `creditedAt`: the ones whose unused time a checkout credits. Locked on
+ * postgres for `lockCreditedRows`, so a second checkout waits for the first's
+ * credit rows.
  */
-export async function selectCreditedRows(
+export function selectCreditedRows(
 	database: Knex,
-	{ payerId, creditedAt }: { payerId: string; creditedAt: Date },
-): Promise<CreditedRow[]> {
-	return await database('subscriptions')
+	{ payerId, creditedAt, lockCreditedRows }: {
+		payerId: string;
+		creditedAt: Date;
+		lockCreditedRows?: boolean | undefined;
+	},
+): Knex.QueryBuilder<CreditedRow, CreditedRow[]> {
+	const creditedQuery = database('subscriptions')
 		.join('subscription_plans', 'subscription_plans.id', 'subscriptions.plan')
 		.select(
 			'subscriptions.id',
@@ -257,6 +267,14 @@ export async function selectCreditedRows(
 				.whereRaw('?? = ??', ['resuming.continues', 'subscriptions.id']);
 		})
 		.orderBy('subscriptions.id');
+
+	// TODO(#610): sqlite serialises its writers; mariadb and cockroach take no
+	// lock here, so two checkouts may credit the same unused time.
+	if (lockCreditedRows === true && database.client.dialect === 'postgresql') {
+		creditedQuery.forUpdate('subscriptions');
+	}
+
+	return creditedQuery as Knex.QueryBuilder<CreditedRow, CreditedRow[]>;
 }
 
 function readCreditEcbRates(

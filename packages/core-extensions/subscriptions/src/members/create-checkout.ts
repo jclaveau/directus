@@ -339,6 +339,7 @@ async function storePendingCheckout(
 		creditedAt,
 		creditRefunds,
 		soldCents,
+		lockCreditedRows: true,
 	});
 
 	// Its activation converts at each row's rate day, however old by then.
