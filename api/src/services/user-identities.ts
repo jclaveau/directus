@@ -63,6 +63,21 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 				reason: IDENTITY_WRITE_FLOWS_REASON,
 			}) as DirectusError<any>;
 		}
+		else {
+			try {
+				// 189 A: `/items` adds an own identity as `/users/me` would
+				await refuseStaleReauthentication(
+					this.knex,
+					this.accountability,
+					data
+						.map(({ user }) => user)
+						.filter((writtenUser) => typeof writtenUser === 'string'),
+				);
+			}
+			catch (error: any) {
+				opts.preMutationError ??= error;
+			}
+		}
 
 		const writtenKeys = await super.createMany(data, opts);
 
@@ -147,6 +162,15 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 		// Postgres matches a uuid key in any case and returns it lower-case
 		const deletedIds = keys.map((key) => String(key).toLowerCase());
+
+		// 189 A: `/items` removes an own identity as `/users/me` would
+		await refuseStaleReauthentication(
+			trx,
+			this.accountability,
+			accountRows
+				.filter((accountRow) => deletedIds.includes(accountRow.id))
+				.map(({ user }) => user),
+		);
 
 		const lastRows = accountRows.filter((accountRow) => {
 			return deletedIds.includes(accountRow.id)

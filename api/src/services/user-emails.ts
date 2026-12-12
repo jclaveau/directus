@@ -292,6 +292,15 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 				throw new InvalidPayloadError({ reason: EMAIL_WRITE_FLOWS_REASON });
 			}
 
+			// 189 A: `/items` adds an own address as `/users/me` would
+			await refuseStaleReauthentication(
+				this.knex,
+				this.accountability,
+				data
+					.map(({ user }) => user)
+					.filter((writtenUser) => typeof writtenUser === 'string'),
+			);
+
 			refuseNonBooleanPrimary(data);
 
 			// A new row is unverified unless it says so
@@ -726,6 +735,15 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 
 		// Postgres matches a uuid key in any case and returns it lower-case
 		const deletedIds = keys.map((key) => String(key).toLowerCase());
+
+		// 189 A: `/items` removes an own address as `/users/me` would
+		await refuseStaleReauthentication(
+			trx,
+			this.accountability,
+			accountRows
+				.filter((accountRow) => deletedIds.includes(accountRow.id))
+				.map(({ user }) => user),
+		);
 
 		const lastRow = accountRows.find((accountRow) => {
 			return deletedIds.includes(accountRow.id)

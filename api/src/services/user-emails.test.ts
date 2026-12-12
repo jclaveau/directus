@@ -279,6 +279,31 @@ describe('who creates an address', () => {
 		expect(tracker.history.select).toStrictEqual([]);
 	});
 
+	test(oneLine`
+		an admin's create on its own account from a session that proved nothing
+		lately is refused (189 A)
+	`, async () => {
+		tracker.on.select('directus_sessions').response(undefined);
+
+		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+			.mockResolvedValue([]);
+
+		await new UserEmailsService({
+			knex: db,
+			schema,
+			accountability: {
+				user: 'user-admin',
+				admin: true,
+				session: 'session-admin',
+			} as any,
+		}).createMany([{ user: 'user-admin', address: 'new@example.com' }]);
+
+		expect(superCreateMany.mock.calls).toStrictEqual([[
+			[{ user: 'user-admin', address: 'new@example.com' }],
+			{ preMutationError: new ReauthenticationRequiredError() },
+		]]);
+	});
+
 	test('an error the caller found first is kept', async () => {
 		const callerError = new Error('found by the caller');
 
@@ -1269,6 +1294,37 @@ describe('removeAccountEmail', () => {
 });
 
 describe('the addresses a delete keeps', () => {
+	test(oneLine`
+		a delete of an own address from a session that proved nothing lately is
+		refused (189 A)
+	`, async () => {
+		tracker.on.select('directus_user_emails').response([
+			{
+				id: 'email-one',
+				user: 'user-own',
+				primary: true,
+				address: 'own@example.com',
+			},
+			{
+				id: 'email-two',
+				user: 'user-own',
+				primary: false,
+				address: 'two@example.com',
+			},
+		]);
+
+		tracker.on.select('directus_sessions').response(undefined);
+
+		await expect(new UserEmailsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-own', session: 'session-own' } as any,
+		})['validateKeysToDelete'](['email-two'], {}, db))
+			.rejects.toStrictEqual(new ReauthenticationRequiredError());
+
+		expect(tracker.history.insert).toStrictEqual([]);
+	});
+
 	test.each(['email-one', 'EMAIL-ONE'])(
 		'the account\'s last address is refused (point 6 A): %s',
 		async (deletedKey) => {

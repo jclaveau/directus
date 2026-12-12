@@ -254,6 +254,50 @@ test('a non-admin create keeps the error its parent found', async () => {
 	]]);
 });
 
+test(oneLine`
+	an admin's create on its own account from a session that proved nothing
+	lately is refused (189 A)
+`, async () => {
+	tracker.on.select('directus_sessions').response(undefined);
+
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue([]);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: {
+			user: 'user-admin',
+			admin: true,
+			session: 'session-admin',
+		} as any,
+	}).createMany([{ user: 'user-admin', kind: 'google', value: 'g-1' }] as any);
+
+	expect(superCreateMany.mock.calls).toStrictEqual([[
+		[{ user: 'user-admin', kind: 'google', value: 'g-1' }],
+		{ preMutationError: new ReauthenticationRequiredError() },
+	]]);
+});
+
+test(oneLine`
+	a delete of an own identity from a session that proved nothing lately is
+	refused (189 A)
+`, async () => {
+	tracker.on.select('"directus_user_identities"').response([
+		{ id: 'identity-google', user: 'user-ada' },
+		{ id: 'identity-github', user: 'user-ada' },
+	]);
+
+	tracker.on.select('directus_sessions').response(undefined);
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-ada', session: 'session-ada' } as any,
+	})['validateKeysToDelete'](['identity-google'], {}, db))
+		.rejects.toStrictEqual(new ReauthenticationRequiredError());
+});
+
 test('an admin create outside a login goes through (79 B)', async () => {
 	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 		.mockResolvedValue(['identity-google']);
