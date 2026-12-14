@@ -670,6 +670,7 @@ Feature: A user's ending subscription credits its unused time to the next one
     And the rows of subscription_managers:
       | subscription | user        |
       | 244          | <payer_243> |
+      | 245          | <payer_243> |
     And the rows of subscription_credits:
       | subscription | credited_subscription | amount |
       | 245          | 244                   | 0.07   |
