@@ -83,8 +83,8 @@ export const showExclusiveGroupTable = defineMigration(
 				collection: GROUP_COLLECTION,
 				icon: 'category',
 				hidden: false,
-				sort: 9,
-				group: 'subscriptions',
+				sort: 1,
+				group: 'subscription_plans',
 				display_template: '{{name}}',
 			});
 

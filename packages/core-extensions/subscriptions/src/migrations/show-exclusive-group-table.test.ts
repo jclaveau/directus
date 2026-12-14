@@ -50,8 +50,8 @@ describe('showExclusiveGroupTable', () => {
 			collection: 'subscription_exclusive_groups',
 			icon: 'category',
 			hidden: 0,
-			sort: 9,
-			group: 'subscriptions',
+			sort: 1,
+			group: 'subscription_plans',
 			display_template: '{{name}}',
 		}]);
 
