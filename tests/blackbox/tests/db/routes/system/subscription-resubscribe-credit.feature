@@ -75,6 +75,15 @@ Feature: A user's ending subscription credits its unused time to the next one
       |          |                                       |           by credit        |
       |          |                                       |         amount: "0.06"     |
       |          |                                       |     due_today: "0.02"      |
+      |          |                                       |     due_today_note: >-     |
+      |          |                                       |       Your credit pays 2   |
+      |          |                                       |       periods, yet Mollie  |
+      |          |                                       |       charges a first      |
+      |          |                                       |       payment today: it    |
+      |          |                                       |       sets up the payment  |
+      |          |                                       |       mandate Mollie needs |
+      |          |                                       |       to take the later    |
+      |          |                                       |       payments.            |
       |          |                                       |     credited_at: >-        |
       |          |                                       |       <credited_at<id>>    |
       | stripe   | as: payer-<id>-token                  | code: 200                  |+

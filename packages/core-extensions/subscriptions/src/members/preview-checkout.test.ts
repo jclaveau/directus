@@ -99,17 +99,22 @@ describe('previewCheckout', () => {
 			{ label: 'Pro', amount: '4.00' },
 			{ label: 'Unused time of plan Basic (18 of 30 days)', amount: '-6.00' },
 			{ label: '1 period paid by credit', amount: '4.00' },
-		], '2.00', { start: '2026-12-13', end: '2027-01-13' }],
+		], '2.00', { start: '2026-12-13', end: '2027-01-13' }, oneLine`
+			Your credit pays 1 period, yet Mollie charges a first payment today:
+			it sets up the payment mandate Mollie needs to take the later
+			payments.
+		`],
 		['stripe', [
 			{ label: 'Pro', amount: '4.00' },
 			{ label: 'Unused time of plan Basic (18 of 30 days)', amount: '-6.00' },
 			{ label: 'Credit kept for later payments', amount: '2.00' },
-		], '0.00', { start: '2026-11-13', end: '2026-12-13' }],
+		], '0.00', { start: '2026-11-13', end: '2026-12-13' }, undefined],
 	])('charges %j %j today once the unused time comes off', async (
 		providerName,
 		checkoutLines,
 		dueToday,
 		dueTodayPeriod,
+		dueTodayNote,
 	) => {
 		await expect(previewCheckout({
 			creditTimeUnit: 'day',
@@ -128,6 +133,7 @@ describe('previewCheckout', () => {
 			lines: checkoutLines,
 			due_today: dueToday,
 			due_today_period: dueTodayPeriod,
+			due_today_note: dueTodayNote,
 			credited_at: '2026-11-13T00:00:00.000Z',
 		});
 	});
@@ -225,20 +231,25 @@ describe('previewCheckout', () => {
 			{ label: 'Basic', amount: '10.00' },
 			{ label: 'Unused time of plan Basic (31 of 31 days)', amount: '-10.00' },
 			{ label: '1 period paid by credit', amount: '10.00' },
-		], '10.00', { start: '2027-01-04', end: '2027-02-04' }],
+		], '10.00', { start: '2027-01-04', end: '2027-02-04' }, oneLine`
+			Your credit pays 1 period, yet Mollie charges a first payment today:
+			it sets up the payment mandate Mollie needs to take the later
+			payments.
+		`],
 		['hour', [
 			{ label: 'Basic', amount: '10.00' },
 			{ label: 'Unused time of plan Basic (743 of 744 hours)', amount: '-9.98' },
-		], '0.02', { start: '2026-12-04', end: '2027-01-04' }],
+		], '0.02', { start: '2026-12-04', end: '2027-01-04' }, undefined],
 		['second', [
 			{ label: 'Basic', amount: '10.00' },
 			{ label: 'Unused time of plan Basic', amount: '-9.98' },
-		], '0.02', { start: '2026-12-04', end: '2027-01-04' }],
+		], '0.02', { start: '2026-12-04', end: '2027-01-04' }, undefined],
 	] as const)('counts the unused time in whole %j: %j', async (
 		creditTimeUnit,
 		checkoutLines,
 		dueToday,
 		dueTodayPeriod,
+		dueTodayNote,
 	) => {
 		vi.setSystemTime(new Date('2026-12-04T10:12:00Z'));
 
@@ -283,6 +294,7 @@ describe('previewCheckout', () => {
 			lines: checkoutLines,
 			due_today: dueToday,
 			due_today_period: dueTodayPeriod,
+			due_today_note: dueTodayNote,
 			credited_at: '2026-12-04T10:12:00.000Z',
 		});
 	});
@@ -401,6 +413,11 @@ describe('previewCheckout', () => {
 			],
 			due_today: '2.00',
 			due_today_period: { start: '2027-02-28', end: '2027-03-31' },
+			due_today_note: oneLine`
+				Your credit pays 1 period, yet Mollie charges a first payment today:
+				it sets up the payment mandate Mollie needs to take the later
+				payments.
+			`,
 			credited_at: '2027-01-31T00:00:00.000Z',
 		});
 	});
@@ -517,6 +534,11 @@ describe('previewCheckout', () => {
 			],
 			due_today: '2.00',
 			due_today_period: { start: '2026-12-13', end: '2027-01-13' },
+			due_today_note: oneLine`
+				Your credit pays 1 period, yet Mollie charges a first payment today:
+				it sets up the payment mandate Mollie needs to take the later
+				payments.
+			`,
 			credited_at: '2026-11-13T00:00:00.000Z',
 		});
 
