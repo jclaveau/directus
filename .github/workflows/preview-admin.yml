@@ -317,7 +317,7 @@ jobs:
 
       - name: Start tunnel
         run: |
-          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
+          curl -fsSL --retry 3 https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
             -o /tmp/cf
           chmod +x /tmp/cf
           # Straight to Directus (8055); it 502s until Directus is up a step later. No
