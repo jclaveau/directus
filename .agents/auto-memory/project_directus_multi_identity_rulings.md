@@ -1692,4 +1692,18 @@ fork change. Why: a silent SSO login (provider cookie still alive) types
 nothing, and a device left open inside the window could add an address and
 reset the password with it. A provider-only account proves itself by the
 provider proof of 155 A. Rejected B: the login stamps the proof (reverts 188,
-flips updates.feature's 403 after a login). Next new choice: 192.
+flips updates.feature's 403 after a login).
+
+## 192 A (jean 2026-12-14 "192 A"): the move is `take-back-unverified`
+
+`POST /users/me/emails/move` → `/users/me/emails/take-back-unverified`. The name
+says the guard: only an address still unverified on the other account can be
+taken back; one verified since gets the 409 ADDRESS_ON_OTHER_ACCOUNT. One
+radical down to stored data: `moveAddress` → `takeBackUnverifiedAddress`, token
+field `moveTo` → `takeBackTo` (it names the destination, not the guard), auth
+event `address_move` → `address_take_back`, Planner `movePendingAddress` →
+`takeBackUnverifiedAddress`, i18n `front.pending_address.move.*` →
+`.take_back.*`. Rejected: `move` (says where the row goes, not which address
+may), `take-back` (silent on the guard), `reclaim` (blurs with
+`/users/emails/claim` and `address_claim`), `recover` (reads as password
+recovery). Rename held until jean's go. Next new choice: 193.
