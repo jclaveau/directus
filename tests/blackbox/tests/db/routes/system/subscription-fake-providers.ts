@@ -320,35 +320,6 @@ export async function startFakeProviders() {
 		};
 	}
 
-	// A holding's checkout_paid_at: the paid first payment of its checkout.
-	function listCheckoutPayments(customerId: string) {
-		return [...mollieHoldings.values()]
-			.filter((mollieHolding) => {
-				return mollieHolding.customer === customerId
-					&& mollieHolding.checkout_paid_at !== undefined;
-			})
-			.map((mollieHolding) => {
-				return {
-					resource: 'payment',
-					id: `${mollieHolding.payment}_checkout`,
-					customerId,
-					status: 'paid',
-					sequenceType: 'first',
-					amount: {
-						currency: 'EUR',
-						value: mollieHolding.amount ?? '10.00',
-					},
-					createdAt: mollieHolding.checkout_paid_at,
-					paidAt: mollieHolding.checkout_paid_at,
-					metadata: {
-						directus_subscription: String(
-							mollieHolding.directus_subscription,
-						),
-					},
-				};
-			});
-	}
-
 	function answerMollieList(embeddedName: string, embeddedItems: object[]) {
 		return {
 			code: 200,
@@ -661,9 +632,36 @@ export async function startFakeProviders() {
 			.exec(requestPath);
 
 		if (customerPaymentsMatch !== null) {
+			const customerId = customerPaymentsMatch[1]!;
+
+			// A holding's checkout_paid_at: the paid first payment of its checkout.
 			return answerMollieList(
 				'payments',
-				listCheckoutPayments(customerPaymentsMatch[1]!),
+				[...mollieHoldings.values()]
+					.filter((mollieHolding) => {
+						return mollieHolding.customer === customerId
+							&& mollieHolding.checkout_paid_at !== undefined;
+					})
+					.map((mollieHolding) => {
+						return {
+							resource: 'payment',
+							id: `${mollieHolding.payment}_checkout`,
+							customerId,
+							status: 'paid',
+							sequenceType: 'first',
+							amount: {
+								currency: 'EUR',
+								value: mollieHolding.amount ?? '10.00',
+							},
+							createdAt: mollieHolding.checkout_paid_at,
+							paidAt: mollieHolding.checkout_paid_at,
+							metadata: {
+								directus_subscription: String(
+									mollieHolding.directus_subscription,
+								),
+							},
+						};
+					}),
 			);
 		}
 
