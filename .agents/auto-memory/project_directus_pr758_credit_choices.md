@@ -113,6 +113,16 @@ jean's picks on the #758 credit choices, 2026-12-08: 15 A, 17 C, 18 A, 19 B, 20 
   register, so the boot exits with or without `EXTENSIONS_MUST_LOAD` (a throw
   there is only logged).
 
+- **2026-12-14, autoreview-2 2 A (round 26), done in 0114da445b, 40ac97e1df:**
+  fakes on with `SUBSCRIPTIONS_EXAMPLES_PROVIDERS_PORT` unset → logger.error
+  naming both variables, exit 1 before listen.
+- **2026-12-14, autoreview-2 3 A (round 26), done in f954f053bf, fa92c9b25b:**
+  a Mollie holding's `checkout_paid_at` = one paid `sequenceType: first`
+  payment in the bb fake; scenario pins `current_period_start` at it.
+- **2026-12-14, autoreview-2 1 A (round 26), done in dfc199760e, 81d57c5e19:**
+  the pay-page feature runs in the bb suite on an examples instance, fakes
+  on; its 5 reds were seeds/timing/cleanup order, no examples-code bug.
+
 **Why:** reviewers re-raise these; they are settled.
 **How to apply:** read before reviewing #758 or proposing credit changes; don't
 re-propose a per-group credit filter.
