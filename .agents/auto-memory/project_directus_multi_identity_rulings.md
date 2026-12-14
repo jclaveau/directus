@@ -1720,3 +1720,15 @@ asks a fresh proof, 189 A). `verifyAddress` and `takeBackUnverifiedAddress` shar
 the private `writeTakeBack`. Rejected: one form on the pending page that logs in,
 reauthenticates then takes back (password typed once but three requests).
 Next new choice: 194.
+
+## 197 A (jean 2026-12-14): a link started on a stale proof goes back to its redirect
+
+`GET /users/me/identities/<provider>?redirect=/admin?tab=me` with a session whose
+proof is older than REAUTHENTICATION_TTL → 302
+`/admin?reason=REAUTHENTICATION_REQUIRED` (query dropped, as the callback's 38 A
+refusals do; the directive's "append with &" was not followed for that reason).
+The redirect is checked FIRST: a refused one keeps its 400, no redirect keeps the
+403 JSON. Built in `sso-auth-router.ts` (#772 `7e48c30033`); bb step `logIn`
+treats a start 302 not aimed at the provider's issuer as the answer. Consumer:
+the Planner's link popup reopens the proof dialog with the expired banner (164 A)
+on that reason, `AccountIdentities.vue` `linkIdentityAfterProof`.
