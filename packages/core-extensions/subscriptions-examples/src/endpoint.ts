@@ -72,12 +72,22 @@ export function readProvidersPort(env: Record<string, unknown>): number {
  */
 export const subscriptionsExamplesEndpoint = defineEndpoint(
 	'subscriptions-examples',
-	(router, { env }) => {
+	(router, { env, logger }) => {
 		if (env[FAKE_FLAG] !== true) {
 			return;
 		}
 
-		refuseLiveKeys(env);
+		// Thrown, the refusal only logs unless EXTENSIONS_MUST_LOAD is set, and
+		// the server listens: it exits before, as a misdeclared variable does.
+		try {
+			refuseLiveKeys(env);
+		}
+		catch (liveKeyError) {
+			logger.error((liveKeyError as Error).message);
+			process.exit(1);
+
+			return;
+		}
 
 		const providersPort = readProvidersPort(env);
 		const providersUrl = `http://127.0.0.1:${providersPort}`;
