@@ -26,7 +26,8 @@ const LOGIN_TOKEN = 'e30.'
 //  "takeBackTo":"mallory"}
 const TAKE_BACK_TOKEN = 'e30.'
 	+ 'eyJhZGRyZXNzIjoiZXZlQHByb3Rvbi5tZSIsInByb3ZpZGVycyI6WyJlbWFpbCJdLCJj'
-	+ 'YW5SZWdpc3RlciI6ZmFsc2UsIm1vdmVUbyI6Im1hbGxvcnkifQ.signature';
+	+ 'YW5SZWdpc3RlciI6ZmFsc2UsInRha2VCYWNrVG8iOiJtYWxsb3J5In0'
+	+ '.signature';
 
 async function mountPage(pagePath: string, authenticated: boolean) {
 	const testRouter = createRouter({
