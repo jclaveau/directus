@@ -470,3 +470,34 @@ describe('subscriptionsExamplesEndpoint next to a live key', () => {
 		expect(rerouteProviderApis).not.toHaveBeenCalled();
 	});
 });
+
+describe('subscriptionsExamplesEndpoint with no providers port', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	test('logs the refusal and exits before the server listens', () => {
+		// process.exit returns never: the stub returns so the test goes on.
+		vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+
+		const loggedError = vi.fn();
+		const examplesRouter = express.Router();
+
+		(subscriptionsExamplesEndpoint.config as unknown as EndpointHandler)(
+			examplesRouter,
+			{
+				env: { SUBSCRIPTIONS_EXAMPLES_FAKE_PROVIDERS: true },
+				logger: { error: loggedError },
+			},
+		);
+
+		expect(loggedError.mock.calls).toEqual([[
+			'"SUBSCRIPTIONS_EXAMPLES_FAKE_PROVIDERS" needs the fake providers\''
+			+ ' port in "SUBSCRIPTIONS_EXAMPLES_PROVIDERS_PORT", got null',
+		]]);
+
+		expect(vi.mocked(process.exit).mock.calls).toEqual([[1]]);
+		expect(examplesRouter.stack).toEqual([]);
+		expect(rerouteProviderApis).not.toHaveBeenCalled();
+	});
+});
