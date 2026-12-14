@@ -13,6 +13,9 @@ Feature: A provider's events on a subscription, as the subscriptions bundle sync
   - A provider names the pending subscription it bills in its metadata
     `directus_subscription`, as the checkout wrote it, which a holding names
     too.
+  - A Mollie holding's `checkout_paid_at` is the date of its checkout's first
+    payment, paid, which the customer's payments list; without it, they list
+    none.
   - The instance's `SUBSCRIPTIONS_MOLLIE_WEBHOOK_SECRETS` lists
     `mollie_secret_blackbox`, then `mollie_secret_old`.
   - `Mollie sends these events` posts one next-gen event per row, signed with
@@ -353,6 +356,25 @@ Feature: A provider's events on a subscription, as the subscriptions bundle sync
     Then this access is eventually stored:
       | user      | policy      | managed_by              |
       | <user_64> | <policy_64> | @scalabus/subscriptions |
+
+  Scenario: a Mollie subscription not charged yet starts at its checkout's payment
+    Given these pending subscriptions, each with its own plan:
+      | id  | provider | manager | beneficiaries_max | plan_status |
+      | 246 | mollie   | 246     | 1                 | active      |
+    And Mollie holds this subscription:
+      | column                | value      |
+      | payment               | tr_opened  |
+      | customer              | cst_opened |
+      | subscription          | sub_opened |
+      | directus_subscription | 246        |
+      | status                | active     |
+      | checkout_paid_at      | 2098-11-15 |
+    When Mollie sends these events:
+      | type         | entity    |
+      | payment.paid | tr_opened |
+    Then subscription sub_opened is eventually stored:
+      | status | current_period_start     | current_period_end       |
+      | active | 2098-11-15T00:00:00.000Z | 2099-01-01T00:00:00.000Z |
 
   Scenario: a signed event the bundle cannot read is logged, kept and answered 200
     When these Mollie events get these responses:
