@@ -2,6 +2,7 @@
 
 Full hooks for this area. The routing keys live in `../MEMORY.md`.
 
+- [Review API MX check vs consumer e2e](../project_directus_review_api_mx_check_vs_e2e.md) — local API refuses example.com/test.com registers, CI sets AUTH_EMAIL_CHECK_DOMAIN=false; rerun with it off for one process
 - [CodeQL rate-limiting on SSO routes](../project_directus_codeql_rate_limiting_sso.md) — #102/#103 real on default env, never dismiss with #67 reason; limiter built in #782, #102/#103 dismissed false positive
 - [Red proof red for the wrong reason](../project_directus_red_proof_wrong_reason_throwaway_pr.md) — boot refusal / early stop is not red; no throwaway PR; blackbox sequential-gate bug
 

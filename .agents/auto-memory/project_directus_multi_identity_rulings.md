@@ -1683,5 +1683,13 @@ Built 2026-12-12, local commits, not pushed.
   `address-errors.ts` vouch / register offer / on-another-account).
 Unproven: no bb run yet (CI only on jean's go); a bb scenario where the
 admin's static token adds/removes its OWN address or identity through `/items`
-would now get 403 (158 A). Planner #864 choice 1 A ("a login stamps the
-proof") contradicts 188's refused B: jean to settle.
+would now get 403 (158 A).
+
+## 191 A (jean 2026-12-14 "go A"): a login is not a proof, 188 stands
+
+A consumer's ask that a login write `last_reauthentication` was refused: no
+fork change. Why: a silent SSO login (provider cookie still alive) types
+nothing, and a device left open inside the window could add an address and
+reset the password with it. A provider-only account proves itself by the
+provider proof of 155 A. Rejected B: the login stamps the proof (reverts 188,
+flips updates.feature's 403 after a login). Next new choice: 192.
