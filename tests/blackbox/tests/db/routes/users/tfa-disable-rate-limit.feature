@@ -12,8 +12,8 @@ Feature: An OTP guess on /users/me/tfa/disable spends the login budget
 
   Scenario: 199 A — the third wrong OTP is refused with 429
     Given the rows of directus_users:
-      | id    | email                 | token     | tfa_secret       |
-      | <ada> | ada-<run>@example.com | ada-<run> | JBSWY3DPEHPK3PXP |
+      | id    | token     | tfa_secret       |
+      | <ada> | ada-<run> | JBSWY3DPEHPK3PXP |
     Then these requests get these responses:
       | request                     | response                        |
       | as: ada-<run>               | code: 400                       |+
