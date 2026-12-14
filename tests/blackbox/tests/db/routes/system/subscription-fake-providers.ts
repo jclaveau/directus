@@ -21,6 +21,8 @@ export type MollieHolding = {
 	mandate?: string;
 	/** What a refund of the sync gave back. */
 	amount_refunded?: string;
+	/** Set, the customer's payments list the checkout's paid first payment. */
+	checkout_paid_at?: string;
 };
 
 export type MollieMandate = {
@@ -316,6 +318,35 @@ export async function startFakeProviders() {
 					: { resumes: mollieHolding.resumes },
 			},
 		};
+	}
+
+	// A holding's checkout_paid_at: the paid first payment of its checkout.
+	function listCheckoutPayments(customerId: string) {
+		return [...mollieHoldings.values()]
+			.filter((mollieHolding) => {
+				return mollieHolding.customer === customerId
+					&& mollieHolding.checkout_paid_at !== undefined;
+			})
+			.map((mollieHolding) => {
+				return {
+					resource: 'payment',
+					id: `${mollieHolding.payment}_checkout`,
+					customerId,
+					status: 'paid',
+					sequenceType: 'first',
+					amount: {
+						currency: 'EUR',
+						value: mollieHolding.amount ?? '10.00',
+					},
+					createdAt: mollieHolding.checkout_paid_at,
+					paidAt: mollieHolding.checkout_paid_at,
+					metadata: {
+						directus_subscription: String(
+							mollieHolding.directus_subscription,
+						),
+					},
+				};
+			});
 	}
 
 	function answerMollieList(embeddedName: string, embeddedItems: object[]) {
@@ -626,9 +657,14 @@ export async function startFakeProviders() {
 			);
 		}
 
-		// The invoices the bundle copies on each sync: none in these scenarios.
-		if (/^\/v2\/customers\/\w+\/payments$/.test(requestPath)) {
-			return answerMollieList('payments', []);
+		const customerPaymentsMatch = /^\/v2\/customers\/(\w+)\/payments$/
+			.exec(requestPath);
+
+		if (customerPaymentsMatch !== null) {
+			return answerMollieList(
+				'payments',
+				listCheckoutPayments(customerPaymentsMatch[1]!),
+			);
 		}
 
 		// The refunds a checkout reads off each credited invoice: none here.
