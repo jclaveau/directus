@@ -15,6 +15,7 @@ import { AccountLoginRequiredError } from '../auth/utils/address-errors.js';
 import { spendAddressMail } from '../auth/utils/address-mail-limiter.js';
 import {
 	listAccountProviders,
+	type PendingAddress,
 	readAddressVerification,
 	readPendingAddress,
 	signAddressVerification,
@@ -160,6 +161,13 @@ export class AddressProofsService {
 			}
 
 			await this.refuseRemovedAddress(user, address, mailedAt);
+
+			// 193 A: a password, not a session, proved the account: no session is
+			// left to take the address back, so this link takes it back
+			if (this.accountability?.user !== user) {
+				await this.writeTakeBack(user, address);
+				return;
+			}
 
 			throw await claimHeldAddress(this, addressRow, {
 				takeBackTo: user,
@@ -341,7 +349,19 @@ export class AddressProofsService {
 		}
 
 		await refuseStaleReauthentication(this.knex, this.accountability, [takeBackTo]);
+		await this.writeTakeBack(takeBackTo, address, identity);
+	}
 
+	/**
+	 * The address leaves the account holding it unverified for `takeBackTo`.
+	 *
+	 * @throws AddressOnOtherAccountError when the address was verified since
+	 */
+	private async writeTakeBack(
+		takeBackTo: string,
+		address: string,
+		identity?: PendingAddress['identity'],
+	): Promise<void> {
 		await transaction(this.knex, async (trx) => {
 			const trxContext = { knex: trx, schema: this.schema };
 			const addressRow = await fetchEmailByAddress(trx, address);

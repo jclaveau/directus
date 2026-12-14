@@ -1706,4 +1706,17 @@ event `address_move` → `address_take_back`, Planner `movePendingAddress` →
 `.take_back.*`. Rejected: `move` (says where the row goes, not which address
 may), `take-back` (silent on the guard), `reclaim` (blurs with
 `/users/emails/claim` and `address_claim`), `recover` (reads as password
-recovery). Rename held until jean's go. Next new choice: 193.
+recovery). Rename held until jean's go.
+
+## 193 A (jean 2026-12-14 "go to build it", picked "Verify takes back"): a password-proved link takes back
+
+`POST /users/emails/verify` for an `add` link whose address another account holds
+unverified: when a password (not the account's session) proved the account, the
+link takes the address back in that same request (204, auth event
+`address_take_back`). No 409, no `takeBackTo` pending token: a logged-out take back
+never exists, since nobody holds a session to post `take-back-unverified` with.
+With the account's own session the 409 + pending token stay (the take back then
+asks a fresh proof, 189 A). `verifyAddress` and `takeBackUnverifiedAddress` share
+the private `writeTakeBack`. Rejected: one form on the pending page that logs in,
+reauthenticates then takes back (password typed once but three requests).
+Next new choice: 194.

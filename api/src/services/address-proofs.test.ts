@@ -739,6 +739,61 @@ describe('verifyAddress (185 A)', () => {
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([]);
 	});
+
+	// 193 A: the password just proved the account; no session is left to take back
+	test('a logged-out add link takes back an address held unverified', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'bob@example.com',
+			verified: false,
+		});
+
+		tracker.on.select('select "status" from "directus_users"')
+			.response({ status: 'active' });
+
+		tracker.on.select('"directus_users"').response({ password: 'hashed' });
+		tracker.on.select('"directus_user_identities"').response([]);
+		tracker.on.select('"directus_auth_events"').response(undefined);
+
+		const verifyPassword = vi
+			.spyOn(AuthenticationService.prototype, 'verifyPassword')
+			.mockResolvedValue(undefined as any);
+
+		await new AddressProofsService({ knex: db, schema })
+			.verifyAddress(jwt.sign({
+				user: 'user-ada',
+				address: 'bob@example.com',
+				flow: 'add',
+				scope: 'email-verification',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-ada');
+
+		expect(verifyPassword.mock.calls).toStrictEqual([['user-ada', 'pw-ada']]);
+
+		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([[
+			{ knex: expect.any(Function), schema },
+			{
+				id: 'email-bob',
+				user: 'user-bob',
+				address: 'bob@example.com',
+				verified: false,
+			},
+		]]);
+
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
+			{ knex: expect.any(Function), schema },
+			[{
+				event: 'address_take_back',
+				address: 'bob@example.com',
+				from_user: 'user-bob',
+				to_user: 'user-ada',
+			}],
+		]]);
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
+			[{ knex: expect.any(Function), schema }, 'user-ada', 'bob@example.com'],
+		]);
+	});
 });
 
 describe('claimAddress (173.1 A)', () => {

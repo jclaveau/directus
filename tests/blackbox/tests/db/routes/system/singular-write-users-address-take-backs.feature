@@ -257,3 +257,55 @@ Feature: An address goes to the one who proves its mailbox
       |   fields: subject                       |     - subject: >-                    |
       |   filter[recipient][_eq]: <old>         |         held-<run>@example.com       |
       |                                         |         left your account            |
+
+  # 193 A: the password proved the account, and no session is left to take
+  # the address back, so the link takes it back
+  Scenario: a link opened logged out takes the address it proved back
+    Given the rows of directus_users:
+      | id    | password                                                              |
+      | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+      | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id         | user  | address                | primary | verified |
+      | <held>     | <old> | held-<run>@example.com | true    | false    |
+      | <own-mail> | <own> | own-<run>@example.com  | true    | true     |
+    Then these requests get these responses:
+      | request                                 | response                             |
+      | as: public                              | code: 204                            |+
+      | method: POST                            |                                      |
+      | path: /users/emails/verify              |                                      |
+      | payload:                                |                                      |
+      |   token: !jwt                           |                                      |
+      |     user: <own>                         |                                      |
+      |     address: held-<run>@example.com     |                                      |
+      |     flow: add                           |                                      |
+      |     scope: email-verification           |                                      |
+      |     iat: 4102444800                     |                                      |
+      |   password: first-password              |                                      |
+      | method: GET                             | code: 200                            |+
+      | path: /users/<own>                      | body:                                |
+      | query:                                  |   data:                              |
+      |   fields:                               |     emails:                          |
+      |     - emails.address                    |       - address: >-                  |
+      |     - emails.verified                   |           held-<run>@example.com     |
+      |   deep[emails][_sort]: address          |         verified: true               |
+      |                                         |       - address: >-                  |
+      |                                         |           own-<run>@example.com      |
+      |                                         |         verified: true               |
+      | method: GET                             | code: 200                            |+
+      | path: /users/<old>                      | body:                                |
+      | query:                                  |   data:                              |
+      |   fields:                               |     emails: []                       |
+      |     - emails.address                    |                                      |
+      |     - emails.verified                   |                                      |
+      |   deep[emails][_sort]: address          |                                      |
+      | method: GET                             | code: 200                            |+
+      | path: /auth-events                      | body:                                |
+      | query:                                  |   data:                              |
+      |   fields:                               |     - event: address_take_back       |
+      |     - event                             |       from_user: >-                  |
+      |     - from_user                         |         <old>                        |
+      |     - to_user                           |       to_user: <own>                 |
+      |   sort: id                              |                                      |
+      |   filter[address][_eq]: >-              |                                      |
+      |     held-<run>@example.com              |                                      |
