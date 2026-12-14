@@ -26,6 +26,8 @@ export type CheckoutPreview = {
 	lines: CheckoutLine[];
 	due_today: string;
 	due_today_period: { start: string; end: string };
+	/** Why Mollie charges today while the credit pays whole periods. */
+	due_today_note?: string;
 	/** Echoed by the checkout, which then credits what this preview showed. */
 	credited_at: string;
 };
@@ -155,6 +157,17 @@ export async function previewCheckout({
 				addBillingInterval(checkoutDate, planInterval, coveredPeriods + 1),
 			),
 		},
+		// Mollie takes later payments only on a mandate, which a first payment
+		// above zero sets up: the credit cannot pay that one.
+		...coveredPeriods === 0
+			? {}
+			: {
+				due_today_note: `Your credit pays ${coveredPeriods === 1
+					? '1 period'
+					: `${coveredPeriods} periods`}, yet Mollie charges a first`
+					+ ' payment today: it sets up the payment mandate Mollie needs to'
+					+ ' take the later payments.',
+			},
 		credited_at: creditedAt.toISOString(),
 	};
 }
