@@ -73,9 +73,17 @@ const DURATION_HINTS_MS: Record<string, number> = {
 	// Two spawned instances, and one case holds a pool saturated for six seconds.
 	'/tests/db/app/pgbouncer.test.ts': 4_000,
 	'/tests/db/app/system-mcp.test.ts': 10_000,
-	// One spawned instance; most scenarios wait out a 10 s sync tick. 567 s
-	// for 43 tests on 2026-11-21, before the checkout and invite features.
-	'/tests/db/routes/system/subscriptions-bundle.test.ts': 850_000,
+	// One spawned instance each; most scenarios wait out a 10 s sync tick. The
+	// scenarios' sum per feature in the postgres run of 2026-12-14 (749 s for
+	// the 8 features in one file), plus the 20 s each boot then took.
+	'/tests/db/routes/system/subscription-lifecycle.test.ts': 580_000,
+	'/tests/db/routes/system/subscription-resubscribe-credit.test.ts': 76_000,
+	'/tests/db/routes/system/subscription-checkout.test.ts': 70_000,
+	'/tests/db/routes/system/subscription-beneficiary-invites.test.ts': 60_000,
+	'/tests/db/routes/system/subscription-managed-access.test.ts': 40_000,
+	'/tests/db/routes/system/subscription-mine.test.ts': 20_000,
+	'/tests/db/routes/system/subscription-exclusive-groups.test.ts': 20_000,
+	'/tests/db/routes/system/subscription-schema-apply.test.ts': 20_000,
 	// A pm2 daemon per arm, and each assertion is a pool settling or a window
 	// spent proving it did not move. Measured over the postgres runs of
 	// 2026-09-08.

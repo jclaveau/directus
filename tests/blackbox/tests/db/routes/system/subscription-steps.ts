@@ -8,7 +8,7 @@ import {
 	responseCellOf,
 	type StepCallback,
 } from '@common/cucumber';
-import vendors from '@common/get-dbs-to-test';
+import vendors, { type Vendor } from '@common/get-dbs-to-test';
 import { USER } from '@common/variables';
 import { awaitDirectusConnection } from '@utils/await-connection';
 import { freePortOfWorker } from '@utils/free-port-of-worker';
@@ -115,39 +115,31 @@ const CHECKOUT_PAGES = {
 // The names a scenario learns from a response: each scenario learns its own.
 const RESPONSE_KEY_NAMES = ['checkout', 'replaced'];
 
-const accessFeature = loadFeature(
-	'./tests/db/routes/system/subscription-managed-access.feature',
-);
+type LoadedFeature = ReturnType<typeof loadFeature>;
 
-const lifecycleFeature = loadFeature(
-	'./tests/db/routes/system/subscription-lifecycle.feature',
-);
+type FeatureDefinitions = {
+	defineAccessFeature: (accessFeature: LoadedFeature) => void;
+	defineLifecycleFeature: (stepsFeature: LoadedFeature) => void;
+	defineSchemaApplyFeature: (schemaApplyFeature: LoadedFeature) => void;
+};
 
-const mineFeature = loadFeature(
-	'./tests/db/routes/system/subscription-mine.feature',
-);
+/**
+ * Boots, per vendor, an instance running the bundle beside the fake providers
+ * and the fake mailbox, then hands `defineScenarios` the bindings of the steps.
+ * Each feature file calls it once: it gets an instance of its own.
+ */
+export function describeSubscriptionInstance(
+	defineScenarios: (featureDefinitions: FeatureDefinitions) => void,
+) {
+	describe.each(vendors)('%s', (vendor) => {
+		describeVendorInstance(vendor, defineScenarios);
+	});
+}
 
-const checkoutFeature = loadFeature(
-	'./tests/db/routes/system/subscription-checkout.feature',
-);
-
-const creditFeature = loadFeature(
-	'./tests/db/routes/system/subscription-resubscribe-credit.feature',
-);
-
-const invitesFeature = loadFeature(
-	'./tests/db/routes/system/subscription-beneficiary-invites.feature',
-);
-
-const exclusiveGroupsFeature = loadFeature(
-	'./tests/db/routes/system/subscription-exclusive-groups.feature',
-);
-
-const schemaApplyFeature = loadFeature(
-	'./tests/db/routes/system/subscription-schema-apply.feature',
-);
-
-describe.each(vendors)('%s', (vendor) => {
+function describeVendorInstance(
+	vendor: Vendor,
+	defineScenarios: (featureDefinitions: FeatureDefinitions) => void,
+) {
 	const vendorEnv: Env = cloneDeep(config.envs)[vendor]!;
 
 	const scenarioKeys: ScenarioKeys = {
@@ -314,25 +306,29 @@ describe.each(vendors)('%s', (vendor) => {
 			])
 			.delete();
 
-		// Rows naming a dropped table: a later file's schema read would find them.
+		// Rows naming a dropped table: a later file's schema read would find them,
+		// and the next subscription file's migrations insert them again.
 		await database('directus_relations')
-			.where('one_collection', 'subscription_exclusive_groups')
+			.whereIn('one_collection', BUNDLE_TABLES)
+			.orWhereIn('many_collection', BUNDLE_TABLES)
 			.delete();
 
 		await database('directus_fields')
-			.where('collection', 'subscription_exclusive_groups')
-			.delete();
-
-		await database('directus_collections')
-			.where('collection', 'subscription_exclusive_groups')
+			.whereIn('collection', BUNDLE_TABLES)
 			.delete();
 
 		await database('directus_presets')
-			.where('collection', 'subscription_sync_queue')
+			.whereIn('collection', BUNDLE_TABLES)
+			.delete();
+
+		// The children first: `group` references the parent's row.
+		await database('directus_collections')
+			.whereIn('collection', BUNDLE_TABLES)
+			.whereNotNull('group')
 			.delete();
 
 		await database('directus_collections')
-			.where('collection', 'subscription_sync_queue')
+			.whereIn('collection', BUNDLE_TABLES)
 			.delete();
 
 		// Deleting a user or a policy takes its access rows along.
@@ -712,13 +708,13 @@ describe.each(vendors)('%s', (vendor) => {
 				'request',
 				loadYaml(eventText),
 				['secret', 'type', 'entityId'],
-				'subscriptions-bundle.test.ts',
+				'subscription-steps.ts',
 			);
 
 			const expectedResponse = responseCellOf<object>(
 				loadYaml(responseText),
 				['code', 'body'],
-				'subscriptions-bundle.test.ts',
+				'subscription-steps.ts',
 			);
 
 			const eventBody = JSON.stringify({
@@ -1193,32 +1189,36 @@ describe.each(vendors)('%s', (vendor) => {
 			});
 	}
 
-	defineFeature(accessFeature, (scenario) => {
-		scenario(accessFeature.scenarios[0]!.title, ({ given, when, then, and }) => {
-			given(/^the rows of (\w+):$/, seedRows);
-			and(/^the rows of (\w+):$/, seedRows);
-			and(/^the rows of (\w+):$/, seedRows);
-			and(/^the rows of (\w+):$/, seedRows);
-			and(/^the rows of (\w+):$/, seedRows);
-			and(/^the rows of (\w+):$/, seedRows);
-			and('Mollie holds this subscription:', holdSubscription);
-			when('Mollie sends these events:', sendMollieEvents);
-			then('this access is eventually stored:', expectStoredAccess);
-			and('these requests get these responses:', sendRequestRows);
-			when('Mollie holds this subscription:', holdSubscription);
-			and('Mollie sends these events:', sendMollieEvents);
-			then('this user eventually holds no access:', expectNoAccess);
-		}, 180_000);
+	function defineAccessFeature(accessFeature: LoadedFeature) {
+		const accessScenarios = accessFeature.scenarios;
 
-		scenario(accessFeature.scenarios[1]!.title, ({ given, then, and }) => {
-			given(/^the rows of (\w+):$/, seedRows);
-			and(/^the rows of (\w+):$/, seedRows);
-			and(/^the rows of (\w+):$/, seedRows);
-			and(/^this row of (\w+):$/, seedColumnRow);
-			and(/^the rows of (\w+):$/, seedRows);
-			then('these requests get these responses:', sendRequestRows);
-		}, 60_000);
-	});
+		defineFeature(accessFeature, (scenario) => {
+			scenario(accessScenarios[0]!.title, ({ given, when, then, and }) => {
+				given(/^the rows of (\w+):$/, seedRows);
+				and(/^the rows of (\w+):$/, seedRows);
+				and(/^the rows of (\w+):$/, seedRows);
+				and(/^the rows of (\w+):$/, seedRows);
+				and(/^the rows of (\w+):$/, seedRows);
+				and(/^the rows of (\w+):$/, seedRows);
+				and('Mollie holds this subscription:', holdSubscription);
+				when('Mollie sends these events:', sendMollieEvents);
+				then('this access is eventually stored:', expectStoredAccess);
+				and('these requests get these responses:', sendRequestRows);
+				when('Mollie holds this subscription:', holdSubscription);
+				and('Mollie sends these events:', sendMollieEvents);
+				then('this user eventually holds no access:', expectNoAccess);
+			}, 180_000);
+
+			scenario(accessScenarios[1]!.title, ({ given, then, and }) => {
+				given(/^the rows of (\w+):$/, seedRows);
+				and(/^the rows of (\w+):$/, seedRows);
+				and(/^the rows of (\w+):$/, seedRows);
+				and(/^this row of (\w+):$/, seedColumnRow);
+				and(/^the rows of (\w+):$/, seedRows);
+				then('these requests get these responses:', sendRequestRows);
+			}, 60_000);
+		});
+	}
 
 	const lifecycleSteps: [RegExp, StepCallback][] = [
 		[
@@ -1419,26 +1419,29 @@ describe.each(vendors)('%s', (vendor) => {
 		});
 	}
 
-	defineLifecycleFeature(lifecycleFeature);
-	defineLifecycleFeature(mineFeature);
-	defineLifecycleFeature(checkoutFeature);
-	defineLifecycleFeature(creditFeature);
-	defineLifecycleFeature(invitesFeature);
-	defineLifecycleFeature(exclusiveGroupsFeature);
+	// The apply drops the sync queue: its feature boots an instance of its own.
+	function defineSchemaApplyFeature(schemaApplyFeature: LoadedFeature) {
+		const [applyScenario] = schemaApplyFeature.scenarios;
 
-	// Last: the apply drops the sync queue every scenario above relies on.
-	defineFeature(schemaApplyFeature, (scenario) => {
-		scenario(schemaApplyFeature.scenarios[0]!.title, ({ when, then, and }) => {
-			when(
-				/^the admin applies a snapshot of this instance without (\w+)$/,
-				applySnapshotWithout,
-			);
+		defineFeature(schemaApplyFeature, (scenario) => {
+			scenario(applyScenario!.title, ({ when, then, and }) => {
+				when(
+					/^the admin applies a snapshot of this instance without (\w+)$/,
+					applySnapshotWithout,
+				);
 
-			then('the diff deletes these collections:', expectDeletedCollections);
-			and(/^table (\w+) no longer exists$/, expectNoTable);
-		}, 60_000);
+				then('the diff deletes these collections:', expectDeletedCollections);
+				and(/^table (\w+) no longer exists$/, expectNoTable);
+			}, 60_000);
+		});
+	}
+
+	defineScenarios({
+		defineAccessFeature,
+		defineLifecycleFeature,
+		defineSchemaApplyFeature,
 	});
-});
+}
 
 function readLogMessage(logLine: string): string {
 	try {

@@ -205,9 +205,20 @@ export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> =
 			// Drops `relation_alias` from `directus_fields`, and with it the foreign
 			// key `relational-alias-foreign-key` expects to refuse its insert.
 			'/tests/db/database/relational-alias-migration.test.ts',
-			// Runs past the gate's 600 s: in the middle, the `after` files of its
+			// Each boots the subscriptions bundle on the shard's one database and
+			// drops its tables when done: two beside each other would migrate,
+			// sync and drop the same tables. One `after` entry each, so the
+			// shards share them out.
+			'/tests/db/routes/system/subscription-managed-access.test.ts',
+			'/tests/db/routes/system/subscription-mine.test.ts',
+			'/tests/db/routes/system/subscription-exclusive-groups.test.ts',
+			'/tests/db/routes/system/subscription-schema-apply.test.ts',
+			'/tests/db/routes/system/subscription-beneficiary-invites.test.ts',
+			'/tests/db/routes/system/subscription-checkout.test.ts',
+			'/tests/db/routes/system/subscription-resubscribe-credit.test.ts',
+			// Runs near the gate's 600 s: in the middle, the `after` files of its
 			// shard time out behind it. Last, no file waits on it.
-			'/tests/db/routes/system/subscriptions-bundle.test.ts',
+			'/tests/db/routes/system/subscription-lifecycle.test.ts',
 		],
 		// If specified, only run these tests sequentially
 		only: [
