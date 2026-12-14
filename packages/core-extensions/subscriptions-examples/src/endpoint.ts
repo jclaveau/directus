@@ -91,6 +91,7 @@ export const subscriptionsExamplesEndpoint = defineEndpoint(
 
 			return;
 		}
+
 		const providersUrl = `http://127.0.0.1:${providersPort}`;
 
 		rerouteProviderApis(providersPort);
