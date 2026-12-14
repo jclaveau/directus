@@ -219,6 +219,7 @@ export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> =
 			'/tests/db/routes/system/subscription-cancel-resume.test.ts',
 			'/tests/db/routes/system/subscription-provider-events.test.ts',
 			'/tests/db/routes/system/subscription-seats-stripe-and-plans.test.ts',
+			'/tests/db/routes/system/subscription-examples-pay-page.test.ts',
 		],
 		// If specified, only run these tests sequentially
 		only: [

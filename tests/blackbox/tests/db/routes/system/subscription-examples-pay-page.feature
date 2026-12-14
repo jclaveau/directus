@@ -12,6 +12,11 @@ Feature: The examples' fake providers take a payment in the preview
     `cs_examples_<checkout>`. The page's form posts the `outcome` picked; the
     fake then sends the provider's webhook (Stripe's signed with the instance's
     own webhook secret) and redirects to the checkout's `redirect_url`.
+  - The fake pays on 2099-01-01, its `SUBSCRIPTIONS_EXAMPLES_FAKE_PAID_AT`.
+  - `an instance loading both extensions, with no fake providers` starts one
+    more instance, the same without `SUBSCRIPTIONS_EXAMPLES_FAKE_PROVIDERS`:
+    the scenario's requests then go to it.
+  - `the CLI runs start` starts one more instance, the variables listed added.
   - The instance's `SUBSCRIPTIONS_CHECKOUT_URL_ALLOW_LIST` is
     `https://shop.example.com/ok`.
   - A `<name>` stands for one value, the same in the tables and the requests; a

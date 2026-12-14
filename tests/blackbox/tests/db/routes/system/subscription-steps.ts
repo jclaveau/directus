@@ -61,6 +61,32 @@ const BUNDLE_DIRECTORY = join(
 	'subscriptions',
 );
 
+const EXAMPLES_DIRECTORY = join(
+	paths.cwd,
+	'..',
+	'..',
+	'packages',
+	'core-extensions',
+	'subscriptions-examples',
+);
+
+// The examples' own fake providers, as the preview starts them.
+const EXAMPLES_FAKE_SERVER = join(
+	EXAMPLES_DIRECTORY,
+	'fake-providers',
+	'serve-fake-providers.mjs',
+);
+
+// The examples' fake pays on this day: a month bought ends on 2099-02-01.
+const EXAMPLES_PAID_AT = '2099-01-01';
+
+const EXAMPLES_PAY_PATH = '/subscriptions-examples/pay/';
+
+// What the examples' migrations seed, by name.
+const EXAMPLES_POLICY_NAMES = ['Examples member', 'Examples tester'];
+
+const EXAMPLES_TESTER_EMAIL = 'tester@example.com';
+
 const STRIPE_WEBHOOK_SECRET = 'whsec_blackbox';
 
 const MOLLIE_WEBHOOK_SECRET = 'mollie_secret_blackbox';
@@ -113,7 +139,7 @@ const CHECKOUT_PAGES = {
 };
 
 // The names a scenario learns from a response: each scenario learns its own.
-const RESPONSE_KEY_NAMES = ['checkout', 'replaced'];
+const RESPONSE_KEY_NAMES = ['checkout', 'replaced', 'payment'];
 
 type LoadedFeature = ReturnType<typeof loadFeature>;
 
@@ -123,6 +149,15 @@ type FeatureDefinitions = {
 	defineSchemaApplyFeature: (schemaApplyFeature: LoadedFeature) => void;
 };
 
+type InstanceOptions = {
+	/**
+	 * Loads `@scalabus/subscriptions-examples` too, with its fake providers on,
+	 * the way the preview boots it: its own fakes then answer the provider
+	 * calls, never the ones a scenario says it holds.
+	 */
+	loadsExamples?: boolean;
+};
+
 /**
  * Boots, per vendor, an instance running the bundle beside the fake providers
  * and the fake mailbox, then hands `defineScenarios` the bindings of the steps.
@@ -130,15 +165,17 @@ type FeatureDefinitions = {
  */
 export function describeSubscriptionInstance(
 	defineScenarios: (featureDefinitions: FeatureDefinitions) => void,
+	instanceOptions: InstanceOptions = {},
 ) {
 	describe.each(vendors)('%s', (vendor) => {
-		describeVendorInstance(vendor, defineScenarios);
+		describeVendorInstance(vendor, defineScenarios, instanceOptions);
 	});
 }
 
 function describeVendorInstance(
 	vendor: Vendor,
 	defineScenarios: (featureDefinitions: FeatureDefinitions) => void,
+	{ loadsExamples = false }: InstanceOptions,
 ) {
 	const vendorEnv: Env = cloneDeep(config.envs)[vendor]!;
 
@@ -152,6 +189,19 @@ function describeVendorInstance(
 	let fakeMailbox: Awaited<ReturnType<typeof startFakeMailbox>>;
 	let instanceProcess: ChildProcess;
 	let packageDirectory: string;
+	let examplesProviders: ChildProcess | undefined;
+	let storedModuleBar: unknown = null;
+
+	// The instances a scenario boots beside the feature's one.
+	const scenarioInstances: ChildProcess[] = [];
+
+	// The instance a scenario's requests go to, the feature's one unless it
+	// booted another.
+	let scenarioInstanceUrl: string | null = null;
+
+	// The preload sending the provider calls to the fakes a scenario holds.
+	let reroutedNodeOptions = '';
+	let unreroutedNodeOptions = '';
 
 	// Each `msg` the instance logged, raw: a line that is no JSON is kept whole.
 	const loggedMessages: string[] = [];
@@ -185,6 +235,9 @@ function describeVendorInstance(
 				'extensions',
 				'subscriptions-synced-listener',
 			),
+			...loadsExamples
+				? { '@scalabus/subscriptions-examples': EXAMPLES_DIRECTORY }
+				: {},
 		});
 
 		const reroutePreload = pathToFileURL(
@@ -192,6 +245,12 @@ function describeVendorInstance(
 		);
 
 		const instancePort = await freePortOfWorker();
+
+		unreroutedNodeOptions = vendorEnv['NODE_OPTIONS'] ?? '';
+
+		reroutedNodeOptions = [unreroutedNodeOptions, `--import=${reroutePreload}`]
+			.filter(Boolean)
+			.join(' ');
 
 		Object.assign(vendorEnv, {
 			PORT: String(instancePort),
@@ -217,10 +276,65 @@ function describeVendorInstance(
 			EMAIL_SMTP_PORT: String(fakeMailbox.listeningPort),
 			EMAIL_SMTP_SECURE: 'false',
 			EMAIL_SMTP_IGNORE_TLS: 'true',
-			NODE_OPTIONS: [vendorEnv['NODE_OPTIONS'], `--import=${reroutePreload}`]
-				.filter(Boolean)
-				.join(' '),
+			NODE_OPTIONS: reroutedNodeOptions,
 		});
+
+		// The fakes answer the provider calls through the examples' own reroute,
+		// and post their webhooks back to the instance.
+		if (loadsExamples) {
+			const providersPort = await freePortOfWorker();
+			const instanceUrl = vendorEnv['PUBLIC_URL']!;
+
+			storedModuleBar = (await database('directus_settings')
+				.first('module_bar'))?.module_bar ?? null;
+
+			Object.assign(vendorEnv, {
+				SUBSCRIPTIONS_EXAMPLES_FAKE_PROVIDERS: 'true',
+				SUBSCRIPTIONS_EXAMPLES_PROVIDERS_PORT: String(providersPort),
+				NODE_OPTIONS: unreroutedNodeOptions,
+			});
+
+			examplesProviders = spawn('node', [EXAMPLES_FAKE_SERVER], {
+				env: {
+					...process.env,
+					PUBLIC_URL: instanceUrl,
+					SUBSCRIPTIONS_EXAMPLES_DIRECTUS_URL: instanceUrl,
+					SUBSCRIPTIONS_EXAMPLES_PROVIDERS_PORT: String(providersPort),
+					SUBSCRIPTIONS_EXAMPLES_FAKE_PAID_AT: EXAMPLES_PAID_AT,
+					SUBSCRIPTIONS_STRIPE_WEBHOOK_SECRET: STRIPE_WEBHOOK_SECRET,
+					SUBSCRIPTIONS_MOLLIE_WEBHOOK_SECRETS: MOLLIE_WEBHOOK_SECRET,
+				},
+			});
+
+			const startedProviders = examplesProviders;
+
+			await new Promise<void>((resolveListening, rejectListening) => {
+				let providersOutput = '';
+
+				const readOutput = (outputChunk: Buffer) => {
+					providersOutput += String(outputChunk);
+
+					if (providersOutput.includes('Fake Stripe and Mollie listening')) {
+						resolveListening();
+					}
+				};
+
+				startedProviders.stdout!.on('data', readOutput);
+				startedProviders.stderr!.on('data', readOutput);
+
+				startedProviders.on('exit', (exitCode) => {
+					rejectListening(new Error(
+						'The examples\' fake providers exited with'
+						+ ` ${JSON.stringify(exitCode)}: ${JSON.stringify(providersOutput)}`,
+					));
+				});
+			});
+
+			Object.assign(scenarioKeys.keysByName, {
+				public_url: instanceUrl,
+				pay: EXAMPLES_PAY_PATH,
+			});
+		}
 
 		const bootstrapRun = spawnSync('node', [paths.cli, 'bootstrap'], {
 			cwd: paths.cwd,
@@ -281,6 +395,52 @@ function describeVendorInstance(
 	afterAll(async () => {
 		await stopSpawnedInstance(instanceProcess);
 
+		for (const scenarioInstance of scenarioInstances) {
+			await stopSpawnedInstance(scenarioInstance);
+		}
+
+		await stopSpawnedInstance(examplesProviders);
+
+		// The tables go with the bundle's; the rest the examples seeded goes here,
+		// the module bar put back as it was.
+		if (loadsExamples) {
+			await database('directus_migrations')
+				.where('version', 'like', '@scalabus/subscriptions-examples:%')
+				.delete();
+
+			const examplesPolicies = await database('directus_policies')
+				.whereIn('name', EXAMPLES_POLICY_NAMES)
+				.pluck('id');
+
+			await database('directus_permissions')
+				.whereIn('policy', examplesPolicies)
+				.delete();
+
+			await database('directus_access')
+				.whereIn('policy', examplesPolicies)
+				.delete();
+
+			await database('directus_users')
+				.where('email', EXAMPLES_TESTER_EMAIL)
+				.delete();
+
+			await database('directus_roles')
+				.whereIn('name', EXAMPLES_POLICY_NAMES)
+				.delete();
+
+			await database('directus_policies')
+				.whereIn('id', examplesPolicies)
+				.delete();
+
+			await database('directus_settings')
+				.update({
+					module_bar: storedModuleBar === null
+						|| typeof storedModuleBar === 'string'
+						? storedModuleBar
+						: JSON.stringify(storedModuleBar),
+				});
+		}
+
 		for (const bundleTable of BUNDLE_TABLES) {
 			await database.schema.dropTableIfExists(bundleTable);
 		}
@@ -339,6 +499,7 @@ function describeVendorInstance(
 			.orWhere('name', 'like', 'Lifecycle %')
 			.orWhere('name', 'like', 'Mine %')
 			.orWhere('name', 'like', 'Checkout %')
+			.orWhere('name', 'like', 'Pro %')
 			.delete();
 
 		await database.destroy();
@@ -1072,7 +1233,7 @@ function describeVendorInstance(
 		return sendRows(
 			{
 				vendor,
-				instanceUrl: () => vendorEnv['PUBLIC_URL']!,
+				instanceUrl: () => scenarioInstanceUrl ?? vendorEnv['PUBLIC_URL']!,
 				scenarioKeys,
 			},
 			rowsTable,
@@ -1255,6 +1416,31 @@ function describeVendorInstance(
 			/^Mollie eventually received this subscription for (\S+):$/,
 			expectCreatedSubscription,
 		],
+		[
+			/^an instance loading both extensions, with no fake providers$/,
+			async () => {
+				const plainPort = await freePortOfWorker();
+
+				const plainEnv: Env = {
+					...vendorEnv,
+					PORT: String(plainPort),
+					PUBLIC_URL: `http://127.0.0.1:${plainPort}`,
+					NODE_OPTIONS: reroutedNodeOptions,
+				};
+
+				delete plainEnv['SUBSCRIPTIONS_EXAMPLES_FAKE_PROVIDERS'];
+				delete plainEnv['SUBSCRIPTIONS_EXAMPLES_PROVIDERS_PORT'];
+
+				scenarioInstances.push(spawn('node', [paths.cli, 'start'], {
+					cwd: paths.cwd,
+					env: plainEnv,
+				}));
+
+				await awaitDirectusConnection(plainPort);
+
+				scenarioInstanceUrl = plainEnv['PUBLIC_URL']!;
+			},
+		],
 		[/^the CLI runs (.+) with these variables:$/, runCli],
 		[/^the CLI exited with (\d+), having logged:$/, expectCliExit],
 		[
@@ -1388,6 +1574,7 @@ function describeVendorInstance(
 						// and reads only the writes it makes.
 						defineStep(stepMatcher, (...stepArguments: unknown[]) => {
 							scenarioProviders = [];
+							scenarioInstanceUrl = null;
 							fakeProviders.receivedWrites.length = 0;
 							fakeMailbox.receivedMails.length = 0;
 

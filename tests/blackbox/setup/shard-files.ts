@@ -88,6 +88,7 @@ const DURATION_HINTS_MS: Record<string, number> = {
 	'/tests/db/routes/system/subscription-schema-apply.test.ts': 41_000,
 	'/tests/db/routes/system/subscription-resubscribe-credit.test.ts': 33_000,
 	'/tests/db/routes/system/subscription-exclusive-groups.test.ts': 12_000,
+	'/tests/db/routes/system/subscription-examples-pay-page.test.ts': 60_000,
 	// A pm2 daemon per arm, and each assertion is a pool settling or a window
 	// spent proving it did not move. Measured over the postgres runs of
 	// 2026-09-08.
