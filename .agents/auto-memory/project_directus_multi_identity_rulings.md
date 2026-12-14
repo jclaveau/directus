@@ -1732,3 +1732,19 @@ The redirect is checked FIRST: a refused one keeps its 400, no redirect keeps th
 treats a start 302 not aimed at the provider's issuer as the answer. Consumer:
 the Planner's link popup reopens the proof dialog with the expired banner (164 A)
 on that reason, `AccountIdentities.vue` `linkIdentityAfterProof`.
+
+## 198 A (jean 2026-12-14): a `mode: json` token never proves nor writes its credentials
+
+A json login's access token names no session, so `POST /auth/reauthenticate`
+and every own-credential write answer 403 "Confirm it is you again first.", as
+a static token (158 A). No API change; pinned by `reauthentication.test.ts`
+"refuses a request with no session". No bb file had to switch: every bb proof
+already logs in with `mode: session`; the json logins left only check that a
+password opens the account. Rejected B: a json token naming its session.
+
+## 199 A (jean 2026-12-14): `/users/me/tfa/disable` spends the login budget
+
+`checkAuthRateLimit` runs before the handler (CodeQL alert 114, #772
+`7158c8a013`): with POINTS 2 the third OTP guess gets 429 REQUESTS_EXCEEDED,
+retry-after BLOCK_DURATION. bb `users/tfa-disable-rate-limit.feature` on a
+spawned instance. Rejected B: dismiss 114 as upstream's.
