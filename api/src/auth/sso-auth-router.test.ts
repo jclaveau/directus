@@ -1,7 +1,9 @@
 import {
 	ForbiddenError,
 	InvalidCredentialsError,
+	InvalidPayloadError,
 	InvalidTokenError,
+	ReauthenticationRequiredError,
 } from '@directus/errors';
 import { oneLine } from '@directus/utils';
 import jwt from 'jsonwebtoken';
@@ -11,7 +13,10 @@ import getDatabase from '../database/index.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { createSsoAuthRouter } from './sso-auth-router.js';
 import { AddressOnOtherAccountError } from './utils/address-errors.js';
-import { recordReauthentication } from './utils/reauthentication.js';
+import {
+	recordReauthentication,
+	refuseStaleReauthentication,
+} from './utils/reauthentication.js';
 
 const {
 	mockEnv,
@@ -48,7 +53,10 @@ vi.mock('../utils/get-secret.js', () => ({ getSecret: () => 'secret' }));
 vi.mock('../utils/jwt.js', () => ({ verifyJWT: vi.fn() }));
 
 vi.mock('./utils/reauthentication.js', () => {
-	return { recordReauthentication: vi.fn() };
+	return {
+		recordReauthentication: vi.fn(),
+		refuseStaleReauthentication: vi.fn(),
+	};
 });
 
 vi.mock('../rate-limiter.js', () => {
@@ -631,6 +639,55 @@ test('an openid link started without a session is refused', async () => {
 	expect(next).toHaveBeenCalledWith(new ForbiddenError({
 		reason: 'Linking an identity requires a logged-in session',
 	}));
+});
+
+describe('an openid link started on a stale proof (197 A)', () => {
+	test('sends the browser to its redirect with the reason', async () => {
+		vi.mocked(refuseStaleReauthentication)
+			.mockRejectedValue(new ReauthenticationRequiredError());
+
+		const res = { cookie: vi.fn(), redirect: vi.fn() };
+		const next = vi.fn();
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', 'link').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/' && layer.route.methods.get;
+			})
+			.route.stack.at(-2).handle({
+				accountability: { user: 'fay', session: 'fay-session' },
+				cookies: { session_cookie: 'fay-session' },
+				token: 'fay-session',
+				query: { redirect: 'http://localhost:8055/admin?tab=identities' },
+			}, res, next);
+
+		expect(next).not.toHaveBeenCalled();
+
+		expect(res.redirect).toHaveBeenCalledWith(
+			'http://localhost:8055/admin?reason=REAUTHENTICATION_REQUIRED',
+		);
+	});
+
+	test('keeps the 400 of a redirect it refuses', async () => {
+		const next = vi.fn();
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', 'link').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/' && layer.route.methods.get;
+			})
+			.route.stack.at(-2).handle({
+				accountability: { user: 'fay', session: 'fay-session' },
+				cookies: { session_cookie: 'fay-session' },
+				token: 'fay-session',
+				query: { redirect: 'https://evil.example.com/admin' },
+			}, {}, next);
+
+		expect(next).toHaveBeenCalledWith(new InvalidPayloadError({
+			reason: 'URL "https://evil.example.com/admin" can\'t be used to'
+				+ ' redirect after login',
+		}));
+	});
 });
 
 test('an openid login start sends the browser to the provider', async () => {

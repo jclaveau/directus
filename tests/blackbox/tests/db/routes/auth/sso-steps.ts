@@ -360,8 +360,12 @@ async function logIn(
 
 		const loginStart = await pendingStart;
 
-		// Refused before the provider, as a link without a session
-		if (loginStart.statusCode !== 302) {
+		// Refused before the provider, as a link without a session, or sent back
+		// to the start's redirect, as a link on a stale proof (197 A)
+		if (
+			loginStart.statusCode !== 302
+			|| !loginStart.headers['location']?.startsWith(provider.issuerUrl)
+		) {
 			return { response: loginStart };
 		}
 

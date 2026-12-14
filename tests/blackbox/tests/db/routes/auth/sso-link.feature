@@ -62,6 +62,20 @@ Feature: A link adds an identity to a logged-in account that proved its user
       |     identities:                   |                                             |
       |       _sort: kind                 |                                             |
 
+  Scenario: a link started on a stale proof sends the browser to its redirect
+    # 197 A: the popup lands on the redirect, whose opener asks the proof again
+    Then these requests get these responses:
+      | request                       | response                                    |
+      | register: mockoauth           | code: 200                                   |+
+      | profile:                      |                                             |
+      |   sub: ivy-oauth              |                                             |
+      | remember_session: ivy_session |                                             |
+      | link: mockopenid              | code: 302                                   |+
+      | session: <ivy_session>        | headers:                                    |
+      | redirect: /admin?tab=me       |   location: >-                              |
+      | profile:                      |     /admin?reason=REAUTHENTICATION_REQUIRED |
+      |   sub: ivy-openid             |                                             |
+
   Scenario: an identity of no account proves no user
     Then these requests get these responses:
       | request                       | response                                    |

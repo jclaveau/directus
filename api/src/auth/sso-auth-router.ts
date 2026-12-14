@@ -102,11 +102,36 @@ export function createSsoAuthRouter(
 		asyncHandler(async (req, res) => {
 			const redirect = req.query['redirect'];
 
+			// 197 A: the redirect is checked first, so a stale proof never sends the
+			// browser to a refused URL
+			if (isLoginRedirectAllowed(redirect, providerName) === false) {
+				throw new InvalidPayloadError({
+					reason: `URL ${JSON.stringify(redirect)}`
+						+ " can't be used to redirect after login",
+				});
+			}
+
 			let linkUserId: string | null = null;
 			let sessionToken: string | undefined;
 
 			if (flowPurpose === 'link') {
-				linkUserId = await readLinkSessionUser(req);
+				try {
+					linkUserId = await readLinkSessionUser(req);
+				}
+				catch (error) {
+					// 197 A: the popup lands on the redirect, whose opener asks the proof
+					// again, as a refused callback does (38 A)
+					if (typeof redirect === 'string' && redirect !== '' && isDirectusError(
+						error,
+						ErrorCode.ReauthenticationRequired,
+					)) {
+						return res.redirect(
+							`${redirect.split('?')[0]}?reason=${error.code}`,
+						);
+					}
+
+					throw error;
+				}
 			}
 
 			if (flowPurpose === 'reauthenticate') {
@@ -117,13 +142,6 @@ export function createSsoAuthRouter(
 
 				linkUserId = browserSession.user;
 				sessionToken = browserSession.token;
-			}
-
-			if (isLoginRedirectAllowed(redirect, providerName) === false) {
-				throw new InvalidPayloadError({
-					reason: `URL ${JSON.stringify(redirect)}`
-						+ " can't be used to redirect after login",
-				});
 			}
 
 			return await startFlow(res, {
