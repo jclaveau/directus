@@ -2,3 +2,9 @@ paths-ignore:
   - '**/*.test.ts'
   - '**/*.test.js'
   - '**/node_modules'
+queries:
+  - uses: ./.github/codeql/directus-queries
+query-filters:
+  # replaced by js/missing-rate-limiting-scalabus, which knows the fork's limiters
+  - exclude:
+      id: js/missing-rate-limiting
