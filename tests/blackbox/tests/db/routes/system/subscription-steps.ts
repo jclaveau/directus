@@ -285,25 +285,9 @@ function describeVendorInstance(
 			await database.schema.dropTableIfExists(bundleTable);
 		}
 
+		// Every version of the bundle, a migration added later included.
 		await database('directus_migrations')
-			.whereIn('version', [
-				'@scalabus/subscriptions:20261105A',
-				'@scalabus/subscriptions:20261107A',
-				'@scalabus/subscriptions:20261113A',
-				'@scalabus/subscriptions:20261121A',
-				'@scalabus/subscriptions:20261122A',
-				'@scalabus/subscriptions:20261123A',
-				'@scalabus/subscriptions:20261203A',
-				'@scalabus/subscriptions:20261204A',
-				'@scalabus/subscriptions:20261205A',
-				'@scalabus/subscriptions:20261205B',
-				'@scalabus/subscriptions:20261208A',
-				'@scalabus/subscriptions:20261208B',
-				'@scalabus/subscriptions:20261211A',
-				'@scalabus/subscriptions:20261211B',
-				'@scalabus/subscriptions:20261211C',
-				'@scalabus/subscriptions:20261212A',
-			])
+			.where('version', 'like', '@scalabus/subscriptions:%')
 			.delete();
 
 		// Rows naming a dropped table: a later file's schema read would find them,
