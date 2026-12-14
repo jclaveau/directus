@@ -92,7 +92,10 @@ type CheckoutAnswer =
 	};
 
 type StripeCheckout = {
-	createPaymentElement: () => { mount: (formTarget: HTMLElement) => void };
+	createPaymentElement: () => {
+		mount: (formTarget: HTMLElement) => void;
+		on: (eventName: 'ready', readyHandler: () => void) => void;
+	};
 	loadActions: () => Promise<{
 		actions?: {
 			confirm: (confirmOptions: { redirect: 'if_required' }) => Promise<
@@ -259,6 +262,8 @@ const isRealAvailable = ref(false);
 /** The provider whose form is mounted in the page, null while none is. */
 const inPageProvider = ref<string | null>(null);
 const checkoutForm = ref<HTMLElement | null>(null);
+/** Stripe refuses confirm() before its form is ready or once it is gone. */
+const isStripePayable = ref(false);
 
 /** Each provider that answered 503 to a checkout, with its message. */
 const unavailableProviders = ref<Record<string, string>>({});
@@ -657,8 +662,15 @@ async function mountInPageCheckout(
 		stripeCheckout = providerGlobals.Stripe(publishableKey)
 			.initCheckoutElementsSdk({ clientSecret: clientToken });
 
-		stripeCheckout.createPaymentElement()
-			.mount(formTarget);
+		isStripePayable.value = false;
+
+		const paymentElement = stripeCheckout.createPaymentElement();
+
+		paymentElement.on('ready', () => {
+			isStripePayable.value = true;
+		});
+
+		paymentElement.mount(formTarget);
 
 		return;
 	}
@@ -678,6 +690,8 @@ async function mountInPageCheckout(
 }
 
 function payWithStripe(): Promise<void> {
+	isStripePayable.value = false;
+
 	return runAction(async () => {
 		const loadedActions = await (stripeCheckout as StripeCheckout)
 			.loadActions();
@@ -696,6 +710,8 @@ function payWithStripe(): Promise<void> {
 		});
 
 		if (confirmResult.type === 'error') {
+			isStripePayable.value = true;
+
 			throw new Error(confirmResult.error.message);
 		}
 
@@ -1132,6 +1148,7 @@ onUnmounted(() => {
             <v-button
               v-if="inPageProvider === 'stripe'"
               small
+              :disabled="!isStripePayable"
               @click="payWithStripe"
             >
               Pay
