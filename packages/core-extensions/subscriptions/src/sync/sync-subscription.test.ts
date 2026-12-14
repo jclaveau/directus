@@ -766,14 +766,24 @@ describe('syncSubscription', () => {
 	`, async () => {
 		await addPendingCheckoutIndex.config.up(database);
 
-		await database('subscription_plans').insert({
-			code: 'monthly',
-			name: 'Monthly',
-			policy: 'policy-1',
-			amount: 10,
-			currency: 'EUR',
-			interval: '{"months":1}',
-		});
+		await database('subscription_plans').insert([
+			{
+				code: 'monthly',
+				name: 'Monthly',
+				policy: 'policy-1',
+				amount: 10,
+				currency: 'EUR',
+				interval: '{"months":1}',
+			},
+			{
+				code: 'yearly',
+				name: 'Yearly',
+				policy: 'policy-1',
+				amount: 100,
+				currency: 'EUR',
+				interval: '{"years":1}',
+			},
+		]);
 
 		await database('subscriptions').insert([
 			{
@@ -789,7 +799,7 @@ describe('syncSubscription', () => {
 				date_updated: new Date('2026-10-01T00:00:00Z'),
 			},
 			{
-				plan: 1,
+				plan: 2,
 				provider: 'stripe',
 				provider_customer_id: null,
 				provider_subscription_id: null,
