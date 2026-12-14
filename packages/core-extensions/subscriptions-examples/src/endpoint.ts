@@ -77,19 +77,20 @@ export const subscriptionsExamplesEndpoint = defineEndpoint(
 			return;
 		}
 
-		// Thrown, the refusal only logs unless EXTENSIONS_MUST_LOAD is set, and
+		let providersPort: number;
+
+		// Thrown, a refusal only logs unless EXTENSIONS_MUST_LOAD is set, and
 		// the server listens: it exits before, as a misdeclared variable does.
 		try {
 			refuseLiveKeys(env);
+			providersPort = readProvidersPort(env);
 		}
-		catch (liveKeyError) {
-			logger.error((liveKeyError as Error).message);
+		catch (bootError) {
+			logger.error((bootError as Error).message);
 			process.exit(1);
 
 			return;
 		}
-
-		const providersPort = readProvidersPort(env);
 		const providersUrl = `http://127.0.0.1:${providersPort}`;
 
 		rerouteProviderApis(providersPort);
