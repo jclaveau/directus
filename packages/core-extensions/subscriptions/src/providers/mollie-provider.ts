@@ -768,8 +768,10 @@ function mapMollieNotFound(
  * before its first charge ends at its start date: the checkout's first payment
  * or the resumed subscription paid up to it. With neither, null.
  *
- * The period starts at the newest paid charge's creation, else one interval
- * before its end: the checkout's first payment, on no subscription, paid it.
+ * The period starts at the newest paid charge's creation, else at the
+ * checkout's first payment: a credit paying whole periods leaves no charge
+ * for months, and the credit left after the checkout must flow into the next
+ * one. A resume has no first payment: one interval before its end.
  * TODO(#785): the SEPA schedule probe says whether Mollie anchors on createdAt
  * or on paidAt; createdAt stands till it answers.
  */
@@ -793,10 +795,30 @@ async function readPeriodBounds(
 		};
 	}
 
+	if (currentPeriodEnd === null) {
+		return { currentPeriodStart: null, currentPeriodEnd };
+	}
+
+	const directusSubscription = readDirectusSubscription(
+		mollieSubscription.metadata,
+	);
+
+	const checkoutPayment = directusSubscription === null
+		|| readMetadataText(mollieSubscription, 'resumes') !== null
+		? undefined
+		: await mollieClient.customerPayments
+			.iterate({ customerId: mollieSubscription.customerId })
+			.find((customerPayment) => {
+				return customerPayment.sequenceType === SequenceType.first
+					&& customerPayment.status === 'paid'
+					&& readDirectusSubscription(customerPayment.metadata)
+					=== directusSubscription;
+			});
+
 	return {
-		currentPeriodStart: currentPeriodEnd === null
-			? null
-			: addMollieInterval(currentPeriodEnd, mollieSubscription.interval, -1),
+		currentPeriodStart: checkoutPayment === undefined
+			? addMollieInterval(currentPeriodEnd, mollieSubscription.interval, -1)
+			: new Date(checkoutPayment.createdAt),
 		currentPeriodEnd,
 	};
 }
