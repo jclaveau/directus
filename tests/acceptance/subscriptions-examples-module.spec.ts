@@ -1,9 +1,9 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 
-// The scenarios of subscriptions-examples-module.feature, one test each, against
-// a preview booted with @scalabus/subscriptions-examples: its fake providers and
-// a Mailpit at MAILPIT_URL. Each test resets what an earlier one left as admin.
+// The admin module's scenarios, one test each, against a preview booted with
+// @scalabus/subscriptions-examples: its fake providers and a Mailpit at
+// MAILPIT_URL. Each test resets what an earlier one left as admin.
 
 const BASE_URL = process.env['BASE_URL'] ?? 'http://localhost:8055';
 const MAILPIT_URL = process.env['MAILPIT_URL'] ?? 'http://localhost:8025';
@@ -40,6 +40,13 @@ async function callAdminApi(
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
 	});
+
+	if (!loginResponse.ok) {
+		throw new Error(
+			`The admin login answered ${JSON.stringify(loginResponse.status)}:`
+			+ ` ${JSON.stringify(await loginResponse.text())}`,
+		);
+	}
 
 	const { data: loginData } = await loginResponse.json() as {
 		data: { access_token: string };
@@ -207,6 +214,10 @@ function deleteExamplesSubscriptions(): void {
 			return `DELETE FROM ${childTable}`
 				+ ` WHERE subscription IN (${examplesSubscriptions})`;
 		}),
+		// Its credited_subscription restricts the credited row's delete.
+		`DELETE FROM subscription_credits`
+		+ ` WHERE subscription IN (${examplesSubscriptions})`
+		+ ` OR credited_subscription IN (${examplesSubscriptions})`,
 		`DELETE FROM subscriptions WHERE id IN (${examplesSubscriptions})`,
 	];
 
