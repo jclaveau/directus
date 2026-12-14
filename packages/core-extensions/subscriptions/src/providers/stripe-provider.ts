@@ -272,6 +272,9 @@ export function createStripeProvider(
 				raiseStripeUnavailable(listError);
 			}
 
+			// Other open pages stay: only openCheckout's returned page is payable;
+			// a second one is left by an in-page create that threw after Stripe made
+			// it, its client_secret never sent, and Stripe expires it after 24 h.
 			if (paidSession !== undefined) {
 				return readPaidSessionIds(paidSession);
 			}
