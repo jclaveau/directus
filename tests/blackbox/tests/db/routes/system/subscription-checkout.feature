@@ -441,10 +441,11 @@ Feature: A user checks out a plan, paying its price or more
       |   success_url: https://shop.example.com/ok |
       |   cancel_url: https://shop.example.com/ok  |
     When Stripe holds this paid checkout session:
-      | column       | value                  |
-      | session      | cs_checkout_<replaced> |
-      | subscription | sub_checkout_230       |
-      | customer     | cus_checkout_230       |
+      | column                | value                  |
+      | session               | cs_checkout_<replaced> |
+      | directus_subscription | <replaced>             |
+      | subscription          | sub_checkout_230       |
+      | customer              | cus_checkout_230       |
     And Stripe holds this subscription:
       | column                | value            |
       | subscription          | sub_checkout_230 |

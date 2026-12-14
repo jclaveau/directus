@@ -668,6 +668,83 @@ describe('resumeOwnSubscription', () => {
 	});
 
 	test(oneLine`
+		refuses while the paid page of the pending checkout taking its credit
+		awaits its sync, and queues that sync
+	`, async () => {
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				provider: 'mollie',
+				provider_customer_id: 'cst_1',
+				provider_subscription_id: 'sub_1',
+				payer: 'user-1',
+				status: 'canceled',
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+				cancel_at_period_end: true,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				provider: 'stripe',
+				provider_customer_id: 'cus_2',
+				payer: 'user-1',
+				status: 'pending',
+				cancel_at_period_end: false,
+				date_created: new Date('2026-11-04T00:00:00Z'),
+				date_updated: new Date('2026-11-04T00:00:00Z'),
+			},
+		]);
+
+		await database('subscription_managers')
+			.insert({ subscription: 1, user: 'user-1' });
+
+		await database('subscription_credits').insert({
+			subscription: 2,
+			credited_subscription: 1,
+			amount: '8.67',
+		});
+
+		const resumeCancel = vi.fn();
+
+		await expect(resumeOwnSubscription({
+			database,
+			enabledProviders: new Map([
+				['mollie', { resumeCancel } as unknown as SubscriptionProvider],
+				['stripe', {
+					expireOpenCheckout: vi.fn().mockResolvedValue({
+						subscriptionId: 'sub_2',
+						customerId: 'cus_2',
+					}),
+					composeResourceId: vi.fn().mockReturnValue('sub_2'),
+				} as unknown as SubscriptionProvider],
+			]),
+			userId: 'user-1',
+		})).rejects.toThrow(new CreditTakenResumeError({
+			takingId: 2,
+			creditedId: 1,
+		}));
+
+		expect(resumeCancel).not.toHaveBeenCalled();
+
+		expect(await database('subscriptions')
+			.select('id', 'status', 'cancel_at_period_end')
+			.orderBy('id'))
+			.toEqual([
+				{ id: 1, status: 'canceled', cancel_at_period_end: 1 },
+				{ id: 2, status: 'pending', cancel_at_period_end: 0 },
+			]);
+
+		expect(await database('subscription_credits')
+			.select('subscription', 'credited_subscription'))
+			.toEqual([{ subscription: 2, credited_subscription: 1 }]);
+
+		expect(await database('subscription_sync_queue')
+			.select('provider', 'resource_id', 'pending'))
+			.toEqual([{ provider: 'stripe', resource_id: 'sub_2', pending: 1 }]);
+	});
+
+	test(oneLine`
 		leaves the page of the pending checkout open when the resume is refused
 	`, async () => {
 		await database('subscription_plans').insert({

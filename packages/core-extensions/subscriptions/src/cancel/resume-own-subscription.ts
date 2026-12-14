@@ -9,7 +9,7 @@ import {
 import { recordSubscriptionEvent } from '../events/record-subscription-event.js';
 import { findProvider } from '../providers/create-providers.js';
 import type { SubscriptionProviders } from '../providers/types.js';
-import { enqueueSync } from '../queue/sync-queue.js';
+import { enqueueSync, type SyncTarget } from '../queue/sync-queue.js';
 import {
 	findOngoingContinuation,
 	refuseResumedSubscriptionWrite,
@@ -47,6 +47,8 @@ export async function resumeOwnSubscription({
 	}
 
 	const resumedAt = new Date();
+	// Queued past the refusal's rollback: its webhook may never come.
+	const paidCheckoutSyncs: SyncTarget[] = [];
 
 	await database.transaction(async (trx) => {
 		const canceledQuery = trx('subscriptions')
@@ -157,9 +159,24 @@ export async function resumeOwnSubscription({
 			});
 		}
 
-		// Last refusal passed: the provider call below is the only one left.
+		// A page paid meanwhile binds the row back: its credit stays taken.
 		if (takingCheckout !== undefined) {
-			await expireCheckoutPage(enabledProviders, takingCheckout);
+			const paidResourceId = await expireCheckoutPage(
+				enabledProviders,
+				takingCheckout,
+			);
+
+			if (paidResourceId !== null) {
+				paidCheckoutSyncs.push({
+					provider: takingCheckout.provider,
+					resourceId: paidResourceId,
+				});
+
+				throw new CreditTakenResumeError({
+					takingId: takingCheckout.id,
+					creditedId: canceledSubscription.id,
+				});
+			}
 		}
 
 		const subscriptionProvider = findProvider(
@@ -199,5 +216,11 @@ export async function resumeOwnSubscription({
 			userId,
 			recordedAt: resumedAt,
 		});
+	}).catch(async (resumeError: unknown) => {
+		for (const paidCheckoutSync of paidCheckoutSyncs) {
+			await enqueueSync(database, paidCheckoutSync);
+		}
+
+		throw resumeError;
 	});
 }

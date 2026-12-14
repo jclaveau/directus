@@ -49,8 +49,11 @@ type StripeSession = {
 };
 
 export type PaidStripeSession = Required<
-	Pick<StripeSession, 'session' | 'subscription' | 'customer'>
->;
+	Omit<StripeSession, 'status' | 'directus_subscription'>
+> & {
+	/** A table cell reads as a number: Stripe's metadata holds its string. */
+	directus_subscription: number;
+};
 
 export type ReceivedWrite = {
 	method: string;
@@ -764,17 +767,13 @@ export async function startFakeProviders() {
 
 			expiredSession.status = 'expired';
 		},
+		// A row seeded without a checkout gets its paid session too.
 		payStripeSession(paidSession: PaidStripeSession) {
-			const stripeSession = stripeSessions.get(paidSession.session);
-
-			if (stripeSession === undefined) {
-				throw new Error(
-					`The fake Stripe holds no checkout session`
-					+ ` ${JSON.stringify(paidSession.session)}`,
-				);
-			}
-
-			Object.assign(stripeSession, paidSession, { status: 'complete' });
+			stripeSessions.set(paidSession.session, {
+				...paidSession,
+				directus_subscription: String(paidSession.directus_subscription),
+				status: 'complete',
+			});
 		},
 		forgetSubscription(subscriptionId: string) {
 			forgottenSubscriptions.add(subscriptionId);

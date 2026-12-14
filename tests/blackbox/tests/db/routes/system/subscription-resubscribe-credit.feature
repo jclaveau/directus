@@ -636,6 +636,79 @@ Feature: A user's ending subscription credits its unused time to the next one
       |   fields: subscription,amount             |                                    |
       |   filter[credited_subscription][_eq]: 221 |                                    |
 
+  Scenario: a resume waits while the paid page taking its credit activates
+    Given the rows of directus_policies:
+      | id          | name                |
+      | <policy243> | Checkout credit 243 |
+    And the rows of directus_users:
+      | id          | email                 | token           |
+      | <payer_243> | payer-243@example.com | payer-243-token |
+    And the rows of subscription_plans:
+      | id  | code   | name | policy      | amount | currency | interval     |
+      | 243 | pro243 | Pro  | <policy243> | 0.03   | EUR      | {"months":1} |
+      | 244 | o244   | Old  | <policy243> | 0.10   | EUR      | {"months":1} |
+    And this row of subscriptions:
+      | column                   | value          |
+      | id                       | 244            |
+      | plan                     | 244            |
+      | payer                    | <payer_243>    |
+      | provider                 | stripe         |
+      | provider_subscription_id | sub_credit_244 |
+      | status                   | active         |
+      | cancel_at_period_end     | true           |
+      | current_period_start     | 2000-01-01     |
+      | current_period_end       | 2100-01-01     |
+    And this row of subscriptions:
+      | column               | value          |
+      | id                   | 245            |
+      | plan                 | 243            |
+      | payer                | <payer_243>    |
+      | provider             | stripe         |
+      | provider_customer_id | cus_credit_245 |
+      | status               | pending        |
+      | cancel_at_period_end | false          |
+    And the rows of subscription_managers:
+      | subscription | user        |
+      | 244          | <payer_243> |
+    And the rows of subscription_credits:
+      | subscription | credited_subscription | amount |
+      | 245          | 244                   | 0.07   |
+    And Stripe holds this paid checkout session:
+      | column                | value            |
+      | session               | cs_checkout_245  |
+      | directus_subscription | 245              |
+      | subscription          | sub_checkout_245 |
+      | customer              | cus_credit_245   |
+    And Stripe holds this subscription:
+      | column                | value            |
+      | subscription          | sub_checkout_245 |
+      | customer              | cus_credit_245   |
+      | directus_subscription | 245              |
+      | status                | active           |
+    When these requests get these responses:
+      | request                     | response                                |
+      | as: payer-243-token         | code: 409                               |+
+      | method: POST                | body:                                   |
+      | path: /subscriptions/resume |   errors:                               |
+      |                             |     - message: >-                       |
+      |                             |         Pending subscription 245 takes  |
+      |                             |         the credit of subscription 244  |
+      |                             |       extensions:                       |
+      |                             |         code: CREDIT_TAKEN_RESUME       |
+    Then the providers received no write
+    And subscription sub_checkout_245 is eventually stored:
+      | status | cancel_at_period_end |
+      | active | false                |
+    And these requests get these responses:
+      | request                                 | response                          |
+      | method: GET                             | code: 200                         |+
+      | path: /items/subscriptions              | body:                             |
+      | query:                                  |   data:                           |
+      |   fields: id,cancel_at_period_end       |     - id: 244                     |
+      |   filter[payer][_eq]: <payer_243>       |       cancel_at_period_end: true  |
+      |   sort: id                              |     - id: 245                     |
+      |                                         |       cancel_at_period_end: false |
+
   Scenario: a plan seating fewer than the credited subscription is refused
     Given the rows of directus_policies:
       | id          | name                |
