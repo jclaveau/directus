@@ -274,6 +274,8 @@ let stripeCheckout: StripeCheckout | null = null;
 type PreviewedCheckout = {
 	checkoutChoice: Omit<PaidCheckout, 'subscription'>;
 	previewLines: { label: string; amountText: string }[];
+	/** Why Mollie charges today while the credit pays whole periods. */
+	dueTodayNote: string | null;
 	/** Echoed by the checkout, so it credits what the preview showed. */
 	creditedAt: string;
 };
@@ -494,6 +496,7 @@ function subscribePickedPlan(providerName: string): Promise<void> {
 		previewedCheckout.value = {
 			checkoutChoice,
 			previewLines: composePreviewLines(previewResponse.data.data),
+			dueTodayNote: previewResponse.data.data.due_today_note ?? null,
 			creditedAt: previewResponse.data.data.credited_at,
 		};
 	});
@@ -1333,6 +1336,14 @@ onUnmounted(() => {
             <span>{{ previewLine.label }}</span>
             <span>{{ previewLine.amountText }}</span>
           </div>
+          <v-notice
+            v-if="previewedCheckout.dueTodayNote !== null"
+            type="info"
+          >
+            <span class="examples-preview-note">
+              {{ previewedCheckout.dueTodayNote }}
+            </span>
+          </v-notice>
         </v-card-text>
         <v-card-actions>
           <v-button
