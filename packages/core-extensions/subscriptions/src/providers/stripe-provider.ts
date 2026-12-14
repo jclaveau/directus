@@ -356,7 +356,11 @@ function readPaymentCharge(
 	return paymentCharge;
 }
 
-/** A paid invoice's paid time is the transition's, not its creation. */
+/**
+ * A paid invoice's paid time is the transition's, not its creation. Its amount
+ * is what the card paid: the part the customer's balance paid is a credit the
+ * row already received, which the total would count twice.
+ */
 function readStripeInvoice(stripeInvoice: Stripe.Invoice): ProviderInvoice {
 	if (stripeInvoice.status === null) {
 		throw new Error(
@@ -369,7 +373,7 @@ function readStripeInvoice(stripeInvoice: Stripe.Invoice): ProviderInvoice {
 	return {
 		providerReference: stripeInvoice.id,
 		status: stripeInvoice.status,
-		amount: (stripeInvoice.total / 100).toFixed(2),
+		amount: (stripeInvoice.amount_due / 100).toFixed(2),
 		currency: stripeInvoice.currency.toUpperCase(),
 		dateIssued: new Date(stripeInvoice.created * 1000),
 		datePaid: paidTime === null

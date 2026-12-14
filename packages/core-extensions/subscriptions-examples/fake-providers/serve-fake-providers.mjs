@@ -669,6 +669,8 @@ function answerStripeInvoices(requestQuery) {
 				subscription: payHolding.subscription,
 				status: 'paid',
 				total: payHolding.unit_amount,
+				amount_due: payHolding.unit_amount,
+				amount_paid: payHolding.unit_amount,
 				currency: payHolding.currency,
 				created: paidAt,
 				status_transitions: { paid_at: paidAt },
