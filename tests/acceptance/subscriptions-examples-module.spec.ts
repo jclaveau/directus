@@ -368,9 +368,23 @@ test.describe('the in-page Stripe checkout', () => {
 	const FAKE_STRIPE_SCRIPT = `
 		window.Stripe = () => ({
 			initCheckoutElementsSdk: ({ clientSecret }) => ({
-				createPaymentElement: () => ({
-					mount: (formTarget) => { formTarget.textContent = 'Fake card'; },
-				}),
+				createPaymentElement: () => {
+					let readyHandler = () => {};
+
+					return {
+						on: (eventName, eventHandler) => { readyHandler = eventHandler; },
+						mount: (formTarget) => {
+							formTarget.textContent = 'Fake card';
+
+							if (window.heldStripeReady) {
+								window.fireStripeReady = readyHandler;
+							}
+							else {
+								setTimeout(readyHandler);
+							}
+						},
+					};
+				},
 				loadActions: async () => ({
 					actions: {
 						confirm: async (confirmOptions) => {
@@ -423,6 +437,25 @@ test.describe('the in-page Stripe checkout', () => {
 				},
 			});
 		});
+	});
+
+	test('Pay stays disabled until the card form is ready', async ({ page }) => {
+		await page.addInitScript(() => {
+			(window as unknown as { heldStripeReady: boolean }).heldStripeReady = true;
+		});
+
+		await subscribe(page, 'Basic', 'Stripe');
+		await expect(page.locator('.examples-checkout')).toContainText('Fake card');
+
+		await expect(page.getByRole('button', { name: 'Pay', exact: true }))
+			.toBeDisabled();
+
+		await page.evaluate(() => {
+			(window as unknown as { fireStripeReady: () => void }).fireStripeReady();
+		});
+
+		await expect(page.getByRole('button', { name: 'Pay', exact: true }))
+			.toBeEnabled();
 	});
 
 	test('a card paid in the form turns active with no reload', async ({ page }) => {
