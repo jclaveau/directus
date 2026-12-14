@@ -522,6 +522,7 @@ describe('listInvoices', () => {
 				id: 'in_2',
 				status: 'open',
 				total: 990,
+				amount_due: 990,
 				currency: 'eur',
 				created: 1_798_761_600,
 				status_transitions: { paid_at: null },
@@ -532,6 +533,7 @@ describe('listInvoices', () => {
 				id: 'in_1',
 				status: 'paid',
 				total: 2500,
+				amount_due: 2500,
 				currency: 'eur',
 				created: 1_796_083_200,
 				status_transitions: { paid_at: 1_796_083_260 },
@@ -566,6 +568,44 @@ describe('listInvoices', () => {
 
 		expect(stripeClient.invoices.list)
 			.toHaveBeenCalledWith({ subscription: 'sub_1', limit: 100 });
+	});
+
+	test(oneLine`
+		stores what the card paid of an invoice the customer's balance
+		paid partly, the balance being a credit the row already received
+	`, async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.invoices, 'list').mockReturnValue([
+			{
+				id: 'in_1',
+				status: 'paid',
+				total: 10,
+				starting_balance: -7,
+				ending_balance: 0,
+				amount_due: 3,
+				amount_paid: 3,
+				currency: 'eur',
+				created: 1_796_083_200,
+				status_transitions: { paid_at: 1_796_083_260 },
+				hosted_invoice_url: 'https://invoice.stripe.com/i/in_1',
+				invoice_pdf: null,
+			},
+		] as never);
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1')
+			.listInvoices('sub_1')).resolves.toEqual([
+			{
+				providerReference: 'in_1',
+				status: 'paid',
+				amount: '0.03',
+				currency: 'EUR',
+				dateIssued: new Date('2026-12-01T00:00:00Z'),
+				datePaid: new Date('2026-12-01T00:01:00Z'),
+				hostedUrl: 'https://invoice.stripe.com/i/in_1',
+				pdfUrl: null,
+			},
+		]);
 	});
 
 	test('refuses an invoice with no status', async () => {
