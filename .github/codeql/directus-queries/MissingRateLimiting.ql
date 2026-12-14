@@ -6,8 +6,9 @@
  * @problem.severity warning
  * @security-severity 7.5
  * @precision high
- * @id js/missing-rate-limiting-scalabus
+ * @id js/missing-rate-limiting
  * @tags security
+ *       scalabus
  *       external/cwe/cwe-770
  *       external/cwe/cwe-307
  *       external/cwe/cwe-400
@@ -16,6 +17,21 @@
 import javascript
 import semmle.javascript.security.dataflow.MissingRateLimiting
 import semmle.javascript.RestrictedLocations
+
+/** An access to a limiter of this fork's middleware that is on by default. */
+predicate isScalabusDefaultOnLimiter(VarAccess limiterAccess) {
+  exists(ImportDeclaration importDeclaration, ImportSpecifier importSpecifier |
+    importSpecifier = importDeclaration.getASpecifier() and
+    (
+      importDeclaration.getImportedPath().getValue().matches("%/middleware/rate-limiter-auth.js") and
+      importSpecifier.getImportedName() = ["default", "checkCallbackRateLimit"]
+      or
+      importDeclaration.getImportedPath().getValue().matches("%/middleware/rate-limiter-registration.js") and
+      importSpecifier.getImportedName() = ["default", "checkRegistrationCallbackLimit"]
+    ) and
+    limiterAccess = importSpecifier.getLocal().getVariable().getAnAccess()
+  )
+}
 
 /**
  * A limiter imported from this fork's middleware, on by default.
@@ -28,16 +44,9 @@ import semmle.javascript.RestrictedLocations
  */
 class ScalabusDefaultOnRateLimiter extends RateLimitingMiddleware {
   ScalabusDefaultOnRateLimiter() {
-    exists(ImportDeclaration importDeclaration, ImportSpecifier importSpecifier |
-      importSpecifier = importDeclaration.getASpecifier() and
-      (
-        importDeclaration.getImportedPath().getValue().matches("%/middleware/rate-limiter-auth.js") and
-        importSpecifier.getImportedName() = ["default", "checkCallbackRateLimit"]
-        or
-        importDeclaration.getImportedPath().getValue().matches("%/middleware/rate-limiter-registration.js") and
-        importSpecifier.getImportedName() = ["default", "checkRegistrationCallbackLimit"]
-      ) and
-      this.flowsToExpr(importSpecifier.getLocal().getVariable().getAnAccess())
+    exists(VarAccess limiterAccess |
+      isScalabusDefaultOnLimiter(limiterAccess) and
+      this.flowsToExpr(limiterAccess)
     )
   }
 }
@@ -48,6 +57,15 @@ from
 where
   useSite = Routing::getNode(r).getRouteInstallation() and
   r.explain(explanation, reference, referenceLabel) and
-  not useSite.isGuardedByNode(any(RateLimitingMiddleware m).getRoutingNode())
+  not useSite.isGuardedByNode(any(RateLimitingMiddleware m).getRoutingNode()) and
+  // the limiter itself reads as a handler performing authorization: not an alert
+  not exists(
+    VarAccess limiterAccess, string filePath, int startLine, int startColumn, int endLine,
+    int endColumn
+  |
+    isScalabusDefaultOnLimiter(limiterAccess) and
+    limiterAccess.getLocation().hasLocationInfo(filePath, startLine, startColumn, endLine, endColumn) and
+    useSite.hasLocationInfo(filePath, startLine, startColumn, endLine, endColumn)
+  )
 select useSite, "This route handler " + explanation + ", but is not rate-limited.", reference,
   referenceLabel
