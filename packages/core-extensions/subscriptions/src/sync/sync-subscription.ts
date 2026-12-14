@@ -596,7 +596,9 @@ async function createContinuingSubscription({
 		provider_customer_id: chainTail.provider_customer_id,
 		payer: chainTail.payer,
 		custom_amount: chainTail.custom_amount,
-		provider_subscription_id: null,
+		// Bound at once: a payer's pending row with none is their open checkout,
+		// one per payer.
+		provider_subscription_id: providerSubscription.subscriptionId,
 		status: 'pending',
 		current_period_end: null,
 		cancel_at_period_end: false,
