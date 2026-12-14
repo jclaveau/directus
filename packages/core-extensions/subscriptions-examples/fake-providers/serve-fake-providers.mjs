@@ -297,15 +297,25 @@ function composeMollieSubscription(mollieSubscription) {
 	};
 }
 
+/** A paid session is `complete` at Stripe, an unpaid closed one `expired`. */
+function readStripeSessionStatus(holdingStatus) {
+	if (holdingStatus === 'open') {
+		return 'open';
+	}
+
+	return holdingStatus === 'paid'
+		? 'complete'
+		: 'expired';
+}
+
 function composeStripeSession(payHolding) {
 	return {
 		id: payHolding.payment,
 		object: 'checkout.session',
 		mode: 'subscription',
 		livemode: false,
-		status: payHolding.status === 'open'
-? 'open'
-: 'expired',
+		status: readStripeSessionStatus(payHolding.status),
+		created: payHolding.created,
 		customer: payHolding.customer,
 		customer_email: payHolding.email,
 		subscription: payHolding.status === 'paid'
@@ -578,6 +588,7 @@ function createStripeSession(requestText) {
 		subscription: `sub_examples_${checkoutId}`,
 		email: sessionForm['customer_email'] ?? creditedCustomer?.email ?? null,
 		status: 'open',
+		created: Math.floor(Date.now() / 1000),
 		amount: (
 			Number(sessionForm[`${pricePrefix}[unit_amount]`]) / 100
 		).toFixed(2),
@@ -677,6 +688,56 @@ function answerStripeInvoices(requestQuery) {
 	};
 }
 
+/** Stripe's sessions list, filtered on `created[gte]` and `customer`. */
+function listStripeSessions(requestQuery) {
+	const listParams = new URLSearchParams(requestQuery);
+	const createdSince = Number(listParams.get('created[gte]') ?? 0);
+	const listedCustomer = listParams.get('customer');
+
+	return {
+		code: 200,
+		body: {
+			object: 'list',
+			url: '/v1/checkout/sessions',
+			has_more: false,
+			data: [...payHoldings.values()]
+				.filter((payHolding) => {
+					return payHolding.provider === 'stripe'
+						&& payHolding.created >= createdSince
+						&& (listedCustomer === null
+							|| payHolding.customer === listedCustomer);
+				})
+				.map(composeStripeSession),
+		},
+	};
+}
+
+/** Stripe expires only an open session, and answers 400 for any other. */
+function expireStripeSession(sessionId) {
+	const payHolding = payHoldings.get(sessionId);
+
+	if (payHolding === undefined) {
+		return STRIPE_NOT_FOUND;
+	}
+
+	if (payHolding.status !== 'open') {
+		return {
+			code: 400,
+			body: {
+				error: {
+					type: 'invalid_request_error',
+					message: `Session ${JSON.stringify(sessionId)} is not open:`
+						+ ` ${JSON.stringify(payHolding.status)}`,
+				},
+			},
+		};
+	}
+
+	payHolding.status = 'expired';
+
+	return { code: 200, body: composeStripeSession(payHolding) };
+}
+
 function answerStripe(requestMethod, requestPath, requestQuery, requestText) {
 	if (requestMethod === 'POST' && requestPath === '/v1/checkout/sessions') {
 		return createStripeSession(requestText);
@@ -688,6 +749,17 @@ function answerStripe(requestMethod, requestPath, requestQuery, requestText) {
 
 	if (requestMethod === 'GET' && requestPath === '/v1/invoices') {
 		return answerStripeInvoices(requestQuery);
+	}
+
+	if (requestMethod === 'GET' && requestPath === '/v1/checkout/sessions') {
+		return listStripeSessions(requestQuery);
+	}
+
+	const expireMatch = /^\/v1\/checkout\/sessions\/(\w+)\/expire$/
+		.exec(requestPath);
+
+	if (requestMethod === 'POST' && expireMatch !== null) {
+		return expireStripeSession(expireMatch[1]);
 	}
 
 	const sessionMatch = /^\/v1\/checkout\/sessions\/(\w+)$/.exec(requestPath);
