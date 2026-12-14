@@ -526,6 +526,10 @@ export const UNPAID_ACTIVATION_LINE = 'The payment was not completed.';
 export const SLOW_ACTIVATION_LINE = 'Your payment is still being processed.'
 	+ ' Refresh this page in a few minutes.';
 
+export const SLOW_ACCESS_LINE = 'Your payment went through and your'
+	+ ' subscription is active. Access is taking longer than usual: you can'
+	+ ' close this window, it will turn on by itself within a few minutes.';
+
 /** About 30 s of polls for the subscription to turn active. */
 export const ACTIVATION_TRIES_MAX = 20;
 
@@ -534,10 +538,14 @@ export type ActivationFailure = {
 	message: string;
 };
 
-/** How many of the three steps are done, and the current one's failure. */
+/**
+ * How many of the three steps are done, and the current one's failure. A wait
+ * notice tells a late access, still polled.
+ */
 export type ActivationProgress = {
 	doneSteps: number;
 	failure: ActivationFailure | null;
+	waitNotice?: string;
 };
 
 const UNPAID_CHECKOUT_STATUSES = ['expired', 'canceled'];
@@ -583,15 +591,22 @@ export function readMineProgress(
 	};
 }
 
-/** Out of tries before the subscription shows active: the slow failure. */
+/**
+ * Out of tries before the subscription shows active: the slow failure. Active
+ * with no access yet: a wait notice, the polls going on until it turns on.
+ */
 export function readTriedProgress(
 	activationProgress: ActivationProgress,
 	activationTries: number,
 ): ActivationProgress {
 	if (activationProgress.failure !== null
-		|| activationProgress.doneSteps >= 2
+		|| activationProgress.doneSteps >= 3
 		|| activationTries < ACTIVATION_TRIES_MAX) {
 		return activationProgress;
+	}
+
+	if (activationProgress.doneSteps === 2) {
+		return { doneSteps: 2, failure: null, waitNotice: SLOW_ACCESS_LINE };
 	}
 
 	return {
@@ -631,6 +646,14 @@ export function isActivationFinished(
 ): boolean {
 	return activationProgress.failure !== null
 		|| activationProgress.doneSteps === ACTIVATION_STEP_LABELS.length;
+}
+
+/** A finished activation, or a late access the payer may leave to turn on. */
+export function isActivationClosable(
+	activationProgress: ActivationProgress,
+): boolean {
+	return isActivationFinished(activationProgress)
+		|| activationProgress.waitNotice !== undefined;
 }
 
 const PROVIDER_LABELS: Record<string, string> = {

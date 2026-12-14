@@ -19,6 +19,7 @@ import {
 	isManaged,
 	groupPlanCards,
 	hasNoRenewingSubscription,
+	isActivationClosable,
 	isActivationFinished,
 	isUnlockedPlan,
 	type MineSubscription,
@@ -1382,6 +1383,14 @@ onUnmounted(() => {
               {{ activationProgress.failure.message }}
             </span>
           </v-notice>
+          <v-notice
+            v-if="activationProgress.waitNotice !== undefined"
+            type="info"
+          >
+            <span class="examples-activation-wait">
+              {{ activationProgress.waitNotice }}
+            </span>
+          </v-notice>
         </v-card-text>
         <v-card-actions v-if="activationCheckout !== null">
           <template v-if="activationProgress.failure?.kind === 'unpaid'">
@@ -1418,7 +1427,7 @@ onUnmounted(() => {
           </v-button>
           <v-button
             secondary
-            :disabled="!isActivationFinished(activationProgress)"
+            :disabled="!isActivationClosable(activationProgress)"
             @click="closeActivation"
           >
             Close
