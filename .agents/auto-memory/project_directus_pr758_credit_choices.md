@@ -69,6 +69,24 @@ jean's picks on the #758 credit choices, 2026-12-08: 15 A, 17 C, 18 A, 19 B, 20 
   `exclusive_group` m2o dropdown sets `enableCreate: false`, since the PATCH filter
   refuses a nested group create (400). Rejected: the hook creating the nested group.
 
+- **2026-12-14, autoreview e A (round 23), done in ec6463cf28:** a checkout that
+  finds a `complete` Stripe session on the pending row it replaces queues that
+  row's sync and refuses 400 "Invalid payload. Pending subscription N is paid and
+  being activated: wait for it to finish before changing your subscriptions.";
+  it expires and creates nothing. Why queue: Stripe pending rows have no
+  reconcile sweep, a lost webhook would leave the row pending for good.
+- **2026-12-14, autoreview h A (round 23), done in ec6463cf28:** a pending-row
+  insert losing the race on the partial unique index answers 400 "Checkout of
+  subscription N is already in progress: pay it, or check out again to replace
+  it" (`refuseCheckoutInProgress`). Rejected: "wait for sub N" (N is unpaid,
+  waiting never ends). Unit test only: the race can't be played in blackbox.
+- **2026-12-14, autoreview 1 A (round 24), done in 652e76ce77 + 561d757dea:** a
+  resume meeting a paid Stripe page of the checkout taking its credit answers
+  409 `CREDIT_TAKEN_RESUME` "Pending subscription 245 takes the credit of
+  subscription 244", queues that row's sync after the rollback, expires nothing,
+  makes no provider write. Rejected: C, refusing any resume while a checkout is
+  pending (undoes 3 A, blocks the resume 24 h, for good if the webhook is lost).
+
 **Why:** reviewers re-raise these; they are settled.
 **How to apply:** read before reviewing #758 or proposing credit changes; don't
 re-propose a per-group credit filter.
