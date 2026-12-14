@@ -812,6 +812,9 @@ describe('syncSubscription', () => {
 			},
 		]);
 
+		await database('subscription_managers')
+			.insert({ subscription: 1, user: 'user-1' });
+
 		await syncSubscription({
 			creditTimeUnit: 'day',
 			trx: database,
