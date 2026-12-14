@@ -54,4 +54,5 @@ Full hooks for this area. The routing keys live in `../MEMORY.md`.
 - [Large `_or` filter = planning time](../project_directus_or_filter_planning_time.md) — pgss hides it, `EXPLAIN (GENERIC_PLAN)`; `values`/`unnest` rewrites exact and flat (fork #735)
 - [#746 multi-role design](../project_directus_issue746_multi_role.md) — $CURRENT_ROLE dropped, $CURRENT_MEMBER_ROLES = stored m2m rows, migration _eq→_in rewrite; union facts; open D1-D8
 - [Redis limiters share rlflx:<ip>](../project_directus_rate_limiter_redis_prefix_collision.md) — every RATE_LIMITER_* needs its own default key prefix; auth got rlflx-auth, registration rlflx-registration (67 A)
+- [SSO return path needs allow-list](../project_directus_sso_return_path_needs_allow_list.md) — a new return path = env change on every env incl. Railway; reuse /login, fix the guard (864.4)
 - [GraphQL nests a relation as { id }](../project_directus_graphql_nests_relation_as_id.md) — null-prototype `{ id }` defeats raw `user` compares/typeof; use readWrittenUserId(s) (fork #772, 189 A)
