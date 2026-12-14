@@ -79,7 +79,7 @@ const DURATION_HINTS_MS: Record<string, number> = {
 	// before it: 250 of beneficiary-invites' 355 s. The three that split the
 	// lifecycle feature take its scenarios' sum plus 32 s, the mean boot.
 	'/tests/db/routes/system/subscription-provider-events.test.ts': 232_000,
-	'/tests/db/routes/system/subscription-seats-and-stripe.test.ts': 215_000,
+	'/tests/db/routes/system/subscription-seats-stripe-and-plans.test.ts': 215_000,
 	'/tests/db/routes/system/subscription-cancel-resume.test.ts': 209_000,
 	'/tests/db/routes/system/subscription-beneficiary-invites.test.ts': 104_000,
 	'/tests/db/routes/system/subscription-checkout.test.ts': 58_000,
