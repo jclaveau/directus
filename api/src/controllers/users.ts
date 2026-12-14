@@ -636,8 +636,10 @@ router.post(
 	respond,
 );
 
+// 199 A: each OTP guess spends the login budget
 router.post(
 	'/me/tfa/disable',
+	checkAuthRateLimit,
 	asyncHandler(async (req, _res, next) => {
 		if (!req.accountability?.user) {
 			throw new InvalidCredentialsError();
