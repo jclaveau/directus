@@ -87,6 +87,32 @@ jean's picks on the #758 credit choices, 2026-12-08: 15 A, 17 C, 18 A, 19 B, 20 
   makes no provider write. Rejected: C, refusing any resume while a checkout is
   pending (undoes 3 A, blocks the resume 24 h, for good if the webhook is lost).
 
+- **2026-12-14, autoreview-2 Pay (round 25), done in a7a2e5ba98:** the in-page
+  Stripe Pay button stays disabled until the card form is ready and while a
+  payment runs.
+- **2026-12-14, autoreview-2 1 A (round 25), done in c210eb7f25:** a Stripe
+  invoice stores `amount_due` (what the card paid), not `total`: `total` counts
+  the balance credit the row already received, so price 0.10 with 0.07 of
+  balance stored 0.10 and the credit came off twice. Stores 0.03 now.
+- **2026-12-14, autoreview-2 2 A (round 25), done in 25aa5f3f83 + 455e6fd5ff +
+  5356c0df17:** while no Mollie charge is paid, the period starts at the
+  checkout's paid `sequenceType: first` payment (fallback: one interval before
+  the next charge; a resume keeps the old start). A Mollie preview whose credit
+  pays whole periods returns `due_today_note` "Your credit pays 2 periods, yet
+  Mollie charges a first payment today: it sets up the payment mandate Mollie
+  needs to take the later payments.", shown in the module's preview dialog.
+- **2026-12-14, autoreview-2 3 B (round 25), done in efec0beffd:** after 20 polls
+  with the row active but no access, the activation dialog keeps polling,
+  "Access granted" stays current, shows "Your payment went through and your
+  subscription is active. Access is taking longer than usual: you can close this
+  window, it will turn on by itself within a few minutes." and enables Close
+  (`isActivationClosable`).
+- **2026-12-14, autoreview-2 4 A (round 25), done in d8ad48a9a6:**
+  `SUBSCRIPTIONS_EXAMPLES_FAKE_PROVIDERS` next to a live Stripe or Mollie key
+  logs the refusal naming the variable and `process.exit(1)` from the endpoint
+  register, so the boot exits with or without `EXTENSIONS_MUST_LOAD` (a throw
+  there is only logged).
+
 **Why:** reviewers re-raise these; they are settled.
 **How to apply:** read before reviewing #758 or proposing credit changes; don't
 re-propose a per-group credit filter.
