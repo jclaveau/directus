@@ -18,6 +18,7 @@ describe('bundle api', () => {
 				vars: {
 					SUBSCRIPTIONS_EXAMPLES_FAKE_PROVIDERS: { type: 'boolean' },
 					SUBSCRIPTIONS_EXAMPLES_PROVIDERS_PORT: { type: 'number' },
+					SUBSCRIPTIONS_EXAMPLES_REAL_PROVIDERS: { type: 'boolean' },
 				},
 			}),
 		);
