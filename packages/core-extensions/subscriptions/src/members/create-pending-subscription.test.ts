@@ -8,6 +8,9 @@ import {
 } from '../migrations/add-exclusive-group-table.js';
 import { addExclusiveGroups } from '../migrations/add-exclusive-groups.js';
 import {
+	addPendingCheckoutIndex,
+} from '../migrations/add-pending-checkout-index.js';
+import {
 	createSubscriptionTables,
 } from '../migrations/create-subscription-tables.js';
 import {
@@ -310,6 +313,53 @@ describe('createPendingSubscription of a plan in no group', () => {
 			checkoutColumns: { payer: 'user-1', custom_amount: null },
 		})).rejects.toThrow(new InvalidPayloadError({
 			reason: 'Subscription 1 of the payer already runs plan "monthly"',
+		}));
+
+		expect(await database('subscriptions').select('id')).toEqual([{ id: 1 }]);
+	});
+
+	test(oneLine`
+		refuses a checkout of another plan whose concurrent one stored the
+		payer's pending row past its first read
+	`, async () => {
+		await addPendingCheckoutIndex.config.up(database);
+
+		await database('subscription_plans').insert([
+			{
+				code: 'monthly',
+				name: 'Monthly',
+				policy: 'policy-1',
+				amount: 10,
+				currency: 'EUR',
+				interval: '{"months":1}',
+			},
+			{
+				code: 'yearly',
+				name: 'Yearly',
+				policy: 'policy-1',
+				amount: 100,
+				currency: 'EUR',
+				interval: '{"months":12}',
+			},
+		]);
+
+		await database('subscriptions').insert({
+			plan: 1,
+			provider: 'stripe',
+			payer: 'user-1',
+			status: 'pending',
+			date_created: new Date('2026-11-01T00:00:00Z'),
+			date_updated: new Date('2026-11-01T00:00:00Z'),
+			cancel_at_period_end: false,
+		});
+
+		await expect(createPendingSubscription(database, {
+			plan: 2,
+			provider: 'stripe',
+			checkoutColumns: { payer: 'user-1', custom_amount: null },
+		})).rejects.toThrow(new InvalidPayloadError({
+			reason: 'Checkout of subscription 1 is already in progress: pay it, or'
+				+ ' check out again to replace it',
 		}));
 
 		expect(await database('subscriptions').select('id')).toEqual([{ id: 1 }]);

@@ -1,3 +1,4 @@
+import { InvalidPayloadError } from '@directus/errors';
 import type { Knex } from 'knex';
 import { findProvider } from '../providers/create-providers.js';
 import type { SubscriptionProviders } from '../providers/types.js';
@@ -17,25 +18,38 @@ export function selectPendingCheckout(trx: Knex) {
 		.whereNull('provider_subscription_id');
 }
 
+/** One pending row per payer: a checkout stored meanwhile wins the race. */
+export function refuseCheckoutInProgress(pendingId: number): never {
+	throw new InvalidPayloadError({
+		reason: `Checkout of subscription ${JSON.stringify(pendingId)} is already`
+			+ ' in progress: pay it, or check out again to replace it',
+	});
+}
+
 /**
  * Stripe expires the row's page, so it takes no payment for a row about to
  * expire. Mollie can't close a first payment: one paid late is refunded by the
- * sync.
+ * sync. Resolves to the resource id of the subscription a page already paid
+ * for the row started, expiring nothing then, or null.
  */
 export async function expireCheckoutPage(
 	enabledProviders: SubscriptionProviders,
 	pendingCheckout: PendingCheckout,
-): Promise<void> {
+): Promise<string | null> {
 	const subscriptionProvider = findProvider(
 		enabledProviders,
 		pendingCheckout.provider,
 	);
 
-	await subscriptionProvider.expireOpenCheckout?.({
+	const paidSubscription = await subscriptionProvider.expireOpenCheckout?.({
 		directusSubscription: pendingCheckout.id,
 		customerId: pendingCheckout.provider_customer_id,
 		createdAt: new Date(pendingCheckout.date_created),
-	});
+	}) ?? null;
+
+	return paidSubscription === null
+		? null
+		: subscriptionProvider.composeResourceId(paidSubscription);
 }
 
 /**

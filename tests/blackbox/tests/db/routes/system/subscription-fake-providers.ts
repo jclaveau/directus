@@ -43,7 +43,14 @@ type StripeSession = {
 	session: string;
 	directus_subscription: string;
 	status: string;
+	/** Set once the session is paid, as Stripe's. */
+	subscription?: string;
+	customer?: string;
 };
+
+export type PaidStripeSession = Required<
+	Pick<StripeSession, 'session' | 'subscription' | 'customer'>
+>;
 
 export type ReceivedWrite = {
 	method: string;
@@ -479,6 +486,8 @@ export async function startFakeProviders() {
 			object: 'checkout.session',
 			url: `https://checkout.stripe.com/c/pay/${stripeSession.session}`,
 			status: stripeSession.status,
+			subscription: stripeSession.subscription ?? null,
+			customer: stripeSession.customer ?? null,
 			metadata: { directus_subscription: stripeSession.directus_subscription },
 		};
 	}
@@ -552,17 +561,13 @@ export async function startFakeProviders() {
 			return createStripeSession(requestBody as string | null);
 		}
 
-		// The open pages a next checkout expires, its row's among them.
+		// The pages a next checkout expires, or finds paid, its row's among them.
 		if (requestPath === '/v1/checkout/sessions' && requestMethod === 'GET') {
 			return {
 				code: 200,
 				body: {
 					object: 'list',
-					data: [...stripeSessions.values()]
-						.filter((stripeSession) => {
-							return stripeSession.status === 'open';
-						})
-						.map(composeStripeSession),
+					data: [...stripeSessions.values()].map(composeStripeSession),
 					has_more: false,
 					url: '/v1/checkout/sessions',
 				},
@@ -758,6 +763,18 @@ export async function startFakeProviders() {
 			}
 
 			expiredSession.status = 'expired';
+		},
+		payStripeSession(paidSession: PaidStripeSession) {
+			const stripeSession = stripeSessions.get(paidSession.session);
+
+			if (stripeSession === undefined) {
+				throw new Error(
+					`The fake Stripe holds no checkout session`
+					+ ` ${JSON.stringify(paidSession.session)}`,
+				);
+			}
+
+			Object.assign(stripeSession, paidSession, { status: 'complete' });
 		},
 		forgetSubscription(subscriptionId: string) {
 			forgottenSubscriptions.add(subscriptionId);

@@ -12,6 +12,7 @@ import type {
 	BillingInterval,
 	ProviderBilling,
 	ProviderInvoice,
+	ProviderSubscriptionIds,
 	SubscriptionProvider,
 } from './types.js';
 
@@ -233,16 +234,17 @@ export function createStripeProvider(
 		},
 
 		/**
-		 * Stripe lists no session by metadata: the open ones since the row, of
-		 * its credited customer when it has one, are read for it.
+		 * Stripe lists no session by metadata: the sessions since the row, of
+		 * its credited customer when it has one, are read for it. A paid one
+		 * leaves the others open: the row is about to start.
 		 */
 		async expireOpenCheckout({ directusSubscription, customerId, createdAt }) {
 			const openSessionIds: string[] = [];
+			let paidSession: Stripe.Checkout.Session | undefined;
 
 			try {
 				for await (const checkoutSession of stripeClient.checkout.sessions
 					.list({
-						status: 'open',
 						created: {
 							gte: Math.floor(createdAt.getTime() / 1000)
 								- CHECKOUT_CLOCK_SKEW_S,
@@ -253,8 +255,16 @@ export function createStripeProvider(
 						limit: 100,
 					})) {
 					if (readDirectusSubscription(checkoutSession.metadata)
-						=== directusSubscription) {
+						!== directusSubscription) {
+						continue;
+					}
+
+					if (checkoutSession.status === 'open') {
 						openSessionIds.push(checkoutSession.id);
+					}
+
+					if (checkoutSession.status === 'complete') {
+						paidSession = checkoutSession;
 					}
 				}
 			}
@@ -262,11 +272,17 @@ export function createStripeProvider(
 				raiseStripeUnavailable(listError);
 			}
 
+			if (paidSession !== undefined) {
+				return readPaidSessionIds(paidSession);
+			}
+
 			for (const openSessionId of openSessionIds) {
 				await stripeClient.checkout.sessions
 					.expire(openSessionId)
 					.catch(raiseStripeUnavailable);
 			}
+
+			return null;
 		},
 
 		async startPaidCheckout({ paymentId }) {
@@ -523,4 +539,21 @@ async function createCreditedCustomer(
 		.catch(raiseStripeUnavailable);
 
 	return stripeCustomer.id;
+}
+
+/** A subscription-mode session, once paid, names its subscription. */
+function readPaidSessionIds(
+	paidSession: Stripe.Checkout.Session,
+): ProviderSubscriptionIds {
+	const { subscription, customer } = paidSession;
+
+	if (typeof subscription !== 'string' || typeof customer !== 'string') {
+		throw new Error(
+			`Stripe checkout session ${JSON.stringify(paidSession.id)} is paid but`
+			+ ` names subscription ${JSON.stringify(subscription)} of customer`
+			+ ` ${JSON.stringify(customer)}`,
+		);
+	}
+
+	return { subscriptionId: subscription, customerId: customer };
 }

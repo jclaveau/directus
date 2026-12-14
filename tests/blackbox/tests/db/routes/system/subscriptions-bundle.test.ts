@@ -29,6 +29,7 @@ import {
 	startFakeProviders,
 	type MollieHolding,
 	type MollieMandate,
+	type PaidStripeSession,
 	type ReceivedWrite,
 	type StripeHolding,
 } from './subscription-fake-providers';
@@ -433,6 +434,12 @@ describe.each(vendors)('%s', (vendor) => {
 	function holdStripeSubscription(columnsTable: ColumnValueRow[]) {
 		fakeProviders.holdAtStripe(
 			parseGherkinTable<StripeHolding>([readColumnRow(columnsTable)])[0]!,
+		);
+	}
+
+	function payStripeSession(columnsTable: ColumnValueRow[]) {
+		fakeProviders.payStripeSession(
+			parseGherkinTable<PaidStripeSession>([readColumnRow(columnsTable)])[0]!,
 		);
 	}
 
@@ -1224,6 +1231,7 @@ describe.each(vendors)('%s', (vendor) => {
 		[/^Mollie holds this mandate:$/, holdMandate],
 		[/^Mollie holds this first payment:$/, holdFirstPayment],
 		[/^Stripe holds this subscription:$/, holdStripeSubscription],
+		[/^Stripe holds this paid checkout session:$/, payStripeSession],
 		[/^the provider holds this subscription:$/, holdProviderSubscription],
 		[
 			/^(?:Mollie|Stripe|the provider) no longer holds subscription (\S+)$/,

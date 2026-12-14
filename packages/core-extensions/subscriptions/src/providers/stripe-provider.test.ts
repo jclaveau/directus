@@ -1008,22 +1008,28 @@ describe('expireOpenCheckout', () => {
 		const stripeClient = new Stripe('sk_test_1');
 
 		vi.spyOn(stripeClient.checkout.sessions, 'list').mockReturnValue([
-			{ id: 'cs_1', metadata: { directus_subscription: '5' } },
-			{ id: 'cs_2', metadata: { directus_subscription: '6' } },
-			{ id: 'cs_3', metadata: { directus_subscription: '5' } },
+			{ id: 'cs_1', status: 'open', metadata: { directus_subscription: '5' } },
+			{ id: 'cs_2', status: 'open', metadata: { directus_subscription: '6' } },
+			{ id: 'cs_3', status: 'open', metadata: { directus_subscription: '5' } },
+			{
+				id: 'cs_4',
+				status: 'expired',
+				metadata: { directus_subscription: '5' },
+			},
 		] as never);
 
 		vi.spyOn(stripeClient.checkout.sessions, 'expire')
 			.mockResolvedValue({} as never);
 
-		await createStripeProvider(stripeClient, 'whsec_1').expireOpenCheckout?.({
-			directusSubscription: 5,
-			customerId: 'cus_5',
-			createdAt: new Date('2026-11-04T00:00:00Z'),
-		});
+		await expect(createStripeProvider(stripeClient, 'whsec_1')
+			.expireOpenCheckout?.({
+				directusSubscription: 5,
+				customerId: 'cus_5',
+				createdAt: new Date('2026-11-04T00:00:00Z'),
+			}))
+			.resolves.toBeNull();
 
 		expect(stripeClient.checkout.sessions.list).toHaveBeenCalledWith({
-			status: 'open',
 			created: { gte: 1_793_750_100 },
 			customer: 'cus_5',
 			limit: 100,
@@ -1046,10 +1052,62 @@ describe('expireOpenCheckout', () => {
 		});
 
 		expect(stripeClient.checkout.sessions.list).toHaveBeenCalledWith({
-			status: 'open',
 			created: { gte: 1_793_750_100 },
 			limit: 100,
 		});
+	});
+
+	test(oneLine`
+		resolves to the subscription a paid session of the row started, expiring
+		none
+	`, async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.checkout.sessions, 'list').mockReturnValue([
+			{ id: 'cs_1', status: 'open', metadata: { directus_subscription: '5' } },
+			{
+				id: 'cs_2',
+				status: 'complete',
+				subscription: 'sub_2',
+				customer: 'cus_2',
+				metadata: { directus_subscription: '5' },
+			},
+		] as never);
+
+		vi.spyOn(stripeClient.checkout.sessions, 'expire');
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1')
+			.expireOpenCheckout?.({
+				directusSubscription: 5,
+				customerId: null,
+				createdAt: new Date('2026-11-04T00:00:00Z'),
+			}))
+			.resolves.toEqual({ subscriptionId: 'sub_2', customerId: 'cus_2' });
+
+		expect(stripeClient.checkout.sessions.expire).not.toHaveBeenCalled();
+	});
+
+	test('refuses a paid session naming no subscription', async () => {
+		const stripeClient = new Stripe('sk_test_1');
+
+		vi.spyOn(stripeClient.checkout.sessions, 'list').mockReturnValue([
+			{
+				id: 'cs_2',
+				status: 'complete',
+				subscription: null,
+				customer: 'cus_2',
+				metadata: { directus_subscription: '5' },
+			},
+		] as never);
+
+		await expect(createStripeProvider(stripeClient, 'whsec_1')
+			.expireOpenCheckout?.({
+				directusSubscription: 5,
+				customerId: null,
+				createdAt: new Date('2026-11-04T00:00:00Z'),
+			}))
+			.rejects.toThrow(new Error('Stripe checkout session "cs_2" is paid but'
+				+ ' names subscription null of customer "cus_2"'));
 	});
 
 	test('answers 503 when the list fails', async () => {
@@ -1078,7 +1136,7 @@ describe('expireOpenCheckout', () => {
 		const stripeClient = new Stripe('sk_test_1');
 
 		vi.spyOn(stripeClient.checkout.sessions, 'list').mockReturnValue([
-			{ id: 'cs_1', metadata: { directus_subscription: '5' } },
+			{ id: 'cs_1', status: 'open', metadata: { directus_subscription: '5' } },
 		] as never);
 
 		vi.spyOn(stripeClient.checkout.sessions, 'expire').mockRejectedValue(

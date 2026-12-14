@@ -140,9 +140,13 @@ export interface SubscriptionProvider {
 	): Promise<string | null>;
 	/**
 	 * Stripe: expires the row's open checkout pages, so none takes a payment
-	 * once the row expired. Mollie can't close a first payment: none.
+	 * once the row expired. Mollie can't close a first payment: none. Resolves
+	 * to the subscription a page already paid for the row started, expiring
+	 * nothing then, or null.
 	 */
-	expireOpenCheckout?(openCheckout: OpenCheckout): Promise<void>;
+	expireOpenCheckout?(
+		openCheckout: OpenCheckout,
+	): Promise<ProviderSubscriptionIds | null>;
 	/**
 	 * Mollie: refunds in full the first payment of a row expired before it was
 	 * paid. Resolves to false when it was already refunded.

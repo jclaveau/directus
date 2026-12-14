@@ -1,5 +1,9 @@
 import { InvalidPayloadError } from '@directus/errors';
 import type { Knex } from 'knex';
+import {
+	refuseCheckoutInProgress,
+	selectPendingCheckout,
+} from './expire-pending-checkout.js';
 import { refuseSecondRunningRow } from './refuse-running-row.js';
 
 export type PendingSubscriptionCreate = {
@@ -17,7 +21,8 @@ export type PendingSubscriptionCreate = {
  * `directus_subscription`: its first sync binds the provider's ids to it. The
  * caller adds its managers and beneficiaries. A concurrent checkout in the
  * payer's group, or of the plan in no group, past the first read, hits an index
- * of running rows: the savepoint keeps the transaction usable to read it again.
+ * of running rows, or a concurrent checkout of the payer the index of pending
+ * rows: the savepoint keeps the transaction usable to read it again.
  */
 export async function createPendingSubscription(
 	trx: Knex,
@@ -79,7 +84,26 @@ export async function createPendingSubscription(
 			await refuseSecondRunningRow(trx, runningRowCheck);
 		}
 
+		if (checkoutColumns !== undefined) {
+			await refuseStoredCheckout(trx, checkoutColumns.payer);
+		}
+
 		throw insertError;
+	}
+}
+
+/** The insert rolled back: a pending row of the payer is the other one's. */
+async function refuseStoredCheckout(
+	trx: Knex,
+	payerId: string,
+): Promise<void> {
+	const storedCheckout = await selectPendingCheckout(trx)
+		.where('payer', payerId)
+		.orderBy('id')
+		.first();
+
+	if (storedCheckout !== undefined) {
+		refuseCheckoutInProgress(storedCheckout.id);
 	}
 }
 

@@ -133,9 +133,9 @@ describe('expirePendingCheckout', () => {
 
 describe('expireCheckoutPage', () => {
 	test('asks the row\'s provider to expire its open page', async () => {
-		const expireOpenCheckout = vi.fn();
+		const expireOpenCheckout = vi.fn().mockResolvedValue(null);
 
-		await expireCheckoutPage(
+		await expect(expireCheckoutPage(
 			new Map([
 				['stripe', { expireOpenCheckout } as unknown as SubscriptionProvider],
 			]),
@@ -145,7 +145,7 @@ describe('expireCheckoutPage', () => {
 				provider_customer_id: 'cus_7',
 				date_created: 1_793_750_400_000,
 			},
-		);
+		)).resolves.toBeNull();
 
 		expect(expireOpenCheckout).toHaveBeenCalledWith({
 			directusSubscription: 7,
@@ -163,6 +163,33 @@ describe('expireCheckoutPage', () => {
 				provider_customer_id: null,
 				date_created: 1_793_750_400_000,
 			},
-		)).resolves.toBeUndefined();
+		)).resolves.toBeNull();
+	});
+
+	test('resolves to the resource id of the subscription a page paid', async () => {
+		const composeResourceId = vi.fn().mockReturnValue('sub_7');
+
+		await expect(expireCheckoutPage(
+			new Map([
+				['stripe', {
+					expireOpenCheckout: vi.fn().mockResolvedValue({
+						subscriptionId: 'sub_7',
+						customerId: 'cus_7',
+					}),
+					composeResourceId,
+				} as unknown as SubscriptionProvider],
+			]),
+			{
+				id: 7,
+				provider: 'stripe',
+				provider_customer_id: null,
+				date_created: 1_793_750_400_000,
+			},
+		)).resolves.toBe('sub_7');
+
+		expect(composeResourceId).toHaveBeenCalledWith({
+			subscriptionId: 'sub_7',
+			customerId: 'cus_7',
+		});
 	});
 });

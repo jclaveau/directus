@@ -396,6 +396,87 @@ Feature: A user checks out a plan, paying its price or more
       |                                   |       status: pending        |
       |                                   |       custom_amount: "12.00" |
 
+  Scenario: a checkout waits while the paid page of the pending subscription activates
+    Given the rows of directus_policies:
+      | id          | name         |
+      | <policy230> | Checkout 230 |
+    And the rows of directus_users:
+      | id          | email                 | token           |
+      | <payer_230> | payer-230@example.com | payer-230-token |
+    And the rows of subscription_plans:
+      | id  | code   | name | policy      | amount | currency | interval     | status |
+      | 230 | pro230 | Pro  | <policy230> | 9.90   | EUR      | {"months":1} | active |
+    When these requests get these responses:
+      | request                         | response                      |
+      | as: payer-230-token             | code: 200                     |+
+      | method: POST                    | body:                         |
+      | path: /subscriptions/checkout   |   data:                       |
+      | payload:                        |     subscription: <replaced>  |
+      |   plan: pro230                  |     url: >-                   |
+      |   provider: stripe              |       <stripe_page><replaced> |
+      |   redirect_url: >-              |                               |
+      |     https://shop.example.com/ok |                               |
+    Then the providers eventually received these writes:
+      | write                                      |
+      | method: POST                               |+
+      | path: /v1/checkout/sessions                |
+      | body:                                      |
+      |   mode: subscription                       |
+      |   customer_email: payer-230@example.com    |
+      |   line_items:                              |
+      |     - quantity: 1                          |
+      |       price_data:                          |
+      |         currency: eur                      |
+      |         unit_amount: 990                   |
+      |         recurring:                         |
+      |           interval: month                  |
+      |           interval_count: 1                |
+      |         product_data:                      |
+      |           name: Pro                        |
+      |   subscription_data:                       |
+      |     metadata:                              |
+      |       directus_subscription: <replaced>    |
+      |   metadata:                                |
+      |     directus_subscription: <replaced>      |
+      |   success_url: https://shop.example.com/ok |
+      |   cancel_url: https://shop.example.com/ok  |
+    When Stripe holds this paid checkout session:
+      | column       | value                  |
+      | session      | cs_checkout_<replaced> |
+      | subscription | sub_checkout_230       |
+      | customer     | cus_checkout_230       |
+    And Stripe holds this subscription:
+      | column                | value            |
+      | subscription          | sub_checkout_230 |
+      | customer              | cus_checkout_230 |
+      | directus_subscription | <replaced>       |
+      | status                | active           |
+    Then these requests get these responses:
+      | request                         | response                                |
+      | as: payer-230-token             | code: 400                               |+
+      | method: POST                    | body:                                   |
+      | path: /subscriptions/checkout   |   errors:                               |
+      | payload:                        |     - message: >-                       |
+      |   plan: pro230                  |         Invalid payload. Pending        |
+      |   provider: stripe              |         subscription <replaced> is paid |
+      |   redirect_url: >-              |         and being activated: wait for   |
+      |     https://shop.example.com/ok |         it to finish before changing    |
+      |                                 |         your subscriptions.             |
+      |                                 |       extensions:                       |
+      |                                 |         code: INVALID_PAYLOAD           |
+    And the providers received no write
+    And subscription sub_checkout_230 is eventually stored:
+      | status | cancel_at_period_end |
+      | active | false                |
+    And these requests get these responses:
+      | request                           | response                 |
+      | method: GET                       | code: 200                |+
+      | path: /items/subscriptions        | body:                    |
+      | query:                            |   data:                  |
+      |   fields: id,status               |     - id: <replaced>     |
+      |   filter[payer][_eq]: <payer_230> |       status: active     |
+      |   sort: id                        |                          |
+
   Scenario: a paid Mollie first payment starts the subscription at the amount sold
     Given the rows of directus_policies:
       | id          | name         |

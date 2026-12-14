@@ -5,6 +5,7 @@ import type {
 	SubscriptionProvider,
 	SubscriptionProviders,
 } from '../providers/types.js';
+import { enqueueSync } from '../queue/sync-queue.js';
 import { readPlanInterval } from '../sync/sync-subscription.js';
 import { addBeneficiary } from './add-beneficiary.js';
 import { addManager } from './add-manager.js';
@@ -13,6 +14,7 @@ import {
 	expireCheckoutPage,
 	expirePendingCheckout,
 	type PendingCheckout,
+	refuseCheckoutInProgress,
 	selectPendingCheckout,
 } from './expire-pending-checkout.js';
 import { readCreditRefunds } from './read-credit-refunds.js';
@@ -115,7 +117,24 @@ export async function createCheckout({
 		.orderBy('id');
 
 	for (const replacedCheckout of replacedCheckouts) {
-		await expireCheckoutPage(enabledProviders, replacedCheckout);
+		const paidResourceId = await expireCheckoutPage(
+			enabledProviders,
+			replacedCheckout,
+		);
+
+		// Its webhook may never come: no sweep finds a Stripe row's payment.
+		if (paidResourceId !== null) {
+			await enqueueSync(database, {
+				provider: replacedCheckout.provider,
+				resourceId: paidResourceId,
+			});
+
+			throw new InvalidPayloadError({
+				reason: `Pending subscription ${JSON.stringify(replacedCheckout.id)}`
+					+ ' is paid and being activated: wait for it to finish before'
+					+ ' changing your subscriptions',
+			});
+		}
 	}
 
 	const creditRefunds = await readCreditRefunds(database, {
@@ -421,10 +440,7 @@ async function expireReplacedCheckouts(
 
 	for (const pendingCheckout of pendingCheckouts) {
 		if (!replacedIds.includes(pendingCheckout.id)) {
-			throw new InvalidPayloadError({
-				reason: `Pending subscription ${JSON.stringify(pendingCheckout.id)}`
-					+ ' was opened meanwhile, check out again',
-			});
+			refuseCheckoutInProgress(pendingCheckout.id);
 		}
 
 		await expirePendingCheckout(trx, pendingCheckout.id);

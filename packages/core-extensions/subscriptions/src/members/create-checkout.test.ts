@@ -470,7 +470,8 @@ describe('createCheckout', () => {
 				redirect_url: 'https://shop.example.com/ok',
 			},
 		})).rejects.toThrow(new InvalidPayloadError({
-			reason: 'Pending subscription 2 was opened meanwhile, check out again',
+			reason: 'Checkout of subscription 2 is already in progress: pay it, or'
+				+ ' check out again to replace it',
 		}));
 
 		expect(stripeCheckout).not.toHaveBeenCalled();
@@ -480,6 +481,58 @@ describe('createCheckout', () => {
 				{ id: 1, status: 'expired' },
 				{ id: 2, status: 'pending' },
 			]);
+	});
+
+	test(oneLine`
+		refuses while a paid page of the replaced row awaits its sync, and queues
+		that sync
+	`, async () => {
+		await database('subscriptions').insert({
+			plan: 1,
+			date_created: new Date('2026-11-04T00:00:00Z'),
+			date_updated: new Date('2026-11-04T00:00:00Z'),
+			payer: 'user-1',
+			provider: 'stripe',
+			status: 'pending',
+			cancel_at_period_end: false,
+		});
+
+		const stripeCheckout = vi.fn();
+
+		await expect(createCheckout({
+			creditTimeUnit: 'day',
+			database,
+			enabledProviders: new Map([
+				['stripe', {
+					expireOpenCheckout: vi.fn().mockResolvedValue({
+						subscriptionId: 'sub_1',
+						customerId: 'cus_1',
+					}),
+					composeResourceId: vi.fn().mockReturnValue('sub_1'),
+					createCheckout: stripeCheckout,
+				} as unknown as SubscriptionProvider],
+			]),
+			checkoutUrlAllowList: [new URL('https://shop.example.com/ok')],
+			userId: 'user-1',
+			logger: { warn: vi.fn() },
+			requestBody: {
+				plan: 'pro',
+				provider: 'stripe',
+				redirect_url: 'https://shop.example.com/ok',
+			},
+		})).rejects.toThrow(new InvalidPayloadError({
+			reason: 'Pending subscription 1 is paid and being activated: wait for'
+				+ ' it to finish before changing your subscriptions',
+		}));
+
+		expect(stripeCheckout).not.toHaveBeenCalled();
+
+		expect(await database('subscriptions').select('id', 'status'))
+			.toEqual([{ id: 1, status: 'pending' }]);
+
+		expect(await database('subscription_sync_queue')
+			.select('provider', 'resource_id', 'pending'))
+			.toEqual([{ provider: 'stripe', resource_id: 'sub_1', pending: 1 }]);
 	});
 
 	test.each([
