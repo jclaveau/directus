@@ -17,7 +17,10 @@ import { rerouteProviderApis } from './pay-page/reroute-provider-apis.js';
 
 type EndpointHandler = (
 	router: express.Router,
-	context: { env: Record<string, unknown> },
+	context: {
+		env: Record<string, unknown>;
+		logger?: { error: (message: string) => void };
+	},
 ) => void;
 
 vi.mock('./pay-page/reroute-provider-apis.js', () => {
@@ -427,6 +430,42 @@ describe('subscriptionsExamplesEndpoint without the fake providers', () => {
 			env: { SUBSCRIPTIONS_EXAMPLES_FAKE_PROVIDERS: false },
 		});
 
+		expect(examplesRouter.stack).toEqual([]);
+		expect(rerouteProviderApis).not.toHaveBeenCalled();
+	});
+});
+
+describe('subscriptionsExamplesEndpoint next to a live key', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	test('logs the refusal and exits before the server listens', () => {
+		// process.exit returns never: the stub returns so the test goes on.
+		vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+
+		const loggedError = vi.fn();
+		const examplesRouter = express.Router();
+
+		(subscriptionsExamplesEndpoint.config as unknown as EndpointHandler)(
+			examplesRouter,
+			{
+				env: {
+					SUBSCRIPTIONS_EXAMPLES_FAKE_PROVIDERS: true,
+					SUBSCRIPTIONS_EXAMPLES_PROVIDERS_PORT: 8056,
+					SUBSCRIPTIONS_STRIPE_SECRET_KEY: 'sk_live_218',
+				},
+				logger: { error: loggedError },
+			},
+		);
+
+		expect(loggedError.mock.calls).toEqual([[
+			'"SUBSCRIPTIONS_EXAMPLES_FAKE_PROVIDERS" fakes Stripe and Mollie,'
+			+ ' it refuses to start next to the live key'
+			+ ' "SUBSCRIPTIONS_STRIPE_SECRET_KEY"',
+		]]);
+
+		expect(vi.mocked(process.exit).mock.calls).toEqual([[1]]);
 		expect(examplesRouter.stack).toEqual([]);
 		expect(rerouteProviderApis).not.toHaveBeenCalled();
 	});
