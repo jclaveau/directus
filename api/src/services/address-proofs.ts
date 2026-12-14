@@ -48,7 +48,7 @@ import { readAddressRegistrationOrRefuse, UsersService } from './users.js';
 
 /**
  * The addresses proven by a mailed link or an SSO login: what adds them to an
- * account, verifies them there, or moves them off another one.
+ * account, verifies them there, or takes them back from another one.
  */
 export class AddressProofsService {
 	knex: Knex;
@@ -162,7 +162,7 @@ export class AddressProofsService {
 			await this.refuseRemovedAddress(user, address, mailedAt);
 
 			throw await claimHeldAddress(this, addressRow, {
-				moveTo: user,
+				takeBackTo: user,
 				canRegister: false,
 			});
 		}
@@ -312,7 +312,7 @@ export class AddressProofsService {
 				...addressRow === undefined
 					? []
 					: [{
-						event: 'address_move' as const,
+						event: 'address_take_back' as const,
 						address,
 						from_user: addressRow.user,
 						to_user: createdId,
@@ -331,23 +331,23 @@ export class AddressProofsService {
 	 * @throws ReauthenticationRequiredError
 	 * @throws AddressOnOtherAccountError when the address was verified since
 	 */
-	async moveAddress(pending: string): Promise<void> {
-		const { address, identity, moveTo } = readPendingAddress(pending);
+	async takeBackUnverifiedAddress(pending: string): Promise<void> {
+		const { address, identity, takeBackTo } = readPendingAddress(pending);
 
-		if (moveTo === undefined || this.accountability?.user !== moveTo) {
+		if (takeBackTo === undefined || this.accountability?.user !== takeBackTo) {
 			throw new ForbiddenError({
 				reason: `Another account asked to add ${JSON.stringify(address)}`,
 			});
 		}
 
-		await refuseStaleReauthentication(this.knex, this.accountability, [moveTo]);
+		await refuseStaleReauthentication(this.knex, this.accountability, [takeBackTo]);
 
 		await transaction(this.knex, async (trx) => {
 			const trxContext = { knex: trx, schema: this.schema };
 			const addressRow = await fetchEmailByAddress(trx, address);
 
 			const isHeldElsewhere = addressRow !== undefined
-				&& addressRow.user !== moveTo;
+				&& addressRow.user !== takeBackTo;
 
 			if (isHeldElsewhere && addressRow.verified) {
 				throw await describeHeldAddress(trxContext, addressRow);
@@ -357,17 +357,17 @@ export class AddressProofsService {
 				await releaseAddress(trxContext, addressRow);
 
 				await recordAuthEvents(trxContext, [{
-					event: 'address_move',
+					event: 'address_take_back',
 					address,
 					from_user: addressRow.user,
-					to_user: moveTo,
+					to_user: takeBackTo,
 				}]);
 			}
 
-			const addressId = await writeProvenAddress(trxContext, moveTo, address);
+			const addressId = await writeProvenAddress(trxContext, takeBackTo, address);
 
 			if (identity !== undefined) {
-				await joinPendingIdentity(trxContext, moveTo, identity, addressId);
+				await joinPendingIdentity(trxContext, takeBackTo, identity, addressId);
 			}
 		});
 	}

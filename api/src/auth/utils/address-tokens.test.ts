@@ -89,7 +89,7 @@ test('a pending token carries the proof of an SSO identity', () => {
 		address: 'ann@example.com',
 		providers: ['google', 'email'],
 		canRegister: true,
-		moveTo: 'ann',
+		takeBackTo: 'ann',
 		identity: {
 			kind: 'github',
 			value: 'ann-sub',
@@ -101,7 +101,7 @@ test('a pending token carries the proof of an SSO identity', () => {
 		address: 'ann@example.com',
 		providers: ['google', 'email'],
 		canRegister: true,
-		moveTo: 'ann',
+		takeBackTo: 'ann',
 		identity: {
 			kind: 'github',
 			value: 'ann-sub',
@@ -117,7 +117,7 @@ test('a pending token carries the proof of an SSO identity', () => {
 		address: 'ann@example.com',
 		providers: ['google', 'email'],
 		canRegister: true,
-		moveTo: 'ann',
+		takeBackTo: 'ann',
 		identity: {
 			kind: 'github',
 			value: 'ann-sub',

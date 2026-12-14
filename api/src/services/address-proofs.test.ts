@@ -729,7 +729,7 @@ describe('verifyAddress (185 A)', () => {
 			{
 				address: 'bob@example.com',
 				providers: ['email'],
-				moveTo: 'user-ada',
+				takeBackTo: 'user-ada',
 				canRegister: false,
 				scope: 'pending-address',
 			},
@@ -816,7 +816,7 @@ describe('claimAddress (173.1 A)', () => {
 		}).claimAddress(jwt.sign({
 			address: 'bob@example.com',
 			providers: ['email'],
-			moveTo: 'user-ada',
+			takeBackTo: 'user-ada',
 			canRegister: false,
 			scope: 'pending-address',
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null);
@@ -988,7 +988,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 					to_user: 'user-new',
 				},
 				{
-					event: 'address_move',
+					event: 'address_take_back',
 					address: 'ada@example.com',
 					from_user: 'user-bob',
 					to_user: 'user-new',
@@ -1116,7 +1116,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 	});
 });
 
-describe('moveAddress (173.1 A)', () => {
+describe('takeBackUnverifiedAddress (173.1 A)', () => {
 	test('takes the unverified address off the other account', async () => {
 		tracker.on.select('"directus_sessions"').response({ token: 'session-ada' });
 
@@ -1133,10 +1133,10 @@ describe('moveAddress (173.1 A)', () => {
 			knex: db,
 			schema,
 			accountability: { user: 'user-ada', session: 'session-ada' } as any,
-		}).moveAddress(jwt.sign({
+		}).takeBackUnverifiedAddress(jwt.sign({
 			address: 'ada@example.com',
 			providers: ['email'],
-			moveTo: 'user-ada',
+			takeBackTo: 'user-ada',
 			canRegister: false,
 			identity: { kind: 'google', value: 'g-ada' },
 			scope: 'pending-address',
@@ -1155,7 +1155,7 @@ describe('moveAddress (173.1 A)', () => {
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
 			{ knex: expect.any(Function), schema },
 			[{
-				event: 'address_move',
+				event: 'address_take_back',
 				address: 'ada@example.com',
 				from_user: 'user-bob',
 				to_user: 'user-ada',
@@ -1182,10 +1182,10 @@ describe('moveAddress (173.1 A)', () => {
 			knex: db,
 			schema,
 			accountability: { user: 'user-ada', session: 'session-ada' } as any,
-		}).moveAddress(jwt.sign({
+		}).takeBackUnverifiedAddress(jwt.sign({
 			address: 'ada@example.com',
 			providers: ['email'],
-			moveTo: 'user-ada',
+			takeBackTo: 'user-ada',
 			canRegister: false,
 			scope: 'pending-address',
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }));
@@ -1216,10 +1216,10 @@ describe('moveAddress (173.1 A)', () => {
 			knex: db,
 			schema,
 			accountability: { user: 'user-ada', session: 'session-ada' } as any,
-		}).moveAddress(jwt.sign({
+		}).takeBackUnverifiedAddress(jwt.sign({
 			address: 'ada@example.com',
 			providers: ['email'],
-			moveTo: 'user-ada',
+			takeBackTo: 'user-ada',
 			canRegister: false,
 			scope: 'pending-address',
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' })))
@@ -1236,10 +1236,10 @@ describe('moveAddress (173.1 A)', () => {
 			knex: db,
 			schema,
 			accountability: { user: 'user-bob', session: 'session-bob' } as any,
-		}).moveAddress(jwt.sign({
+		}).takeBackUnverifiedAddress(jwt.sign({
 			address: 'ada@example.com',
 			providers: ['email'],
-			moveTo: 'user-ada',
+			takeBackTo: 'user-ada',
 			canRegister: false,
 			scope: 'pending-address',
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' })))
@@ -1250,7 +1250,7 @@ describe('moveAddress (173.1 A)', () => {
 
 	test('a proof no account asked is refused, nobody logged in', async () => {
 		await expect(new AddressProofsService({ knex: db, schema })
-			.moveAddress(jwt.sign({
+			.takeBackUnverifiedAddress(jwt.sign({
 				address: 'ada@example.com',
 				providers: ['email'],
 				canRegister: true,
@@ -1268,10 +1268,10 @@ describe('moveAddress (173.1 A)', () => {
 			knex: db,
 			schema,
 			accountability: { user: 'user-ada', session: 'session-ada' } as any,
-		}).moveAddress(jwt.sign({
+		}).takeBackUnverifiedAddress(jwt.sign({
 			address: 'ada@example.com',
 			providers: ['email'],
-			moveTo: 'user-ada',
+			takeBackTo: 'user-ada',
 			canRegister: false,
 			scope: 'pending-address',
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' })))

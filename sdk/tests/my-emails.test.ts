@@ -8,7 +8,7 @@ import {
 	createMyEmail,
 	createUserEmail,
 	deleteMyEmail,
-	movePendingEmail,
+	takeBackUnverifiedEmail,
 	registerPendingUser,
 	registerUserVerify,
 	updateMyEmail,
@@ -104,15 +104,16 @@ it('the pending commands post the proof', () => {
 		body: '{"pending":"the-proof","password":"secret"}',
 	});
 
-	expect(movePendingEmail('the-proof')()).toEqual({
+	expect(takeBackUnverifiedEmail('the-proof')()).toEqual({
 		method: 'POST',
-		path: '/users/me/emails/move',
+		path: '/users/me/emails/take-back-unverified',
 		body: '{"pending":"the-proof"}',
 	});
 });
 
-it('movePendingEmail refuses an empty proof', () => {
-	expect(() => movePendingEmail('')()).toThrow(new Error('Pending cannot be empty'));
+it('takeBackUnverifiedEmail refuses an empty proof', () => {
+	expect(() => takeBackUnverifiedEmail('')())
+		.toThrow(new Error('Pending cannot be empty'));
 });
 
 it('the auth events are read like the activity', () => {

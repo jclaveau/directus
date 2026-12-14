@@ -7,7 +7,7 @@ export type PendingAddress = {
 	providers: string[];
 	canRegister: boolean;
 	/** The account that asked the address, by a link or an add */
-	moveTo?: string;
+	takeBackTo?: string;
 	/** The external login that proved it */
 	identity?: { kind: string; value: string };
 };

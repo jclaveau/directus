@@ -15,7 +15,7 @@ const REGISTRATION_FIELDS = [
 const settingsByVendor: Partial<Record<Vendor, Record<string, unknown>>> = {};
 
 defineSingularWriteFeature(
-	'./tests/db/routes/system/singular-write-users-address-moves.feature',
+	'./tests/db/routes/system/singular-write-users-address-take-backs.feature',
 	{
 		async beforeFeature(vendor) {
 			const response = await request(getUrl(vendor))

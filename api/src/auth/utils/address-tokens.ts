@@ -28,7 +28,7 @@ export type PendingAddress = {
 	/** The providers the account holding the address logs in with */
 	providers: string[];
 	/** The account that asked the address, by a link or an add */
-	moveTo?: string;
+	takeBackTo?: string;
 	/** Whether public registration takes the address */
 	canRegister: boolean;
 	/** The SSO identity that proved it. Readable in the browser: no token */
@@ -85,7 +85,7 @@ export function signPendingAddress(
 
 /** @throws ForbiddenError on a token signed for something else */
 export function readPendingAddress(token: string): PendingAddress {
-	const { scope, address, providers, moveTo, canRegister, identity }
+	const { scope, address, providers, takeBackTo, canRegister, identity }
 		= verifyJWT(token, getSecret()) as PendingAddress & { scope: string };
 
 	if (scope !== PENDING_SCOPE) {
@@ -96,7 +96,7 @@ export function readPendingAddress(token: string): PendingAddress {
 		address,
 		providers,
 		canRegister,
-		...moveTo !== undefined && { moveTo },
+		...takeBackTo !== undefined && { takeBackTo },
 		...identity !== undefined && { identity },
 	};
 }

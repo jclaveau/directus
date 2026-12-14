@@ -37,7 +37,7 @@ const pendingAddress = ref<PendingAddress | null>(null);
 const sending = ref(false);
 const errorText = ref<string | null>(null);
 const registerOpen = ref(false);
-const outcome = ref<'claimed' | 'moved' | 'registered' | null>(null);
+const outcome = ref<'claimed' | 'taken_back' | 'registered' | null>(null);
 
 /** Whether the session stands for the account the proof needs */
 const sessionFits = ref(appStore.authenticated);
@@ -49,10 +49,10 @@ const introText = computed(() => {
 		return null;
 	}
 
-	const { address, identity, moveTo } = pendingAddress.value;
+	const { address, identity, takeBackTo } = pendingAddress.value;
 
-	if (moveTo !== undefined) {
-		return t('pending_address_move', { address });
+	if (takeBackTo !== undefined) {
+		return t('pending_address_take_back', { address });
 	}
 
 	return identity === undefined
@@ -93,10 +93,10 @@ onMounted(async () => {
 });
 
 async function confirmPending(accountPassword: string | null = null) {
-	const movesAddress = pendingAddress.value?.moveTo !== undefined;
+	const takesBackAddress = pendingAddress.value?.takeBackTo !== undefined;
 
-	const confirmPath = movesAddress
-		? '/users/me/emails/move'
+	const confirmPath = takesBackAddress
+		? '/users/me/emails/take-back-unverified'
 		: '/users/emails/claim';
 
 	sending.value = true;
@@ -108,8 +108,8 @@ async function confirmPending(accountPassword: string | null = null) {
 			...accountPassword !== null && { password: accountPassword },
 		});
 
-		await closePending(movesAddress
-			? 'moved'
+		await closePending(takesBackAddress
+			? 'taken_back'
 			: 'claimed');
 	}
 	catch (error) {
@@ -124,7 +124,9 @@ async function confirmPending(accountPassword: string | null = null) {
 	}
 }
 
-async function closePending(pendingOutcome: 'claimed' | 'moved' | 'registered') {
+async function closePending(
+	pendingOutcome: 'claimed' | 'taken_back' | 'registered',
+) {
 	forgetPendingToken();
 	outcome.value = pendingOutcome;
 
@@ -185,14 +187,14 @@ useHead({
 				large
 				@click="confirmPending()"
 			>
-				{{ pendingAddress.moveTo === undefined
+				{{ pendingAddress.takeBackTo === undefined
 					? t('confirm_address_claim')
-					: t('confirm_address_move') }}
+					: t('confirm_address_take_back') }}
 			</v-button>
 
 			<account-login
 				v-else
-				:account-providers="pendingAddress.moveTo === undefined
+				:account-providers="pendingAddress.takeBackTo === undefined
 					? accountProviders
 					: []"
 				return-path="/pending-address"

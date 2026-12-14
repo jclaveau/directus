@@ -217,7 +217,7 @@ Feature: An SSO login brings the address its provider verified
       | method: GET                            | code: 200                              |+
       | path: /auth-events                     | body:                                  |
       | query:                                 |   data:                                |
-      |   fields: [event, from_user]           |   - event: address_move                |
+      |   fields: [event, from_user]           |   - event: address_take_back           |
       |   sort: -id                            |     from_user: <ira>                   |
       |   limit: 3                             |   - event: address_register            |
       |   filter:                              |     from_user: null                    |

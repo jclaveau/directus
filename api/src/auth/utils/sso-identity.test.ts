@@ -1275,7 +1275,7 @@ describe('resolveSsoIdentity for a link', () => {
 				verified: false,
 			},
 			{
-				moveTo: 'session-user',
+				takeBackTo: 'session-user',
 				canRegister: false,
 				identity: { kind: 'github', value: 'ada-sub' },
 			},

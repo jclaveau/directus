@@ -351,24 +351,24 @@ router.post(
 	respond,
 );
 
-const pendingMoveSchema = Joi.object<{ pending: string }>({
+const pendingTakeBackSchema = Joi.object<{ pending: string }>({
 	pending: Joi.string().required(),
 });
 
 /** 173.1 A: the address a link or an add proved leaves its account for mine */
 router.post(
-	'/me/emails/move',
+	'/me/emails/take-back-unverified',
 	asyncHandler(async (req, _res, next) => {
 		if (!req.accountability?.user) {
 			throw new InvalidCredentialsError();
 		}
 
-		const { pending } = validateBody(pendingMoveSchema, req.body);
+		const { pending } = validateBody(pendingTakeBackSchema, req.body);
 
 		await new AddressProofsService({
 			accountability: req.accountability,
 			schema: req.schema,
-		}).moveAddress(pending);
+		}).takeBackUnverifiedAddress(pending);
 
 		return next();
 	}),

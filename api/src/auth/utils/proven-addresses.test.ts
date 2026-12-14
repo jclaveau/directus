@@ -266,7 +266,7 @@ test('claimHeldAddress names no provider for a mailbox proof', async () => {
 	const claimError: any = await claimHeldAddress(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		{ id: 'email-1', user: 'bob', address: 'ann@example.com' } as any,
-		{ canRegister: false, moveTo: 'ann' },
+		{ canRegister: false, takeBackTo: 'ann' },
 	);
 
 	expect(claimError.message).toBe(

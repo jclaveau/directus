@@ -23,8 +23,8 @@ const LOGIN_TOKEN = 'e30.'
 	+ 'bGUiLCJ2YWx1ZSI6IjEwODgifX0.signature';
 
 // {"address":"eve@proton.me","providers":["email"],"canRegister":false,
-//  "moveTo":"mallory"}
-const MOVE_TOKEN = 'e30.'
+//  "takeBackTo":"mallory"}
+const TAKE_BACK_TOKEN = 'e30.'
 	+ 'eyJhZGRyZXNzIjoiZXZlQHByb3Rvbi5tZSIsInByb3ZpZGVycyI6WyJlbWFpbCJdLCJj'
 	+ 'YW5SZWdpc3RlciI6ZmFsc2UsIm1vdmVUbyI6Im1hbGxvcnkifQ.signature';
 
@@ -213,11 +213,11 @@ test('a new account warns before it takes the address', async () => {
 		.toBe('Your new account is open with eve@proton.me. Sign in to it.');
 });
 
-test('an address asked from an account moves to it', async () => {
+test('an address asked from an account is taken back to it', async () => {
 	vi.mocked(api.post).mockResolvedValue({});
 
 	const { wrapper } = await mountPage(
-		`/pending-address#pending=${MOVE_TOKEN}`,
+		`/pending-address#pending=${TAKE_BACK_TOKEN}`,
 		true,
 	);
 
@@ -226,8 +226,8 @@ test('an address asked from an account moves to it', async () => {
 	await wrapper.find('.confirm-pending button').trigger('click');
 	await flushPromises();
 
-	expect(api.post).toHaveBeenCalledWith('/users/me/emails/move', {
-		pending: MOVE_TOKEN,
+	expect(api.post).toHaveBeenCalledWith('/users/me/emails/take-back-unverified', {
+		pending: TAKE_BACK_TOKEN,
 	});
 
 	expect(wrapper.find('.outcome').text())

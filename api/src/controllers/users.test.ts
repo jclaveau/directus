@@ -12,7 +12,7 @@ const updateOne = vi.fn();
 const readOne = vi.fn();
 const removeAccountIdentity = vi.fn();
 const requestAddress = vi.fn();
-const moveAddress = vi.fn();
+const takeBackUnverifiedAddress = vi.fn();
 const verifyAddress = vi.fn();
 const claimAddress = vi.fn();
 const registerAddress = vi.fn();
@@ -72,7 +72,7 @@ vi.mock('../services/address-proofs.js', () => {
 		AddressProofsService: vi.fn(function () {
 			return {
 				requestAddress,
-				moveAddress,
+				takeBackUnverifiedAddress,
 				verifyAddress,
 				claimAddress,
 				registerAddress,
@@ -615,14 +615,15 @@ describe('users controller POST /me/emails (179.1 A)', () => {
 	});
 });
 
-describe('users controller POST /me/emails/move (173.1 A)', () => {
+describe('users controller POST /me/emails/take-back-unverified (173.1 A)', () => {
 	beforeEach(() => vi.clearAllMocks());
 
-	test('moves the pending address to the session account', async () => {
+	test('takes the pending address back to the session account', async () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/me/emails/move' && l.route.methods.post;
+			return l.route?.path === '/me/emails/take-back-unverified'
+				&& l.route.methods.post;
 		});
 
 		// as any: the stubs carry only what the handler reads
@@ -643,7 +644,7 @@ describe('users controller POST /me/emails/move (173.1 A)', () => {
 			}],
 		]);
 
-		expect(moveAddress.mock.calls).toStrictEqual([
+		expect(takeBackUnverifiedAddress.mock.calls).toStrictEqual([
 			['pending-token'],
 		]);
 
@@ -654,7 +655,8 @@ describe('users controller POST /me/emails/move (173.1 A)', () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/me/emails/move' && l.route.methods.post;
+			return l.route?.path === '/me/emails/take-back-unverified'
+				&& l.route.methods.post;
 		});
 
 		// as any: the stubs carry only what the handler reads
@@ -672,14 +674,15 @@ describe('users controller POST /me/emails/move (173.1 A)', () => {
 			reason: '"pending" is required',
 		})]]);
 
-		expect(moveAddress).not.toHaveBeenCalled();
+		expect(takeBackUnverifiedAddress).not.toHaveBeenCalled();
 	});
 
 	test('refuses a request without a session user', async () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/me/emails/move' && l.route.methods.post;
+			return l.route?.path === '/me/emails/take-back-unverified'
+				&& l.route.methods.post;
 		});
 
 		// as any: the stubs carry only what the handler reads
@@ -694,7 +697,7 @@ describe('users controller POST /me/emails/move (173.1 A)', () => {
 		);
 
 		expect(next.mock.calls).toStrictEqual([[new InvalidCredentialsError()]]);
-		expect(moveAddress).not.toHaveBeenCalled();
+		expect(takeBackUnverifiedAddress).not.toHaveBeenCalled();
 	});
 });
 

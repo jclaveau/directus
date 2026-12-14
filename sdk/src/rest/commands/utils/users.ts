@@ -235,7 +235,7 @@ export const createMyEmail = <Schema>(
 };
 
 /**
- * Moves to the authenticated user the address an `ADDRESS_ON_OTHER_ACCOUNT`
+ * Takes back to the authenticated user the address an `ADDRESS_ON_OTHER_ACCOUNT`
  * error's `pending` token proved, when their own link or add asked it.
  *
  * @param pending The `pending` extension of the error.
@@ -243,14 +243,14 @@ export const createMyEmail = <Schema>(
  * @returns Nothing
  * @throws Will throw if pending is empty
  */
-export const movePendingEmail = <Schema>(
+export const takeBackUnverifiedEmail = <Schema>(
 	pending: string,
 ): RestCommand<void, Schema> => {
 	return () => {
 		throwIfEmpty(pending, 'Pending cannot be empty');
 
 		return {
-			path: `/users/me/emails/move`,
+			path: `/users/me/emails/take-back-unverified`,
 			method: 'POST',
 			body: JSON.stringify({ pending }),
 		};

@@ -305,7 +305,7 @@ export async function linkSsoIdentity(
 		}
 
 		throw await claimHeldAddress(context, addressRow, {
-			moveTo: linkUserId,
+			takeBackTo: linkUserId,
 			canRegister: false,
 			identity: { kind: ssoProfile.provider, value: ssoProfile.identifier },
 		});

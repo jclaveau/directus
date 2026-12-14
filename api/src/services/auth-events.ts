@@ -9,14 +9,14 @@ export const AUTH_EVENTS_COLLECTION = 'directus_auth_events';
  *
  * - `address_register`: the account `to_user` signed up with the address
  * - `address_claim`: someone proved an unverified address of `from_user`
- * - `address_move`: the address left `from_user` for `to_user`
+ * - `address_take_back`: the address left `from_user` for `to_user`
  * - `address_remove`: the address was removed from `from_user`
  * - `identity_link`: an SSO login joined `to_user`, who holds its address
  */
 export type AuthEventName =
 	| 'address_register'
 	| 'address_claim'
-	| 'address_move'
+	| 'address_take_back'
 	| 'address_remove'
 	| 'identity_link';
 

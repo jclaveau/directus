@@ -3,7 +3,7 @@ Feature: An address goes to the one who proves its mailbox
   - Someone signed up with an address that is not theirs: it stays unverified,
     and its owner takes it back from a mail, to a new account or to one they
     hold already. The account that loses it keeps everything else.
-  - `/auth-events` keeps the move: an admin finds the account an address left
+  - `/auth-events` keeps the take back: an admin finds the account an address left
     by `from_user` (rule 187 A), then adds it an address of its user's (186).
   - `!jwt` signs its claims with the instance's secret, as Directus signs the
     token it mails. The `hash` `570182ad` is the one of `first-password`, whose
@@ -72,7 +72,7 @@ Feature: An address goes to the one who proves its mailbox
       | query:                              |   data:                                |
       |   fields:                           |     - event: address_register          |
       |     - event                         |       from_user: null                  |
-      |     - from_user                     |     - event: address_move              |
+      |     - from_user                     |     - event: address_take_back         |
       |   sort: id                          |       from_user: >-                    |
       |   filter[address][_eq]: >-          |         <old>                          |
       |     held-<run>@example.com          |                                        |
@@ -168,89 +168,92 @@ Feature: An address goes to the one who proves its mailbox
       | <held>     | <old> | held-<run>@example.com | true    | false    |
       | <own-mail> | <own> | own-<run>@example.com  | true    | true     |
     Then these requests get these responses:
-      | request                             | response                             |
-      | method: POST                        | code: 200                            |+
-      | path: /auth/login/email             |                                      |
-      | payload:                            |                                      |
-      |   email: own-<run>@example.com      |                                      |
-      |   password: first-password          |                                      |
-      |   mode: session                     |                                      |
-      | remember_session: own-session       |                                      |
-      | as: <own-session>                   | code: 409                            |+
-      | method: POST                        | body:                                |
-      | path: /users/emails/verify          |   errors:                            |
-      | payload:                            |     - message: >-                    |
-      |   token: !jwt                       |         "held-<run>@example.com"     |
-      |     user: <own>                     |         is on another account. Log   |
-      |     address: held-<run>@example.com |         in to it.                    |
-      |     flow: add                       |       extensions:                    |
-      |     scope: email-verification       |         code: >-                     |
-      |     iat: 4102444800                 |           ADDRESS_ON_OTHER_ACCOUNT   |
-      |                                     |         providers:                   |
-      |                                     |           - email                    |
-      | method: POST                        | code: 403                            |+
-      | path: /users/me/emails/move         | body:                                |
-      | payload:                            |   errors:                            |
-      |   pending: !jwt                     |     - message: >-                    |
-      |     address: held-<run>@example.com |         Another account asked to add |
-      |     providers: [email]              |         "held-<run>@example.com"     |
-      |     moveTo: <own>                   |                                      |
-      |     canRegister: false              |                                      |
-      |     scope: pending-address          |                                      |
-      | as: <own-session>                   | code: 403                            |+
-      | method: POST                        | body:                                |
-      | path: /users/me/emails/move         |   errors:                            |
-      | payload:                            |     - message: >-                    |
-      |   pending: !jwt                     |         Confirm it is you again      |
-      |     address: held-<run>@example.com |         first.                       |
-      |     providers: [email]              |                                      |
-      |     moveTo: <own>                   |                                      |
-      |     canRegister: false              |                                      |
-      |     scope: pending-address          |                                      |
-      | as: <own-session>                   | code: 204                            |+
-      | method: POST                        |                                      |
-      | path: /auth/reauthenticate          |                                      |
-      | payload:                            |                                      |
-      |   password: first-password          |                                      |
-      | as: <own-session>                   | code: 204                            |+
-      | method: POST                        |                                      |
-      | path: /users/me/emails/move         |                                      |
-      | payload:                            |                                      |
-      |   pending: !jwt                     |                                      |
-      |     address: held-<run>@example.com |                                      |
-      |     providers: [email]              |                                      |
-      |     moveTo: <own>                   |                                      |
-      |     canRegister: false              |                                      |
-      |     scope: pending-address          |                                      |
-      | method: GET                         | code: 200                            |+
-      | path: /users/<own>                  | body:                                |
-      | query:                              |   data:                              |
-      |   fields:                           |     emails:                          |
-      |     - emails.address                |       - address: >-                  |
-      |     - emails.verified               |           held-<run>@example.com     |
-      |   deep[emails][_sort]: address      |         verified: true               |
-      |                                     |       - address: >-                  |
-      |                                     |           own-<run>@example.com      |
-      |                                     |         verified: true               |
-      | method: GET                         | code: 200                            |+
-      | path: /users/<old>                  | body:                                |
-      | query:                              |   data:                              |
-      |   fields:                           |     emails: []                       |
-      |     - emails.address                |                                      |
-      |     - emails.verified               |                                      |
-      |   deep[emails][_sort]: address      |                                      |
-      | method: GET                         | code: 200                            |+
-      | path: /auth-events                  | body:                                |
-      | query:                              |   data:                              |
-      |   fields:                           |     - event: address_claim           |
-      |     - event                         |       from_user: >-                  |
-      |     - from_user                     |         <old>                        |
-      |   sort: id                          |     - event: address_move            |
-      |   filter[address][_eq]: >-          |       from_user: >-                  |
-      |     held-<run>@example.com          |         <old>                        |
-      | method: GET                         | code: 200                            |+
-      | path: /notifications                | body:                                |
-      | query:                              |   data:                              |
-      |   fields: subject                   |     - subject: >-                    |
-      |   filter[recipient][_eq]: <old>     |         held-<run>@example.com       |
-      |                                     |         left your account            |
+      | request                                 | response                             |
+      | method: POST                            | code: 200                            |+
+      | path: /auth/login/email                 |                                      |
+      | payload:                                |                                      |
+      |   email: own-<run>@example.com          |                                      |
+      |   password: first-password              |                                      |
+      |   mode: session                         |                                      |
+      | remember_session: own-session           |                                      |
+      | as: <own-session>                       | code: 409                            |+
+      | method: POST                            | body:                                |
+      | path: /users/emails/verify              |   errors:                            |
+      | payload:                                |     - message: >-                    |
+      |   token: !jwt                           |         "held-<run>@example.com"     |
+      |     user: <own>                         |         is on another account. Log   |
+      |     address: held-<run>@example.com     |         in to it.                    |
+      |     flow: add                           |       extensions:                    |
+      |     scope: email-verification           |         code: >-                     |
+      |     iat: 4102444800                     |           ADDRESS_ON_OTHER_ACCOUNT   |
+      |                                         |         providers:                   |
+      |                                         |           - email                    |
+      | method: POST                            | code: 403                            |+
+      | path: >-                                | body:                                |
+      |   /users/me/emails/take-back-unverified |   errors:                            |
+      | payload:                                |     - message: >-                    |
+      |   pending: !jwt                         |         Another account asked to add |
+      |     address: held-<run>@example.com     |         "held-<run>@example.com"     |
+      |     providers: [email]                  |                                      |
+      |     takeBackTo: <own>                   |                                      |
+      |     canRegister: false                  |                                      |
+      |     scope: pending-address              |                                      |
+      | as: <own-session>                       | code: 403                            |+
+      | method: POST                            | body:                                |
+      | path: >-                                |   errors:                            |
+      |   /users/me/emails/take-back-unverified |     - message: >-                    |
+      | payload:                                |         Confirm it is you again      |
+      |   pending: !jwt                         |         first.                       |
+      |     address: held-<run>@example.com     |                                      |
+      |     providers: [email]                  |                                      |
+      |     takeBackTo: <own>                   |                                      |
+      |     canRegister: false                  |                                      |
+      |     scope: pending-address              |                                      |
+      | as: <own-session>                       | code: 204                            |+
+      | method: POST                            |                                      |
+      | path: /auth/reauthenticate              |                                      |
+      | payload:                                |                                      |
+      |   password: first-password              |                                      |
+      | as: <own-session>                       | code: 204                            |+
+      | method: POST                            |                                      |
+      | path: >-                                |                                      |
+      |   /users/me/emails/take-back-unverified |                                      |
+      | payload:                                |                                      |
+      |   pending: !jwt                         |                                      |
+      |     address: held-<run>@example.com     |                                      |
+      |     providers: [email]                  |                                      |
+      |     takeBackTo: <own>                   |                                      |
+      |     canRegister: false                  |                                      |
+      |     scope: pending-address              |                                      |
+      | method: GET                             | code: 200                            |+
+      | path: /users/<own>                      | body:                                |
+      | query:                                  |   data:                              |
+      |   fields:                               |     emails:                          |
+      |     - emails.address                    |       - address: >-                  |
+      |     - emails.verified                   |           held-<run>@example.com     |
+      |   deep[emails][_sort]: address          |         verified: true               |
+      |                                         |       - address: >-                  |
+      |                                         |           own-<run>@example.com      |
+      |                                         |         verified: true               |
+      | method: GET                             | code: 200                            |+
+      | path: /users/<old>                      | body:                                |
+      | query:                                  |   data:                              |
+      |   fields:                               |     emails: []                       |
+      |     - emails.address                    |                                      |
+      |     - emails.verified                   |                                      |
+      |   deep[emails][_sort]: address          |                                      |
+      | method: GET                             | code: 200                            |+
+      | path: /auth-events                      | body:                                |
+      | query:                                  |   data:                              |
+      |   fields:                               |     - event: address_claim           |
+      |     - event                             |       from_user: >-                  |
+      |     - from_user                         |         <old>                        |
+      |   sort: id                              |     - event: address_take_back       |
+      |   filter[address][_eq]: >-              |       from_user: >-                  |
+      |     held-<run>@example.com              |         <old>                        |
+      | method: GET                             | code: 200                            |+
+      | path: /notifications                    | body:                                |
+      | query:                                  |   data:                              |
+      |   fields: subject                       |     - subject: >-                    |
+      |   filter[recipient][_eq]: <old>         |         held-<run>@example.com       |
+      |                                         |         left your account            |

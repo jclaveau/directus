@@ -11,7 +11,7 @@ export type DirectusAuthEvent<Schema = any> = MergeCoreCollection<
 		event:
 			| 'address_register'
 			| 'address_claim'
-			| 'address_move'
+			| 'address_take_back'
 			| 'address_remove'
 			| 'identity_link';
 		address: string | null;

@@ -57,7 +57,7 @@ test('the events of one write share its date (174 B)', async () => {
 			to_user: 'user-ada',
 		},
 		{
-			event: 'address_move',
+			event: 'address_take_back',
 			address: 'ada@example.com',
 			from_user: 'user-bob',
 			to_user: 'user-ada',
@@ -73,7 +73,7 @@ test('the events of one write share its date (174 B)', async () => {
 			date: new Date('2026-12-03T10:00:00.000Z'),
 		},
 		{
-			event: 'address_move',
+			event: 'address_take_back',
 			address: 'ada@example.com',
 			from_user: 'user-bob',
 			to_user: 'user-ada',

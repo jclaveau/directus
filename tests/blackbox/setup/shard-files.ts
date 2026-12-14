@@ -192,7 +192,7 @@ const DURATION_HINTS_MS: Record<string, number> = {
 	'/tests/db/routes/system/singular-write-presets.test.ts': 1_600,
 	'/tests/db/routes/system/singular-write-relations.test.ts': 1_600,
 	'/tests/db/routes/system/singular-write-roles.test.ts': 1_600,
-	'/tests/db/routes/system/singular-write-users-address-moves.test.ts': 1_600,
+	'/tests/db/routes/system/singular-write-users-address-take-backs.test.ts': 1_600,
 	'/tests/db/routes/system/singular-write-users-invite.test.ts': 1_600,
 	'/tests/db/routes/system/singular-write-users-nested-delete.test.ts': 1_600,
 	'/tests/db/routes/system/singular-write-users-password-reset.test.ts': 1_600,
