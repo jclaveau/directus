@@ -3,6 +3,7 @@ import {
 	clickPricePlan,
 	composeActivationSteps,
 	composeProviderLabel,
+	isActivationClosable,
 	isActivationFinished,
 	readConfirmProgress,
 	readMineProgress,
@@ -1081,7 +1082,18 @@ describe('readTriedProgress', () => {
 				},
 			},
 		],
-		[{ doneSteps: 2, failure: null }, 20, { doneSteps: 2, failure: null }],
+		[{ doneSteps: 2, failure: null }, 19, { doneSteps: 2, failure: null }],
+		[
+			{ doneSteps: 2, failure: null },
+			20,
+			{
+				doneSteps: 2,
+				failure: null,
+				waitNotice: 'Your payment went through and your subscription is'
+					+ ' active. Access is taking longer than usual: you can close'
+					+ ' this window, it will turn on by itself within a few minutes.',
+			},
+		],
 		[
 			{ doneSteps: 0, failure: { kind: 'request', message: 'Down' } },
 			20,
@@ -1117,6 +1129,18 @@ describe('composeActivationSteps', () => {
 		]);
 	});
 
+	test('access granted stays current while its wait is noticed', () => {
+		expect(composeActivationSteps({
+			doneSteps: 2,
+			failure: null,
+			waitNotice: 'Access is taking longer than usual.',
+		})).toEqual([
+			{ label: 'Payment received', stepState: 'done' },
+			{ label: 'Subscription active', stepState: 'done' },
+			{ label: 'Access granted', stepState: 'current' },
+		]);
+	});
+
 	test('three done steps leave none current', () => {
 		expect(composeActivationSteps({ doneSteps: 3, failure: null })).toEqual([
 			{ label: 'Payment received', stepState: 'done' },
@@ -1131,8 +1155,20 @@ describe('isActivationFinished', () => {
 		[{ doneSteps: 2, failure: null }, false],
 		[{ doneSteps: 3, failure: null }, true],
 		[{ doneSteps: 1, failure: { kind: 'slow', message: 'Slow' } }, true],
+		[{ doneSteps: 2, failure: null, waitNotice: 'Late' }, false],
 	] as const)('%j: %j', (activationProgress, isFinished) => {
 		expect(isActivationFinished(activationProgress)).toBe(isFinished);
+	});
+});
+
+describe('isActivationClosable', () => {
+	test.each([
+		[{ doneSteps: 2, failure: null }, false],
+		[{ doneSteps: 2, failure: null, waitNotice: 'Late' }, true],
+		[{ doneSteps: 3, failure: null }, true],
+		[{ doneSteps: 1, failure: { kind: 'slow', message: 'Slow' } }, true],
+	] as const)('%j: %j', (activationProgress, isClosable) => {
+		expect(isActivationClosable(activationProgress)).toBe(isClosable);
 	});
 });
 

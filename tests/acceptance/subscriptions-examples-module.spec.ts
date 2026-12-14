@@ -325,6 +325,47 @@ test('the module advises Stripe when Mollie fails', async ({ page }) => {
 	);
 });
 
+test('the preview tells why Mollie charges a credit paying periods', async ({
+	page,
+}) => {
+	// No sample subscription holds credit: the preview answer brings the note.
+	await page.route(
+		'**/subscriptions/checkout/preview',
+		async (previewRoute) => {
+			const previewResponse = await previewRoute.fetch();
+
+			const { data: checkoutPreview } = await previewResponse.json() as {
+				data: Record<string, unknown>;
+			};
+
+			await previewRoute.fulfill({
+				json: {
+					data: {
+						...checkoutPreview,
+						due_today_note: 'Your credit pays 1 period, yet Mollie'
+							+ ' charges a first payment today: it sets up the payment'
+							+ ' mandate Mollie needs to take the later payments.',
+					},
+				},
+			});
+		},
+	);
+
+	await openModule(page);
+
+	await findPriceButton(page, 'Basic', 'monthly')
+		.click();
+
+	await page.getByRole('button', { name: 'Subscribe with Mollie' })
+		.click();
+
+	await expect(page.locator('.examples-preview-note')).toHaveText(
+		'Your credit pays 1 period, yet Mollie charges a first payment today: it'
+		+ ' sets up the payment mandate Mollie needs to take the later payments.',
+		LINE_TIMEOUT,
+	);
+});
+
 test(
 	'a plan paid at its price on the fake Mollie page shows as'
 		+ ' active',
@@ -525,6 +566,51 @@ test.describe('the in-page Stripe checkout', () => {
 			.toHaveAttribute('data-state', 'current');
 
 		await expect(page.locator('.examples-activation')).toBeVisible();
+	});
+
+	test('an access late past the polls lets the payer close, still polling', async ({
+		page,
+	}) => {
+		// 20 polls 1.5 s apart, after the checkout.
+		test.setTimeout(120_000);
+
+		let mineRequests = 0;
+
+		await page.route('**/subscriptions/mine', async (mineRoute) => {
+			mineRequests += 1;
+
+			const mineResponse = await mineRoute.fetch();
+			const mineBody = await mineResponse.json();
+
+			return mineRoute.fulfill({
+				response: mineResponse,
+				json: {
+					data: mineBody.data.map((mineRow: object) => {
+						return { ...mineRow, access_granted: false };
+					}),
+				},
+			});
+		});
+
+		await subscribe(page, 'Basic', 'Stripe');
+		await page.getByRole('button', { name: 'Pay', exact: true }).click();
+
+		await expect(page.locator('.examples-activation-wait')).toHaveText(
+			'Your payment went through and your subscription is active. Access is'
+			+ ' taking longer than usual: you can close this window, it will turn'
+			+ ' on by itself within a few minutes.',
+			{ timeout: 60_000 },
+		);
+
+		await expect(page.locator('.examples-activation-step').nth(2))
+			.toHaveAttribute('data-state', 'current');
+
+		await expect(page.getByRole('button', { name: 'Close', exact: true }))
+			.toBeEnabled();
+
+		// The bound is read now, the polled count at each poll.
+		await expect.poll(() => mineRequests, LINE_TIMEOUT)
+			.toBeGreaterThan(mineRequests);
 	});
 
 	test('a slow confirm is never sent again while it runs', async ({ page }) => {
