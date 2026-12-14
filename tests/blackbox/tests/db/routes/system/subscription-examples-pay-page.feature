@@ -106,10 +106,11 @@ Feature: The examples' fake providers take a payment in the preview
       |   outcome: <outcome>            |                                     |
     And these requests get these responses:
       | request                               | response            |
-      | method: GET                           | code: 200           |+
-      | path: /items/subscriptions/<checkout> | body:               |
-      | query:                                |   data:             |
-      |   fields: status                      |     status: expired |
+      | eventually: true                      | code: 200           |+
+      | method: GET                           | body:               |
+      | path: /items/subscriptions/<checkout> |   data:             |
+      | query:                                |     status: expired |
+      |   fields: status                      |                     |
     And this user eventually holds no access:
       | user        |
       | <user_<id>> |
@@ -121,12 +122,15 @@ Feature: The examples' fake providers take a payment in the preview
       | stripe   | 215 | canceled |
 
   Scenario: the fake's page refuses an unknown payment or outcome
-    Given the rows of directus_users:
+    Given the rows of directus_policies:
+      | id          | name    |
+      | <policy216> | Pro 216 |
+    And the rows of directus_users:
       | id         | email                | token          |
       | <user_216> | user-216@example.com | user-216-token |
     And the rows of subscription_plans:
-      | id  | code   | name | amount | currency | interval     | status |
-      | 216 | pro216 | Pro  | 10     | EUR      | {"months":1} | active |
+      | id  | code   | name | policy      | amount | currency | interval     | status |
+      | 216 | pro216 | Pro  | <policy216> | 10     | EUR      | {"months":1} | active |
     Then these requests get these responses:
       | request                         | response                                      |
       | as: public                      | code: 404                                     |+
@@ -158,15 +162,15 @@ Feature: The examples' fake providers take a payment in the preview
   Scenario: the examples serve no fake page unless told to
     Given an instance loading both extensions, with no fake providers
     Then these requests get these responses:
-      | request                    | response                                   |
-      | as: public                 | code: 404                                  |+
-      | method: POST               | body:                                      |
-      | path: <pay>tr_examples_217 |   errors:                                  |
-      | payload:                   |     - message: >-                          |
-      |   outcome: paid            |         Route /subscriptions-examples/pay/ |
-      |                            |         tr_examples_217 doesn't exist.     |
-      |                            |       extensions:                          |
-      |                            |         code: ROUTE_NOT_FOUND              |
+      | request                    | response                                     |
+      | as: public                 | code: 404                                    |+
+      | method: POST               | body:                                        |
+      | path: <pay>tr_examples_217 |   errors:                                    |
+      | payload:                   |     - message: "Route                        |
+      |   outcome: paid            |         /subscriptions-examples/pay/\        |
+      |                            |         tr_examples_217 doesn't exist."      |
+      |                            |       extensions:                            |
+      |                            |         code: ROUTE_NOT_FOUND                |
 
   Scenario: the fake providers refuse to start next to a real provider key
     When the CLI runs start with these variables:

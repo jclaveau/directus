@@ -401,46 +401,6 @@ function describeVendorInstance(
 
 		await stopSpawnedInstance(examplesProviders);
 
-		// The tables go with the bundle's; the rest the examples seeded goes here,
-		// the module bar put back as it was.
-		if (loadsExamples) {
-			await database('directus_migrations')
-				.where('version', 'like', '@scalabus/subscriptions-examples:%')
-				.delete();
-
-			const examplesPolicies = await database('directus_policies')
-				.whereIn('name', EXAMPLES_POLICY_NAMES)
-				.pluck('id');
-
-			await database('directus_permissions')
-				.whereIn('policy', examplesPolicies)
-				.delete();
-
-			await database('directus_access')
-				.whereIn('policy', examplesPolicies)
-				.delete();
-
-			await database('directus_users')
-				.where('email', EXAMPLES_TESTER_EMAIL)
-				.delete();
-
-			await database('directus_roles')
-				.whereIn('name', EXAMPLES_POLICY_NAMES)
-				.delete();
-
-			await database('directus_policies')
-				.whereIn('id', examplesPolicies)
-				.delete();
-
-			await database('directus_settings')
-				.update({
-					module_bar: storedModuleBar === null
-						|| typeof storedModuleBar === 'string'
-						? storedModuleBar
-						: JSON.stringify(storedModuleBar),
-				});
-		}
-
 		for (const bundleTable of BUNDLE_TABLES) {
 			await database.schema.dropTableIfExists(bundleTable);
 		}
@@ -501,6 +461,46 @@ function describeVendorInstance(
 			.orWhere('name', 'like', 'Checkout %')
 			.orWhere('name', 'like', 'Pro %')
 			.delete();
+
+		// The rest the examples seeded, once their plans are dropped with the
+		// bundle's tables; the module bar put back as it was.
+		if (loadsExamples) {
+			await database('directus_migrations')
+				.where('version', 'like', '@scalabus/subscriptions-examples:%')
+				.delete();
+
+			const examplesPolicies = await database('directus_policies')
+				.whereIn('name', EXAMPLES_POLICY_NAMES)
+				.pluck('id');
+
+			await database('directus_permissions')
+				.whereIn('policy', examplesPolicies)
+				.delete();
+
+			await database('directus_access')
+				.whereIn('policy', examplesPolicies)
+				.delete();
+
+			await database('directus_users')
+				.where('email', EXAMPLES_TESTER_EMAIL)
+				.delete();
+
+			await database('directus_roles')
+				.whereIn('name', EXAMPLES_POLICY_NAMES)
+				.delete();
+
+			await database('directus_policies')
+				.whereIn('id', examplesPolicies)
+				.delete();
+
+			await database('directus_settings')
+				.update({
+					module_bar: storedModuleBar === null
+						|| typeof storedModuleBar === 'string'
+						? storedModuleBar
+						: JSON.stringify(storedModuleBar),
+				});
+		}
 
 		await database.destroy();
 
