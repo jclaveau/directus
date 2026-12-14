@@ -1748,3 +1748,10 @@ password opens the account. Rejected B: a json token naming its session.
 `7158c8a013`): with POINTS 2 the third OTP guess gets 429 REQUESTS_EXCEEDED,
 retry-after BLOCK_DURATION. bb `users/tfa-disable-rate-limit.feature` on a
 spawned instance. Rejected B: dismiss 114 as upstream's.
+
+## 196 A — a link refused for a held address names no providers
+
+The link redirect keeps `?reason=ADDRESS_ON_OTHER_ACCOUNT` alone: no providers
+in it (they would tell any linking browser how the other account logs in; the
+login page lists every provider anyway). The front, on the account page only,
+says: log out, log in to that account, then link the login there.
