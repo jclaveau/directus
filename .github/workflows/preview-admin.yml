@@ -325,7 +325,8 @@ jobs:
           # fragile proxy caused.
           # trycloudflare rate-limits quick tunnels ("status 429: Tunnelstore
           # request failed") and cloudflared then exits: start it again after a
-          # growing wait, 5 tries over about 8 minutes.
+          # growing wait, 5 tries 30/60/90/120 s apart: about 5 min when each
+          # try exits at once, 10 min when each hangs 60 s with no URL.
           URL=
           for tunnel_try in 1 2 3 4 5; do
             /tmp/cf tunnel --no-autoupdate --url http://localhost:8055 \
