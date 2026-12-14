@@ -18,6 +18,7 @@ const SSO_SUBJECTS = [
 	'ivy-oauth',
 	'hal-link-openid',
 	'kit-oauth',
+	'joy-oauth',
 ];
 
 // The prompt a link and a reauthenticate ask over (22 A, 14 A)

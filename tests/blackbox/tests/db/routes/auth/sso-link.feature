@@ -68,13 +68,13 @@ Feature: A link adds an identity to a logged-in account that proved its user
       | request                       | response                                    |
       | register: mockoauth           | code: 200                                   |+
       | profile:                      |                                             |
-      |   sub: ivy-oauth              |                                             |
-      | remember_session: ivy_session |                                             |
+      |   sub: joy-oauth              |                                             |
+      | remember_session: joy_session |                                             |
       | link: mockopenid              | code: 302                                   |+
-      | session: <ivy_session>        | headers:                                    |
+      | session: <joy_session>        | headers:                                    |
       | redirect: /admin?tab=me       |   location: >-                              |
       | profile:                      |     /admin?reason=REAUTHENTICATION_REQUIRED |
-      |   sub: ivy-openid             |                                             |
+      |   sub: joy-openid             |                                             |
 
   Scenario: an identity of no account proves no user
     Then these requests get these responses:
