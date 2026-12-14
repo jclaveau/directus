@@ -8,6 +8,9 @@ import {
 	addExclusiveGroupTable,
 } from '../migrations/add-exclusive-group-table.js';
 import { addExclusiveGroups } from '../migrations/add-exclusive-groups.js';
+import {
+	addPendingCheckoutIndex,
+} from '../migrations/add-pending-checkout-index.js';
 import { createCreditsTable } from '../migrations/create-credits-table.js';
 import {
 	createExchangeRatesTable,
@@ -756,6 +759,96 @@ describe('syncSubscription', () => {
 			.select('id', 'continues', 'cancel_at_period_end')
 			.where('id', 2))
 			.toEqual([{ id: 2, continues: 1, cancel_at_period_end: 1 }]);
+	});
+
+	test(oneLine`
+		stores a resume of a payer who has an unpaid checkout open
+	`, async () => {
+		await addPendingCheckoutIndex.config.up(database);
+
+		await database('subscription_plans').insert({
+			code: 'monthly',
+			name: 'Monthly',
+			policy: 'policy-1',
+			amount: 10,
+			currency: 'EUR',
+			interval: '{"months":1}',
+		});
+
+		await database('subscriptions').insert([
+			{
+				plan: 1,
+				provider: 'mollie',
+				provider_customer_id: 'cst_1',
+				provider_subscription_id: 'sub_1',
+				payer: 'user-1',
+				status: 'canceled',
+				current_period_end: new Date('2026-12-01T00:00:00Z'),
+				cancel_at_period_end: true,
+				date_created: new Date('2026-10-01T00:00:00Z'),
+				date_updated: new Date('2026-10-01T00:00:00Z'),
+			},
+			{
+				plan: 1,
+				provider: 'stripe',
+				provider_customer_id: null,
+				provider_subscription_id: null,
+				payer: 'user-1',
+				status: 'pending',
+				current_period_end: null,
+				cancel_at_period_end: false,
+				date_created: new Date('2026-11-04T00:00:00Z'),
+				date_updated: new Date('2026-11-04T00:00:00Z'),
+			},
+		]);
+
+		await syncSubscription({
+			creditTimeUnit: 'day',
+			trx: database,
+			subscriptionProvider: {} as SubscriptionProvider,
+			logger: { warn: vi.fn(), error: vi.fn() },
+			accessService: {} as AbstractService,
+			providerName: 'mollie',
+			providerSubscription: {
+				subscriptionId: 'sub_2',
+				customerId: 'cst_1',
+				status: 'active',
+				currentPeriodEnd: new Date('2027-01-01T00:00:00Z'),
+				cancelAtPeriodEnd: false,
+				directusSubscription: null,
+				billing: {
+					amountCents: 1000,
+					currency: 'EUR',
+					interval: { months: 1, days: 0 },
+				},
+				resumedSubscriptionId: 'sub_1',
+			},
+			syncedAt: new Date('2026-11-05T00:00:00Z'),
+		});
+
+		expect(await database('subscriptions')
+			.select('id', 'continues', 'provider_subscription_id', 'status')
+			.orderBy('id'))
+			.toEqual([
+				{
+					id: 1,
+					continues: null,
+					provider_subscription_id: 'sub_1',
+					status: 'canceled',
+				},
+				{
+					id: 2,
+					continues: null,
+					provider_subscription_id: null,
+					status: 'pending',
+				},
+				{
+					id: 3,
+					continues: 1,
+					provider_subscription_id: 'sub_2',
+					status: 'active',
+				},
+			]);
 	});
 
 	test('carries the custom amount and payer of a resumed row', async () => {
