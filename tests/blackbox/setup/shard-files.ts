@@ -73,17 +73,21 @@ const DURATION_HINTS_MS: Record<string, number> = {
 	// Two spawned instances, and one case holds a pool saturated for six seconds.
 	'/tests/db/app/pgbouncer.test.ts': 4_000,
 	'/tests/db/app/system-mcp.test.ts': 10_000,
-	// One spawned instance each; most scenarios wait out a 10 s sync tick. The
-	// scenarios' sum per feature in the postgres run of 2026-12-14 (749 s for
-	// the 8 features in one file), plus the 20 s each boot then took.
-	'/tests/db/routes/system/subscription-lifecycle.test.ts': 580_000,
-	'/tests/db/routes/system/subscription-resubscribe-credit.test.ts': 76_000,
-	'/tests/db/routes/system/subscription-checkout.test.ts': 70_000,
-	'/tests/db/routes/system/subscription-beneficiary-invites.test.ts': 60_000,
-	'/tests/db/routes/system/subscription-managed-access.test.ts': 40_000,
-	'/tests/db/routes/system/subscription-mine.test.ts': 20_000,
-	'/tests/db/routes/system/subscription-exclusive-groups.test.ts': 20_000,
-	'/tests/db/routes/system/subscription-schema-apply.test.ts': 20_000,
+	// One spawned instance each; most scenarios wait out a 10 s sync tick. Its
+	// boot plus its scenarios in the postgres run of 2026-12-14 (49279945920),
+	// not the file's wall clock, which counts its wait on the `after` files
+	// before it: 250 of beneficiary-invites' 355 s. The three that split the
+	// lifecycle feature take its scenarios' sum plus 32 s, the mean boot.
+	'/tests/db/routes/system/subscription-provider-events.test.ts': 232_000,
+	'/tests/db/routes/system/subscription-seats-and-stripe.test.ts': 215_000,
+	'/tests/db/routes/system/subscription-cancel-resume.test.ts': 209_000,
+	'/tests/db/routes/system/subscription-beneficiary-invites.test.ts': 104_000,
+	'/tests/db/routes/system/subscription-checkout.test.ts': 58_000,
+	'/tests/db/routes/system/subscription-managed-access.test.ts': 45_000,
+	'/tests/db/routes/system/subscription-mine.test.ts': 41_000,
+	'/tests/db/routes/system/subscription-schema-apply.test.ts': 41_000,
+	'/tests/db/routes/system/subscription-resubscribe-credit.test.ts': 33_000,
+	'/tests/db/routes/system/subscription-exclusive-groups.test.ts': 12_000,
 	// A pm2 daemon per arm, and each assertion is a pool settling or a window
 	// spent proving it did not move. Measured over the postgres runs of
 	// 2026-09-08.

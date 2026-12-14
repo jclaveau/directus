@@ -1,10 +1,10 @@
 import { loadFeature } from '@common/cucumber';
 import { describeSubscriptionInstance } from './subscription-steps';
 
-const lifecycleFeature = loadFeature(
-	'./tests/db/routes/system/subscription-lifecycle.feature',
+const providerEventsFeature = loadFeature(
+	'./tests/db/routes/system/subscription-provider-events.feature',
 );
 
 describeSubscriptionInstance(({ defineLifecycleFeature }) => {
-	defineLifecycleFeature(lifecycleFeature);
+	defineLifecycleFeature(providerEventsFeature);
 });

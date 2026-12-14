@@ -216,9 +216,9 @@ export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> =
 			'/tests/db/routes/system/subscription-beneficiary-invites.test.ts',
 			'/tests/db/routes/system/subscription-checkout.test.ts',
 			'/tests/db/routes/system/subscription-resubscribe-credit.test.ts',
-			// Runs near the gate's 600 s: in the middle, the `after` files of its
-			// shard time out behind it. Last, no file waits on it.
-			'/tests/db/routes/system/subscription-lifecycle.test.ts',
+			'/tests/db/routes/system/subscription-cancel-resume.test.ts',
+			'/tests/db/routes/system/subscription-provider-events.test.ts',
+			'/tests/db/routes/system/subscription-seats-and-stripe.test.ts',
 		],
 		// If specified, only run these tests sequentially
 		only: [
