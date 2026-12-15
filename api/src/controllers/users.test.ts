@@ -14,7 +14,7 @@ const removeAccountIdentity = vi.fn();
 const requestAddress = vi.fn();
 const takeBackUnverifiedAddress = vi.fn();
 const verifyAddress = vi.fn();
-const claimAddress = vi.fn();
+const verifyProvenAddress = vi.fn();
 const registerProvenAddress = vi.fn();
 const updateAccountEmail = vi.fn();
 const removeAccountEmail = vi.fn();
@@ -74,7 +74,7 @@ vi.mock('../services/address-proofs.js', () => {
 				requestAddress,
 				takeBackUnverifiedAddress,
 				verifyAddress,
-				claimAddress,
+				verifyProvenAddress,
 				registerProvenAddress,
 			};
 		}),
@@ -948,12 +948,12 @@ describe('users controller POST /emails/verify (185 A)', () => {
 	});
 });
 
-describe('users controller POST /emails/claim (173.1 A)', () => {
+describe('users controller POST /emails/verify-proven (173.1 A)', () => {
 	beforeEach(() => vi.clearAllMocks());
 
 	test('spends the login budget first', () => {
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/emails/claim' && l.route.methods.post;
+			return l.route?.path === '/emails/verify-proven' && l.route.methods.post;
 		});
 
 		expect(layer!.route!.stack[0]!.handle).toBe(checkAuthRateLimit);
@@ -963,7 +963,7 @@ describe('users controller POST /emails/claim (173.1 A)', () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/emails/claim' && l.route.methods.post;
+			return l.route?.path === '/emails/verify-proven' && l.route.methods.post;
 		});
 
 		// as any: the stubs carry only what the handler reads
@@ -984,7 +984,7 @@ describe('users controller POST /emails/claim (173.1 A)', () => {
 			}],
 		]);
 
-		expect(claimAddress.mock.calls).toStrictEqual([
+		expect(verifyProvenAddress.mock.calls).toStrictEqual([
 			['proof-token', null],
 		]);
 
@@ -995,7 +995,7 @@ describe('users controller POST /emails/claim (173.1 A)', () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/emails/claim' && l.route.methods.post;
+			return l.route?.path === '/emails/verify-proven' && l.route.methods.post;
 		});
 
 		// as any: the stubs carry only what the handler reads
@@ -1009,7 +1009,7 @@ describe('users controller POST /emails/claim (173.1 A)', () => {
 			next,
 		);
 
-		expect(claimAddress.mock.calls).toStrictEqual([
+		expect(verifyProvenAddress.mock.calls).toStrictEqual([
 			['proof-token', 'pass-1'],
 		]);
 
@@ -1020,7 +1020,7 @@ describe('users controller POST /emails/claim (173.1 A)', () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/emails/claim' && l.route.methods.post;
+			return l.route?.path === '/emails/verify-proven' && l.route.methods.post;
 		});
 
 		// as any: the stubs carry only what the handler reads
@@ -1037,7 +1037,7 @@ describe('users controller POST /emails/claim (173.1 A)', () => {
 			reason: '"proof" is required',
 		})]]);
 
-		expect(claimAddress).not.toHaveBeenCalled();
+		expect(verifyProvenAddress).not.toHaveBeenCalled();
 	});
 });
 

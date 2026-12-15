@@ -796,7 +796,7 @@ describe('verifyAddress (185 A)', () => {
 	});
 });
 
-describe('claimAddress (173.1 A)', () => {
+describe('verifyProvenAddress (173.1 A)', () => {
 	test('the password verifies the address and joins the identity', async () => {
 		tracker.on.select('"directus_user_emails"').response({
 			id: 'email-bob',
@@ -817,7 +817,7 @@ describe('claimAddress (173.1 A)', () => {
 		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-bob');
 
 		await new AddressProofsService({ knex: db, schema })
-			.claimAddress(jwt.sign({
+			.verifyProvenAddress(jwt.sign({
 				address: 'bob@example.com',
 				providers: ['email'],
 				canRegister: true,
@@ -868,7 +868,7 @@ describe('claimAddress (173.1 A)', () => {
 			knex: db,
 			schema,
 			accountability: { user: 'user-bob', session: 'session-bob' } as any,
-		}).claimAddress(jwt.sign({
+		}).verifyProvenAddress(jwt.sign({
 			address: 'bob@example.com',
 			providers: ['email'],
 			takeBackTo: 'user-ada',
@@ -901,7 +901,7 @@ describe('claimAddress (173.1 A)', () => {
 			knex: db,
 			schema,
 			accountability: { user: 'user-bob', session: 'session-bob' } as any,
-		}).claimAddress(jwt.sign({
+		}).verifyProvenAddress(jwt.sign({
 			address: 'bob@example.com',
 			providers: ['email'],
 			canRegister: false,
@@ -924,7 +924,7 @@ describe('claimAddress (173.1 A)', () => {
 		tracker.on.select('"directus_users"').response({ password: 'hashed' });
 
 		await expect(new AddressProofsService({ knex: db, schema })
-			.claimAddress(jwt.sign({
+			.verifyProvenAddress(jwt.sign({
 				address: 'bob@example.com',
 				providers: ['email'],
 				canRegister: false,
@@ -939,7 +939,7 @@ describe('claimAddress (173.1 A)', () => {
 		tracker.on.select('"directus_user_emails"').response(undefined);
 
 		await expect(new AddressProofsService({ knex: db, schema })
-			.claimAddress(jwt.sign({
+			.verifyProvenAddress(jwt.sign({
 				address: 'bob@example.com',
 				providers: ['email'],
 				canRegister: false,
@@ -952,7 +952,7 @@ describe('claimAddress (173.1 A)', () => {
 
 	test('a token of another scope is refused', async () => {
 		await expect(new AddressProofsService({ knex: db, schema })
-			.claimAddress(jwt.sign(
+			.verifyProvenAddress(jwt.sign(
 				{ address: 'bob@example.com', scope: 'email-verification' },
 				'test-secret-of-32-characters-long',
 				{ issuer: 'directus' },

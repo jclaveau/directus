@@ -123,13 +123,13 @@ export const registerUserWithProvenAddress = <Schema>(
  *
  * @returns Nothing
  */
-export const claimPendingEmail = <Schema>(
+export const verifyProvenEmail = <Schema>(
 	proof: string,
 	password?: string,
 ): RestCommand<void, Schema> => {
 	return () => {
 		return {
-			path: `/users/emails/claim`,
+			path: `/users/emails/verify-proven`,
 			method: 'POST',
 			body: JSON.stringify({ proof, password }),
 		};

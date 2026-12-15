@@ -4,7 +4,7 @@ import {
 	readAuthEvents,
 } from '../src/rest/commands/read/auth-events.js';
 import {
-	claimPendingEmail,
+	verifyProvenEmail,
 	createMyEmail,
 	createUserEmail,
 	deleteMyEmail,
@@ -98,9 +98,9 @@ it('the proof commands post the proof', () => {
 		body: '{"proof":"the-proof"}',
 	});
 
-	expect(claimPendingEmail('the-proof', 'secret')()).toEqual({
+	expect(verifyProvenEmail('the-proof', 'secret')()).toEqual({
 		method: 'POST',
-		path: '/users/emails/claim',
+		path: '/users/emails/verify-proven',
 		body: '{"proof":"the-proof","password":"secret"}',
 	});
 

@@ -448,7 +448,7 @@ const addressProofSchema = Joi.object<{ proof: string; password?: string }>({
  * identity that proved it joining
  */
 router.post(
-	'/emails/claim',
+	'/emails/verify-proven',
 	checkAuthRateLimit,
 	asyncHandler(async (req, _res, next) => {
 		const { proof, password } = validateBody(addressProofSchema, req.body);
@@ -456,7 +456,7 @@ router.post(
 		await new AddressProofsService({
 			accountability: req.accountability,
 			schema: req.schema,
-		}).claimAddress(proof, password ?? null);
+		}).verifyProvenAddress(proof, password ?? null);
 
 		return next();
 	}),

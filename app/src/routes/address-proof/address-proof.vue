@@ -97,7 +97,7 @@ async function confirmProof(accountPassword: string | null = null) {
 
 	const confirmPath = takesBackAddress
 		? '/users/me/emails/take-back-unverified'
-		: '/users/emails/claim';
+		: '/users/emails/verify-proven';
 
 	sending.value = true;
 	errorText.value = null;

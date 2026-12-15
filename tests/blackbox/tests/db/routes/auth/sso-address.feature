@@ -12,7 +12,7 @@ Feature: An SSO login brings the address its provider verified
     `<name>` stands for it afterwards.
   - An address is on one account only. Verified there, the login joins that
     account (173.2.1 A). Unverified there, the person logs in to that account
-    (`/users/emails/claim`) or takes the address to a new one
+    (`/users/emails/verify-proven`) or takes the address to a new one
     (`/users/register/proven-address`): 173.1 A.
   - `/auth-events` keeps what happened to an address, last first here: an admin
     finds the account that lost it by `from_user`.
@@ -133,12 +133,12 @@ Feature: An SSO login brings the address its provider verified
       |                                        |       code: ADDRESS_ON_OTHER_ACCOUNT   |
       |                                        |       providers: [email]               |
       | method: POST                           | code: 401                              |+
-      | path: /users/emails/claim              | body:                                  |
+      | path: /users/emails/verify-proven      | body:                                  |
       | payload:                               |   errors:                              |
       |   proof: <dan_proof>                   |   - message: Invalid user credentials. |
       |   password: wrong-pass                 |                                        |
       | method: POST                           | code: 204                              |+
-      | path: /users/emails/claim              |                                        |
+      | path: /users/emails/verify-proven      |                                        |
       | payload:                               |                                        |
       |   proof: <dan_proof>                   |                                        |
       |   password: held-pass                  |                                        |
@@ -225,7 +225,7 @@ Feature: An SSO login brings the address its provider verified
       |       _eq: >-                          |     from_user: <ira>                   |
       |         ira@address.example.com        |                                        |
       | method: POST                           | code: 401                              |+
-      | path: /users/emails/claim              | body:                                  |
+      | path: /users/emails/verify-proven      | body:                                  |
       | payload:                               |   errors:                              |
       |   proof: <ira_proof>                   |   - message: Invalid user credentials. |
       |   password: held-pass                  |                                        |

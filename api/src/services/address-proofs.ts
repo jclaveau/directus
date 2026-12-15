@@ -202,7 +202,7 @@ export class AddressProofsService {
 	 * @throws AccountLoginRequiredError without the account's session or password
 	 * @throws InvalidPayloadError when no account holds the address any more
 	 */
-	async claimAddress(proof: string, password: string | null): Promise<void> {
+	async verifyProvenAddress(proof: string, password: string | null): Promise<void> {
 		const { address, identity } = readAddressProof(proof);
 		const addressRow = await fetchEmailByAddress(this.knex, address);
 

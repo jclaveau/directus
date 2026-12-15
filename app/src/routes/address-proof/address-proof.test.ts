@@ -124,7 +124,7 @@ test('logging in to the account claims the address (173.1 A)', async () => {
 
 	const { wrapper: pageAfterLogin } = await mountPage('/address-proof', true);
 
-	expect(api.post).toHaveBeenCalledWith('/users/emails/claim', {
+	expect(api.post).toHaveBeenCalledWith('/users/emails/verify-proven', {
 		proof: LOGIN_TOKEN,
 	});
 
@@ -144,7 +144,7 @@ test('the account\'s password claims the address', async () => {
 	await wrapper.find('.account-login').trigger('submit');
 	await flushPromises();
 
-	expect(api.post).toHaveBeenCalledWith('/users/emails/claim', {
+	expect(api.post).toHaveBeenCalledWith('/users/emails/verify-proven', {
 		proof: LOGIN_TOKEN,
 		password: 'p4ss',
 	});
