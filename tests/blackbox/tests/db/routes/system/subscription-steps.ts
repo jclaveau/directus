@@ -1571,8 +1571,15 @@ function describeVendorInstance(
 						}
 
 						// A scenario seeding no pending subscription has no provider,
-						// and reads only the writes it makes.
-						defineStep(stepMatcher, (...stepArguments: unknown[]) => {
+						// and reads only the writes it makes. An instance a scenario
+						// started stops with it: left running, it claims the next
+						// scenarios' syncs off the shared queue and sends them to the
+						// wrong fake.
+						defineStep(stepMatcher, async (...stepArguments: unknown[]) => {
+							for (const scenarioInstance of scenarioInstances.splice(0)) {
+								await stopSpawnedInstance(scenarioInstance);
+							}
+
 							scenarioProviders = [];
 							scenarioInstanceUrl = null;
 							fakeProviders.receivedWrites.length = 0;
