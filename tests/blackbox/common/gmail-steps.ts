@@ -156,6 +156,9 @@ async function openAccount(
 	};
 }
 
+// The mailbox is selected again on each read: a mailbox kept selected went on
+// answering from the view it had when selected, without the mails gmail filed
+// since (the first gmail run of 2026-12-15 waited 45 s for mails sent at once).
 async function readSubjectsTo(
 	imapClient: ImapFlow,
 	mailboxPath: string,
