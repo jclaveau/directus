@@ -51,14 +51,14 @@ export async function listAddressProvingProviders(
 	const env = useEnv();
 
 	const configuredProviders = getAuthProviders().map(({ name, protocol }) => {
-		const envPrefix = `AUTH_${name.toUpperCase()}_`;
+		const upperName = name.toUpperCase();
 
 		return {
 			providerName: name,
-			hostedServers: (env[`${envPrefix}MAIL_SERVERS`] ?? []) as string[],
+			hostedServers: (env[`AUTH_${upperName}_MAIL_SERVERS`] ?? []) as string[],
 			vouchesAddress: canVouchEmail(protocol, {
-				emailVerifiedKey: env[`${envPrefix}EMAIL_VERIFIED_KEY`],
-				emailsUrl: env[`${envPrefix}EMAILS_URL`],
+				emailVerifiedKey: env[`AUTH_${upperName}_EMAIL_VERIFIED_KEY`],
+				emailsUrl: env[`AUTH_${upperName}_EMAILS_URL`],
 			}),
 		};
 	});

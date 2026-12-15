@@ -523,7 +523,7 @@ describe('verifying an address (ruling 7 A, 225 B, 227 A)', () => {
 			]);
 
 		expect(wrapper.find('.verify-with-provider .content').text())
-			.toContain('Verify with Github');
+			.toBe('Verify with GitHub');
 	});
 
 	test('a return leaving the address unverified names it (227 A)', async () => {
