@@ -205,6 +205,9 @@ export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> =
 			// Drops `relation_alias` from `directus_fields`, and with it the foreign
 			// key `relational-alias-foreign-key` expects to refuse its insert.
 			'/tests/db/database/relational-alias-migration.test.ts',
+			// Runs past the gate's 600 s: in the middle, the `after` files of its
+			// shard time out behind it. Last, no file waits on it.
+			'/tests/db/routes/system/subscriptions-bundle.test.ts',
 		],
 		// If specified, only run these tests sequentially
 		only: [
