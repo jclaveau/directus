@@ -17,8 +17,8 @@ import {
 import { AuthEventsService } from './auth-events.js';
 import { ItemsService } from './items.js';
 import {
-	EmailHeldByAnotherAccountError,
-	EmailHeldByThisAccountError,
+	AddressVerifiedOnOtherAccountError,
+	AddressVerifiedOnThisAccountError,
 	UserEmailsService,
 } from './user-emails.js';
 
@@ -131,7 +131,7 @@ describe('an address belongs to one account', () => {
 		expect(superCreateMany.mock.calls).toStrictEqual([[
 			[{ user: 'user-other', address: 'Own@Example.com' }],
 			{
-				preMutationError: new EmailHeldByAnotherAccountError({
+				preMutationError: new AddressVerifiedOnOtherAccountError({
 					collection: 'directus_user_emails',
 					field: 'address',
 					value: 'own@example.com',
@@ -166,7 +166,7 @@ describe('an address belongs to one account', () => {
 				{ user: 'user-own', address: 'Own@Example.com' },
 			],
 			{
-				preMutationError: new EmailHeldByThisAccountError({
+				preMutationError: new AddressVerifiedOnThisAccountError({
 					collection: 'directus_user_emails',
 					field: 'address',
 					value: 'own@example.com',
@@ -199,7 +199,7 @@ describe('an address belongs to one account', () => {
 		);
 
 		expect(opts.preMutationError).toStrictEqual(
-			new EmailHeldByThisAccountError({
+			new AddressVerifiedOnThisAccountError({
 				collection: 'directus_user_emails',
 				field: 'address',
 				value: 'own@example.com',
@@ -208,7 +208,7 @@ describe('an address belongs to one account', () => {
 	});
 
 	test('153 A: a held address is named with whose account holds it', () => {
-		expect(new EmailHeldByThisAccountError({
+		expect(new AddressVerifiedOnThisAccountError({
 			collection: 'directus_user_emails',
 			field: 'address',
 			value: 'own@example.com',
@@ -223,7 +223,7 @@ describe('an address belongs to one account', () => {
 			},
 		});
 
-		expect(new EmailHeldByAnotherAccountError({
+		expect(new AddressVerifiedOnOtherAccountError({
 			collection: 'directus_user_emails',
 			field: 'address',
 			value: 'own@example.com',

@@ -41,8 +41,8 @@ import { AUTH_EVENTS_COLLECTION, recordAuthEvents } from './auth-events.js';
 import { AuthenticationService } from './authentication.js';
 import { MailService } from './mail/index.js';
 import {
-	EmailHeldByThisAccountError,
-	EmailHeldByAnotherAccountError,
+	AddressVerifiedOnThisAccountError,
+	AddressVerifiedOnOtherAccountError,
 	refuseInvalidEmails,
 } from './user-emails.js';
 import { readAddressRegistrationOrRefuse, UsersService } from './users.js';
@@ -68,8 +68,8 @@ export class AddressProofsService {
 	 *
 	 * @throws ReauthenticationRequiredError on an address new to the session's
 	 * own account
-	 * @throws EmailHeldByThisAccountError on an address verified already
-	 * @throws EmailHeldByAnotherAccountError on one verified by another account
+	 * @throws AddressVerifiedOnThisAccountError on an address verified already
+	 * @throws AddressVerifiedOnOtherAccountError on one verified by another account
 	 * @throws HitRateLimitError past the account's mail budget
 	 * @throws ServiceUnavailableError when the mail is not sent
 	 */
@@ -97,8 +97,8 @@ export class AddressProofsService {
 
 		if (addressRow?.verified) {
 			const HeldEmailError = addressRow.user === userId
-				? EmailHeldByThisAccountError
-				: EmailHeldByAnotherAccountError;
+				? AddressVerifiedOnThisAccountError
+				: AddressVerifiedOnOtherAccountError;
 
 			throw new HeldEmailError({
 				collection: EMAILS_COLLECTION,

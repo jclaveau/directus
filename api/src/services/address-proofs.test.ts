@@ -29,8 +29,8 @@ import { AuthenticationService } from './authentication.js';
 import { MailService } from './mail/index.js';
 import { SettingsService } from './settings.js';
 import {
-	EmailHeldByAnotherAccountError,
-	EmailHeldByThisAccountError,
+	AddressVerifiedOnOtherAccountError,
+	AddressVerifiedOnThisAccountError,
 } from './user-emails.js';
 import { UsersService } from './users.js';
 
@@ -297,7 +297,7 @@ describe('mailAddressVerification (179.1 A)', () => {
 
 		await expect(new AddressProofsService({ knex: db, schema })
 			.mailAddressVerification('user-ada', 'Ada@Example.com', null))
-			.rejects.toStrictEqual(new EmailHeldByThisAccountError({
+			.rejects.toStrictEqual(new AddressVerifiedOnThisAccountError({
 				collection: 'directus_user_emails',
 				field: 'address',
 				value: 'Ada@Example.com',
@@ -316,7 +316,7 @@ describe('mailAddressVerification (179.1 A)', () => {
 
 		await expect(new AddressProofsService({ knex: db, schema })
 			.mailAddressVerification('user-ada', 'bob@example.com', null))
-			.rejects.toStrictEqual(new EmailHeldByAnotherAccountError({
+			.rejects.toStrictEqual(new AddressVerifiedOnOtherAccountError({
 				collection: 'directus_user_emails',
 				field: 'address',
 				value: 'bob@example.com',

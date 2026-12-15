@@ -37,7 +37,7 @@ type HeldEmailErrorExtensions = {
 };
 
 /** 153 A: the account adding the address already holds it */
-export const EmailHeldByThisAccountError
+export const AddressVerifiedOnThisAccountError
 	= createError<HeldEmailErrorExtensions>(
 		ErrorCode.RecordNotUnique,
 		({ value }) => `${JSON.stringify(value)} is already an address of this account.`,
@@ -45,7 +45,7 @@ export const EmailHeldByThisAccountError
 	);
 
 /** 153 A: another account holds the address */
-export const EmailHeldByAnotherAccountError
+export const AddressVerifiedOnOtherAccountError
 	= createError<HeldEmailErrorExtensions>(
 		ErrorCode.RecordNotUnique,
 		({ value }) => `${JSON.stringify(value)} is already linked to another account.`,
@@ -228,8 +228,9 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	 * An address belongs to one account only, case aside.
 	 *
 	 * @throws RecordNotUniqueError on an address sent twice
-	 * @throws EmailHeldByThisAccountError or EmailHeldByAnotherAccountError on
-	 * an address held already, after whose account holds it
+	 * @throws AddressVerifiedOnThisAccountError or
+	 * AddressVerifiedOnOtherAccountError on an address held already, after
+	 * whose account holds it
 	 */
 	async checkUniqueEmails(
 		emailRows: {
@@ -274,8 +275,8 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			const addingUser = readWrittenUserId(addingRow?.user);
 
 			const HeldEmailError = addingUser === heldRow.user
-				? EmailHeldByThisAccountError
-				: EmailHeldByAnotherAccountError;
+				? AddressVerifiedOnThisAccountError
+				: AddressVerifiedOnOtherAccountError;
 
 			throw new HeldEmailError({
 				collection: EMAILS_COLLECTION,
