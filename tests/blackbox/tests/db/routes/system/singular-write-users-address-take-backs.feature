@@ -36,19 +36,19 @@ Feature: An address goes to the one who proves its mailbox
       | method: POST                        | code: 400                              |+
       | path: /users/register/pending       | body:                                  |
       | payload:                            |   errors:                              |
-      |   pending: !jwt                     |     - message: >-                      |
+      |   proof: !jwt                       |     - message: >-                      |
       |     address: held-<run>@example.com |         Invalid payload. A new account |
       |     providers: [email]              |         without an external provider   |
       |     canRegister: true               |         needs a "password".            |
-      |     scope: pending-address          |                                        |
+      |     scope: address-proof            |                                        |
       | method: POST                        | code: 200                              |+
       | path: /users/register/pending       |                                        |
       | payload:                            |                                        |
-      |   pending: !jwt                     |                                        |
+      |   proof: !jwt                       |                                        |
       |     address: held-<run>@example.com |                                        |
       |     providers: [email]              |                                        |
       |     canRegister: true               |                                        |
-      |     scope: pending-address          |                                        |
+      |     scope: address-proof            |                                        |
       |   password: owner-password          |                                        |
       | method: POST                        | code: 401                              |+
       | path: /auth/login/email             |                                        |
@@ -192,23 +192,23 @@ Feature: An address goes to the one who proves its mailbox
       | path: >-                                | body:                                |
       |   /users/me/emails/take-back-unverified |   errors:                            |
       | payload:                                |     - message: >-                    |
-      |   pending: !jwt                         |         Another account asked to add |
+      |   proof: !jwt                           |         Another account asked to add |
       |     address: held-<run>@example.com     |         "held-<run>@example.com"     |
       |     providers: [email]                  |                                      |
       |     takeBackTo: <own>                   |                                      |
       |     canRegister: false                  |                                      |
-      |     scope: pending-address              |                                      |
+      |     scope: address-proof                |                                      |
       | as: <own-session>                       | code: 403                            |+
       | method: POST                            | body:                                |
       | path: >-                                |   errors:                            |
       |   /users/me/emails/take-back-unverified |     - message: >-                    |
       | payload:                                |         Confirm it is you again      |
-      |   pending: !jwt                         |         first.                       |
+      |   proof: !jwt                           |         first.                       |
       |     address: held-<run>@example.com     |                                      |
       |     providers: [email]                  |                                      |
       |     takeBackTo: <own>                   |                                      |
       |     canRegister: false                  |                                      |
-      |     scope: pending-address              |                                      |
+      |     scope: address-proof                |                                      |
       | as: <own-session>                       | code: 204                            |+
       | method: POST                            |                                      |
       | path: /auth/reauthenticate              |                                      |
@@ -219,12 +219,12 @@ Feature: An address goes to the one who proves its mailbox
       | path: >-                                |                                      |
       |   /users/me/emails/take-back-unverified |                                      |
       | payload:                                |                                      |
-      |   pending: !jwt                         |                                      |
+      |   proof: !jwt                           |                                      |
       |     address: held-<run>@example.com     |                                      |
       |     providers: [email]                  |                                      |
       |     takeBackTo: <own>                   |                                      |
       |     canRegister: false                  |                                      |
-      |     scope: pending-address              |                                      |
+      |     scope: address-proof                |                                      |
       | method: GET                             | code: 200                            |+
       | path: /users/<own>                      | body:                                |
       | query:                                  |   data:                              |

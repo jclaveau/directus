@@ -90,7 +90,7 @@ test('an address held by another account opens its page (173.1 A)', async () => 
 					message: 'ada@proton.me is on another account.',
 					extensions: {
 						code: 'ADDRESS_ON_OTHER_ACCOUNT',
-						pending: 'a.b.c',
+						proof: 'a.b.c',
 					},
 				}],
 			},
@@ -110,7 +110,7 @@ test('an address held by another account opens its page (173.1 A)', async () => 
 	expect(login).not.toHaveBeenCalled();
 
 	expect(routerPush).toHaveBeenCalledWith({
-		path: '/pending-address',
-		hash: '#pending=a.b.c',
+		path: '/address-proof',
+		hash: '#proof=a.b.c',
 	});
 });

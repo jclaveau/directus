@@ -17,7 +17,7 @@ import {
 	AddressOnOtherAccountError,
 } from '../auth/utils/address-errors.js';
 import {
-	joinPendingIdentity,
+	joinProofIdentity,
 	releaseAddress,
 	writeProvenAddress,
 } from '../auth/utils/proven-addresses.js';
@@ -84,7 +84,7 @@ vi.mock('../auth/utils/proven-addresses.js', async (importOriginal) => {
 		...await importOriginal<object>(),
 		writeProvenAddress: vi.fn(),
 		releaseAddress: vi.fn(),
-		joinPendingIdentity: vi.fn(),
+		joinProofIdentity: vi.fn(),
 	};
 });
 
@@ -711,7 +711,7 @@ describe('verifyAddress (185 A)', () => {
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' });
 
 		const signToken = vi.spyOn(jwt, 'sign')
-			.mockReturnValue('pending-token' as any);
+			.mockReturnValue('proof-token' as any);
 
 		await expect(new AddressProofsService({
 			knex: db,
@@ -722,7 +722,7 @@ describe('verifyAddress (185 A)', () => {
 				address: 'bob@example.com',
 				providers: ['email'],
 				canRegister: false,
-				pending: 'pending-token',
+				proof: 'proof-token',
 			}));
 
 		expect(signToken.mock.calls).toStrictEqual([[
@@ -731,7 +731,7 @@ describe('verifyAddress (185 A)', () => {
 				providers: ['email'],
 				takeBackTo: 'user-ada',
 				canRegister: false,
-				scope: 'pending-address',
+				scope: 'address-proof',
 			},
 			'test-secret-of-32-characters-long',
 			{ expiresIn: '5m', issuer: 'directus' },
@@ -822,7 +822,7 @@ describe('claimAddress (173.1 A)', () => {
 				providers: ['email'],
 				canRegister: true,
 				identity: { kind: 'google', value: 'g-bob' },
-				scope: 'pending-address',
+				scope: 'address-proof',
 			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-bob');
 
 		expect(verifyPassword.mock.calls).toStrictEqual([['user-bob', 'pw-bob']]);
@@ -831,7 +831,7 @@ describe('claimAddress (173.1 A)', () => {
 			[{ knex: expect.any(Function), schema }, 'user-bob', 'bob@example.com'],
 		]);
 
-		expect(vi.mocked(joinPendingIdentity).mock.calls).toStrictEqual([[
+		expect(vi.mocked(joinProofIdentity).mock.calls).toStrictEqual([[
 			{ knex: expect.any(Function), schema },
 			'user-bob',
 			{ kind: 'google', value: 'g-bob' },
@@ -873,7 +873,7 @@ describe('claimAddress (173.1 A)', () => {
 			providers: ['email'],
 			takeBackTo: 'user-ada',
 			canRegister: false,
-			scope: 'pending-address',
+			scope: 'address-proof',
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
@@ -883,7 +883,7 @@ describe('claimAddress (173.1 A)', () => {
 		expect(updateUser.mock.calls)
 			.toStrictEqual([['user-bob', { status: 'active' }]]);
 
-		expect(vi.mocked(joinPendingIdentity).mock.calls).toStrictEqual([]);
+		expect(vi.mocked(joinProofIdentity).mock.calls).toStrictEqual([]);
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([]);
 	});
 
@@ -905,7 +905,7 @@ describe('claimAddress (173.1 A)', () => {
 			address: 'bob@example.com',
 			providers: ['email'],
 			canRegister: false,
-			scope: 'pending-address',
+			scope: 'address-proof',
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
 			.rejects.toStrictEqual(new ReauthenticationRequiredError());
 
@@ -928,7 +928,7 @@ describe('claimAddress (173.1 A)', () => {
 				address: 'bob@example.com',
 				providers: ['email'],
 				canRegister: false,
-				scope: 'pending-address',
+				scope: 'address-proof',
 			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
 			.rejects.toStrictEqual(new AccountLoginRequiredError({
 				providers: ['email'],
@@ -943,7 +943,7 @@ describe('claimAddress (173.1 A)', () => {
 				address: 'bob@example.com',
 				providers: ['email'],
 				canRegister: false,
-				scope: 'pending-address',
+				scope: 'address-proof',
 			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-bob'))
 			.rejects.toStrictEqual(new InvalidPayloadError({
 				reason: 'No account holds "bob@example.com" any more',
@@ -957,7 +957,7 @@ describe('claimAddress (173.1 A)', () => {
 				'test-secret-of-32-characters-long',
 				{ issuer: 'directus' },
 			), 'pw-bob')).rejects.toStrictEqual(new ForbiddenError({
-			reason: 'Not a pending address token',
+			reason: 'Not an address proof token',
 		}));
 
 		expect(tracker.history.select).toStrictEqual([]);
@@ -999,7 +999,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 					value: 'g-ada',
 					account: { first_name: 'Ada', role: 'role-hook' },
 				},
-				scope: 'pending-address',
+				scope: 'address-proof',
 			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
 			.resolves.toBe('user-new');
 
@@ -1023,7 +1023,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 
 		expect(createUser.mock.contexts[0]).toMatchObject({ accountability: null });
 
-		expect(vi.mocked(joinPendingIdentity).mock.calls).toStrictEqual([[
+		expect(vi.mocked(joinProofIdentity).mock.calls).toStrictEqual([[
 			{ knex: expect.any(Function), schema },
 			'user-new',
 			{
@@ -1069,7 +1069,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 				address: 'ada@example.com',
 				providers: ['email'],
 				canRegister: true,
-				scope: 'pending-address',
+				scope: 'address-proof',
 			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-ada'))
 			.resolves.toBe('user-new');
 
@@ -1081,7 +1081,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 		}]]);
 
 		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([]);
-		expect(vi.mocked(joinPendingIdentity).mock.calls).toStrictEqual([]);
+		expect(vi.mocked(joinProofIdentity).mock.calls).toStrictEqual([]);
 
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
 			{ knex: expect.any(Function), schema },
@@ -1099,7 +1099,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 				address: 'ada@example.com',
 				providers: ['email'],
 				canRegister: false,
-				scope: 'pending-address',
+				scope: 'address-proof',
 			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-ada'))
 			.rejects.toStrictEqual(new ForbiddenError({ reason: 'Invalid payload' }));
 	});
@@ -1114,7 +1114,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 				providers: ['email'],
 				canRegister: true,
 				identity: { kind: 'github', value: 'gh-ada' },
-				scope: 'pending-address',
+				scope: 'address-proof',
 			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
 			.rejects.toStrictEqual(new ForbiddenError({
 				reason: 'Public registration is disabled',
@@ -1130,7 +1130,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 				address: 'ada@example.com',
 				providers: ['email'],
 				canRegister: true,
-				scope: 'pending-address',
+				scope: 'address-proof',
 			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
 			.rejects.toStrictEqual(new InvalidPayloadError({
 				reason: 'A new account without an external provider needs a "password"',
@@ -1159,7 +1159,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 				address: 'ada@example.com',
 				providers: ['email'],
 				canRegister: true,
-				scope: 'pending-address',
+				scope: 'address-proof',
 			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-ada'))
 			.rejects.toStrictEqual(new AddressOnOtherAccountError({
 				address: 'ada@example.com',
@@ -1194,7 +1194,7 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 			takeBackTo: 'user-ada',
 			canRegister: false,
 			identity: { kind: 'google', value: 'g-ada' },
-			scope: 'pending-address',
+			scope: 'address-proof',
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }));
 
 		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([[
@@ -1221,7 +1221,7 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 			[{ knex: expect.any(Function), schema }, 'user-ada', 'ada@example.com'],
 		]);
 
-		expect(vi.mocked(joinPendingIdentity).mock.calls).toStrictEqual([[
+		expect(vi.mocked(joinProofIdentity).mock.calls).toStrictEqual([[
 			{ knex: expect.any(Function), schema },
 			'user-ada',
 			{ kind: 'google', value: 'g-ada' },
@@ -1242,7 +1242,7 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 			providers: ['email'],
 			takeBackTo: 'user-ada',
 			canRegister: false,
-			scope: 'pending-address',
+			scope: 'address-proof',
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }));
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
@@ -1251,7 +1251,7 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 
 		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([]);
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([]);
-		expect(vi.mocked(joinPendingIdentity).mock.calls).toStrictEqual([]);
+		expect(vi.mocked(joinProofIdentity).mock.calls).toStrictEqual([]);
 	});
 
 	test('an address the other account verified since is refused', async () => {
@@ -1276,7 +1276,7 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 			providers: ['email'],
 			takeBackTo: 'user-ada',
 			canRegister: false,
-			scope: 'pending-address',
+			scope: 'address-proof',
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' })))
 			.rejects.toStrictEqual(new AddressOnOtherAccountError({
 				address: 'ada@example.com',
@@ -1296,7 +1296,7 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 			providers: ['email'],
 			takeBackTo: 'user-ada',
 			canRegister: false,
-			scope: 'pending-address',
+			scope: 'address-proof',
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' })))
 			.rejects.toStrictEqual(new ForbiddenError({
 				reason: 'Another account asked to add "ada@example.com"',
@@ -1309,7 +1309,7 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 				address: 'ada@example.com',
 				providers: ['email'],
 				canRegister: true,
-				scope: 'pending-address',
+				scope: 'address-proof',
 			}, 'test-secret-of-32-characters-long', { issuer: 'directus' })))
 			.rejects.toStrictEqual(new ForbiddenError({
 				reason: 'Another account asked to add "ada@example.com"',
@@ -1328,7 +1328,7 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 			providers: ['email'],
 			takeBackTo: 'user-ada',
 			canRegister: false,
-			scope: 'pending-address',
+			scope: 'address-proof',
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' })))
 			.rejects.toStrictEqual(new ReauthenticationRequiredError());
 	});

@@ -13,7 +13,7 @@ import { logout } from '@/auth';
 import VButton from '@/components/v-button.vue';
 import VInput from '@/components/v-input.vue';
 import { i18n } from '@/lang';
-import PendingAddressPage from './pending-address.vue';
+import AddressProofPage from './address-proof.vue';
 
 // {"address":"eve@proton.me","providers":["discord","email"],
 //  "canRegister":true,"identity":{"kind":"google","value":"1088"}}
@@ -32,7 +32,7 @@ const TAKE_BACK_TOKEN = 'e30.'
 async function mountPage(pagePath: string, authenticated: boolean) {
 	const testRouter = createRouter({
 		history: createMemoryHistory(),
-		routes: ['/login', '/content', '/pending-address'].map((routePath) => {
+		routes: ['/login', '/content', '/address-proof'].map((routePath) => {
 			return { path: routePath, component: { template: '<div />' } };
 		}),
 	});
@@ -57,7 +57,7 @@ async function mountPage(pagePath: string, authenticated: boolean) {
 
 	useAppStore(testPinia).authenticated = authenticated;
 
-	const wrapper = mount(PendingAddressPage, {
+	const wrapper = mount(AddressProofPage, {
 		global: {
 			plugins: [i18n, testRouter, testPinia, createHead()],
 			components: {
@@ -84,11 +84,11 @@ beforeEach(() => {
 
 test('takes the proof out of the url and tells who holds it', async () => {
 	const { wrapper, testRouter } = await mountPage(
-		`/pending-address#pending=${LOGIN_TOKEN}`,
+		`/address-proof#proof=${LOGIN_TOKEN}`,
 		false,
 	);
 
-	expect(testRouter.currentRoute.value.fullPath).toBe('/pending-address');
+	expect(testRouter.currentRoute.value.fullPath).toBe('/address-proof');
 
 	expect(wrapper.find('.intro').text()).toBe(
 		'eve@proton.me is on another account. Is that account yours?'
@@ -100,19 +100,19 @@ test('takes the proof out of the url and tells who holds it', async () => {
 
 test('a link never claims on the session already open', async () => {
 	const { wrapper } = await mountPage(
-		`/pending-address#pending=${LOGIN_TOKEN}`,
+		`/address-proof#proof=${LOGIN_TOKEN}`,
 		true,
 	);
 
 	expect(api.post).not.toHaveBeenCalled();
-	expect(wrapper.find('.confirm-pending').exists()).toBe(true);
+	expect(wrapper.find('.confirm-proof').exists()).toBe(true);
 });
 
 test('logging in to the account claims the address (173.1 A)', async () => {
 	vi.mocked(api.post).mockResolvedValue({});
 
 	const { wrapper, testRouter } = await mountPage(
-		`/pending-address#pending=${LOGIN_TOKEN}`,
+		`/address-proof#proof=${LOGIN_TOKEN}`,
 		false,
 	);
 
@@ -120,12 +120,12 @@ test('logging in to the account claims the address (173.1 A)', async () => {
 	await flushPromises();
 
 	expect(testRouter.currentRoute.value.fullPath)
-		.toBe('/login?redirect=/pending-address');
+		.toBe('/login?redirect=/address-proof');
 
-	const { wrapper: pageAfterLogin } = await mountPage('/pending-address', true);
+	const { wrapper: pageAfterLogin } = await mountPage('/address-proof', true);
 
 	expect(api.post).toHaveBeenCalledWith('/users/emails/claim', {
-		pending: LOGIN_TOKEN,
+		proof: LOGIN_TOKEN,
 	});
 
 	expect(pageAfterLogin.find('.outcome').text())
@@ -136,7 +136,7 @@ test('the account\'s password claims the address', async () => {
 	vi.mocked(api.post).mockResolvedValue({});
 
 	const { wrapper } = await mountPage(
-		`/pending-address#pending=${LOGIN_TOKEN}`,
+		`/address-proof#proof=${LOGIN_TOKEN}`,
 		false,
 	);
 
@@ -145,7 +145,7 @@ test('the account\'s password claims the address', async () => {
 	await flushPromises();
 
 	expect(api.post).toHaveBeenCalledWith('/users/emails/claim', {
-		pending: LOGIN_TOKEN,
+		proof: LOGIN_TOKEN,
 		password: 'p4ss',
 	});
 });
@@ -163,11 +163,11 @@ test('the session of another account asks the right login', async () => {
 	});
 
 	const { wrapper } = await mountPage(
-		`/pending-address#pending=${LOGIN_TOKEN}`,
+		`/address-proof#proof=${LOGIN_TOKEN}`,
 		true,
 	);
 
-	await wrapper.find('.confirm-pending button').trigger('click');
+	await wrapper.find('.confirm-proof button').trigger('click');
 	await flushPromises();
 
 	expect(wrapper.find('.refusal').text())
@@ -183,7 +183,7 @@ test('a new account warns before it takes the address', async () => {
 	vi.mocked(api.post).mockResolvedValue({ data: { data: { id: 'new' } } });
 
 	const { wrapper } = await mountPage(
-		`/pending-address#pending=${LOGIN_TOKEN}`,
+		`/address-proof#proof=${LOGIN_TOKEN}`,
 		false,
 	);
 
@@ -207,7 +207,7 @@ test('a new account warns before it takes the address', async () => {
 	await flushPromises();
 
 	expect(api.post).toHaveBeenCalledWith('/users/register/pending', {
-		pending: LOGIN_TOKEN,
+		proof: LOGIN_TOKEN,
 	});
 
 	expect(wrapper.find('.outcome').text())
@@ -218,17 +218,17 @@ test('an address asked from an account is taken back to it', async () => {
 	vi.mocked(api.post).mockResolvedValue({});
 
 	const { wrapper } = await mountPage(
-		`/pending-address#pending=${TAKE_BACK_TOKEN}`,
+		`/address-proof#proof=${TAKE_BACK_TOKEN}`,
 		true,
 	);
 
 	expect(wrapper.find('.open-register').exists()).toBe(false);
 
-	await wrapper.find('.confirm-pending button').trigger('click');
+	await wrapper.find('.confirm-proof button').trigger('click');
 	await flushPromises();
 
 	expect(api.post).toHaveBeenCalledWith('/users/me/emails/take-back-unverified', {
-		pending: TAKE_BACK_TOKEN,
+		proof: TAKE_BACK_TOKEN,
 	});
 
 	expect(wrapper.find('.outcome').text())
@@ -236,8 +236,8 @@ test('an address asked from an account is taken back to it', async () => {
 });
 
 test('an unreadable or missing proof shows it no longer works', async () => {
-	const { wrapper } = await mountPage('/pending-address#pending=broken', false);
+	const { wrapper } = await mountPage('/address-proof#proof=broken', false);
 
-	expect(wrapper.find('.no-pending').exists()).toBe(true);
+	expect(wrapper.find('.no-proof').exists()).toBe(true);
 	expect(wrapper.find('.open-login').exists()).toBe(false);
 });

@@ -351,8 +351,8 @@ router.post(
 	respond,
 );
 
-const pendingTakeBackSchema = Joi.object<{ pending: string }>({
-	pending: Joi.string().required(),
+const takeBackProofSchema = Joi.object<{ proof: string }>({
+	proof: Joi.string().required(),
 });
 
 /** 173.1 A: the address a link or an add proved leaves its account for mine */
@@ -363,12 +363,12 @@ router.post(
 			throw new InvalidCredentialsError();
 		}
 
-		const { pending } = validateBody(pendingTakeBackSchema, req.body);
+		const { proof } = validateBody(takeBackProofSchema, req.body);
 
 		await new AddressProofsService({
 			accountability: req.accountability,
 			schema: req.schema,
-		}).takeBackUnverifiedAddress(pending);
+		}).takeBackUnverifiedAddress(proof);
 
 		return next();
 	}),
@@ -438,8 +438,8 @@ router.post(
 	respond,
 );
 
-const pendingAddressSchema = Joi.object<{ pending: string; password?: string }>({
-	pending: Joi.string().required(),
+const addressProofSchema = Joi.object<{ proof: string; password?: string }>({
+	proof: Joi.string().required(),
 	password: Joi.string(),
 });
 
@@ -451,12 +451,12 @@ router.post(
 	'/emails/claim',
 	checkAuthRateLimit,
 	asyncHandler(async (req, _res, next) => {
-		const { pending, password } = validateBody(pendingAddressSchema, req.body);
+		const { proof, password } = validateBody(addressProofSchema, req.body);
 
 		await new AddressProofsService({
 			accountability: req.accountability,
 			schema: req.schema,
-		}).claimAddress(pending, password ?? null);
+		}).claimAddress(proof, password ?? null);
 
 		return next();
 	}),
@@ -721,12 +721,12 @@ router.post(
 	'/register/pending',
 	checkRateLimit,
 	asyncHandler(async (req, res, next) => {
-		const { pending, password } = validateBody(pendingAddressSchema, req.body);
+		const { proof, password } = validateBody(addressProofSchema, req.body);
 
 		const userId = await new AddressProofsService({
 			accountability: null,
 			schema: req.schema,
-		}).registerAddress(pending, password ?? null);
+		}).registerAddress(proof, password ?? null);
 
 		res.locals['payload'] = { data: { id: userId } };
 

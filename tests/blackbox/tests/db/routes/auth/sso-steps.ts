@@ -37,7 +37,7 @@ type LoginCell = {
 	code?: string;
 	registered_client?: Partial<RegisteredClient>;
 	remember_session?: string;
-	remember_pending?: string;
+	remember_proof?: string;
 	redirect?: string;
 	flow_cookie?: string;
 	before_callback?: RequestCell;
@@ -63,7 +63,7 @@ const LOGIN_CELL_KEYS = [
 	'code',
 	'registered_client',
 	'remember_session',
-	'remember_pending',
+	'remember_proof',
 	'redirect',
 	'flow_cookie',
 	'before_callback',
@@ -125,7 +125,7 @@ const REGISTRATION_FIELDS = [
  * <provider>` from `/auth/reauthenticate/<provider>`, `session` sent as the
  * refresh-token cookie; a start refused before the provider is the row's
  * response. `remember_session: name` keeps a flow's refresh token,
- * `remember_pending: name` the `pending` proof of its error, and a request's
+ * `remember_proof: name` the `proof` proof of its error, and a request's
  * `remember: name` the id of the item it answers; `<public_url>` stands for
  * the instance's PUBLIC_URL.
  * A flow's `redirect` is the start's `?redirect=`, `before_callback` a request
@@ -547,14 +547,14 @@ async function sendRows(
 			);
 		}
 
-		const rememberedPendingName = isFlowCell
-			? (requestCell as LoginCell).remember_pending
+		const rememberedProofName = isFlowCell
+			? (requestCell as LoginCell).remember_proof
 			: undefined;
 
-		if (rememberedPendingName) {
-			ssoInstance.keysByName[rememberedPendingName] = rememberedText(
-				rememberedPendingName,
-				response.body.errors[0].extensions.pending,
+		if (rememberedProofName) {
+			ssoInstance.keysByName[rememberedProofName] = rememberedText(
+				rememberedProofName,
+				response.body.errors[0].extensions.proof,
 			);
 		}
 

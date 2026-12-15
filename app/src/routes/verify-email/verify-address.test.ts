@@ -16,7 +16,7 @@ import VerifyAddress from './verify-address.vue';
 async function mountVerify(authenticated: boolean) {
 	const testRouter = createRouter({
 		history: createMemoryHistory(),
-		routes: ['/login', '/verify-email', '/pending-address'].map((routePath) => {
+		routes: ['/login', '/verify-email', '/address-proof'].map((routePath) => {
 			return { path: routePath, component: { template: '<div />' } };
 		}),
 	});
@@ -138,7 +138,7 @@ test('an address held by another account opens its page', async () => {
 					message: 'eve@proton.me is on another account.',
 					extensions: {
 						code: 'ADDRESS_ON_OTHER_ACCOUNT',
-						pending: 'x.y.z',
+						proof: 'x.y.z',
 					},
 				}],
 			},
@@ -148,5 +148,5 @@ test('an address held by another account opens its page', async () => {
 	const { testRouter } = await mountVerify(true);
 
 	expect(testRouter.currentRoute.value.fullPath)
-		.toBe('/pending-address#pending=x.y.z');
+		.toBe('/address-proof#proof=x.y.z');
 });

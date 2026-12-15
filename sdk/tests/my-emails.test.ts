@@ -91,29 +91,29 @@ it('registerUserVerify posts the token, with the password when given', () => {
 	});
 });
 
-it('the pending commands post the proof', () => {
+it('the proof commands post the proof', () => {
 	expect(registerPendingUser('the-proof')()).toEqual({
 		method: 'POST',
 		path: '/users/register/pending',
-		body: '{"pending":"the-proof"}',
+		body: '{"proof":"the-proof"}',
 	});
 
 	expect(claimPendingEmail('the-proof', 'secret')()).toEqual({
 		method: 'POST',
 		path: '/users/emails/claim',
-		body: '{"pending":"the-proof","password":"secret"}',
+		body: '{"proof":"the-proof","password":"secret"}',
 	});
 
 	expect(takeBackUnverifiedEmail('the-proof')()).toEqual({
 		method: 'POST',
 		path: '/users/me/emails/take-back-unverified',
-		body: '{"pending":"the-proof"}',
+		body: '{"proof":"the-proof"}',
 	});
 });
 
 it('takeBackUnverifiedEmail refuses an empty proof', () => {
 	expect(() => takeBackUnverifiedEmail('')())
-		.toThrow(new Error('Pending cannot be empty'));
+		.toThrow(new Error('Proof cannot be empty'));
 });
 
 it('the auth events are read like the activity', () => {

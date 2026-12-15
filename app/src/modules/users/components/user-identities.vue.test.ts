@@ -39,7 +39,7 @@ async function mountIdentities(
 		history: createMemoryHistory(),
 		routes: [
 			{ path: '/', component: { template: '<div />' } },
-			{ path: '/pending-address', component: { template: '<div />' } },
+			{ path: '/address-proof', component: { template: '<div />' } },
 		],
 	});
 
@@ -412,7 +412,7 @@ describe('linking a provider', () => {
 						message: 'ada@proton.me is on another account.',
 						extensions: {
 							code: 'ADDRESS_ON_OTHER_ACCOUNT',
-							pending: 'a.b.c',
+							proof: 'a.b.c',
 						},
 					}],
 				},
@@ -428,7 +428,7 @@ describe('linking a provider', () => {
 		await flushPromises();
 
 		expect(testRouter.currentRoute.value.fullPath)
-			.toBe('/pending-address#pending=a.b.c');
+			.toBe('/address-proof#proof=a.b.c');
 
 		expect(unexpectedError).not.toHaveBeenCalled();
 	});

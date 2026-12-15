@@ -107,10 +107,10 @@ describe('onBeforeEach', () => {
 	});
 
 	test('opens the page of an address another account holds', async () => {
-		await router.push('/login?continue=#pending=a.b.c');
+		await router.push('/login?continue=#proof=a.b.c');
 
-		expect(router.currentRoute.value.path).toBe('/pending-address');
-		expect(router.currentRoute.value.hash).toBe('#pending=a.b.c');
+		expect(router.currentRoute.value.path).toBe('/address-proof');
+		expect(router.currentRoute.value.hash).toBe('#proof=a.b.c');
 	});
 
 	test('keeps an account without an address on its page (175 A)', async () => {

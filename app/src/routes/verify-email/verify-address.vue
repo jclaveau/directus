@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import api from '@/api';
-import AccountLogin from '@/routes/pending-address/components/account-login.vue';
+import AccountLogin from '@/routes/address-proof/components/account-login.vue';
 import { describeApiError, readApiError } from '@/utils/api-error';
-import { toPendingPage } from '@/utils/pending-address';
+import { toAddressProofPage } from '@/utils/address-proof';
 import { useAppStore } from '@directus/stores';
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -46,8 +46,8 @@ async function verifyAddress(accountPassword: string | null = null) {
 	catch (error) {
 		const extensions = readApiError(error)?.extensions;
 
-		if (extensions?.pending !== undefined) {
-			await router.replace(toPendingPage(extensions.pending));
+		if (extensions?.proof !== undefined) {
+			await router.replace(toAddressProofPage(extensions.proof));
 			return;
 		}
 

@@ -907,20 +907,20 @@ email_verified: Your email address is verified.
 account_password: Password of the account
 confirm_with_password: Confirm with the password
 log_in_to_account: Log in to the account
-pending_address_title: Email on Another Account
-pending_address_claim: '{address} is on another account. Is that account yours? Log in to it to confirm it.'
-pending_address_claim_provider: >-
+address_proof_title: Email on Another Account
+address_proof_claim: '{address} is on another account. Is that account yours? Log in to it to confirm it.'
+address_proof_claim_provider: >-
   {address} is on another account. Is that account yours? Log in to it to add {provider} there.
-pending_address_take_back: >-
+address_proof_take_back: >-
   {address} is on another account, which never verified it. You proved it is yours: you can take it back to your account.
 confirm_address_claim: Confirm the account is mine
 confirm_address_take_back: Take it back to my account
-pending_address_claimed: '{address} is verified on your account.'
-pending_address_taken_back: '{address} is now on your account.'
-pending_address_registered: 'Your new account is open with {address}. Sign in to it.'
+address_proof_claimed: '{address} is verified on your account.'
+address_proof_taken_back: '{address} is now on your account.'
+address_proof_registered: 'Your new account is open with {address}. Sign in to it.'
 open_new_account: Open a new account
 new_account_password: Password of the new account
-register_pending_warning: >-
+register_proof_warning: >-
   Another account uses {address}. Opening a new account takes the address away from it. If the old account has no other
   way to log in, only an administrator can recover it and its data. Continue only if that account isn't yours.
 contact_administrator: Write to the administrator

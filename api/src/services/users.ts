@@ -51,7 +51,7 @@ import { AddressOnOtherAccountError } from '../auth/utils/address-errors.js';
 import {
 	listAccountProviders,
 	signAddressVerification,
-	signPendingAddress,
+	signAddressProof,
 } from '../auth/utils/address-tokens.js';
 import { refuseUnmailableDomain } from '../auth/utils/mail-domain.js';
 import {
@@ -1112,7 +1112,7 @@ export class UsersService extends ItemsService {
 		// No new account is offered that public registration would refuse
 		const newAccountUrl = await this.canRegisterAddress(user.email)
 			? toResetPageUrl({
-				pending: signPendingAddress({
+				proof: signAddressProof({
 					address: user.email,
 					providers: await listAccountProviders(this.knex, user.id),
 					canRegister: true,
@@ -1223,7 +1223,7 @@ export class UsersService extends ItemsService {
 				providers: otherProviders,
 				canRegister,
 				resetRefused: true,
-				pending: signPendingAddress({
+				proof: signAddressProof({
 					address: user.email,
 					providers: otherProviders,
 					canRegister,

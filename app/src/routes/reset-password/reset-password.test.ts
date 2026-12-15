@@ -20,14 +20,14 @@ const RESET_TOKEN = 'e30.'
 	+ '.signature';
 
 // {"address":"eve@proton.me","providers":["email"],"canRegister":true}
-const PENDING_TOKEN = 'e30.'
+const PROOF_TOKEN = 'e30.'
 	+ 'eyJhZGRyZXNzIjoiZXZlQHByb3Rvbi5tZSIsInByb3ZpZGVycyI6WyJlbWFpbCJdLCJj'
 	+ 'YW5SZWdpc3RlciI6dHJ1ZX0.signature';
 
 async function mountPage(pagePath: string) {
 	const testRouter = createRouter({
 		history: createMemoryHistory(),
-		routes: ['/login', '/reset-password', '/pending-address']
+		routes: ['/login', '/reset-password', '/address-proof']
 			.map((routePath) => {
 				return { path: routePath, component: { template: '<div />' } };
 			}),
@@ -94,7 +94,7 @@ test('a login added since the mail goes to its page (173.3 A)', async () => {
 					message: 'This account also opens with Discord.',
 					extensions: {
 						code: 'ADDRESS_ON_OTHER_ACCOUNT',
-						pending: 'x.y.z',
+						proof: 'x.y.z',
 					},
 				}],
 			},
@@ -110,8 +110,8 @@ test('a login added since the mail goes to its page (173.3 A)', async () => {
 	expect(wrapper.find('.v-notice').text())
 		.toBe('This account also opens with Discord.');
 
-	expect(wrapper.find('.open-pending a').attributes('href'))
-		.toBe('/pending-address#pending=x.y.z');
+	expect(wrapper.find('.open-proof a').attributes('href'))
+		.toBe('/address-proof#proof=x.y.z');
 });
 
 test('the account is logged in to before its reset (173.3 A)', async () => {
@@ -153,7 +153,7 @@ test('the account is logged in to before its reset (173.3 A)', async () => {
 test('"not my account" warns, then opens a new one (187 A)', async () => {
 	vi.mocked(api.post).mockResolvedValue({ data: { data: { id: 'new' } } });
 
-	const wrapper = await mountPage(`/reset-password?pending=${PENDING_TOKEN}`);
+	const wrapper = await mountPage(`/reset-password?proof=${PROOF_TOKEN}`);
 
 	expect(api.post).not.toHaveBeenCalled();
 	expect(wrapper.find('h1').text()).toBe('Open a new account');
@@ -165,7 +165,7 @@ test('"not my account" warns, then opens a new one (187 A)', async () => {
 	await flushPromises();
 
 	expect(api.post).toHaveBeenCalledWith('/users/register/pending', {
-		pending: PENDING_TOKEN,
+		proof: PROOF_TOKEN,
 		password: 'n3w',
 	});
 

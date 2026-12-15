@@ -111,7 +111,7 @@ test.each([
 		extensions: {
 			address: 'ann@example.com',
 			providers: ['email'],
-			pending: 'pending-token',
+			proof: 'proof-token',
 			provider: 'github',
 			canRegister: true,
 		},
@@ -123,7 +123,7 @@ test.each([
 		extensions: {
 			address: 'ann@example.com',
 			providers: ['email'],
-			pending: 'pending-token',
+			proof: 'proof-token',
 			provider: 'github',
 			canRegister: false,
 		},
@@ -135,7 +135,7 @@ test.each([
 		extensions: {
 			address: 'ann@example.com',
 			providers: ['email'],
-			pending: 'pending-token',
+			proof: 'proof-token',
 			canRegister: false,
 		},
 		message: '"ann@example.com" is on another account. Log in to it.',
@@ -145,7 +145,7 @@ test.each([
 		extensions: {
 			address: 'ann@example.com',
 			providers: ['google'],
-			pending: 'pending-token',
+			proof: 'proof-token',
 			canRegister: true,
 			resetRefused: true,
 		},
@@ -157,7 +157,7 @@ test.each([
 		extensions: {
 			address: 'ann@example.com',
 			providers: ['google'],
-			pending: 'pending-token',
+			proof: 'proof-token',
 			canRegister: false,
 			resetRefused: true,
 		},

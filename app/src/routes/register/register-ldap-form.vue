@@ -3,7 +3,7 @@ import api, { RequestError } from '@/api';
 import { login } from '@/auth';
 import { translateAPIError } from '@/lang';
 import { describeApiError, readApiError } from '@/utils/api-error';
-import { toPendingPage } from '@/utils/pending-address';
+import { toAddressProofPage } from '@/utils/address-proof';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -46,10 +46,10 @@ async function onSubmit() {
 		router.push('/content');
 	}
 	catch (err: any) {
-		const pendingToken = readApiError(err)?.extensions?.pending;
+		const proofToken = readApiError(err)?.extensions?.proof;
 
-		if (pendingToken !== undefined) {
-			router.push(toPendingPage(pendingToken));
+		if (proofToken !== undefined) {
+			router.push(toAddressProofPage(proofToken));
 			return;
 		}
 

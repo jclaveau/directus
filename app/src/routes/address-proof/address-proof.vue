@@ -3,15 +3,15 @@ import api from '@/api';
 import { useUserStore } from '@/stores/user';
 import { describeApiError, readApiError } from '@/utils/api-error';
 import {
-	askPendingClaim,
-	decodePendingToken,
-	forgetPendingToken,
-	keepPendingToken,
-	type PendingAddress,
-	readPendingHash,
-	readPendingToken,
-	takePendingClaim,
-} from '@/utils/pending-address';
+	askProofClaim,
+	decodeProofToken,
+	forgetProofToken,
+	keepProofToken,
+	type AddressProof,
+	readProofHash,
+	readProofToken,
+	takeProofClaim,
+} from '@/utils/address-proof';
 import { providerLabel } from '@/utils/provider-labels';
 import { useServerStore } from '@/stores/server';
 import { useAppStore } from '@directus/stores';
@@ -32,8 +32,8 @@ const appStore = useAppStore();
 const serverStore = useServerStore();
 const userStore = useUserStore();
 
-const pendingToken = ref<string | null>(null);
-const pendingAddress = ref<PendingAddress | null>(null);
+const proofToken = ref<string | null>(null);
+const addressProof = ref<AddressProof | null>(null);
 const sending = ref(false);
 const errorText = ref<string | null>(null);
 const registerOpen = ref(false);
@@ -42,58 +42,58 @@ const outcome = ref<'claimed' | 'taken_back' | 'registered' | null>(null);
 /** Whether the session stands for the account the proof needs */
 const sessionFits = ref(appStore.authenticated);
 
-const accountProviders = computed(() => pendingAddress.value?.providers ?? []);
+const accountProviders = computed(() => addressProof.value?.providers ?? []);
 
 const introText = computed(() => {
-	if (pendingAddress.value === null) {
+	if (addressProof.value === null) {
 		return null;
 	}
 
-	const { address, identity, takeBackTo } = pendingAddress.value;
+	const { address, identity, takeBackTo } = addressProof.value;
 
 	if (takeBackTo !== undefined) {
-		return t('pending_address_take_back', { address });
+		return t('address_proof_take_back', { address });
 	}
 
 	return identity === undefined
-		? t('pending_address_claim', { address })
-		: t('pending_address_claim_provider', {
+		? t('address_proof_claim', { address })
+		: t('address_proof_claim_provider', {
 				address,
 				provider: providerLabel(serverStore.auth.providers, identity.kind),
 			});
 });
 
 onMounted(async () => {
-	const fragmentToken = readPendingHash(route.hash);
+	const fragmentToken = readProofHash(route.hash);
 
 	if (fragmentToken !== null) {
-		keepPendingToken(fragmentToken);
+		keepProofToken(fragmentToken);
 		await router.replace({ path: route.path });
 	}
 
-	pendingToken.value = readPendingToken();
+	proofToken.value = readProofToken();
 
-	if (pendingToken.value === null) {
+	if (proofToken.value === null) {
 		return;
 	}
 
 	try {
-		pendingAddress.value = decodePendingToken(pendingToken.value);
+		addressProof.value = decodeProofToken(proofToken.value);
 	}
 	catch {
-		forgetPendingToken();
+		forgetProofToken();
 		return;
 	}
 
 	// A login this page asked for confirms by itself. A link alone never does:
 	// its sender would get their own login on the reader's account.
-	if (takePendingClaim() && appStore.authenticated) {
-		await confirmPending();
+	if (takeProofClaim() && appStore.authenticated) {
+		await confirmProof();
 	}
 });
 
-async function confirmPending(accountPassword: string | null = null) {
-	const takesBackAddress = pendingAddress.value?.takeBackTo !== undefined;
+async function confirmProof(accountPassword: string | null = null) {
+	const takesBackAddress = addressProof.value?.takeBackTo !== undefined;
 
 	const confirmPath = takesBackAddress
 		? '/users/me/emails/take-back-unverified'
@@ -104,11 +104,11 @@ async function confirmPending(accountPassword: string | null = null) {
 
 	try {
 		await api.post(confirmPath, {
-			pending: pendingToken.value,
+			proof: proofToken.value,
 			...accountPassword !== null && { password: accountPassword },
 		});
 
-		await closePending(takesBackAddress
+		await closeProof(takesBackAddress
 			? 'taken_back'
 			: 'claimed');
 	}
@@ -124,11 +124,11 @@ async function confirmPending(accountPassword: string | null = null) {
 	}
 }
 
-async function closePending(
-	pendingOutcome: 'claimed' | 'taken_back' | 'registered',
+async function closeProof(
+	proofOutcome: 'claimed' | 'taken_back' | 'registered',
 ) {
-	forgetPendingToken();
-	outcome.value = pendingOutcome;
+	forgetProofToken();
+	outcome.value = proofOutcome;
 
 	// 175 A: an account waiting for an address is let in again
 	if (appStore.hydrated) {
@@ -137,17 +137,17 @@ async function closePending(
 }
 
 useHead({
-	title: t('pending_address_title'),
+	title: t('address_proof_title'),
 });
 </script>
 
 <template>
 	<public-view>
-		<h1 class="type-title">{{ t('pending_address_title') }}</h1>
+		<h1 class="type-title">{{ t('address_proof_title') }}</h1>
 
 		<template v-if="outcome">
 			<v-notice class="outcome" type="success">
-				{{ t(`pending_address_${outcome}`, { address: pendingAddress!.address }) }}
+				{{ t(`address_proof_${outcome}`, { address: addressProof!.address }) }}
 			</v-notice>
 			<v-button
 				class="leave"
@@ -162,15 +162,15 @@ useHead({
 			</v-button>
 		</template>
 
-		<v-notice v-else-if="!pendingAddress" class="no-pending" type="danger">
+		<v-notice v-else-if="!addressProof" class="no-proof" type="danger">
 			{{ t('errors.TOKEN_EXPIRED') }}
 		</v-notice>
 
 		<register-address
 			v-else-if="registerOpen"
-			:pending-token="pendingToken!"
-			:pending-address="pendingAddress"
-			@registered="closePending('registered')"
+			:proof-token="proofToken!"
+			:address-proof="addressProof"
+			@registered="closeProof('registered')"
 		/>
 
 		<template v-else>
@@ -182,29 +182,29 @@ useHead({
 
 			<v-button
 				v-if="sessionFits"
-				class="confirm-pending"
+				class="confirm-proof"
 				:loading="sending"
 				large
-				@click="confirmPending()"
+				@click="confirmProof()"
 			>
-				{{ pendingAddress.takeBackTo === undefined
+				{{ addressProof.takeBackTo === undefined
 					? t('confirm_address_claim')
 					: t('confirm_address_take_back') }}
 			</v-button>
 
 			<account-login
 				v-else
-				:account-providers="pendingAddress.takeBackTo === undefined
+				:account-providers="addressProof.takeBackTo === undefined
 					? accountProviders
 					: []"
-				return-path="/pending-address"
+				return-path="/address-proof"
 				:sending="sending"
-				@password="confirmPending"
-				@login="askPendingClaim"
+				@password="confirmProof"
+				@login="askProofClaim"
 			/>
 
 			<v-button
-				v-if="pendingAddress.canRegister"
+				v-if="addressProof.canRegister"
 				class="open-register"
 				secondary
 				large
@@ -224,7 +224,7 @@ h1,
 	margin-block-end: 20px;
 }
 
-.confirm-pending {
+.confirm-proof {
 	margin-inline-end: 12px;
 }
 </style>

@@ -92,46 +92,46 @@ export const registerUserVerify =
 
 /**
  * Open a new account with the address an `ADDRESS_ON_OTHER_ACCOUNT` error's
- * `pending` token proved. The address leaves the account that held it.
+ * `proof` token proved. The address leaves the account that held it.
  *
- * @param pending The `pending` extension of the error.
+ * @param proof The `proof` extension of the error.
  * @param password The password of the new account, needed when no SSO identity
  * proved the address.
  *
  * @returns The id of the new user
  */
 export const registerPendingUser = <Schema>(
-	pending: string,
+	proof: string,
 	password?: string,
 ): RestCommand<{ id: string }, Schema> => {
 	return () => {
 		return {
 			path: `/users/register/pending`,
 			method: 'POST',
-			body: JSON.stringify({ pending, password }),
+			body: JSON.stringify({ proof, password }),
 		};
 	};
 };
 
 /**
  * Keep the account holding the address an `ADDRESS_ON_OTHER_ACCOUNT` error's
- * `pending` token proved: the address turns verified and the SSO identity that
+ * `proof` token proved: the address turns verified and the SSO identity that
  * proved it joins the account.
  *
- * @param pending The `pending` extension of the error.
+ * @param proof The `proof` extension of the error.
  * @param password The password of the account, without a session of it.
  *
  * @returns Nothing
  */
 export const claimPendingEmail = <Schema>(
-	pending: string,
+	proof: string,
 	password?: string,
 ): RestCommand<void, Schema> => {
 	return () => {
 		return {
 			path: `/users/emails/claim`,
 			method: 'POST',
-			body: JSON.stringify({ pending, password }),
+			body: JSON.stringify({ proof, password }),
 		};
 	};
 };
@@ -236,23 +236,23 @@ export const createMyEmail = <Schema>(
 
 /**
  * Takes back to the authenticated user the address an `ADDRESS_ON_OTHER_ACCOUNT`
- * error's `pending` token proved, when their own link or add asked it.
+ * error's `proof` token proved, when their own link or add asked it.
  *
- * @param pending The `pending` extension of the error.
+ * @param proof The `proof` extension of the error.
  *
  * @returns Nothing
- * @throws Will throw if pending is empty
+ * @throws Will throw if proof is empty
  */
 export const takeBackUnverifiedEmail = <Schema>(
-	pending: string,
+	proof: string,
 ): RestCommand<void, Schema> => {
 	return () => {
-		throwIfEmpty(pending, 'Pending cannot be empty');
+		throwIfEmpty(proof, 'Proof cannot be empty');
 
 		return {
 			path: `/users/me/emails/take-back-unverified`,
 			method: 'POST',
-			body: JSON.stringify({ pending }),
+			body: JSON.stringify({ proof }),
 		};
 	};
 };

@@ -9,7 +9,7 @@ export type ApiErrorDetails = {
 		/** The providers the account logs in with */
 		providers?: string[];
 		/** Proves an address another account holds */
-		pending?: string;
+		proof?: string;
 	};
 };
 

@@ -15,15 +15,15 @@ import { AccountLoginRequiredError } from '../auth/utils/address-errors.js';
 import { spendAddressMail } from '../auth/utils/address-mail-limiter.js';
 import {
 	listAccountProviders,
-	type PendingAddress,
+	type AddressProof,
 	readAddressVerification,
-	readPendingAddress,
+	readAddressProof,
 	signAddressVerification,
 } from '../auth/utils/address-tokens.js';
 import {
 	claimHeldAddress,
 	describeHeldAddress,
-	joinPendingIdentity,
+	joinProofIdentity,
 	releaseAddress,
 	writeProvenAddress,
 } from '../auth/utils/proven-addresses.js';
@@ -202,8 +202,8 @@ export class AddressProofsService {
 	 * @throws AccountLoginRequiredError without the account's session or password
 	 * @throws InvalidPayloadError when no account holds the address any more
 	 */
-	async claimAddress(pending: string, password: string | null): Promise<void> {
-		const { address, identity } = readPendingAddress(pending);
+	async claimAddress(proof: string, password: string | null): Promise<void> {
+		const { address, identity } = readAddressProof(proof);
 		const addressRow = await fetchEmailByAddress(this.knex, address);
 
 		if (addressRow === undefined) {
@@ -237,7 +237,7 @@ export class AddressProofsService {
 				return;
 			}
 
-			await joinPendingIdentity(
+			await joinProofIdentity(
 				trxContext,
 				addressRow.user,
 				identity,
@@ -261,10 +261,10 @@ export class AddressProofsService {
 	 * @throws AddressOnOtherAccountError when the address was verified since
 	 */
 	async registerAddress(
-		pending: string,
+		proof: string,
 		password: string | null,
 	): Promise<string> {
-		const { address, identity, canRegister } = readPendingAddress(pending);
+		const { address, identity, canRegister } = readAddressProof(proof);
 
 		if (!canRegister) {
 			throw new ForbiddenError({ reason: 'Invalid payload' });
@@ -307,7 +307,7 @@ export class AddressProofsService {
 			if (identity !== undefined) {
 				const createdRow = await fetchEmailByAddress(trx, address);
 
-				await joinPendingIdentity(
+				await joinProofIdentity(
 					trxContext,
 					createdId,
 					identity,
@@ -339,8 +339,8 @@ export class AddressProofsService {
 	 * @throws ReauthenticationRequiredError
 	 * @throws AddressOnOtherAccountError when the address was verified since
 	 */
-	async takeBackUnverifiedAddress(pending: string): Promise<void> {
-		const { address, identity, takeBackTo } = readPendingAddress(pending);
+	async takeBackUnverifiedAddress(proof: string): Promise<void> {
+		const { address, identity, takeBackTo } = readAddressProof(proof);
 
 		if (takeBackTo === undefined || this.accountability?.user !== takeBackTo) {
 			throw new ForbiddenError({
@@ -360,7 +360,7 @@ export class AddressProofsService {
 	private async writeTakeBack(
 		takeBackTo: string,
 		address: string,
-		identity?: PendingAddress['identity'],
+		identity?: AddressProof['identity'],
 	): Promise<void> {
 		await transaction(this.knex, async (trx) => {
 			const trxContext = { knex: trx, schema: this.schema };
@@ -387,7 +387,7 @@ export class AddressProofsService {
 			const addressId = await writeProvenAddress(trxContext, takeBackTo, address);
 
 			if (identity !== undefined) {
-				await joinPendingIdentity(trxContext, takeBackTo, identity, addressId);
+				await joinProofIdentity(trxContext, takeBackTo, identity, addressId);
 			}
 		});
 	}

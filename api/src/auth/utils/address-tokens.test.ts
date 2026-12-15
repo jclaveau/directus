@@ -6,9 +6,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
 	listAccountProviders,
 	readAddressVerification,
-	readPendingAddress,
+	readAddressProof,
 	signAddressVerification,
-	signPendingAddress,
+	signAddressProof,
 } from './address-tokens.js';
 
 vi.mock('@directus/env', () => {
@@ -73,19 +73,19 @@ test('a verification token carries its account and address', () => {
 });
 
 test('refuses another token as a verification', () => {
-	const pendingToken = signPendingAddress({
+	const proofToken = signAddressProof({
 		address: 'ann@example.com',
 		providers: [],
 		canRegister: false,
 	}, '5m');
 
-	expect(() => readAddressVerification(pendingToken)).toThrow(
+	expect(() => readAddressVerification(proofToken)).toThrow(
 		new ForbiddenError({ reason: 'Not an email verification token' }),
 	);
 });
 
-test('a pending token carries the proof of an SSO identity', () => {
-	const pendingToken = signPendingAddress({
+test('a proof token carries the proof of an SSO identity', () => {
+	const proofToken = signAddressProof({
 		address: 'ann@example.com',
 		providers: ['google', 'email'],
 		canRegister: true,
@@ -97,7 +97,7 @@ test('a pending token carries the proof of an SSO identity', () => {
 		},
 	}, '5m');
 
-	expect(jwt.verify(pendingToken, 'test-secret')).toStrictEqual({
+	expect(jwt.verify(proofToken, 'test-secret')).toStrictEqual({
 		address: 'ann@example.com',
 		providers: ['google', 'email'],
 		canRegister: true,
@@ -107,13 +107,13 @@ test('a pending token carries the proof of an SSO identity', () => {
 			value: 'ann-sub',
 			account: { first_name: 'Ann' },
 		},
-		scope: 'pending-address',
+		scope: 'address-proof',
 		iat: 1_764_460_800,
 		exp: 1_764_461_100,
 		iss: 'directus',
 	});
 
-	expect(readPendingAddress(pendingToken)).toStrictEqual({
+	expect(readAddressProof(proofToken)).toStrictEqual({
 		address: 'ann@example.com',
 		providers: ['google', 'email'],
 		canRegister: true,
@@ -126,8 +126,8 @@ test('a pending token carries the proof of an SSO identity', () => {
 	});
 });
 
-test('a pending token of a mailbox proof has no identity', () => {
-	expect(readPendingAddress(signPendingAddress({
+test('a proof token of a mailbox proof has no identity', () => {
+	expect(readAddressProof(signAddressProof({
 		address: 'ann@example.com',
 		providers: [],
 		canRegister: false,
@@ -138,15 +138,15 @@ test('a pending token of a mailbox proof has no identity', () => {
 	});
 });
 
-test('refuses another token as a pending address', () => {
+test('refuses another token as an address proof', () => {
 	const verificationToken = signAddressVerification({
 		user: 'ann',
 		address: 'ann@example.com',
 		flow: 'sign-up',
 	});
 
-	expect(() => readPendingAddress(verificationToken)).toThrow(
-		new ForbiddenError({ reason: 'Not a pending address token' }),
+	expect(() => readAddressProof(verificationToken)).toThrow(
+		new ForbiddenError({ reason: 'Not an address proof token' }),
 	);
 });
 

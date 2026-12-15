@@ -59,7 +59,7 @@ type AddressOnOtherAccountExtensions = {
 	/** The names of the providers the other account logs in with */
 	providers: string[];
 	/** 173.1 A: proves the address to the login or the new account it offers */
-	pending?: string;
+	proof?: string;
 	/** The SSO provider whose login proved the address */
 	provider?: string;
 	/** The proof also opens a new account */
@@ -75,12 +75,12 @@ export const AddressOnOtherAccountError
 		({
 			address,
 			providers,
-			pending,
+			proof,
 			provider,
 			canRegister,
 			resetRefused,
 		}) => {
-			if (pending === undefined) {
+			if (proof === undefined) {
 				const loginOffer = providers.length > 0
 					? ` Log in to it with ${describeProviders(providers)}.`
 					: '';

@@ -3061,7 +3061,7 @@ describe('Integration Tests', () => {
 
 				const signToken = vi.spyOn(jwt, 'sign')
 					.mockReturnValueOnce('reset-token' as any)
-					.mockReturnValueOnce('pending-token' as any);
+					.mockReturnValueOnce('proof-token' as any);
 
 				await service.requestPasswordReset('ada@example.com', null);
 
@@ -3080,7 +3080,7 @@ describe('Integration Tests', () => {
 							address: 'ada@example.com',
 							providers: ['email'],
 							canRegister: true,
-							scope: 'pending-address',
+							scope: 'address-proof',
 						},
 						'test-secret-of-32-characters-long',
 						{ expiresIn: '1d', issuer: 'directus' },
@@ -3097,7 +3097,7 @@ describe('Integration Tests', () => {
 								+ '?token=reset-token',
 							email: 'ada@example.com',
 							newAccountUrl: 'http://localhost:8055/admin/reset-password'
-								+ '?pending=pending-token',
+								+ '?proof=proof-token',
 						},
 					},
 				}]]);
@@ -3182,7 +3182,7 @@ describe('Integration Tests', () => {
 
 				const signToken = vi.spyOn(jwt, 'sign')
 					.mockReturnValueOnce('reset-token' as any)
-					.mockReturnValueOnce('pending-token' as any)
+					.mockReturnValueOnce('proof-token' as any)
 					.mockReturnValueOnce('verify-token' as any);
 
 				await service.requestPasswordReset(
@@ -3196,7 +3196,7 @@ describe('Integration Tests', () => {
 							address: 'ada@example.com',
 							providers: ['google', 'github', 'email'],
 							canRegister: true,
-							scope: 'pending-address',
+							scope: 'address-proof',
 						},
 						'test-secret-of-32-characters-long',
 						{ expiresIn: '1d', issuer: 'directus' },
@@ -3224,7 +3224,7 @@ describe('Integration Tests', () => {
 								+ '?verify=verify-token&token=reset-token',
 							email: 'ada@example.com',
 							newAccountUrl: 'https://app.example.com/reset'
-								+ '?pending=pending-token',
+								+ '?proof=proof-token',
 							providers: 'Google or GitHub',
 						},
 					},
@@ -3299,7 +3299,7 @@ describe('Integration Tests', () => {
 				tracker.on.select('select "password"').response({ password: 'hashed' });
 
 				const signToken = vi.spyOn(jwt, 'sign')
-					.mockReturnValueOnce('pending-token' as any);
+					.mockReturnValueOnce('proof-token' as any);
 
 				const refusedReset = service.resetPassword('reset-token', 'new-password');
 
@@ -3309,7 +3309,7 @@ describe('Integration Tests', () => {
 						providers: ['google'],
 						canRegister: publicRegistration,
 						resetRefused: true,
-						pending: 'pending-token',
+						proof: 'proof-token',
 					}));
 
 				await expect(refusedReset).rejects
@@ -3320,7 +3320,7 @@ describe('Integration Tests', () => {
 						address: 'ada@example.com',
 						providers: ['google'],
 						canRegister: publicRegistration,
-						scope: 'pending-address',
+						scope: 'address-proof',
 					},
 					'test-secret-of-32-characters-long',
 					{ expiresIn: '1d', issuer: 'directus' },

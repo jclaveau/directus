@@ -302,17 +302,17 @@ export function createSsoAuthRouter(
 
 				if (redirect) {
 					let reason = 'UNKNOWN_EXCEPTION';
-					let pendingFragment = '';
+					let proofFragment = '';
 
 					if (isDirectusError(error)) {
 						reason = error.code;
 
 						// 173.1 A: a fragment stays out of every server's logs
-						if (isDirectusError<{ pending?: string }>(
+						if (isDirectusError<{ proof?: string }>(
 							error,
 							ErrorCode.AddressOnOtherAccount,
-						) && error.extensions.pending !== undefined) {
-							pendingFragment = `#pending=${error.extensions.pending}`;
+						) && error.extensions.proof !== undefined) {
+							proofFragment = `#proof=${error.extensions.proof}`;
 						}
 					}
 					else {
@@ -324,7 +324,7 @@ export function createSsoAuthRouter(
 					}
 
 					return res.redirect(
-						`${redirect.split('?')[0]}?reason=${reason}${pendingFragment}`,
+						`${redirect.split('?')[0]}?reason=${reason}${proofFragment}`,
 					);
 				}
 

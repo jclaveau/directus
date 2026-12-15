@@ -2,13 +2,13 @@
 import api from '@/api';
 import { useServerStore } from '@/stores/server';
 import { describeApiError } from '@/utils/api-error';
-import type { PendingAddress } from '@/utils/pending-address';
+import type { AddressProof } from '@/utils/address-proof';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 const props = defineProps<{
-	pendingToken: string;
-	pendingAddress: PendingAddress;
+	proofToken: string;
+	addressProof: AddressProof;
 }>();
 
 const emit = defineEmits<{
@@ -24,7 +24,7 @@ const registering = ref(false);
 const errorText = ref<string | null>(null);
 
 // An external login opens the new account, a mailed link has none
-const needsPassword = computed(() => props.pendingAddress.identity === undefined);
+const needsPassword = computed(() => props.addressProof.identity === undefined);
 
 const contactLink = computed(() => {
 	return serverStore.info.contactAddress
@@ -38,7 +38,7 @@ async function registerAddress() {
 
 	try {
 		await api.post('/users/register/pending', {
-			pending: props.pendingToken,
+			proof: props.proofToken,
 			...needsPassword.value && { password: newPassword.value },
 		});
 
@@ -58,7 +58,7 @@ async function registerAddress() {
 		<v-notice class="move-warning" type="warning">
 			<div>
 				<p>
-					{{ t('register_pending_warning', { address: pendingAddress.address }) }}
+					{{ t('register_proof_warning', { address: addressProof.address }) }}
 				</p>
 				<a v-if="contactLink" class="contact-link" :href="contactLink">
 					{{ t('contact_administrator') }}

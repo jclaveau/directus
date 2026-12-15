@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import api, { RequestError } from '@/api';
 import { describeApiError, readApiError } from '@/utils/api-error';
-import { toPendingPage } from '@/utils/pending-address';
+import { toAddressProofPage } from '@/utils/address-proof';
 import { jwtPayload } from '@/utils/jwt-payload';
 import { useHead } from '@unhead/vue';
 import { computed, ref } from 'vue';
@@ -28,12 +28,12 @@ const errorFormatted = computed(() => {
 });
 
 // 173.3 A: the account got another login since the mail was sent
-const pendingPage = computed(() => {
-	const pendingToken = readApiError(error.value)?.extensions?.pending;
+const proofPage = computed(() => {
+	const proofToken = readApiError(error.value)?.extensions?.proof;
 
-	return pendingToken === undefined
+	return proofToken === undefined
 		? null
-		: toPendingPage(pendingToken);
+		: toAddressProofPage(proofToken);
 });
 
 const signInLink = computed(() => `/login`);
@@ -78,7 +78,7 @@ useHead({
 		<v-notice v-if="error" type="danger">
 			{{ errorFormatted }}
 		</v-notice>
-		<v-button v-if="pendingPage" class="open-pending" large :to="pendingPage">
+		<v-button v-if="proofPage" class="open-proof" large :to="proofPage">
 			{{ t('continue_label') }}
 		</v-button>
 		<v-button v-else-if="!done" type="submit" :loading="resetting" large>

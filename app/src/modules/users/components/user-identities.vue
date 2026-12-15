@@ -7,7 +7,7 @@ import { readApiError } from '@/utils/api-error';
 import { getRootPath } from '@/utils/get-root-path';
 import { needsEmail } from '@/utils/needs-email';
 import { notify } from '@/utils/notify';
-import { toPendingPage } from '@/utils/pending-address';
+import { toAddressProofPage } from '@/utils/address-proof';
 import { unexpectedError } from '@/utils/unexpected-error';
 import { findPrimaryEmail } from '@directus/utils';
 import formatTitle from '@directus/format-title';
@@ -253,10 +253,10 @@ async function linkLdapIdentity() {
 		await fetchIdentities();
 	}
 	catch (error) {
-		const pendingToken = readApiError(error)?.extensions?.pending;
+		const proofToken = readApiError(error)?.extensions?.proof;
 
-		if (pendingToken !== undefined) {
-			await router.push(toPendingPage(pendingToken));
+		if (proofToken !== undefined) {
+			await router.push(toAddressProofPage(proofToken));
 			return;
 		}
 

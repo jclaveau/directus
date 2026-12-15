@@ -4,9 +4,9 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import RegisterAddress
-	from '@/routes/pending-address/components/register-address.vue';
+	from '@/routes/address-proof/components/register-address.vue';
 import VerifyAddress from '@/routes/verify-email/verify-address.vue';
-import { decodePendingToken } from '@/utils/pending-address';
+import { decodeProofToken } from '@/utils/address-proof';
 import RequestForm from './request.vue';
 import ResetForm from './reset.vue';
 
@@ -23,15 +23,15 @@ const accountRegistered = ref(false);
 const verifyToken = computed(() => readQueryToken('verify'));
 
 /** 187 A: the mail's "not my account" link opens a new one */
-const pendingToken = computed(() => readQueryToken('pending'));
+const proofToken = computed(() => readQueryToken('proof'));
 
-const pendingAddress = computed(() => {
-	if (!pendingToken.value) {
+const addressProof = computed(() => {
+	if (!proofToken.value) {
 		return null;
 	}
 
 	try {
-		return decodePendingToken(pendingToken.value);
+		return decodeProofToken(proofToken.value);
 	}
 	catch {
 		return null;
@@ -54,22 +54,22 @@ useHead({
 <template>
 	<public-view>
 		<h1 class="type-title">
-			{{ pendingToken ? t('open_new_account') : t('reset_password') }}
+			{{ proofToken ? t('open_new_account') : t('reset_password') }}
 		</h1>
 
 		<template v-if="accountRegistered">
 			<v-notice class="account-registered" type="success">
-				{{ t('pending_address_registered', { address: pendingAddress!.address }) }}
+				{{ t('address_proof_registered', { address: addressProof!.address }) }}
 			</v-notice>
 			<v-button large to="/login">{{ t('sign_in') }}</v-button>
 		</template>
 		<register-address
-			v-else-if="pendingAddress"
-			:pending-token="pendingToken!"
-			:pending-address="pendingAddress"
+			v-else-if="addressProof"
+			:proof-token="proofToken!"
+			:address-proof="addressProof"
 			@registered="accountRegistered = true"
 		/>
-		<v-notice v-else-if="pendingToken" type="danger">
+		<v-notice v-else-if="proofToken" type="danger">
 			{{ t('errors.INVALID_TOKEN') }}
 		</v-notice>
 		<verify-address

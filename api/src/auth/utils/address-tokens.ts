@@ -10,7 +10,7 @@ import { listPasswordProviderNames } from './provider-labels.js';
 import { IDENTITIES_COLLECTION } from './user-identities.js';
 
 const VERIFICATION_SCOPE = 'email-verification';
-const PENDING_SCOPE = 'pending-address';
+const PROOF_SCOPE = 'address-proof';
 
 /** A link mailed to an address, proving its mailbox to the account `user` */
 export type AddressVerification = {
@@ -23,7 +23,7 @@ export type AddressVerification = {
  * 173.1 A: a proven address another account holds unverified, waiting for a
  * login to that account or for a new one.
  */
-export type PendingAddress = {
+export type AddressProof = {
 	address: string;
 	/** The providers the account holding the address logs in with */
 	providers: string[];
@@ -72,24 +72,24 @@ export function readAddressVerification(
 	return { user, address, flow, mailedAt: new Date(iat * 1000) };
 }
 
-export function signPendingAddress(
-	pendingAddress: PendingAddress,
+export function signAddressProof(
+	addressProof: AddressProof,
 	expiresIn: StringValue,
 ): string {
 	return jwt.sign(
-		{ ...pendingAddress, scope: PENDING_SCOPE },
+		{ ...addressProof, scope: PROOF_SCOPE },
 		getSecret(),
 		{ expiresIn, issuer: 'directus' },
 	);
 }
 
 /** @throws ForbiddenError on a token signed for something else */
-export function readPendingAddress(token: string): PendingAddress {
+export function readAddressProof(token: string): AddressProof {
 	const { scope, address, providers, takeBackTo, canRegister, identity }
-		= verifyJWT(token, getSecret()) as PendingAddress & { scope: string };
+		= verifyJWT(token, getSecret()) as AddressProof & { scope: string };
 
-	if (scope !== PENDING_SCOPE) {
-		throw new ForbiddenError({ reason: 'Not a pending address token' });
+	if (scope !== PROOF_SCOPE) {
+		throw new ForbiddenError({ reason: 'Not an address proof token' });
 	}
 
 	return {

@@ -562,7 +562,7 @@ async function joinAccountByAddress(
 }
 
 /**
- * The fields of the new account a pending proof offers, null when public
+ * The fields of the new account an address proof offers, null when public
  * registration refuses it. No token: the browser can read them.
  */
 async function readOfferedAccount(

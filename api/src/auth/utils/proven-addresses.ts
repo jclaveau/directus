@@ -12,8 +12,8 @@ import { Url } from '../../utils/url.js';
 import { AddressOnOtherAccountError } from './address-errors.js';
 import {
 	listAccountProviders,
-	signPendingAddress,
-	type PendingAddress,
+	signAddressProof,
+	type AddressProof,
 } from './address-tokens.js';
 import { toProviderLabel } from './provider-labels.js';
 import {
@@ -79,7 +79,7 @@ export async function describeHeldAddress(
 export async function claimHeldAddress(
 	context: AddressContext,
 	addressRow: StoredUserEmail,
-	pendingOptions: Omit<PendingAddress, 'address' | 'providers'>,
+	proofOptions: Omit<AddressProof, 'address' | 'providers'>,
 ): Promise<Error> {
 	const { address } = addressRow;
 
@@ -94,13 +94,13 @@ export async function claimHeldAddress(
 	return new AddressOnOtherAccountError({
 		address,
 		providers,
-		canRegister: pendingOptions.canRegister,
-		pending: signPendingAddress(
-			{ address, providers, ...pendingOptions },
+		canRegister: proofOptions.canRegister,
+		proof: signAddressProof(
+			{ address, providers, ...proofOptions },
 			'5m',
 		),
-		...pendingOptions.identity !== undefined && {
-			provider: pendingOptions.identity.kind,
+		...proofOptions.identity !== undefined && {
+			provider: proofOptions.identity.kind,
 		},
 	});
 }
@@ -152,16 +152,16 @@ export async function releaseAddress(
 }
 
 /**
- * The identity a pending proof carries joins the account, pointing at the
+ * The identity an address proof carries joins the account, pointing at the
  * address it proved. One the account holds already only points at it.
  */
-export async function joinPendingIdentity(
+export async function joinProofIdentity(
 	trxContext: AddressContext,
 	userId: string,
-	pendingIdentity: NonNullable<PendingAddress['identity']>,
+	proofIdentity: NonNullable<AddressProof['identity']>,
 	addressId: string,
 ): Promise<void> {
-	const { kind, value } = pendingIdentity;
+	const { kind, value } = proofIdentity;
 
 	const knownIdentity = await fetchIdentityByKindValue(
 		trxContext.knex,

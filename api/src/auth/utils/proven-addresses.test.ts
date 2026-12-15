@@ -5,11 +5,11 @@ import { recordAuthEvents } from '../../services/auth-events.js';
 import { ItemsService } from '../../services/items.js';
 import { MailService } from '../../services/mail/index.js';
 import { NotificationsService } from '../../services/notifications.js';
-import { listAccountProviders, signPendingAddress } from './address-tokens.js';
+import { listAccountProviders, signAddressProof } from './address-tokens.js';
 import {
 	claimHeldAddress,
 	describeHeldAddress,
-	joinPendingIdentity,
+	joinProofIdentity,
 	mailLinkedIdentity,
 	releaseAddress,
 	writeProvenAddress,
@@ -99,7 +99,7 @@ vi.mock('../../services/user-identities.js', () => {
 vi.mock('./address-tokens.js', () => {
 	return {
 		listAccountProviders: vi.fn(),
-		signPendingAddress: vi.fn(),
+		signAddressProof: vi.fn(),
 	};
 });
 
@@ -218,7 +218,7 @@ test('describeHeldAddress offers nothing to pend (180.1 A)', async () => {
 
 test('claimHeldAddress logs the claim and pends the SSO proof', async () => {
 	vi.mocked(listAccountProviders).mockResolvedValueOnce(['email']);
-	vi.mocked(signPendingAddress).mockReturnValueOnce('pending-token');
+	vi.mocked(signAddressProof).mockReturnValueOnce('proof-token');
 
 	const claimError: any = await claimHeldAddress(
 		{ knex: mockedKnex, schema: 'schema' } as any,
@@ -235,11 +235,11 @@ test('claimHeldAddress logs the claim and pends the SSO proof', async () => {
 		address: 'ann@example.com',
 		providers: ['email'],
 		canRegister: true,
-		pending: 'pending-token',
+		proof: 'proof-token',
 		provider: 'github',
 	});
 
-	expect(vi.mocked(signPendingAddress).mock.calls).toStrictEqual([[
+	expect(vi.mocked(signAddressProof).mock.calls).toStrictEqual([[
 		{
 			address: 'ann@example.com',
 			providers: ['email'],
@@ -261,7 +261,7 @@ test('claimHeldAddress logs the claim and pends the SSO proof', async () => {
 
 test('claimHeldAddress names no provider for a mailbox proof', async () => {
 	vi.mocked(listAccountProviders).mockResolvedValueOnce(['email']);
-	vi.mocked(signPendingAddress).mockReturnValueOnce('pending-token');
+	vi.mocked(signAddressProof).mockReturnValueOnce('proof-token');
 
 	const claimError: any = await claimHeldAddress(
 		{ knex: mockedKnex, schema: 'schema' } as any,
@@ -277,7 +277,7 @@ test('claimHeldAddress names no provider for a mailbox proof', async () => {
 		address: 'ann@example.com',
 		providers: ['email'],
 		canRegister: false,
-		pending: 'pending-token',
+		proof: 'proof-token',
 	});
 });
 
@@ -358,13 +358,13 @@ test('releaseAddress keeps the primary of a secondary address', async () => {
 	expect(mockedDeps.createNotification).toHaveBeenCalledTimes(1);
 });
 
-test('joinPendingIdentity points a known identity at its address', async () => {
+test('joinProofIdentity points a known identity at its address', async () => {
 	vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
 		id: 'identity-1',
 		user: 'ann',
 	} as any);
 
-	await joinPendingIdentity(
+	await joinProofIdentity(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		'ann',
 		{ kind: 'github', value: 'ann-sub' },
@@ -383,12 +383,12 @@ test('joinPendingIdentity points a known identity at its address', async () => {
 });
 
 test.each([undefined, { id: 'identity-1', user: 'bob' }])(
-	'joinPendingIdentity creates the identity over %j',
+	'joinProofIdentity creates the identity over %j',
 	async (knownIdentity) => {
 		vi.mocked(fetchIdentityByKindValue)
 			.mockResolvedValueOnce(knownIdentity as any);
 
-		await joinPendingIdentity(
+		await joinProofIdentity(
 			{ knex: mockedKnex, schema: 'schema' } as any,
 			'ann',
 			{ kind: 'github', value: 'ann-sub', account: { first_name: 'Ann' } },

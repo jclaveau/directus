@@ -278,19 +278,19 @@ test(oneLine`
 
 test.each([
 	{
-		title: 'carries the pending proof in the fragment (173.1 A)',
+		title: 'carries the address proof in the fragment (173.1 A)',
 		extensions: {
 			address: 'ann@example.com',
 			providers: ['email'],
-			pending: 'pending-token',
+			proof: 'proof-token',
 			provider: 'sso',
 			canRegister: true,
 		},
 		location: 'http://localhost:8055/admin?reason=ADDRESS_ON_OTHER_ACCOUNT'
-			+ '#pending=pending-token',
+			+ '#proof=proof-token',
 	},
 	{
-		title: 'has no fragment without a pending proof',
+		title: 'has no fragment without an address proof',
 		extensions: { address: 'ann@example.com', providers: ['email'] },
 		location: 'http://localhost:8055/admin?reason=ADDRESS_ON_OTHER_ACCOUNT',
 	},

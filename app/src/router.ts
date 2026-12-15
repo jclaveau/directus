@@ -3,7 +3,7 @@ import { hydrate } from '@/hydrate';
 import AcceptInviteRoute from '@/routes/accept-invite.vue';
 import LoginRoute from '@/routes/login/login.vue';
 import LogoutRoute from '@/routes/logout.vue';
-import PendingAddressRoute from '@/routes/pending-address/pending-address.vue';
+import AddressProofRoute from '@/routes/address-proof/address-proof.vue';
 import PrivateNotFoundRoute from '@/routes/private-not-found.vue';
 import RegisterRoute from '@/routes/register/register.vue';
 import ReauthenticatedPopupRoute
@@ -16,7 +16,7 @@ import { useServerStore } from '@/stores/server';
 import { useUserStore } from '@/stores/user';
 import { getRootPath } from '@/utils/get-root-path';
 import { needsEmail } from '@/utils/needs-email';
-import { readPendingHash, toPendingPage } from '@/utils/pending-address';
+import { readProofHash, toAddressProofPage } from '@/utils/address-proof';
 import { useAppStore } from '@directus/stores';
 import { createRouter, createWebHistory, NavigationGuard, NavigationHookAfter, RouteRecordRaw } from 'vue-router';
 
@@ -70,9 +70,9 @@ export const defaultRoutes: RouteRecordRaw[] = [
 		},
 	},
 	{
-		name: 'pending-address',
-		path: '/pending-address',
-		component: PendingAddressRoute,
+		name: 'address-proof',
+		path: '/address-proof',
+		component: AddressProofRoute,
 		meta: {
 			public: true,
 		},
@@ -149,10 +149,10 @@ export const onBeforeEach: NavigationGuard = async (to) => {
 	}
 
 	// 173.1 A: an external login proved an address another account holds
-	const pendingToken = readPendingHash(to.hash);
+	const proofToken = readProofHash(to.hash);
 
-	if (pendingToken !== null && to.path !== '/pending-address') {
-		return toPendingPage(pendingToken);
+	if (proofToken !== null && to.path !== '/address-proof') {
+		return toAddressProofPage(proofToken);
 	}
 
 	// 175 A: the session is the account's last way in until it has an address

@@ -7,7 +7,7 @@ Feature: An SSO login brings the address its provider verified
     rules hold for the login of an account they know (181.1 A, 181.2 A).
   - A `login: <provider>` row walks the code flow from `/auth/login/<provider>`,
     a `register: <provider>` row from `/users/register/<provider>`, the provider
-    answering `profile`. `remember_pending: name` keeps the `pending` proof of
+    answering `profile`. `remember_proof: name` keeps the `proof` of
     the row's error, `remember: name` the id of the account a request creates:
     `<name>` stands for it afterwards.
   - An address is on one account only. Verified there, the login joins that
@@ -126,7 +126,7 @@ Feature: An SSO login brings the address its provider verified
       |   sub: dan-address-openid              |   errors:                              |
       |   email: dan@address.example.com       |   - message: >-                        |
       |   email_verified: true                 |       "dan@address.example.com" is on  |
-      | remember_pending: dan_pending          |       another account. Log in to it to |
+      | remember_proof: dan_proof              |       another account. Log in to it to |
       |                                        |       add Mock OpenID there, or open a |
       |                                        |       new account.                     |
       |                                        |     extensions:                        |
@@ -135,12 +135,12 @@ Feature: An SSO login brings the address its provider verified
       | method: POST                           | code: 401                              |+
       | path: /users/emails/claim              | body:                                  |
       | payload:                               |   errors:                              |
-      |   pending: <dan_pending>               |   - message: Invalid user credentials. |
+      |   proof: <dan_proof>                   |   - message: Invalid user credentials. |
       |   password: wrong-pass                 |                                        |
       | method: POST                           | code: 204                              |+
       | path: /users/emails/claim              |                                        |
       | payload:                               |                                        |
-      |   pending: <dan_pending>               |                                        |
+      |   proof: <dan_proof>                   |                                        |
       |   password: held-pass                  |                                        |
       | login: mockopenid                      | code: 200                              |+
       | profile:                               |                                        |
@@ -184,7 +184,7 @@ Feature: An SSO login brings the address its provider verified
       |   sub: ira-address-openid              |   errors:                              |
       |   email: ira@address.example.com       |   - message: >-                        |
       |   email_verified: true                 |       "ira@address.example.com" is on  |
-      | remember_pending: ira_pending          |       another account. Log in to it to |
+      | remember_proof: ira_proof              |       another account. Log in to it to |
       |                                        |       add Mock OpenID there, or open a |
       |                                        |       new account.                     |
       |                                        |     extensions:                        |
@@ -193,7 +193,7 @@ Feature: An SSO login brings the address its provider verified
       | method: POST                           | code: 200                              |+
       | path: /users/register/pending          |                                        |
       | payload:                               |                                        |
-      |   pending: <ira_pending>               |                                        |
+      |   proof: <ira_proof>                   |                                        |
       | method: GET                            | code: 200                              |+
       | path: /users/<ira>                     | body:                                  |
       | query:                                 |   data:                                |
@@ -227,7 +227,7 @@ Feature: An SSO login brings the address its provider verified
       | method: POST                           | code: 401                              |+
       | path: /users/emails/claim              | body:                                  |
       | payload:                               |   errors:                              |
-      |   pending: <ira_pending>               |   - message: Invalid user credentials. |
+      |   proof: <ira_proof>                   |   - message: Invalid user credentials. |
       |   password: held-pass                  |                                        |
 
   Scenario: a known identity's login with an address unverified is refused

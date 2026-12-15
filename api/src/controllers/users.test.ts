@@ -618,7 +618,7 @@ describe('users controller POST /me/emails (179.1 A)', () => {
 describe('users controller POST /me/emails/take-back-unverified (173.1 A)', () => {
 	beforeEach(() => vi.clearAllMocks());
 
-	test('takes the pending address back to the session account', async () => {
+	test('takes the proven address back to the session account', async () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
@@ -631,7 +631,7 @@ describe('users controller POST /me/emails/take-back-unverified (173.1 A)', () =
 			{
 				accountability: { user: 'u-1' },
 				schema: { collections: {}, relations: [] },
-				body: { pending: 'pending-token' },
+				body: { proof: 'proof-token' },
 			} as any,
 			{ locals: {} } as any,
 			next,
@@ -645,13 +645,13 @@ describe('users controller POST /me/emails/take-back-unverified (173.1 A)', () =
 		]);
 
 		expect(takeBackUnverifiedAddress.mock.calls).toStrictEqual([
-			['pending-token'],
+			['proof-token'],
 		]);
 
 		expect(next.mock.calls).toStrictEqual([[]]);
 	});
 
-	test('refuses a body without the pending token', async () => {
+	test('refuses a body without the proof token', async () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
@@ -671,7 +671,7 @@ describe('users controller POST /me/emails/take-back-unverified (173.1 A)', () =
 		);
 
 		expect(next.mock.calls).toStrictEqual([[new InvalidPayloadError({
-			reason: '"pending" is required',
+			reason: '"proof" is required',
 		})]]);
 
 		expect(takeBackUnverifiedAddress).not.toHaveBeenCalled();
@@ -690,7 +690,7 @@ describe('users controller POST /me/emails/take-back-unverified (173.1 A)', () =
 			{
 				accountability: { user: null },
 				schema: { collections: {}, relations: [] },
-				body: { pending: 'pending-token' },
+				body: { proof: 'proof-token' },
 			} as any,
 			{ locals: {} } as any,
 			next,
@@ -959,7 +959,7 @@ describe('users controller POST /emails/claim (173.1 A)', () => {
 		expect(layer!.route!.stack[0]!.handle).toBe(checkAuthRateLimit);
 	});
 
-	test('claims the pending address with the session', async () => {
+	test('claims the proven address with the session', async () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
@@ -971,7 +971,7 @@ describe('users controller POST /emails/claim (173.1 A)', () => {
 			{
 				accountability: { user: 'u-1' },
 				schema: { collections: {}, relations: [] },
-				body: { pending: 'pending-token' },
+				body: { proof: 'proof-token' },
 			} as any,
 			{ locals: {} } as any,
 			next,
@@ -985,13 +985,13 @@ describe('users controller POST /emails/claim (173.1 A)', () => {
 		]);
 
 		expect(claimAddress.mock.calls).toStrictEqual([
-			['pending-token', null],
+			['proof-token', null],
 		]);
 
 		expect(next.mock.calls).toStrictEqual([[]]);
 	});
 
-	test('claims the pending address with the password', async () => {
+	test('claims the proven address with the password', async () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
@@ -1003,20 +1003,20 @@ describe('users controller POST /emails/claim (173.1 A)', () => {
 			{
 				accountability: { user: null },
 				schema: { collections: {}, relations: [] },
-				body: { pending: 'pending-token', password: 'pass-1' },
+				body: { proof: 'proof-token', password: 'pass-1' },
 			} as any,
 			{ locals: {} } as any,
 			next,
 		);
 
 		expect(claimAddress.mock.calls).toStrictEqual([
-			['pending-token', 'pass-1'],
+			['proof-token', 'pass-1'],
 		]);
 
 		expect(next.mock.calls).toStrictEqual([[]]);
 	});
 
-	test('refuses a body without the pending token', async () => {
+	test('refuses a body without the proof token', async () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
@@ -1034,7 +1034,7 @@ describe('users controller POST /emails/claim (173.1 A)', () => {
 		);
 
 		expect(next.mock.calls).toStrictEqual([[new InvalidPayloadError({
-			reason: '"pending" is required',
+			reason: '"proof" is required',
 		})]]);
 
 		expect(claimAddress).not.toHaveBeenCalled();
@@ -1228,7 +1228,7 @@ describe('users controller POST /register/pending (173.1 A, 187 A)', () => {
 		expect(layer!.route!.stack[0]!.handle).toBe(checkRegistrationRateLimit);
 	});
 
-	test('creates the account of the pending address, whoever asks', async () => {
+	test('creates the account of the proven address, whoever asks', async () => {
 		registerAddress.mockResolvedValueOnce('u-9');
 		const next = vi.fn();
 		const response = { locals: {} };
@@ -1242,7 +1242,7 @@ describe('users controller POST /register/pending (173.1 A, 187 A)', () => {
 			{
 				accountability: { user: 'u-1' },
 				schema: { collections: {}, relations: [] },
-				body: { pending: 'pending-token' },
+				body: { proof: 'proof-token' },
 			} as any,
 			response as any,
 			next,
@@ -1256,7 +1256,7 @@ describe('users controller POST /register/pending (173.1 A, 187 A)', () => {
 		]);
 
 		expect(registerAddress.mock.calls).toStrictEqual([
-			['pending-token', null],
+			['proof-token', null],
 		]);
 
 		expect(response.locals).toStrictEqual({
@@ -1280,14 +1280,14 @@ describe('users controller POST /register/pending (173.1 A, 187 A)', () => {
 			{
 				accountability: null,
 				schema: { collections: {}, relations: [] },
-				body: { pending: 'pending-token', password: 'pass-1' },
+				body: { proof: 'proof-token', password: 'pass-1' },
 			} as any,
 			response as any,
 			next,
 		);
 
 		expect(registerAddress.mock.calls).toStrictEqual([
-			['pending-token', 'pass-1'],
+			['proof-token', 'pass-1'],
 		]);
 
 		expect(response.locals).toStrictEqual({
@@ -1297,7 +1297,7 @@ describe('users controller POST /register/pending (173.1 A, 187 A)', () => {
 		expect(next.mock.calls).toStrictEqual([[]]);
 	});
 
-	test('refuses a body without the pending token', async () => {
+	test('refuses a body without the proof token', async () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
@@ -1316,7 +1316,7 @@ describe('users controller POST /register/pending (173.1 A, 187 A)', () => {
 		);
 
 		expect(next.mock.calls).toStrictEqual([[new InvalidPayloadError({
-			reason: '"pending" is required',
+			reason: '"proof" is required',
 		})]]);
 
 		expect(registerAddress).not.toHaveBeenCalled();
