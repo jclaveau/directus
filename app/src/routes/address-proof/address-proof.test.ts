@@ -203,7 +203,7 @@ test('a new account warns before it takes the address', async () => {
 
 	expect(wrapper.find('.new-password').exists()).toBe(false);
 
-	await wrapper.find('.register-address').trigger('submit');
+	await wrapper.find('.register-proven-address').trigger('submit');
 	await flushPromises();
 
 	expect(api.post).toHaveBeenCalledWith('/users/register/proven-address', {

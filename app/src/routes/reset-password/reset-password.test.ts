@@ -161,7 +161,7 @@ test('"not my account" warns, then opens a new one (187 A)', async () => {
 	expect(wrapper.find('.contact-link').exists()).toBe(false);
 
 	await wrapper.find('.new-password input').setValue('n3w');
-	await wrapper.find('.register-address').trigger('submit');
+	await wrapper.find('.register-proven-address').trigger('submit');
 	await flushPromises();
 
 	expect(api.post).toHaveBeenCalledWith('/users/register/proven-address', {

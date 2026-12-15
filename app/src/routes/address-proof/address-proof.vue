@@ -20,7 +20,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import AccountLogin from './components/account-login.vue';
-import RegisterAddress from './components/register-address.vue';
+import RegisterProvenAddress from './components/register-proven-address.vue';
 
 const LOGIN_CODES = ['ACCOUNT_LOGIN_REQUIRED', 'REAUTHENTICATION_REQUIRED'];
 
@@ -166,7 +166,7 @@ useHead({
 			{{ t('errors.TOKEN_EXPIRED') }}
 		</v-notice>
 
-		<register-address
+		<register-proven-address
 			v-else-if="registerOpen"
 			:proof-token="proofToken!"
 			:address-proof="addressProof"

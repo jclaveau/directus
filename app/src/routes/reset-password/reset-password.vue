@@ -3,8 +3,8 @@ import { useHead } from '@unhead/vue';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
-import RegisterAddress
-	from '@/routes/address-proof/components/register-address.vue';
+import RegisterProvenAddress
+	from '@/routes/address-proof/components/register-proven-address.vue';
 import VerifyAddress from '@/routes/verify-email/verify-address.vue';
 import { decodeProofToken } from '@/utils/address-proof';
 import RequestForm from './request.vue';
@@ -63,7 +63,7 @@ useHead({
 			</v-notice>
 			<v-button large to="/login">{{ t('sign_in') }}</v-button>
 		</template>
-		<register-address
+		<register-proven-address
 			v-else-if="addressProof"
 			:proof-token="proofToken!"
 			:address-proof="addressProof"

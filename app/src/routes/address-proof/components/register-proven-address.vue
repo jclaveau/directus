@@ -20,7 +20,7 @@ const { t } = useI18n();
 const serverStore = useServerStore();
 
 const newPassword = ref<string | null>(null);
-const registering = ref(false);
+const registeringAddress = ref(false);
 const errorText = ref<string | null>(null);
 
 // An external login opens the new account, a mailed link has none
@@ -32,8 +32,8 @@ const contactLink = computed(() => {
 		: null;
 });
 
-async function registerAddress() {
-	registering.value = true;
+async function registerProvenAddress() {
+	registeringAddress.value = true;
 	errorText.value = null;
 
 	try {
@@ -48,13 +48,13 @@ async function registerAddress() {
 		errorText.value = describeApiError(error);
 	}
 	finally {
-		registering.value = false;
+		registeringAddress.value = false;
 	}
 }
 </script>
 
 <template>
-	<form class="register-address" @submit.prevent="registerAddress">
+	<form class="register-proven-address" @submit.prevent="registerProvenAddress">
 		<v-notice class="move-warning" type="warning">
 			<div>
 				<p>
@@ -84,7 +84,7 @@ async function registerAddress() {
 			type="submit"
 			kind="danger"
 			:disabled="needsPassword && !newPassword"
-			:loading="registering"
+			:loading="registeringAddress"
 			large
 		>
 			{{ t('open_new_account') }}
