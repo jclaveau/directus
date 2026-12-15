@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import api from '@/api';
 import { getAssetUrl } from '@/utils/get-asset-url';
-import { userEmail } from '@/utils/user-email';
+import { toPrimaryEmail } from '@/utils/to-primary-email';
 import { userName } from '@/utils/user-name';
 import { User } from '@directus/types';
 import { computed, onUnmounted, ref, watch } from 'vue';
@@ -30,7 +30,7 @@ const avatarSrc = computed(() => {
 	return null;
 });
 
-const shownEmail = computed(() => userEmail(data.value));
+const shownEmail = computed(() => toPrimaryEmail(data.value));
 
 const active = ref(false);
 

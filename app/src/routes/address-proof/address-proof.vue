@@ -12,7 +12,7 @@ import {
 	readProofToken,
 	takeProofClaim,
 } from '@/utils/address-proof';
-import { providerLabel } from '@/utils/provider-labels';
+import { toProviderLabel } from '@/utils/provider-labels';
 import { useServerStore } from '@/stores/server';
 import { useAppStore } from '@directus/stores';
 import { useHead } from '@unhead/vue';
@@ -59,7 +59,7 @@ const introText = computed(() => {
 		? t('address_proof_claim', { address })
 		: t('address_proof_claim_provider', {
 				address,
-				provider: providerLabel(serverStore.auth.providers, identity.kind),
+				provider: toProviderLabel(serverStore.auth.providers, identity.kind),
 			});
 });
 

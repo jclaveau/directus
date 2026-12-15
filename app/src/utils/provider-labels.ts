@@ -2,7 +2,7 @@ import type { AuthProvider } from '@/types/login';
 import formatTitle from '@directus/format-title';
 
 /** The label the login page gives the provider */
-export function providerLabel(
+export function toProviderLabel(
 	providers: AuthProvider[],
 	providerName: string,
 ): string {
