@@ -240,7 +240,7 @@ async function openVerification(shownEmail: ShownEmail) {
 		});
 
 		// A dialog closed or reopened meanwhile shows another address
-		if (emailToVerify.value === shownEmail) {
+		if (emailToVerify.value?.id === shownEmail.id) {
 			mailHostingProviders.value = response.data.data;
 		}
 	}
