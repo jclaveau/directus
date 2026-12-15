@@ -1755,3 +1755,14 @@ The link redirect keeps `?reason=ADDRESS_ON_OTHER_ACCOUNT` alone: no providers
 in it (they would tell any linking browser how the other account logs in; the
 login page lists every provider anyway). The front, on the account page only,
 says: log out, log in to that account, then link the login there.
+
+## 204 A — a refused link's redirect drops its own query
+
+Both refusals (stale proof at the start, 197 A; suspension before the
+callback, 38 A) send `<redirect path>?reason=<code>`: the redirect's own query
+(`/admin?tab=me`) is dropped, no edit. Every reader takes `reason` by key, so
+the message is the same either way. Splitting on `?` also drops a `reason` an
+earlier refusal left in the page URL: the app links with
+`redirect=window.location.href`, so an `&reason=` append would show the OLD
+code (`route.query.reason[0]`). Rejected B (start only appends, one redirect
+comes back two ways), C (both append, needs `searchParams.set`).
