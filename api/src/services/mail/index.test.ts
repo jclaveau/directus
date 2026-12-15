@@ -1,7 +1,7 @@
 import { InvalidPayloadError } from '@directus/errors';
 import type { AbstractServiceOptions } from '@directus/types';
 import knex from 'knex';
-import { MockClient } from 'knex-mock-client';
+import { createTracker, MockClient } from 'knex-mock-client';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import emitter from '../../emitter.js';
 import getMailer from '../../mailer.js';
@@ -182,6 +182,30 @@ describe('MailService', () => {
 					},
 				}),
 			);
+		});
+	});
+
+	test('a project without a name mails as Scalabus', async () => {
+		const settingsKnex = knex({ client: MockClient });
+		createTracker(settingsKnex).on.select('directus_settings').response(undefined);
+
+		vi.mocked(emitter.emitFilter).mockResolvedValue({
+			to: 'ada@example.com',
+			subject: 'Password Reset Request',
+			template: { name: 'password-reset', data: {} },
+		});
+
+		vi.mocked(MailService.prototype as any).getDefaultTemplateData.mockRestore();
+
+		await new MailService({ ...mockServiceOptions, knex: settingsKnex }).send({
+			to: 'ada@example.com',
+		});
+
+		expect(vi.mocked(getMailer)().sendMail).toHaveBeenCalledWith({
+			to: 'ada@example.com',
+			subject: 'Password Reset Request',
+			from: { name: 'Scalabus', address: 'test@example.com' },
+			html: '<html>Scalabus</html>',
 		});
 	});
 });

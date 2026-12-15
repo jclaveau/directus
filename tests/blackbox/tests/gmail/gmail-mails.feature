@@ -50,8 +50,8 @@ Feature: Each kind of mail reaches a real gmail inbox
 
   Scenario: a registration with a held gmail address mails its holder
     Given the rows of directus_users:
-      | id       |
-      | <holder> |
+      | id       | password                                                              |
+      | <holder> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
       | id        | user     | address                           | primary | verified |
       | <address> | <holder> | <gmail-user>+held-<run>@gmail.com | true    | true     |

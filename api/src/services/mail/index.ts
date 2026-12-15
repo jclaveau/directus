@@ -128,7 +128,8 @@ export class MailService {
 			.first();
 
 		return {
-			projectName: projectInfo?.project_name || 'Directus',
+			// 222 A: the fork mails under its own name, not Directus's
+			projectName: projectInfo?.project_name || 'Scalabus',
 			projectColor: projectInfo?.project_color || '#171717',
 			projectLogo: getProjectLogoURL(projectInfo?.project_logo),
 			projectUrl: projectInfo?.project_url || '',
