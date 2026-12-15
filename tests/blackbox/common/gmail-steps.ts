@@ -1,5 +1,5 @@
 import type { MailReader, SentMailCell } from '@common/mail-steps';
-import { ImapFlow, type MailboxLockObject } from 'imapflow';
+import { ImapFlow } from 'imapflow';
 
 const GMAIL_DOMAIN = '@gmail.com';
 
@@ -55,19 +55,115 @@ export function gmailSmtpEnv(gmailAccount: GmailAccount) {
 /**
  * Reads the account's mails over IMAP, in its All Mail mailbox: a mail the
  * account sends to its own `+<tag>` address is one message there, whichever
- * labels gmail gives it. Only the subject is read. The connection opens on the
- * first read; `closeReader` ends it.
+ * labels gmail gives it. Only the subject is read. A mail gmail filed as spam
+ * is not in All Mail: finding one there fails the read, naming it. The
+ * connection opens on the first read; `closeReader` ends it.
  */
 export function gmailMailReader(gmailAccount: GmailAccount) {
-	let openedMailbox: Promise<{
-		imapClient: ImapFlow;
-		mailboxLock: MailboxLockObject;
-	}> | undefined;
+	let openedAccount: Promise<OpenedAccount> | undefined;
 
 	async function readMailsTo(address: string): Promise<SentMailCell[]> {
-		openedMailbox ??= openAllMail(gmailAccount);
-		const { imapClient } = await openedMailbox;
+		openedAccount ??= openAccount(gmailAccount);
+		const { imapClient, allMailPath, spamPath } = await openedAccount;
 
+		const deliveredSubjects = await readSubjectsTo(
+			imapClient,
+			allMailPath,
+			address,
+		);
+
+		if (deliveredSubjects.length > 0) {
+			return deliveredSubjects.map((subject) => ({ subject }));
+		}
+
+		const spamSubjects = await readSubjectsTo(imapClient, spamPath, address);
+
+		if (spamSubjects.length > 0) {
+			throw new Error(
+				`gmail filed the mails to ${JSON.stringify(address)} as spam: `
+				+ `${JSON.stringify(spamSubjects)}`,
+			);
+		}
+
+		return [];
+	}
+
+	async function closeReader() {
+		if (openedAccount === undefined) {
+			return;
+		}
+
+		const { imapClient } = await openedAccount;
+		await imapClient.logout();
+	}
+
+	const mailReader: MailReader = {
+		readMailsTo,
+		// gmail takes seconds to file a mail it relayed, not milliseconds; the
+		// wait stays inside the 60 s a scenario gets.
+		deliveryTimeoutMs: 45_000,
+		pollIntervalMs: 3_000,
+	};
+
+	return { ...mailReader, closeReader };
+}
+
+type OpenedAccount = {
+	imapClient: ImapFlow;
+	allMailPath: string;
+	spamPath: string;
+};
+
+async function openAccount(
+	gmailAccount: GmailAccount,
+): Promise<OpenedAccount> {
+	const imapClient = new ImapFlow({
+		host: 'imap.gmail.com',
+		port: 993,
+		secure: true,
+		auth: {
+			user: gmailAccount.accountAddress,
+			pass: gmailAccount.appPassword,
+		},
+		logger: false,
+	});
+
+	await imapClient.connect();
+
+	// Their names follow the account's language, their special uses do not.
+	const listedMailboxes = await imapClient.list();
+
+	const pathOfSpecialUse = (specialUse: string) => {
+		const foundMailbox = listedMailboxes.find((listedMailbox) => {
+			return listedMailbox.specialUse === specialUse;
+		});
+
+		if (foundMailbox === undefined) {
+			throw new Error(
+				`gmail lists no ${JSON.stringify(specialUse)} mailbox among `
+				+ `${JSON.stringify(listedMailboxes.map(({ path }) => path))}:`
+				+ ' tick "Show in IMAP" for it in the label settings',
+			);
+		}
+
+		return foundMailbox.path;
+	};
+
+	return {
+		imapClient,
+		allMailPath: pathOfSpecialUse('\\All'),
+		spamPath: pathOfSpecialUse('\\Junk'),
+	};
+}
+
+async function readSubjectsTo(
+	imapClient: ImapFlow,
+	mailboxPath: string,
+	address: string,
+): Promise<string[]> {
+	const mailboxLock = await imapClient.getMailboxLock(mailboxPath);
+
+	try {
 		const messageUids = await imapClient.search(
 			{ to: address },
 			{ uid: true },
@@ -75,7 +171,8 @@ export function gmailMailReader(gmailAccount: GmailAccount) {
 
 		if (!Array.isArray(messageUids)) {
 			throw new Error(
-				`gmail answered the search for ${JSON.stringify(address)} with `
+				`gmail answered the search for ${JSON.stringify(address)} in `
+				+ `${JSON.stringify(mailboxPath)} with `
 				+ `${JSON.stringify(messageUids)}`,
 			);
 		}
@@ -93,66 +190,15 @@ export function gmailMailReader(gmailAccount: GmailAccount) {
 		return fetchedMessages.map(({ uid, envelope }) => {
 			if (envelope?.subject === undefined) {
 				throw new Error(
-					`gmail sent mail ${JSON.stringify(uid)} to `
+					`gmail holds mail ${JSON.stringify(uid)} to `
 					+ `${JSON.stringify(address)} without a subject`,
 				);
 			}
 
-			return { subject: envelope.subject };
+			return envelope.subject;
 		});
 	}
-
-	async function closeReader() {
-		if (openedMailbox === undefined) {
-			return;
-		}
-
-		const { imapClient, mailboxLock } = await openedMailbox;
+	finally {
 		mailboxLock.release();
-		await imapClient.logout();
 	}
-
-	const mailReader: MailReader = {
-		readMailsTo,
-		// gmail takes seconds to file a mail it relayed, not milliseconds; the
-		// wait stays inside the 60 s a scenario gets.
-		deliveryTimeoutMs: 45_000,
-		pollIntervalMs: 3_000,
-	};
-
-	return { ...mailReader, closeReader };
-}
-
-async function openAllMail(gmailAccount: GmailAccount) {
-	const imapClient = new ImapFlow({
-		host: 'imap.gmail.com',
-		port: 993,
-		secure: true,
-		auth: {
-			user: gmailAccount.accountAddress,
-			pass: gmailAccount.appPassword,
-		},
-		logger: false,
-	});
-
-	await imapClient.connect();
-
-	// Its name follows the account's language, its special use does not.
-	const listedMailboxes = await imapClient.list();
-
-	const allMailbox = listedMailboxes.find(({ specialUse }) => {
-		return specialUse === '\\All';
-	});
-
-	if (allMailbox === undefined) {
-		throw new Error(
-			'gmail lists no \\All mailbox among '
-			+ `${JSON.stringify(listedMailboxes.map(({ path }) => path))}:`
-			+ ' tick "Show in IMAP" for All Mail in its label settings',
-		);
-	}
-
-	const mailboxLock = await imapClient.getMailboxLock(allMailbox.path);
-
-	return { imapClient, mailboxLock };
 }
