@@ -340,7 +340,7 @@ router.post(
 		await new AddressProofsService({
 			accountability: req.accountability,
 			schema: req.schema,
-		}).requestAddress(
+		}).mailAddressVerification(
 			req.accountability.user,
 			address,
 			verification_url ?? null,
@@ -485,7 +485,7 @@ router.post(
 		await new AddressProofsService({
 			accountability: req.accountability,
 			schema: req.schema,
-		}).requestAddress(userId, address, verification_url ?? null);
+		}).mailAddressVerification(userId, address, verification_url ?? null);
 
 		return next();
 	}),

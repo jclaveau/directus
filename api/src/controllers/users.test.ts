@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 const updateOne = vi.fn();
 const readOne = vi.fn();
 const removeAccountIdentity = vi.fn();
-const requestAddress = vi.fn();
+const mailAddressVerification = vi.fn();
 const takeBackUnverifiedAddress = vi.fn();
 const verifyAddress = vi.fn();
 const verifyProvenAddress = vi.fn();
@@ -71,7 +71,7 @@ vi.mock('../services/address-proofs.js', () => {
 	return {
 		AddressProofsService: vi.fn(function () {
 			return {
-				requestAddress,
+				mailAddressVerification,
 				takeBackUnverifiedAddress,
 				verifyAddress,
 				verifyProvenAddress,
@@ -458,7 +458,7 @@ describe('users controller POST /me/emails (179.1 A)', () => {
 			}],
 		]);
 
-		expect(requestAddress.mock.calls).toStrictEqual([
+		expect(mailAddressVerification.mock.calls).toStrictEqual([
 			['u-1', 'ada@example.com', null],
 		]);
 
@@ -486,7 +486,7 @@ describe('users controller POST /me/emails (179.1 A)', () => {
 			next,
 		);
 
-		expect(requestAddress.mock.calls).toStrictEqual([
+		expect(mailAddressVerification.mock.calls).toStrictEqual([
 			['u-1', 'ada@example.com', 'https://app.example.com/verify'],
 		]);
 
@@ -515,7 +515,7 @@ describe('users controller POST /me/emails (179.1 A)', () => {
 			reason: '"address" must be a valid email',
 		})]]);
 
-		expect(requestAddress).not.toHaveBeenCalled();
+		expect(mailAddressVerification).not.toHaveBeenCalled();
 	});
 
 	test('refuses a request without a body', async () => {
@@ -539,7 +539,7 @@ describe('users controller POST /me/emails (179.1 A)', () => {
 			reason: '"address" is required',
 		})]]);
 
-		expect(requestAddress).not.toHaveBeenCalled();
+		expect(mailAddressVerification).not.toHaveBeenCalled();
 	});
 
 	test('refuses a verification_url that is no URL (point 132 A)', async () => {
@@ -564,7 +564,7 @@ describe('users controller POST /me/emails (179.1 A)', () => {
 			reason: '"verification_url" must be a valid uri',
 		})]]);
 
-		expect(requestAddress).not.toHaveBeenCalled();
+		expect(mailAddressVerification).not.toHaveBeenCalled();
 	});
 
 	test('refuses a verified flag, which only the mailed link sets', async () => {
@@ -589,7 +589,7 @@ describe('users controller POST /me/emails (179.1 A)', () => {
 			reason: '"verified" is not allowed',
 		})]]);
 
-		expect(requestAddress).not.toHaveBeenCalled();
+		expect(mailAddressVerification).not.toHaveBeenCalled();
 	});
 
 	test('refuses a request without a session user', async () => {
@@ -611,7 +611,7 @@ describe('users controller POST /me/emails (179.1 A)', () => {
 		);
 
 		expect(next.mock.calls).toStrictEqual([[new InvalidCredentialsError()]]);
-		expect(requestAddress).not.toHaveBeenCalled();
+		expect(mailAddressVerification).not.toHaveBeenCalled();
 	});
 });
 
@@ -1082,7 +1082,7 @@ describe('users controller POST /:pk/emails (186)', () => {
 			}],
 		]);
 
-		expect(requestAddress.mock.calls).toStrictEqual([
+		expect(mailAddressVerification.mock.calls).toStrictEqual([
 			['u-2', 'ada@example.com', null],
 		]);
 
@@ -1112,7 +1112,7 @@ describe('users controller POST /:pk/emails (186)', () => {
 			next,
 		);
 
-		expect(requestAddress.mock.calls).toStrictEqual([
+		expect(mailAddressVerification.mock.calls).toStrictEqual([
 			['u-2', 'ada@example.com', 'https://app.example.com/verify'],
 		]);
 
@@ -1140,7 +1140,7 @@ describe('users controller POST /:pk/emails (186)', () => {
 		);
 
 		expect(next.mock.calls).toStrictEqual([[new ForbiddenError()]]);
-		expect(requestAddress).not.toHaveBeenCalled();
+		expect(mailAddressVerification).not.toHaveBeenCalled();
 	});
 
 	test('refuses an address that is not an email', async () => {
@@ -1166,7 +1166,7 @@ describe('users controller POST /:pk/emails (186)', () => {
 			reason: '"address" must be a valid email',
 		})]]);
 
-		expect(requestAddress).not.toHaveBeenCalled();
+		expect(mailAddressVerification).not.toHaveBeenCalled();
 		expect(readOne).not.toHaveBeenCalled();
 	});
 
@@ -1190,7 +1190,7 @@ describe('users controller POST /:pk/emails (186)', () => {
 		);
 
 		expect(next.mock.calls).toStrictEqual([[new ForbiddenError()]]);
-		expect(requestAddress).not.toHaveBeenCalled();
+		expect(mailAddressVerification).not.toHaveBeenCalled();
 	});
 
 	test('refuses a request without accountability', async () => {
@@ -1213,7 +1213,7 @@ describe('users controller POST /:pk/emails (186)', () => {
 		);
 
 		expect(next.mock.calls).toStrictEqual([[new ForbiddenError()]]);
-		expect(requestAddress).not.toHaveBeenCalled();
+		expect(mailAddressVerification).not.toHaveBeenCalled();
 	});
 });
 

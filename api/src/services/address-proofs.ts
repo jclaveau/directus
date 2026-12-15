@@ -73,7 +73,7 @@ export class AddressProofsService {
 	 * @throws HitRateLimitError past the account's mail budget
 	 * @throws ServiceUnavailableError when the mail is not sent
 	 */
-	async requestAddress(
+	async mailAddressVerification(
 		userId: string,
 		address: string,
 		verificationUrl: string | null,

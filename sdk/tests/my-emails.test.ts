@@ -5,8 +5,8 @@ import {
 } from '../src/rest/commands/read/auth-events.js';
 import {
 	verifyProvenEmail,
-	createMyEmail,
-	createUserEmail,
+	mailMyEmailVerification,
+	mailUserEmailVerification,
 	deleteMyEmail,
 	takeBackUnverifiedEmail,
 	registerUserWithProvenAddress,
@@ -14,24 +14,28 @@ import {
 	updateMyEmail,
 } from '../src/rest/commands/utils/users.js';
 
-it('createMyEmail asks a link for the address', () => {
-	expect(createMyEmail('ada2@example.com')()).toEqual({
+it('mailMyEmailVerification asks a link for the address', () => {
+	expect(mailMyEmailVerification('ada2@example.com')()).toEqual({
 		method: 'POST',
 		path: '/users/me/emails',
 		body: '{"address":"ada2@example.com"}',
 	});
 });
 
-it('createMyEmail sends the page the link opens', () => {
-	expect(createMyEmail('ada2@example.com', 'https://front.test/verify')()).toEqual({
+it('mailMyEmailVerification sends the page the link opens', () => {
+	expect(mailMyEmailVerification(
+		'ada2@example.com',
+		'https://front.test/verify',
+	)()).toEqual({
 		method: 'POST',
 		path: '/users/me/emails',
 		body: '{"address":"ada2@example.com","verification_url":"https://front.test/verify"}',
 	});
 });
 
-it('createMyEmail refuses an empty address', () => {
-	expect(() => createMyEmail('')()).toThrow(new Error('Address cannot be empty'));
+it('mailMyEmailVerification refuses an empty address', () => {
+	expect(() => mailMyEmailVerification('')())
+		.toThrow(new Error('Address cannot be empty'));
 });
 
 it('updateMyEmail patches the address on the authenticated user', () => {
@@ -61,8 +65,8 @@ it('deleteMyEmail refuses an empty primary key', () => {
 	expect(() => deleteMyEmail('')()).toThrow(new Error('Email cannot be empty'));
 });
 
-it('createUserEmail asks a link for the address of a user', () => {
-	expect(createUserEmail(
+it('mailUserEmailVerification asks a link for the address of a user', () => {
+	expect(mailUserEmailVerification(
 		'9d3c1b9e-6f0b-4a53-9f2e-6d0a4c2b7e10',
 		'ada2@example.com',
 	)()).toEqual({
@@ -72,8 +76,8 @@ it('createUserEmail asks a link for the address of a user', () => {
 	});
 });
 
-it('createUserEmail refuses an empty user', () => {
-	expect(() => createUserEmail('', 'ada2@example.com')())
+it('mailUserEmailVerification refuses an empty user', () => {
+	expect(() => mailUserEmailVerification('', 'ada2@example.com')())
 		.toThrow(new Error('User cannot be empty'));
 });
 

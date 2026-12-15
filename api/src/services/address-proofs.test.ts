@@ -128,7 +128,7 @@ test('reads the database itself when given none', () => {
 		.toStrictEqual({ knex: db, schema, accountability: null });
 });
 
-describe('requestAddress (179.1 A)', () => {
+describe('mailAddressVerification (179.1 A)', () => {
 	test('mails the admin page link of a free address, writing no row', async () => {
 		vi.useFakeTimers({ now: 1_764_460_800_123, toFake: ['Date'] });
 
@@ -145,7 +145,7 @@ describe('requestAddress (179.1 A)', () => {
 			.mockReturnValue('verify-token' as any);
 
 		await new AddressProofsService({ knex: db, schema })
-			.requestAddress('user-ada', 'ada@example.com', null);
+			.mailAddressVerification('user-ada', 'ada@example.com', null);
 
 		expect(signToken.mock.calls).toStrictEqual([[
 			{
@@ -190,7 +190,7 @@ describe('requestAddress (179.1 A)', () => {
 
 		vi.spyOn(jwt, 'sign').mockReturnValue('verify-token' as any);
 
-		await new AddressProofsService({ knex: db, schema }).requestAddress(
+		await new AddressProofsService({ knex: db, schema }).mailAddressVerification(
 			'user-ada',
 			'ada@example.com',
 			'https://app.example.com/verify-email',
@@ -227,7 +227,7 @@ describe('requestAddress (179.1 A)', () => {
 			knex: db,
 			schema,
 			accountability: { user: 'user-ada', session: 'session-ada' } as any,
-		}).requestAddress('user-ada', 'ada@example.com', null);
+		}).mailAddressVerification('user-ada', 'ada@example.com', null);
 
 		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 			to: 'ada@example.com',
@@ -255,18 +255,19 @@ describe('requestAddress (179.1 A)', () => {
 			knex: db,
 			schema,
 			accountability: { user: 'user-ada', session: 'session-ada' } as any,
-		}).requestAddress('user-ada', 'ada@example.com', null))
+		}).mailAddressVerification('user-ada', 'ada@example.com', null))
 			.rejects.toStrictEqual(new ReauthenticationRequiredError());
 
 		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([]);
 	});
 
 	test('a verification_url the allow list lacks is refused (132 A)', async () => {
-		await expect(new AddressProofsService({ knex: db, schema }).requestAddress(
-			'user-ada',
-			'ada@example.com',
-			'https://evil.example.com/verify-email',
-		)).rejects.toStrictEqual(new InvalidPayloadError({
+		await expect(new AddressProofsService({ knex: db, schema })
+			.mailAddressVerification(
+				'user-ada',
+				'ada@example.com',
+				'https://evil.example.com/verify-email',
+			)).rejects.toStrictEqual(new InvalidPayloadError({
 			reason: 'URL "https://evil.example.com/verify-email" can\'t be used to'
 				+ ' verify addresses',
 		}));
@@ -276,7 +277,7 @@ describe('requestAddress (179.1 A)', () => {
 
 	test('an address that is no email is refused', async () => {
 		await expect(new AddressProofsService({ knex: db, schema })
-			.requestAddress('user-ada', 'not-an-email', null))
+			.mailAddressVerification('user-ada', 'not-an-email', null))
 			.rejects.toStrictEqual(new FailedValidationError({
 				field: 'address',
 				type: 'email',
@@ -295,7 +296,7 @@ describe('requestAddress (179.1 A)', () => {
 		});
 
 		await expect(new AddressProofsService({ knex: db, schema })
-			.requestAddress('user-ada', 'Ada@Example.com', null))
+			.mailAddressVerification('user-ada', 'Ada@Example.com', null))
 			.rejects.toStrictEqual(new EmailHeldByThisAccountError({
 				collection: 'directus_user_emails',
 				field: 'address',
@@ -314,7 +315,7 @@ describe('requestAddress (179.1 A)', () => {
 		});
 
 		await expect(new AddressProofsService({ knex: db, schema })
-			.requestAddress('user-ada', 'bob@example.com', null))
+			.mailAddressVerification('user-ada', 'bob@example.com', null))
 			.rejects.toStrictEqual(new EmailHeldByAnotherAccountError({
 				collection: 'directus_user_emails',
 				field: 'address',
@@ -337,10 +338,10 @@ describe('requestAddress (179.1 A)', () => {
 			.mockResolvedValue({ auth_login_attempts: 1 } as any);
 
 		await new AddressProofsService({ knex: db, schema })
-			.requestAddress('user-limited', 'ada@example.com', null);
+			.mailAddressVerification('user-limited', 'ada@example.com', null);
 
 		await expect(new AddressProofsService({ knex: db, schema })
-			.requestAddress('user-limited', 'ada@example.org', null))
+			.mailAddressVerification('user-limited', 'ada@example.org', null))
 			.rejects.toStrictEqual(new HitRateLimitError({
 				limit: 1,
 				reset: new Date(1_764_460_801_000),
@@ -362,7 +363,7 @@ describe('requestAddress (179.1 A)', () => {
 		const logError = vi.spyOn(useLogger(), 'error').mockReturnValue();
 
 		await expect(new AddressProofsService({ knex: db, schema })
-			.requestAddress('user-ada', 'ada@example.com', null))
+			.mailAddressVerification('user-ada', 'ada@example.com', null))
 			.rejects.toStrictEqual(new ServiceUnavailableError({
 				service: 'email',
 				reason: 'Could not send the verification mail',

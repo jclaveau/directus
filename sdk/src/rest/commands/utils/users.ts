@@ -219,7 +219,7 @@ export const deleteMyIdentity = <Schema>(
  * @returns Nothing
  * @throws Will throw if address is empty
  */
-export const createMyEmail = <Schema>(
+export const mailMyEmailVerification = <Schema>(
 	address: DirectusUserEmail<Schema>['address'],
 	verification_url?: string,
 ): RestCommand<void, Schema> => {
@@ -314,7 +314,7 @@ export const deleteMyEmail = <Schema>(
  * @returns Nothing
  * @throws Will throw if user or address is empty
  */
-export const createUserEmail = <Schema>(
+export const mailUserEmailVerification = <Schema>(
 	user: DirectusUser<Schema>['id'],
 	address: DirectusUserEmail<Schema>['address'],
 	verification_url?: string,
