@@ -1,6 +1,6 @@
 export enum ErrorCode {
 	AccountLoginRequired = 'ACCOUNT_LOGIN_REQUIRED',
-	AddressNotSent = 'ADDRESS_NOT_SENT',
+	AddressNotProvided = 'ADDRESS_NOT_PROVIDED',
 	AddressNotVouched = 'ADDRESS_NOT_VOUCHED',
 	AddressOnOtherAccount = 'ADDRESS_ON_OTHER_ACCOUNT',
 	ContainsNullValues = 'CONTAINS_NULL_VALUES',

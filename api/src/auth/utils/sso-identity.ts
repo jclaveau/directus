@@ -28,7 +28,7 @@ import {
 	fetchIdentityById,
 	IDENTITIES_COLLECTION,
 } from './user-identities.js';
-import { AddressNotSentError, AddressNotVouchedError } from './address-errors.js';
+import { AddressNotProvidedError, AddressNotVouchedError } from './address-errors.js';
 import {
 	recordClaimAndCreateHeldAddressError,
 	createHeldAddressError,
@@ -187,7 +187,7 @@ export async function reauthenticateSsoIdentity(
  * An unverified address counts as none, and none is refused while the
  * provider's REQUIRE_VERIFIED_EMAIL is on, its default.
  *
- * @throws AddressNotSentError when the provider sends no address
+ * @throws AddressNotProvidedError when the provider sends no address
  * @throws AddressNotVouchedError when it sends one it did not verify
  */
 async function readProvenAddress(
@@ -210,7 +210,7 @@ async function readProvenAddress(
 			+ ` email for the scope ${JSON.stringify(ssoProfile.scope)}`,
 		);
 
-		throw new AddressNotSentError({ provider });
+		throw new AddressNotProvidedError({ provider });
 	}
 
 	const settings = await new SettingsService(context)

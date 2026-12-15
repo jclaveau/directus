@@ -511,7 +511,7 @@ describe('resolveSsoIdentity for a login', () => {
 			},
 			{ purpose: 'login', linkUserId: null },
 		)).rejects.toMatchObject({
-			code: 'ADDRESS_NOT_SENT',
+			code: 'ADDRESS_NOT_PROVIDED',
 			status: 403,
 			message: 'GitHub sent no email address. Add one in GitHub and verify it,'
 				+ ' then sign in again.',

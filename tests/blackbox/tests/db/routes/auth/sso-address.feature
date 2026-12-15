@@ -40,7 +40,7 @@ Feature: An SSO login brings the address its provider verified
       |                                  |       Add one in Mock OpenID and verify  |
       |                                  |       it, then sign in again.            |
       |                                  |     extensions:                          |
-      |                                  |       code: ADDRESS_NOT_SENT             |
+      |                                  |       code: ADDRESS_NOT_PROVIDED         |
       | method: GET                      | code: 200                                |+
       | path: /users                     | body:                                    |
       | query:                           |   data: []                               |

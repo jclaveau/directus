@@ -16,7 +16,7 @@ export type ApiErrorDetails = {
 // Their message tells the user what to do, their code alone does not
 const TELLING_CODES = [
 	'ACCOUNT_LOGIN_REQUIRED',
-	'ADDRESS_NOT_SENT',
+	'ADDRESS_NOT_PROVIDED',
 	'ADDRESS_NOT_VOUCHED',
 	'ADDRESS_ON_OTHER_ACCOUNT',
 ];

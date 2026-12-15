@@ -372,7 +372,7 @@ describe('linking a provider', () => {
 		const { wrapper } = await mountIdentities(
 			[],
 			null,
-			'/?reason=ADDRESS_NOT_SENT',
+			'/?reason=ADDRESS_NOT_PROVIDED',
 		);
 
 		expect(wrapper.find('.link-refusal').text()).toBe(

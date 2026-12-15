@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import {
 	AccountLoginRequiredError,
-	AddressNotSentError,
+	AddressNotProvidedError,
 	AddressNotVouchedError,
 	AddressOnOtherAccountError,
 } from './address-errors.js';
@@ -79,11 +79,11 @@ test.each([
 	});
 });
 
-test('AddressNotSentError names the provider by its label', () => {
+test('AddressNotProvidedError names the provider by its label', () => {
 	mockedEnv.current = { AUTH_GITHUB_LABEL: 'Forge' };
 
-	expect(new AddressNotSentError({ provider: 'github' })).toMatchObject({
-		code: 'ADDRESS_NOT_SENT',
+	expect(new AddressNotProvidedError({ provider: 'github' })).toMatchObject({
+		code: 'ADDRESS_NOT_PROVIDED',
 		status: 403,
 		message: 'Forge sent no email address. Add one in Forge and verify it, then'
 			+ ' sign in again.',

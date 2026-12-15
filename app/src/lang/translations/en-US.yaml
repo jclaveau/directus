@@ -771,7 +771,7 @@ auto_fill: Auto Fill
 corresponding_field: Corresponding Field
 errors:
   ACCOUNT_LOGIN_REQUIRED: Log in to the account first
-  ADDRESS_NOT_SENT: >-
+  ADDRESS_NOT_PROVIDED: >-
     This provider sent no email address. Add one there and verify it, then sign in again.
   ADDRESS_NOT_VOUCHED: >-
     This provider doesn't vouch for your email address. Sign in with a provider that verified it, or with a password,

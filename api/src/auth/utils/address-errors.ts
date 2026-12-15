@@ -43,8 +43,8 @@ export const AddressNotVouchedError = createError<AddressNotVouchedExtensions>(
 );
 
 /** 176 A: the SSO provider sends no address */
-export const AddressNotSentError = createError<{ provider: string }>(
-	ErrorCode.AddressNotSent,
+export const AddressNotProvidedError = createError<{ provider: string }>(
+	ErrorCode.AddressNotProvided,
 	({ provider }) => {
 		const providerLabel = toProviderLabel(provider);
 
