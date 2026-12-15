@@ -11,6 +11,12 @@ points are green. CI green alone is not enough.
 1. Refine the verify-email UX: the unverified badge and the resend-link action.
 2. Send account emails from a real mail account, with real integration tests in
    CI (today the blackbox instances mail to mailpit, tests/blackbox/docker-compose.yml).
+   Settled 2026-12-15: 220 A, one gmail scenario per mail kind (password reset,
+   verify address, already have an account), recipient `<account>+<tag>@gmail.com`
+   read back over IMAP; every other scenario stays on mailpit. 221 A, those
+   scenarios run in their own `Blackbox (gmail)` job with a job-level `if` on the
+   secret, so a run without CI_GMAIL_ADDRESS / CI_GMAIL_APP_PASSWORD (dependabot,
+   another fork) shows it skipped, never green. Built after the naming renames.
 3. Check function and endpoint names for blurry prose.
 4. Cover as much code as possible with integration (blackbox) tests.
 5. Run the migrations (20261127A-add-user-identities,
