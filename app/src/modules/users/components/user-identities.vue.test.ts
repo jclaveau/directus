@@ -462,7 +462,7 @@ describe('linking a provider', () => {
 	});
 });
 
-describe('verifying an address (ruling 7 A, 225 B)', () => {
+describe('verifying an address (ruling 7 A, 225 B, 227 A)', () => {
 	test('only an unverified address has the button', async () => {
 		const { wrapper } = await mountIdentities([]);
 
@@ -493,7 +493,7 @@ describe('verifying an address (ruling 7 A, 225 B)', () => {
 		expect(api.post).not.toHaveBeenCalled();
 	});
 
-	test('offers the linking providers hosting the address\'s mail', async () => {
+	test('offers the providers proving the address, as read', async () => {
 		const { wrapper } = await mountIdentities([
 			{ name: 'google', protocol: 'openid', label: 'Google', icon: 'google' },
 			{ name: 'github', protocol: 'oauth2' },
@@ -501,7 +501,7 @@ describe('verifying an address (ruling 7 A, 225 B)', () => {
 		]);
 
 		vi.mocked(api.get).mockResolvedValueOnce({
-			data: { data: ['google', 'ldap'] },
+			data: { data: ['github', 'google', 'ldap'] },
 		});
 
 		await wrapper.find('[data-email="typed-email"] .verify button')
@@ -514,12 +514,30 @@ describe('verifying an address (ruling 7 A, 225 B)', () => {
 		expect(wrapper.findAll('.verify-with-provider a')
 			.map((providerButton) => providerButton.attributes('href')))
 			.toEqual([
+				'http://localhost:3000/users/me/identities/github'
+				+ '?redirect=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Fusers%2Fme'
+				+ '%3Fverify_address%3Dada%2540gmail.com',
 				'http://localhost:3000/users/me/identities/google'
-				+ '?redirect=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Fusers%2Fme',
+				+ '?redirect=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Fusers%2Fme'
+				+ '%3Fverify_address%3Dada%2540gmail.com',
 			]);
 
 		expect(wrapper.find('.verify-with-provider .content').text())
-			.toContain('Verify with Google');
+			.toContain('Verify with Github');
+	});
+
+	test('a return leaving the address unverified names it (227 A)', async () => {
+		const { wrapper } = await mountIdentities(
+			[],
+			null,
+			'/?verify_address=ada%40gmail.com',
+		);
+
+		expect(wrapper.findAll('.v-notice').map((notice) => notice.text()))
+			.toEqual([
+				'"ada@gmail.com" is still unverified: the account you signed in'
+				+ ' with uses another address.',
+			]);
 	});
 
 	test('a refused provider read shows the api error, the mail stays', async () => {

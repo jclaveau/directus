@@ -40,7 +40,7 @@ export async function refuseUnmailableDomain(address: string): Promise<void> {
  *
  * @throws ServiceUnavailableError when the DNS server doesn't answer
  */
-export async function listMailHostingProviders(
+export async function listAddressProvingProviders(
 	address: string,
 ): Promise<string[]> {
 	const env = useEnv();

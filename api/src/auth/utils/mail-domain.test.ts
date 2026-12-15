@@ -1,7 +1,10 @@
 import { InvalidPayloadError, ServiceUnavailableError } from '@directus/errors';
 import { resolveMx } from 'node:dns/promises';
-import { afterEach, describe, expect, test, vi } from 'vitest';
-import { listMailHostingProviders, refuseUnmailableDomain } from './mail-domain.js';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+	listAddressProvingProviders,
+	refuseUnmailableDomain,
+} from './mail-domain.js';
 
 const mockedEnv = vi.hoisted(() => {
 	return {
@@ -17,16 +20,24 @@ vi.mock('@directus/env', () => {
 
 vi.mock('node:dns/promises', () => ({ resolveMx: vi.fn() }));
 
+const mockedProviders = vi.hoisted(() => {
+	return {
+		current: [] as { name: string; protocol: string }[],
+	};
+});
+
 vi.mock('../../utils/get-auth-providers.js', () => {
 	return {
-		getAuthProviders: () => {
-			return [
-				{ name: 'google', protocol: 'openid' },
-				{ name: 'microsoft', protocol: 'openid' },
-				{ name: 'github', protocol: 'oauth2' },
-			];
-		},
+		getAuthProviders: () => mockedProviders.current,
 	};
+});
+
+beforeEach(() => {
+	mockedProviders.current = [
+		{ name: 'google', protocol: 'oauth2' },
+		{ name: 'microsoft', protocol: 'oauth2' },
+		{ name: 'github', protocol: 'oauth2' },
+	];
 });
 
 afterEach(() => {
@@ -120,7 +131,7 @@ describe('the providers hosting an address\'s mail (225 B)', () => {
 			{ exchange: 'alt1.aspmx.l.google.com', priority: 5 },
 		]);
 
-		await expect(listMailHostingProviders('ada@school.fr'))
+		await expect(listAddressProvingProviders('ada@school.fr'))
 			.resolves.toStrictEqual(['google']);
 
 		expect(vi.mocked(resolveMx).mock.calls).toStrictEqual([['school.fr']]);
@@ -133,7 +144,7 @@ describe('the providers hosting an address\'s mail (225 B)', () => {
 			{ exchange: 'outlook.com', priority: 1 },
 		]);
 
-		await expect(listMailHostingProviders('ada@outlook.com'))
+		await expect(listAddressProvingProviders('ada@outlook.com'))
 			.resolves.toStrictEqual(['microsoft']);
 	});
 
@@ -144,7 +155,7 @@ describe('the providers hosting an address\'s mail (225 B)', () => {
 			{ exchange: 'mx.notgoogle.com', priority: 1 },
 		]);
 
-		await expect(listMailHostingProviders('ada@notgoogle.com'))
+		await expect(listAddressProvingProviders('ada@notgoogle.com'))
 			.resolves.toStrictEqual([]);
 	});
 
@@ -155,12 +166,12 @@ describe('the providers hosting an address\'s mail (225 B)', () => {
 			Object.assign(new Error('queryMx ENOTFOUND'), { code: 'ENOTFOUND' }),
 		);
 
-		await expect(listMailHostingProviders('ada@gmail.fr'))
+		await expect(listAddressProvingProviders('ada@gmail.fr'))
 			.resolves.toStrictEqual([]);
 	});
 
 	test('asks the DNS nothing when no provider names its servers', async () => {
-		await expect(listMailHostingProviders('ada@gmail.com'))
+		await expect(listAddressProvingProviders('ada@gmail.com'))
 			.resolves.toStrictEqual([]);
 
 		expect(resolveMx).not.toHaveBeenCalled();
@@ -173,11 +184,54 @@ describe('the providers hosting an address\'s mail (225 B)', () => {
 			Object.assign(new Error('queryMx ETIMEOUT'), { code: 'ETIMEOUT' }),
 		);
 
-		await expect(listMailHostingProviders('ada@gmail.com')).rejects.toStrictEqual(
+		await expect(listAddressProvingProviders('ada@gmail.com')).rejects.toStrictEqual(
 			new ServiceUnavailableError({
 				service: 'dns',
 				reason: 'Could not check that "gmail.com" receives mail: "ETIMEOUT"',
 			}),
 		);
+	});
+});
+
+describe('the providers vouching an address (227 A)', () => {
+	test('lists the hosting ones first, then the vouching ones', async () => {
+		mockedProviders.current = [
+			{ name: 'mockoauth', protocol: 'oauth2' },
+			{ name: 'mockopenid', protocol: 'openid' },
+			{ name: 'mocksaml', protocol: 'saml' },
+			{ name: 'mockldap', protocol: 'ldap' },
+			{ name: 'mockplain', protocol: 'oauth2' },
+		];
+
+		mockedEnv.current = {
+			AUTH_MOCKOPENID_MAIL_SERVERS: ['google.com'],
+			AUTH_MOCKOAUTH_EMAIL_VERIFIED_KEY: 'verified',
+			AUTH_MOCKPLAIN_REQUIRE_VERIFIED_EMAIL: false,
+		};
+
+		vi.mocked(resolveMx).mockResolvedValueOnce([
+			{ exchange: 'gmail-smtp-in.l.google.com', priority: 5 },
+		]);
+
+		await expect(listAddressProvingProviders('ana@gmail.com'))
+			.resolves.toStrictEqual(['mockopenid', 'mockoauth']);
+	});
+
+	test('lists an oauth2 reading an emails URL', async () => {
+		mockedEnv.current = {
+			AUTH_GITHUB_EMAILS_URL: 'https://api.github.com/user/emails',
+		};
+
+		await expect(listAddressProvingProviders('ana@gmail.com'))
+			.resolves.toStrictEqual(['github']);
+	});
+
+	test('lists the vouching ones without asking the DNS', async () => {
+		mockedProviders.current = [{ name: 'mockopenid', protocol: 'openid' }];
+
+		await expect(listAddressProvingProviders('ana@gmail.com'))
+			.resolves.toStrictEqual(['mockopenid']);
+
+		expect(resolveMx).not.toHaveBeenCalled();
 	});
 });

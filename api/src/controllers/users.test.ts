@@ -110,12 +110,12 @@ vi.mock('../auth/utils/reauthentication.js', () => {
 
 vi.mock('../middleware/respond.js', () => ({ respond: vi.fn() }));
 
-const listMailHostingProviders = vi.fn();
+const listAddressProvingProviders = vi.fn();
 
 vi.mock('../auth/utils/mail-domain.js', () => {
 	return {
-		listMailHostingProviders: (address: string) => {
-			return listMailHostingProviders(address);
+		listAddressProvingProviders: (address: string) => {
+			return listAddressProvingProviders(address);
 		},
 	};
 });
@@ -628,8 +628,8 @@ describe('users controller POST /me/emails (179.1 A)', () => {
 describe('users controller GET /me/email-providers (225 B)', () => {
 	beforeEach(() => vi.clearAllMocks());
 
-	test('lists the providers hosting the address\'s mail', async () => {
-		listMailHostingProviders.mockResolvedValueOnce(['google']);
+	test('lists the providers proving the address', async () => {
+		listAddressProvingProviders.mockResolvedValueOnce(['google']);
 		const next = vi.fn();
 		const response = { locals: {} };
 
@@ -647,7 +647,7 @@ describe('users controller GET /me/email-providers (225 B)', () => {
 			next,
 		);
 
-		expect(listMailHostingProviders.mock.calls).toStrictEqual([
+		expect(listAddressProvingProviders.mock.calls).toStrictEqual([
 			['ada@school.fr'],
 		]);
 
@@ -673,7 +673,7 @@ describe('users controller GET /me/email-providers (225 B)', () => {
 			reason: '"address" is required',
 		})]]);
 
-		expect(listMailHostingProviders).not.toHaveBeenCalled();
+		expect(listAddressProvingProviders).not.toHaveBeenCalled();
 	});
 
 	test('refuses a request without a session user', async () => {
@@ -694,7 +694,7 @@ describe('users controller GET /me/email-providers (225 B)', () => {
 		);
 
 		expect(next.mock.calls).toStrictEqual([[new InvalidCredentialsError()]]);
-		expect(listMailHostingProviders).not.toHaveBeenCalled();
+		expect(listAddressProvingProviders).not.toHaveBeenCalled();
 	});
 });
 
