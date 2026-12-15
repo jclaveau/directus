@@ -7,6 +7,20 @@ export function isEmailVouched(verifiedFlag: unknown): boolean {
 }
 
 /**
+ * 227 A: whether a provider's login can vouch for the address it sends: an
+ * openid by its email_verified claim, an oauth2 by its EMAIL_VERIFIED_KEY
+ * claim or its EMAILS_URL flag. A saml, an ldap or an oauth2 with neither
+ * never vouches one.
+ */
+export function canVouchEmail(
+	protocol: string,
+	{ emailVerifiedKey, emailsUrl }: Record<string, unknown>,
+): boolean {
+	return protocol === 'openid'
+		|| (protocol === 'oauth2' && Boolean(emailVerifiedKey || emailsUrl));
+}
+
+/**
  * The boot refusal of a provider whose protocol can't tell a verified email
  * while REQUIRE_VERIFIED_EMAIL is on: oauth2 without EMAIL_VERIFIED_KEY nor
  * EMAILS_URL, saml and ldap. Null when the provider can tell, or doesn't
@@ -25,8 +39,7 @@ export function describeUnverifiableEmail(
 		emailsUrl,
 	} = providerConfig;
 
-	const protocolTells = protocol === 'openid'
-		|| (protocol === 'oauth2' && Boolean(emailVerifiedKey || emailsUrl))
+	const protocolTells = canVouchEmail(protocol, { emailVerifiedKey, emailsUrl })
 		|| ![
 			'oauth2',
 			'saml',

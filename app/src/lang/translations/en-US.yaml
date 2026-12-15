@@ -897,6 +897,9 @@ verify_address: Verify Address
 verify_address_title: 'Verify {address}'
 send_verification_mail: Send a Verification Mail
 verify_with: 'Verify with {provider}'
+address_still_unverified: >-
+  "{address}" is still unverified: the account you signed in with uses another
+  address.
 no_email_address: No email address
 email_required_title: This account has no email address left
 email_required_copy: >-

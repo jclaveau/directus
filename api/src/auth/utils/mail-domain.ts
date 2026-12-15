@@ -3,6 +3,7 @@ import { InvalidPayloadError, ServiceUnavailableError } from '@directus/errors';
 import { resolveMx } from 'node:dns/promises';
 import { domainToASCII } from 'node:url';
 import { getAuthProviders } from '../../utils/get-auth-providers.js';
+import { canVouchEmail } from './verified-email.js';
 
 /** The DNS answers telling the domain, or its MX record, does not exist */
 const NO_RECORD_CODES = ['ENOTFOUND', 'ENODATA'];
@@ -31,12 +32,16 @@ export async function refuseUnmailableDomain(address: string): Promise<void> {
 }
 
 /**
- * 225 B: the providers whose `AUTH_<P>_MAIL_SERVERS` holds a mail server of
- * the address's domain, itself or a parent of it: `google.com` takes the
- * `aspmx.l.google.com` a Workspace domain lists, so its login may prove it.
+ * 225 B, 227 A: the providers whose login may prove the address, in the order
+ * the dialog offers them. First those whose `AUTH_<P>_MAIL_SERVERS` holds a
+ * mail server of the address's domain, itself or a parent of it: `google.com`
+ * takes the `aspmx.l.google.com` a Workspace domain lists. Then, in configured
+ * order, every other provider able to vouch an address (`canVouchEmail`),
+ * whose link verifies whichever address it proves.
  *
- * `ada@school.fr`, MX `aspmx.l.google.com`, `AUTH_GOOGLE_MAIL_SERVERS=google.com`
- * → `['google']`
+ * `ana@gmail.com`, MX `gmail-smtp-in.l.google.com`,
+ * `AUTH_MOCKOPENID_MAIL_SERVERS=google.com`, mockoauth vouching addresses
+ * → `['mockopenid', 'mockoauth']`
  *
  * @throws ServiceUnavailableError when the DNS server doesn't answer
  */
@@ -45,22 +50,46 @@ export async function listAddressProvingProviders(
 ): Promise<string[]> {
 	const env = useEnv();
 
-	const serversByProvider = getAuthProviders().map(({ name }) => {
-		const hostedServers = env[`AUTH_${name.toUpperCase()}_MAIL_SERVERS`];
+	const configuredProviders = getAuthProviders().map(({ name, protocol }) => {
+		const envPrefix = `AUTH_${name.toUpperCase()}_`;
 
 		return {
 			providerName: name,
-			hostedServers: (hostedServers ?? []) as string[],
+			hostedServers: (env[`${envPrefix}MAIL_SERVERS`] ?? []) as string[],
+			vouchesAddress: canVouchEmail(protocol, {
+				emailVerifiedKey: env[`${envPrefix}EMAIL_VERIFIED_KEY`],
+				emailsUrl: env[`${envPrefix}EMAILS_URL`],
+			}),
 		};
 	});
 
-	if (serversByProvider.every(({ hostedServers }) => hostedServers.length === 0)) {
+	const hostingProviders = await listMailHostingProviders(
+		address,
+		configuredProviders,
+	);
+
+	return [
+		...hostingProviders,
+		...configuredProviders
+			.filter(({ providerName, vouchesAddress }) => {
+				return vouchesAddress && !hostingProviders.includes(providerName);
+			})
+			.map(({ providerName }) => providerName),
+	];
+}
+
+/** 225 B: the providers whose mail servers hold an MX host of the address */
+async function listMailHostingProviders(
+	address: string,
+	configuredProviders: { providerName: string; hostedServers: string[] }[],
+): Promise<string[]> {
+	if (configuredProviders.every(({ hostedServers }) => hostedServers.length === 0)) {
 		return [];
 	}
 
 	const mailServers = await readMailServers(domainOf(address));
 
-	return serversByProvider
+	return configuredProviders
 		.filter(({ hostedServers }) => {
 			return mailServers.some((mailServer) => {
 				return hostedServers.some((hostedServer) => {

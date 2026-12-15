@@ -357,7 +357,10 @@ const addressProvingQuerySchema = Joi.object<{ address: string }>({
 		.required(),
 });
 
-/** 225 B: the providers whose login may prove the address, by its mail servers */
+/**
+ * 225 B, 227 A: the providers whose login may prove the address, those hosting
+ * its mail first, then those vouching an address
+ */
 router.get(
 	'/me/email-providers',
 	asyncHandler(async (req, res, next) => {

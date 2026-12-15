@@ -49,7 +49,7 @@ const userIdentities = ref<ShownIdentity[]>([]);
 const removingRow = ref(false);
 const verifyingEmailId = ref<string | null>(null);
 const emailToVerify = ref<ShownEmail | null>(null);
-const mailHostingProviders = ref<string[]>([]);
+const provingProviderNames = ref<string[]>([]);
 const pendingRemoval = ref<PendingRemoval | null>(null);
 const typedConfirmation = ref<string | null>(null);
 const ldapLinkProvider = ref<string | null>(null);
@@ -96,28 +96,57 @@ const linkRefusal = computed(() => {
 		: null;
 });
 
+// 227 A: the address a link left the page to verify, back from the provider
+const verifyingAddress = computed(() => {
+	return Array.isArray(route.query.verify_address)
+		? route.query.verify_address[0]
+		: route.query.verify_address;
+});
+
+// 227 A: the provider proved another address than the one it was to verify
+const addressStillUnverified = computed(() => {
+	if (linkRefusal.value) {
+		return null;
+	}
+
+	const verifyingEmail = userEmails.value.find(({ address }) => {
+		return address === verifyingAddress.value;
+	});
+
+	return verifyingEmail?.verified === false
+		? verifyingEmail.address
+		: null;
+});
+
 const linkingProviders = computed(() => {
 	return serverStore.auth.providers
 		.filter((provider) => LINKING_SSO_PROTOCOLS.includes(provider.protocol))
 		.map((provider) => {
-			const linkUrl = new URL(window.location.origin);
-			linkUrl.pathname = `${getRootPath()}users/me/identities/${provider.name}`;
-			linkUrl.searchParams.set('redirect', window.location.href);
-
 			return {
 				name: provider.name,
 				label: provider.label || formatTitle(provider.name),
 				icon: provider.icon ?? 'account_circle',
-				link: linkUrl.toString(),
+				link: buildLinkUrl(provider.name, window.location.href),
 			};
 		});
 });
 
-// 225 B: the linking providers hosting the address's mail, whose login may
-// prove it
+// 225 B, 227 A: the linking providers whose login may prove the address, in
+// the order the API lists them; the link comes back naming the address
 const provingProviders = computed(() => {
-	return linkingProviders.value.filter(({ name }) => {
-		return mailHostingProviders.value.includes(name);
+	const returnUrl = new URL(window.location.href);
+	returnUrl.searchParams.set('verify_address', emailToVerify.value?.address ?? '');
+	// The provider's answer, not an earlier link's refusal, tells what it proved
+	returnUrl.searchParams.delete('reason');
+
+	return provingProviderNames.value.flatMap((providerName) => {
+		const linkingProvider = linkingProviders.value.find(({ name }) => {
+			return name === providerName;
+		});
+
+		return linkingProvider
+			? [{ ...linkingProvider, link: buildLinkUrl(providerName, returnUrl.href) }]
+			: [];
 	});
 });
 
@@ -149,6 +178,14 @@ useEventListener(document, 'visibilitychange', async () => {
 		}
 	}
 });
+
+function buildLinkUrl(providerName: string, redirectUrl: string): string {
+	const linkUrl = new URL(window.location.origin);
+	linkUrl.pathname = `${getRootPath()}users/me/identities/${providerName}`;
+	linkUrl.searchParams.set('redirect', redirectUrl);
+
+	return linkUrl.toString();
+}
 
 async function fetchIdentities() {
 	try {
@@ -232,7 +269,7 @@ async function mailVerification(address: string | null) {
 
 async function openVerification(shownEmail: ShownEmail) {
 	emailToVerify.value = shownEmail;
-	mailHostingProviders.value = [];
+	provingProviderNames.value = [];
 
 	try {
 		const response = await api.get('/users/me/email-providers', {
@@ -241,7 +278,7 @@ async function openVerification(shownEmail: ShownEmail) {
 
 		// A dialog closed or reopened meanwhile shows another address
 		if (emailToVerify.value?.id === shownEmail.id) {
-			mailHostingProviders.value = response.data.data;
+			provingProviderNames.value = response.data.data;
 		}
 	}
 	catch (error) {
@@ -331,6 +368,14 @@ async function addEmail() {
 
 		<v-notice v-if="linkRefusal" class="link-refusal" type="warning">
 			{{ linkRefusal }}
+		</v-notice>
+
+		<v-notice
+			v-if="addressStillUnverified"
+			class="address-still-unverified"
+			type="warning"
+		>
+			{{ t('address_still_unverified', { address: addressStillUnverified }) }}
 		</v-notice>
 
 		<div
@@ -551,6 +596,7 @@ async function addEmail() {
 
 .address-missing,
 .link-refusal,
+.address-still-unverified,
 .no-address {
 	margin-block: 8px;
 }
