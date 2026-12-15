@@ -2,6 +2,7 @@
 
 Full hooks for this area. The routing keys live in `../MEMORY.md`.
 
+- [Blackbox (gmail) job](../project_directus_bb_gmail_job.md) — real SMTP out + IMAP read back; reader must re-select the mailbox per poll (a held view hid 2 of 3 mails); secrets cannot gate a job-level `if`, use a setup-job output
 - [bb spawn stdio must be ignore](../project_directus_bb_spawn_stdio_ignore.md) — unread piped stdio fills, blocks the server ~5 min (looks like a pool leak); 7 suites still piped
 - [bb teardown on the owning instance](../project_directus_bb_teardown_own_instance.md) — main instance never learns a spawned instance's collections; swallowed 403 → 500 on self-relation delete; new bb files reshuffle shards; FAIL block prints at shard end
 - [Directus blackbox run + logs](../project_directus_blackbox_run_and_logs.md) — server logs of every spawned instance = run artifact `blackbox-server-logs-<vendor>-<shard>`; bb runs on EVERY code PR by itself (Decide job, since 2026-08-05); `Run Blackbox` label is NOT required and, added after the push, cancels the in-flight run; REST job logs lack containerized vitest output (use the run-logs ZIP); never run bb locally as a pre-push gate — CI fans out 8 free shards, local is serial; report a head green only after finding its shard jobs; a row-table failure does not name the row; a role-less user's `PATCH /users/me` is 403; `.test` addresses fail Joi email
