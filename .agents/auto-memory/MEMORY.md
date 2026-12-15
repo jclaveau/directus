@@ -20,7 +20,7 @@ line appended below.
 - [New bb files are Gherkin](feedback_directus_blackbox_gherkin_standard.md) — `.feature` + step `.test.ts`
 - [Every PR stays non-oos](feedback_directus_non_oos_scope_every_pr.md) — SAML #777, LDAP #619, flows #651, shares #657, uploads #709, Redis cluster #646, non-PG #610 → filed in their issue, never built
 
-## settled (46) — per-PR accepted exceptions; read before reviewing that PR
+## settled (47) — per-PR accepted exceptions; read before reviewing that PR
 `.agents/auto-memory/index/settled.md`
 
 - [PR #607 accepted exceptions](project_directus_pr607_accepted_exceptions.md) — context.transaction on mutation filters; non-PG → #610
