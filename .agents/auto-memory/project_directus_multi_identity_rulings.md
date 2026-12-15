@@ -1766,3 +1766,23 @@ earlier refusal left in the page URL: the app links with
 `redirect=window.location.href`, so an `&reason=` append would show the OLD
 code (`route.query.reason[0]`). Rejected B (start only appends, one redirect
 comes back two ways), C (both append, needs `searchParams.set`).
+
+## 211-219 A — naming review of merge gate point 3 (2026-12-15)
+
+Every recommended name taken:
+- 213 A: the signed token of ADDRESS_ON_OTHER_ACCOUNT is a `proof`: extension
+  and body field `proof`, type `AddressProof`, `signAddressProof` /
+  `readAddressProof`, JWT scope `address-proof`, app hash `#proof=`.
+- 211 A: `POST /users/register/proven-address`, sdk
+  `registerUserWithProvenAddress`, service `registerProvenAddress`.
+- 212 A: `POST /users/emails/verify-proven`, sdk `verifyProvenEmail`, service
+  `verifyProvenAddress`; the event `address_claim` keeps "claim" for the proof.
+- 214 A: `claimHeldAddress` → `recordClaimAndCreateHeldAddressError`,
+  `describeHeldAddress` → `createHeldAddressError`.
+- 215 A: sdk `mailMyEmailVerification` / `mailUserEmailVerification`, service
+  `mailAddressVerification`; routes `/users/me/emails`, `/users/<id>/emails` kept.
+- 216 A: `AddressVerifiedOnOtherAccountError` / `AddressVerifiedOnThisAccountError`,
+  code and message unchanged.
+- 217 A: ADDRESS_NOT_SENT → ADDRESS_NOT_PROVIDED, `AddressNotProvidedError`.
+- 218 A: app `toPrimaryEmail()`, `toProviderLabel()`.
+- 219 A (consumer): `keepAddressOnThisAccount`, `sendAddressToken`.
