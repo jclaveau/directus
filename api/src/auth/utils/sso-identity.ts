@@ -28,7 +28,10 @@ import {
 	fetchIdentityById,
 	IDENTITIES_COLLECTION,
 } from './user-identities.js';
-import { AddressNotProvidedError, AddressNotVouchedError } from './address-errors.js';
+import {
+	AddressNotProvidedError,
+	AddressNotVouchedError,
+} from './address-errors.js';
 import {
 	recordClaimAndCreateHeldAddressError,
 	createHeldAddressError,
