@@ -55,9 +55,10 @@ export function gmailSmtpEnv(gmailAccount: GmailAccount) {
 /**
  * Reads the account's mails over IMAP, in its All Mail mailbox: a mail the
  * account sends to its own `+<tag>` address is one message there, whichever
- * labels gmail gives it. Only the subject is read. A mail gmail filed as spam
- * is not in All Mail: finding one there fails the read, naming it. The
- * connection opens on the first read; `closeReader` ends it.
+ * labels gmail gives it. Only the subject and the sender name are read. A
+ * mail gmail filed as spam is not in All Mail: finding one there fails the
+ * read, naming it. The connection opens on the first read; `closeReader`
+ * ends it.
  */
 export function gmailMailReader(gmailAccount: GmailAccount) {
 	let openedAccount: Promise<OpenedAccount> | undefined;
@@ -66,22 +67,22 @@ export function gmailMailReader(gmailAccount: GmailAccount) {
 		openedAccount ??= openAccount(gmailAccount);
 		const { imapClient, allMailPath, spamPath } = await openedAccount;
 
-		const deliveredSubjects = await readSubjectsTo(
+		const deliveredMails = await readMailsIn(
 			imapClient,
 			allMailPath,
 			address,
 		);
 
-		if (deliveredSubjects.length > 0) {
-			return deliveredSubjects.map((subject) => ({ subject }));
+		if (deliveredMails.length > 0) {
+			return deliveredMails;
 		}
 
-		const spamSubjects = await readSubjectsTo(imapClient, spamPath, address);
+		const spamMails = await readMailsIn(imapClient, spamPath, address);
 
-		if (spamSubjects.length > 0) {
+		if (spamMails.length > 0) {
 			throw new Error(
 				`gmail filed the mails to ${JSON.stringify(address)} as spam: `
-				+ `${JSON.stringify(spamSubjects)}`,
+				+ `${JSON.stringify(spamMails)}`,
 			);
 		}
 
@@ -159,11 +160,11 @@ async function openAccount(
 // The mailbox is selected again on each read: a mailbox kept selected went on
 // answering from the view it had when selected, without the mails gmail filed
 // since (the first gmail run of 2026-12-15 waited 45 s for mails sent at once).
-async function readSubjectsTo(
+async function readMailsIn(
 	imapClient: ImapFlow,
 	mailboxPath: string,
 	address: string,
-): Promise<string[]> {
+): Promise<SentMailCell[]> {
 	const mailboxLock = await imapClient.getMailboxLock(mailboxPath);
 
 	try {
@@ -191,6 +192,8 @@ async function readSubjectsTo(
 		);
 
 		return fetchedMessages.map(({ uid, envelope }) => {
+			const senderName = envelope?.from?.[0]?.name;
+
 			if (envelope?.subject === undefined) {
 				throw new Error(
 					`gmail holds mail ${JSON.stringify(uid)} to `
@@ -198,7 +201,14 @@ async function readSubjectsTo(
 				);
 			}
 
-			return envelope.subject;
+			if (senderName === undefined) {
+				throw new Error(
+					`gmail holds mail ${JSON.stringify(uid)} to `
+					+ `${JSON.stringify(address)} without a sender name`,
+				);
+			}
+
+			return { subject: envelope.subject, from: senderName };
 		});
 	}
 	finally {

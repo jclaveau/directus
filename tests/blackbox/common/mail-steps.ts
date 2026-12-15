@@ -5,6 +5,8 @@ export const MAILPIT_API_URL = 'http://127.0.0.1:8883/api/v1';
 
 export type SentMailCell = {
 	subject: string;
+	/** The name the mail is sent under */
+	from?: string;
 	/** The mail's whole text, its whitespace runs read as one space */
 	text?: string;
 };
@@ -22,6 +24,7 @@ type MailpitSearch = {
 };
 
 type MailpitMessage = {
+	From: { Name: string };
 	Subject: string;
 	Text: string;
 };
@@ -58,6 +61,7 @@ export async function readMailsTo(address: string): Promise<SentMailCell[]> {
 
 		return {
 			subject: mailMessage.Subject,
+			from: mailMessage.From.Name,
 			text: mailMessage.Text.replaceAll(/\s+/g, ' ').trim(),
 		};
 	}));
@@ -73,8 +77,9 @@ export const MAILPIT_READER: MailReader = {
 
 /**
  * `And these mails were sent:` — each row's address got a mail with the
- * row's subject, its text equal to the row's `text` when the row gives one,
- * the whitespace runs of both read as one space (ruling 8 A).
+ * row's subject, sent under the row's `from` name and with its text equal to
+ * the row's `text` when the row gives them, the whitespace runs of both texts
+ * read as one space (ruling 8 A).
  */
 export async function expectMailsSent(
 	sentMails: { to: string; mail: SentMailCell }[],
@@ -85,11 +90,8 @@ export async function expectMailsSent(
 			timeout: mailReader.deliveryTimeoutMs,
 			interval: mailReader.pollIntervalMs,
 		})
-			.toContainEqual(mail.text === undefined
-				? expect.objectContaining({ subject: mail.subject })
-				: {
-					subject: mail.subject,
-					text: mail.text.replaceAll(/\s+/g, ' ').trim(),
-				});
+			.toContainEqual(expect.objectContaining(mail.text === undefined
+				? mail
+				: { ...mail, text: mail.text.replaceAll(/\s+/g, ' ').trim() }));
 	}
 }

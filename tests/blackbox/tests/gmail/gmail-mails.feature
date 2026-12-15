@@ -23,7 +23,8 @@ Feature: Each kind of mail reaches a real gmail inbox
       |   email: <gmail-user>+reset-<run>@gmail.com |           |
     And these mails were sent:
       | to                                 | mail                            |
-      | <gmail-user>+reset-<run>@gmail.com | subject: Password Reset Request |
+      | <gmail-user>+reset-<run>@gmail.com | subject: Password Reset Request |+
+      |                                    | from: Scalabus                  |
 
   Scenario: a registration mails its gmail address the verification link
     Given these requests are sent:
@@ -46,7 +47,8 @@ Feature: Each kind of mail reaches a real gmail inbox
       |   password: registered-password           |           |
     And these mails were sent:
       | to                               | mail                               |
-      | <gmail-user>+new-<run>@gmail.com | subject: Verify your email address |
+      | <gmail-user>+new-<run>@gmail.com | subject: Verify your email address |+
+      |                                  | from: Scalabus                     |
 
   Scenario: a registration with a held gmail address mails its holder
     Given the rows of directus_users:
@@ -73,4 +75,5 @@ Feature: Each kind of mail reaches a real gmail inbox
       |   password: registered-password            |           |
     And these mails were sent:
       | to                                | mail                                 |
-      | <gmail-user>+held-<run>@gmail.com | subject: You already have an account |
+      | <gmail-user>+held-<run>@gmail.com | subject: You already have an account |+
+      |                                   | from: Scalabus                       |
