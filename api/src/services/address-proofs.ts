@@ -260,7 +260,7 @@ export class AddressProofsService {
 	 * @throws InvalidPayloadError without a password nor an SSO identity
 	 * @throws AddressOnOtherAccountError when the address was verified since
 	 */
-	async registerAddress(
+	async registerProvenAddress(
 		proof: string,
 		password: string | null,
 	): Promise<string> {

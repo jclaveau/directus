@@ -37,7 +37,7 @@ async function registerAddress() {
 	errorText.value = null;
 
 	try {
-		await api.post('/users/register/pending', {
+		await api.post('/users/register/proven-address', {
 			proof: props.proofToken,
 			...needsPassword.value && { password: newPassword.value },
 		});

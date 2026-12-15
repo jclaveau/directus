@@ -9,7 +9,7 @@ import {
 	createUserEmail,
 	deleteMyEmail,
 	takeBackUnverifiedEmail,
-	registerPendingUser,
+	registerUserWithProvenAddress,
 	registerUserVerify,
 	updateMyEmail,
 } from '../src/rest/commands/utils/users.js';
@@ -92,9 +92,9 @@ it('registerUserVerify posts the token, with the password when given', () => {
 });
 
 it('the proof commands post the proof', () => {
-	expect(registerPendingUser('the-proof')()).toEqual({
+	expect(registerUserWithProvenAddress('the-proof')()).toEqual({
 		method: 'POST',
-		path: '/users/register/pending',
+		path: '/users/register/proven-address',
 		body: '{"proof":"the-proof"}',
 	});
 

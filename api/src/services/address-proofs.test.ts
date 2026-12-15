@@ -964,7 +964,7 @@ describe('claimAddress (173.1 A)', () => {
 	});
 });
 
-describe('registerAddress (173.1 A, 187 A)', () => {
+describe('registerProvenAddress (173.1 A, 187 A)', () => {
 	test('an SSO proof opens an account taking the held address', async () => {
 		vi.spyOn(SettingsService.prototype, 'readSingleton').mockResolvedValue({
 			public_registration: true,
@@ -990,7 +990,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 			.mockResolvedValue('user-new');
 
 		await expect(new AddressProofsService({ knex: db, schema })
-			.registerAddress(jwt.sign({
+			.registerProvenAddress(jwt.sign({
 				address: 'ada@example.com',
 				providers: ['email'],
 				canRegister: true,
@@ -1065,7 +1065,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 			.mockResolvedValue('user-new');
 
 		await expect(new AddressProofsService({ knex: db, schema })
-			.registerAddress(jwt.sign({
+			.registerProvenAddress(jwt.sign({
 				address: 'ada@example.com',
 				providers: ['email'],
 				canRegister: true,
@@ -1095,7 +1095,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 
 	test('a proof that offered no new account is refused', async () => {
 		await expect(new AddressProofsService({ knex: db, schema })
-			.registerAddress(jwt.sign({
+			.registerProvenAddress(jwt.sign({
 				address: 'ada@example.com',
 				providers: ['email'],
 				canRegister: false,
@@ -1109,7 +1109,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 			.mockResolvedValue({ public_registration: true } as any);
 
 		await expect(new AddressProofsService({ knex: db, schema })
-			.registerAddress(jwt.sign({
+			.registerProvenAddress(jwt.sign({
 				address: 'ada@example.com',
 				providers: ['email'],
 				canRegister: true,
@@ -1126,7 +1126,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 			.mockResolvedValue({ public_registration: true } as any);
 
 		await expect(new AddressProofsService({ knex: db, schema })
-			.registerAddress(jwt.sign({
+			.registerProvenAddress(jwt.sign({
 				address: 'ada@example.com',
 				providers: ['email'],
 				canRegister: true,
@@ -1155,7 +1155,7 @@ describe('registerAddress (173.1 A, 187 A)', () => {
 			.mockResolvedValue('user-new');
 
 		await expect(new AddressProofsService({ knex: db, schema })
-			.registerAddress(jwt.sign({
+			.registerProvenAddress(jwt.sign({
 				address: 'ada@example.com',
 				providers: ['email'],
 				canRegister: true,

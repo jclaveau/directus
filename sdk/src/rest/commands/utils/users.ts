@@ -100,13 +100,13 @@ export const registerUserVerify =
  *
  * @returns The id of the new user
  */
-export const registerPendingUser = <Schema>(
+export const registerUserWithProvenAddress = <Schema>(
 	proof: string,
 	password?: string,
 ): RestCommand<{ id: string }, Schema> => {
 	return () => {
 		return {
-			path: `/users/register/pending`,
+			path: `/users/register/proven-address`,
 			method: 'POST',
 			body: JSON.stringify({ proof, password }),
 		};

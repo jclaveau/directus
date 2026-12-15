@@ -28,79 +28,79 @@ Feature: An address goes to the one who proves its mailbox
       | id     | user  | address                | primary | verified |
       | <held> | <old> | held-<run>@example.com | true    | false    |
     Then these requests get these responses:
-      | request                             | response                               |
-      | method: POST                        | code: 204                              |+
-      | path: /auth/password/request        |                                        |
-      | payload:                            |                                        |
-      |   email: held-<run>@example.com     |                                        |
-      | method: POST                        | code: 400                              |+
-      | path: /users/register/pending       | body:                                  |
-      | payload:                            |   errors:                              |
-      |   proof: !jwt                       |     - message: >-                      |
-      |     address: held-<run>@example.com |         Invalid payload. A new account |
-      |     providers: [email]              |         without an external provider   |
-      |     canRegister: true               |         needs a "password".            |
-      |     scope: address-proof            |                                        |
-      | method: POST                        | code: 200                              |+
-      | path: /users/register/pending       |                                        |
-      | payload:                            |                                        |
-      |   proof: !jwt                       |                                        |
-      |     address: held-<run>@example.com |                                        |
-      |     providers: [email]              |                                        |
-      |     canRegister: true               |                                        |
-      |     scope: address-proof            |                                        |
-      |   password: owner-password          |                                        |
-      | method: POST                        | code: 401                              |+
-      | path: /auth/login/email             |                                        |
-      | payload:                            |                                        |
-      |   email: held-<run>@example.com     |                                        |
-      |   password: first-password          |                                        |
-      | method: POST                        | code: 200                              |+
-      | path: /auth/login/email             |                                        |
-      | payload:                            |                                        |
-      |   email: held-<run>@example.com     |                                        |
-      |   password: owner-password          |                                        |
-      | method: GET                         | code: 200                              |+
-      | path: /users/<old>                  | body:                                  |
-      | query:                              |   data:                                |
-      |   fields:                           |     emails: []                         |
-      |     - emails.address                |                                        |
-      |     - emails.verified               |                                        |
-      |   deep[emails][_sort]: address      |                                        |
-      | method: GET                         | code: 200                              |+
-      | path: /auth-events                  | body:                                  |
-      | query:                              |   data:                                |
-      |   fields:                           |     - event: address_register          |
-      |     - event                         |       from_user: null                  |
-      |     - from_user                     |     - event: address_take_back         |
-      |   sort: id                          |       from_user: >-                    |
-      |   filter[address][_eq]: >-          |         <old>                          |
-      |     held-<run>@example.com          |                                        |
-      | method: GET                         | code: 200                              |+
-      | path: /notifications                | body:                                  |
-      | query:                              |   data:                                |
-      |   fields: subject                   |     - subject: >-                      |
-      |   filter[recipient][_eq]: <old>     |         held-<run>@example.com         |
-      |                                     |         left your account              |
-      | method: POST                        | code: 204                              |+
-      | path: /users/<old>/emails           |                                        |
-      | payload:                            |                                        |
-      |   address: new-<run>@example.com    |                                        |
-      | method: POST                        | code: 204                              |+
-      | path: /users/emails/verify          |                                        |
-      | payload:                            |                                        |
-      |   token: !jwt                       |                                        |
-      |     user: <old>                     |                                        |
-      |     address: new-<run>@example.com  |                                        |
-      |     flow: add                       |                                        |
-      |     scope: email-verification       |                                        |
-      |     iat: 4102444800                 |                                        |
-      |   password: first-password          |                                        |
-      | method: POST                        | code: 200                              |+
-      | path: /auth/login/email             |                                        |
-      | payload:                            |                                        |
-      |   email: new-<run>@example.com      |                                        |
-      |   password: first-password          |                                        |
+      | request                              | response                               |
+      | method: POST                         | code: 204                              |+
+      | path: /auth/password/request         |                                        |
+      | payload:                             |                                        |
+      |   email: held-<run>@example.com      |                                        |
+      | method: POST                         | code: 400                              |+
+      | path: /users/register/proven-address | body:                                  |
+      | payload:                             |   errors:                              |
+      |   proof: !jwt                        |     - message: >-                      |
+      |     address: held-<run>@example.com  |         Invalid payload. A new account |
+      |     providers: [email]               |         without an external provider   |
+      |     canRegister: true                |         needs a "password".            |
+      |     scope: address-proof             |                                        |
+      | method: POST                         | code: 200                              |+
+      | path: /users/register/proven-address |                                        |
+      | payload:                             |                                        |
+      |   proof: !jwt                        |                                        |
+      |     address: held-<run>@example.com  |                                        |
+      |     providers: [email]               |                                        |
+      |     canRegister: true                |                                        |
+      |     scope: address-proof             |                                        |
+      |   password: owner-password           |                                        |
+      | method: POST                         | code: 401                              |+
+      | path: /auth/login/email              |                                        |
+      | payload:                             |                                        |
+      |   email: held-<run>@example.com      |                                        |
+      |   password: first-password           |                                        |
+      | method: POST                         | code: 200                              |+
+      | path: /auth/login/email              |                                        |
+      | payload:                             |                                        |
+      |   email: held-<run>@example.com      |                                        |
+      |   password: owner-password           |                                        |
+      | method: GET                          | code: 200                              |+
+      | path: /users/<old>                   | body:                                  |
+      | query:                               |   data:                                |
+      |   fields:                            |     emails: []                         |
+      |     - emails.address                 |                                        |
+      |     - emails.verified                |                                        |
+      |   deep[emails][_sort]: address       |                                        |
+      | method: GET                          | code: 200                              |+
+      | path: /auth-events                   | body:                                  |
+      | query:                               |   data:                                |
+      |   fields:                            |     - event: address_register          |
+      |     - event                          |       from_user: null                  |
+      |     - from_user                      |     - event: address_take_back         |
+      |   sort: id                           |       from_user: >-                    |
+      |   filter[address][_eq]: >-           |         <old>                          |
+      |     held-<run>@example.com           |                                        |
+      | method: GET                          | code: 200                              |+
+      | path: /notifications                 | body:                                  |
+      | query:                               |   data:                                |
+      |   fields: subject                    |     - subject: >-                      |
+      |   filter[recipient][_eq]: <old>      |         held-<run>@example.com         |
+      |                                      |         left your account              |
+      | method: POST                         | code: 204                              |+
+      | path: /users/<old>/emails            |                                        |
+      | payload:                             |                                        |
+      |   address: new-<run>@example.com     |                                        |
+      | method: POST                         | code: 204                              |+
+      | path: /users/emails/verify           |                                        |
+      | payload:                             |                                        |
+      |   token: !jwt                        |                                        |
+      |     user: <old>                      |                                        |
+      |     address: new-<run>@example.com   |                                        |
+      |     flow: add                        |                                        |
+      |     scope: email-verification        |                                        |
+      |     iat: 4102444800                  |                                        |
+      |   password: first-password           |                                        |
+      | method: POST                         | code: 200                              |+
+      | path: /auth/login/email              |                                        |
+      | payload:                             |                                        |
+      |   email: new-<run>@example.com       |                                        |
+      |   password: first-password           |                                        |
     And these mails were sent:
       | to                     | mail                               |
       | held-<run>@example.com | subject: Password Reset Request    |

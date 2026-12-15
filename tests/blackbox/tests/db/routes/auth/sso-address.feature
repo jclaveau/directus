@@ -13,7 +13,7 @@ Feature: An SSO login brings the address its provider verified
   - An address is on one account only. Verified there, the login joins that
     account (173.2.1 A). Unverified there, the person logs in to that account
     (`/users/emails/claim`) or takes the address to a new one
-    (`/users/register/pending`): 173.1 A.
+    (`/users/register/proven-address`): 173.1 A.
   - `/auth-events` keeps what happened to an address, last first here: an admin
     finds the account that lost it by `from_user`.
   - Any other row is a request as the admin.
@@ -191,7 +191,7 @@ Feature: An SSO login brings the address its provider verified
       |                                        |       code: ADDRESS_ON_OTHER_ACCOUNT   |
       |                                        |       providers: [email]               |
       | method: POST                           | code: 200                              |+
-      | path: /users/register/pending          |                                        |
+      | path: /users/register/proven-address   |                                        |
       | payload:                               |                                        |
       |   proof: <ira_proof>                   |                                        |
       | method: GET                            | code: 200                              |+

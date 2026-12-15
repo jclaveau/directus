@@ -206,7 +206,7 @@ test('a new account warns before it takes the address', async () => {
 	await wrapper.find('.register-address').trigger('submit');
 	await flushPromises();
 
-	expect(api.post).toHaveBeenCalledWith('/users/register/pending', {
+	expect(api.post).toHaveBeenCalledWith('/users/register/proven-address', {
 		proof: LOGIN_TOKEN,
 	});
 

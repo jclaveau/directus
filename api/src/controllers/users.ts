@@ -718,7 +718,7 @@ router.post(
  * holds unverified
  */
 router.post(
-	'/register/pending',
+	'/register/proven-address',
 	checkRateLimit,
 	asyncHandler(async (req, res, next) => {
 		const { proof, password } = validateBody(addressProofSchema, req.body);
@@ -726,7 +726,7 @@ router.post(
 		const userId = await new AddressProofsService({
 			accountability: null,
 			schema: req.schema,
-		}).registerAddress(proof, password ?? null);
+		}).registerProvenAddress(proof, password ?? null);
 
 		res.locals['payload'] = { data: { id: userId } };
 

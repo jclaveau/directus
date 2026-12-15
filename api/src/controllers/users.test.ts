@@ -15,7 +15,7 @@ const requestAddress = vi.fn();
 const takeBackUnverifiedAddress = vi.fn();
 const verifyAddress = vi.fn();
 const claimAddress = vi.fn();
-const registerAddress = vi.fn();
+const registerProvenAddress = vi.fn();
 const updateAccountEmail = vi.fn();
 const removeAccountEmail = vi.fn();
 
@@ -75,7 +75,7 @@ vi.mock('../services/address-proofs.js', () => {
 				takeBackUnverifiedAddress,
 				verifyAddress,
 				claimAddress,
-				registerAddress,
+				registerProvenAddress,
 			};
 		}),
 	};
@@ -1217,24 +1217,24 @@ describe('users controller POST /:pk/emails (186)', () => {
 	});
 });
 
-describe('users controller POST /register/pending (173.1 A, 187 A)', () => {
+describe('users controller POST /register/proven-address (173.1 A, 187 A)', () => {
 	beforeEach(() => vi.clearAllMocks());
 
 	test('spends the registration budget first', () => {
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/register/pending' && l.route.methods.post;
+			return l.route?.path === '/register/proven-address' && l.route.methods.post;
 		});
 
 		expect(layer!.route!.stack[0]!.handle).toBe(checkRegistrationRateLimit);
 	});
 
 	test('creates the account of the proven address, whoever asks', async () => {
-		registerAddress.mockResolvedValueOnce('u-9');
+		registerProvenAddress.mockResolvedValueOnce('u-9');
 		const next = vi.fn();
 		const response = { locals: {} };
 
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/register/pending' && l.route.methods.post;
+			return l.route?.path === '/register/proven-address' && l.route.methods.post;
 		});
 
 		// as any: the stubs carry only what the handler reads
@@ -1255,7 +1255,7 @@ describe('users controller POST /register/pending (173.1 A, 187 A)', () => {
 			}],
 		]);
 
-		expect(registerAddress.mock.calls).toStrictEqual([
+		expect(registerProvenAddress.mock.calls).toStrictEqual([
 			['proof-token', null],
 		]);
 
@@ -1267,12 +1267,12 @@ describe('users controller POST /register/pending (173.1 A, 187 A)', () => {
 	});
 
 	test('gives the new account the password of the body', async () => {
-		registerAddress.mockResolvedValueOnce('u-9');
+		registerProvenAddress.mockResolvedValueOnce('u-9');
 		const next = vi.fn();
 		const response = { locals: {} };
 
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/register/pending' && l.route.methods.post;
+			return l.route?.path === '/register/proven-address' && l.route.methods.post;
 		});
 
 		// as any: the stubs carry only what the handler reads
@@ -1286,7 +1286,7 @@ describe('users controller POST /register/pending (173.1 A, 187 A)', () => {
 			next,
 		);
 
-		expect(registerAddress.mock.calls).toStrictEqual([
+		expect(registerProvenAddress.mock.calls).toStrictEqual([
 			['proof-token', 'pass-1'],
 		]);
 
@@ -1301,7 +1301,7 @@ describe('users controller POST /register/pending (173.1 A, 187 A)', () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/register/pending' && l.route.methods.post;
+			return l.route?.path === '/register/proven-address' && l.route.methods.post;
 		});
 
 		// as any: the stubs carry only what the handler reads
@@ -1319,6 +1319,6 @@ describe('users controller POST /register/pending (173.1 A, 187 A)', () => {
 			reason: '"proof" is required',
 		})]]);
 
-		expect(registerAddress).not.toHaveBeenCalled();
+		expect(registerProvenAddress).not.toHaveBeenCalled();
 	});
 });
