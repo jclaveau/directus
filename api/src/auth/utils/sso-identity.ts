@@ -30,8 +30,8 @@ import {
 } from './user-identities.js';
 import { AddressNotSentError, AddressNotVouchedError } from './address-errors.js';
 import {
-	claimHeldAddress,
-	describeHeldAddress,
+	recordClaimAndCreateHeldAddressError,
+	createHeldAddressError,
 	mailLinkedIdentity,
 	writeProvenAddress,
 } from './proven-addresses.js';
@@ -301,10 +301,10 @@ export async function linkSsoIdentity(
 
 	if (addressRow && addressRow.user !== linkUserId) {
 		if (addressRow.verified) {
-			throw await describeHeldAddress(context, addressRow);
+			throw await createHeldAddressError(context, addressRow);
 		}
 
-		throw await claimHeldAddress(context, addressRow, {
+		throw await recordClaimAndCreateHeldAddressError(context, addressRow, {
 			takeBackTo: linkUserId,
 			canRegister: false,
 			identity: { kind: ssoProfile.provider, value: ssoProfile.identifier },
@@ -522,7 +522,7 @@ async function joinAccountByAddress(
 			provenAddress,
 		);
 
-		throw await claimHeldAddress(context, addressRow, {
+		throw await recordClaimAndCreateHeldAddressError(context, addressRow, {
 			canRegister: account !== null,
 			identity: {
 				kind: ssoProfile.provider,

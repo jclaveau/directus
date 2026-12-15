@@ -1,3 +1,4 @@
+import { oneLine } from '@directus/utils';
 import knex from 'knex';
 import { createTracker, MockClient } from 'knex-mock-client';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -7,8 +8,8 @@ import { MailService } from '../../services/mail/index.js';
 import { NotificationsService } from '../../services/notifications.js';
 import { listAccountProviders, signAddressProof } from './address-tokens.js';
 import {
-	claimHeldAddress,
-	describeHeldAddress,
+	recordClaimAndCreateHeldAddressError,
+	createHeldAddressError,
 	joinProofIdentity,
 	mailLinkedIdentity,
 	releaseAddress,
@@ -200,10 +201,10 @@ test('writeProvenAddress refuses an address of another account', async () => {
 	expect(mockedDeps.updateEmail).not.toHaveBeenCalled();
 });
 
-test('describeHeldAddress offers nothing to pend (180.1 A)', async () => {
+test('createHeldAddressError offers nothing to pend (180.1 A)', async () => {
 	vi.mocked(listAccountProviders).mockResolvedValueOnce([]);
 
-	expect(await describeHeldAddress(
+	expect(await createHeldAddressError(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		{ id: 'email-1', user: 'bob', address: 'ann@example.com' } as any,
 	)).toMatchObject({
@@ -216,11 +217,13 @@ test('describeHeldAddress offers nothing to pend (180.1 A)', async () => {
 	expect(recordAuthEvents).not.toHaveBeenCalled();
 });
 
-test('claimHeldAddress logs the claim and pends the SSO proof', async () => {
+test(oneLine`
+	recordClaimAndCreateHeldAddressError logs the claim and pends the SSO proof
+`, async () => {
 	vi.mocked(listAccountProviders).mockResolvedValueOnce(['email']);
 	vi.mocked(signAddressProof).mockReturnValueOnce('proof-token');
 
-	const claimError: any = await claimHeldAddress(
+	const claimError: any = await recordClaimAndCreateHeldAddressError(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		{ id: 'email-1', user: 'bob', address: 'ann@example.com' } as any,
 		{ canRegister: true, identity: { kind: 'github', value: 'ann-sub' } },
@@ -259,11 +262,13 @@ test('claimHeldAddress logs the claim and pends the SSO proof', async () => {
 	]]);
 });
 
-test('claimHeldAddress names no provider for a mailbox proof', async () => {
+test(oneLine`
+	recordClaimAndCreateHeldAddressError names no provider for a mailbox proof
+`, async () => {
 	vi.mocked(listAccountProviders).mockResolvedValueOnce(['email']);
 	vi.mocked(signAddressProof).mockReturnValueOnce('proof-token');
 
-	const claimError: any = await claimHeldAddress(
+	const claimError: any = await recordClaimAndCreateHeldAddressError(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		{ id: 'email-1', user: 'bob', address: 'ann@example.com' } as any,
 		{ canRegister: false, takeBackTo: 'ann' },

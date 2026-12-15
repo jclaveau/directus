@@ -50,7 +50,7 @@ export async function writeProvenAddress(
 	}
 
 	if (addressRow.user !== userId) {
-		throw await describeHeldAddress(context, addressRow);
+		throw await createHeldAddressError(context, addressRow);
 	}
 
 	if (!addressRow.verified) {
@@ -62,7 +62,7 @@ export async function writeProvenAddress(
 }
 
 /** 180.1 A: another account proved the address first, nothing to offer */
-export async function describeHeldAddress(
+export async function createHeldAddressError(
 	context: AddressContext,
 	addressRow: StoredUserEmail,
 ): Promise<Error> {
@@ -76,7 +76,7 @@ export async function describeHeldAddress(
  * 173.1 A: someone proved an address another account holds unverified. Logs
  * the claim, then offers to log in to that account, or to take the address.
  */
-export async function claimHeldAddress(
+export async function recordClaimAndCreateHeldAddressError(
 	context: AddressContext,
 	addressRow: StoredUserEmail,
 	proofOptions: Omit<AddressProof, 'address' | 'providers'>,

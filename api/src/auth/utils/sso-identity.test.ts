@@ -21,8 +21,8 @@ import emitter from '../../emitter.js';
 import { recordAuthEvents } from '../../services/auth-events.js';
 import { readPublicRegistrationOrRefuse } from '../../services/users.js';
 import {
-	claimHeldAddress,
-	describeHeldAddress,
+	recordClaimAndCreateHeldAddressError,
+	createHeldAddressError,
 	mailLinkedIdentity,
 	writeProvenAddress,
 } from './proven-addresses.js';
@@ -110,8 +110,8 @@ vi.mock('../../utils/transaction.js', () => {
 
 vi.mock('./proven-addresses.js', () => {
 	return {
-		claimHeldAddress: vi.fn(),
-		describeHeldAddress: vi.fn(),
+		recordClaimAndCreateHeldAddressError: vi.fn(),
+		createHeldAddressError: vi.fn(),
 		mailLinkedIdentity: vi.fn(),
 		writeProvenAddress: vi.fn(),
 	};
@@ -744,7 +744,8 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 			public_registration_email_filter: null,
 		});
 
-		vi.mocked(claimHeldAddress).mockResolvedValueOnce(new Error('claimed'));
+		vi.mocked(recordClaimAndCreateHeldAddressError)
+			.mockResolvedValueOnce(new Error('claimed'));
 
 		await expect(resolveSsoIdentity(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
@@ -771,7 +772,8 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 			{ purpose: 'login', linkUserId: null },
 		)).rejects.toStrictEqual(new Error('claimed'));
 
-		expect(vi.mocked(claimHeldAddress).mock.calls).toStrictEqual([[
+		expect(vi.mocked(recordClaimAndCreateHeldAddressError).mock.calls)
+			.toStrictEqual([[
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
 			{
 				id: 'email-1',
@@ -806,7 +808,8 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 			new ForbiddenError({ reason: 'Public registration is disabled' }),
 		);
 
-		vi.mocked(claimHeldAddress).mockResolvedValueOnce(new Error('claimed'));
+		vi.mocked(recordClaimAndCreateHeldAddressError)
+			.mockResolvedValueOnce(new Error('claimed'));
 
 		await expect(resolveSsoIdentity(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
@@ -827,7 +830,8 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 			{ purpose: 'login', linkUserId: null },
 		)).rejects.toStrictEqual(new Error('claimed'));
 
-		expect(vi.mocked(claimHeldAddress).mock.calls).toStrictEqual([[
+		expect(vi.mocked(recordClaimAndCreateHeldAddressError).mock.calls)
+			.toStrictEqual([[
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
 			{
 				id: 'email-1',
@@ -874,7 +878,7 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 			{ purpose: 'login', linkUserId: null },
 		)).rejects.toStrictEqual(new Error('connection lost'));
 
-		expect(claimHeldAddress).not.toHaveBeenCalled();
+		expect(recordClaimAndCreateHeldAddressError).not.toHaveBeenCalled();
 	});
 });
 
@@ -1198,7 +1202,7 @@ describe('resolveSsoIdentity for a link', () => {
 			verified: true,
 		} as any);
 
-		vi.mocked(describeHeldAddress).mockResolvedValueOnce(new Error('held'));
+		vi.mocked(createHeldAddressError).mockResolvedValueOnce(new Error('held'));
 
 		await expect(resolveSsoIdentity(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
@@ -1219,7 +1223,7 @@ describe('resolveSsoIdentity for a link', () => {
 			{ purpose: 'link', linkUserId: 'session-user' },
 		)).rejects.toStrictEqual(new Error('held'));
 
-		expect(vi.mocked(describeHeldAddress).mock.calls).toStrictEqual([[
+		expect(vi.mocked(createHeldAddressError).mock.calls).toStrictEqual([[
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
 			{
 				id: 'email-1',
@@ -1229,7 +1233,7 @@ describe('resolveSsoIdentity for a link', () => {
 			},
 		]]);
 
-		expect(claimHeldAddress).not.toHaveBeenCalled();
+		expect(recordClaimAndCreateHeldAddressError).not.toHaveBeenCalled();
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 	});
 
@@ -1245,7 +1249,8 @@ describe('resolveSsoIdentity for a link', () => {
 			verified: false,
 		} as any);
 
-		vi.mocked(claimHeldAddress).mockResolvedValueOnce(new Error('claimed'));
+		vi.mocked(recordClaimAndCreateHeldAddressError)
+			.mockResolvedValueOnce(new Error('claimed'));
 
 		await expect(resolveSsoIdentity(
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
@@ -1266,7 +1271,8 @@ describe('resolveSsoIdentity for a link', () => {
 			{ purpose: 'link', linkUserId: 'session-user' },
 		)).rejects.toStrictEqual(new Error('claimed'));
 
-		expect(vi.mocked(claimHeldAddress).mock.calls).toStrictEqual([[
+		expect(vi.mocked(recordClaimAndCreateHeldAddressError).mock.calls)
+			.toStrictEqual([[
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
 			{
 				id: 'email-1',

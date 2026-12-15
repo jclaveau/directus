@@ -21,8 +21,8 @@ import {
 	signAddressVerification,
 } from '../auth/utils/address-tokens.js';
 import {
-	claimHeldAddress,
-	describeHeldAddress,
+	recordClaimAndCreateHeldAddressError,
+	createHeldAddressError,
 	joinProofIdentity,
 	releaseAddress,
 	writeProvenAddress,
@@ -157,7 +157,7 @@ export class AddressProofsService {
 
 		if (addressRow !== undefined && addressRow.user !== user) {
 			if (flow === 'sign-up' || addressRow.verified) {
-				throw await describeHeldAddress(this, addressRow);
+				throw await createHeldAddressError(this, addressRow);
 			}
 
 			await this.refuseRemovedAddress(user, address, mailedAt);
@@ -169,7 +169,7 @@ export class AddressProofsService {
 				return;
 			}
 
-			throw await claimHeldAddress(this, addressRow, {
+			throw await recordClaimAndCreateHeldAddressError(this, addressRow, {
 				takeBackTo: user,
 				canRegister: false,
 			});
@@ -289,7 +289,7 @@ export class AddressProofsService {
 			const addressRow = await fetchEmailByAddress(trx, address);
 
 			if (addressRow?.verified) {
-				throw await describeHeldAddress(trxContext, addressRow);
+				throw await createHeldAddressError(trxContext, addressRow);
 			}
 
 			if (addressRow !== undefined) {
@@ -370,7 +370,7 @@ export class AddressProofsService {
 				&& addressRow.user !== takeBackTo;
 
 			if (isHeldElsewhere && addressRow.verified) {
-				throw await describeHeldAddress(trxContext, addressRow);
+				throw await createHeldAddressError(trxContext, addressRow);
 			}
 
 			if (isHeldElsewhere) {
