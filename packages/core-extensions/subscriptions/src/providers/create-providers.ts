@@ -3,6 +3,11 @@ import { createMollieClient } from '@mollie/api-client';
 import Stripe from 'stripe';
 import type { SubscriptionsConfig } from '../config/read-subscriptions-config.js';
 import { UnknownProviderError } from '../errors.js';
+import { createMollieSessionCreator } from './create-mollie-session.js';
+import {
+	limitMollieCalls,
+	MOLLIE_CALL_TIMEOUT_MS,
+} from './limit-mollie-calls.js';
 import { createMollieProvider } from './mollie-provider.js';
 import { createStripeProvider } from './stripe-provider.js';
 import type { SubscriptionProvider, SubscriptionProviders } from './types.js';
@@ -16,13 +21,20 @@ export function createProviders(
 		enabledProviders.set('stripe', createStripeProvider(
 			new Stripe(subscriptionsConfig.stripe.secretKey),
 			subscriptionsConfig.stripe.webhookSecret,
+			subscriptionsConfig.stripe.publishableKey,
 		));
 	}
 
 	if (subscriptionsConfig.mollie !== null) {
 		enabledProviders.set('mollie', createMollieProvider(
-			createMollieClient({ apiKey: subscriptionsConfig.mollie.apiKey }),
+			limitMollieCalls(
+				createMollieClient({ apiKey: subscriptionsConfig.mollie.apiKey }),
+				MOLLIE_CALL_TIMEOUT_MS,
+			),
 			subscriptionsConfig.mollie.webhookSecrets,
+			subscriptionsConfig.checkoutUi === 'in_page'
+				? createMollieSessionCreator(subscriptionsConfig.mollie.apiKey)
+				: null,
 		));
 	}
 

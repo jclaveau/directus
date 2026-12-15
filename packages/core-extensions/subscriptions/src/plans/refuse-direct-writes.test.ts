@@ -12,6 +12,8 @@ import {
 	refusePlanDelete,
 	refusePlanStatusUpdate,
 	refuseSubscriptionEventWrite,
+	refuseCreditWrite,
+	refuseExchangeRateWrite,
 	refuseSubscriptionInvoiceWrite,
 	refuseSubscriptionStateUpdate,
 } from './refuse-direct-writes.js';
@@ -306,6 +308,17 @@ describe('refuseSubscriptionStateUpdate', () => {
 		}));
 	});
 
+	test.each([
+		[{ exclusive_group_copy: null }],
+		[{ exclusive_group_copy: 2 }],
+	])('refuses writing %j', (subscriptionData) => {
+		expect(() => {
+			refuseSubscriptionStateUpdate([{ data: subscriptionData, keys: [1] }]);
+		}).toThrow(new InvalidPayloadError({
+			reason: '"exclusive_group_copy" of a subscription follows its plan',
+		}));
+	});
+
 	test('passes any other field', () => {
 		expect(refuseSubscriptionStateUpdate([
 			{ data: { user_updated: 'user-1' }, keys: [1] },
@@ -372,6 +385,26 @@ describe('refuseSubscriptionInvoiceWrite', () => {
 		}).toThrow(new InvalidPayloadError({
 			reason: '"subscription_invoices" only copies what the providers'
 				+ ' billed',
+		}));
+	});
+});
+
+describe('refuseExchangeRateWrite', () => {
+	test('refuses any update or delete', () => {
+		expect(() => {
+			refuseExchangeRateWrite();
+		}).toThrow(new InvalidPayloadError({
+			reason: 'The exchange rates are read-only',
+		}));
+	});
+});
+
+describe('refuseCreditWrite', () => {
+	test('refuses any update or delete', () => {
+		expect(() => {
+			refuseCreditWrite();
+		}).toThrow(new InvalidPayloadError({
+			reason: 'The credits are read-only',
 		}));
 	});
 });

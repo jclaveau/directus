@@ -13,6 +13,15 @@ describe('bundle api', () => {
 			'20261122A-create-invites-table',
 			'20261123A-create-invoices-table',
 			'20261203A-add-plan-features',
+			'20261204A-add-credit-columns',
+			'20261205A-create-exchange-rates-table',
+			'20261205B-create-credits-table',
+			'20261208A-add-exclusive-groups',
+			'20261208B-show-exclusive-group-fields',
+			'20261211A-require-subscription-exclusive-groups',
+			'20261211B-add-exclusive-group-table',
+			'20261211C-show-exclusive-group-table',
+			'20261212A-add-pending-checkout-index',
 			'subscriptions-cli',
 			'subscriptions-sync',
 			'subscriptions',
@@ -21,11 +30,14 @@ describe('bundle api', () => {
 
 	test('declares the subscriptions variables on every entry', () => {
 		expect(bundleApi.entries.map((bundleEntry) => bundleEntry.env)).toEqual(
-			Array(10).fill({
+			Array(19).fill({
 				prefix: 'SUBSCRIPTIONS_',
 				vars: {
 					SUBSCRIPTIONS_STRIPE_SECRET_KEY: { type: 'string' },
 					SUBSCRIPTIONS_STRIPE_WEBHOOK_SECRET: { type: 'string' },
+					SUBSCRIPTIONS_STRIPE_PUBLISHABLE_KEY: { type: 'string' },
+					SUBSCRIPTIONS_CHECKOUT_UI: { type: 'string' },
+					SUBSCRIPTIONS_CREDIT_TIME_UNIT: { type: 'string' },
 					SUBSCRIPTIONS_MOLLIE_API_KEY: { type: 'string' },
 					SUBSCRIPTIONS_MOLLIE_WEBHOOK_SECRETS: { type: 'string' },
 					SUBSCRIPTIONS_MOLLIE_ACCESS_TOKEN: { type: 'string' },

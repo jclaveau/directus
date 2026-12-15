@@ -8,7 +8,7 @@ import {
 	responseCellOf,
 	type StepCallback,
 } from '@common/cucumber';
-import vendors from '@common/get-dbs-to-test';
+import vendors, { type Vendor } from '@common/get-dbs-to-test';
 import { USER } from '@common/variables';
 import { awaitDirectusConnection } from '@utils/await-connection';
 import { freePortOfWorker } from '@utils/free-port-of-worker';
@@ -29,6 +29,7 @@ import {
 	startFakeProviders,
 	type MollieHolding,
 	type MollieMandate,
+	type PaidStripeSession,
 	type ReceivedWrite,
 	type StripeHolding,
 } from './subscription-fake-providers';
@@ -60,6 +61,32 @@ const BUNDLE_DIRECTORY = join(
 	'subscriptions',
 );
 
+const EXAMPLES_DIRECTORY = join(
+	paths.cwd,
+	'..',
+	'..',
+	'packages',
+	'core-extensions',
+	'subscriptions-examples',
+);
+
+// The examples' own fake providers, as the preview starts them.
+const EXAMPLES_FAKE_SERVER = join(
+	EXAMPLES_DIRECTORY,
+	'fake-providers',
+	'serve-fake-providers.mjs',
+);
+
+// The examples' fake pays on this day: a month bought ends on 2099-02-01.
+const EXAMPLES_PAID_AT = '2099-01-01';
+
+const EXAMPLES_PAY_PATH = '/subscriptions-examples/pay/';
+
+// What the examples' migrations seed, by name.
+const EXAMPLES_POLICY_NAMES = ['Examples member', 'Examples tester'];
+
+const EXAMPLES_TESTER_EMAIL = 'tester@example.com';
+
 const STRIPE_WEBHOOK_SECRET = 'whsec_blackbox';
 
 const MOLLIE_WEBHOOK_SECRET = 'mollie_secret_blackbox';
@@ -73,16 +100,19 @@ const SYNC_POLL = { timeout: 45_000, interval: 500 };
 const BUNDLE_TABLES = [
 	'subscription_invoices',
 	'subscription_invites',
+	'subscription_credits',
 	'subscription_sync_queue',
 	'subscription_events',
 	'subscription_beneficiaries',
 	'subscription_managers',
 	'subscriptions',
 	'subscription_plans',
+	'subscription_exclusive_groups',
+	'subscription_exchange_rates',
 ];
 
 // The users the features write, as `<prefix>-<id>@example.com` with an `id`
-// from 100 to 199.
+// of three digits.
 const SCENARIO_EMAIL_PREFIXES = [
 	'payer',
 	'friend',
@@ -109,33 +139,44 @@ const CHECKOUT_PAGES = {
 };
 
 // The names a scenario learns from a response: each scenario learns its own.
-const RESPONSE_KEY_NAMES = ['checkout'];
+const RESPONSE_KEY_NAMES = ['checkout', 'replaced', 'payment'];
 
-const accessFeature = loadFeature(
-	'./tests/db/routes/system/subscription-managed-access.feature',
-);
+type LoadedFeature = ReturnType<typeof loadFeature>;
 
-const lifecycleFeature = loadFeature(
-	'./tests/db/routes/system/subscription-lifecycle.feature',
-);
+type FeatureDefinitions = {
+	defineAccessFeature: (accessFeature: LoadedFeature) => void;
+	defineLifecycleFeature: (stepsFeature: LoadedFeature) => void;
+	defineSchemaApplyFeature: (schemaApplyFeature: LoadedFeature) => void;
+};
 
-const mineFeature = loadFeature(
-	'./tests/db/routes/system/subscription-mine.feature',
-);
+type InstanceOptions = {
+	/**
+	 * Loads `@scalabus/subscriptions-examples` too, with its fake providers on,
+	 * the way the preview boots it: its own fakes then answer the provider
+	 * calls, never the ones a scenario says it holds.
+	 */
+	loadsExamples?: boolean;
+};
 
-const checkoutFeature = loadFeature(
-	'./tests/db/routes/system/subscription-checkout.feature',
-);
+/**
+ * Boots, per vendor, an instance running the bundle beside the fake providers
+ * and the fake mailbox, then hands `defineScenarios` the bindings of the steps.
+ * Each feature file calls it once: it gets an instance of its own.
+ */
+export function describeSubscriptionInstance(
+	defineScenarios: (featureDefinitions: FeatureDefinitions) => void,
+	instanceOptions: InstanceOptions = {},
+) {
+	describe.each(vendors)('%s', (vendor) => {
+		describeVendorInstance(vendor, defineScenarios, instanceOptions);
+	});
+}
 
-const invitesFeature = loadFeature(
-	'./tests/db/routes/system/subscription-beneficiary-invites.feature',
-);
-
-const schemaApplyFeature = loadFeature(
-	'./tests/db/routes/system/subscription-schema-apply.feature',
-);
-
-describe.each(vendors)('%s', (vendor) => {
+function describeVendorInstance(
+	vendor: Vendor,
+	defineScenarios: (featureDefinitions: FeatureDefinitions) => void,
+	{ loadsExamples = false }: InstanceOptions,
+) {
 	const vendorEnv: Env = cloneDeep(config.envs)[vendor]!;
 
 	const scenarioKeys: ScenarioKeys = {
@@ -148,6 +189,19 @@ describe.each(vendors)('%s', (vendor) => {
 	let fakeMailbox: Awaited<ReturnType<typeof startFakeMailbox>>;
 	let instanceProcess: ChildProcess;
 	let packageDirectory: string;
+	let examplesProviders: ChildProcess | undefined;
+	let storedModuleBar: unknown = null;
+
+	// The instances a scenario boots beside the feature's one.
+	const scenarioInstances: ChildProcess[] = [];
+
+	// The instance a scenario's requests go to, the feature's one unless it
+	// booted another.
+	let scenarioInstanceUrl: string | null = null;
+
+	// The preload sending the provider calls to the fakes a scenario holds.
+	let reroutedNodeOptions = '';
+	let unreroutedNodeOptions = '';
 
 	// Each `msg` the instance logged, raw: a line that is no JSON is kept whole.
 	const loggedMessages: string[] = [];
@@ -181,6 +235,9 @@ describe.each(vendors)('%s', (vendor) => {
 				'extensions',
 				'subscriptions-synced-listener',
 			),
+			...loadsExamples
+				? { '@scalabus/subscriptions-examples': EXAMPLES_DIRECTORY }
+				: {},
 		});
 
 		const reroutePreload = pathToFileURL(
@@ -188,6 +245,12 @@ describe.each(vendors)('%s', (vendor) => {
 		);
 
 		const instancePort = await freePortOfWorker();
+
+		unreroutedNodeOptions = vendorEnv['NODE_OPTIONS'] ?? '';
+
+		reroutedNodeOptions = [unreroutedNodeOptions, `--import=${reroutePreload}`]
+			.filter(Boolean)
+			.join(' ');
 
 		Object.assign(vendorEnv, {
 			PORT: String(instancePort),
@@ -203,6 +266,9 @@ describe.each(vendors)('%s', (vendor) => {
 				`${MOLLIE_WEBHOOK_SECRET},${MOLLIE_OLD_WEBHOOK_SECRET}`,
 			SUBSCRIPTIONS_STRIPE_SECRET_KEY: 'sk_test_blackbox',
 			SUBSCRIPTIONS_STRIPE_WEBHOOK_SECRET: STRIPE_WEBHOOK_SECRET,
+			// The scenarios pay on the fake pay page; unit tests cover the in-page form.
+			SUBSCRIPTIONS_CHECKOUT_UI: 'hosted',
+			SUBSCRIPTIONS_CREDIT_TIME_UNIT: 'second',
 			BLACKBOX_PROVIDERS_PORT: String(fakeProviders.listeningPort),
 			SUBSCRIPTIONS_CHECKOUT_URL_ALLOW_LIST: 'https://shop.example.com/ok',
 			EMAIL_TRANSPORT: 'smtp',
@@ -210,10 +276,65 @@ describe.each(vendors)('%s', (vendor) => {
 			EMAIL_SMTP_PORT: String(fakeMailbox.listeningPort),
 			EMAIL_SMTP_SECURE: 'false',
 			EMAIL_SMTP_IGNORE_TLS: 'true',
-			NODE_OPTIONS: [vendorEnv['NODE_OPTIONS'], `--import=${reroutePreload}`]
-				.filter(Boolean)
-				.join(' '),
+			NODE_OPTIONS: reroutedNodeOptions,
 		});
+
+		// The fakes answer the provider calls through the examples' own reroute,
+		// and post their webhooks back to the instance.
+		if (loadsExamples) {
+			const providersPort = await freePortOfWorker();
+			const instanceUrl = vendorEnv['PUBLIC_URL']!;
+
+			storedModuleBar = (await database('directus_settings')
+				.first('module_bar'))?.module_bar ?? null;
+
+			Object.assign(vendorEnv, {
+				SUBSCRIPTIONS_EXAMPLES_FAKE_PROVIDERS: 'true',
+				SUBSCRIPTIONS_EXAMPLES_PROVIDERS_PORT: String(providersPort),
+				NODE_OPTIONS: unreroutedNodeOptions,
+			});
+
+			examplesProviders = spawn('node', [EXAMPLES_FAKE_SERVER], {
+				env: {
+					...process.env,
+					PUBLIC_URL: instanceUrl,
+					SUBSCRIPTIONS_EXAMPLES_DIRECTUS_URL: instanceUrl,
+					SUBSCRIPTIONS_EXAMPLES_PROVIDERS_PORT: String(providersPort),
+					SUBSCRIPTIONS_EXAMPLES_FAKE_PAID_AT: EXAMPLES_PAID_AT,
+					SUBSCRIPTIONS_STRIPE_WEBHOOK_SECRET: STRIPE_WEBHOOK_SECRET,
+					SUBSCRIPTIONS_MOLLIE_WEBHOOK_SECRETS: MOLLIE_WEBHOOK_SECRET,
+				},
+			});
+
+			const startedProviders = examplesProviders;
+
+			await new Promise<void>((resolveListening, rejectListening) => {
+				let providersOutput = '';
+
+				const readOutput = (outputChunk: Buffer) => {
+					providersOutput += String(outputChunk);
+
+					if (providersOutput.includes('Fake Stripe and Mollie listening')) {
+						resolveListening();
+					}
+				};
+
+				startedProviders.stdout!.on('data', readOutput);
+				startedProviders.stderr!.on('data', readOutput);
+
+				startedProviders.on('exit', (exitCode) => {
+					rejectListening(new Error(
+						'The examples\' fake providers exited with'
+						+ ` ${JSON.stringify(exitCode)}: ${JSON.stringify(providersOutput)}`,
+					));
+				});
+			});
+
+			Object.assign(scenarioKeys.keysByName, {
+				public_url: instanceUrl,
+				pay: EXAMPLES_PAY_PATH,
+			});
+		}
 
 		const bootstrapRun = spawnSync('node', [paths.cli, 'bootstrap'], {
 			cwd: paths.cwd,
@@ -244,31 +365,74 @@ describe.each(vendors)('%s', (vendor) => {
 		});
 
 		await awaitDirectusConnection(instancePort);
+
+		// The bundle stores the ECB's rates on its first minute tick past boot;
+		// expect.poll runs only inside a test.
+		const ratesDeadline = Date.now() + 75_000;
+
+		while (await database('subscription_exchange_rates')
+			.first('id') === undefined) {
+			if (Date.now() > ratesDeadline) {
+				throw new Error(
+					'No row in subscription_exchange_rates 75s past the boot',
+				);
+			}
+
+			await new Promise((resolveWait) => setTimeout(resolveWait, 1000));
+		}
+
+		// A postgres sequence ignores the ids the seeds name: started past them
+		// all, a checkout's row collides with none. Sqlite and MariaDB count from
+		// the highest stored id.
+		if (vendor === 'postgres' || vendor === 'postgres10') {
+			await database.raw(
+				'select setval(pg_get_serial_sequence(?, ?), ?)',
+				['subscriptions', 'id', 100_000],
+			);
+		}
 	}, 180_000);
 
 	afterAll(async () => {
 		await stopSpawnedInstance(instanceProcess);
 
+		for (const scenarioInstance of scenarioInstances) {
+			await stopSpawnedInstance(scenarioInstance);
+		}
+
+		await stopSpawnedInstance(examplesProviders);
+
 		for (const bundleTable of BUNDLE_TABLES) {
 			await database.schema.dropTableIfExists(bundleTable);
 		}
 
+		// Every version of the bundle, a migration added later included.
 		await database('directus_migrations')
-			.whereIn('version', [
-				'@scalabus/subscriptions:20261105A',
-				'@scalabus/subscriptions:20261107A',
-				'@scalabus/subscriptions:20261121A',
-				'@scalabus/subscriptions:20261122A',
-				'@scalabus/subscriptions:20261123A',
-			])
+			.where('version', 'like', '@scalabus/subscriptions:%')
+			.delete();
+
+		// Rows naming a dropped table: a later file's schema read would find them,
+		// and the next subscription file's migrations insert them again.
+		await database('directus_relations')
+			.whereIn('one_collection', BUNDLE_TABLES)
+			.orWhereIn('many_collection', BUNDLE_TABLES)
+			.delete();
+
+		await database('directus_fields')
+			.whereIn('collection', BUNDLE_TABLES)
 			.delete();
 
 		await database('directus_presets')
-			.where('collection', 'subscription_sync_queue')
+			.whereIn('collection', BUNDLE_TABLES)
+			.delete();
+
+		// The children first: `group` references the parent's row.
+		await database('directus_collections')
+			.whereIn('collection', BUNDLE_TABLES)
+			.whereNotNull('group')
 			.delete();
 
 		await database('directus_collections')
-			.where('collection', 'subscription_sync_queue')
+			.whereIn('collection', BUNDLE_TABLES)
 			.delete();
 
 		// Deleting a user or a policy takes its access rows along.
@@ -284,7 +448,7 @@ describe.each(vendors)('%s', (vendor) => {
 					scenarioEmails.orWhere(
 						'email',
 						'like',
-						`${emailPrefix}-1__@example.com`,
+						`${emailPrefix}-___@example.com`,
 					);
 				}
 			})
@@ -295,7 +459,48 @@ describe.each(vendors)('%s', (vendor) => {
 			.orWhere('name', 'like', 'Lifecycle %')
 			.orWhere('name', 'like', 'Mine %')
 			.orWhere('name', 'like', 'Checkout %')
+			.orWhere('name', 'like', 'Pro %')
 			.delete();
+
+		// The rest the examples seeded, once their plans are dropped with the
+		// bundle's tables; the module bar put back as it was.
+		if (loadsExamples) {
+			await database('directus_migrations')
+				.where('version', 'like', '@scalabus/subscriptions-examples:%')
+				.delete();
+
+			const examplesPolicies = await database('directus_policies')
+				.whereIn('name', EXAMPLES_POLICY_NAMES)
+				.pluck('id');
+
+			await database('directus_permissions')
+				.whereIn('policy', examplesPolicies)
+				.delete();
+
+			await database('directus_access')
+				.whereIn('policy', examplesPolicies)
+				.delete();
+
+			await database('directus_users')
+				.where('email', EXAMPLES_TESTER_EMAIL)
+				.delete();
+
+			await database('directus_roles')
+				.whereIn('name', EXAMPLES_POLICY_NAMES)
+				.delete();
+
+			await database('directus_policies')
+				.whereIn('id', examplesPolicies)
+				.delete();
+
+			await database('directus_settings')
+				.update({
+					module_bar: storedModuleBar === null
+						|| typeof storedModuleBar === 'string'
+						? storedModuleBar
+						: JSON.stringify(storedModuleBar),
+				});
+		}
 
 		await database.destroy();
 
@@ -318,8 +523,16 @@ describe.each(vendors)('%s', (vendor) => {
 
 		const seededAt = new Date();
 
+		// A row takes its plan's group, which the plan FK requires.
 		return database(tableName).insert(seededRows.map((seededRow) => {
-			return { date_created: seededAt, date_updated: seededAt, ...seededRow };
+			return {
+				date_created: seededAt,
+				date_updated: seededAt,
+				exclusive_group_copy: database('subscription_plans')
+					.select('exclusive_group')
+					.where('id', seededRow['plan']),
+				...seededRow,
+			};
 		}));
 	}
 
@@ -362,6 +575,12 @@ describe.each(vendors)('%s', (vendor) => {
 	function holdStripeSubscription(columnsTable: ColumnValueRow[]) {
 		fakeProviders.holdAtStripe(
 			parseGherkinTable<StripeHolding>([readColumnRow(columnsTable)])[0]!,
+		);
+	}
+
+	function payStripeSession(columnsTable: ColumnValueRow[]) {
+		fakeProviders.payStripeSession(
+			parseGherkinTable<PaidStripeSession>([readColumnRow(columnsTable)])[0]!,
 		);
 	}
 
@@ -634,13 +853,13 @@ describe.each(vendors)('%s', (vendor) => {
 				'request',
 				loadYaml(eventText),
 				['secret', 'type', 'entityId'],
-				'subscriptions-bundle.test.ts',
+				'subscription-steps.ts',
 			);
 
 			const expectedResponse = responseCellOf<object>(
 				loadYaml(responseText),
 				['code', 'body'],
-				'subscriptions-bundle.test.ts',
+				'subscription-steps.ts',
 			);
 
 			const eventBody = JSON.stringify({
@@ -960,7 +1179,41 @@ describe.each(vendors)('%s', (vendor) => {
 	}
 
 	// A checkout names the provider a table per provider is read for.
-	function sendRequestRows(rowsTable: Row[]) {
+	// A `provider` column keeps the rows whose payload sends that provider: an
+	// outline's `provider: <provider>` picks its own example's rows.
+	function keepSentProviderRows(allRows: Row[]): Row[] {
+		if (!('provider' in allRows[0]!)) {
+			return allRows;
+		}
+
+		return (allRows as (Row & { provider: string })[])
+			.filter((providerRow) => {
+				const { payload: sentPayload } = loadYaml(providerRow.request) as {
+					payload?: { provider?: unknown };
+				};
+
+				if (typeof sentPayload?.provider !== 'string') {
+					throw new Error(
+						'A row of a table with a provider column sends no provider:'
+						+ ` ${JSON.stringify(providerRow.request)}`,
+					);
+				}
+
+				if (!['stripe', 'mollie'].includes(providerRow.provider)) {
+					throw new Error(
+						'A provider cell names no provider:'
+						+ ` ${JSON.stringify(providerRow.provider)}`,
+					);
+				}
+
+				return sentPayload.provider === providerRow.provider;
+			})
+			.map(({ provider: _provider, ...keptCells }) => keptCells);
+	}
+
+	function sendRequestRows(allRows: Row[]) {
+		const rowsTable = keepSentProviderRows(allRows);
+
 		for (const { request: requestText } of rowsTable) {
 			if (!requestText.includes('/subscriptions/checkout')) {
 				continue;
@@ -980,7 +1233,7 @@ describe.each(vendors)('%s', (vendor) => {
 		return sendRows(
 			{
 				vendor,
-				instanceUrl: () => vendorEnv['PUBLIC_URL']!,
+				instanceUrl: () => scenarioInstanceUrl ?? vendorEnv['PUBLIC_URL']!,
 				scenarioKeys,
 			},
 			rowsTable,
@@ -1021,13 +1274,15 @@ describe.each(vendors)('%s', (vendor) => {
 			.toEqual({ accessRows: [], syncErrors: [], unansweredPaths: [] });
 	}
 
-	let cliRun: ReturnType<typeof spawnSync> | undefined;
+	let cliRun: { status: number | null; stdout: string; stderr: string }
+		| undefined;
 
-	function runCli(
+	// Not spawnSync: the fake providers a command calls answer from this process.
+	async function runCli(
 		cliArguments: string,
 		variablesTable: { variable: string; value: string }[],
 	) {
-		cliRun = spawnSync('node', [paths.cli, ...cliArguments.split(' ')], {
+		const cliProcess = spawn('node', [paths.cli, ...cliArguments.split(' ')], {
 			cwd: paths.cwd,
 			env: {
 				...vendorEnv,
@@ -1037,12 +1292,37 @@ describe.each(vendors)('%s', (vendor) => {
 			},
 			timeout: 60_000,
 		});
+
+		const stdoutChunks: Buffer[] = [];
+		const stderrChunks: Buffer[] = [];
+
+		cliProcess.stdout.on('data', (outputChunk: Buffer) => {
+			stdoutChunks.push(outputChunk);
+		});
+
+		cliProcess.stderr.on('data', (outputChunk: Buffer) => {
+			stderrChunks.push(outputChunk);
+		});
+
+		const exitStatus = await new Promise<number | null>((resolve, reject) => {
+			cliProcess.on('error', reject);
+			cliProcess.on('close', resolve);
+		});
+
+		cliRun = {
+			status: exitStatus,
+			stdout: Buffer.concat(stdoutChunks)
+				.toString(),
+			stderr: Buffer.concat(stderrChunks)
+				.toString(),
+		};
 	}
 
 	function expectCliExit(exitStatus: string, loggedDocString: string) {
 		expect({
 			status: cliRun?.status,
-			messages: String(cliRun?.stdout)
+			// stderr too: a refused command logs its error there.
+			messages: `${cliRun?.stdout}\n${cliRun?.stderr}`
 				.split('\n')
 				.map(readLogMessage),
 		})
@@ -1054,32 +1334,36 @@ describe.each(vendors)('%s', (vendor) => {
 			});
 	}
 
-	defineFeature(accessFeature, (scenario) => {
-		scenario(accessFeature.scenarios[0]!.title, ({ given, when, then, and }) => {
-			given(/^the rows of (\w+):$/, seedRows);
-			and(/^the rows of (\w+):$/, seedRows);
-			and(/^the rows of (\w+):$/, seedRows);
-			and(/^the rows of (\w+):$/, seedRows);
-			and(/^the rows of (\w+):$/, seedRows);
-			and(/^the rows of (\w+):$/, seedRows);
-			and('Mollie holds this subscription:', holdSubscription);
-			when('Mollie sends these events:', sendMollieEvents);
-			then('this access is eventually stored:', expectStoredAccess);
-			and('these requests get these responses:', sendRequestRows);
-			when('Mollie holds this subscription:', holdSubscription);
-			and('Mollie sends these events:', sendMollieEvents);
-			then('this user eventually holds no access:', expectNoAccess);
-		}, 180_000);
+	function defineAccessFeature(accessFeature: LoadedFeature) {
+		const accessScenarios = accessFeature.scenarios;
 
-		scenario(accessFeature.scenarios[1]!.title, ({ given, then, and }) => {
-			given(/^the rows of (\w+):$/, seedRows);
-			and(/^the rows of (\w+):$/, seedRows);
-			and(/^the rows of (\w+):$/, seedRows);
-			and(/^this row of (\w+):$/, seedColumnRow);
-			and(/^the rows of (\w+):$/, seedRows);
-			then('these requests get these responses:', sendRequestRows);
-		}, 60_000);
-	});
+		defineFeature(accessFeature, (scenario) => {
+			scenario(accessScenarios[0]!.title, ({ given, when, then, and }) => {
+				given(/^the rows of (\w+):$/, seedRows);
+				and(/^the rows of (\w+):$/, seedRows);
+				and(/^the rows of (\w+):$/, seedRows);
+				and(/^the rows of (\w+):$/, seedRows);
+				and(/^the rows of (\w+):$/, seedRows);
+				and(/^the rows of (\w+):$/, seedRows);
+				and('Mollie holds this subscription:', holdSubscription);
+				when('Mollie sends these events:', sendMollieEvents);
+				then('this access is eventually stored:', expectStoredAccess);
+				and('these requests get these responses:', sendRequestRows);
+				when('Mollie holds this subscription:', holdSubscription);
+				and('Mollie sends these events:', sendMollieEvents);
+				then('this user eventually holds no access:', expectNoAccess);
+			}, 180_000);
+
+			scenario(accessScenarios[1]!.title, ({ given, then, and }) => {
+				given(/^the rows of (\w+):$/, seedRows);
+				and(/^the rows of (\w+):$/, seedRows);
+				and(/^the rows of (\w+):$/, seedRows);
+				and(/^this row of (\w+):$/, seedColumnRow);
+				and(/^the rows of (\w+):$/, seedRows);
+				then('these requests get these responses:', sendRequestRows);
+			}, 60_000);
+		});
+	}
 
 	const lifecycleSteps: [RegExp, StepCallback][] = [
 		[
@@ -1087,10 +1371,12 @@ describe.each(vendors)('%s', (vendor) => {
 			seedPendingSubscriptions,
 		],
 		[/^the rows of (\w+):$/, seedRows],
+		[/^this row of (\w+):$/, seedColumnRow],
 		[/^Mollie holds this subscription:$/, holdSubscription],
 		[/^Mollie holds this mandate:$/, holdMandate],
 		[/^Mollie holds this first payment:$/, holdFirstPayment],
 		[/^Stripe holds this subscription:$/, holdStripeSubscription],
+		[/^Stripe holds this paid checkout session:$/, payStripeSession],
 		[/^the provider holds this subscription:$/, holdProviderSubscription],
 		[
 			/^(?:Mollie|Stripe|the provider) no longer holds subscription (\S+)$/,
@@ -1129,6 +1415,31 @@ describe.each(vendors)('%s', (vendor) => {
 		[
 			/^Mollie eventually received this subscription for (\S+):$/,
 			expectCreatedSubscription,
+		],
+		[
+			/^an instance loading both extensions, with no fake providers$/,
+			async () => {
+				const plainPort = await freePortOfWorker();
+
+				const plainEnv: Env = {
+					...vendorEnv,
+					PORT: String(plainPort),
+					PUBLIC_URL: `http://127.0.0.1:${plainPort}`,
+					NODE_OPTIONS: reroutedNodeOptions,
+				};
+
+				delete plainEnv['SUBSCRIPTIONS_EXAMPLES_FAKE_PROVIDERS'];
+				delete plainEnv['SUBSCRIPTIONS_EXAMPLES_PROVIDERS_PORT'];
+
+				scenarioInstances.push(spawn('node', [paths.cli, 'start'], {
+					cwd: paths.cwd,
+					env: plainEnv,
+				}));
+
+				await awaitDirectusConnection(plainPort);
+
+				scenarioInstanceUrl = plainEnv['PUBLIC_URL']!;
+			},
 		],
 		[/^the CLI runs (.+) with these variables:$/, runCli],
 		[/^the CLI exited with (\d+), having logged:$/, expectCliExit],
@@ -1260,9 +1571,17 @@ describe.each(vendors)('%s', (vendor) => {
 						}
 
 						// A scenario seeding no pending subscription has no provider,
-						// and reads only the writes it makes.
-						defineStep(stepMatcher, (...stepArguments: unknown[]) => {
+						// and reads only the writes it makes. An instance a scenario
+						// started stops with it: left running, it claims the next
+						// scenarios' syncs off the shared queue and sends them to the
+						// wrong fake.
+						defineStep(stepMatcher, async (...stepArguments: unknown[]) => {
+							for (const scenarioInstance of scenarioInstances.splice(0)) {
+								await stopSpawnedInstance(scenarioInstance);
+							}
+
 							scenarioProviders = [];
+							scenarioInstanceUrl = null;
 							fakeProviders.receivedWrites.length = 0;
 							fakeMailbox.receivedMails.length = 0;
 
@@ -1278,24 +1597,29 @@ describe.each(vendors)('%s', (vendor) => {
 		});
 	}
 
-	defineLifecycleFeature(lifecycleFeature);
-	defineLifecycleFeature(mineFeature);
-	defineLifecycleFeature(checkoutFeature);
-	defineLifecycleFeature(invitesFeature);
+	// The apply drops the sync queue: its feature boots an instance of its own.
+	function defineSchemaApplyFeature(schemaApplyFeature: LoadedFeature) {
+		const [applyScenario] = schemaApplyFeature.scenarios;
 
-	// Last: the apply drops the sync queue every scenario above relies on.
-	defineFeature(schemaApplyFeature, (scenario) => {
-		scenario(schemaApplyFeature.scenarios[0]!.title, ({ when, then, and }) => {
-			when(
-				/^the admin applies a snapshot of this instance without (\w+)$/,
-				applySnapshotWithout,
-			);
+		defineFeature(schemaApplyFeature, (scenario) => {
+			scenario(applyScenario!.title, ({ when, then, and }) => {
+				when(
+					/^the admin applies a snapshot of this instance without (\w+)$/,
+					applySnapshotWithout,
+				);
 
-			then('the diff deletes these collections:', expectDeletedCollections);
-			and(/^table (\w+) no longer exists$/, expectNoTable);
-		}, 60_000);
+				then('the diff deletes these collections:', expectDeletedCollections);
+				and(/^table (\w+) no longer exists$/, expectNoTable);
+			}, 60_000);
+		});
+	}
+
+	defineScenarios({
+		defineAccessFeature,
+		defineLifecycleFeature,
+		defineSchemaApplyFeature,
 	});
-});
+}
 
 function readLogMessage(logLine: string): string {
 	try {

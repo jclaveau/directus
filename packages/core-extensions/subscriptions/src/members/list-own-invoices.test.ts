@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
 	addCheckoutColumns,
 } from '../migrations/add-checkout-columns.js';
+import { addCreditColumns } from '../migrations/add-credit-columns.js';
 import {
 	createInvoicesTable,
 } from '../migrations/create-invoices-table.js';
@@ -32,6 +33,7 @@ beforeEach(async () => {
 
 	await createSubscriptionTables.config.up(database);
 	await addCheckoutColumns.config.up(database);
+	await addCreditColumns.config.up(database);
 	await createInvoicesTable.config.up(database);
 
 	await database('subscription_plans').insert({

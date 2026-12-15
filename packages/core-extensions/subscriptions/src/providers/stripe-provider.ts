@@ -2,18 +2,24 @@ import Stripe from 'stripe';
 import {
 	AbandonedCheckoutError,
 	MissingProviderSubscriptionError,
+	ProviderUnavailableError,
 	WebhookIgnoredError,
 	WebhookRefusedError,
 } from '../errors.js';
 import { readDirectusSubscription } from './read-directus-subscription.js';
+import { readThrownMessage } from './read-thrown-message.js';
 import type {
 	BillingInterval,
 	ProviderBilling,
 	ProviderInvoice,
+	ProviderSubscriptionIds,
 	SubscriptionProvider,
 } from './types.js';
 
 const STRIPE_CHECKOUT_SESSION_ID = /^cs_\w+$/;
+
+/** Stripe's clock and ours may differ: a page opened past the row is listed. */
+const CHECKOUT_CLOCK_SKEW_S = 300;
 
 const STRIPE_INTERVALS: Record<string, { months: number; days: number }> = {
 	year: { months: 12, days: 0 },
@@ -22,9 +28,11 @@ const STRIPE_INTERVALS: Record<string, { months: number; days: number }> = {
 	day: { months: 0, days: 1 },
 };
 
+/** `publishableKey` null: a hosted checkout, no in-page form tried. */
 export function createStripeProvider(
 	stripeClient: Stripe,
 	webhookSecret: string,
+	publishableKey: string | null = null,
 ): SubscriptionProvider {
 	return {
 		async verifyWebhook(rawBody, requestHeaders) {
@@ -92,6 +100,7 @@ export function createStripeProvider(
 					? stripeCustomer
 					: stripeCustomer.id,
 				status: stripeSubscription.status,
+				currentPeriodStart: new Date(firstItem.current_period_start * 1000),
 				currentPeriodEnd: new Date(firstItem.current_period_end * 1000),
 				// Stripe's `canceled` is over, even past a scheduled end: its flag
 				// would otherwise keep the access until the period end.
@@ -127,7 +136,12 @@ export function createStripeProvider(
 			return subscriptionId;
 		},
 
-		/** Both metadata name the row: the session's for its expiry. */
+		/**
+		 * Both metadata name the row: the session's for its expiry.
+		 *
+		 * The in-page form first; Stripe refusing its session sends the payer to
+		 * the hosted page. Stripe down there too answers 503.
+		 */
 		async createCheckout({
 			directusSubscription,
 			payerEmail,
@@ -135,14 +149,31 @@ export function createStripeProvider(
 			interval,
 			planName,
 			redirectUrl,
+			creditCents,
 		}) {
 			const checkoutMetadata = {
 				directus_subscription: String(directusSubscription),
 			};
 
-			const checkoutSession = await stripeClient.checkout.sessions.create({
+			// The customer holding the credit: stored, it tells the checkout
+			// reached Stripe, so the credit stays taken.
+			const creditedCustomerId = creditCents === undefined
+				? undefined
+				: await createCreditedCustomer(stripeClient, {
+					payerEmail,
+					creditCents,
+					checkoutMetadata,
+				});
+
+			const customerFields = creditedCustomerId === undefined
+				? {}
+				: { providerCustomerId: creditedCustomerId };
+
+			const sessionParams: Stripe.Checkout.SessionCreateParams = {
 				mode: 'subscription',
-				customer_email: payerEmail,
+				...creditedCustomerId === undefined
+					? { customer_email: payerEmail }
+					: { customer: creditedCustomerId },
 				line_items: [{
 					quantity: 1,
 					price_data: {
@@ -154,9 +185,43 @@ export function createStripeProvider(
 				}],
 				subscription_data: { metadata: checkoutMetadata },
 				metadata: checkoutMetadata,
-				success_url: redirectUrl,
-				cancel_url: redirectUrl,
-			});
+			};
+
+			let inPageRefusal: string | null = null;
+
+			if (publishableKey !== null) {
+				try {
+					const inPageSession = await stripeClient.checkout.sessions.create({
+						...sessionParams,
+						ui_mode: 'elements',
+						return_url: redirectUrl,
+					});
+
+					if (inPageSession.client_secret === null) {
+						throw new Error(
+							`Stripe checkout session ${JSON.stringify(inPageSession.id)}`
+							+ ' has no client secret',
+						);
+					}
+
+					return {
+						clientToken: inPageSession.client_secret,
+						publishableKey,
+						...customerFields,
+					};
+				}
+				catch (sessionError) {
+					inPageRefusal = readThrownMessage(sessionError);
+				}
+			}
+
+			const checkoutSession = await stripeClient.checkout.sessions
+				.create({
+					...sessionParams,
+					success_url: redirectUrl,
+					cancel_url: redirectUrl,
+				})
+				.catch(raiseStripeUnavailable);
 
 			if (checkoutSession.url === null) {
 				throw new Error(
@@ -165,12 +230,74 @@ export function createStripeProvider(
 				);
 			}
 
-			return checkoutSession.url;
+			return { url: checkoutSession.url, inPageRefusal, ...customerFields };
+		},
+
+		/**
+		 * Stripe lists no session by metadata: the sessions since the row, of
+		 * its credited customer when it has one, are read for it. A paid one
+		 * leaves the others open: the row is about to start.
+		 */
+		async expireOpenCheckout({ directusSubscription, customerId, createdAt }) {
+			const openSessionIds: string[] = [];
+			let paidSession: Stripe.Checkout.Session | undefined;
+
+			try {
+				for await (const checkoutSession of stripeClient.checkout.sessions
+					.list({
+						created: {
+							gte: Math.floor(createdAt.getTime() / 1000)
+								- CHECKOUT_CLOCK_SKEW_S,
+						},
+						...customerId === null
+							? {}
+							: { customer: customerId },
+						limit: 100,
+					})) {
+					if (readDirectusSubscription(checkoutSession.metadata)
+						!== directusSubscription) {
+						continue;
+					}
+
+					if (checkoutSession.status === 'open') {
+						openSessionIds.push(checkoutSession.id);
+					}
+
+					if (checkoutSession.status === 'complete') {
+						paidSession = checkoutSession;
+					}
+				}
+			}
+			catch (listError) {
+				raiseStripeUnavailable(listError);
+			}
+
+			// Other open pages stay: only openCheckout's returned page is payable;
+			// a second one is left by an in-page create that threw after Stripe made
+			// it, its client_secret never sent, and Stripe expires it after 24 h.
+			if (paidSession !== undefined) {
+				return readPaidSessionIds(paidSession);
+			}
+
+			for (const openSessionId of openSessionIds) {
+				await stripeClient.checkout.sessions
+					.expire(openSessionId)
+					.catch(raiseStripeUnavailable);
+			}
+
+			return null;
 		},
 
 		async startPaidCheckout({ paymentId }) {
 			throw new Error(
 				`Stripe starts a checkout's subscription itself, not from payment`
+				+ ` ${JSON.stringify(paymentId)}`,
+			);
+		},
+
+		async refundPaidCheckout({ paymentId }) {
+			throw new Error(
+				`Stripe pays no checkout row it expired, so refunds no payment`
 				+ ` ${JSON.stringify(paymentId)}`,
 			);
 		},
@@ -186,10 +313,54 @@ export function createStripeProvider(
 
 			return providerInvoices;
 		},
+
+		// A credit note's refund lands on the charge too: one sum covers both.
+		async readRefundedCents(invoiceReference) {
+			let refundedCents = 0;
+
+			for await (const invoicePayment of stripeClient.invoicePayments.list({
+				invoice: invoiceReference,
+				status: 'paid',
+				limit: 100,
+				expand: [
+					'data.payment.charge',
+					'data.payment.payment_intent.latest_charge',
+				],
+			})) {
+				refundedCents += readPaymentCharge(invoicePayment, invoiceReference)
+					.amount_refunded;
+			}
+
+			return refundedCents;
+		},
 	};
 }
 
-/** A paid invoice's paid time is the transition's, not its creation. */
+function readPaymentCharge(
+	invoicePayment: Stripe.InvoicePayment,
+	invoiceReference: string,
+): Stripe.Charge {
+	const { payment } = invoicePayment;
+
+	const paymentCharge = payment.type === 'payment_intent'
+		&& typeof payment.payment_intent === 'object'
+		? payment.payment_intent.latest_charge
+		: payment.charge;
+
+	if (typeof paymentCharge !== 'object' || paymentCharge === null) {
+		throw new Error(`Stripe invoice payment ${JSON.stringify(invoicePayment.id)}`
+			+ ` of invoice ${JSON.stringify(invoiceReference)} has no charge`
+			+ ` to read refunds from: ${JSON.stringify(payment.type)}`);
+	}
+
+	return paymentCharge;
+}
+
+/**
+ * A paid invoice's paid time is the transition's, not its creation. Its amount
+ * is what the card paid: the part the customer's balance paid is a credit the
+ * row already received, which the total would count twice.
+ */
 function readStripeInvoice(stripeInvoice: Stripe.Invoice): ProviderInvoice {
 	if (stripeInvoice.status === null) {
 		throw new Error(
@@ -202,7 +373,7 @@ function readStripeInvoice(stripeInvoice: Stripe.Invoice): ProviderInvoice {
 	return {
 		providerReference: stripeInvoice.id,
 		status: stripeInvoice.status,
-		amount: (stripeInvoice.total / 100).toFixed(2),
+		amount: (stripeInvoice.amount_due / 100).toFixed(2),
 		currency: stripeInvoice.currency.toUpperCase(),
 		dateIssued: new Date(stripeInvoice.created * 1000),
 		datePaid: paidTime === null
@@ -339,4 +510,57 @@ function readEventSubscriptionId(stripeEvent: Stripe.Event): string {
 		provider: 'stripe',
 		reason: `event type ${JSON.stringify(stripeEvent.type)} is not handled`,
 	});
+}
+
+/** Unreachable, or Stripe's own failure: a 4xx is the request's, thrown as is. */
+function raiseStripeUnavailable(callError: unknown): never {
+	if (callError instanceof Stripe.errors.StripeConnectionError
+		|| callError instanceof Stripe.errors.StripeAPIError) {
+		throw new ProviderUnavailableError({
+			provider: 'stripe',
+			reason: callError.message,
+		});
+	}
+
+	throw callError;
+}
+
+/**
+ * A negative balance is Stripe's credit: its invoices draw on it before they
+ * charge, the first one and, past its amount, the next ones.
+ */
+async function createCreditedCustomer(
+	stripeClient: Stripe,
+	creditedCustomer: {
+		payerEmail: string;
+		creditCents: number;
+		checkoutMetadata: Record<string, string>;
+	},
+): Promise<string> {
+	const stripeCustomer = await stripeClient.customers
+		.create({
+			email: creditedCustomer.payerEmail,
+			balance: -creditedCustomer.creditCents,
+			metadata: creditedCustomer.checkoutMetadata,
+		})
+		.catch(raiseStripeUnavailable);
+
+	return stripeCustomer.id;
+}
+
+/** A subscription-mode session, once paid, names its subscription. */
+function readPaidSessionIds(
+	paidSession: Stripe.Checkout.Session,
+): ProviderSubscriptionIds {
+	const { subscription, customer } = paidSession;
+
+	if (typeof subscription !== 'string' || typeof customer !== 'string') {
+		throw new Error(
+			`Stripe checkout session ${JSON.stringify(paidSession.id)} is paid but`
+			+ ` names subscription ${JSON.stringify(subscription)} of customer`
+			+ ` ${JSON.stringify(customer)}`,
+		);
+	}
+
+	return { subscriptionId: subscription, customerId: customer };
 }

@@ -19,6 +19,10 @@ export type MollieHolding = {
 	sequence_type?: 'first';
 	/** The mandate a paid first payment set up. */
 	mandate?: string;
+	/** What a refund of the sync gave back. */
+	amount_refunded?: string;
+	/** Set, the customer's payments list the checkout's paid first payment. */
+	checkout_paid_at?: string;
 };
 
 export type MollieMandate = {
@@ -41,6 +45,16 @@ type StripeSession = {
 	session: string;
 	directus_subscription: string;
 	status: string;
+	/** Set once the session is paid, as Stripe's. */
+	subscription?: string;
+	customer?: string;
+};
+
+export type PaidStripeSession = Required<
+	Omit<StripeSession, 'status' | 'directus_subscription'>
+> & {
+	/** A table cell reads as a number: Stripe's metadata holds its string. */
+	directus_subscription: number;
 };
 
 export type ReceivedWrite = {
@@ -163,6 +177,14 @@ export async function startFakeProviders() {
 			mandateId: firstPayment.mandate,
 			paidAt: firstPayment.paid_at,
 			amount: { currency: 'EUR', value: firstPayment.amount ?? '10.00' },
+			...firstPayment.amount_refunded === undefined
+				? {}
+				: {
+					amountRefunded: {
+						currency: 'EUR',
+						value: firstPayment.amount_refunded,
+					},
+				},
 			metadata: {
 				directus_subscription: String(firstPayment.directus_subscription),
 			},
@@ -251,6 +273,7 @@ export async function startFakeProviders() {
 								resource: 'payment',
 								id: mollieHolding.payment,
 								status: 'paid',
+								createdAt: mollieHolding.paid_at,
 								paidAt: mollieHolding.paid_at,
 							}],
 					},
@@ -451,12 +474,25 @@ export async function startFakeProviders() {
 		return { code: 200, body: composeStripeSession(stripeSession) };
 	}
 
+	// The customer a credited checkout opens, carrying its negative balance.
+	function createStripeCustomer(requestBody: string | null): FakeAnswer {
+		const directusSubscription = new URLSearchParams(requestBody ?? '')
+			.get('metadata[directus_subscription]')!;
+
+		return {
+			code: 200,
+			body: { id: `cus_credit_${directusSubscription}`, object: 'customer' },
+		};
+	}
+
 	function composeStripeSession(stripeSession: StripeSession) {
 		return {
 			id: stripeSession.session,
 			object: 'checkout.session',
 			url: `https://checkout.stripe.com/c/pay/${stripeSession.session}`,
 			status: stripeSession.status,
+			subscription: stripeSession.subscription ?? null,
+			customer: stripeSession.customer ?? null,
 			metadata: { directus_subscription: stripeSession.directus_subscription },
 		};
 	}
@@ -467,6 +503,48 @@ export async function startFakeProviders() {
 		return stripeSession === undefined
 			? undefined
 			: { code: 200, body: composeStripeSession(stripeSession) };
+	}
+
+	function expireStripeSession(sessionId: string): FakeAnswer | undefined {
+		const stripeSession = stripeSessions.get(sessionId);
+
+		if (stripeSession === undefined) {
+			return undefined;
+		}
+
+		stripeSession.status = 'expired';
+
+		return { code: 200, body: composeStripeSession(stripeSession) };
+	}
+
+	// Read back on the payment, so a second refund finds it refunded.
+	function refundMolliePayment(
+		paymentId: string,
+		requestBody: string | object | null,
+	): FakeAnswer | undefined {
+		const refundedPayment = mollieHoldings.get(paymentId);
+
+		if (refundedPayment === undefined) {
+			return undefined;
+		}
+
+		const { amount: refundedAmount } = requestBody as {
+			amount: { currency: string; value: string };
+		};
+
+		refundedPayment.amount_refunded = refundedAmount.value;
+
+		return {
+			code: 201,
+			body: {
+				resource: 'refund',
+				id: `re_${paymentId}`,
+				paymentId,
+				amount: refundedAmount,
+				status: 'pending',
+				_links: {},
+			},
+		};
 	}
 
 	function answerProvider(
@@ -480,8 +558,38 @@ export async function startFakeProviders() {
 			return createMollieCheckout(checkoutMatch[1]!, requestBody);
 		}
 
+		if (requestPath === '/v1/customers' && requestMethod === 'POST') {
+			return createStripeCustomer(requestBody as string | null);
+		}
+
 		if (requestPath === '/v1/checkout/sessions' && requestMethod === 'POST') {
 			return createStripeSession(requestBody as string | null);
+		}
+
+		// The pages a next checkout expires, or finds paid, its row's among them.
+		if (requestPath === '/v1/checkout/sessions' && requestMethod === 'GET') {
+			return {
+				code: 200,
+				body: {
+					object: 'list',
+					data: [...stripeSessions.values()].map(composeStripeSession),
+					has_more: false,
+					url: '/v1/checkout/sessions',
+				},
+			};
+		}
+
+		const expireMatch = /^\/v1\/checkout\/sessions\/(\w+)\/expire$/
+			.exec(requestPath);
+
+		if (expireMatch !== null && requestMethod === 'POST') {
+			return expireStripeSession(expireMatch[1]!);
+		}
+
+		const refundMatch = /^\/v2\/payments\/(\w+)\/refunds$/.exec(requestPath);
+
+		if (refundMatch !== null && requestMethod === 'POST') {
+			return refundMolliePayment(refundMatch[1]!, requestBody);
 		}
 
 		const sessionMatch = /^\/v1\/checkout\/sessions\/(\w+)$/.exec(requestPath);
@@ -520,9 +628,54 @@ export async function startFakeProviders() {
 			);
 		}
 
-		// The invoices the bundle copies on each sync: none in these scenarios.
-		if (/^\/v2\/customers\/\w+\/payments$/.test(requestPath)) {
-			return answerMollieList('payments', []);
+		const customerPaymentsMatch = /^\/v2\/customers\/(\w+)\/payments$/
+			.exec(requestPath);
+
+		if (customerPaymentsMatch !== null) {
+			const customerId = customerPaymentsMatch[1]!;
+
+			// A holding's checkout_paid_at: the paid first payment of its checkout.
+			return answerMollieList(
+				'payments',
+				[...mollieHoldings.values()]
+					.filter((mollieHolding) => {
+						return mollieHolding.customer === customerId
+							&& mollieHolding.checkout_paid_at !== undefined;
+					})
+					.map((mollieHolding) => {
+						return {
+							resource: 'payment',
+							id: `${mollieHolding.payment}_checkout`,
+							customerId,
+							status: 'paid',
+							sequenceType: 'first',
+							amount: {
+								currency: 'EUR',
+								value: mollieHolding.amount ?? '10.00',
+							},
+							createdAt: mollieHolding.checkout_paid_at,
+							paidAt: mollieHolding.checkout_paid_at,
+							metadata: {
+								directus_subscription: String(
+									mollieHolding.directus_subscription,
+								),
+							},
+						};
+					}),
+			);
+		}
+
+		// The refunds a checkout reads off each credited invoice: none here.
+		if (requestPath === '/v1/invoice_payments') {
+			return {
+				code: 200,
+				body: {
+					object: 'list',
+					data: [],
+					has_more: false,
+					url: '/v1/invoice_payments',
+				},
+			};
 		}
 
 		if (requestPath === '/v1/invoices') {
@@ -560,6 +713,25 @@ export async function startFakeProviders() {
 				path: requestPath,
 				body: requestBody,
 			});
+		}
+
+		if (`${requestMethod} ${requestPath}`
+			=== 'GET /stats/eurofxref/eurofxref-daily.xml') {
+			providerResponse.writeHead(200, { 'Content-Type': 'text/xml' });
+
+			// Today's: a rate day older than 5 days converts no credit.
+			const rateDate = new Date()
+				.toISOString()
+				.slice(0, 10);
+
+			providerResponse.end([
+				'<?xml version="1.0" encoding="UTF-8"?>',
+				`<gesmes:Envelope><Cube><Cube time='${rateDate}'>`,
+				'<Cube currency=\'USD\' rate=\'1.25\'/>',
+				'</Cube></Cube></gesmes:Envelope>',
+			].join('\n'));
+
+			return;
 		}
 
 		const fakeAnswer = answerProvider(requestMethod, requestPath, requestBody);
@@ -628,6 +800,14 @@ export async function startFakeProviders() {
 			}
 
 			expiredSession.status = 'expired';
+		},
+		// A row seeded without a checkout gets its paid session too.
+		payStripeSession(paidSession: PaidStripeSession) {
+			stripeSessions.set(paidSession.session, {
+				...paidSession,
+				directus_subscription: String(paidSession.directus_subscription),
+				status: 'complete',
+			});
 		},
 		forgetSubscription(subscriptionId: string) {
 			forgottenSubscriptions.add(subscriptionId);

@@ -2,17 +2,25 @@ import { ForbiddenError } from '@directus/errors';
 import type { Knex } from 'knex';
 import {
 	ArchivedPlanResumeError,
+	CreditTakenResumeError,
 	NoSubscriptionToResumeError,
 	SeveralSubscriptionsToResumeError,
 } from '../errors.js';
 import { recordSubscriptionEvent } from '../events/record-subscription-event.js';
 import { findProvider } from '../providers/create-providers.js';
 import type { SubscriptionProviders } from '../providers/types.js';
-import { enqueueSync } from '../queue/sync-queue.js';
+import { enqueueSync, type SyncTarget } from '../queue/sync-queue.js';
 import {
 	findOngoingContinuation,
 	refuseResumedSubscriptionWrite,
 } from '../members/subscription-chain.js';
+import { refuseSecondRunningRow } from '../members/refuse-running-row.js';
+import {
+	expireCheckoutPage,
+	expirePendingCheckout,
+	type PendingCheckout,
+	selectPendingCheckout,
+} from '../members/expire-pending-checkout.js';
 import { listManagedSubscriptions } from './list-managed-subscriptions.js';
 
 export type OwnSubscriptionResume = {
@@ -39,6 +47,8 @@ export async function resumeOwnSubscription({
 	}
 
 	const resumedAt = new Date();
+	// Queued past the refusal's rollback: its webhook may never come.
+	const paidCheckoutSyncs: SyncTarget[] = [];
 
 	await database.transaction(async (trx) => {
 		const canceledQuery = trx('subscriptions')
@@ -54,6 +64,9 @@ export async function resumeOwnSubscription({
 				'subscriptions.status',
 				'subscriptions.current_period_end',
 				'subscriptions.provider_customer_id',
+				'subscriptions.payer',
+				'subscriptions.plan',
+				'subscriptions.exclusive_group_copy',
 				'subscription_plans.code as plan_code',
 				'subscription_plans.status as plan_status',
 			)
@@ -110,6 +123,62 @@ export async function resumeOwnSubscription({
 			});
 		}
 
+		const takingCredit = await trx('subscription_credits')
+			.select('subscription')
+			.where('credited_subscription', canceledSubscription.id)
+			.whereNull('date_applied')
+			.first();
+
+		const takingCheckout: PendingCheckout | undefined = takingCredit
+			=== undefined
+			? undefined
+			: await selectPendingCheckout(trx)
+				.where('id', takingCredit.subscription)
+				.first();
+
+		// A row a payment bound counts the credit off once its sync runs: a resume
+		// would pay twice. A pending checkout gives the credit back.
+		if (takingCredit !== undefined && takingCheckout === undefined) {
+			throw new CreditTakenResumeError({
+				takingId: takingCredit.subscription,
+				creditedId: canceledSubscription.id,
+			});
+		}
+
+		if (takingCheckout !== undefined) {
+			await expirePendingCheckout(trx, takingCheckout.id);
+		}
+
+		// Bought since the cancel, a running row of the group, or of the plan in no
+		// group, stays the only one.
+		if (canceledSubscription.payer !== null) {
+			await refuseSecondRunningRow(trx, {
+				payerId: canceledSubscription.payer,
+				planId: canceledSubscription.plan,
+				exclusiveGroupCopy: canceledSubscription.exclusive_group_copy,
+			});
+		}
+
+		// A page paid meanwhile binds the row back: its credit stays taken.
+		if (takingCheckout !== undefined) {
+			const paidResourceId = await expireCheckoutPage(
+				enabledProviders,
+				takingCheckout,
+			);
+
+			if (paidResourceId !== null) {
+				paidCheckoutSyncs.push({
+					provider: takingCheckout.provider,
+					resourceId: paidResourceId,
+				});
+
+				throw new CreditTakenResumeError({
+					takingId: takingCheckout.id,
+					creditedId: canceledSubscription.id,
+				});
+			}
+		}
+
 		const subscriptionProvider = findProvider(
 			enabledProviders,
 			canceledSubscription.provider,
@@ -147,5 +216,11 @@ export async function resumeOwnSubscription({
 			userId,
 			recordedAt: resumedAt,
 		});
+	}).catch(async (resumeError: unknown) => {
+		for (const paidCheckoutSync of paidCheckoutSyncs) {
+			await enqueueSync(database, paidCheckoutSync);
+		}
+
+		throw resumeError;
 	});
 }

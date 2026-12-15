@@ -79,6 +79,7 @@ catalog:
   '@tus/utils': 0.7.0
   '@types/async': 3.2.25
   '@types/base-64': 1.0.2
+  '@types/big.js': 7.0.0
   '@types/busboy': 1.5.4
   '@types/bytes': 3.1.5
   '@types/chroma-js': 3.1.2
@@ -138,6 +139,7 @@ catalog:
   axios: 1.18.1
   axios-cache-interceptor: 1.12.1
   base-64: 1.0.0
+  big.js: 7.0.1
   boxen: 8.0.1
   busboy: 1.6.0
   bytes: 3.1.2

@@ -6,13 +6,22 @@ export type SubscriptionEventSource =
 	| 'provider_missing'
 	| 'user_deleted'
 	| 'plan_archived'
-	| 'webhook_unreadable';
+	| 'webhook_unreadable'
+	| 'credit_applied';
 
 export type SubscriptionEvent = {
 	subscriptionId: number;
 	status: string;
+	currentPeriodStart?: Date | number | string | null;
 	currentPeriodEnd: Date | number | string | null;
 	cancelAtPeriodEnd: boolean;
+	/** A `credit_applied` event's share of the credit, as "4.95". */
+	amount?: string;
+	/**
+	 * A converted `credit_applied` event's stored ECB rate of the sold currency:
+	 * its day's rates give the conversion.
+	 */
+	exchangeRateId?: number;
 	source: SubscriptionEventSource;
 	userId: string | null;
 	recordedAt: Date;
@@ -31,6 +40,16 @@ export async function recordSubscriptionEvent(
 		source: subscriptionEvent.source,
 		user: subscriptionEvent.userId,
 		date_created: subscriptionEvent.recordedAt,
+		// Written only when given: a write that knows no period start leaves it.
+		...subscriptionEvent.currentPeriodStart === undefined
+			? {}
+			: { current_period_start: subscriptionEvent.currentPeriodStart },
+		...subscriptionEvent.amount === undefined
+			? {}
+			: { amount: subscriptionEvent.amount },
+		...subscriptionEvent.exchangeRateId === undefined
+			? {}
+			: { exchange_rate: subscriptionEvent.exchangeRateId },
 	});
 }
 
