@@ -317,22 +317,40 @@ jobs:
 
       - name: Start tunnel
         run: |
-          curl -sL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
+          curl -fsSL --retry 3 https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
             -o /tmp/cf
           chmod +x /tmp/cf
           # Straight to Directus (8055); it 502s until Directus is up a step later. No
           # hand-rolled proxy in front — a real HTTP server avoids the tunnel 530s a
           # fragile proxy caused.
-          /tmp/cf tunnel --no-autoupdate --url http://localhost:8055 > /tmp/cf.log 2>&1 &
+          # trycloudflare rate-limits quick tunnels ("status 429: Tunnelstore
+          # request failed") and cloudflared then exits: start it again after a
+          # growing wait, 5 tries 30/60/90/120 s apart: about 5 min when each
+          # try exits at once, 10 min when each hangs 60 s with no URL.
+          URL=
+          for tunnel_try in 1 2 3 4 5; do
+            /tmp/cf tunnel --no-autoupdate --url http://localhost:8055 \
+              > /tmp/cf.log 2>&1 &
+            tunnel_pid=$!
 
-          for _ in $(seq 1 30); do
-            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf.log | head -1)
+            for _ in $(seq 1 30); do
+              URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf.log | head -1)
+              [ -n "$URL" ] && break
+              kill -0 "$tunnel_pid" 2>/dev/null || break
+              sleep 2
+            done
+
             [ -n "$URL" ] && break
-            sleep 2
+
+            echo "::warning::cloudflared try $tunnel_try gave no URL"
+            cat /tmp/cf.log
+            kill "$tunnel_pid" 2>/dev/null || true
+            wait "$tunnel_pid" 2>/dev/null || true
+            [ "$tunnel_try" -lt 5 ] && sleep $((30 * tunnel_try))
           done
 
-          if [ -z "${URL:-}" ]; then
-            echo "cloudflared did not produce a URL"; cat /tmp/cf.log; exit 1
+          if [ -z "$URL" ]; then
+            echo "cloudflared did not produce a URL after 5 tries"; exit 1
           fi
 
           echo "URL=$URL" >> "$GITHUB_ENV"
