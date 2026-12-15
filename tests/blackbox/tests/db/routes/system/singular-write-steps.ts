@@ -8,7 +8,11 @@ import {
 	responseCellOf,
 } from '@common/cucumber';
 import vendors, { type Vendor } from '@common/get-dbs-to-test';
-import { expectMailsSent, type SentMailCell } from '@common/mail-steps';
+import {
+	expectMailsSent,
+	type MailReader,
+	type SentMailCell,
+} from '@common/mail-steps';
 import {
 	defineStatementCountsStep,
 	instanceUrlForFeature,
@@ -67,6 +71,12 @@ type SentTo = {
 type FeatureHooks = {
 	beforeFeature?: (vendor: Vendor) => Promise<void>;
 	afterFeature?: (vendor: Vendor) => Promise<void>;
+	/** The value a `<name>` stands for in every scenario of the feature */
+	presetKeysByName?: Record<string, string>;
+	/** The instance the requests go to, in place of the shared one */
+	instanceUrlOf?: (vendor: Vendor) => () => string;
+	/** Where `these mails were sent` reads, in place of mailpit */
+	mailReader?: MailReader;
 };
 
 const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
@@ -101,14 +111,15 @@ export function defineSingularWriteFeature(
 		}
 
 		// After the feature's own hooks, so the instance boots on what they seeded.
-		const instanceUrl = instanceUrlForFeature(feature, vendor);
+		const instanceUrl = featureHooks.instanceUrlOf?.(vendor)
+			?? instanceUrlForFeature(feature, vendor);
 
 		defineFeature(feature, (scenario) => {
 			for (const { title } of feature.scenarios) {
 				scenario(title, ({ given, then, and }) => {
 					const scenarioKeys: ScenarioKeys = {
 						run: randomUUID(),
-						keysByName: {},
+						keysByName: { ...featureHooks.presetKeysByName },
 					};
 
 					const receivedResponses: Response[] = [];
@@ -153,7 +164,7 @@ export function defineSingularWriteFeature(
 										withKeys(mail, scenarioKeys),
 									) as SentMailCell,
 								};
-							}));
+							}), featureHooks.mailReader);
 						},
 					);
 

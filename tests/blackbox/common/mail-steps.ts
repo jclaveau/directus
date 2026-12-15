@@ -9,6 +9,14 @@ export type SentMailCell = {
 	text?: string;
 };
 
+/** Where a feature reads the mails its instance sent */
+export type MailReader = {
+	readMailsTo: (address: string) => Promise<SentMailCell[]>;
+	/** How long a mail may take to reach the reader */
+	deliveryTimeoutMs: number;
+	pollIntervalMs: number;
+};
+
 type MailpitSearch = {
 	messages: { ID: string; Subject: string }[];
 };
@@ -57,6 +65,12 @@ export async function readMailsTo(address: string): Promise<SentMailCell[]> {
 	return readMails.reverse();
 }
 
+export const MAILPIT_READER: MailReader = {
+	readMailsTo,
+	deliveryTimeoutMs: 10_000,
+	pollIntervalMs: 250,
+};
+
 /**
  * `And these mails were sent:` — each row's address got a mail with the
  * row's subject, its text equal to the row's `text` when the row gives one,
@@ -64,9 +78,13 @@ export async function readMailsTo(address: string): Promise<SentMailCell[]> {
  */
 export async function expectMailsSent(
 	sentMails: { to: string; mail: SentMailCell }[],
+	mailReader = MAILPIT_READER,
 ) {
 	for (const { to, mail } of sentMails) {
-		await expect.poll(() => readMailsTo(to), { timeout: 10_000, interval: 250 })
+		await expect.poll(() => mailReader.readMailsTo(to), {
+			timeout: mailReader.deliveryTimeoutMs,
+			interval: mailReader.pollIntervalMs,
+		})
 			.toContainEqual(mail.text === undefined
 				? expect.objectContaining({ subject: mail.subject })
 				: {

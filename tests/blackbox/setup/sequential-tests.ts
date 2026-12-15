@@ -1,5 +1,10 @@
+export type BlackboxProject = 'db' | 'common' | 'gmail';
+
 // Tests will run sequentially according to this list
-export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> = {
+export const sequentialTestsList: Record<
+	BlackboxProject,
+	SequentialTestsList
+> = {
 	common: {
 		before: ['/common/common.test.ts'],
 		firstShardOnly: [],
@@ -222,10 +227,17 @@ export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> =
 			// '/common/common.test.ts',
 		],
 	},
+	// The admin `common.test.ts` creates signs every request of the gmail job.
+	gmail: {
+		before: ['/common/common.test.ts'],
+		firstShardOnly: [],
+		after: [],
+		only: [],
+	},
 };
 
 // The `after` entries, chains unwrapped, in the order they are declared.
-export function flatAfterList(project: 'db' | 'common'): string[] {
+export function flatAfterList(project: BlackboxProject): string[] {
 	return sequentialTestsList[project].after.flat();
 }
 
@@ -240,7 +252,7 @@ export function flatAfterList(project: 'db' | 'common'): string[] {
  */
 export function getReversedTestIndex(
 	testFilePath: string,
-	project: 'db' | 'common',
+	project: BlackboxProject,
 	shardBeforeFiles: string[],
 	shardAfterFiles: string[],
 ) {

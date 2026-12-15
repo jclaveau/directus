@@ -37,6 +37,7 @@
 		"get-port": "7.2.0",
 		"globby": "16.2.2",
 		"graphql-ws": "6.2.0",
+		"imapflow": "catalog:",
 		"ioredis": "catalog:",
 		"istanbul-lib-coverage": "3.2.2",
 		"istanbul-lib-report": "3.0.1",

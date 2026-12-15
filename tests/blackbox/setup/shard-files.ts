@@ -1,5 +1,9 @@
 import fs from 'node:fs';
-import { flatAfterList, sequentialTestsList } from './sequential-tests';
+import {
+	type BlackboxProject,
+	flatAfterList,
+	sequentialTestsList,
+} from './sequential-tests';
 
 // The `maxWorkers` of the vitest config: how many middle files a shard runs at
 // once.
@@ -8,8 +12,6 @@ export const MAX_WORKERS = 5;
 // How many of those a 4-vCPU runner actually carries: the middle phases of the
 // postgres run of 2026-10-01 spent 3.2-4.9 times their wall clock in files.
 const MIDDLE_PARALLELISM = 3.5;
-
-type Project = 'db' | 'common';
 
 // Measured per-file wall clock (ms; the `after` chain re-measured over the
 // postgres run of 2026-10-01) for every file that takes more than a few
@@ -398,7 +400,7 @@ function packIntoBuckets(
  */
 export function filesForShard(
 	files: string[],
-	project: Project,
+	project: BlackboxProject,
 	index: number,
 	count: number,
 ): string[] {

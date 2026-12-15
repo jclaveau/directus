@@ -1,4 +1,4 @@
-import config, { getUrl, paths } from '@common/config';
+import { getUrl } from '@common/config';
 import {
 	parseGherkinTable,
 	type ParsedFeature,
@@ -6,13 +6,9 @@ import {
 } from '@common/cucumber';
 import type { Vendor } from '@common/get-dbs-to-test';
 import { USER } from '@common/variables';
-import { awaitDirectusConnection } from '@utils/await-connection';
-import { stopSpawnedInstance } from '@utils/stop-spawned-instance';
-import { type ChildProcess, spawn } from 'child_process';
-import { freePortOfWorker } from '@utils/free-port-of-worker';
-import { cloneDeep } from 'lodash-es';
+import { startOwnInstance } from '@utils/start-own-instance';
 import request, { type Response } from 'supertest';
-import { afterAll, beforeAll, expect } from 'vitest';
+import { expect } from 'vitest';
 
 type AuditedStatement = { stmt: string; count?: number };
 
@@ -54,32 +50,7 @@ export function startAuditedInstance(vendor: Vendor) {
 		return () => getUrl(vendor);
 	}
 
-	const env = cloneDeep(config.envs);
-	let auditedInstance: ChildProcess;
-
-	beforeAll(async () => {
-		const port = await freePortOfWorker();
-		env[vendor].PORT = String(port);
-		env[vendor]['PUBLIC_URL'] = getUrl(vendor, env);
-		Object.assign(env[vendor], QUERY_AUDIT_ENV);
-
-		// Its output is not read, so it is not piped: a full pipe stalls the
-		// instance's synchronous log writes, and every request with them.
-		auditedInstance = spawn('node', [paths.cli, 'start'], {
-			cwd: paths.cwd,
-			stdio: 'ignore',
-			env: env[vendor],
-		});
-
-		await awaitDirectusConnection(port);
-		await sendWarmUpRequest(getUrl(vendor, env));
-	}, 60_000);
-
-	afterAll(() => {
-		return stopSpawnedInstance(auditedInstance);
-	}, 60_000);
-
-	return () => getUrl(vendor, env);
+	return startOwnInstance(vendor, QUERY_AUDIT_ENV, sendWarmUpRequest);
 }
 
 function countsStatements(feature: ParsedFeature) {
