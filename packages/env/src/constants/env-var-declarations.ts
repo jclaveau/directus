@@ -643,6 +643,8 @@ export const ENV_VAR_PATTERN_DECLARATIONS = {
 	'AUTH_*_SYNC_USER_INFO': { type: 'boolean' },
 	'AUTH_*_ICON': { type: 'string' },
 	'AUTH_*_LABEL': { type: 'string' },
+	// 225 B: the mail servers whose addresses the provider's login may prove.
+	'AUTH_*_MAIL_SERVERS': { type: 'string[]' },
 	'AUTH_*_PARAMS': { type: 'json' },
 	'AUTH_*_ISSUER_URL': { type: 'string' },
 	'AUTH_*_ISSUER_DISCOVERY_MUST_SUCCEED': { type: 'boolean' },

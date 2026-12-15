@@ -893,7 +893,10 @@ register_with: 'Register with {provider}'
 link_identity_with: 'Link {provider}'
 add_email_identity: Add an Email
 set_primary_identity: Make Primary
-verify_identity: Verify
+verify_address: Verify Address
+verify_address_title: 'Verify {address}'
+send_verification_mail: Send a Verification Mail
+verify_with: 'Verify with {provider}'
 no_email_address: No email address
 email_required_title: This account has no email address left
 email_required_copy: >-

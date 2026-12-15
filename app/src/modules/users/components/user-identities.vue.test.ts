@@ -21,6 +21,7 @@ vi.mock('@/utils/notify', () => {
 import api from '@/api';
 import VButton from '@/components/v-button.vue';
 import VChip from '@/components/v-chip.vue';
+import VDivider from '@/components/v-divider.vue';
 import VIcon from '@/components/v-icon/v-icon.vue';
 import VInput from '@/components/v-input.vue';
 import { useUserStore } from '@/stores/user';
@@ -71,9 +72,20 @@ async function mountIdentities(
 			components: {
 				VButton,
 				VChip,
+				VDivider,
 				VIcon,
 				VInput,
 				VNotice: { template: '<div class="v-notice"><slot /></div>' },
+				VDialog: {
+					props: ['modelValue'],
+					template: '<div v-if="modelValue" class="v-dialog"><slot /></div>',
+				},
+				VCard: { template: '<div class="v-card"><slot /></div>' },
+				VCardTitle: { template: '<div class="v-card-title"><slot /></div>' },
+				VCardText: { template: '<div class="v-card-text"><slot /></div>' },
+				VCardActions: {
+					template: '<div class="v-card-actions"><slot /></div>',
+				},
 			},
 			stubs: { VProgressCircular: true },
 		},
@@ -450,24 +462,90 @@ describe('linking a provider', () => {
 	});
 });
 
-describe('verifying an address (ruling 7 A)', () => {
+describe('verifying an address (ruling 7 A, 225 B)', () => {
 	test('only an unverified address has the button', async () => {
 		const { wrapper } = await mountIdentities([]);
 
 		expect(wrapper.find('[data-email="work-email"] .verify').exists())
 			.toBe(false);
 
-		expect(wrapper.find('[data-email="typed-email"] .verify').exists())
-			.toBe(true);
+		expect(wrapper.find('[data-email="typed-email"] .verify').text())
+			.toBe('Verify Address');
 	});
 
-	test('the button mails the address its link', async () => {
-		vi.mocked(api.post).mockResolvedValue({});
+	test('the button opens the dialog, asking the address\'s providers', async () => {
 		const { wrapper } = await mountIdentities([]);
+		vi.mocked(api.get).mockResolvedValueOnce({ data: { data: [] } });
 
 		await wrapper.find('[data-email="typed-email"] .verify button')
 			.trigger('click');
 
+		await flushPromises();
+
+		expect(api.get).toHaveBeenLastCalledWith('/users/me/email-providers', {
+			params: { address: 'ada@gmail.com' },
+		});
+
+		expect(wrapper.find('.verification .v-card-title').text())
+			.toBe('Verify ada@gmail.com');
+
+		expect(wrapper.find('.verification-or').exists()).toBe(false);
+		expect(api.post).not.toHaveBeenCalled();
+	});
+
+	test('offers the linking providers hosting the address\'s mail', async () => {
+		const { wrapper } = await mountIdentities([
+			{ name: 'google', protocol: 'openid', label: 'Google', icon: 'google' },
+			{ name: 'github', protocol: 'oauth2' },
+			{ name: 'ldap', protocol: 'ldap' },
+		]);
+
+		vi.mocked(api.get).mockResolvedValueOnce({
+			data: { data: ['google', 'ldap'] },
+		});
+
+		await wrapper.find('[data-email="typed-email"] .verify button')
+			.trigger('click');
+
+		await flushPromises();
+
+		expect(wrapper.find('.verification-or').text()).toBe('Or');
+
+		expect(wrapper.findAll('.verify-with-provider a')
+			.map((providerButton) => providerButton.attributes('href')))
+			.toEqual([
+				'http://localhost:3000/users/me/identities/google'
+				+ '?redirect=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Fusers%2Fme',
+			]);
+
+		expect(wrapper.find('.verify-with-provider .content').text())
+			.toContain('Verify with Google');
+	});
+
+	test('a refused provider read shows the api error, the mail stays', async () => {
+		const readError = new Error('Service unavailable');
+		const { wrapper } = await mountIdentities([]);
+		vi.mocked(api.get).mockRejectedValueOnce(readError);
+
+		await wrapper.find('[data-email="typed-email"] .verify button')
+			.trigger('click');
+
+		await flushPromises();
+
+		expect(unexpectedError).toHaveBeenCalledWith(readError);
+		expect(wrapper.find('.send-verification').exists()).toBe(true);
+	});
+
+	test('the dialog mails the address its link and closes', async () => {
+		vi.mocked(api.post).mockResolvedValue({});
+		const { wrapper } = await mountIdentities([]);
+		vi.mocked(api.get).mockResolvedValueOnce({ data: { data: [] } });
+
+		await wrapper.find('[data-email="typed-email"] .verify button')
+			.trigger('click');
+
+		await flushPromises();
+		await wrapper.find('.send-verification button').trigger('click');
 		await flushPromises();
 
 		expect(api.post).toHaveBeenCalledWith('/users/me/emails', {
@@ -477,20 +555,39 @@ describe('verifying an address (ruling 7 A)', () => {
 		expect(notify).toHaveBeenCalledWith({
 			title: 'A verification mail was sent to ada@gmail.com',
 		});
+
+		expect(wrapper.find('.verification').exists()).toBe(false);
+	});
+
+	test('cancel closes the dialog', async () => {
+		const { wrapper } = await mountIdentities([]);
+		vi.mocked(api.get).mockResolvedValueOnce({ data: { data: [] } });
+
+		await wrapper.find('[data-email="typed-email"] .verify button')
+			.trigger('click');
+
+		await flushPromises();
+		await wrapper.find('.verification .v-card-actions button').trigger('click');
+
+		expect(wrapper.find('.verification').exists()).toBe(false);
 	});
 
 	test('a refused verification shows the api error', async () => {
 		const verifyError = new Error('Too many requests');
 		vi.mocked(api.post).mockRejectedValue(verifyError);
 		const { wrapper } = await mountIdentities([]);
+		vi.mocked(api.get).mockResolvedValueOnce({ data: { data: [] } });
 
 		await wrapper.find('[data-email="typed-email"] .verify button')
 			.trigger('click');
 
 		await flushPromises();
+		await wrapper.find('.send-verification button').trigger('click');
+		await flushPromises();
 
 		expect(unexpectedError).toHaveBeenCalledWith(verifyError);
 		expect(notify).not.toHaveBeenCalled();
+		expect(wrapper.find('.verification').exists()).toBe(true);
 	});
 });
 

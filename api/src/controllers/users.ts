@@ -26,6 +26,7 @@ import { UserEmailsService } from '../services/user-emails.js';
 import { UserIdentitiesService } from '../services/user-identities.js';
 import { UsersService } from '../services/users.js';
 import { findAuthProtocol } from '../auth/protocol-registry.js';
+import { listMailHostingProviders } from '../auth/utils/mail-domain.js';
 import asyncHandler from '../utils/async-handler.js';
 import { getAuthProviders } from '../utils/get-auth-providers.js';
 import { mutationBatchingFromQuery } from '../utils/mutation-batching-from-query.js';
@@ -346,6 +347,30 @@ router.post(
 			verification_url ?? null,
 		);
 
+		return next();
+	}),
+	respond,
+);
+
+const mailHostingQuerySchema = Joi.object<{ address: string }>({
+	address: Joi.string().email()
+		.required(),
+});
+
+/** 225 B: the providers whose login may prove the address, by its mail servers */
+router.get(
+	'/me/email-providers',
+	asyncHandler(async (req, res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
+		}
+
+		const { address } = validateBody(
+			mailHostingQuerySchema,
+			{ address: req.query['address'] },
+		);
+
+		res.locals['payload'] = { data: await listMailHostingProviders(address) };
 		return next();
 	}),
 	respond,

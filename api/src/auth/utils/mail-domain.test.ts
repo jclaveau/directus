@@ -1,7 +1,7 @@
 import { InvalidPayloadError, ServiceUnavailableError } from '@directus/errors';
 import { resolveMx } from 'node:dns/promises';
-import { afterEach, expect, test, vi } from 'vitest';
-import { refuseUnmailableDomain } from './mail-domain.js';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { listMailHostingProviders, refuseUnmailableDomain } from './mail-domain.js';
 
 const mockedEnv = vi.hoisted(() => {
 	return {
@@ -16,6 +16,18 @@ vi.mock('@directus/env', () => {
 });
 
 vi.mock('node:dns/promises', () => ({ resolveMx: vi.fn() }));
+
+vi.mock('../../utils/get-auth-providers.js', () => {
+	return {
+		getAuthProviders: () => {
+			return [
+				{ name: 'google', protocol: 'openid' },
+				{ name: 'microsoft', protocol: 'openid' },
+				{ name: 'github', protocol: 'oauth2' },
+			];
+		},
+	};
+});
 
 afterEach(() => {
 	mockedEnv.current = {};
@@ -94,4 +106,78 @@ test.each([
 	await expect(refuseUnmailableDomain('ann@example.com')).rejects.toStrictEqual(
 		new ServiceUnavailableError({ service: 'dns', reason }),
 	);
+});
+
+describe('the providers hosting an address\'s mail (225 B)', () => {
+	test('lists the providers one of whose servers hosts the domain', async () => {
+		mockedEnv.current = {
+			AUTH_GOOGLE_MAIL_SERVERS: ['google.com'],
+			AUTH_MICROSOFT_MAIL_SERVERS: ['outlook.com'],
+		};
+
+		vi.mocked(resolveMx).mockResolvedValueOnce([
+			{ exchange: 'ASPMX.L.Google.com.', priority: 1 },
+			{ exchange: 'alt1.aspmx.l.google.com', priority: 5 },
+		]);
+
+		await expect(listMailHostingProviders('ada@school.fr'))
+			.resolves.toStrictEqual(['google']);
+
+		expect(vi.mocked(resolveMx).mock.calls).toStrictEqual([['school.fr']]);
+	});
+
+	test('takes a server named as the MX itself', async () => {
+		mockedEnv.current = { AUTH_MICROSOFT_MAIL_SERVERS: ['Outlook.com'] };
+
+		vi.mocked(resolveMx).mockResolvedValueOnce([
+			{ exchange: 'outlook.com', priority: 1 },
+		]);
+
+		await expect(listMailHostingProviders('ada@outlook.com'))
+			.resolves.toStrictEqual(['microsoft']);
+	});
+
+	test('takes no server that only ends like the MX', async () => {
+		mockedEnv.current = { AUTH_GOOGLE_MAIL_SERVERS: ['google.com'] };
+
+		vi.mocked(resolveMx).mockResolvedValueOnce([
+			{ exchange: 'mx.notgoogle.com', priority: 1 },
+		]);
+
+		await expect(listMailHostingProviders('ada@notgoogle.com'))
+			.resolves.toStrictEqual([]);
+	});
+
+	test('lists none for a domain without mail servers', async () => {
+		mockedEnv.current = { AUTH_GOOGLE_MAIL_SERVERS: ['google.com'] };
+
+		vi.mocked(resolveMx).mockRejectedValueOnce(
+			Object.assign(new Error('queryMx ENOTFOUND'), { code: 'ENOTFOUND' }),
+		);
+
+		await expect(listMailHostingProviders('ada@gmail.fr'))
+			.resolves.toStrictEqual([]);
+	});
+
+	test('asks the DNS nothing when no provider names its servers', async () => {
+		await expect(listMailHostingProviders('ada@gmail.com'))
+			.resolves.toStrictEqual([]);
+
+		expect(resolveMx).not.toHaveBeenCalled();
+	});
+
+	test('refuses to guess when the DNS fails', async () => {
+		mockedEnv.current = { AUTH_GOOGLE_MAIL_SERVERS: ['google.com'] };
+
+		vi.mocked(resolveMx).mockRejectedValueOnce(
+			Object.assign(new Error('queryMx ETIMEOUT'), { code: 'ETIMEOUT' }),
+		);
+
+		await expect(listMailHostingProviders('ada@gmail.com')).rejects.toStrictEqual(
+			new ServiceUnavailableError({
+				service: 'dns',
+				reason: 'Could not check that "gmail.com" receives mail: "ETIMEOUT"',
+			}),
+		);
+	});
 });

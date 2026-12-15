@@ -48,6 +48,8 @@ const userEmails = ref<ShownEmail[]>([]);
 const userIdentities = ref<ShownIdentity[]>([]);
 const removingRow = ref(false);
 const verifyingEmailId = ref<string | null>(null);
+const emailToVerify = ref<ShownEmail | null>(null);
+const mailHostingProviders = ref<string[]>([]);
 const pendingRemoval = ref<PendingRemoval | null>(null);
 const typedConfirmation = ref<string | null>(null);
 const ldapLinkProvider = ref<string | null>(null);
@@ -109,6 +111,14 @@ const linkingProviders = computed(() => {
 				link: linkUrl.toString(),
 			};
 		});
+});
+
+// 225 B: the linking providers hosting the address's mail, whose login may
+// prove it
+const provingProviders = computed(() => {
+	return linkingProviders.value.filter(({ name }) => {
+		return mailHostingProviders.value.includes(name);
+	});
 });
 
 // Point 17.1 A: an LDAP identity links through a form, not a redirect
@@ -220,11 +230,31 @@ async function mailVerification(address: string | null) {
 	notify({ title: t('verification_mail_sent', { address }) });
 }
 
+async function openVerification(shownEmail: ShownEmail) {
+	emailToVerify.value = shownEmail;
+	mailHostingProviders.value = [];
+
+	try {
+		const response = await api.get('/users/me/email-providers', {
+			params: { address: shownEmail.address },
+		});
+
+		// A dialog closed or reopened meanwhile shows another address
+		if (emailToVerify.value === shownEmail) {
+			mailHostingProviders.value = response.data.data;
+		}
+	}
+	catch (error) {
+		unexpectedError(error);
+	}
+}
+
 async function requestVerification({ id, address }: ShownEmail) {
 	verifyingEmailId.value = id;
 
 	try {
 		await mailVerification(address);
+		emailToVerify.value = null;
 	}
 	catch (error) {
 		unexpectedError(error);
@@ -323,10 +353,9 @@ async function addEmail() {
 					class="verify"
 					x-small
 					secondary
-					:loading="verifyingEmailId === emailRow.id"
-					@click="requestVerification(emailRow)"
+					@click="openVerification(emailRow)"
 				>
-					{{ t('verify_identity') }}
+					{{ t('verify_address') }}
 				</v-button>
 				<v-button
 					v-if="emailRow.verified && emailRow.address !== primaryAddress"
@@ -371,6 +400,49 @@ async function addEmail() {
 				@remove="askIdentityRemoval(userIdentity)"
 			/>
 		</div>
+
+		<v-dialog
+			:model-value="emailToVerify !== null"
+			@update:model-value="emailToVerify = null"
+			@esc="emailToVerify = null"
+		>
+			<v-card v-if="emailToVerify" class="verification">
+				<v-card-title>
+					{{ t('verify_address_title', { address: emailToVerify.address }) }}
+				</v-card-title>
+				<v-card-text>
+					<v-button
+						class="send-verification"
+						secondary
+						full-width
+						:loading="verifyingEmailId === emailToVerify.id"
+						@click="requestVerification(emailToVerify)"
+					>
+						<v-icon name="alternate_email" left small />
+						{{ t('send_verification_mail') }}
+					</v-button>
+					<template v-if="provingProviders.length > 0">
+						<v-divider class="verification-or">{{ t('or') }}</v-divider>
+						<v-button
+							v-for="provider in provingProviders"
+							:key="provider.name"
+							class="verify-with-provider"
+							:href="provider.link"
+							secondary
+							full-width
+						>
+							<v-icon :name="provider.icon" left small />
+							{{ t('verify_with', { provider: provider.label }) }}
+						</v-button>
+					</template>
+				</v-card-text>
+				<v-card-actions>
+					<v-button secondary @click="emailToVerify = null">
+						{{ t('cancel') }}
+					</v-button>
+				</v-card-actions>
+			</v-card>
+		</v-dialog>
 
 		<div v-if="pendingRemoval" class="remove-confirm">
 			<p>
@@ -514,6 +586,12 @@ async function addEmail() {
 	p {
 		inline-size: 100%;
 	}
+}
+
+.verification .v-card-text {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
 }
 
 .linking-providers {

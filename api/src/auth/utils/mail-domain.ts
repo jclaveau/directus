@@ -2,6 +2,7 @@ import { useEnv } from '@directus/env';
 import { InvalidPayloadError, ServiceUnavailableError } from '@directus/errors';
 import { resolveMx } from 'node:dns/promises';
 import { domainToASCII } from 'node:url';
+import { getAuthProviders } from '../../utils/get-auth-providers.js';
 
 /** The DNS answers telling the domain, or its MX record, does not exist */
 const NO_RECORD_CODES = ['ENOTFOUND', 'ENODATA'];
@@ -20,7 +21,7 @@ export async function refuseUnmailableDomain(address: string): Promise<void> {
 		return;
 	}
 
-	const mailDomain = address.slice(address.lastIndexOf('@') + 1);
+	const mailDomain = domainOf(address);
 
 	if (!await receivesMail(mailDomain)) {
 		throw new InvalidPayloadError({
@@ -29,17 +30,70 @@ export async function refuseUnmailableDomain(address: string): Promise<void> {
 	}
 }
 
-async function receivesMail(mailDomain: string): Promise<boolean> {
-	try {
-		const mailServers = await resolveMx(domainToASCII(mailDomain));
+/**
+ * 225 B: the providers whose `AUTH_<P>_MAIL_SERVERS` holds a mail server of
+ * the address's domain, itself or a parent of it: `google.com` takes the
+ * `aspmx.l.google.com` a Workspace domain lists, so its login may prove it.
+ *
+ * `ada@school.fr`, MX `aspmx.l.google.com`, `AUTH_GOOGLE_MAIL_SERVERS=google.com`
+ * → `['google']`
+ *
+ * @throws ServiceUnavailableError when the DNS server doesn't answer
+ */
+export async function listMailHostingProviders(
+	address: string,
+): Promise<string[]> {
+	const env = useEnv();
 
-		return mailServers.some(({ exchange }) => {
-			return exchange !== '' && exchange !== '.';
-		});
+	const serversByProvider = getAuthProviders().map(({ name }) => {
+		const hostedServers = env[`AUTH_${name.toUpperCase()}_MAIL_SERVERS`];
+
+		return {
+			providerName: name,
+			hostedServers: (hostedServers ?? []) as string[],
+		};
+	});
+
+	if (serversByProvider.every(({ hostedServers }) => hostedServers.length === 0)) {
+		return [];
+	}
+
+	const mailServers = await readMailServers(domainOf(address));
+
+	return serversByProvider
+		.filter(({ hostedServers }) => {
+			return mailServers.some((mailServer) => {
+				return hostedServers.some((hostedServer) => {
+					const serverSuffix = hostedServer.toLowerCase();
+
+					return mailServer === serverSuffix
+						|| mailServer.endsWith(`.${serverSuffix}`);
+				});
+			});
+		})
+		.map(({ providerName }) => providerName);
+}
+
+function domainOf(address: string): string {
+	return address.slice(address.lastIndexOf('@') + 1);
+}
+
+async function receivesMail(mailDomain: string): Promise<boolean> {
+	return (await readMailServers(mailDomain)).length > 0;
+}
+
+/** The lowercase hosts of the domain's MX records, none for a null MX */
+async function readMailServers(mailDomain: string): Promise<string[]> {
+	try {
+		const mxRecords = await resolveMx(domainToASCII(mailDomain));
+
+		return mxRecords
+			.map(({ exchange }) => exchange.toLowerCase().replace(/\.$/, ''))
+			.filter((exchange) => exchange !== '');
 	}
 	catch (error: any) {
 		if (NO_RECORD_CODES.includes(error.code)) {
-			return false;
+			return [];
 		}
 
 		throw new ServiceUnavailableError({

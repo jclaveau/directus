@@ -110,6 +110,16 @@ vi.mock('../auth/utils/reauthentication.js', () => {
 
 vi.mock('../middleware/respond.js', () => ({ respond: vi.fn() }));
 
+const listMailHostingProviders = vi.fn();
+
+vi.mock('../auth/utils/mail-domain.js', () => {
+	return {
+		listMailHostingProviders: (address: string) => {
+			return listMailHostingProviders(address);
+		},
+	};
+});
+
 vi.mock('../middleware/rate-limiter-auth.js', () => ({ default: vi.fn() }));
 
 vi.mock('../middleware/rate-limiter-registration.js', () => {
@@ -612,6 +622,79 @@ describe('users controller POST /me/emails (179.1 A)', () => {
 
 		expect(next.mock.calls).toStrictEqual([[new InvalidCredentialsError()]]);
 		expect(mailAddressVerification).not.toHaveBeenCalled();
+	});
+});
+
+describe('users controller GET /me/email-providers (225 B)', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	test('lists the providers hosting the address\'s mail', async () => {
+		listMailHostingProviders.mockResolvedValueOnce(['google']);
+		const next = vi.fn();
+		const response = { locals: {} };
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/email-providers';
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				query: { address: 'ada@school.fr' },
+			} as any,
+			response as any,
+			next,
+		);
+
+		expect(listMailHostingProviders.mock.calls).toStrictEqual([
+			['ada@school.fr'],
+		]);
+
+		expect(response.locals).toStrictEqual({ payload: { data: ['google'] } });
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	test('refuses a query without an address', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/email-providers';
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{ accountability: { user: 'u-1' }, query: {} } as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidPayloadError({
+			reason: '"address" is required',
+		})]]);
+
+		expect(listMailHostingProviders).not.toHaveBeenCalled();
+	});
+
+	test('refuses a request without a session user', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/me/email-providers';
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[0]!.handle(
+			{
+				accountability: { user: null },
+				query: { address: 'ada@school.fr' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidCredentialsError()]]);
+		expect(listMailHostingProviders).not.toHaveBeenCalled();
 	});
 });
 
