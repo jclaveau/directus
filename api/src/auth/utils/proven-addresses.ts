@@ -5,7 +5,10 @@ import { useLogger } from '../../logger/index.js';
 import { recordAuthEvents } from '../../services/auth-events.js';
 import { ItemsService } from '../../services/items.js';
 import { MailService } from '../../services/mail/index.js';
-import { readMailLanguage } from '../../services/mail/language.js';
+import {
+	readMailLanguage,
+	readTemplateLanguage,
+} from '../../services/mail/language.js';
 import { NotificationsService } from '../../services/notifications.js';
 import { systemEmailsService } from '../../services/user-emails.js';
 import { systemIdentitiesService } from '../../services/user-identities.js';
@@ -202,7 +205,11 @@ export async function mailLinkedIdentity(
 	}
 
 	const providerLabel = toProviderLabel(linkedIdentity.provider);
-	const mailLanguage = await readMailLanguage(context.knex, userId);
+
+	const mailLanguage = await readTemplateLanguage(
+		'identity-linked',
+		await readMailLanguage(context.knex, userId),
+	);
 
 	new MailService({ ...context, accountability: null })
 		.send({

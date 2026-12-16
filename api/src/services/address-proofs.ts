@@ -40,7 +40,7 @@ import { Url } from '../utils/url.js';
 import { AUTH_EVENTS_COLLECTION, recordAuthEvents } from './auth-events.js';
 import { AuthenticationService } from './authentication.js';
 import { MailService } from './mail/index.js';
-import { readMailLanguage } from './mail/language.js';
+import { readMailLanguage, readTemplateLanguage } from './mail/language.js';
 import {
 	AddressVerifiedOnThisAccountError,
 	AddressVerifiedOnOtherAccountError,
@@ -116,7 +116,10 @@ export class AddressProofsService {
 			? new Url(useEnv()['PUBLIC_URL'] as string).addPath('admin', 'verify-email')
 			: new Url(verificationUrl);
 
-		const mailLanguage = await readMailLanguage(this.knex, userId);
+		const mailLanguage = await readTemplateLanguage(
+			'address-verification',
+			await readMailLanguage(this.knex, userId),
+		);
 
 		try {
 			await new MailService({

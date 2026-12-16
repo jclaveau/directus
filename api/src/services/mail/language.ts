@@ -1,10 +1,20 @@
+import { useEnv } from '@directus/env';
+import fse from 'fs-extra';
 import type { Knex } from 'knex';
+import path from 'node:path';
+import { useLogger } from '../../logger/index.js';
 import { requestStore } from '../../utils/request-store.js';
 
 /** The languages the fork's own mails have a text in */
 export type MailLanguage = 'en' | 'fr';
 
 const MAIL_LANGUAGES: MailLanguage[] = ['en', 'fr'];
+
+/** RFC 9110 `qvalue`: 0 to 1, three decimals at most */
+const QUALITY_PATTERN = /^(0(\.\d{0,3})?|1(\.0{0,3})?)$/;
+
+const env = useEnv();
+const logger = useLogger();
 
 /**
  * 3 A: the language of the request that triggers the mail, else the
@@ -42,8 +52,31 @@ export async function readMailLanguage(
 }
 
 /**
+ * 3 A: a custom EMAIL_TEMPLATES_PATH template has no French copy, so its whole
+ * mail goes in en, subject included.
+ */
+export async function readTemplateLanguage(
+	templateName: string,
+	mailLanguage: MailLanguage,
+): Promise<MailLanguage> {
+	if (mailLanguage === 'en') {
+		return 'en';
+	}
+
+	const customTemplatePath = path.resolve(
+		env['EMAIL_TEMPLATES_PATH'] as string,
+		`${templateName}.liquid`,
+	);
+
+	return await fse.pathExists(customTemplatePath)
+		? 'en'
+		: mailLanguage;
+}
+
+/**
  * `de-DE, fr;q=0.8` → `fr`: the first language with a text, by quality. A
- * range of quality 0, or one whose quality is no number, is not acceptable.
+ * range of quality 0 is not acceptable; one with a malformed quality is passed
+ * over with a warning, never refused (4 A).
  */
 function negotiateAcceptLanguage(
 	acceptLanguage: string | undefined,
@@ -59,16 +92,28 @@ function negotiateAcceptLanguage(
 			.map((rangeParam) => rangeParam.trim().toLowerCase())
 			.find((rangeParam) => rangeParam.startsWith('q='));
 
+		const qualityText = qualityParam?.slice(2);
+
 		return {
 			mailLanguage: toMailLanguage(languageTag?.trim()),
-			quality: qualityParam === undefined
+			quality: qualityText === undefined
 				? 1
-				: Number(qualityParam.slice(2)),
+				: Number(qualityText),
+			hasMalformedQuality: qualityText !== undefined
+				&& !QUALITY_PATTERN.test(qualityText),
 		};
 	});
 
+	if (languageRanges.some((languageRange) => languageRange.hasMalformedQuality)) {
+		logger.warn(
+			`Accept-Language ${JSON.stringify(acceptLanguage)} has a malformed q-value`,
+		);
+	}
+
 	const preferredRange = languageRanges
-		.filter((languageRange) => languageRange.quality > 0)
+		.filter((languageRange) => {
+			return !languageRange.hasMalformedQuality && languageRange.quality > 0;
+		})
 		.sort((rangeA, rangeB) => rangeB.quality - rangeA.quality)
 		.find((languageRange) => languageRange.mailLanguage !== null);
 
