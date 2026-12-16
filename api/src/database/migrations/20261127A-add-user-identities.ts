@@ -14,7 +14,12 @@ const PASSWORD_PROTOCOLS = ['password', 'local'];
 const INSERT_CHUNK_SIZE = 1000;
 const LEGACY_EMAIL_LENGTH = 128;
 
-const DROPPED_USER_COLUMNS = ['email', 'external_identifier', 'provider'];
+const DROPPED_USER_COLUMNS = [
+	'email',
+	'external_identifier',
+	'provider',
+	'auth_data',
+];
 
 type LegacyUserRow = {
 	id: string;
