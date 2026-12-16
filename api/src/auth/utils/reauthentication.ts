@@ -22,7 +22,12 @@ export async function refuseStaleReauthentication(
 ): Promise<void> {
 	const accountUser = accountability?.user;
 
-	if (!accountUser || !writtenUserIds.map(String).includes(accountUser)) {
+	// A uuid key matches its row whatever its case, as Postgres reads it
+	const writesOwnAccount = writtenUserIds.some((writtenUserId) => {
+		return String(writtenUserId).toLowerCase() === accountUser?.toLowerCase();
+	});
+
+	if (!accountUser || !writesOwnAccount) {
 		return;
 	}
 

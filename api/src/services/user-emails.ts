@@ -122,7 +122,8 @@ export function refusePrimaryUnflag(
 ): void {
 	const unflaggedRow = storedRows.find((storedRow) => {
 		return storedRow.primary && updatedRows.some((updatedRow) => {
-			return String(updatedRow.id) === String(storedRow.id)
+			return String(updatedRow.id).toLowerCase()
+				=== String(storedRow.id).toLowerCase()
 				&& updatedRow.primary === false;
 		});
 	});

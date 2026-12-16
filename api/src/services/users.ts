@@ -367,14 +367,18 @@ export class UsersService extends ItemsService {
 				.whereIn('id', nestedRows.namedIds);
 
 		// One row named for several users would end up on the last of them
+		// A uuid key matches its row whatever its case, as Postgres reads it
 		const ownedIds = keys.length === 1
 			? namedRows
-				.filter((namedRow) => namedRow.user === String(keys[0]))
-				.map((namedRow) => namedRow.id)
+				.filter((namedRow) => {
+					return namedRow.user.toLowerCase() === String(keys[0]).toLowerCase();
+				})
+				.map((namedRow) => namedRow.id.toLowerCase())
 			: [];
 
-		const foreignId = nestedRows.namedIds
-			.find((namedId) => !ownedIds.includes(String(namedId)));
+		const foreignId = nestedRows.namedIds.find((namedId) => {
+			return !ownedIds.includes(String(namedId).toLowerCase());
+		});
 
 		if (foreignId !== undefined) {
 			throw new ForbiddenError({
