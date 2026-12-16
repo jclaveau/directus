@@ -35,6 +35,9 @@ Using the composed work means complying with both: Monospace's terms for the
 Directus code, and the Licensor's for Scalabus's additions. Both convert to
 GPLv3 on their respective Change Dates.
 
+The Scalabus name and logo are trademarks and are not covered by either
+licence, before or after the Change Date: see [`TRADEMARKS.md`](TRADEMARKS.md).
+
 > **Not the final licensing.** Scalabus's additions are held under a
 > production-restricted grant while the fork is pre-publication. Once it is
 > ready to publish properly, the intent is to move them to
