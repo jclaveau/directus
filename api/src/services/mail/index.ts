@@ -13,6 +13,7 @@ import emitter from '../../emitter.js';
 import { useLogger } from '../../logger/index.js';
 import getMailer from '../../mailer.js';
 import { Url } from '../../utils/url.js';
+import type { MailLanguage } from './language.js';
 
 const env = useEnv();
 const logger = useLogger();
@@ -27,10 +28,22 @@ const liquidEngine = new Liquid({
 	extname: '.liquid',
 });
 
+// A custom `base.liquid` lays out the French mails too
+const frenchLiquidEngine = new Liquid({
+	root: [
+		path.resolve(env['EMAIL_TEMPLATES_PATH']),
+		path.resolve(__dirname, 'templates', 'fr'),
+		path.resolve(__dirname, 'templates'),
+	],
+	extname: '.liquid',
+});
+
 export type EmailOptions = SendMailOptions & {
 	template?: {
 		name: string;
 		data: Record<string, any>;
+		/** The text of a system template, en when not given */
+		language?: MailLanguage;
 	};
 };
 
@@ -86,7 +99,11 @@ export class MailService {
 				...templateData,
 			};
 
-			html = await this.renderTemplate(template.name, templateData);
+			html = await this.renderTemplate(
+				template.name,
+				templateData,
+				template.language ?? 'en',
+			);
 		}
 
 		if (typeof html === 'string') {
@@ -101,22 +118,38 @@ export class MailService {
 		return info;
 	}
 
-	private async renderTemplate(template: string, variables: Record<string, any>) {
+	private async renderTemplate(
+		template: string,
+		variables: Record<string, any>,
+		mailLanguage: MailLanguage,
+	) {
 		const customTemplatePath = path.resolve(
 			env['EMAIL_TEMPLATES_PATH'],
 			`${template}.liquid`,
 		);
 
-		const systemTemplatePath = path.join(__dirname, 'templates', template + '.liquid');
+		const systemTemplatePath = mailLanguage === 'fr'
+			? path.join(__dirname, 'templates', 'fr', `${template}.liquid`)
+			: path.join(__dirname, 'templates', `${template}.liquid`);
 
-		const templatePath = (await fse.pathExists(customTemplatePath)) ? customTemplatePath : systemTemplatePath;
+		const isCustomTemplate = await fse.pathExists(customTemplatePath);
+
+		const templatePath = isCustomTemplate
+			? customTemplatePath
+			: systemTemplatePath;
 
 		if ((await fse.pathExists(templatePath)) === false) {
 			throw new InvalidPayloadError({ reason: `Template "${template}" doesn't exist` });
 		}
 
 		const templateString = await fse.readFile(templatePath, 'utf8');
-		const html = await liquidEngine.parseAndRender(templateString, variables);
+
+		// A custom template keeps its own text, whatever the language
+		const templateEngine = mailLanguage === 'fr' && !isCustomTemplate
+			? frenchLiquidEngine
+			: liquidEngine;
+
+		const html = await templateEngine.parseAndRender(templateString, variables);
 
 		return html;
 	}

@@ -1,0 +1,42 @@
+{% layout "base" %} {% block content %}
+
+<h1>Vous avez déjà un compte</h1>
+
+<p style="padding-bottom: 30px">
+  Quelqu'un s'est inscrit sur <i>{{ projectName }}</i> avec votre adresse. Vous
+  avez déjà un compte ici. Connectez-vous avec {{ providers }}.
+</p>
+
+<a
+  class="button"
+  rel="noopener"
+  target="_blank"
+  href="{{url}}"
+  style="
+    font-size: 16px;
+    font-weight: 600;
+    color: #ffffff;
+    text-decoration: none;
+    display: inline-block;
+    padding: 11px 24px;
+    border-radius: 8px;
+    background: #171717;
+    border: 1px solid #ffffff;
+  "
+>
+  <!--[if mso]>
+    <i style="letter-spacing: 25px; mso-font-width: -100%; mso-text-raise: 30pt"
+      >&nbsp;</i
+    >
+  <![endif]-->
+  <span style="mso-text-raise: 15pt">Se connecter</span>
+  <!--[if mso]>
+    <i style="letter-spacing: 25px; mso-font-width: -100%">&nbsp;</i>
+  <![endif]-->
+</a>
+
+<p style="padding-top: 30px">
+  Si ce n'était pas vous, vous pouvez ignorer cet e-mail.
+</p>
+
+{% endblock %}

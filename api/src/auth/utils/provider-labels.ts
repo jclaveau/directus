@@ -1,5 +1,6 @@
 import { useEnv } from '@directus/env';
 import formatTitle from '@directus/format-title';
+import type { MailLanguage } from '../../services/mail/language.js';
 import { listAuthProviderNames } from '../../utils/list-auth-provider-names.js';
 
 function readProviderVar(providerName: string, varSuffix: string): unknown {
@@ -24,19 +25,30 @@ export function toProviderLabel(providerName: string): string {
 		: formatTitle(providerName);
 }
 
-/** `['google', 'email']` → `Google or a password` */
-export function describeProviders(providerNames: string[]): string {
+/**
+ * `['google', 'email']` → `Google or a password`, in fr `Google ou un mot de
+ * passe`
+ */
+export function describeProviders(
+	providerNames: string[],
+	mailLanguage: MailLanguage = 'en',
+): string {
 	const passwordProviderNames = listPasswordProviderNames();
+
+	const { passwordLabel, lastSeparator } = {
+		en: { passwordLabel: 'a password', lastSeparator: ' or ' },
+		fr: { passwordLabel: 'un mot de passe', lastSeparator: ' ou ' },
+	}[mailLanguage];
 
 	const providerLabels = providerNames.map((providerName) => {
 		return passwordProviderNames.includes(providerName)
-			? 'a password'
+			? passwordLabel
 			: toProviderLabel(providerName);
 	});
 
 	const lastLabel = providerLabels.pop() ?? '';
 
 	return providerLabels.length > 0
-		? `${providerLabels.join(', ')} or ${lastLabel}`
+		? `${providerLabels.join(', ')}${lastSeparator}${lastLabel}`
 		: lastLabel;
 }

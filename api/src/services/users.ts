@@ -67,6 +67,7 @@ import { IDENTITIES_COLLECTION } from '../auth/utils/user-identities.js';
 import { PRIMARY_IDENTITY_FIELDS } from '../utils/primary-identity-fields.js';
 import { transaction } from '../utils/transaction.js';
 import { MailService } from './mail/index.js';
+import { pickMailLanguage, type MailLanguage } from './mail/language.js';
 import { SettingsService } from './settings.js';
 import { recordAuthEvents } from './auth-events.js';
 import {
@@ -283,6 +284,7 @@ export class UsersService extends ItemsService {
 		role: string;
 		status: string;
 		password: string;
+		language: string | null;
 		email: string;
 		emailId: string;
 		emailVerified: boolean;
@@ -294,7 +296,7 @@ export class UsersService extends ItemsService {
 		}
 
 		const user = await this.knex
-			.select('id', 'role', 'status', 'password')
+			.select('id', 'role', 'status', 'password', 'language')
 			.from('directus_users')
 			.where('id', addressRow.user)
 			.first();
@@ -757,7 +759,12 @@ export class UsersService extends ItemsService {
 
 			// Send invite for new and already invited users
 			if (isEmpty(user) || user.status === 'invited') {
-				const subjectLine = subject ?? "You've been invited";
+				const mailLanguage = pickMailLanguage(user?.language);
+
+				const subjectLine = subject ?? {
+					en: "You've been invited",
+					fr: 'Vous avez reçu une invitation',
+				}[mailLanguage];
 
 				mailService
 					.send({
@@ -765,6 +772,7 @@ export class UsersService extends ItemsService {
 						subject: subjectLine,
 						template: {
 							name: 'user-invitation',
+							language: mailLanguage,
 							data: {
 								url: this.inviteUrl(user?.email ?? email, url),
 								email: user?.email ?? email,
@@ -941,7 +949,7 @@ export class UsersService extends ItemsService {
 		else if (user.status !== ('unverified' satisfies User['status'])) {
 			// 184.1 A: the answer of a free address, its holder is told by mail
 			if (hasEmailVerification && user.emailVerified) {
-				await this.mailHeldAddress(user.id, user.email);
+				await this.mailHeldAddress(user);
 				await stall(STALL_TIME, timeStart);
 
 				return;
@@ -960,6 +968,7 @@ export class UsersService extends ItemsService {
 
 		if (hasEmailVerification) {
 			const mailService = new MailService(serviceOptions);
+			const mailLanguage = pickMailLanguage(user?.language);
 
 			const token = signAddressVerification({
 				user: registeredUserId!,
@@ -978,9 +987,13 @@ export class UsersService extends ItemsService {
 			mailService
 				.send({
 					to: input.email,
-					subject: 'Verify your email address', // TODO: translate after theres support for internationalized emails
+					subject: {
+						en: 'Verify your email address',
+						fr: 'Vérifiez votre adresse e-mail',
+					}[mailLanguage],
 					template: {
 						name: 'user-registration',
+						language: mailLanguage,
 						data: {
 							url: verificationUrl,
 							email: input.email,
@@ -1001,11 +1014,15 @@ export class UsersService extends ItemsService {
 	 * 184.1 A: someone signed up with the verified address of an account. The
 	 * answer tells nothing, so neither does a mail left unsent.
 	 */
-	private async mailHeldAddress(userId: string, address: string): Promise<void> {
+	private async mailHeldAddress(holder: {
+		id: string;
+		email: string;
+		language: string | null;
+	}): Promise<void> {
 		try {
 			await spendAddressMail(
 				{ knex: this.knex, schema: this.schema },
-				address.toLowerCase(),
+				holder.email.toLowerCase(),
 			);
 		}
 		catch (error) {
@@ -1014,19 +1031,24 @@ export class UsersService extends ItemsService {
 			return;
 		}
 
-		const accountProviders = await listAccountProviders(this.knex, userId);
+		const accountProviders = await listAccountProviders(this.knex, holder.id);
+		const mailLanguage = pickMailLanguage(holder.language);
 
 		new MailService({ schema: this.schema, knex: this.knex, accountability: null })
 			.send({
-				to: address,
-				subject: 'You already have an account',
+				to: holder.email,
+				subject: {
+					en: 'You already have an account',
+					fr: 'Vous avez déjà un compte',
+				}[mailLanguage],
 				template: {
 					name: 'user-registration-held',
+					language: mailLanguage,
 					data: {
 						url: new Url(env['PUBLIC_URL'])
 							.addPath('admin', 'login')
 							.toString(),
-						providers: describeProviders(accountProviders),
+						providers: describeProviders(accountProviders, mailLanguage),
 					},
 				},
 			})
@@ -1078,14 +1100,27 @@ export class UsersService extends ItemsService {
 			return resetPageUrl.toString();
 		};
 
-		const subjectLine = subject ? subject : 'Password Reset Request';
+		const mailLanguage = pickMailLanguage(user.language);
+
+		const subjectLine = subject
+			? subject
+			: {
+				en: 'Password Reset Request',
+				fr: 'Demande de réinitialisation du mot de passe',
+			}[mailLanguage];
 
 		const mailTemplate = user.emailVerified
 			? {
 				name: 'password-reset',
+				language: mailLanguage,
 				data: { url: toResetPageUrl({ token }), email: user.email },
 			}
-			: await this.describeUnverifiedReset(user, token, toResetPageUrl);
+			: await this.describeUnverifiedReset(
+				user,
+				token,
+				toResetPageUrl,
+				mailLanguage,
+			);
 
 		mailService
 			.send({
@@ -1110,7 +1145,12 @@ export class UsersService extends ItemsService {
 		user: { id: string; email: string },
 		resetToken: string,
 		toResetPageUrl: (pageQuery: Record<string, string>) => string,
-	): Promise<{ name: string; data: Record<string, string> }> {
+		mailLanguage: MailLanguage,
+	): Promise<{
+		name: string;
+		language: MailLanguage;
+		data: Record<string, string>;
+	}> {
 		const otherProviders = await this.listOtherProviders(user.id);
 
 		// No new account is offered that public registration would refuse
@@ -1127,6 +1167,7 @@ export class UsersService extends ItemsService {
 		if (otherProviders.length === 0) {
 			return {
 				name: 'password-reset-unverified',
+				language: mailLanguage,
 				data: {
 					url: toResetPageUrl({ token: resetToken }),
 					email: user.email,
@@ -1143,11 +1184,12 @@ export class UsersService extends ItemsService {
 
 		return {
 			name: 'password-reset-login',
+			language: mailLanguage,
 			data: {
 				url: toResetPageUrl({ verify: verifyToken, token: resetToken }),
 				email: user.email,
 				newAccountUrl,
-				providers: describeProviders(otherProviders),
+				providers: describeProviders(otherProviders, mailLanguage),
 			},
 		};
 	}
