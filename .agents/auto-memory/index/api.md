@@ -2,6 +2,7 @@
 
 Full hooks for this area. The routing keys live in `../MEMORY.md`.
 
+- [Mail language decision](../project_directus_mail_language_decision.md) — settled 2026-12-16: Accept-Language > user.language > en; fork ships en+fr templates/subjects; Planner sets the header from profileStore.language
 - [/users/me swallows a refused field](../reference_directus_users_me_swallows_forbidden.md) — 200 {data:{id}} when any requested field is unreadable; looks like a wiped profile (Planner f7bb839b user_info)
 - [Mail branding comes from the settings row](../project_directus_mail_branding_defaults.md) — name/logo/color not env; a code fallback behind a NOT NULL seed default never fires; Scalabus defaults (222 A/223 B)
 - [Emptied payload skips the access check](../project_directus_emptied_payload_skips_access_check.md) — override diverting keys before ItemsService must validateAccess itself; #772 batch PATCH /users hole (d5dbc439d2)
