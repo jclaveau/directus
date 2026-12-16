@@ -64,7 +64,12 @@ export function gmailMailReader(gmailAccount: GmailAccount) {
 	let openedAccount: Promise<OpenedAccount> | undefined;
 
 	async function readMailsTo(address: string): Promise<SentMailCell[]> {
-		openedAccount ??= openAccount(gmailAccount);
+		// A failed open is not kept: the next read opens the account again
+		openedAccount ??= openAccount(gmailAccount).catch((openError: unknown) => {
+			openedAccount = undefined;
+			throw openError;
+		});
+
 		const { imapClient, allMailPath, spamPath } = await openedAccount;
 
 		const deliveredMails = await readMailsIn(

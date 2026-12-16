@@ -231,9 +231,11 @@ export function defineSsoFeature(
 
 			Object.assign(vendorEnv, auditEnvForFeature(feature, vendor));
 
+			// An unread stdout pipe fills and stalls the instance mid-feature
 			instance = spawn('node', [paths.cli, 'start'], {
 				cwd: paths.cwd,
 				env: vendorEnv,
+				stdio: 'ignore',
 			});
 
 			await awaitDirectusConnection(Number(vendorEnv.PORT));
