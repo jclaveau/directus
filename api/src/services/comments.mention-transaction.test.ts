@@ -287,8 +287,6 @@ Hello Jane Doe,
 Sam Sender has mentioned you in a comment:
 
 > hey <em>Jane Doe</em>
-
-<a href="http://example.com/admin/content/articles/42">Click here to view.</a>
 `,
 						collection: 'articles',
 						item: '42',
@@ -309,7 +307,6 @@ Sam Sender has mentioned you in a comment:
 <blockquote>
 <p>hey <em>Jane Doe</em></p>
 </blockquote>
-<p><a href="http://example.com/admin/content/articles/42">Click here to view.</a></p>
 `,
 				},
 			},

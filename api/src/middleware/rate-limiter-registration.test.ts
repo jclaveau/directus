@@ -164,6 +164,7 @@ describe('spendRegistrationBudgetOrRedirect', () => {
 	beforeEach(() => {
 		Object.assign(mockEnv, {
 			PUBLIC_URL: 'http://localhost:8055',
+			USER_LOGIN_URL: 'https://front.example.com/login',
 			RATE_LIMITER_REGISTRATION_ENABLED: true,
 			RATE_LIMITER_REGISTRATION_POINTS: 1,
 			RATE_LIMITER_REGISTRATION_DURATION: 60,
@@ -206,7 +207,7 @@ describe('spendRegistrationBudgetOrRedirect', () => {
 		expect(responseSet).toHaveBeenCalledExactlyOnceWith('Retry-After', '45');
 
 		expect(responseRedirect).toHaveBeenCalledExactlyOnceWith(
-			'http://localhost:8055/admin/login?reason=REQUESTS_EXCEEDED',
+			'https://front.example.com/login?reason=REQUESTS_EXCEEDED',
 		);
 	});
 
@@ -239,7 +240,7 @@ describe('spendRegistrationBudgetOrRedirect', () => {
 		);
 
 		expect(responseRedirect).toHaveBeenCalledExactlyOnceWith(
-			'http://localhost:8055/admin/login?reason=REQUESTS_EXCEEDED',
+			'https://front.example.com/login?reason=REQUESTS_EXCEEDED',
 		);
 
 		expect(next).not.toHaveBeenCalled();

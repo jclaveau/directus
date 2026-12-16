@@ -178,8 +178,10 @@ Feature: A visitor registers and verifies the email address
       |     new-<run>@allowed.example.com          |         - verified: true          |
     And these mails were sent:
       | to                            | mail                                 |
-      | new-<run>@allowed.example.com | subject: Verify your email address   |
-      | new-<run>@allowed.example.com | subject: You already have an account |
+      | new-<run>@allowed.example.com | subject: Verify your email address   |+
+      |                               | link: /mail-link-pages/verify-email  |
+      | new-<run>@allowed.example.com | subject: You already have an account |+
+      |                               | link: /mail-link-pages/account       |
     And on postgres the requests ran these statements:
       | request | table                | select | insert | update | delete |
       | 1       | directus_access      | 2      | 0      | 0      | 0      |

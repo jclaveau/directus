@@ -9,6 +9,8 @@ export type SentMailCell = {
 	from?: string;
 	/** The mail's whole text, its whitespace runs read as one space */
 	text?: string;
+	/** The path its button links to, its query left out; null for none */
+	link?: string | null;
 };
 
 /** Where a feature reads the mails its instance sent */
@@ -27,7 +29,19 @@ type MailpitMessage = {
 	From: { Name: string };
 	Subject: string;
 	Text: string;
+	HTML: string;
 };
+
+const BUTTON_HREF_PATTERN
+	= /class=["'][^"']*\bbutton\b[^"']*["'][^>]*?href=(["'])(.*?)\1/;
+
+function readButtonPath(mailHtml: string): string | null {
+	const buttonHref = BUTTON_HREF_PATTERN.exec(mailHtml)?.[2];
+
+	return buttonHref === undefined
+		? null
+		: new URL(buttonHref).pathname;
+}
 
 /**
  * The mails mailpit holds for an address, oldest first. A mail is sent
@@ -63,6 +77,7 @@ export async function readMailsTo(address: string): Promise<SentMailCell[]> {
 			subject: mailMessage.Subject,
 			from: mailMessage.From.Name,
 			text: mailMessage.Text.replaceAll(/\s+/g, ' ').trim(),
+			link: readButtonPath(mailMessage.HTML),
 		};
 	}));
 

@@ -127,7 +127,7 @@ const REGISTRATION_FIELDS = [
  * response. `remember_session: name` keeps a flow's refresh token,
  * `remember_proof: name` the `proof` proof of its error, and a request's
  * `remember: name` the id of the item it answers; `<public_url>` stands for
- * the instance's PUBLIC_URL.
+ * the instance's PUBLIC_URL, `<user_login_url>` for its USER_LOGIN_URL.
  * A flow's `redirect` is the start's `?redirect=`, `before_callback` a request
  * as the admin sent once the provider answered, `flow_cookie` the value the
  * callback sends as the flow cookie in place of the signed one (`''` sends
@@ -202,6 +202,7 @@ export function defineSsoFeature(
 			vendorEnv.PORT = String(await freePortOfWorker());
 			vendorEnv['PUBLIC_URL'] = `http://127.0.0.1:${vendorEnv.PORT}`;
 			ssoInstance.keysByName['public_url'] = vendorEnv['PUBLIC_URL'];
+			ssoInstance.keysByName['user_login_url'] = vendorEnv['USER_LOGIN_URL'];
 
 			for (const [mockName, provider] of Object.entries(
 				ssoInstance.providersByName,

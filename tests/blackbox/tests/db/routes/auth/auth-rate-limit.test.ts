@@ -172,9 +172,11 @@ describe.each(vendors)('%s', (vendor) => {
 								'auth-rate-limit.test.ts',
 							);
 
-							// The port is the instance's own, so a location names it
 							const expectedResponse = responseCellOf<ResponseCell>(
-								loadYaml(row.response.replaceAll('$PUBLIC_URL', instance.url)),
+								loadYaml(row.response.replaceAll(
+									'$USER_LOGIN_URL',
+									config.envs[vendor]['USER_LOGIN_URL'],
+								)),
 								RESPONSE_CELL_KEYS,
 								'auth-rate-limit.test.ts',
 							);

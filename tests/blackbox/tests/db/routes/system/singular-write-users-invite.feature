@@ -1,7 +1,7 @@
 Feature: A user is invited, re-invited and accepts the invitation
 
-  - The invitation mail is sent without being awaited, so a scenario reads
-    the user it writes, never the mail.
+  - The invitation mail is sent without being awaited: `these mails were
+    sent` polls the mailpit service the instances mail to.
   - `!jwt` signs its claims with the instance's secret, as Directus signs the
     token it mails.
   - A Given states the database rows a scenario starts from, written straight
@@ -46,6 +46,22 @@ Feature: A user is invited, re-invited and accepts the invitation
       | 1       | directus_revisions   | 0      | 2      | 1      | 0      |
       | 1       | directus_user_emails | 3      | 1      | 0      | 0      |
       | 1       | directus_users       | 1      | 1      | 0      | 0      |
+
+  Scenario: an invitation mails a link to the USER_ACCEPT_INVITE_URL page
+    Given the rows of directus_roles:
+      | id            | name         |
+      | <mailed-role> | mailed-<run> |
+    Then these requests get these responses:
+      | request                           | response  |
+      | method: POST                      | code: 204 |+
+      | path: /users/invite               |           |
+      | payload:                          |           |
+      |   email: mailed-<run>@example.com |           |
+      |   role: <mailed-role>             |           |
+    And these mails were sent:
+      | to                       | mail                                 |
+      | mailed-<run>@example.com | subject: You've been invited         |+
+      |                          | link: /mail-link-pages/accept-invite |
 
   Scenario: an invitation accepted with its token activates the user
     Given the rows of directus_roles:

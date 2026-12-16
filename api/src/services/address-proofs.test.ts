@@ -8,6 +8,7 @@ import {
 	ServiceUnavailableError,
 } from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
+import { oneLine } from '@directus/utils';
 import { FailedValidationError } from '@directus/validation';
 import jwt from 'jsonwebtoken';
 import knex from 'knex';
@@ -67,6 +68,7 @@ vi.mock('@directus/env', () => {
 			USER_IDENTITY_VERIFY_URL_ALLOW_LIST: [
 				'https://app.example.com/verify-email',
 			],
+			USER_VERIFY_EMAIL_URL: 'https://front.example.com/verify-email',
 		}),
 	};
 });
@@ -133,7 +135,10 @@ test('reads the database itself when given none', () => {
 });
 
 describe('mailAddressVerification (179.1 A)', () => {
-	test('mails the admin page link of a free address, writing no row', async () => {
+	test(oneLine`
+		mails the USER_VERIFY_EMAIL_URL link of
+		a free address, writing no row
+	`, async () => {
 		vi.useFakeTimers({ now: 1_764_460_800_123, toFake: ['Date'] });
 
 		onTestFinished(() => {
@@ -176,7 +181,7 @@ describe('mailAddressVerification (179.1 A)', () => {
 				name: 'address-verification',
 				language: 'en',
 				data: {
-					url: 'http://localhost:8055/admin/verify-email?token=verify-token',
+					url: 'https://front.example.com/verify-email?token=verify-token',
 				},
 			},
 		}]]);
@@ -218,6 +223,38 @@ describe('mailAddressVerification (179.1 A)', () => {
 		}]]);
 	});
 
+	test(oneLine`
+		takes USER_VERIFY_EMAIL_URL off the allow
+		list as the url given
+	`, async () => {
+		tracker.on.select('"directus_user_emails"').response(undefined);
+
+		tracker.on.select('"directus_users"').response({ language: null });
+
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValue({ auth_login_attempts: null } as any);
+
+		vi.spyOn(jwt, 'sign').mockReturnValue('verify-token' as any);
+
+		await new AddressProofsService({ knex: db, schema }).mailAddressVerification(
+			'user-ada',
+			'ada@example.com',
+			'https://front.example.com/verify-email',
+		);
+
+		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+			to: 'ada@example.com',
+			subject: 'Verify your email address',
+			template: {
+				name: 'address-verification',
+				language: 'en',
+				data: {
+					url: 'https://front.example.com/verify-email?token=verify-token',
+				},
+			},
+		}]]);
+	});
+
 	test('the own unverified address asks for no fresh proof (20 A)', async () => {
 		tracker.on.select('"directus_sessions"').response(undefined);
 
@@ -248,7 +285,7 @@ describe('mailAddressVerification (179.1 A)', () => {
 				name: 'address-verification',
 				language: 'en',
 				data: {
-					url: 'http://localhost:8055/admin/verify-email?token=verify-token',
+					url: 'https://front.example.com/verify-email?token=verify-token',
 				},
 			},
 		}]]);
@@ -273,7 +310,7 @@ describe('mailAddressVerification (179.1 A)', () => {
 				name: 'address-verification',
 				language: 'fr',
 				data: {
-					url: 'http://localhost:8055/admin/verify-email?token=verify-token',
+					url: 'https://front.example.com/verify-email?token=verify-token',
 				},
 			},
 		}]]);
@@ -316,7 +353,7 @@ describe('mailAddressVerification (179.1 A)', () => {
 				name: 'address-verification',
 				language: 'en',
 				data: {
-					url: 'http://localhost:8055/admin/verify-email?token=verify-token',
+					url: 'https://front.example.com/verify-email?token=verify-token',
 				},
 			},
 		}]]);

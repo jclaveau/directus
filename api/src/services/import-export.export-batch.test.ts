@@ -141,9 +141,7 @@ describe('ExportService.exportToFile notification', () => {
 			message: `
 Hello ada@example.com,
 
-Your export of articles is ready. ${
-	'<a href="http://localhost:8055/admin/files/file-1">Click here to view.</a>'
-}
+Your export of articles is ready.
 `,
 			collection: 'directus_files',
 			item: 'file-1',

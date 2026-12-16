@@ -311,9 +311,23 @@ const config: Config = {
 
 const isWindows = ['win32', 'win64'].includes(process.platform);
 
+// The pages of the mail-link-pages endpoint a mail links to (never /admin)
+const USER_PAGE_NAMES = {
+	USER_RESET_PASSWORD_URL: 'reset-password',
+	USER_VERIFY_EMAIL_URL: 'verify-email',
+	USER_ACCEPT_INVITE_URL: 'accept-invite',
+	USER_LOGIN_URL: 'login',
+	USER_ACCOUNT_URL: 'account',
+};
+
 for (const vendor of allVendors) {
 	config.envs[vendor]['TZ'] = isWindows ? '0' : 'UTC';
 	config.envs[vendor]['PUBLIC_URL'] = getUrl(vendor);
+
+	for (const [variableName, pageName] of Object.entries(USER_PAGE_NAMES)) {
+		config.envs[vendor][variableName]
+			= `${getUrl(vendor)}/mail-link-pages/${pageName}`;
+	}
 }
 
 export function getUrl(vendor: Vendor, overrideEnv?: Env) {

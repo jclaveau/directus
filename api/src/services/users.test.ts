@@ -84,6 +84,11 @@ vi.mock('@directus/env', () => ({
 		USER_INVITE_URL_ALLOW_LIST: ['https://app.example.com/invite'],
 		USER_REGISTER_URL_ALLOW_LIST: ['https://app.example.com/verify'],
 		PASSWORD_RESET_URL_ALLOW_LIST: ['https://app.example.com/reset'],
+		USER_RESET_PASSWORD_URL: 'https://front.example.com/reset-password',
+		USER_VERIFY_EMAIL_URL: 'https://front.example.com/verify-email',
+		USER_ACCEPT_INVITE_URL: 'https://front.example.com/accept-invite',
+		USER_LOGIN_URL: 'https://front.example.com/login',
+		USER_ACCOUNT_URL: 'https://front.example.com/account',
 		REAUTHENTICATION_TTL: '5m',
 		SECRET: 'test-secret-of-32-characters-long',
 	}),
@@ -2087,7 +2092,7 @@ describe('Integration Tests', () => {
 						name: 'password-reset',
 						language: mailLanguage,
 						data: {
-							url: 'http://localhost:8055/admin/reset-password'
+							url: 'https://front.example.com/reset-password'
 								+ '?token=reset-token',
 							email: 'user@example.com',
 						},
@@ -2141,7 +2146,7 @@ describe('Integration Tests', () => {
 						name: 'password-reset',
 						language: 'en',
 						data: {
-							url: 'http://localhost:8055/admin/reset-password'
+							url: 'https://front.example.com/reset-password'
 								+ '?token=reset-token',
 							email: 'user@example.com',
 						},
@@ -2193,7 +2198,7 @@ describe('Integration Tests', () => {
 						name: 'password-reset',
 						language: 'en',
 						data: {
-							url: 'http://localhost:8055/admin/reset-password'
+							url: 'https://front.example.com/reset-password'
 								+ '?token=reset-token',
 							email: 'user@example.com',
 						},
@@ -2440,7 +2445,7 @@ describe('Integration Tests', () => {
 						name: 'user-registration-held',
 						language: 'en',
 						data: {
-							url: 'http://localhost:8055/admin/login',
+							url: 'https://front.example.com/account',
 							providers: 'Google or a password',
 						},
 					},
@@ -2560,7 +2565,7 @@ describe('Integration Tests', () => {
 						name: 'user-registration-held',
 						language: mailLanguage,
 						data: {
-							url: 'http://localhost:8055/admin/login',
+							url: 'https://front.example.com/account',
 							providers,
 						},
 					},
@@ -2977,7 +2982,7 @@ describe('Integration Tests', () => {
 				});
 			});
 
-			it('invites to the admin app when no url is given', async () => {
+			it('invites to USER_ACCEPT_INVITE_URL when no url is given', async () => {
 				vi.spyOn(UsersService.prototype as any, 'inviteUrl')
 					.mockImplementationOnce(usersInviteUrl);
 
@@ -2996,7 +3001,7 @@ describe('Integration Tests', () => {
 						name: 'user-invitation',
 						language: 'en',
 						data: {
-							url: 'http://localhost:8055/admin/accept-invite'
+							url: 'https://front.example.com/accept-invite'
 								+ '?token=invite-token',
 							email: 'ada@example.com',
 						},
@@ -3080,7 +3085,10 @@ describe('Integration Tests', () => {
 				});
 			});
 
-			it('mails the admin app\'s verification with no url given', async () => {
+			it(oneLine`
+				mails USER_VERIFY_EMAIL_URL as the
+				verification with no url given
+			`, async () => {
 				vi.spyOn(SettingsService.prototype, 'readSingleton')
 					.mockResolvedValueOnce(withMeta({
 						public_registration: true,
@@ -3127,7 +3135,7 @@ describe('Integration Tests', () => {
 						name: 'user-registration',
 						language: 'en',
 						data: {
-							url: 'http://localhost:8055/admin/verify-email'
+							url: 'https://front.example.com/verify-email'
 								+ '?token=verify-token',
 							email: 'ada@example.com',
 							first_name: null,
@@ -3183,7 +3191,10 @@ describe('Integration Tests', () => {
 				});
 			});
 
-			it('mails a reset link to the admin app when no url is given', async () => {
+			it(oneLine`
+				mails a reset link to
+				USER_RESET_PASSWORD_URL when no url is given
+			`, async () => {
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({
 						id: 'user-id-48',
@@ -3205,9 +3216,119 @@ describe('Integration Tests', () => {
 						name: 'password-reset',
 						language: 'en',
 						data: {
-							url: 'http://localhost:8055/admin/reset-password'
+							url: 'https://front.example.com/reset-password'
 								+ '?token=reset-token',
 							email: 'ada@example.com',
+						},
+					},
+				});
+			});
+
+			it(oneLine`
+				takes USER_RESET_PASSWORD_URL off the allow
+				list as a reset url
+			`, async () => {
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-id-49',
+						status: 'active',
+						email: 'ada@example.com',
+						emailVerified: true,
+						password: 'hashed',
+					});
+
+				vi.spyOn(jwt, 'sign').mockReturnValueOnce('reset-token' as any);
+				const sendMail = vi.mocked(MailService.prototype.send);
+
+				await service.requestPasswordReset(
+					'ada@example.com',
+					'https://front.example.com/reset-password',
+				);
+
+				expect(sendMail).toHaveBeenCalledWith({
+					to: 'ada@example.com',
+					subject: 'Password Reset Request',
+					template: {
+						name: 'password-reset',
+						language: 'en',
+						data: {
+							url: 'https://front.example.com/reset-password'
+								+ '?token=reset-token',
+							email: 'ada@example.com',
+						},
+					},
+				});
+			});
+
+			it(oneLine`
+				takes USER_ACCEPT_INVITE_URL off the allow
+				list as an invite url
+			`, async () => {
+				vi.spyOn(UsersService.prototype as any, 'inviteUrl')
+					.mockImplementationOnce(usersInviteUrl);
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce(undefined);
+
+				vi.spyOn(jwt, 'sign').mockReturnValueOnce('invite-token' as any);
+				const sendMail = vi.mocked(MailService.prototype.send);
+
+				await service.inviteUser(
+					'ada@example.com',
+					'invite-role',
+					'https://front.example.com/accept-invite',
+				);
+
+				expect(sendMail).toHaveBeenCalledWith({
+					to: 'ada@example.com',
+					subject: 'You\'ve been invited',
+					template: {
+						name: 'user-invitation',
+						language: 'en',
+						data: {
+							url: 'https://front.example.com/accept-invite'
+								+ '?token=invite-token',
+							email: 'ada@example.com',
+						},
+					},
+				});
+			});
+
+			it(oneLine`
+				takes USER_VERIFY_EMAIL_URL off the allow
+				list as a verification url
+			`, async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta({
+						public_registration: true,
+						public_registration_verify_email: true,
+						public_registration_role: 'role-id-1',
+					}, { scopedCacheFingerprints: [] }));
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce(undefined);
+
+				vi.spyOn(jwt, 'sign').mockReturnValueOnce('verify-token' as any);
+				const sendMail = vi.mocked(MailService.prototype.send);
+
+				await service.registerUser({
+					email: 'ada@example.com',
+					password: 'new-password',
+					verification_url: 'https://front.example.com/verify-email',
+				});
+
+				expect(sendMail).toHaveBeenCalledWith({
+					to: 'ada@example.com',
+					subject: 'Verify your email address',
+					template: {
+						name: 'user-registration',
+						language: 'en',
+						data: {
+							url: 'https://front.example.com/verify-email'
+								+ '?token=verify-token',
+							email: 'ada@example.com',
+							first_name: null,
+							last_name: null,
 						},
 					},
 				});
@@ -3359,10 +3480,10 @@ describe('Integration Tests', () => {
 						name: 'password-reset-unverified',
 						language: 'en',
 						data: {
-							url: 'http://localhost:8055/admin/reset-password'
+							url: 'https://front.example.com/reset-password'
 								+ '?token=reset-token',
 							email: 'ada@example.com',
-							newAccountUrl: 'http://localhost:8055/admin/reset-password'
+							newAccountUrl: 'https://front.example.com/reset-password'
 								+ '?proof=proof-token',
 						},
 					},
@@ -3408,7 +3529,7 @@ describe('Integration Tests', () => {
 						name: 'password-reset-unverified',
 						language: 'en',
 						data: {
-							url: 'http://localhost:8055/admin/reset-password'
+							url: 'https://front.example.com/reset-password'
 								+ '?token=reset-token',
 							email: 'ada@example.com',
 							newAccountUrl: '',

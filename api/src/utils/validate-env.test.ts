@@ -27,6 +27,7 @@ import {
 	validateMarketplaceEnabledEnv,
 	validateOutOfScopeFeaturesEnv,
 	validateUnreadEnv,
+	validateUserPageUrlsEnv,
 } from './validate-env.js';
 
 // The cast of a preset's strings is the env's own (rule 62 A)
@@ -1036,5 +1037,86 @@ describe('validateOutOfScopeFeaturesEnv', () => {
 
 		expect(process.exit).toHaveBeenCalledTimes(1);
 		expect(process.exit).toHaveBeenCalledWith(1);
+	});
+});
+
+describe('validateUserPageUrlsEnv', () => {
+	test('refuses each page var left unset, one line each, before one exit', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			USER_URLS_FALL_BACK_TO_ADMIN: false,
+			USER_LOGIN_URL: 'https://front.example.com/login',
+		});
+
+		validateUserPageUrlsEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'USER_RESET_PASSWORD_URL is required,'
+					+ ' or USER_URLS_FALL_BACK_TO_ADMIN: true',
+			],
+			[
+				'USER_VERIFY_EMAIL_URL is required,'
+					+ ' or USER_URLS_FALL_BACK_TO_ADMIN: true',
+			],
+			[
+				'USER_ACCEPT_INVITE_URL is required,'
+					+ ' or USER_URLS_FALL_BACK_TO_ADMIN: true',
+			],
+			[
+				'USER_ACCOUNT_URL is required,'
+					+ ' or USER_URLS_FALL_BACK_TO_ADMIN: true',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('refuses a page var set empty', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			USER_URLS_FALL_BACK_TO_ADMIN: false,
+			USER_RESET_PASSWORD_URL: '',
+			USER_VERIFY_EMAIL_URL: 'https://front.example.com/verify-email',
+			USER_ACCEPT_INVITE_URL: 'https://front.example.com/accept-invite',
+			USER_LOGIN_URL: 'https://front.example.com/login',
+			USER_ACCOUNT_URL: 'https://front.example.com/account',
+		});
+
+		validateUserPageUrlsEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'USER_RESET_PASSWORD_URL is required,'
+					+ ' or USER_URLS_FALL_BACK_TO_ADMIN: true',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test('passes every page var set', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			USER_URLS_FALL_BACK_TO_ADMIN: false,
+			USER_RESET_PASSWORD_URL: 'https://front.example.com/reset-password',
+			USER_VERIFY_EMAIL_URL: 'https://front.example.com/verify-email',
+			USER_ACCEPT_INVITE_URL: 'https://front.example.com/accept-invite',
+			USER_LOGIN_URL: 'https://front.example.com/login',
+			USER_ACCOUNT_URL: 'https://front.example.com/account',
+		});
+
+		validateUserPageUrlsEnv();
+
+		expect(mockLogger.error).not.toHaveBeenCalled();
+		expect(process.exit).not.toHaveBeenCalled();
+	});
+
+	test('passes the page vars left unset under the switch', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			USER_URLS_FALL_BACK_TO_ADMIN: true,
+		});
+
+		validateUserPageUrlsEnv();
+
+		expect(mockLogger.error).not.toHaveBeenCalled();
+		expect(process.exit).not.toHaveBeenCalled();
 	});
 });

@@ -22,7 +22,7 @@ Feature: An SSO register creates the user, a later login updates it
     (ALLOW_PUBLIC_REGISTRATION false).
   - A row's `flow_cookie` is the flow cookie its callback sends in place of
     the one the start signed, `''` sending none; `<public_url>` stands for the
-    instance's PUBLIC_URL.
+    instance's PUBLIC_URL, `<user_login_url>` for its USER_LOGIN_URL.
   - The providers hand `<sub>-refresh-<n>` out as refresh tokens, n counting
     the ones that subject got. Directus stores the one a login brings, then
     trades it at once, and again on every refresh: it keeps the last one, in
@@ -426,8 +426,8 @@ Feature: An SSO register creates the user, a later login updates it
       | register: mockoauth | code: 302                                               |+
       | profile:            | headers:                                                |
       |   sub: eve-cookie   |   location: >-                                          |
-      | flow_cookie: forged |     <public_url>/admin/login?reason=INVALID_CREDENTIALS |
+      | flow_cookie: forged |     <user_login_url>?reason=INVALID_CREDENTIALS         |
       | register: mockoauth | code: 302                                               |+
       | profile:            | headers:                                                |
       |   sub: eve-cookie   |   location: >-                                          |
-      | flow_cookie: ''     |     <public_url>/admin/login?reason=INVALID_CREDENTIALS |
+      | flow_cookie: ''     |     <user_login_url>?reason=INVALID_CREDENTIALS         |

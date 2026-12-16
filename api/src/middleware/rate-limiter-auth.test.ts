@@ -178,6 +178,7 @@ describe('the auth rate limiter on a callback', () => {
 	beforeEach(() => {
 		Object.assign(mockEnv, {
 			PUBLIC_URL: 'http://localhost:8055',
+			USER_LOGIN_URL: 'https://front.example.com/login',
 			RATE_LIMITER_AUTH_ENABLED: true,
 			RATE_LIMITER_AUTH_POINTS: 25,
 			RATE_LIMITER_AUTH_DURATION: 60,
@@ -219,7 +220,7 @@ describe('the auth rate limiter on a callback', () => {
 		expect(responseSet).toHaveBeenCalledExactlyOnceWith('Retry-After', '45');
 
 		expect(responseRedirect).toHaveBeenCalledExactlyOnceWith(
-			'http://localhost:8055/admin/login?reason=REQUESTS_EXCEEDED',
+			'https://front.example.com/login?reason=REQUESTS_EXCEEDED',
 		);
 
 		expect(next).not.toHaveBeenCalled();

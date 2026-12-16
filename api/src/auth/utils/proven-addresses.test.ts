@@ -25,6 +25,7 @@ const mockedDeps = vi.hoisted(() => {
 	return {
 		env: {
 			PUBLIC_URL: 'https://cms.example.com',
+			USER_ACCOUNT_URL: 'https://front.example.com/account',
 			AUTH_PROVIDERS: ['github', 'google', 'email'],
 			AUTH_EMAIL_PROTOCOL: 'password',
 			EMAIL_TEMPLATES_PATH: './templates',
@@ -452,7 +453,7 @@ test('mailLinkedIdentity tells the other verified addresses', async () => {
 			name: 'identity-linked',
 			language: 'en',
 			data: {
-				url: 'https://cms.example.com/admin/users/ann',
+				url: 'https://front.example.com/account',
 				provider: 'GitHub',
 				email: 'ann@example.com',
 			},
@@ -485,7 +486,7 @@ test('mailLinkedIdentity writes in the saved language (3 A)', async () => {
 			name: 'identity-linked',
 			language: 'fr',
 			data: {
-				url: 'https://cms.example.com/admin/users/ann',
+				url: 'https://front.example.com/account',
 				provider: 'GitHub',
 				email: 'ann@example.com',
 			},
@@ -530,7 +531,7 @@ test('mailLinkedIdentity writes en over a custom template (3 A)', async () => {
 			name: 'identity-linked',
 			language: 'en',
 			data: {
-				url: 'https://cms.example.com/admin/users/ann',
+				url: 'https://front.example.com/account',
 				provider: 'GitHub',
 				email: 'ann@example.com',
 			},

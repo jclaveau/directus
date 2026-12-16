@@ -13,10 +13,10 @@ Feature: An IP past its sso or registration budget is refused
   - A request cell's "cookies: saml flow: register" posts the flow cookie
     that GET /users/register/saml?redirect=/admin/login sets, with the
     RelayState of its redirect and no SAMLResponse: the ACS refuses that
-    answer and redirects to /admin/login.
+    answer and redirects to USER_LOGIN_URL.
   - A response cell states the keys it checks: code, headers and body. In a
-    response, $PUBLIC_URL is the instance's PUBLIC_URL, http://127.0.0.1 and
-    its port.
+    response, $USER_LOGIN_URL is the instance's USER_LOGIN_URL, the login page
+    a redirect sends back to, never /admin.
   - Database 12 of the docker Redis is this feature's alone.
 
   Scenario: the sso start past the auth budget redirects to the login page
@@ -42,17 +42,17 @@ Feature: An IP past its sso or registration budget is refused
       | method: GET                     | code: 302                      |+
       | path: /auth/login/corp          | headers:                       |
       |                                 |   location:                    |
-      |                                 |     "$PUBLIC_URL/admin/login\  |
+      |                                 |     "$USER_LOGIN_URL\          |
       |                                 |     ?reason=REQUESTS_EXCEEDED" |
       | method: GET                     | code: 302                      |+
       | path: /users/me/identities/corp | headers:                       |
       |                                 |   location:                    |
-      |                                 |     "$PUBLIC_URL/admin/login\  |
+      |                                 |     "$USER_LOGIN_URL\          |
       |                                 |     ?reason=REQUESTS_EXCEEDED" |
       | method: GET                     | code: 302                      |+
       | path: /users/register/corp      | headers:                       |
       |                                 |   location:                    |
-      |                                 |     "$PUBLIC_URL/admin/login\  |
+      |                                 |     "$USER_LOGIN_URL\          |
       |                                 |     ?reason=REQUESTS_EXCEEDED" |
 
   Scenario: the sso callback past the auth budget redirects to the login page
@@ -74,27 +74,27 @@ Feature: An IP past its sso or registration budget is refused
       | method: GET                              | code: 302                        |+
       | path: /auth/login/corp/callback          | headers:                         |
       |                                          |   location:                      |
-      |                                          |     "$PUBLIC_URL/admin/login\    |
+      |                                          |     "$USER_LOGIN_URL\            |
       |                                          |     ?reason=INVALID_CREDENTIALS" |
       | method: GET                              | code: 302                        |+
       | path: /auth/login/corp/callback          | headers:                         |
       |                                          |   location:                      |
-      |                                          |     "$PUBLIC_URL/admin/login\    |
+      |                                          |     "$USER_LOGIN_URL\            |
       |                                          |     ?reason=REQUESTS_EXCEEDED"   |
       | method: GET                              | code: 302                        |+
       | path: /users/me/identities/corp/callback | headers:                         |
       |                                          |   location:                      |
-      |                                          |     "$PUBLIC_URL/admin/login\    |
+      |                                          |     "$USER_LOGIN_URL\            |
       |                                          |     ?reason=REQUESTS_EXCEEDED"   |
       | method: GET                              | code: 302                        |+
       | path: /users/register/corp/callback      | headers:                         |
       |                                          |   location:                      |
-      |                                          |     "$PUBLIC_URL/admin/login\    |
+      |                                          |     "$USER_LOGIN_URL\            |
       |                                          |     ?reason=REQUESTS_EXCEEDED"   |
       | method: POST                             | code: 302                        |+
       | path: /auth/login/saml/acs               | headers:                         |
       |                                          |   location:                      |
-      |                                          |     "$PUBLIC_URL/admin/login\    |
+      |                                          |     "$USER_LOGIN_URL\            |
       |                                          |     ?reason=REQUESTS_EXCEEDED"   |
 
   Scenario: an sso register spends the budget of the email register
@@ -173,13 +173,13 @@ Feature: An IP past its sso or registration budget is refused
       | method: GET                         | code: 302                      |+
       | path: /users/register/corp/callback | headers:                       |
       |                                     |   location:                    |
-      |                                     |     "$PUBLIC_URL/admin/login\  |
+      |                                     |     "$USER_LOGIN_URL\          |
       |                                     |     ?reason=REQUESTS_EXCEEDED" |
       |                                     |   retry-after: '45'            |
       | method: POST                        | code: 302                      |+
       | path: /auth/login/saml/acs          | headers:                       |
       | cookies:                            |   location:                    |
-      |   saml flow: register               |     "$PUBLIC_URL/admin/login\  |
+      |   saml flow: register               |     "$USER_LOGIN_URL\          |
       |                                     |     ?reason=REQUESTS_EXCEEDED" |
       |                                     |   retry-after: '45'            |
 

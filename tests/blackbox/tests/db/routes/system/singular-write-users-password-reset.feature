@@ -65,8 +65,9 @@ Feature: A user requests a password reset and resets the password
       | payload:                           |           |
       |   email: mailed-<run>@example.com  |           |
     And these mails were sent:
-      | to                       | mail                            |
-      | mailed-<run>@example.com | subject: Password Reset Request |
+      | to                       | mail                                  |
+      | mailed-<run>@example.com | subject: Password Reset Request       |+
+      |                          | link: /mail-link-pages/reset-password |
 
   Scenario: a reset token is refused for another scope or an inactive user
     Given these requests are sent:

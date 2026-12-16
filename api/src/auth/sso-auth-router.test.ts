@@ -37,6 +37,7 @@ const {
 		mockEnv: {
 			AUTH_PROVIDERS: [],
 			PUBLIC_URL: 'http://localhost:8055',
+			USER_LOGIN_URL: 'https://front.example.com/login',
 			SESSION_COOKIE_NAME: 'session_cookie',
 			REFRESH_TOKEN_COOKIE_NAME: 'refresh_cookie',
 			RATE_LIMITER_AUTH_ENABLED: true,
@@ -126,7 +127,7 @@ describe('the auth rate limit of an sso flow (#782)', () => {
 		expect(responseSet).toHaveBeenCalledExactlyOnceWith('Retry-After', '45');
 
 		expect(responseRedirect).toHaveBeenCalledExactlyOnceWith(
-			'http://localhost:8055/admin/login?reason=REQUESTS_EXCEEDED',
+			'https://front.example.com/login?reason=REQUESTS_EXCEEDED',
 		);
 
 		expect(next).not.toHaveBeenCalled();
@@ -163,7 +164,7 @@ describe('the auth rate limit of an sso flow (#782)', () => {
 		expect(responseSet).toHaveBeenCalledExactlyOnceWith('Retry-After', '45');
 
 		expect(responseRedirect).toHaveBeenCalledExactlyOnceWith(
-			'http://localhost:8055/admin/login?reason=REQUESTS_EXCEEDED',
+			'https://front.example.com/login?reason=REQUESTS_EXCEEDED',
 		);
 
 		expect(next).not.toHaveBeenCalled();
@@ -228,7 +229,7 @@ test('an openid cookie that fails to verify redirects to the login', async () =>
 		);
 
 	expect(res.redirect).toHaveBeenCalledWith(
-		'http://localhost:8055/admin/login?reason=INVALID_CREDENTIALS',
+		'https://front.example.com/login?reason=INVALID_CREDENTIALS',
 	);
 
 	expect(mockLoggerWarn).toHaveBeenCalledExactlyOnceWith(
@@ -845,7 +846,7 @@ test('an oauth2 cookie that fails to verify redirects to the login', async () =>
 		);
 
 	expect(res.redirect).toHaveBeenCalledWith(
-		'http://localhost:8055/admin/login?reason=INVALID_CREDENTIALS',
+		'https://front.example.com/login?reason=INVALID_CREDENTIALS',
 	);
 
 	expect(mockLoggerWarn).toHaveBeenCalledExactlyOnceWith(
@@ -873,6 +874,6 @@ test('a login start whose auth URL fails redirects to the login', async () => {
 		.route.stack.at(-2).handle({ cookies: {}, query: {} }, res, vi.fn());
 
 	expect(res.redirect).toHaveBeenCalledWith(
-		'http://localhost:8055/admin/login?reason=SERVICE_UNAVAILABLE',
+		'https://front.example.com/login?reason=SERVICE_UNAVAILABLE',
 	);
 });

@@ -234,8 +234,6 @@ Hello Jane Doe,
 Sam Sender has mentioned you in a comment:
 
 > hey @Unknown User please review
-
-<a href="http://example.com/admin/content/articles/42">Click here to view.</a>
 `,
 				collection: 'articles',
 				item: '42',
@@ -369,8 +367,6 @@ Hello Jane Doe,
 Sam Sender has mentioned you in a comment:
 
 > hey <em>Jane Doe</em>
-
-<a href="http://example.com/admin/content/articles/42">Click here to view.</a>
 `,
 				collection: 'articles',
 				item: '42',
@@ -430,8 +426,6 @@ Hello Jane Doe,
 Sam Sender has mentioned you in a comment:
 
 > hey <em>Jane Doe</em> and <em>Jane Doe</em>
-
-<a href="http://example.com/admin/content/articles/42">Click here to view.</a>
 `,
 				collection: 'articles',
 				item: '42',
@@ -629,8 +623,6 @@ Hello Jane Doe,
 Sam Sender has mentioned you in a comment:
 
 > hey <em>Jane Doe</em> please review
-
-<a href="http://example.com/admin/content/articles/42">Click here to view.</a>
 `,
 					collection: 'articles',
 					item: '42',
