@@ -6,7 +6,10 @@ export function verifyJWT(token: string, secret: string) {
 	let payload;
 
 	try {
+		// Every token Directus signs is HS256: a string secret alone lets HS384
+		// and HS512 through too.
 		payload = jwt.verify(token, secret, {
+			algorithms: ['HS256'],
 			issuer: 'directus',
 		}) as Record<string, unknown>;
 	} catch (err) {

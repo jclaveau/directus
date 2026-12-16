@@ -24,7 +24,7 @@ jobs:
       DB_CLIENT: sqlite3
       DB_FILENAME: /tmp/admin-smoke.db
       KEY: admin-smoke
-      SECRET: admin-smoke
+      SECRET: admin-smoke-secret-of-32-bytes-or-more
       ADMIN_EMAIL: admin@example.com
       # Throwaway localhost-only instance: a fixed password lets the spec sign in.
       ADMIN_PASSWORD: admin-smoke-password

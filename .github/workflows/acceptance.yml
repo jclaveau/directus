@@ -55,7 +55,7 @@ jobs:
       DB_USER: directus
       DB_PASSWORD: directus
       KEY: e2e
-      SECRET: e2e
+      SECRET: e2e-test-secret-of-32-bytes-or-more
       CACHE_ENABLED: 'true'
       CACHE_STORE: redis
       REDIS: redis://localhost:6379

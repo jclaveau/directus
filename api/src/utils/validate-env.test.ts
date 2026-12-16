@@ -21,6 +21,7 @@ import {
 	validateHeaderNameEnv,
 	validateMarketplaceEnabledEnv,
 	validateOutOfScopeFeaturesEnv,
+	validateSecretEnv,
 	validateUnreadEnv,
 } from './validate-env.js';
 
@@ -612,5 +613,47 @@ describe('validateOutOfScopeFeaturesEnv', () => {
 
 		expect(process.exit).toHaveBeenCalledTimes(1);
 		expect(process.exit).toHaveBeenCalledWith(1);
+	});
+});
+
+describe('validateSecretEnv', () => {
+	test('refuses a SECRET under 32 bytes, naming its length only', () => {
+		vi.mocked(useEnv, { partial: true })
+			.mockReturnValueOnce({ SECRET: 'abcdef' });
+
+		validateSecretEnv();
+
+		expect(mockLogger.error).toHaveBeenCalledWith(
+			'"SECRET" Environment Variable is 6 bytes long, which is under 32: a'
+				+ ' token it signs can be brute-forced offline.',
+		);
+
+		expect(process.exit).toHaveBeenCalledWith(1);
+	});
+
+	test('counts bytes, not characters', () => {
+		vi.mocked(useEnv, { partial: true })
+			.mockReturnValueOnce({ SECRET: 'é'.repeat(16) });
+
+		validateSecretEnv();
+
+		expect(process.exit).not.toHaveBeenCalled();
+	});
+
+	test('accepts a SECRET of 32 bytes', () => {
+		vi.mocked(useEnv, { partial: true })
+			.mockReturnValueOnce({ SECRET: 'a'.repeat(32) });
+
+		validateSecretEnv();
+
+		expect(process.exit).not.toHaveBeenCalled();
+	});
+
+	test('accepts an unset SECRET', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValueOnce({});
+
+		validateSecretEnv();
+
+		expect(process.exit).not.toHaveBeenCalled();
 	});
 });

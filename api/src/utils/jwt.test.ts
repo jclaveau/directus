@@ -29,6 +29,7 @@ const InvalidTokenCases = {
 	'wrong issuer': jwt.sign(payload, secret, { issuer: 'wrong' }),
 	'wrong secret': jwt.sign(payload, 'wrong-secret', options),
 	'string payload': jwt.sign('illegal payload', secret),
+	'HS512 algorithm': jwt.sign(payload, secret, { ...options, algorithm: 'HS512' }),
 };
 
 Object.entries(InvalidTokenCases).forEach(([title, token]) =>

@@ -507,7 +507,7 @@ describe('System MCP Tests', () => {
 			expect(report.degraded).toBeDefined();
 
 			// The tool inherits the endpoint's redaction: this instance sets SECRET.
-			expect(content[0].text).not.toContain('directus-test');
+			expect(content[0].text).not.toContain('directus-test-secret-32-bytes-min');
 		});
 	});
 

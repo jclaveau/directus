@@ -444,7 +444,7 @@ describe('Processes Report Tests', () => {
 
 			// No value of any redacted variable is anywhere in the payload.
 			const payload = JSON.stringify(report);
-			expect(payload).not.toContain('directus-test');
+			expect(payload).not.toContain('directus-test-secret-32-bytes-min');
 			expect(payload).not.toContain('miniosecret');
 			expect(payload).not.toContain('user:pw@host');
 			expect(payload).not.toContain(longValue);
