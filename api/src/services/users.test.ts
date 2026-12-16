@@ -29,6 +29,7 @@ import { getDatabaseClient } from '../database/index.js';
 import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';
 import { verifyJWT } from '../utils/jwt.js';
+import { requestStore } from '../utils/request-store.js';
 import { transaction } from '../utils/transaction.js';
 import { withMeta } from '../utils/read-meta.js';
 import { stall } from '../utils/stall.js';
@@ -2034,6 +2035,63 @@ describe('Integration Tests', () => {
 		});
 
 		describe('requestPasswordReset', () => {
+			it.each([
+				{
+					acceptLanguage: 'fr-FR,fr;q=0.9,en;q=0.8',
+					savedLanguage: 'en-US',
+					subject: 'Demande de réinitialisation du mot de passe',
+					mailLanguage: 'fr',
+				},
+				{
+					acceptLanguage: undefined,
+					savedLanguage: 'fr-FR',
+					subject: 'Demande de réinitialisation du mot de passe',
+					mailLanguage: 'fr',
+				},
+				{
+					acceptLanguage: 'de-DE',
+					savedLanguage: 'de-DE',
+					subject: 'Password Reset Request',
+					mailLanguage: 'en',
+				},
+			])('mails in $mailLanguage given $acceptLanguage, $savedLanguage', async (
+				{ acceptLanguage, savedLanguage, subject, mailLanguage },
+			) => {
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-id-req-2',
+						status: 'active',
+						password: null,
+						language: savedLanguage,
+						email: 'user@example.com',
+						emailVerified: true,
+					});
+
+				vi.spyOn(jwt, 'sign').mockReturnValueOnce('reset-token' as any);
+
+				await requestStore.run(
+					{
+						acceptLanguage,
+						scopedCachePurged: { purged: [], queuedPurges: [] },
+					},
+					() => service.requestPasswordReset('user@example.com', null),
+				);
+
+				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+					to: 'user@example.com',
+					subject,
+					template: {
+						name: 'password-reset',
+						language: mailLanguage,
+						data: {
+							url: 'http://localhost:8055/admin/reset-password'
+								+ '?token=reset-token',
+							email: 'user@example.com',
+						},
+					},
+				}]]);
+			});
+
 			it('should reject when the target user is not active (users.ts L575)', async () => {
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail').mockResolvedValueOnce({
 					id: 'user-id-req-1',
@@ -2076,6 +2134,7 @@ describe('Integration Tests', () => {
 					subject: 'Password Reset Request',
 					template: {
 						name: 'password-reset',
+						language: 'en',
 						data: {
 							url: 'http://localhost:8055/admin/reset-password'
 								+ '?token=reset-token',
@@ -2322,6 +2381,7 @@ describe('Integration Tests', () => {
 					subject: 'You already have an account',
 					template: {
 						name: 'user-registration-held',
+						language: 'en',
 						data: {
 							url: 'http://localhost:8055/admin/login',
 							providers: 'Google or a password',
@@ -2369,6 +2429,59 @@ describe('Integration Tests', () => {
 					expect(logError.mock.calls)
 						.toStrictEqual([[mailError, 'Could not send the account mail']]);
 				});
+			});
+
+			it('tells the holder in the language it saved (184.1 A, 3 A)', async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta({
+						public_registration: true,
+						public_registration_verify_email: true,
+					}, { scopedCacheFingerprints: [] }))
+					.mockResolvedValueOnce(withMeta(
+						{ auth_login_attempts: null },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				tracker.on.select('"directus_user_emails"').response({
+					id: 'email-ada',
+					user: 'user-ada',
+					address: 'Ada@Example.com',
+					verified: true,
+				});
+
+				tracker.on.select('select "id", "role"').response({
+					id: 'user-ada',
+					role: null,
+					status: 'active',
+					password: 'hashed',
+					language: 'fr-FR',
+				});
+
+				tracker.on.select('"directus_user_identities"')
+					.response([{ kind: 'google' }]);
+
+				tracker.on.select('select "password"').response({ password: 'hashed' });
+
+				await expect(service.registerUser({
+					email: 'ada@example.com',
+					password: 'new-password',
+				})).resolves.toBe(undefined);
+
+				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+					to: 'Ada@Example.com',
+					subject: 'Vous avez déjà un compte',
+					template: {
+						name: 'user-registration-held',
+						language: 'fr',
+						data: {
+							url: 'http://localhost:8055/admin/login',
+							providers: 'Google ou un mot de passe',
+						},
+					},
+				}]]);
+
+				expect(superCreateOneSpy).not.toHaveBeenCalled();
+				expect(vi.mocked(stall).mock.calls.length).toBe(1);
 			});
 
 			it(oneLine`
@@ -2706,8 +2819,8 @@ describe('Integration Tests', () => {
 					},
 					{
 						sql: oneLine`
-							select "id", "role", "status", "password" from "directus_users"
-							where "id" = ? limit ?
+							select "id", "role", "status", "password", "language"
+							from "directus_users" where "id" = ? limit ?
 						`,
 						bindings: ['8e2b4c10-5d3a-4f6e-9a7b-000000000060', 1],
 					},
@@ -2762,6 +2875,7 @@ describe('Integration Tests', () => {
 					subject: 'You\'ve been invited',
 					template: {
 						name: 'user-invitation',
+						language: 'en',
 						data: {
 							url: 'https://app.example.com/invite?token=invite-token',
 							email: 'ada@example.com',
@@ -2794,6 +2908,7 @@ describe('Integration Tests', () => {
 					subject: 'Join',
 					template: {
 						name: 'user-invitation',
+						language: 'en',
 						data: {
 							url: 'http://localhost:8055/admin/accept-invite'
 								+ '?token=invite-token',
@@ -2861,6 +2976,7 @@ describe('Integration Tests', () => {
 					subject: 'Verify your email address',
 					template: {
 						name: 'user-registration',
+						language: 'en',
 						data: {
 							url: 'https://app.example.com/verify?token=verify-token',
 							email: 'ada@example.com',
@@ -2923,6 +3039,7 @@ describe('Integration Tests', () => {
 					subject: 'Verify your email address',
 					template: {
 						name: 'user-registration',
+						language: 'en',
 						data: {
 							url: 'http://localhost:8055/admin/verify-email'
 								+ '?token=verify-token',
@@ -2964,6 +3081,7 @@ describe('Integration Tests', () => {
 					subject: 'Reset it',
 					template: {
 						name: 'password-reset',
+						language: 'en',
 						data: {
 							url: 'https://app.example.com/reset?token=reset-token',
 							email: 'ada@example.com',
@@ -2999,6 +3117,7 @@ describe('Integration Tests', () => {
 					subject: 'Password Reset Request',
 					template: {
 						name: 'password-reset',
+						language: 'en',
 						data: {
 							url: 'http://localhost:8055/admin/reset-password'
 								+ '?token=reset-token',
@@ -3152,6 +3271,7 @@ describe('Integration Tests', () => {
 					subject: 'Password Reset Request',
 					template: {
 						name: 'password-reset-unverified',
+						language: 'en',
 						data: {
 							url: 'http://localhost:8055/admin/reset-password'
 								+ '?token=reset-token',
@@ -3200,6 +3320,7 @@ describe('Integration Tests', () => {
 					subject: 'Password Reset Request',
 					template: {
 						name: 'password-reset-unverified',
+						language: 'en',
 						data: {
 							url: 'http://localhost:8055/admin/reset-password'
 								+ '?token=reset-token',
@@ -3279,6 +3400,7 @@ describe('Integration Tests', () => {
 					subject: 'Password Reset Request',
 					template: {
 						name: 'password-reset-login',
+						language: 'en',
 						data: {
 							url: 'https://app.example.com/reset'
 								+ '?verify=verify-token&token=reset-token',

@@ -1,0 +1,100 @@
+import knex from 'knex';
+import { createTracker, MockClient } from 'knex-mock-client';
+import { afterEach, expect, test } from 'vitest';
+import { requestStore } from '../../utils/request-store.js';
+import { pickMailLanguage, readMailLanguage } from './language.js';
+
+const database = knex({ client: MockClient });
+const tracker = createTracker(database);
+
+afterEach(() => {
+	tracker.reset();
+});
+
+test.each([
+	{ acceptLanguage: 'fr-FR', savedLanguage: null, mailLanguage: 'fr' },
+	{ acceptLanguage: 'fr', savedLanguage: null, mailLanguage: 'fr' },
+	{ acceptLanguage: 'FR-ca', savedLanguage: null, mailLanguage: 'fr' },
+	{ acceptLanguage: 'en-US', savedLanguage: 'fr-FR', mailLanguage: 'en' },
+	{ acceptLanguage: 'fr-FR', savedLanguage: 'en-US', mailLanguage: 'fr' },
+	{ acceptLanguage: 'de-DE', savedLanguage: null, mailLanguage: 'en' },
+	{ acceptLanguage: 'de-DE', savedLanguage: 'fr-FR', mailLanguage: 'fr' },
+	{ acceptLanguage: 'de-DE, fr;q=0.5', savedLanguage: null, mailLanguage: 'fr' },
+	{ acceptLanguage: 'en;q=0.4, fr;q=0.8', savedLanguage: null, mailLanguage: 'fr' },
+	{ acceptLanguage: 'fr;q=0, en', savedLanguage: null, mailLanguage: 'en' },
+	{ acceptLanguage: 'fr;q=high', savedLanguage: null, mailLanguage: 'en' },
+	{ acceptLanguage: '*', savedLanguage: 'fr-FR', mailLanguage: 'fr' },
+	{ acceptLanguage: undefined, savedLanguage: 'fr-FR', mailLanguage: 'fr' },
+	{ acceptLanguage: undefined, savedLanguage: 'de-DE', mailLanguage: 'en' },
+	{ acceptLanguage: undefined, savedLanguage: null, mailLanguage: 'en' },
+])(
+	'pickMailLanguage: $acceptLanguage, saved $savedLanguage → $mailLanguage',
+	({ acceptLanguage, savedLanguage, mailLanguage }) => {
+		const pickedLanguage = requestStore.run(
+			{
+				acceptLanguage,
+				scopedCachePurged: { purged: [], queuedPurges: [] },
+			},
+			() => pickMailLanguage(savedLanguage),
+		);
+
+		expect(pickedLanguage).toBe(mailLanguage);
+	},
+);
+
+test('pickMailLanguage writes in the saved language outside a request', () => {
+	expect(pickMailLanguage('fr-FR')).toBe('fr');
+});
+
+test('readMailLanguage reads no user given a language in the request', async () => {
+	const pickedLanguage = await requestStore.run(
+		{
+			acceptLanguage: 'fr-FR',
+			scopedCachePurged: { purged: [], queuedPurges: [] },
+		},
+		() => readMailLanguage(database, 'user-1'),
+	);
+
+	expect(pickedLanguage).toBe('fr');
+	expect(tracker.history.all).toEqual([]);
+});
+
+test.each([
+	{ acceptLanguage: undefined, savedLanguage: 'fr-FR', mailLanguage: 'fr' },
+	{ acceptLanguage: 'de-DE', savedLanguage: 'fr-FR', mailLanguage: 'fr' },
+	{ acceptLanguage: undefined, savedLanguage: null, mailLanguage: 'en' },
+])(
+	'readMailLanguage: $acceptLanguage, saved $savedLanguage → $mailLanguage',
+	async ({ acceptLanguage, savedLanguage, mailLanguage }) => {
+		tracker.on
+			.select('"directus_users"')
+			.response({ language: savedLanguage });
+
+		const pickedLanguage = await requestStore.run(
+			{
+				acceptLanguage,
+				scopedCachePurged: { purged: [], queuedPurges: [] },
+			},
+			() => readMailLanguage(database, 'user-1'),
+		);
+
+		expect(pickedLanguage).toBe(mailLanguage);
+
+		expect(tracker.history.select).toEqual([
+			expect.objectContaining({
+				sql: 'select "language" from "directus_users" where "id" = ? limit ?',
+				bindings: ['user-1', 1],
+			}),
+		]);
+	},
+);
+
+test('readMailLanguage writes in en for a user it does not find', async () => {
+	tracker.on
+		.select('"directus_users"')
+		.response(undefined);
+
+	const pickedLanguage = await readMailLanguage(database, 'user-1');
+
+	expect(pickedLanguage).toBe('en');
+});

@@ -1,0 +1,198 @@
+import knex from 'knex';
+import { MockClient } from 'knex-mock-client';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import getMailer from '../../mailer.js';
+import { MailService } from './index.js';
+
+const { customTemplatesPath } = vi.hoisted(() => {
+	return { customTemplatesPath: { current: '' } };
+});
+
+vi.mock('@directus/env', async () => {
+	const fs = await import('node:fs');
+	const os = await import('node:os');
+	const nodePath = await import('node:path');
+
+	customTemplatesPath.current = fs.mkdtempSync(
+		nodePath.join(os.tmpdir(), 'mail-templates-'),
+	);
+
+	return {
+		useEnv: vi.fn().mockReturnValue({
+			EMAIL_FROM: 'noreply@example.com',
+			EMAIL_TEMPLATES_PATH: customTemplatesPath.current,
+			PUBLIC_URL: 'http://localhost',
+		}),
+	};
+});
+
+vi.mock('../../database/index.js', () => {
+	return { default: vi.fn().mockReturnValue({}) };
+});
+
+vi.mock('../../mailer.js', () => {
+	return {
+		default: vi.fn().mockReturnValue({
+			verify: vi.fn(),
+			sendMail: vi.fn().mockResolvedValue({ messageId: 'message-id' }),
+		}),
+	};
+});
+
+vi.mock('../../emitter.js', () => {
+	return {
+		default: {
+			emitFilter: vi.fn((_event: string, mailOptions: unknown) => mailOptions),
+		},
+	};
+});
+
+vi.mock('../../logger/index.js', () => {
+	return { useLogger: vi.fn().mockReturnValue({ warn: vi.fn() }) };
+});
+
+beforeEach(() => {
+	vi.spyOn(MailService.prototype as any, 'getDefaultTemplateData')
+		.mockResolvedValue({
+			projectName: 'Rounds',
+			projectColor: '#171717',
+			projectLogo: 'http://localhost/admin/img/directus-white.png',
+			projectUrl: '',
+		});
+});
+
+afterEach(() => {
+	vi.restoreAllMocks();
+	rmSync(customTemplatesPath.current, { recursive: true, force: true });
+	mkdirSync(customTemplatesPath.current);
+});
+
+test('renders the French text of a system template', async () => {
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		subject: 'Demande de réinitialisation du mot de passe',
+		template: {
+			name: 'password-reset',
+			language: 'fr',
+			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith(
+		expect.objectContaining({
+			html: expect.stringMatching(
+				/<html lang="fr">[\s\S]*<h1>Réinitialisez votre mot de passe Rounds<\/h1>[\s\S]*Bien à vous,/,
+			),
+		}),
+	);
+});
+
+test('renders the English text of a template given no language', async () => {
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		subject: 'Password Reset Request',
+		template: {
+			name: 'password-reset',
+			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith(
+		expect.objectContaining({
+			html: expect.stringMatching(
+				/<html lang="en">[\s\S]*<h1>Reset your Rounds password<\/h1>[\s\S]*All the best,/,
+			),
+		}),
+	);
+});
+
+test('renders a custom template over the French system one', async () => {
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'password-reset.liquid'),
+		'<p>Custom reset of {{ projectName }}</p>',
+	);
+
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		subject: 'Demande de réinitialisation du mot de passe',
+		template: {
+			name: 'password-reset',
+			language: 'fr',
+			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith(
+		expect.objectContaining({ html: '<p>Custom reset of Rounds</p>' }),
+	);
+});
+
+test('lays out a French system template in a custom base', async () => {
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'base.liquid'),
+		'<main>{% block content %}{% endblock %}</main>',
+	);
+
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		subject: 'Vous avez déjà un compte',
+		template: {
+			name: 'user-registration-held',
+			language: 'fr',
+			data: { url: 'http://localhost/admin/login', providers: 'Google' },
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith(
+		expect.objectContaining({
+			html: expect.stringMatching(
+				/^<main>[\s\S]*<h1>Vous avez déjà un compte<\/h1>[\s\S]*<\/main>$/,
+			),
+		}),
+	);
+});
+
+test.each([
+	'address-verification',
+	'identity-linked',
+	'password-reset-login',
+	'password-reset-unverified',
+	'password-reset',
+	'user-invitation',
+	'user-registration-held',
+	'user-registration',
+])('ships a French %s laid out in the French base', async (templateName) => {
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		subject: 'Rounds',
+		template: { name: templateName, language: 'fr', data: {} },
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith(
+		expect.objectContaining({
+			html: expect.stringMatching(/<html lang="fr">[\s\S]*Bien à vous,/),
+		}),
+	);
+});

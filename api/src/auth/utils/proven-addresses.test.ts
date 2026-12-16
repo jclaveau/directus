@@ -417,6 +417,7 @@ test('mailLinkedIdentity tells the other verified addresses', async () => {
 		{ address: 'ann@work.test' },
 	]);
 
+	knexTracker.on.select('directus_users').response({ language: null });
 	mockedDeps.sendMail.mockResolvedValueOnce(undefined);
 
 	await mailLinkedIdentity(
@@ -446,6 +447,40 @@ test('mailLinkedIdentity tells the other verified addresses', async () => {
 		subject: 'GitHub now logs in to your account',
 		template: {
 			name: 'identity-linked',
+			language: 'en',
+			data: {
+				url: 'https://cms.example.com/admin/users/ann',
+				provider: 'GitHub',
+				email: 'ann@example.com',
+			},
+		},
+	}]]);
+});
+
+test('mailLinkedIdentity writes in the saved language (3 A)', async () => {
+	knexTracker.on.select('directus_user_emails').response([
+		{ address: 'ann@home.test' },
+	]);
+
+	knexTracker.on.select('directus_users').response({ language: 'fr-FR' });
+	mockedDeps.sendMail.mockResolvedValueOnce(undefined);
+
+	await mailLinkedIdentity(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		'ann',
+		{ provider: 'github', address: 'ann@example.com' },
+	);
+
+	expect(knexTracker.history.select[1]!.sql).toBe(
+		'select "language" from "directus_users" where "id" = $1 limit $2',
+	);
+
+	expect(mockedDeps.sendMail.mock.calls).toStrictEqual([[{
+		to: ['ann@home.test'],
+		subject: 'Votre compte s\'ouvre désormais avec GitHub',
+		template: {
+			name: 'identity-linked',
+			language: 'fr',
 			data: {
 				url: 'https://cms.example.com/admin/users/ann',
 				provider: 'GitHub',
@@ -472,6 +507,7 @@ test('mailLinkedIdentity logs a mail that fails', async () => {
 		{ address: 'ann@home.test' },
 	]);
 
+	knexTracker.on.select('directus_users').response({ language: null });
 	mockedDeps.sendMail.mockRejectedValueOnce(new Error('smtp down'));
 
 	await mailLinkedIdentity(

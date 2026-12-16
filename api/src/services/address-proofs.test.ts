@@ -138,6 +138,8 @@ describe('mailAddressVerification (179.1 A)', () => {
 
 		tracker.on.select('"directus_user_emails"').response(undefined);
 
+		tracker.on.select('"directus_users"').response({ language: null });
+
 		vi.spyOn(SettingsService.prototype, 'readSingleton')
 			.mockResolvedValue({ auth_login_attempts: null } as any);
 
@@ -168,6 +170,7 @@ describe('mailAddressVerification (179.1 A)', () => {
 			subject: 'Verify your email address',
 			template: {
 				name: 'address-verification',
+				language: 'en',
 				data: {
 					url: 'http://localhost:8055/admin/verify-email?token=verify-token',
 				},
@@ -185,6 +188,8 @@ describe('mailAddressVerification (179.1 A)', () => {
 			verified: false,
 		});
 
+		tracker.on.select('"directus_users"').response({ language: null });
+
 		vi.spyOn(SettingsService.prototype, 'readSingleton')
 			.mockResolvedValue({ auth_login_attempts: null } as any);
 
@@ -201,6 +206,7 @@ describe('mailAddressVerification (179.1 A)', () => {
 			subject: 'Verify your email address',
 			template: {
 				name: 'address-verification',
+				language: 'en',
 				data: {
 					url: 'https://app.example.com/verify-email?token=verify-token',
 				},
@@ -218,6 +224,8 @@ describe('mailAddressVerification (179.1 A)', () => {
 			verified: false,
 		});
 
+		tracker.on.select('"directus_users"').response({ language: null });
+
 		vi.spyOn(SettingsService.prototype, 'readSingleton')
 			.mockResolvedValue({ auth_login_attempts: null } as any);
 
@@ -234,6 +242,32 @@ describe('mailAddressVerification (179.1 A)', () => {
 			subject: 'Verify your email address',
 			template: {
 				name: 'address-verification',
+				language: 'en',
+				data: {
+					url: 'http://localhost:8055/admin/verify-email?token=verify-token',
+				},
+			},
+		}]]);
+	});
+
+	test('mails the French text to an account saved in French (3 A)', async () => {
+		tracker.on.select('"directus_user_emails"').response(undefined);
+		tracker.on.select('"directus_users"').response({ language: 'fr-FR' });
+
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValue({ auth_login_attempts: null } as any);
+
+		vi.spyOn(jwt, 'sign').mockReturnValue('verify-token' as any);
+
+		await new AddressProofsService({ knex: db, schema })
+			.mailAddressVerification('user-ada', 'ada@example.com', null);
+
+		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+			to: 'ada@example.com',
+			subject: 'Vérifiez votre adresse e-mail',
+			template: {
+				name: 'address-verification',
+				language: 'fr',
 				data: {
 					url: 'http://localhost:8055/admin/verify-email?token=verify-token',
 				},
@@ -334,6 +368,8 @@ describe('mailAddressVerification (179.1 A)', () => {
 
 		tracker.on.select('"directus_user_emails"').response(undefined);
 
+		tracker.on.select('"directus_users"').response({ language: null });
+
 		vi.spyOn(SettingsService.prototype, 'readSingleton')
 			.mockResolvedValue({ auth_login_attempts: 1 } as any);
 
@@ -352,6 +388,8 @@ describe('mailAddressVerification (179.1 A)', () => {
 
 	test('a mail that fails answers 503 and is logged (151 A)', async () => {
 		tracker.on.select('"directus_user_emails"').response(undefined);
+
+		tracker.on.select('"directus_users"').response({ language: null });
 
 		vi.spyOn(SettingsService.prototype, 'readSingleton')
 			.mockResolvedValue({ auth_login_attempts: null } as any);

@@ -58,3 +58,21 @@ test.each([
 
 	expect(describeProviders(providerNames)).toBe(description);
 });
+
+test.each([
+	{ providerNames: ['email'], description: 'un mot de passe' },
+	{ providerNames: ['google', 'email'], description: 'Google ou un mot de passe' },
+	{
+		providerNames: ['google', 'github', 'email'],
+		description: 'Google, GitHub ou un mot de passe',
+	},
+])('describeProviders writes $providerNames in fr as "$description"', (
+	{ providerNames, description },
+) => {
+	mockedEnv.current = {
+		AUTH_PROVIDERS: ['google', 'github', 'email'],
+		AUTH_EMAIL_PROTOCOL: 'password',
+	};
+
+	expect(describeProviders(providerNames, 'fr')).toBe(description);
+});
