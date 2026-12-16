@@ -119,6 +119,11 @@ const addressStillUnverified = computed(() => {
 });
 
 const linkingProviders = computed(() => {
+	// An earlier return's reason and address would show again on this one
+	const returnUrl = new URL(window.location.href);
+	returnUrl.searchParams.delete('reason');
+	returnUrl.searchParams.delete('verify_address');
+
 	return serverStore.auth.providers
 		.filter((provider) => LINKING_SSO_PROTOCOLS.includes(provider.protocol))
 		.map((provider) => {
@@ -126,7 +131,7 @@ const linkingProviders = computed(() => {
 				name: provider.name,
 				label: provider.label || formatTitle(provider.name),
 				icon: provider.icon ?? 'account_circle',
-				link: buildLinkUrl(provider.name, window.location.href),
+				link: buildLinkUrl(provider.name, returnUrl.href),
 			};
 		});
 });
