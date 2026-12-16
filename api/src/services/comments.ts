@@ -18,7 +18,7 @@ import { useLogger } from '../logger/index.js';
 import { fetchRolesTree } from '../permissions/lib/fetch-roles-tree.js';
 import { fetchGlobalAccess } from '../permissions/modules/fetch-global-access/fetch-global-access.js';
 import { validateAccess } from '../permissions/modules/validate-access/validate-access.js';
-import { appendAdminViewLink } from '../utils/admin-view-link.js';
+import { toAdminUrl } from '../utils/admin-view-link.js';
 import { isValidUuid } from '../utils/is-valid-uuid.js';
 import { uniq } from '../utils/lodash-es-used.js';
 import { refuseOutOfScopeFeature } from '../utils/out-of-scope-features.js';
@@ -228,12 +228,19 @@ export class CommentsService extends ItemsService {
 
 					comment = `> ${comment.replace(/\n+/gm, '\n> ')}`;
 
-					const message = appendAdminViewLink(`
+					const href = toAdminUrl(['content', collection, String(itemKey)]);
+
+					const viewLink = href === null
+						? ''
+						: `\n<a href="${href}">Click here to view.</a>\n`;
+
+					const message = `
 Hello ${userName(user)},
 
 ${userName(sender)} has mentioned you in a comment:
 
-${comment}`, ['content', collection, String(itemKey)]);
+${comment}
+${viewLink}`;
 
 					await this.notificationsService.createOne({
 						recipient: userID,

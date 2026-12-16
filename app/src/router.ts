@@ -11,6 +11,7 @@ import ReauthenticatedPopupRoute
 import ResetPasswordRoute from '@/routes/reset-password/reset-password.vue';
 import ShareRoute from '@/routes/shared/shared.vue';
 import TFASetup from '@/routes/tfa-setup.vue';
+import VerifyEmailRoute from '@/routes/verify-email/verify-email.vue';
 import { useServerStore } from '@/stores/server';
 import { useUserStore } from '@/stores/user';
 import { getRootPath } from '@/utils/get-root-path';
@@ -56,6 +57,14 @@ export const defaultRoutes: RouteRecordRaw[] = [
 		name: 'accept-invite',
 		path: '/accept-invite',
 		component: AcceptInviteRoute,
+		meta: {
+			public: true,
+		},
+	},
+	{
+		name: 'verify-email',
+		path: '/verify-email',
+		component: VerifyEmailRoute,
 		meta: {
 			public: true,
 		},

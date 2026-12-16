@@ -20,6 +20,15 @@ const logger = useLogger();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// 3 A: a project without a logo shows the Scalabus one, carried by the mail
+const SCALABUS_LOGO_SRC = 'cid:scalabus-logo';
+
+const SCALABUS_LOGO_ATTACHMENT = {
+	filename: 'scalabus-logo.png',
+	path: path.resolve(__dirname, 'img', 'scalabus-logo.png'),
+	cid: 'scalabus-logo',
+};
+
 const liquidEngine = new Liquid({
 	root: [
 		path.resolve(env['EMAIL_TEMPLATES_PATH']),
@@ -77,6 +86,7 @@ export class MailService {
 		const { template, ...emailOptions } = payload;
 
 		let { html } = options;
+		let { attachments } = emailOptions;
 
 		const defaultTemplateData = await this.getDefaultTemplateData();
 
@@ -104,6 +114,10 @@ export class MailService {
 				templateData,
 				template.language ?? 'en',
 			);
+
+			if (templateData['projectLogo'] === SCALABUS_LOGO_SRC) {
+				attachments = [...attachments ?? [], SCALABUS_LOGO_ATTACHMENT];
+			}
 		}
 
 		if (typeof html === 'string') {
@@ -114,7 +128,17 @@ export class MailService {
 				.join('\n');
 		}
 
-		const info = await this.mailer.sendMail({ ...emailOptions, from, html });
+		const attachmentOptions = attachments === undefined
+			? {}
+			: { attachments };
+
+		const info = await this.mailer.sendMail({
+			...emailOptions,
+			from,
+			html,
+			...attachmentOptions,
+		});
+
 		return info;
 	}
 
@@ -169,15 +193,13 @@ export class MailService {
 		};
 
 		function getProjectLogoURL(logoID?: string) {
-			const projectLogoUrl = new Url(env['PUBLIC_URL']);
-
-			if (logoID) {
-				projectLogoUrl.addPath('assets', logoID);
-			} else {
-				projectLogoUrl.addPath('admin', 'img', 'directus-white.png');
+			if (!logoID) {
+				return SCALABUS_LOGO_SRC;
 			}
 
-			return projectLogoUrl.toString();
+			return new Url(env['PUBLIC_URL'])
+				.addPath('assets', logoID)
+				.toString();
 		}
 	}
 }

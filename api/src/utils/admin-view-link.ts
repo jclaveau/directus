@@ -13,16 +13,3 @@ export function toAdminUrl(adminPath: string[]): string | null {
 		.addPath('admin', ...adminPath)
 		.toString();
 }
-
-export function appendAdminViewLink(
-	messageText: string,
-	adminPath: string[],
-): string {
-	const adminUrl = toAdminUrl(adminPath);
-
-	if (adminUrl === null) {
-		return `${messageText}\n`;
-	}
-
-	return `${messageText}\n\n<a href="${adminUrl}">Click here to view.</a>\n`;
-}

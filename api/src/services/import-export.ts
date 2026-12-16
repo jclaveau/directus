@@ -33,7 +33,7 @@ import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';
 import { validateAccess } from '../permissions/modules/validate-access/validate-access.js';
 import type { FunctionFieldNode, FieldNode, NestedCollectionNode } from '../types/index.js';
-import { appendAdminViewLink } from '../utils/admin-view-link.js';
+import { toAdminUrl } from '../utils/admin-view-link.js';
 import { getDateFormatted } from '../utils/get-date-formatted.js';
 import { getService } from '../utils/get-service.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
@@ -482,10 +482,17 @@ export class ExportService {
 					],
 				});
 
-				const message = appendAdminViewLink(`
+				const href = toAdminUrl(['files', String(savedFile)]);
+
+				const viewLink = href === null
+					? ''
+					: ` <a href="${href}">Click here to view.</a>`;
+
+				const message = `
 Hello ${userName(user)},
 
-Your export of ${collection} is ready.`, ['files', String(savedFile)]);
+Your export of ${collection} is ready.${viewLink}
+`;
 
 				await notificationsService.createOne({
 					recipient: this.accountability.user,
