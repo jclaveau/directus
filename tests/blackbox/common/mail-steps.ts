@@ -11,6 +11,8 @@ export type SentMailCell = {
 	text?: string;
 	/** The path its button links to, its query left out; null for none */
 	link?: string | null;
+	/** The file names of the parts it shows inline, as its logo */
+	inlineFiles?: string[];
 };
 
 /** Where a feature reads the mails its instance sent */
@@ -30,6 +32,7 @@ type MailpitMessage = {
 	Subject: string;
 	Text: string;
 	HTML: string;
+	Inline: { FileName: string }[];
 };
 
 const BUTTON_HREF_PATTERN
@@ -78,6 +81,7 @@ export async function readMailsTo(address: string): Promise<SentMailCell[]> {
 			from: mailMessage.From.Name,
 			text: mailMessage.Text.replaceAll(/\s+/g, ' ').trim(),
 			link: readButtonPath(mailMessage.HTML),
+			inlineFiles: mailMessage.Inline.map(({ FileName }) => FileName),
 		};
 	}));
 

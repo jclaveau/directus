@@ -67,7 +67,9 @@ Feature: A user requests a password reset and resets the password
     And these mails were sent:
       | to                       | mail                                  |
       | mailed-<run>@example.com | subject: Password Reset Request       |+
-      |                          | link: /mail-link-pages/reset-password |
+      |                          | link: /mail-link-pages/reset-password |+
+      |                          | inlineFiles:                          |+
+      |                          |   - scalabus-logo.png                 |
 
   Scenario: a reset token is refused for another scope or an inactive user
     Given these requests are sent:

@@ -1,6 +1,7 @@
 import type { Accountability } from '@directus/types';
 import knex from 'knex';
 import { MockClient } from 'knex-mock-client';
+import { useEnv } from '@directus/env';
 import { ForbiddenError } from '@directus/errors';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCache } from '../cache.js';
@@ -454,6 +455,71 @@ Sam Sender has mentioned you in a comment:
 				filter: { id: { _in: ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'] } },
 			}],
 		]);
+	});
+
+	it('links the mention inline, as upstream, under the switch (5)', async () => {
+		vi.mocked(useEnv).mockReturnValue({
+			PUBLIC_URL: 'http://example.com',
+			USER_URLS_FALL_BACK_TO_ADMIN: true,
+		});
+
+		vi.spyOn(ItemsService.prototype, 'createMany')
+			.mockResolvedValue(['comment-pk-9']);
+
+		const service = new CommentsService({ knex: db, schema, accountability });
+
+		vi.mocked(UsersService.prototype.readOne)
+			.mockResolvedValueOnce(withMeta({
+				id: senderUuid,
+				first_name: 'Sam',
+				last_name: 'Sender',
+				emails: [{ address: 'sam@x.com' }],
+			}, { scopedCacheFingerprints: [] }))
+			.mockResolvedValue(withMeta({
+				id: mentionUuid,
+				first_name: 'Jane',
+				last_name: 'Doe',
+				emails: [{ address: 'jane@x.com' }],
+				role: { id: null },
+			}, { scopedCacheFingerprints: [] }));
+
+		vi.mocked(fetchGlobalAccess)
+			.mockResolvedValue({
+				admin: false,
+				app: true,
+				grantedDbConnections: [],
+			});
+
+		vi.mocked(UsersService.prototype.readByQuery)
+			.mockResolvedValue(withMeta([
+				{ id: mentionUuid, first_name: 'Jane', last_name: 'Doe' },
+			], { scopedCacheFingerprints: [] }));
+
+		await service.createMany([
+			{
+				comment: 'hey @aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+				collection: 'articles',
+				item: '42',
+			},
+		]);
+
+		expect(NotificationsService.prototype.createOne)
+			.toHaveBeenCalledExactlyOnceWith({
+				recipient: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+				sender: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+				subject: 'You were mentioned in articles',
+				message: `
+Hello Jane Doe,
+
+Sam Sender has mentioned you in a comment:
+
+> hey <em>Jane Doe</em>
+
+<a href="http://example.com/admin/content/articles/42">Click here to view.</a>
+`,
+				collection: 'articles',
+				item: '42',
+			}, { bypassEmitAction: undefined });
 	});
 
 	describe('as an author who is not an admin', () => {

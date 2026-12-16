@@ -1,20 +1,21 @@
+import { useEnv } from '@directus/env';
 import type { SchemaOverview } from '@directus/types';
 import { oneLine } from '@directus/utils';
 import type { Readable } from 'node:stream';
 import { text as streamText } from 'node:stream/consumers';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 const { readByQuery } = vi.hoisted(() => ({ readByQuery: vi.fn() }));
 
 vi.mock('@directus/env', () => {
 	return {
-		useEnv: () => {
+		useEnv: vi.fn(() => {
 			return {
 				EXPORT_BATCH_SIZE: 100,
 				PUBLIC_URL: 'http://localhost:8055',
 				STORAGE_LOCATIONS: ['local'],
 			};
-		},
+		}),
 	};
 });
 
@@ -80,6 +81,10 @@ describe('ExportService.exportToFile batch limit', () => {
 });
 
 describe('ExportService.exportToFile notification', () => {
+	afterEach(() => {
+		vi.mocked(useEnv).mockReset();
+	});
+
 	test('names a user without a first name by their address', async () => {
 		readByQuery
 			.mockResolvedValueOnce([{ count: 1 }])
@@ -142,6 +147,64 @@ describe('ExportService.exportToFile notification', () => {
 Hello ada@example.com,
 
 Your export of articles is ready.
+`,
+			collection: 'directus_files',
+			item: 'file-1',
+		}]]);
+	});
+
+	test('links the export inline, as upstream, under the switch (5)', async () => {
+		vi.mocked(useEnv).mockReturnValue({
+			EXPORT_BATCH_SIZE: 100,
+			PUBLIC_URL: 'http://localhost:8055',
+			STORAGE_LOCATIONS: ['local'],
+			USER_URLS_FALL_BACK_TO_ADMIN: true,
+		});
+
+		readByQuery
+			.mockResolvedValueOnce([{ count: 1 }])
+			.mockResolvedValueOnce([{ id: 1 }]);
+
+		const createNotification = vi.fn();
+
+		vi.mocked(FilesService).mockImplementationOnce(function () {
+			return {
+				uploadOne: async (exportStream: Readable) => {
+					await streamText(exportStream);
+
+					return 'file-1';
+				},
+			} as any;
+		});
+
+		vi.mocked(UsersService).mockImplementationOnce(function () {
+			return {
+				readOne: async () => ({ first_name: 'Ada', last_name: null }),
+			} as any;
+		});
+
+		vi.mocked(NotificationsService).mockImplementationOnce(function () {
+			return { createOne: createNotification } as any;
+		});
+
+		// as: the export reads neither knex nor the schema, both mocked
+		await new ExportService({
+			knex: {} as any,
+			accountability: { user: 'user-ada' } as any,
+			schema: {
+				collections: { articles: { primary: 'id' } },
+				relations: [],
+			} as unknown as SchemaOverview,
+		}).exportToFile('articles', { limit: 1 }, 'json');
+
+		expect(createNotification.mock.calls).toStrictEqual([[{
+			recipient: 'user-ada',
+			sender: 'user-ada',
+			subject: 'Your export of articles is ready',
+			message: `
+Hello Ada,
+
+Your export of articles is ready. <a href="http://localhost:8055/admin/files/file-1">Click here to view.</a>
 `,
 			collection: 'directus_files',
 			item: 'file-1',

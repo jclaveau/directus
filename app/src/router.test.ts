@@ -127,11 +127,9 @@ describe('onBeforeEach', () => {
 
 		await router.push('/logout');
 		expect(router.currentRoute.value.path).toBe('/users/eve');
-	});
 
-	test('has no verify-email page, a mail links the front (3 A)', () => {
-		expect(router.resolve('/verify-email?token=a.b.c').name)
-			.toBe('private-404');
+		await router.push('/verify-email?token=a.b.c');
+		expect(router.currentRoute.value.path).toBe('/verify-email');
 	});
 });
 
