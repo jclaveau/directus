@@ -5,7 +5,7 @@ import type { RateLimiterMemory, RateLimiterRedis } from 'rate-limiter-flexible'
 import { createRateLimiter } from '../rate-limiter.js';
 import asyncHandler from '../utils/async-handler.js';
 import { getIPFromReq } from '../utils/get-ip-from-req.js';
-import { Url } from '../utils/url.js';
+import { toUserPageUrl } from '../utils/user-page-url.js';
 import { validateEnv } from '../utils/validate-env.js';
 
 export let rateLimiter: RateLimiterRedis | RateLimiterMemory;
@@ -73,8 +73,7 @@ export async function spendRegistrationBudgetOrRedirect(
 	catch (spendError) {
 		if (spendError instanceof HitRateLimitError) {
 			res.redirect(
-				new Url(env['PUBLIC_URL'])
-					.addPath('admin', 'login')
+				toUserPageUrl('USER_LOGIN_URL', ['admin', 'login'])
 					.setQuery('reason', ErrorCode.RequestsExceeded)
 					.toString(),
 			);

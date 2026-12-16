@@ -4,7 +4,7 @@ import type { Request, RequestHandler, Response } from 'express';
 import { createRateLimiter } from '../rate-limiter.js';
 import asyncHandler from '../utils/async-handler.js';
 import { getIPFromReq } from '../utils/get-ip-from-req.js';
-import { Url } from '../utils/url.js';
+import { toUserPageUrl } from '../utils/user-page-url.js';
 import { validateCountEnv } from '../utils/validate-env.js';
 
 let checkAuthRateLimit: RequestHandler = (_req, _res, next) => next();
@@ -63,8 +63,7 @@ if (env['RATE_LIMITER_AUTH_ENABLED'] === true) {
 		catch (spendError) {
 			if (spendError instanceof HitRateLimitError) {
 				return res.redirect(
-					new Url(env['PUBLIC_URL'])
-						.addPath('admin', 'login')
+					toUserPageUrl('USER_LOGIN_URL', ['admin', 'login'])
 						.setQuery('reason', ErrorCode.RequestsExceeded)
 						.toString(),
 				);

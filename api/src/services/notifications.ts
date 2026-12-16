@@ -1,4 +1,3 @@
-import { useEnv } from '@directus/env';
 import type {
 	AbstractServiceOptions,
 	Notification,
@@ -9,15 +8,14 @@ import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';
 import { fetchRolesTree } from '../permissions/lib/fetch-roles-tree.js';
 import { fetchGlobalAccess } from '../permissions/modules/fetch-global-access/fetch-global-access.js';
+import { toAdminUrl } from '../utils/admin-view-link.js';
 import { md } from '../utils/md.js';
 import { queueAfterCommit } from '../utils/transaction.js';
-import { Url } from '../utils/url.js';
 import { ItemsService } from './items.js';
 import { MailService } from './mail/index.js';
 import { UserEmailsService } from './user-emails.js';
 import { UsersService } from './users.js';
 
-const env = useEnv();
 const logger = useLogger();
 
 export class NotificationsService extends ItemsService<Notification> {
@@ -41,9 +39,7 @@ export class NotificationsService extends ItemsService<Notification> {
 			}).readMailAddress(user['id']);
 
 			if (recipientEmail && user['email_notifications'] === true) {
-				const manageUserAccountUrl = new Url(env['PUBLIC_URL'])
-					.addPath('admin', 'users', user['id'])
-					.toString();
+				const manageUserAccountUrl = toAdminUrl(['users', user['id']]);
 
 				const html = data.message ? md(data.message) : '';
 				const roles = await fetchRolesTree(user['role'], this.knex);
@@ -67,7 +63,9 @@ export class NotificationsService extends ItemsService<Notification> {
 					.send({
 						template: {
 							name: 'base',
-							data: app_access ? { url: manageUserAccountUrl, html } : { html },
+							data: app_access && manageUserAccountUrl !== null
+								? { url: manageUserAccountUrl, html }
+								: { html },
 						},
 						to: recipientEmail,
 						subject: data.subject,

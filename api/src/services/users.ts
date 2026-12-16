@@ -39,12 +39,15 @@ import {
 	isPublicRegistrationOpen,
 } from '../utils/get-auth-providers.js';
 import { getSecret } from '../utils/get-secret.js';
-import isUrlAllowed from '../utils/is-url-allowed.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { chunk, isEmpty } from '../utils/lodash-es-used.js';
 import { stall } from '../utils/stall.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
 import { Url } from '../utils/url.js';
+import {
+	isUrlAllowedOrUserPage,
+	toUserPageUrl,
+} from '../utils/user-page-url.js';
 import { ItemsService } from './items.js';
 import { spendAddressMail } from '../auth/utils/address-mail-limiter.js';
 import { AddressOnOtherAccountError } from '../auth/utils/address-errors.js';
@@ -416,7 +419,7 @@ export class UsersService extends ItemsService {
 
 		return (url
 			? new Url(url)
-			: new Url(env['PUBLIC_URL']).addPath('admin', 'accept-invite'))
+			: toUserPageUrl('USER_ACCEPT_INVITE_URL', ['admin', 'accept-invite']))
 			.setQuery('token', token)
 			.toString();
 	}
@@ -731,7 +734,14 @@ export class UsersService extends ItemsService {
 		const opts: MutationOptions = {};
 
 		try {
-			if (url && isUrlAllowed(url, env['USER_INVITE_URL_ALLOW_LIST']) === false) {
+			if (
+				url
+				&& isUrlAllowedOrUserPage(
+					url,
+					env['USER_INVITE_URL_ALLOW_LIST'],
+					'USER_ACCEPT_INVITE_URL',
+				) === false
+			) {
 				throw new InvalidPayloadError({ reason: `URL "${url}" can't be used to invite users` });
 			}
 		} catch (err: any) {
@@ -868,9 +878,10 @@ export class UsersService extends ItemsService {
 	async registerUser(input: RegisterUserInput) {
 		if (
 			input.verification_url &&
-			isUrlAllowed(
+			isUrlAllowedOrUserPage(
 				input.verification_url,
 				env['USER_REGISTER_URL_ALLOW_LIST'],
+				'USER_VERIFY_EMAIL_URL',
 			) === false
 		) {
 			throw new InvalidPayloadError({
@@ -990,7 +1001,7 @@ export class UsersService extends ItemsService {
 			const verificationUrl = (
 				input.verification_url
 					? new Url(input.verification_url)
-					: new Url(env['PUBLIC_URL']).addPath('admin', 'verify-email')
+					: toUserPageUrl('USER_VERIFY_EMAIL_URL', ['admin', 'verify-email'])
 			)
 				.setQuery('token', token)
 				.toString();
@@ -1060,8 +1071,7 @@ export class UsersService extends ItemsService {
 					name: 'user-registration-held',
 					language: mailLanguage,
 					data: {
-						url: new Url(env['PUBLIC_URL'])
-							.addPath('admin', 'login')
+						url: toUserPageUrl('USER_ACCOUNT_URL', ['admin', 'login'])
 							.toString(),
 						providers: describeProviders(accountProviders, mailLanguage),
 					},
@@ -1076,7 +1086,14 @@ export class UsersService extends ItemsService {
 		const STALL_TIME = 500;
 		const timeStart = performance.now();
 
-		if (url && isUrlAllowed(url, env['PASSWORD_RESET_URL_ALLOW_LIST']) === false) {
+		if (
+			url
+			&& isUrlAllowedOrUserPage(
+				url,
+				env['PASSWORD_RESET_URL_ALLOW_LIST'],
+				'USER_RESET_PASSWORD_URL',
+			) === false
+		) {
 			throw new InvalidPayloadError({
 				reason: `URL "${url}" can't be used to reset passwords`,
 			});
@@ -1106,7 +1123,7 @@ export class UsersService extends ItemsService {
 		const toResetPageUrl = (pageQuery: Record<string, string>) => {
 			const resetPageUrl = url
 				? new Url(url)
-				: new Url(env['PUBLIC_URL']).addPath('admin', 'reset-password');
+				: toUserPageUrl('USER_RESET_PASSWORD_URL', ['admin', 'reset-password']);
 
 			for (const [queryName, queryValue] of Object.entries(pageQuery)) {
 				resetPageUrl.setQuery(queryName, queryValue);

@@ -907,9 +907,7 @@ email_required_copy: >-
   you to keep this account. You can't leave this page or sign out before that.
 retype_email: Retype your email
 emails_dont_match: The two email addresses don't match.
-verify_email: Verify your Email
 verify_email_login: Log in to your account to verify this email address.
-email_verified: Your email address is verified.
 account_password: Password of the account
 confirm_with_password: Confirm with the password
 log_in_to_account: Log in to the account

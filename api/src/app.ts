@@ -77,6 +77,7 @@ import {
 	validateAutoMigrateEnv,
 	validateMarketplaceEnabledEnv,
 	validateOutOfScopeFeaturesEnv,
+	validateUserPageUrlsEnv,
 } from './utils/validate-env.js';
 import { initSharedSettings } from './processes/lib/shared-settings.js';
 import { initPoolHealthMirror } from './processes/lib/pool-health.js';
@@ -153,6 +154,7 @@ export default async function createApp(): Promise<express.Application> {
 	validateMarketplaceEnabledEnv();
 	validateOutOfScopeFeaturesEnv();
 	validateAuthProvidersEnv();
+	validateUserPageUrlsEnv();
 
 	await validateDatabaseConnection();
 

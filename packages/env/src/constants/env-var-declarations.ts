@@ -327,6 +327,8 @@ export const ENV_VAR_DECLARATIONS = {
 	USERS_APP_ACCESS_LIMIT: { type: 'number', default: Infinity },
 	USERS_API_ACCESS_LIMIT: { type: 'number', default: Infinity },
 
+	USER_URLS_FALL_BACK_TO_ADMIN: { type: 'boolean', default: false },
+
 	TUS_ENABLED: { type: 'boolean', default: false },
 	TUS_CHUNK_SIZE: { type: 'string', default: String(DEFAULT_CHUNK_SIZE) }, // 8mb
 	TUS_UPLOAD_EXPIRATION: { type: 'string', default: '10m' },
@@ -454,9 +456,14 @@ export const ENV_VAR_DECLARATIONS = {
 	SYNCHRONIZATION_STORE: { type: 'string' },
 	TELEMETRY_AUTHORIZATION: { type: 'string' },
 	UNIX_SOCKET_PATH: { type: 'string' },
+	USER_ACCEPT_INVITE_URL: { type: 'string' },
+	USER_ACCOUNT_URL: { type: 'string' },
 	USER_IDENTITY_VERIFY_URL_ALLOW_LIST: { type: 'string[]' },
 	USER_INVITE_URL_ALLOW_LIST: { type: 'string[]' },
+	USER_LOGIN_URL: { type: 'string' },
 	USER_REGISTER_URL_ALLOW_LIST: { type: 'string[]' },
+	USER_RESET_PASSWORD_URL: { type: 'string' },
+	USER_VERIFY_EMAIL_URL: { type: 'string' },
 	WEBSOCKETS_LOGS_LEVEL: { type: 'string' },
 	WEBSOCKETS_LOGS_STYLE: { type: 'string' },
 

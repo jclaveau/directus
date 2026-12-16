@@ -18,6 +18,10 @@ import {
 	allowedOutOfScopeFeatures,
 	OUT_OF_SCOPE_FEATURE_ISSUES,
 } from './out-of-scope-features.js';
+import {
+	toMissingPageUrlMessage,
+	USER_PAGE_URL_VAR_NAMES,
+} from './user-page-url-vars.js';
 
 export function validateEnv(requiredKeys: string[]): void {
 	const env = useEnv();
@@ -602,6 +606,27 @@ export function validateOutOfScopeFeaturesEnv(): void {
 	}
 
 	process.exit(1);
+}
+
+/**
+ * Refuse a page a mail or a redirect links to left unset, at boot like
+ * {@link validateDurationEnv}: a link never falls back to /admin unless
+ * USER_URLS_FALL_BACK_TO_ADMIN says so.
+ */
+export function validateUserPageUrlsEnv(): void {
+	const env = useEnv();
+
+	if (env['USER_URLS_FALL_BACK_TO_ADMIN'] === true) {
+		return;
+	}
+
+	exitOnRefusals(USER_PAGE_URL_VAR_NAMES
+		.filter((pageVarName) => {
+			const pageUrl = env[pageVarName];
+
+			return typeof pageUrl !== 'string' || pageUrl === '';
+		})
+		.map(toMissingPageUrlMessage));
 }
 
 /** `"a", "b"`: the names a refusal offers */

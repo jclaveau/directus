@@ -1,4 +1,3 @@
-import { useEnv } from '@directus/env';
 import type { SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
 import { useLogger } from '../../logger/index.js';
@@ -12,7 +11,7 @@ import {
 import { NotificationsService } from '../../services/notifications.js';
 import { systemEmailsService } from '../../services/user-emails.js';
 import { systemIdentitiesService } from '../../services/user-identities.js';
-import { Url } from '../../utils/url.js';
+import { toUserPageUrl } from '../../utils/user-page-url.js';
 import { AddressOnOtherAccountError } from './address-errors.js';
 import {
 	listAccountProviders,
@@ -222,8 +221,7 @@ export async function mailLinkedIdentity(
 				name: 'identity-linked',
 				language: mailLanguage,
 				data: {
-					url: new Url(useEnv()['PUBLIC_URL'] as string)
-						.addPath('admin', 'users', userId)
+					url: toUserPageUrl('USER_ACCOUNT_URL', ['admin', 'users', userId])
 						.toString(),
 					provider: providerLabel,
 					email: linkedIdentity.address,

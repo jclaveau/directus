@@ -200,6 +200,7 @@ async function startInstance(cli: string, port: number): Promise<ChildProcess> {
 			PACKAGE_FILE_LOCATION: extensionPackage,
 			PORT: String(port),
 			PUBLIC_URL: baseOf(port),
+			USER_URLS_FALL_BACK_TO_ADMIN: 'true',
 			REDIS: proxiedRedisUrl(),
 			CACHE_ENABLED: 'true',
 			CACHE_STORE: 'redis',

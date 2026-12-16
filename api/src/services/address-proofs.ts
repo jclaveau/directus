@@ -34,9 +34,12 @@ import {
 } from '../auth/utils/user-emails.js';
 import getDatabase from '../database/index.js';
 import { useLogger } from '../logger/index.js';
-import isUrlAllowed from '../utils/is-url-allowed.js';
 import { transaction } from '../utils/transaction.js';
 import { Url } from '../utils/url.js';
+import {
+	isUrlAllowedOrUserPage,
+	toUserPageUrl,
+} from '../utils/user-page-url.js';
 import { AUTH_EVENTS_COLLECTION, recordAuthEvents } from './auth-events.js';
 import { AuthenticationService } from './authentication.js';
 import { MailService } from './mail/index.js';
@@ -113,7 +116,7 @@ export class AddressProofsService {
 		const token = signAddressVerification({ user: userId, address, flow: 'add' });
 
 		const mailedUrl = verificationUrl === null
-			? new Url(useEnv()['PUBLIC_URL'] as string).addPath('admin', 'verify-email')
+			? toUserPageUrl('USER_VERIFY_EMAIL_URL', ['admin', 'verify-email'])
 			: new Url(verificationUrl);
 
 		const mailLanguage = await readTemplateLanguage(
@@ -463,9 +466,10 @@ export class AddressProofsService {
 function refuseUnlistedVerificationUrl(verificationUrl: string | null): void {
 	if (
 		verificationUrl !== null
-		&& isUrlAllowed(
+		&& isUrlAllowedOrUserPage(
 			verificationUrl,
 			useEnv()['USER_IDENTITY_VERIFY_URL_ALLOW_LIST'],
+			'USER_VERIFY_EMAIL_URL',
 		) === false
 	) {
 		throw new InvalidPayloadError({

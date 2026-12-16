@@ -26,7 +26,7 @@ import { getIPFromReq } from '../utils/get-ip-from-req.js';
 import { getSecret } from '../utils/get-secret.js';
 import { isLoginRedirectAllowed } from '../utils/is-login-redirect-allowed.js';
 import { verifyJWT } from '../utils/jwt.js';
-import { Url } from '../utils/url.js';
+import { toUserPageUrl } from '../utils/user-page-url.js';
 import { readBrowserSession, readLinkSessionUser } from './utils/link-user.js';
 import { recordReauthentication } from './utils/reauthentication.js';
 import { toFlowCookieName } from './utils/sso-purpose.js';
@@ -87,8 +87,7 @@ export function createSsoAuthRouter(
 		}
 		catch {
 			return res.redirect(
-				new Url(env['PUBLIC_URL'])
-					.addPath('admin', 'login')
+				toUserPageUrl('USER_LOGIN_URL', ['admin', 'login'])
 					.setQuery('reason', ErrorCode.ServiceUnavailable)
 					.toString(),
 			);
@@ -186,7 +185,7 @@ export function createSsoAuthRouter(
 					`[${protocolName}:${providerName}] Couldn't verify the flow cookie`,
 				);
 
-				const url = new Url(env['PUBLIC_URL']).addPath('admin', 'login');
+				const url = toUserPageUrl('USER_LOGIN_URL', ['admin', 'login']);
 				return res.redirect(
 					`${url.toString()}?reason=${ErrorCode.InvalidCredentials}`,
 				);
