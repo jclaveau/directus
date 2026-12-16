@@ -35,7 +35,7 @@ line appended below.
 - [scopedCache hook API](reference_directus_scopedcache_api.md) — scopeTo/dependOn on reads, purgeBy on mutations
 - [Query-filter $NOW is NOT a cache poison](reference_directus_query_now_not_cache_poison.md) — mis-analysed ≥2×; keys differ per request
 
-## cache (34) — tiers, namespaces, keys, telemetry, audit, admin page, Redis
+## cache (35) — tiers, namespaces, keys, telemetry, audit, admin page, Redis
 `.agents/auto-memory/index/cache.md`
 
 - [Cache key identities](project_directus_cache_key_identities.md) — cacheKey digest vs redisKey; a wrong one fails SILENTLY as a cold cache
@@ -63,7 +63,7 @@ line appended below.
 - [knex-mock matches raw SQL](reference_directus_knex_mock_sql_matching.md) — register the narrower handler first
 - [useEnv mock needs vi.hoisted](reference_directus_useenv_mock_hoisted.md) — automock evals the real module first
 
-## api (52) — Directus core internals, env, errors, migrations, DB
+## api (54) — Directus core internals, env, errors, migrations, DB
 `.agents/auto-memory/index/api.md`
 
 - [IMPORTANT: default = raw SQL behaviour](feedback_directus_default_matches_dbms.md) — service queries/mutations behave like the equivalent raw SQL by default; stricter = opt-in option
@@ -84,5 +84,5 @@ line appended below.
 - [Derived branches regenerate themselves](project_scalabus_derived_branches.md) — never hand-edit `*-dist` / `ci-dialect-*`
 - [Worktrees share the main tree's node_modules](project_directus_worktree_shared_node_modules.md) — cross-package tests resolve from the main tree's branch
 
-## app (4) — Vue dashboard component quirks
+## app (5) — Vue dashboard component quirks
 `.agents/auto-memory/index/app.md`

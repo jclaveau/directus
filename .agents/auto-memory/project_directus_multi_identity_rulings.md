@@ -1786,3 +1786,28 @@ Every recommended name taken:
 - 217 A: ADDRESS_NOT_SENT → ADDRESS_NOT_PROVIDED, `AddressNotProvidedError`.
 - 218 A: app `toPrimaryEmail()`, `toProviderLabel()`.
 - 219 A (consumer): `keepAddressOnThisAccount`, `sendAddressToken`.
+- 226 A: app `register-address.vue` → `register-proven-address.vue`,
+  `RegisterProvenAddress`, `.register-proven-address`, `registerProvenAddress()`,
+  `registering` → `registeringAddress`; one commit after the 227 agent finishes.
+- 227 A: `/users/me/email-providers` lists the hosting provider first, then every
+  provider vouching the address it sends (Discord can prove a gmail address); the
+  dialog carries the address through the redirect and shows a notice if still
+  unverified on return. Planner dialog providers use `<SsoProviderButtons tile>`.
+- 228 A / 229 A (Planner): the address to verify rides sessionStorage
+  (`storeAddressToVerify`/`retrieveAddressToVerify`), never a `?verify_address=` URL
+  param; storage helpers are named store/retrieve.
+- 230 A: `GET /auth/reauthenticate` → `{ data: { expires: <ms left> | null } }` from
+  the session's `last_reauthentication` + REAUTHENTICATION_TTL (ms left: no clock
+  skew); 401 without a user. Planner's account section shows a lock until then, a
+  countdown while unlocked, its three credential controls disabled while locked.
+- 231 A (Planner, supersedes the "disabled while locked" part of 230 A): the lock +
+  countdown are an INDICATOR only. Credential buttons stay enabled while locked; a
+  click asks for the proof first (one click, as before 230); unlocked, linking a
+  provider opens its popup with no dialog. Jean's "all need a re-auth to be
+  enabled" never meant disabling. Local commit f77fbf87, not gated/pushed.
+- Proof dialog/profile, 2026-12-16 (Planner): cancelling the confirm dialog is silent
+  (`ProofCancelledError` swallowed by Identities, Password, ClaimAddressPage). Countdown
+  uses the inbox libs (VueUse `useTimestamp` + luxon `m:ss`, ceil), ruling "1 A".
+  Planner unlock TTL is 3m (`REAUTHENTICATION_TTL` in tracked `apps/directus/env/.env`);
+  fork default stays 5m. No autofocus on the dialog's password field; "ou via"
+  separator between password and SSO tiles (login page gets the same).
