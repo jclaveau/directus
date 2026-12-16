@@ -126,7 +126,13 @@ router.get(
 			const item = await service.readOne(req.accountability.user, req.sanitizedQuery);
 			res.locals['payload'] = { data: item || null };
 		} catch (error: any) {
-			if (isDirectusError(error, ErrorCode.Forbidden)) {
+			// A refused field the app asked by name is a 403, as on /users/<id>: an
+			// { id } answer would drop every other field unsaid.
+			const asksOnlyId = (req.sanitizedQuery.fields ?? ['*']).every((field) => {
+				return field === 'id' || field === '*';
+			});
+
+			if (isDirectusError(error, ErrorCode.Forbidden) && asksOnlyId) {
 				res.locals['payload'] = { data: { id: req.accountability.user } };
 				return next();
 			}

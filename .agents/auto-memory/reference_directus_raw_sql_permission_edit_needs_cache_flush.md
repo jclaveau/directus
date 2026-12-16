@@ -24,6 +24,6 @@ kill <api pid>; pnpm directus start                      # restart LAST
 
 Restarting before the purge refills memory from the stale Redis keys. Prefer
 `PATCH /permissions/<id>` as admin: it purges on its own. Probe with
-`/users/<id>?fields=…` not `/users/me` — /me swallows the 403
+`/users/<id>?fields=…` not `/users/me` — /me swallows the 403 before #772
 ([[reference_directus_users_me_swallows_forbidden]]). See
 [[project_directus_permissions_cache_namespace]].
