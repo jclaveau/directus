@@ -20,8 +20,8 @@ export function sortAccountRows<AccountRow extends UserEmail | UserIdentity>(
 				: 1;
 		}
 
-		const leftCreated = String(left.date_created ?? '');
-		const rightCreated = String(right.date_created ?? '');
+		const leftCreated = readSortableDate(left.date_created);
+		const rightCreated = readSortableDate(right.date_created);
 
 		if (leftCreated !== rightCreated) {
 			return leftCreated < rightCreated
@@ -33,6 +33,16 @@ export function sortAccountRows<AccountRow extends UserEmail | UserIdentity>(
 			? -1
 			: 1;
 	}) as Partial<AccountRow>[];
+}
+
+/**
+ * node-pg reads a timestamp as a Date, whose String() starts with the weekday:
+ * its ISO form orders by time, as the string the other drivers read does
+ */
+function readSortableDate(createdDate: unknown): string {
+	return createdDate instanceof Date
+		? createdDate.toISOString()
+		: String(createdDate ?? '');
 }
 
 /** A user's oldest identity */
