@@ -210,6 +210,84 @@ describe('users controller /me/track/page', () => {
 	});
 });
 
+describe('users controller GET /me', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	test('refuses a field the session user may not read, naming it', async () => {
+		const fieldRefusal = new ForbiddenError({
+			reason: oneLine`
+				You don't have permission to access field "tfa_secret" in collection
+				"directus_users" or it does not exist. Queried in root.
+			`,
+		});
+
+		readOne.mockRejectedValue(fieldRefusal);
+		const next = vi.fn();
+		const res = { locals: {} };
+
+		await router.stack.find((l: any) => {
+			return l.route?.path === '/me' && l.route.methods.get === true;
+		})!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: {},
+				sanitizedQuery: { fields: ['id', 'first_name', 'tfa_secret'] },
+			} as any,
+			res as any,
+			next,
+		);
+
+		expect(next).toHaveBeenCalledWith(fieldRefusal);
+		expect(res.locals).toEqual({});
+	});
+
+	test(oneLine`
+		answers the id to a user who may read nothing of directus_users
+	`, async () => {
+		readOne.mockRejectedValue(new ForbiddenError());
+		const next = vi.fn();
+		const res = { locals: {} };
+
+		await router.stack.find((l: any) => {
+			return l.route?.path === '/me' && l.route.methods.get === true;
+		})!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: {},
+				sanitizedQuery: { fields: ['id'] },
+			} as any,
+			res as any,
+			next,
+		);
+
+		expect(res.locals).toEqual({ payload: { data: { id: 'u-1' } } });
+		expect(next).toHaveBeenCalledWith();
+	});
+
+	test(oneLine`
+		answers the id to a bare * read of a user who may read nothing
+	`, async () => {
+		readOne.mockRejectedValue(new ForbiddenError());
+		const next = vi.fn();
+		const res = { locals: {} };
+
+		await router.stack.find((l: any) => {
+			return l.route?.path === '/me' && l.route.methods.get === true;
+		})!.route!.stack[0]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: {},
+				sanitizedQuery: { fields: ['*'] },
+			} as any,
+			res as any,
+			next,
+		);
+
+		expect(res.locals).toEqual({ payload: { data: { id: 'u-1' } } });
+		expect(next).toHaveBeenCalledWith();
+	});
+});
+
 describe('users controller PATCH /:pk', () => {
 	beforeEach(() => vi.clearAllMocks());
 
