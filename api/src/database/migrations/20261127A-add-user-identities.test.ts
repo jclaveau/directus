@@ -248,6 +248,30 @@ describe('up', () => {
 		expect(tracker.history.insert).toStrictEqual([]);
 	});
 
+	it('drops auth_data, which up() drops too, from a users read', async () => {
+		tracker.on.select('directus_permissions').response([
+			{
+				id: 3,
+				policy: 'reader',
+				action: 'read',
+				permissions: null,
+				fields: 'id,first_name,auth_data',
+			},
+		]);
+
+		tracker.on.select('directus_users').response([]);
+		tracker.on.update('directus_permissions').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
+			['id,first_name', 3],
+		]);
+
+		expect(tracker.history.insert).toStrictEqual([]);
+	});
+
 	it(oneLine`
 		grants a policy an identity read once when two of its users reads map
 		to it (109 B)

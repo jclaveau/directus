@@ -921,6 +921,33 @@ describe('Integration Tests', () => {
 				]]));
 			});
 
+			it('passes naming its own address under its upper-cased key', async () => {
+				tracker.on.select('"directus_user_emails"').response([
+					{
+						id: '9b2e6c1a-3f4d-4e5a-8b6c-7d8e9f0a1b2c',
+						user: '4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11',
+						primary: true,
+					},
+				]);
+
+				const opts: MutationOptions = {};
+
+				await service.updateMany(
+					['4F1F6F0E-9A59-4C5E-8D4B-0C2A6F0D1E11'],
+					{
+						emails: {
+							update: [{
+								id: '9B2E6C1A-3F4D-4E5A-8B6C-7D8E9F0A1B2C',
+								primary: true,
+							}],
+						},
+					},
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toBe(undefined);
+			});
+
 			it.each([
 				[['identity-id-5']],
 				[[{ id: 'identity-id-5' }]],
@@ -966,6 +993,39 @@ describe('Integration Tests', () => {
 					new InvalidPayloadError({
 						reason: 'The address "email-id-7" is the account\'s primary'
 							+ ' address: flag another one primary instead',
+					}),
+				]]));
+			});
+
+			it('refuses unflagging the primary named upper-cased (101 A)', async () => {
+				tracker.on.select('"directus_user_emails"').response([
+					{
+						id: '9b2e6c1a-3f4d-4e5a-8b6c-7d8e9f0a1b2c',
+						user: 'user-id-59',
+						primary: true,
+					},
+				]);
+
+				const opts: MutationOptions = {};
+
+				await service.updateMany(
+					['user-id-59'],
+					{
+						emails: {
+							update: [{
+								id: '9B2E6C1A-3F4D-4E5A-8B6C-7D8E9F0A1B2C',
+								primary: false,
+							}],
+						},
+					},
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+					'user-id-59',
+					new InvalidPayloadError({
+						reason: 'The address "9b2e6c1a-3f4d-4e5a-8b6c-7d8e9f0a1b2c" is the'
+							+ ' account\'s primary address: flag another one primary instead',
 					}),
 				]]));
 			});

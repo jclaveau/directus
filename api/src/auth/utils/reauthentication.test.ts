@@ -78,6 +78,16 @@ describe('refuseStaleReauthentication', () => {
 		expect(tracker.history.select).toEqual([]);
 	});
 
+	test('refuses a write naming its own account upper-cased', async () => {
+		tracker.on.select('directus_sessions').response(undefined);
+
+		await expect(refuseStaleReauthentication(db, {
+			user: '4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11',
+			session: 'ada-session',
+		} as never, ['4F1F6F0E-9A59-4C5E-8D4B-0C2A6F0D1E11'])).rejects
+			.toStrictEqual(new ReauthenticationRequiredError());
+	});
+
 	test('does not check a write to another account', async () => {
 		await expect(refuseStaleReauthentication(db, {
 			user: 'admin',

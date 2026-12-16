@@ -44,3 +44,12 @@ test('skips the identities read as their keys', () => {
 test('finds none in an empty list', () => {
 	expect(findFirstIdentity([])).toBe(undefined);
 });
+
+test('finds the oldest identity read as Dates, as node-pg reads them', () => {
+	expect(
+		findFirstIdentity([
+			{ id: 'google', date_created: new Date('2026-12-07T10:00:00Z') as never },
+			{ id: 'github', date_created: new Date('2026-12-01T10:00:00Z') as never },
+		]),
+	).toEqual({ id: 'github', date_created: new Date('2026-12-01T10:00:00Z') });
+});

@@ -373,6 +373,23 @@ describe('linking a provider', () => {
 		expect(wrapper.find('.link-provider .content').text()).toContain('Link GitHub');
 	});
 
+	test('links back without an earlier return\'s reason or address', async () => {
+		window.history.replaceState(
+			{},
+			'',
+			'/admin/users/me?reason=ADDRESS_NOT_PROVIDED&verify_address=ada%40gmail.com',
+		);
+
+		const { wrapper } = await mountIdentities([
+			{ name: 'github', protocol: 'oauth2' },
+		]);
+
+		expect(wrapper.find('.link-provider a').attributes('href')).toBe(
+			'http://localhost:3000/users/me/identities/github'
+			+ '?redirect=http%3A%2F%2Flocalhost%3A3000%2Fadmin%2Fusers%2Fme',
+		);
+	});
+
 	test('shows no link button without a linking provider', async () => {
 		const { wrapper } = await mountIdentities([]);
 
