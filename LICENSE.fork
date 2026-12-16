@@ -10,6 +10,11 @@ The underlying Directus code stays under its own Business Source License 1.1
 right in that code, and nothing in that file grants any right in the
 modifications covered here. Using the composed work means complying with both.
 
+The Scalabus name and logo are trademarks of the Licensor. No licence in this
+repository grants any right in them, before or after the Change Date; once a
+version converts to the GPL v3, that refusal is an additional term under its
+section 7(e). See `TRADEMARKS.md`.
+
 --------------------------------------------------------------------------------
 
 Licensor:             Jean Claveau
