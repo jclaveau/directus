@@ -1,7 +1,10 @@
 import { oneLine } from '@directus/utils';
 import knex from 'knex';
 import { createTracker, MockClient } from 'knex-mock-client';
-import { afterEach, expect, test, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { recordAuthEvents } from '../../services/auth-events.js';
 import { ItemsService } from '../../services/items.js';
 import { MailService } from '../../services/mail/index.js';
@@ -20,6 +23,12 @@ import { fetchIdentityByKindValue } from './user-identities.js';
 
 const mockedDeps = vi.hoisted(() => {
 	return {
+		env: {
+			PUBLIC_URL: 'https://cms.example.com',
+			AUTH_PROVIDERS: ['github', 'google', 'email'],
+			AUTH_EMAIL_PROTOCOL: 'password',
+			EMAIL_TEMPLATES_PATH: './templates',
+		} as Record<string, unknown>,
 		logger: { error: vi.fn() },
 		createEmail: vi.fn(),
 		updateEmail: vi.fn(),
@@ -33,13 +42,7 @@ const mockedDeps = vi.hoisted(() => {
 
 vi.mock('@directus/env', () => {
 	return {
-		useEnv: () => {
-			return {
-				PUBLIC_URL: 'https://cms.example.com',
-				AUTH_PROVIDERS: ['github', 'google', 'email'],
-				AUTH_EMAIL_PROTOCOL: 'password',
-			};
-		},
+		useEnv: () => mockedDeps.env,
 	};
 });
 
@@ -481,6 +484,51 @@ test('mailLinkedIdentity writes in the saved language (3 A)', async () => {
 		template: {
 			name: 'identity-linked',
 			language: 'fr',
+			data: {
+				url: 'https://cms.example.com/admin/users/ann',
+				provider: 'GitHub',
+				email: 'ann@example.com',
+			},
+		},
+	}]]);
+});
+
+test('mailLinkedIdentity writes en over a custom template (3 A)', async () => {
+	const customTemplatesPath = mkdtempSync(
+		path.join(tmpdir(), 'mail-templates-'),
+	);
+
+	writeFileSync(
+		path.join(customTemplatesPath, 'identity-linked.liquid'),
+		'Linked {{ provider }}',
+	);
+
+	mockedDeps.env['EMAIL_TEMPLATES_PATH'] = customTemplatesPath;
+
+	onTestFinished(() => {
+		mockedDeps.env['EMAIL_TEMPLATES_PATH'] = './templates';
+		rmSync(customTemplatesPath, { recursive: true });
+	});
+
+	knexTracker.on.select('directus_user_emails').response([
+		{ address: 'ann@home.test' },
+	]);
+
+	knexTracker.on.select('directus_users').response({ language: 'fr-FR' });
+	mockedDeps.sendMail.mockResolvedValueOnce(undefined);
+
+	await mailLinkedIdentity(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		'ann',
+		{ provider: 'github', address: 'ann@example.com' },
+	);
+
+	expect(mockedDeps.sendMail.mock.calls).toStrictEqual([[{
+		to: ['ann@home.test'],
+		subject: 'GitHub now logs in to your account',
+		template: {
+			name: 'identity-linked',
+			language: 'en',
 			data: {
 				url: 'https://cms.example.com/admin/users/ann',
 				provider: 'GitHub',

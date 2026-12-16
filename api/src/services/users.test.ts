@@ -19,6 +19,9 @@ import jwt from 'jsonwebtoken';
 import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
 import { resolveMx } from 'node:dns/promises';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { clearSystemCache } from '../cache.js';
 import { validateRemainingAdminUsers } from '../permissions/modules/validate-remaining-admin/validate-remaining-admin-users.js';
@@ -2092,6 +2095,60 @@ describe('Integration Tests', () => {
 				}]]);
 			});
 
+			it('mails all in en over a custom template in en only (3 A)', async () => {
+				const testEnv = vi.mocked(useEnv)();
+
+				const customTemplatesPath = mkdtempSync(
+					path.join(tmpdir(), 'mail-templates-'),
+				);
+
+				writeFileSync(
+					path.join(customTemplatesPath, 'password-reset.liquid'),
+					'Reset {{ url }}',
+				);
+
+				testEnv['EMAIL_TEMPLATES_PATH'] = customTemplatesPath;
+
+				onTestFinished(() => {
+					testEnv['EMAIL_TEMPLATES_PATH'] = './templates';
+					rmSync(customTemplatesPath, { recursive: true });
+				});
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-id-req-2',
+						status: 'active',
+						password: null,
+						language: 'fr-FR',
+						email: 'user@example.com',
+						emailVerified: true,
+					});
+
+				vi.spyOn(jwt, 'sign').mockReturnValueOnce('reset-token' as any);
+
+				await requestStore.run(
+					{
+						acceptLanguage: 'fr-FR',
+						scopedCachePurged: { purged: [], queuedPurges: [] },
+					},
+					() => service.requestPasswordReset('user@example.com', null),
+				);
+
+				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+					to: 'user@example.com',
+					subject: 'Password Reset Request',
+					template: {
+						name: 'password-reset',
+						language: 'en',
+						data: {
+							url: 'http://localhost:8055/admin/reset-password'
+								+ '?token=reset-token',
+							email: 'user@example.com',
+						},
+					},
+				}]]);
+			});
+
 			it('should reject when the target user is not active (users.ts L575)', async () => {
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail').mockResolvedValueOnce({
 					id: 'user-id-req-1',
@@ -2431,7 +2488,36 @@ describe('Integration Tests', () => {
 				});
 			});
 
-			it('tells the holder in the language it saved (184.1 A, 3 A)', async () => {
+			it.each([
+				{
+					customTemplate: 'password-reset.liquid',
+					subject: 'Vous avez déjà un compte',
+					mailLanguage: 'fr',
+					providers: 'Google ou un mot de passe',
+				},
+				{
+					customTemplate: 'user-registration-held.liquid',
+					subject: 'You already have an account',
+					mailLanguage: 'en',
+					providers: 'Google or a password',
+				},
+			])('tells the holder in $mailLanguage, $customTemplate custom (3 A)', async (
+				{ customTemplate, subject, mailLanguage, providers },
+			) => {
+				const testEnv = vi.mocked(useEnv)();
+
+				const customTemplatesPath = mkdtempSync(
+					path.join(tmpdir(), 'mail-templates-'),
+				);
+
+				writeFileSync(path.join(customTemplatesPath, customTemplate), 'Custom');
+				testEnv['EMAIL_TEMPLATES_PATH'] = customTemplatesPath;
+
+				onTestFinished(() => {
+					testEnv['EMAIL_TEMPLATES_PATH'] = './templates';
+					rmSync(customTemplatesPath, { recursive: true });
+				});
+
 				vi.spyOn(SettingsService.prototype, 'readSingleton')
 					.mockResolvedValueOnce(withMeta({
 						public_registration: true,
@@ -2469,13 +2555,13 @@ describe('Integration Tests', () => {
 
 				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 					to: 'Ada@Example.com',
-					subject: 'Vous avez déjà un compte',
+					subject,
 					template: {
 						name: 'user-registration-held',
-						language: 'fr',
+						language: mailLanguage,
 						data: {
 							url: 'http://localhost:8055/admin/login',
-							providers: 'Google ou un mot de passe',
+							providers,
 						},
 					},
 				}]]);

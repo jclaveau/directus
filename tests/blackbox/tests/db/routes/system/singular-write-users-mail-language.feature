@@ -2,7 +2,8 @@ Feature: A mail is written in the language of the request that sends it
 
   - The fork's mails have an en and a fr text. The Accept-Language header of
     the request picks one: `fr-FR` and `fr` both pick fr, a language with no
-    text falls back to en (2 A).
+    text falls back to en (2 A). A language whose q-value is malformed is
+    passed over, never refused (4 A).
   - Without a language in the request, the recipient's saved `language` picks
     it; the request's language beats the saved one (3 A).
   - The reset mail is sent without being awaited: `these mails were sent`
@@ -47,6 +48,25 @@ Feature: A mail is written in the language of the request that sends it
     And these mails were sent:
       | to                       | mail                            |
       | german-<run>@example.com | subject: Password Reset Request |
+
+  Scenario: a language with a malformed q-value is passed over, the mail still goes
+    Given the rows of directus_users:
+      | id     | language |
+      | <user> | null     |
+    And the rows of directus_user_emails:
+      | id           | user   | address                     | verified |
+      | <user-email> | <user> | malformed-<run>@example.com | true     |
+    Then these requests get these responses:
+      | request                              | response  |
+      | method: POST                         | code: 204 |+
+      | path: /auth/password/request         |           |
+      | headers:                             |           |
+      |   Accept-Language: fr;q=abc          |           |
+      | payload:                             |           |
+      |   email: malformed-<run>@example.com |           |
+    And these mails were sent:
+      | to                          | mail                            |
+      | malformed-<run>@example.com | subject: Password Reset Request |
 
   Scenario: a request without a language gets the mail in the saved language
     Given the rows of directus_users:

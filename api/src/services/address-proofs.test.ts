@@ -1,3 +1,4 @@
+import { useEnv } from '@directus/env';
 import {
 	ForbiddenError,
 	HitRateLimitError,
@@ -11,6 +12,9 @@ import { FailedValidationError } from '@directus/validation';
 import jwt from 'jsonwebtoken';
 import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import {
 	AccountLoginRequiredError,
@@ -268,6 +272,49 @@ describe('mailAddressVerification (179.1 A)', () => {
 			template: {
 				name: 'address-verification',
 				language: 'fr',
+				data: {
+					url: 'http://localhost:8055/admin/verify-email?token=verify-token',
+				},
+			},
+		}]]);
+	});
+
+	test('mails all in en over a custom template in en only (3 A)', async () => {
+		const testEnv = vi.mocked(useEnv)();
+
+		const customTemplatesPath = mkdtempSync(
+			path.join(tmpdir(), 'mail-templates-'),
+		);
+
+		writeFileSync(
+			path.join(customTemplatesPath, 'address-verification.liquid'),
+			'Verify {{ url }}',
+		);
+
+		testEnv['EMAIL_TEMPLATES_PATH'] = customTemplatesPath;
+
+		onTestFinished(() => {
+			testEnv['EMAIL_TEMPLATES_PATH'] = './templates';
+			rmSync(customTemplatesPath, { recursive: true });
+		});
+
+		tracker.on.select('"directus_user_emails"').response(undefined);
+		tracker.on.select('"directus_users"').response({ language: 'fr-FR' });
+
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValue({ auth_login_attempts: null } as any);
+
+		vi.spyOn(jwt, 'sign').mockReturnValue('verify-token' as any);
+
+		await new AddressProofsService({ knex: db, schema })
+			.mailAddressVerification('user-ada', 'ada@example.com', null);
+
+		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+			to: 'ada@example.com',
+			subject: 'Verify your email address',
+			template: {
+				name: 'address-verification',
+				language: 'en',
 				data: {
 					url: 'http://localhost:8055/admin/verify-email?token=verify-token',
 				},

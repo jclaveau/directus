@@ -1,14 +1,29 @@
 import knex from 'knex';
 import { createTracker, MockClient } from 'knex-mock-client';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { requestStore } from '../../utils/request-store.js';
 import { pickMailLanguage, readMailLanguage } from './language.js';
+
+const { loggerWarn } = vi.hoisted(() => {
+	return { loggerWarn: vi.fn() };
+});
+
+vi.mock('@directus/env', () => {
+	return {
+		useEnv: vi.fn().mockReturnValue({ EMAIL_TEMPLATES_PATH: './templates' }),
+	};
+});
+
+vi.mock('../../logger/index.js', () => {
+	return { useLogger: vi.fn().mockReturnValue({ warn: loggerWarn }) };
+});
 
 const database = knex({ client: MockClient });
 const tracker = createTracker(database);
 
 afterEach(() => {
 	tracker.reset();
+	loggerWarn.mockClear();
 });
 
 test.each([
@@ -41,6 +56,59 @@ test.each([
 		expect(pickedLanguage).toBe(mailLanguage);
 	},
 );
+
+test.each([
+	{
+		acceptLanguage: 'fr;q=abc',
+		savedLanguage: null,
+		mailLanguage: 'en',
+		warning: 'Accept-Language "fr;q=abc" has a malformed q-value',
+	},
+	{
+		acceptLanguage: 'fr;q=1.5',
+		savedLanguage: null,
+		mailLanguage: 'en',
+		warning: 'Accept-Language "fr;q=1.5" has a malformed q-value',
+	},
+	{
+		acceptLanguage: 'fr;q=, en',
+		savedLanguage: null,
+		mailLanguage: 'en',
+		warning: 'Accept-Language "fr;q=, en" has a malformed q-value',
+	},
+	{
+		acceptLanguage: 'de, fr;q=abc',
+		savedLanguage: 'fr-FR',
+		mailLanguage: 'fr',
+		warning: 'Accept-Language "de, fr;q=abc" has a malformed q-value',
+	},
+])(
+	'pickMailLanguage passes over $acceptLanguage, warning (4 A)',
+	({ acceptLanguage, savedLanguage, mailLanguage, warning }) => {
+		const pickedLanguage = requestStore.run(
+			{
+				acceptLanguage,
+				scopedCachePurged: { purged: [], queuedPurges: [] },
+			},
+			() => pickMailLanguage(savedLanguage),
+		);
+
+		expect(pickedLanguage).toBe(mailLanguage);
+		expect(loggerWarn.mock.calls).toStrictEqual([[warning]]);
+	},
+);
+
+test('pickMailLanguage warns of no well-formed q-value', () => {
+	requestStore.run(
+		{
+			acceptLanguage: 'de-DE, fr;q=0.5, en;Q=1.000',
+			scopedCachePurged: { purged: [], queuedPurges: [] },
+		},
+		() => pickMailLanguage(null),
+	);
+
+	expect(loggerWarn.mock.calls).toStrictEqual([]);
+});
 
 test('pickMailLanguage writes in the saved language outside a request', () => {
 	expect(pickMailLanguage('fr-FR')).toBe('fr');
