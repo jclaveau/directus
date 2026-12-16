@@ -250,6 +250,34 @@ async function awaitFreshTotpStep() {
 	}
 }
 
+// `!between [1, 300000]` matches a number from the first to the second, both
+// included: a value the server counts down, as the ms a proof has left.
+function numberBetween(boundNumbers: unknown) {
+	const [lowNumber, highNumber] = Array.isArray(boundNumbers)
+		? boundNumbers
+		: [];
+
+	if (
+		!Array.isArray(boundNumbers)
+		|| boundNumbers.length !== 2
+		|| typeof lowNumber !== 'number'
+		|| typeof highNumber !== 'number'
+	) {
+		throw new Error(
+			`!between takes [<low>, <high>], not ${JSON.stringify(boundNumbers)}`,
+		);
+	}
+
+	return {
+		asymmetricMatch: (receivedValue: unknown) => {
+			return typeof receivedValue === 'number'
+				&& receivedValue >= lowNumber
+				&& receivedValue <= highNumber;
+		},
+		toAsymmetricMatcher: () => `!between [${lowNumber}, ${highNumber}]`,
+	};
+}
+
 // Spawned-write signs its `!jwt` cells with it too.
 export function yamlSchemaFor(vendor: Vendor) {
 	const secret = config.envs[vendor]['SECRET']!;
@@ -262,6 +290,10 @@ export function yamlSchemaFor(vendor: Vendor) {
 		new Type('!totp', {
 			kind: 'scalar',
 			construct: (totpSecret: string) => currentTotp(totpSecret),
+		}),
+		new Type('!between', {
+			kind: 'sequence',
+			construct: numberBetween,
 		}),
 	]);
 }

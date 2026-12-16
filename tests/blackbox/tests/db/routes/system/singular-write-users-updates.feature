@@ -2,6 +2,8 @@ Feature: Users are updated by query, by themselves and in their sessions
 
   - `!totp <secret>` stands for the one-time password an authenticator app
     shows for that secret now.
+  - `!between [<low>, <high>]` matches a number from low to high, both
+    included.
   - A request authenticates as the admin, or with the token its `as` cell
     holds. `<run>` stands for a value unique to the scenario, and any other
     `<name>` for a uuid of its own, or for the session token a
@@ -1277,6 +1279,45 @@ Feature: Users are updated by query, by themselves and in their sessions
     And these mails were sent:
       | to                      | mail                               |
       | added-<run>@example.com | subject: Verify your email address |
+
+  Scenario: a session reads how long its proof lasts, a static token reads none (230 A)
+    Given the rows of directus_users:
+      | id    | password                                                              |
+      | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id            | user  | address               | primary | verified |
+      | <own-address> | <own> | own-<run>@example.com | true    | true     |
+    Then these requests get these responses:
+      | request                        | response                          |
+      | method: POST                   | code: 200                         |+
+      | path: /auth/login/email        |                                   |
+      | payload:                       |                                   |
+      |   email: own-<run>@example.com |                                   |
+      |   password: first-password     |                                   |
+      |   mode: session                |                                   |
+      | remember_session: own-session  |                                   |
+      | as: <own-session>              | code: 200                         |+
+      | method: GET                    | body:                             |
+      | path: /auth/reauthenticate     |   data:                           |
+      |                                |     expires: null                 |
+      | as: <own-session>              | code: 204                         |+
+      | method: POST                   |                                   |
+      | path: /auth/reauthenticate     |                                   |
+      | payload:                       |                                   |
+      |   password: first-password     |                                   |
+      | as: <own-session>              | code: 200                         |+
+      | method: GET                    | body:                             |
+      | path: /auth/reauthenticate     |   data:                           |
+      |                                |     expires: !between [1, 300000] |
+      | method: GET                    | code: 200                         |+
+      | path: /auth/reauthenticate     | body:                             |
+      |                                |   data:                           |
+      |                                |     expires: null                 |
+      | as: public                     | code: 401                         |+
+      | method: GET                    | body:                             |
+      | path: /auth/reauthenticate     |   errors:                         |
+      |                                |     - message: >-                 |
+      |                                |         Invalid user credentials. |
 
   Scenario: a refresh token logged out refreshes no session
     Given the rows of directus_users:

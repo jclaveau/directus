@@ -9,7 +9,10 @@ import type { Accountability } from '@directus/types';
 import type { Request } from 'express';
 import { Router } from 'express';
 import { findAuthProtocol } from '../auth/protocol-registry.js';
-import { recordReauthentication } from '../auth/utils/reauthentication.js';
+import {
+	readReauthenticationExpiry,
+	recordReauthentication,
+} from '../auth/utils/reauthentication.js';
 import getDatabase from '../database/index.js';
 import checkAuthRateLimit from '../middleware/rate-limiter-auth.js';
 import { REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../constants.js';
@@ -287,6 +290,34 @@ router.post(
 			req.accountability?.session,
 			accountUser,
 		);
+
+		return next();
+	}),
+	respond,
+);
+
+/**
+ * 230 A: how long the calling session's proof still lasts, in ms left as the
+ * login's `expires`.
+ *
+ * `GET /auth/reauthenticate` 1 minute after a proof, TTL 5m
+ * → `{ "data": { "expires": 240000 } }`; no proof → `{ "expires": null }`
+ */
+router.get(
+	'/reauthenticate',
+	asyncHandler(async (req, res, next) => {
+		if (!req.accountability?.user) {
+			throw new InvalidCredentialsError();
+		}
+
+		res.locals['payload'] = {
+			data: {
+				expires: await readReauthenticationExpiry(
+					getDatabase(),
+					req.accountability,
+				),
+			},
+		};
 
 		return next();
 	}),

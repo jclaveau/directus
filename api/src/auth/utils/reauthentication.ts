@@ -49,6 +49,48 @@ export async function refuseStaleReauthentication(
 }
 
 /**
+ * 230 A: how long the session `accountability` comes from still holds its
+ * proof, in ms left so the browser's clock does not matter; `null` with no
+ * session, no proof, or a proof older than `REAUTHENTICATION_TTL`.
+ *
+ * `readReauthenticationExpiry(knex, { user: 'ada', session: 'ada-session' })`
+ * with ada's session reauthenticated 1 minute ago, TTL 5m → `240000`
+ */
+export async function readReauthenticationExpiry(
+	knex: Knex,
+	accountability: Accountability | null,
+): Promise<number | null> {
+	const accountUser = accountability?.user;
+
+	if (!accountUser || !accountability.session) {
+		return null;
+	}
+
+	const reauthenticationTtl = readReauthenticationTtl();
+
+	const provenSession = await knex
+		.select('last_reauthentication')
+		.from('directus_sessions')
+		.where('token', accountability.session)
+		.andWhere('user', accountUser)
+		.andWhere('expires', '>=', new Date())
+		.andWhere(
+			'last_reauthentication',
+			'>=',
+			new Date(Date.now() - reauthenticationTtl),
+		)
+		.first();
+
+	if (provenSession === undefined) {
+		return null;
+	}
+
+	const provenAt = new Date(provenSession.last_reauthentication).getTime();
+
+	return provenAt + reauthenticationTtl - Date.now();
+}
+
+/**
  * The users rows are written to: a key, or `{ id }` as GraphQL nests it.
  *
  * `[{ user: 'ada' }, { user: { id: 'bob' } }, {}]` → `['ada', 'bob']`

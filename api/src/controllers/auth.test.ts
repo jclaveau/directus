@@ -42,7 +42,10 @@ vi.mock('../middleware/respond.js', () => ({ respond: vi.fn() }));
 vi.mock('../database/index.js', () => ({ default: vi.fn(() => 'database') }));
 
 vi.mock('../auth/utils/reauthentication.js', () => {
-	return { recordReauthentication: vi.fn() };
+	return {
+		readReauthenticationExpiry: vi.fn(),
+		recordReauthentication: vi.fn(),
+	};
 });
 
 const {
@@ -51,7 +54,10 @@ const {
 	mountReauthenticateRouters,
 } = await import('./auth.js');
 
-const { recordReauthentication } = await import(
+const {
+	readReauthenticationExpiry,
+	recordReauthentication,
+} = await import(
 	'../auth/utils/reauthentication.js'
 );
 
@@ -187,6 +193,46 @@ test('reauthenticate refuses a request with no user', async () => {
 
 	expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
 	expect(verifyPassword).not.toHaveBeenCalled();
+});
+
+test(oneLine`
+	GET reauthenticate says the ms left of the session's proof (230 A)
+`, async () => {
+	vi.mocked(readReauthenticationExpiry).mockResolvedValueOnce(240_000);
+	const next = vi.fn();
+	const res = { locals: {} };
+
+	// as any: request and response stubs carry only what the handler reads
+	await router.stack.find(
+		(l: any) => l.route?.path === '/reauthenticate' && l.route.methods['get'],
+	)!.route!.stack.at(-2)!.handle(
+		{ accountability: { user: 'user-1', session: 'session-1' } } as any,
+		res as any,
+		next,
+	);
+
+	expect(next).toHaveBeenCalledWith();
+	expect(res.locals).toStrictEqual({ payload: { data: { expires: 240_000 } } });
+
+	expect(vi.mocked(readReauthenticationExpiry).mock.calls).toStrictEqual([
+		['database', { user: 'user-1', session: 'session-1' }],
+	]);
+});
+
+test('GET reauthenticate refuses a request with no user', async () => {
+	const next = vi.fn();
+
+	// as any: request and response stubs carry only what the handler reads
+	await router.stack.find(
+		(l: any) => l.route?.path === '/reauthenticate' && l.route.methods['get'],
+	)!.route!.stack.at(-2)!.handle(
+		{ accountability: { user: null } } as any,
+		{ locals: {} } as any,
+		next,
+	);
+
+	expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
+	expect(readReauthenticationExpiry).not.toHaveBeenCalled();
 });
 
 test(oneLine`

@@ -4,6 +4,7 @@ import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
+	readReauthenticationExpiry,
 	readReauthenticationTtl,
 	recordReauthentication,
 	refuseStaleReauthentication,
@@ -89,6 +90,71 @@ describe('refuseStaleReauthentication', () => {
 	test('does not check a write with no accountability', async () => {
 		await expect(refuseStaleReauthentication(db, null, ['ada']))
 			.resolves.toBeUndefined();
+	});
+});
+
+describe('readReauthenticationExpiry (230 A)', () => {
+	test('gives the ms left of a proof made 1 minute ago, TTL 5m', async () => {
+		tracker.on.select('directus_sessions').response({
+			last_reauthentication: new Date(1_764_460_740_000),
+		});
+
+		await expect(readReauthenticationExpiry(db, {
+			user: 'ada',
+			session: 'ada-session',
+		} as never)).resolves.toBe(240_000);
+
+		expect(tracker.history.select).toMatchObject([
+			{
+				sql: oneLine`
+					select "last_reauthentication" from "directus_sessions"
+					where "token" = ? and "user" = ? and "expires" >= ?
+					and "last_reauthentication" >= ? limit ?
+				`,
+				bindings: [
+					'ada-session',
+					'ada',
+					new Date(1_764_460_800_000),
+					new Date(1_764_460_500_000),
+					1,
+				],
+			},
+		]);
+	});
+
+	test('gives the whole TTL right after a proof', async () => {
+		tracker.on.select('directus_sessions').response({
+			last_reauthentication: '2025-11-30T00:00:00.000Z',
+		});
+
+		await expect(readReauthenticationExpiry(db, {
+			user: 'ada',
+			session: 'ada-session',
+		} as never)).resolves.toBe(300_000);
+	});
+
+	test('gives null with no proof within the TTL', async () => {
+		tracker.on.select('directus_sessions').response(undefined);
+
+		await expect(readReauthenticationExpiry(db, {
+			user: 'ada',
+			session: 'ada-session',
+		} as never)).resolves.toBeNull();
+	});
+
+	test('gives null to a static token, which has no session', async () => {
+		await expect(readReauthenticationExpiry(db, {
+			user: 'ada',
+			session: undefined,
+		} as never)).resolves.toBeNull();
+
+		expect(tracker.history.select).toEqual([]);
+	});
+
+	test('gives null with no user', async () => {
+		await expect(readReauthenticationExpiry(db, null)).resolves.toBeNull();
+
+		expect(tracker.history.select).toEqual([]);
 	});
 });
 
