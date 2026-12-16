@@ -80,7 +80,7 @@ env:
   CACHE_STORE: redis
   REDIS: redis://127.0.0.1:6108
   KEY: bench-key
-  SECRET: bench-secret
+  SECRET: bench-secret-of-32-bytes-or-more
   ADMIN_EMAIL: admin@example.com
   ADMIN_PASSWORD: bench
   # Minted by `cli bootstrap` so a bench reaches the API with no login round trip.

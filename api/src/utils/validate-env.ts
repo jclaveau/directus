@@ -210,6 +210,37 @@ export function validateHeaderNameEnv(key: EnvVarName): void {
 	}
 }
 
+/** HS256's key size, which the `nanoid(32)` of `directus init` reaches. */
+const SECRET_MIN_BYTES = 32;
+
+/**
+ * Refuse a `SECRET` shorter than {@link SECRET_MIN_BYTES}, at boot like
+ * {@link validateDurationEnv}: any token it signed lets a short one be guessed
+ * offline. Unset, it reads as a random one drawn at boot. The message gives the
+ * length only, never the value.
+ */
+export function validateSecretEnv(): void {
+	const secretValue = useEnv()['SECRET'];
+
+	if (secretValue === undefined) {
+		return;
+	}
+
+	const secretBytes = Buffer.byteLength(String(secretValue));
+
+	if (secretBytes >= SECRET_MIN_BYTES) {
+		return;
+	}
+
+	useLogger().error(
+		`"SECRET" Environment Variable is ${secretBytes} bytes long, which is`
+			+ ` under ${SECRET_MIN_BYTES}: a token it signs can be brute-forced`
+			+ ' offline.',
+	);
+
+	process.exit(1);
+}
+
 const UNREAD_VARIABLE_ADVICE: Record<string, string> = {
 	EXTENSIONS_PATH: 'extensions load only as the dependencies of the'
 		+ ' package.json in PACKAGE_FILE_LOCATION. Unset it.',

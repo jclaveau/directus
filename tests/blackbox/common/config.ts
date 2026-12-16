@@ -85,7 +85,7 @@ const directusConfig = {
 	...process.env,
 	ADMIN_EMAIL: 'admin@example.com',
 	ADMIN_PASSWORD: 'password',
-	SECRET: 'directus-test',
+	SECRET: 'directus-test-secret-32-bytes-min',
 	TELEMETRY: 'false',
 	CACHE_SCHEMA: 'true',
 	CACHE_SCHEMA_MAX_ITERATIONS: '100',

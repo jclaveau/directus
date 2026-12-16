@@ -206,7 +206,7 @@ jobs:
       PGBOUNCER_REPORT_ENABLED: 'true'
       PGBOUNCER_CONNECTIONS: free,premium
       KEY: preview
-      SECRET: preview
+      SECRET: preview-secret-of-32-bytes-or-more
       CACHE_ENABLED: 'true'
       CACHE_STORE: redis
       REDIS: redis://localhost:6379
