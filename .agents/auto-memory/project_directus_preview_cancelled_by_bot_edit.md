@@ -15,3 +15,10 @@ Re-dispatch: `gh workflow run preview-admin.yml -R jclaveau/directus --ref <bran
 
 **Why:** the preview vanishing after every push looked like a PR problem; it is a bot edit. Complements [[feedback_directus_redispatch_preview_freely]] and [[project_directus_preview_infra]].
 **How to apply:** if the preview is dead after a push, check the run's cancel time vs CodeRabbit's body edit before debugging the branch.
+
+**Update 2026-12-16 (PR #797):** concurrency is now job-level, so an unticked `edited`
+event shows as a *skipped* Preview Admin run and no longer cancels the live one; a
+skipped run beside an in-progress one on the same SHA is normal. Separate trap: a PR
+body PATCH built from a local file drops the `<!-- admin-preview:start … end -->`
+block (link + re-run box) until the next push rewrites it. Build body edits from the
+live body (`gh api repos/jclaveau/directus/pulls/N --jq .body`) and keep that block.

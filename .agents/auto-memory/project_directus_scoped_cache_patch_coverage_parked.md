@@ -25,7 +25,7 @@ the diff — PARKED for a dedicated test-only PR (user, 2026-06-29).
 - **Not the style work.** The eslint-gate / ≤90-wrap / multiline-ternary commits are
   coverage-neutral: every ternary/`??` arm they split was already unit-covered, except updateMany's
   `oldScopedCacheTags === null ? null : [...]` (the `? null` line) which got its own test in commit
-  `f44042e058`. Style tooling (`eslint-rules/`, `scripts/lint-style-changes.mjs`) is codecov-ignored
+  `f44042e058`. Style tooling (`eslint-rules/`, `scripts/lint-added-lines.mjs`) is codecov-ignored
   (commit `32cf203375`); `eslint.style.config.js` falls under the `*.config.js` ignore.
 - **The ~62 are pre-existing #205 feature gaps** — covered by neither the unit flag nor blackbox
   (the `blackbox` flag patch is also 40.56%):

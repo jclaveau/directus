@@ -29,14 +29,15 @@ on:
         type: string
         default: '180'
   # Auto-boot on every push to a PR that carries the `Preview` label (and when the
-  # label is first added). pull_request_target resolves this file from the PR's BASE
-  # branch, so the workflow must also live on the branches PRs target.
-  pull_request_target:
+  # label is first added). Plain pull_request: since 2026-12-02 every
+  # pull_request_target run of this repo fails at startup. A fork's PR gets no
+  # secrets on pull_request, so the job skips it.
+  pull_request:
     types: [labeled, synchronize, edited]
 
 permissions:
   contents: read
-  # Post the preview link + throwaway credentials as a PR comment (pull_request_target runs).
+  # Post the preview link + throwaway credentials as a PR comment (pull_request runs).
   pull-requests: write
   # Tell an ended preview run's leftover provider webhooks from a live one's.
   actions: read
@@ -49,12 +50,13 @@ jobs:
     # re-run checkbox in the PR description is ticked (edited event).
     if: >-
       github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.head.repo.full_name == github.repository && (
       (github.event.action == 'labeled' && github.event.label.name == 'Preview') ||
       (github.event.action == 'synchronize' &&
         contains(github.event.pull_request.labels.*.name, 'Preview')) ||
       (github.event.action == 'edited' &&
         contains(github.event.pull_request.labels.*.name, 'Preview') &&
-        contains(github.event.pull_request.body, '[x] 🔄 Re-run admin preview'))
+        contains(github.event.pull_request.body, '[x] 🔄 Re-run admin preview')))
     # Hard backstop; the idle watcher normally ends the job long before this.
     timeout-minutes: ${{ fromJSON(inputs.timeout_minutes || '180') }}
     # One live preview per PR: a new push cancels the PR's still-running preview.
@@ -153,10 +155,16 @@ jobs:
         preview_block = '\n'.join(block_lines)
 
         def call_github(*gh_arguments, request_body=None):
-            return subprocess.run(
+            gh_result = subprocess.run(
                 ['gh', 'api', *gh_arguments],
-                input=request_body, capture_output=True, text=True, check=True,
-            ).stdout
+                input=request_body, capture_output=True, text=True,
+            )
+            # gh's stderr holds the HTTP status and GitHub's message: print it
+            # before failing, or the log only shows "exit status 1".
+            if gh_result.returncode != 0:
+                sys.stderr.write(gh_result.stderr + gh_result.stdout)
+                gh_result.check_returncode()
+            return gh_result.stdout
 
         pull_path = f"repos/{repository}/pulls/{pr_number}"
         # --jq prints the body plus a newline: strip it, or each publish adds one.
@@ -235,20 +243,6 @@ jobs:
       # The load drill, so the panel's ramp-up button has a pool to ramp.
       PM2_AUTOSCALE_DRILL_ENABLED: 'true'
     steps:
-      # A fork's PR gets one preview per `Preview` label: a later push from the
-      # fork must not rerun unread code with the secrets. Removed at start, not
-      # at the end: that push's own `synchronize` payload still lists the label.
-      - name: Consume the Preview label on a fork's pull request
-        if: >-
-          github.event_name == 'pull_request_target'
-          && github.event.pull_request.head.repo.full_name != github.repository
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PULL_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          gh api -X DELETE \
-            "repos/$GITHUB_REPOSITORY/issues/$PULL_NUMBER/labels/Preview"
-
       - name: Mark the preview deploying in the PR description
         if: env.PREVIEW_PR != ''
         env:
@@ -323,22 +317,40 @@ jobs:
 
       - name: Start tunnel
         run: |
-          curl -sL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
+          curl -fsSL --retry 3 https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
             -o /tmp/cf
           chmod +x /tmp/cf
           # Straight to Directus (8055); it 502s until Directus is up a step later. No
           # hand-rolled proxy in front — a real HTTP server avoids the tunnel 530s a
           # fragile proxy caused.
-          /tmp/cf tunnel --no-autoupdate --url http://localhost:8055 > /tmp/cf.log 2>&1 &
+          # trycloudflare rate-limits quick tunnels ("status 429: Tunnelstore
+          # request failed") and cloudflared then exits: start it again after a
+          # growing wait, 5 tries 30/60/90/120 s apart: about 5 min when each
+          # try exits at once, 10 min when each hangs 60 s with no URL.
+          URL=
+          for tunnel_try in 1 2 3 4 5; do
+            /tmp/cf tunnel --no-autoupdate --url http://localhost:8055 \
+              > /tmp/cf.log 2>&1 &
+            tunnel_pid=$!
 
-          for _ in $(seq 1 30); do
-            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf.log | head -1)
+            for _ in $(seq 1 30); do
+              URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cf.log | head -1)
+              [ -n "$URL" ] && break
+              kill -0 "$tunnel_pid" 2>/dev/null || break
+              sleep 2
+            done
+
             [ -n "$URL" ] && break
-            sleep 2
+
+            echo "::warning::cloudflared try $tunnel_try gave no URL"
+            cat /tmp/cf.log
+            kill "$tunnel_pid" 2>/dev/null || true
+            wait "$tunnel_pid" 2>/dev/null || true
+            [ "$tunnel_try" -lt 5 ] && sleep $((30 * tunnel_try))
           done
 
-          if [ -z "${URL:-}" ]; then
-            echo "cloudflared did not produce a URL"; cat /tmp/cf.log; exit 1
+          if [ -z "$URL" ]; then
+            echo "cloudflared did not produce a URL after 5 tries"; exit 1
           fi
 
           echo "URL=$URL" >> "$GITHUB_ENV"

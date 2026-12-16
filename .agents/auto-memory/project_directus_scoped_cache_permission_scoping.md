@@ -6,7 +6,7 @@ metadata:
   type: project
 ---
 
-Two follow-ups on top of [[project_directus_scoped_cache_design]] (#205 value layer), both PUSHED. #205 head later moved through style commits (comment/docblock wrapping + the `lint:style:changes` gate) to `80c84cfab5`; #206 (permission scoping, draft) PARKED — no further pushes. The original commits below are the substance:
+Two follow-ups on top of [[project_directus_scoped_cache_design]] (#205 value layer), both PUSHED. #205 head later moved through style commits (comment/docblock wrapping + the `lint:added-lines` gate) to `80c84cfab5`; #206 (permission scoping, draft) PARKED — no further pushes. The original commits below are the substance:
 
 - **Option 1 — write-side post-hook fix** (`work-pr205`, commit `2c44b4381a`):
   - Purge tags were derived from raw input `data`; a `items.create`/`update` filter hook can rewrite a scope field, so the pre-hook value tags the wrong slice → stale HIT.

@@ -1,6 +1,6 @@
 ---
 name: project_directus_scalabus_style_gate
-description: The scalabus diff-scoped eslint style gate — eslint.style.config.js + lint-style-changes.mjs, prettier disabled, config-is-source, two-pass --fix
+description: The scalabus diff-scoped eslint style gate — eslint.style.config.js + lint-added-lines.mjs, prettier disabled, config-is-source, two-pass --fix
 metadata:
   author: Jean Claveau
   type: project
@@ -16,20 +16,20 @@ directus's own `eslint.config.js`. Built #205 (2026-06-30). Files:
   `^\s*(it|test|describe)\(|^\s*\]\)\(` for unbreakable test titles), multiline-ternary, brace-style stroustrup,
   curly, the verticalizers, prefer-template. Preset quality rules (`@typescript-eslint/no-explicit-any`,
   `no-redeclare`) turned **off** so only style fires.
-- **`scripts/lint-style-changes.mjs`** (`pnpm lint:style:changes`, the `Style (changes)` CI job) — runs eslint
+- **`scripts/lint-added-lines.mjs`** (`pnpm lint:added-lines`, the `Style (changes)` CI job) — runs eslint
   with that config, reports **every error it emits on ADDED lines only** (git-diff intersection). CONFIG IS THE
   SINGLE SOURCE (no hardcoded rule list). Exempts tooling paths (`eslint-rules/`, `scripts/`, `*.config.*`) +
   handles UNTRACKED files ([[reference_git_diff_skips_untracked]]).
 
 Key mechanics / gotchas:
 - **prettier FULLY DROPPED (2026-07-02, #205)** — was "disabled" (Format job = no-op); now the tool is gone: deleted `.prettierrc.json`/`.prettierignore`, the `format` script, the `prettier` devDep + catalog entry, the VS Code rec; `Format` CI job kept as a green no-op for branch protection. `eslint.style.config.js` is the sole style authority. **`eslint-config-prettier` KEPT** — still suppresses ESLint/Vue formatting rules in the correctness lint (`eslint.config.js`). Don't run `prettier --write` — it reverts the eslint-style verticalizers.
-- **Reproduce the gate LOCALLY before push, don't hand-filter** — run `node scripts/lint-style-changes.mjs <PR-base-SHA>` (or `LINEWIDTH_BASE=`); it diffs merge-base→worktree. A per-file `eslint --config eslint.style.config.js <file>` filtered by eye to added line numbers MISSES things (2026-07-02: a code line pushed to 106 cols by an added import survived my per-file check, caught only by the CI gate). The gate script is the source of truth — bit me once, cost a red CI + extra push.
+- **Reproduce the gate LOCALLY before push, don't hand-filter** — run `node scripts/lint-added-lines.mjs <PR-base-SHA>` (or `LINEWIDTH_BASE=`); it diffs merge-base→worktree. A per-file `eslint --config eslint.style.config.js <file>` filtered by eye to added line numbers MISSES things (2026-07-02: a code line pushed to 106 cols by an added import survived my per-file check, caught only by the CI gate). The gate script is the source of truth — bit me once, cost a red CI + extra push.
 - **Two eslint configs coexist without fighting**: the style config's stroustrup/curly restructure blocks →
   trips directus's `padding-line-between-statements`; fix with a **two-pass `--fix`** (style config first, then
   directus's `eslint --fix` for padding). Neither reverts the other (directus config has no brace/ternary rules;
   style config has no padding rule).
 - **`--fix` needs the indent rule** — see [[reference_eslint_fix_needs_indent_rule]].
-- Tooling files (`eslint-rules/**`, `scripts/lint-style-changes.mjs`) are also excluded from directus's
+- Tooling files (`eslint-rules/**`, `scripts/lint-added-lines.mjs`) are also excluded from directus's
   `eslint.config.js` `ignores` and from codecov `ignore`.
 
 **`string-literals-max-len` rule + `oneLine` (added #205, 2026-07-01)** — max-len can't break a string
@@ -53,11 +53,11 @@ titles grow unbounded AND soft-wrap in the review pane.
 Related: [[feedback_avoid_review_pane_soft_wrap]] (the origin), [[reference_eslint_maxlen_quirks]],
 [[feedback_no_coverage_in_test_names]].
 
-**`pnpm lint:style:changes` passes VACUOUSLY outside CI.** With no base ref it prints
-`lint:style:changes: no base ref, skipping` and exits 0 — a green that checked nothing
+**`pnpm lint:added-lines` passes VACUOUSLY outside CI.** With no base ref it prints
+`lint:added-lines: no base ref, skipping` and exits 0 — a green that checked nothing
 ([[reference_gate_can_pass_vacuously]]). The base comes from the first argv or
 `$LINEWIDTH_BASE`. Run it as
-`node scripts/lint-style-changes.mjs origin/v11.10.1-hhh-dev` and require the real
+`node scripts/lint-added-lines.mjs origin/v11.10.1-hhh-dev` and require the real
 `✓ no added lines breaking style` line before believing it. In a worktree this works
 fine (node_modules is symlinked to the main tree).
 

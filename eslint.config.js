@@ -63,7 +63,7 @@ export default typescriptEslint.config(
 			// Scalabus style tooling — a vendored eslint rule + the diff-scoped gate's CLI runner.
 			// Linted by their own conventions (the gate / eslint itself), not directus's style.
 			'eslint-rules/**',
-			'scripts/lint-style-changes.mjs',
+			'scripts/lint-added-lines.mjs',
 		],
 	},
 

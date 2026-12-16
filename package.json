@@ -6,7 +6,7 @@
 	"scripts": {
 		"build": "pnpm --recursive run build",
 		"lint": "eslint --cache .",
-		"lint:style:changes": "node scripts/lint-style-changes.mjs",
+		"lint:added-lines": "node scripts/lint-added-lines.mjs",
 		"lint:rules:test": "node eslint-rules/single-use-rules.test.mjs",
 		"lint:style": "stylelint '**/*.{css,scss,vue}' --ignore-path .gitignore --cache",
 		"bench": "pnpm --filter tests-perf bench",
