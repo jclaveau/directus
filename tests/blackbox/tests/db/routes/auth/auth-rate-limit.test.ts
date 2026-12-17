@@ -175,10 +175,11 @@ describe.each(vendors)('%s', (vendor) => {
 				};
 
 				bindTableRowsSteps(given, feature, title, (tableName, tableRows) => {
-					return insertTableRows(vendor, tableName, tableRows.map((row) => {
-						return Object.fromEntries(Object.entries(row).map(([column, cell]) => {
-							return [column, withKeys(cell, scenarioKeys)];
-						}));
+					return insertTableRows(vendor, tableName, tableRows.map((tableRow) => {
+						return Object.fromEntries(Object.entries(tableRow)
+							.map(([columnName, cellValue]) => {
+								return [columnName, withKeys(cellValue, scenarioKeys)];
+							}));
 					}));
 				});
 
