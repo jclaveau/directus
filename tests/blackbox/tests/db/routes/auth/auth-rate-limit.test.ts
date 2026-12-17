@@ -6,14 +6,18 @@ import {
 	responseCellOf,
 } from '@common/cucumber';
 import vendors from '@common/get-dbs-to-test';
+import { bindTableRowsSteps, insertTableRows } from '@common/table-rows';
 import { freePortOfWorker } from '@utils/free-port-of-worker';
 import { sleep } from '@utils/sleep';
 import { stopSpawnedInstance } from '@utils/stop-spawned-instance';
+import argon2 from 'argon2';
 import { type ChildProcess, spawn } from 'child_process';
+import { randomUUID } from 'crypto';
 import { load as loadYaml } from 'js-yaml';
 import { cloneDeep } from 'lodash-es';
 import request from 'supertest';
-import { afterEach, describe, expect } from 'vitest';
+import { afterEach, beforeAll, describe, expect } from 'vitest';
+import { type ScenarioKeys, withKeys } from '../system/spawned-write-steps';
 
 const feature = loadFeature('./tests/db/routes/auth/auth-rate-limit.feature');
 
@@ -21,6 +25,7 @@ type VariableRow = { variable: string; value: string };
 type Row = { request: string; response: string };
 
 type RequestCell = {
+	as?: string;
 	method: 'GET' | 'POST';
 	path: string;
 	payload?: object;
@@ -29,7 +34,14 @@ type RequestCell = {
 
 type ResponseCell = { code?: number; headers?: object; body?: unknown };
 
-const REQUEST_CELL_KEYS = ['method', 'path', 'payload', 'cookies'] as const;
+const REQUEST_CELL_KEYS = [
+	'as',
+	'method',
+	'path',
+	'payload',
+	'cookies',
+] as const;
+
 const RESPONSE_CELL_KEYS = ['code', 'headers', 'body'] as const;
 
 // An instance that neither answers its ping nor exits by then is left to the
@@ -46,6 +58,11 @@ type StartedInstance = {
 
 describe.each(vendors)('%s', (vendor) => {
 	let startedInstance: StartedInstance | undefined;
+	let firstPasswordHash: string;
+
+	beforeAll(async () => {
+		firstPasswordHash = await argon2.hash('first-password');
+	});
 
 	afterEach(async () => {
 		await stopSpawnedInstance(startedInstance?.process);
@@ -148,7 +165,23 @@ describe.each(vendors)('%s', (vendor) => {
 
 	defineFeature(feature, (scenario) => {
 		for (const { title } of feature.scenarios) {
-			scenario(title, ({ when, then }) => {
+			scenario(title, ({ given, when, then }) => {
+				const scenarioKeys: ScenarioKeys = {
+					run: randomUUID(),
+					keysByName: {},
+					knownKeys: () => {
+						return { 'first-password-hash': firstPasswordHash };
+					},
+				};
+
+				bindTableRowsSteps(given, feature, title, (tableName, tableRows) => {
+					return insertTableRows(vendor, tableName, tableRows.map((row) => {
+						return Object.fromEntries(Object.entries(row).map(([column, cell]) => {
+							return [column, withKeys(cell, scenarioKeys)];
+						}));
+					}));
+				});
+
 				when(
 					'an instance starts with these variables:',
 					async (table: VariableRow[]) => {
@@ -167,13 +200,13 @@ describe.each(vendors)('%s', (vendor) => {
 						for (const row of table) {
 							const requestCell = cellOfKnownKeys<RequestCell>(
 								'request',
-								loadYaml(row.request),
+								loadYaml(withKeys(row.request, scenarioKeys)),
 								REQUEST_CELL_KEYS,
 								'auth-rate-limit.test.ts',
 							);
 
 							const expectedResponse = responseCellOf<ResponseCell>(
-								loadYaml(row.response.replaceAll(
+								loadYaml(withKeys(row.response, scenarioKeys).replaceAll(
 									'$USER_LOGIN_URL',
 									config.envs[vendor]['USER_LOGIN_URL'],
 								)),
@@ -184,6 +217,10 @@ describe.each(vendors)('%s', (vendor) => {
 							const pendingRequest = requestCell.method === 'GET'
 								? request(instance.url).get(requestCell.path)
 								: request(instance.url).post(requestCell.path);
+
+							if (requestCell.as !== undefined) {
+								pendingRequest.set('Authorization', `Bearer ${requestCell.as}`);
+							}
 
 							// A saml flow posts no SAMLResponse: the ACS refuses the
 							// answer once it has read the flow
