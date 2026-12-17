@@ -432,7 +432,7 @@ test('users_me_tfa_disable spends no budget without a request', async () => {
 	expect(spendAuthBudget.mock.calls).toStrictEqual([]);
 });
 
-test('users_me_tfa_generate spends the budget with nobody logged in (6 A)', async () => {
+test('users_me_tfa_generate spends the budget logged out (6 A)', async () => {
 	const schemaComposer = new SchemaComposer();
 
 	// as any: the stubs carry only what the resolvers read
@@ -455,7 +455,7 @@ test('users_me_tfa_generate spends the budget with nobody logged in (6 A)', asyn
 	]);
 });
 
-test('users_me_tfa_disable spends the budget with nobody logged in (6 A)', async () => {
+test('users_me_tfa_disable spends the budget logged out (6 A)', async () => {
 	const schemaComposer = new SchemaComposer();
 
 	// as any: the stubs carry only what the resolvers read
