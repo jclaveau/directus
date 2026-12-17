@@ -12,18 +12,20 @@ const COST_PARAMETERS = [
  * memory than a hash of this instance: argon2.verify spends whatever the hash
  * asks. A hash it cannot read is left to argon2.verify, which refuses it.
  */
-export function assertHashWithinInstanceCosts(hash: unknown): void {
-	if (typeof hash !== 'string') {
+export function assertHashWithinInstanceCosts(callerHash: unknown): void {
+	if (typeof callerHash !== 'string') {
 		return;
 	}
 
 	// `$<id>[$v=<version>]$<param>=<value>,...$<salt>$<hash>`: every pair past
 	// the id is read, so a repeated or misplaced parameter cannot slip through.
-	const askedPairs = hash
+	const askedPairs = callerHash
 		.split('$')
 		.slice(2)
 		.flatMap((hashSection) => {
-			return hashSection.split(',').map((pair) => pair.split('='));
+			return hashSection.split(',').map((parameterPair) => {
+				return parameterPair.split('=');
+			});
 		});
 
 	const hashOptions = getHashOptions();
