@@ -135,7 +135,7 @@ test('utils_hash_verify refuses a hash above the instance costs', async () => {
 	);
 });
 
-test('utils_hash_verify refuses a string that is no hash as the REST route', async () => {
+test('utils_hash_verify refuses a non-hash string as the REST route', async () => {
 	const schemaComposer = new SchemaComposer();
 
 	// as any: the stubs carry only what the resolvers read
