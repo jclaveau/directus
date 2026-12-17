@@ -51,6 +51,17 @@ class ScalabusDefaultOnRateLimiter extends RateLimitingMiddleware {
   }
 }
 
+/**
+ * A call whose name matches the stock "performs authorization" regexp but that
+ * only reads, without checking any credential.
+ *
+ * - `verifyHash`: compares a version's stored hash with its item's current one.
+ * - `readReauthenticationExpiry`: reads how long the session's proof still lasts.
+ */
+predicate isNamedReadNotAuthorization(DataFlow::CallNode namedRead) {
+  namedRead.getCalleeName() = ["verifyHash", "readReauthenticationExpiry"]
+}
+
 from
   Routing::Node useSite, ExpensiveRouteHandler r, string explanation, DataFlow::Node reference,
   string referenceLabel
@@ -58,6 +69,7 @@ where
   useSite = Routing::getNode(r).getRouteInstallation() and
   r.explain(explanation, reference, referenceLabel) and
   not useSite.isGuardedByNode(any(RateLimitingMiddleware m).getRoutingNode()) and
+  not isNamedReadNotAuthorization(reference) and
   // the limiter itself reads as a handler performing authorization: not an alert
   not exists(
     VarAccess limiterAccess, string filePath, int startLine, int startColumn, int endLine,
