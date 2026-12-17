@@ -49,6 +49,35 @@ const InterfaceFilteredSelect = defineComponent({
 	},
 });
 
+const InterfaceBroken = defineComponent({
+	setup() {
+		throw new Error('interface broken');
+	},
+});
+
+test('an interface failing otherwise shows the unexpected error', async () => {
+	const wrapper = mount(FormFieldInterface, {
+		props: {
+			field: {
+				field: 'owner',
+				name: 'Owner',
+				collection: 'articles',
+				type: 'integer',
+				meta: { interface: 'broken' },
+			},
+		},
+		global: {
+			plugins: [i18n],
+			stubs: ['v-icon', 'v-skeleton-loader'],
+			components: { VErrorBoundary, VNotice, InterfaceBroken },
+		},
+	});
+
+	await flushPromises();
+
+	expect(wrapper.find('.v-notice').text()).toBe('Unexpected Error');
+});
+
 test('an interface filter holding an unreadable $NOW names it', async () => {
 	const wrapper = mount(FormFieldInterface, {
 		props: {
