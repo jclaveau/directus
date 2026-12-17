@@ -127,6 +127,11 @@ jobs:
       - name: Prepare
         uses: ./.github/actions/prepare
 
+      # Postgres, like the db shards: on sqlite3 a random SQLITE_BUSY ran a line
+      # tagged out of scope (#610) and failed the branch audit.
+      - name: Start database
+        run: docker compose -f tests/blackbox/docker-compose.yml up postgres -d --quiet-pull --wait
+
       # The suite's fixtures are pulled from the fork's own mirror, so a run must
       # be able to read its GHCR packages. Harmless once a package is public.
       - name: Login to GHCR
@@ -155,7 +160,7 @@ jobs:
           done' > runner-load/docker-stats.txt 2>&1 &
 
       - name: Run tests
-        run: TEST_DB=sqlite3 pnpm run test:blackbox --project common
+        run: TEST_DB=postgres pnpm run test:blackbox --project common
 
       # Every process the suite spawned, one file each, kept whatever the outcome:
       # a flaky failure is debugged from the run it happened in, not a rerun.
