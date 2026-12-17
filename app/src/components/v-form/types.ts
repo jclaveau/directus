@@ -6,5 +6,5 @@ export type FormField = DeepPartial<Field> & {
 	name: string;
 	hideLabel?: boolean;
 	hideLoader?: boolean;
-	dateAdjustmentError?: InvalidDateAdjustmentError;
+	conditionDateAdjustmentError?: InvalidDateAdjustmentError;
 };

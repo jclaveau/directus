@@ -75,7 +75,7 @@ describe('FormField', () => {
 			props: {
 				field: {
 					...baseField,
-					dateAdjustmentError: new InvalidDateAdjustmentError(
+					conditionDateAdjustmentError: new InvalidDateAdjustmentError(
 						'"$NOW(-1 dya)" holds no date adjustment',
 					),
 				},

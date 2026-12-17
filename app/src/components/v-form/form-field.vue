@@ -237,10 +237,10 @@ function useComputedValues() {
 		</small>
 
 		<small
-			v-if="field.dateAdjustmentError"
+			v-if="field.conditionDateAdjustmentError"
 			class="validation-error"
 		>
-			{{ field.dateAdjustmentError.message }}
+			{{ field.conditionDateAdjustmentError.message }}
 		</small>
 	</div>
 </template>

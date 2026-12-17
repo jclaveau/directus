@@ -6,7 +6,7 @@ import { isArray, mergeWith } from 'lodash';
 export function applyConditions(item: Record<string, any>, field: Field, version: ContentVersion | null = null) {
 	if (field.meta && Array.isArray(field.meta?.conditions)) {
 		const conditions = [...field.meta.conditions].reverse();
-		let dateAdjustmentError: InvalidDateAdjustmentError | undefined;
+		let conditionDateAdjustmentError: InvalidDateAdjustmentError | undefined;
 
 		const matchingCondition = conditions.find((condition) => {
 			if (!condition.rule || Object.keys(condition.rule).length !== 1) return;
@@ -22,13 +22,13 @@ export function applyConditions(item: Record<string, any>, field: Field, version
 			try {
 				rule = parseFilter(condition.rule);
 			}
-			catch (error) {
-				if (!(error instanceof InvalidDateAdjustmentError)) {
-					throw error;
+			catch (ruleParseError) {
+				if (!(ruleParseError instanceof InvalidDateAdjustmentError)) {
+					throw ruleParseError;
 				}
 
 				// The field names the refusal and the rest of the form keeps working
-				dateAdjustmentError = error;
+				conditionDateAdjustmentError = ruleParseError;
 				return false;
 			}
 
@@ -58,13 +58,13 @@ export function applyConditions(item: Record<string, any>, field: Field, version
 				),
 			};
 
-			return dateAdjustmentError
-				? { ...updatedField, dateAdjustmentError }
+			return conditionDateAdjustmentError
+				? { ...updatedField, conditionDateAdjustmentError }
 				: updatedField;
 		}
 
-		if (dateAdjustmentError) {
-			return { ...field, dateAdjustmentError };
+		if (conditionDateAdjustmentError) {
+			return { ...field, conditionDateAdjustmentError };
 		}
 	}
 

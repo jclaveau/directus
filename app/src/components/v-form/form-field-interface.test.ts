@@ -38,23 +38,6 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-// Parses its `filter` option the way file, files, list-m2m and the other
-// relational interfaces parse theirs: in a computed their template reads.
-const InterfaceFilteredSelect = defineComponent({
-	props: { filter: { type: Object, default: null } },
-	setup(props) {
-		const customFilter = computed(() => parseFilter(props.filter));
-
-		return () => h('div', JSON.stringify(customFilter.value));
-	},
-});
-
-const InterfaceBroken = defineComponent({
-	setup() {
-		throw new Error('interface broken');
-	},
-});
-
 test('an interface failing otherwise shows the unexpected error', async () => {
 	const wrapper = mount(FormFieldInterface, {
 		props: {
@@ -69,7 +52,15 @@ test('an interface failing otherwise shows the unexpected error', async () => {
 		global: {
 			plugins: [i18n],
 			stubs: ['v-icon', 'v-skeleton-loader'],
-			components: { VErrorBoundary, VNotice, InterfaceBroken },
+			components: {
+				VErrorBoundary,
+				VNotice,
+				InterfaceBroken: defineComponent({
+					setup() {
+						throw new Error('interface broken');
+					},
+				}),
+			},
 		},
 	});
 
@@ -98,7 +89,16 @@ test('an interface filter holding an unreadable $NOW names it', async () => {
 			components: {
 				VErrorBoundary,
 				VNotice,
-				InterfaceFilteredSelect,
+				// Parses its `filter` option the way file, files, list-m2m and the
+				// other relational interfaces do: in a computed their template reads.
+				InterfaceFilteredSelect: defineComponent({
+					props: { filter: { type: Object, default: null } },
+					setup(props) {
+						const customFilter = computed(() => parseFilter(props.filter));
+
+						return () => h('div', JSON.stringify(customFilter.value));
+					},
+				}),
 			},
 		},
 	});

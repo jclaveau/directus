@@ -71,7 +71,7 @@ test('a condition holding an unreadable $NOW names it on its field', () => {
 				},
 			],
 		},
-		dateAdjustmentError: new InvalidDateAdjustmentError(
+		conditionDateAdjustmentError: new InvalidDateAdjustmentError(
 			'"$NOW(-1 dya)" holds no date adjustment',
 		),
 	});
@@ -110,7 +110,7 @@ test('an unreadable $NOW in the only condition leaves the field as stored', () =
 				},
 			],
 		},
-		dateAdjustmentError: new InvalidDateAdjustmentError(
+		conditionDateAdjustmentError: new InvalidDateAdjustmentError(
 			'"$NOW(-1 dya)" holds no date adjustment',
 		),
 	});
