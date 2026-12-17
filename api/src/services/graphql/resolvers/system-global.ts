@@ -18,6 +18,9 @@ import { DEFAULT_AUTH_PROVIDER, REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS }
 import { rateLimiter } from '../../../middleware/rate-limiter-registration.js';
 import { createDefaultAccountability } from '../../../permissions/utils/create-default-accountability.js';
 import type { AuthenticationMode } from '../../../types/index.js';
+import {
+	assertHashWithinInstanceCosts,
+} from '../../../utils/assert-hash-within-instance-costs.js';
 import { generateHash } from '../../../utils/generate-hash.js';
 import { getIPFromReq } from '../../../utils/get-ip-from-req.js';
 import { getSecret } from '../../../utils/get-secret.js';
@@ -401,6 +404,8 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 				hash: new GraphQLNonNull(GraphQLString),
 			},
 			resolve: async (_, args) => {
+				assertHashWithinInstanceCosts(args['hash']);
+
 				return await argon2.verify(args['hash'], args['string']);
 			},
 		},

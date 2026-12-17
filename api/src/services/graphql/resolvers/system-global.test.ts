@@ -109,3 +109,28 @@ test('auth_logout in session mode ends the session of its cookie', async () => {
 		['directus_session_token', SESSION_COOKIE_OPTIONS],
 	]);
 });
+
+test('utils_hash_verify refuses a hash above the instance costs', async () => {
+	const schemaComposer = new SchemaComposer();
+
+	// as any: the stubs carry only what the resolvers read
+	globalResolvers({ schema: {} } as any, schemaComposer as any);
+
+	// as any: neither the context nor the resolve info is read
+	const resolving = schemaComposer.Mutation.getFieldConfig(
+		'utils_hash_verify',
+	).resolve!(
+		undefined,
+		{
+			string: 'any',
+			hash: '$argon2id$v=19$m=65536,p=5,t=3$c2FsdHNhbHRzYWx0$aGFzaA',
+		},
+		{} as any,
+		{} as any,
+	);
+
+	await expect(resolving).rejects.toThrow(
+		'Invalid payload. "hash" asks p=5, above this instance\'s'
+		+ ' HASH_PARALLELISM 4.',
+	);
+});
