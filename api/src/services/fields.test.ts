@@ -91,6 +91,32 @@ describe('Services / Fields', () => {
 				'Invalid payload. Illegal type passed: "illegal".',
 			);
 		});
+
+		it('rejects a default echoing a pool phrase as a payload', async () => {
+			vi.spyOn(FieldsService.prototype, 'columnInfo').mockResolvedValueOnce({
+				name: 'stamp',
+				table: 'test',
+				data_type: 'timestamp',
+			} as any);
+
+			const service = new FieldsService({ knex: db, schema, accountability: admin });
+
+			const promise = service.updateField(
+				'test',
+				{
+					field: 'stamp',
+					type: 'timestamp',
+					schema: { default_value: 'CURRENT_TIMESTAMP((pool is probably full)' },
+				} as any,
+				{ emitEvents: false, autoPurgeCache: false, autoPurgeSystemCache: false },
+			);
+
+			await expect(promise).rejects.toThrowError(expect.objectContaining({
+				code: 'INVALID_PAYLOAD',
+				message: 'Invalid payload. Default "CURRENT_TIMESTAMP((pool is'
+					+ ' probably full)" holds no precision.',
+			}));
+		});
 	});
 
 	describe('deleteField', () => {

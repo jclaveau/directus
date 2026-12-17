@@ -1,5 +1,5 @@
 import type { Accountability, Permission } from '@directus/types';
-import { parseFilter, parsePreset } from '@directus/utils';
+import { parseFilter, parsePreset } from '../../utils/parse-filter.js';
 
 export interface ProcessPermissionsOptions {
 	permissions: Permission[];

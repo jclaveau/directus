@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useExtension } from '@/composables/use-extension';
 import { getDefaultInterfaceForType } from '@/utils/get-default-interface-for-type';
+import { InvalidDateAdjustmentError } from '@directus/utils';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { FormField } from './types';
@@ -73,8 +74,19 @@ const value = computed(() =>
 				@set-field-value="$emit('setFieldValue', $event)"
 			/>
 
-			<template #fallback>
-				<v-notice type="warning">{{ t('unexpected_error') }}</v-notice>
+			<template #fallback="{ error }">
+				<v-notice
+					v-if="error instanceof InvalidDateAdjustmentError"
+					type="warning"
+				>
+					{{ error.message }}
+				</v-notice>
+				<v-notice
+					v-else
+					type="warning"
+				>
+					{{ t('unexpected_error') }}
+				</v-notice>
 			</template>
 		</v-error-boundary>
 

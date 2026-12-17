@@ -1,6 +1,7 @@
 import { ForbiddenError } from '@directus/errors';
 import type { Accountability, Filter, Item, PermissionsAction } from '@directus/types';
-import { parseFilter, validatePayload } from '@directus/utils';
+import { validatePayload } from '@directus/utils';
+import { parseFilter } from '../../../utils/parse-filter.js';
 import { FailedValidationError, joiValidationErrorItemToErrorExtensions } from '@directus/validation';
 import { assign, difference, uniq } from '../../../utils/lodash-es-used.js';
 import { fetchPermissions } from '../../lib/fetch-permissions.js';

@@ -235,6 +235,13 @@ function useComputedValues() {
 			</template>
 			<template v-else>{{ validationPrefix }}{{ validationMessage }}</template>
 		</small>
+
+		<small
+			v-if="field.dateAdjustmentError"
+			class="validation-error"
+		>
+			{{ field.dateAdjustmentError.message }}
+		</small>
 	</div>
 </template>
 

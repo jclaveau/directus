@@ -69,3 +69,42 @@ test('a condition holding an unreadable $NOW names it on its field', () => {
 		),
 	});
 });
+
+test('an unreadable $NOW in the only condition leaves the field as stored', () => {
+	expect(applyConditions({ status: 'draft' }, {
+		collection: 'articles',
+		field: 'title',
+		name: 'Title',
+		type: 'string',
+		schema: null,
+		meta: {
+			hidden: false,
+			conditions: [
+				{
+					name: 'overdue',
+					rule: { due_on: { _lt: '$NOW(-1 dya)' } },
+					hidden: true,
+				},
+			],
+		},
+	} as any)).toEqual({
+		collection: 'articles',
+		field: 'title',
+		name: 'Title',
+		type: 'string',
+		schema: null,
+		meta: {
+			hidden: false,
+			conditions: [
+				{
+					name: 'overdue',
+					rule: { due_on: { _lt: '$NOW(-1 dya)' } },
+					hidden: true,
+				},
+			],
+		},
+		dateAdjustmentError: new InvalidDateAdjustmentError(
+			'"$NOW(-1 dya)" holds no date adjustment',
+		),
+	});
+});

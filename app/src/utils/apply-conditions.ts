@@ -1,11 +1,12 @@
 import { Field, ContentVersion } from '@directus/types';
 import { parseFilter } from '@/utils/parse-filter';
-import { validatePayload } from '@directus/utils';
+import { InvalidDateAdjustmentError, validatePayload } from '@directus/utils';
 import { isArray, mergeWith } from 'lodash';
 
 export function applyConditions(item: Record<string, any>, field: Field, version: ContentVersion | null = null) {
 	if (field.meta && Array.isArray(field.meta?.conditions)) {
 		const conditions = [...field.meta.conditions].reverse();
+		let dateAdjustmentError: InvalidDateAdjustmentError | undefined;
 
 		const matchingCondition = conditions.find((condition) => {
 			if (!condition.rule || Object.keys(condition.rule).length !== 1) return;
@@ -16,7 +17,21 @@ export function applyConditions(item: Record<string, any>, field: Field, version
 				$version: version?.name ?? null,
 			};
 
-			const rule = parseFilter(condition.rule);
+			let rule;
+
+			try {
+				rule = parseFilter(condition.rule);
+			}
+			catch (error) {
+				if (!(error instanceof InvalidDateAdjustmentError)) {
+					throw error;
+				}
+
+				// The field names the refusal and the rest of the form keeps working
+				dateAdjustmentError = error;
+				return false;
+			}
+
 			const errors = validatePayload(rule, validationContext, { requireAll: true });
 			return errors.length === 0;
 		});
@@ -43,7 +58,13 @@ export function applyConditions(item: Record<string, any>, field: Field, version
 				),
 			};
 
-			return updatedField;
+			return dateAdjustmentError
+				? { ...updatedField, dateAdjustmentError }
+				: updatedField;
+		}
+
+		if (dateAdjustmentError) {
+			return { ...field, dateAdjustmentError };
 		}
 	}
 

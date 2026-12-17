@@ -49,7 +49,7 @@ const InterfaceFilteredSelect = defineComponent({
 	},
 });
 
-test('an interface filter holding an unreadable $NOW shows its refusal', async () => {
+test('an interface filter holding an unreadable $NOW names it', async () => {
 	const wrapper = mount(FormFieldInterface, {
 		props: {
 			field: {

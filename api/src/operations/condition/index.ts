@@ -1,6 +1,7 @@
 import { defineOperationApi } from '@directus/extensions';
 import type { Filter } from '@directus/types';
-import { parseFilter, validatePayload } from '@directus/utils';
+import { validatePayload } from '@directus/utils';
+import { parseFilter } from '../../utils/parse-filter.js';
 import { FailedValidationError, joiValidationErrorItemToErrorExtensions } from '@directus/validation';
 
 type Options = {
