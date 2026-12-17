@@ -7,6 +7,7 @@ import {
 	verifyProvenEmail,
 	mailMyEmailVerification,
 	mailUserEmailVerification,
+	readEmailProviders,
 	deleteMyEmail,
 	takeBackUnverifiedEmail,
 	registerUserWithProvenAddress,
@@ -30,6 +31,14 @@ it('mailMyEmailVerification sends the page the link opens', () => {
 		method: 'POST',
 		path: '/users/me/emails',
 		body: '{"address":"ada2@example.com","verification_url":"https://front.test/verify"}',
+	});
+});
+
+it('readEmailProviders lists the providers proving the address (12 A)', () => {
+	expect(readEmailProviders('ada@gmail.com')()).toEqual({
+		method: 'GET',
+		path: '/users/me/email-providers',
+		params: { address: 'ada@gmail.com' },
 	});
 });
 

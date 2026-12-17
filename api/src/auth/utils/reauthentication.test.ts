@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
 	readReauthenticationExpiry,
 	readReauthenticationTtl,
+	recordDigestReauthentication,
 	recordReauthentication,
 	refuseStaleReauthentication,
 } from './reauthentication.js';
@@ -201,6 +202,57 @@ describe('recordReauthentication', () => {
 	test('refuses a request with no session', async () => {
 		await expect(recordReauthentication(db, undefined, 'ada'))
 			.rejects.toStrictEqual(new ReauthenticationRequiredError());
+
+		expect(tracker.history.update).toEqual([]);
+	});
+});
+
+// 5 A: an SSO proof's cookie names its session by digest, never by token
+describe('recordDigestReauthentication (5 A)', () => {
+	test('writes now on the live session the digest names', async () => {
+		tracker.on.select('directus_sessions').response([
+			{ token: 'bob-session' },
+			{ token: 'ada-session' },
+		]);
+
+		tracker.on.update('directus_sessions').response(1);
+
+		await expect(recordDigestReauthentication(
+			db,
+			'ca0395ac494fa26e9f953c426b422a579c281af2f0f9a62044233e28fc21125a',
+			'ada',
+		)).resolves.toBeUndefined();
+
+		expect(tracker.history.select).toMatchObject([
+			{
+				sql: oneLine`
+					select "token" from "directus_sessions"
+					where "user" = ? and "expires" >= ?
+				`,
+				bindings: ['ada', new Date(1_764_460_800_000)],
+			},
+		]);
+
+		expect(tracker.history.update).toMatchObject([
+			{
+				bindings: [
+					new Date(1_764_460_800_000),
+					'ada-session',
+					'ada',
+					new Date(1_764_460_800_000),
+				],
+			},
+		]);
+	});
+
+	test('refuses a digest naming no live session of the user', async () => {
+		tracker.on.select('directus_sessions').response([{ token: 'bob-session' }]);
+
+		await expect(recordDigestReauthentication(
+			db,
+			'ca0395ac494fa26e9f953c426b422a579c281af2f0f9a62044233e28fc21125a',
+			'ada',
+		)).rejects.toStrictEqual(new ReauthenticationRequiredError());
 
 		expect(tracker.history.update).toEqual([]);
 	});

@@ -163,10 +163,12 @@ test('users_register_verify takes the password (185 A)', async () => {
 	);
 
 	expect(resolved).toBe(true);
+
 	// 7 A: the login budget, as REST spends it
 	expect(spendAuthBudget.mock.calls).toStrictEqual([
 		[{ ip: '10.0.0.7' }, undefined],
 	]);
+
 	expect(consumeBudget.mock.calls).toStrictEqual([]);
 
 	expect(vi.mocked(AddressProofsService).mock.calls).toStrictEqual([

@@ -154,3 +154,39 @@ test('a cancel leaves the write refused (188 A)', async () => {
 
 	await expect(givenProof).resolves.toBe(false);
 });
+
+test('an account without a password is asked to set one first (13 A)', async () => {
+	vi.mocked(api.get).mockResolvedValue({
+		data: {
+			data: {
+				identities: [{ kind: 'google' }],
+				password: null,
+				primary_email: 'ada@example.com',
+			},
+		},
+	});
+
+	vi.mocked(api.post).mockResolvedValue({});
+	const { wrapper } = await mountDialog();
+
+	expect(vi.mocked(api.get).mock.calls).toStrictEqual([[
+		'/users/me',
+		{ params: { fields: ['identities.kind', 'password', 'primary_email'] } },
+	]]);
+
+	expect(wrapper.find('input[type="password"]').exists()).toBe(false);
+	expect(wrapper.find('.submit-password').exists()).toBe(false);
+
+	expect(wrapper.find('.password-missing').text())
+		.toBe('For your security, set a password first');
+
+	await wrapper.find('.request-password button').trigger('click');
+	await flushPromises();
+
+	expect(vi.mocked(api.post).mock.calls).toStrictEqual([
+		['/auth/password/request', { email: 'ada@example.com' }],
+	]);
+
+	expect(wrapper.find('.password-request-sent').text()).toBe('If you have'
+		+ ' an account, we\'ve sent you a secure link to reset your password');
+});

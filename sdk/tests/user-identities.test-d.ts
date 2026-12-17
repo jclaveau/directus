@@ -39,6 +39,11 @@ describe('a user reads its addresses through emails', () => {
 		assertType<DirectusUser<any>['primary_identity']>(null);
 	});
 
+	test('the user reads its primary address as primary_email (12 A)', () => {
+		assertType<DirectusUser<any>['primary_email']>('ada@example.com');
+		assertType<DirectusUser<any>['primary_email']>(null);
+	});
+
 	test('a create or update body writes its emails nested', () => {
 		assertType<DirectusUserPayload<any>>({
 			emails: [{ address: 'ada@example.com' }],
