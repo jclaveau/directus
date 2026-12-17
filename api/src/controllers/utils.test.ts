@@ -1,5 +1,6 @@
 import { InvalidPayloadError } from '@directus/errors';
 import { oneLine } from '@directus/utils';
+import argon2 from 'argon2';
 import { PassThrough, type Readable } from 'node:stream';
 import { finished } from 'node:stream/promises';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -1070,5 +1071,31 @@ describe('utils controller /export/:collection', () => {
 		);
 
 		expect(ExportService).not.toHaveBeenCalled();
+	});
+});
+
+describe('utils controller /hash/verify', () => {
+	test('refuses a hash above the instance costs before argon2 runs', async () => {
+		const verifySpy = vi.spyOn(argon2, 'verify');
+		const next = vi.fn();
+
+		await handlerFor('/hash/verify', 'post')(
+			{
+				body: {
+					string: 'any',
+					hash: '$argon2id$v=19$m=65536,p=4,t=300$c2FsdHNhbHRzYWx0$aGFzaA',
+				},
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls[0]![0].message).toEqual(
+			'Invalid payload. "hash" asks t=300, above this instance\'s'
+			+ ' HASH_TIME_COST 3.',
+		);
+
+		expect(verifySpy).not.toHaveBeenCalled();
+		verifySpy.mockRestore();
 	});
 });
