@@ -377,6 +377,13 @@ describe('Services / Extensions / uninstall', () => {
 				must be one folder name.
 			`,
 		],
+		[
+			'..\\..\\uploads',
+			oneLine`
+				Invalid payload. Extension folder "..\\\\..\\\\uploads"
+				must be one folder name.
+			`,
+		],
 		['..', 'Invalid payload. Extension folder ".." must be one folder name.'],
 		['.', 'Invalid payload. Extension folder "." must be one folder name.'],
 		['', 'Invalid payload. Extension folder "" must be one folder name.'],

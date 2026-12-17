@@ -37,12 +37,12 @@ export class ExtensionReadError extends Error {
 
 /**
  * An uninstall removes `.registry/<folder>`, so a folder such as `../uploads`
- * would remove a folder outside it.
+ * would remove a folder outside it. `\` separates folders on Windows.
  */
 function assertPlainFolderName(folder: unknown) {
 	if (
 		typeof folder === 'string'
-		&& !folder.includes('/')
+		&& !/[/\\]/.test(folder)
 		&& isPlainPathSegment(folder)
 	) {
 		return;
