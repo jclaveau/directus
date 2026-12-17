@@ -52,7 +52,6 @@ export function getColumn(
 			});
 		}
 
-
 		if (functionName in fn) {
 			const collectionName = options.originalCollectionName || table;
 			const type = schema?.collections[collectionName]?.fields?.[columnName!]?.type ?? 'unknown';
