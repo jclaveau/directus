@@ -32,7 +32,8 @@ export function assertHashWithinInstanceCosts(hash: unknown): void {
 		const instanceValue = Number(hashOptions[optionKey]);
 
 		for (const [parameterKey, parameterValue] of askedPairs) {
-			const askedValue = Number(parameterValue);
+			// argon2's binding reads the cost as a uint32: t=-1 runs 4294967295 passes
+			const askedValue = Number(parameterValue) >>> 0;
 
 			if (parameterKey === phcKey && askedValue > instanceValue) {
 				throw new InvalidPayloadError({

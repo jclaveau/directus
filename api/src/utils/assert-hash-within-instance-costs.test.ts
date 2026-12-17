@@ -67,6 +67,17 @@ test('bounds a hash by the HASH_* variables the instance hashes with', () => {
 	);
 });
 
+test('refuses a negative parameter argon2 reads as a huge one', () => {
+	expect(() => {
+		return assertHashWithinInstanceCosts(
+			'$argon2id$v=19$m=65536,p=4,t=-1$c2FsdHNhbHRzYWx0$aGFzaA',
+		);
+	}).toThrow(
+		'Invalid payload. "hash" asks t=4294967295, above this instance\'s'
+		+ ' HASH_TIME_COST 3.',
+	);
+});
+
 test('refuses a repeated parameter whichever occurrence asks more', () => {
 	expect(() => {
 		return assertHashWithinInstanceCosts(
