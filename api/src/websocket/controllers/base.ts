@@ -1,5 +1,9 @@
 import { useEnv } from '@directus/env';
-import { InvalidAuthProviderConfigError, TokenExpiredError } from '@directus/errors';
+import {
+	ErrorCode,
+	InvalidAuthProviderConfigError,
+	TokenExpiredError,
+} from '@directus/errors';
 import type { Accountability } from '@directus/types';
 import { WebSocketMessage } from '@directus/types';
 import { parseJSON, toBoolean } from '@directus/utils';
@@ -168,6 +172,7 @@ export default abstract class SocketController {
 			const state = {
 				accountability: createDefaultAccountability(accountabilityOverrides),
 				expires_at: null,
+				upgradeRequest: request,
 			} as AuthenticationState;
 
 			this.server.emit('connection', ws, state);
@@ -210,7 +215,13 @@ export default abstract class SocketController {
 
 		this.server.handleUpgrade(request, socket, head, async (ws) => {
 			this.catchInvalidMessages(ws);
-			const state = { accountability, expires_at } as AuthenticationState;
+
+			const state = {
+				accountability,
+				expires_at,
+				upgradeRequest: request,
+			} as AuthenticationState;
+
 			this.server.emit('connection', ws, state);
 		});
 	}
@@ -223,26 +234,45 @@ export default abstract class SocketController {
 				const payload = await waitForAnyMessage(ws, this.authentication.timeout);
 				if (getMessageType(payload) !== 'auth') throw new Error();
 
-				const state = await authenticateConnection(WebSocketAuthMessage.parse(payload), accountabilityOverrides);
+				const state = await authenticateConnection(
+					WebSocketAuthMessage.parse(payload),
+					accountabilityOverrides,
+					request,
+				);
 
 				this.checkUserRequirements(state.accountability);
 
 				ws.send(authenticationSuccess(payload['uid'], state.refresh_token));
 
-				this.server.emit('connection', ws, state);
-			} catch {
+				this.server.emit('connection', ws, { ...state, upgradeRequest: request });
+			}
+			catch (handshakeError) {
 				logger.debug('WebSocket authentication handshake failed');
-				const error = new WebSocketError('auth', 'AUTH_FAILED', 'Authentication handshake failed.');
+
+				// 1 A: past the auth budget, the client learns to wait
+				const error = handshakeError instanceof WebSocketError
+					&& handshakeError.code === ErrorCode.RequestsExceeded
+					? handshakeError
+					: new WebSocketError(
+						'auth',
+						'AUTH_FAILED',
+						'Authentication handshake failed.',
+					);
+
 				handleWebSocketError(ws, error, 'auth');
 				ws.close();
 			}
 		});
 	}
 
-	createClient(ws: WebSocket, { accountability, expires_at }: AuthenticationState) {
+	createClient(
+		ws: WebSocket,
+		{ accountability, expires_at, upgradeRequest }: AuthenticationState,
+	) {
 		const client = ws as WebSocketClient;
 		client.accountability = accountability;
 		client.expires_at = expires_at;
+		client.upgradeRequest = upgradeRequest;
 		client.uid = randomUUID();
 		client.auth_timer = null;
 
@@ -355,6 +385,7 @@ export default abstract class SocketController {
 			const { accountability, expires_at, refresh_token } = await authenticateConnection(
 				message,
 				accountabilityOverrides,
+				client.upgradeRequest,
 			);
 
 			this.checkUserRequirements(accountability);

@@ -1,7 +1,10 @@
+import { HitRateLimitError } from '@directus/errors';
 import type { Accountability } from '@directus/types';
+import type { IncomingMessage } from 'node:http';
 import { EMAIL_AUTH_PROVIDER } from '../constants.js';
 import getDatabase from '../database/index.js';
 import emitter from '../emitter.js';
+import { spendAuthBudget } from '../middleware/rate-limiter-auth.js';
 import { createDefaultAccountability } from '../permissions/utils/create-default-accountability.js';
 import { AuthenticationService } from '../services/index.js';
 import { getAccountabilityForToken } from '../utils/get-accountability-for-token.js';
@@ -15,11 +18,18 @@ import { getExpiresAtForToken } from './utils/get-expires-at-for-token.js';
 export async function authenticateConnection(
 	message: BasicAuthMessage & Record<string, any>,
 	accountabilityOverrides?: Partial<Accountability>,
+	upgradeRequest?: IncomingMessage,
 ): Promise<AuthenticationState> {
 	let access_token: string | undefined, refresh_token: string | undefined;
 
 	try {
 		if ('email' in message && 'password' in message) {
+			// No request to spend a budget from: refused rather than unlimited
+			if (upgradeRequest === undefined) {
+				throw new Error('A socket login has no upgrade request to spend');
+			}
+
+			await spendAuthBudget(upgradeRequest);
 			const authenticationService = new AuthenticationService({ schema: await getSchema() });
 
 			const { accessToken, refreshToken } = await authenticationService.login(
@@ -72,7 +82,18 @@ export async function authenticateConnection(
 		}
 
 		return authenticationState;
-	} catch {
+	}
+	catch (authError) {
+		// 1 A: past the budget the client learns to wait, not to retry
+		if (authError instanceof HitRateLimitError) {
+			throw new WebSocketError(
+				'auth',
+				authError.code,
+				authError.message,
+				message['uid'],
+			);
+		}
+
 		throw new WebSocketError('auth', 'AUTH_FAILED', 'Authentication failed.', message['uid']);
 	}
 }

@@ -184,6 +184,8 @@ describe('a socket email and password auth past the auth budget (1 A)', () => {
 	test('answers REQUESTS_EXCEEDED and keeps a public socket open', async () => {
 		vi.spyOn(emitter, 'emitAction').mockResolvedValue();
 
+		vi.mocked(spendAuthBudget).mockClear();
+
 		vi.mocked(spendAuthBudget).mockRejectedValueOnce(new HitRateLimitError({
 			limit: 1,
 			reset: new Date(Date.now() + 45_000),
@@ -218,6 +220,8 @@ describe('a socket email and password auth past the auth budget (1 A)', () => {
 	});
 
 	test('answers REQUESTS_EXCEEDED to a handshake, then closes it', async () => {
+		vi.mocked(spendAuthBudget).mockClear();
+
 		vi.mocked(spendAuthBudget).mockRejectedValueOnce(new HitRateLimitError({
 			limit: 1,
 			reset: new Date(Date.now() + 45_000),

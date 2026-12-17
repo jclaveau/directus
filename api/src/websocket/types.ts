@@ -8,6 +8,8 @@ export type AuthenticationState = {
 	accountability: Accountability | null;
 	expires_at: number | null;
 	refresh_token?: string;
+	// The budget a socket login spends (#808 1 A)
+	upgradeRequest?: IncomingMessage;
 };
 
 export type WebSocketClient = WebSocket &

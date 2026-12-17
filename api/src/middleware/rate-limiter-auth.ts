@@ -1,6 +1,7 @@
 import { useEnv } from '@directus/env';
 import { ErrorCode, HitRateLimitError } from '@directus/errors';
 import type { Request, RequestHandler, Response } from 'express';
+import type { IncomingMessage } from 'node:http';
 import { createRateLimiter } from '../rate-limiter.js';
 import asyncHandler from '../utils/async-handler.js';
 import { getIPFromReq } from '../utils/get-ip-from-req.js';
@@ -23,7 +24,7 @@ export let checkCallbackRateLimit: RequestHandler = checkAuthRateLimit;
  * @throws HitRateLimitError past the budget
  */
 export let spendAuthBudget = async (
-	_req: Request,
+	_req: Request | IncomingMessage,
 	_res?: Response,
 ): Promise<void> => {};
 
@@ -36,7 +37,7 @@ if (env['RATE_LIMITER_AUTH_ENABLED'] === true) {
 
 	const authRateLimiter = createRateLimiter('RATE_LIMITER_AUTH');
 
-	spendAuthBudget = async (req: Request, res?: Response) => {
+	spendAuthBudget = async (req: Request | IncomingMessage, res?: Response) => {
 		const requestIp = getIPFromReq(req);
 
 		if (requestIp) {
