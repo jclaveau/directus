@@ -44,7 +44,13 @@ export function getColumn(
 
 	if (column.includes('(') && column.includes(')')) {
 		const functionName = column.split('(')[0] as FieldFunction;
-		const columnName = matchBetweenParens(column)![1];
+		const columnName = matchBetweenParens(column)?.[1];
+
+		if (columnName === undefined) {
+			throw new InvalidQueryError({
+				reason: `Function ${JSON.stringify(column)} names no field`,
+			});
+		}
 
 		if (functionName in fn) {
 			const collectionName = options.originalCollectionName || table;

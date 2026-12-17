@@ -18,6 +18,14 @@ type ParseFilterContext = {
 
 type BasicAccountability = Pick<Accountability, 'user' | 'role' | 'roles'>;
 
+/**
+ * A `$NOW(…)` whose adjustment `adjustDate` cannot read. The api answers it as
+ * an InvalidQueryError: this package does not depend on `@directus/errors`.
+ */
+export class InvalidDateAdjustmentError extends Error {
+	override name = 'InvalidDateAdjustmentError';
+}
+
 export function parseFilter(
 	filter: Filter | null,
 	accountability: BasicAccountability | null,
@@ -148,7 +156,15 @@ function parseDynamicVariable(value: any, accountability: BasicAccountability | 
 		if (value.includes('(') && value.includes(')')) {
 			const adjustment = matchBetweenParens(value)?.[1];
 			if (!adjustment) return new Date();
-			return adjustDate(new Date(), adjustment);
+			const adjustedDate = adjustDate(new Date(), adjustment);
+
+			if (!adjustedDate || Number.isNaN(adjustedDate.getTime())) {
+				throw new InvalidDateAdjustmentError(
+					`${JSON.stringify(value)} holds no date adjustment`,
+				);
+			}
+
+			return adjustedDate;
 		}
 
 		return new Date();

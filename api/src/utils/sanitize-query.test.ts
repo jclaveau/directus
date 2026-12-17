@@ -241,6 +241,17 @@ describe('filter', () => {
 		);
 	});
 
+	test('refuses a $NOW holding no date adjustment', async () => {
+		const filter = { due_on: { _eq: '$NOW((-1 day)' } };
+
+		await expect(sanitizeQuery({ filter }, null as any)).rejects.toThrowError(
+			expect.objectContaining({
+				code: 'INVALID_QUERY',
+				message: 'Invalid query. "$NOW((-1 day)" holds no date adjustment.',
+			}),
+		);
+	});
+
 	test('should parse as json when it is a string', async () => {
 		const filter = '{ "field_a": { "_eq": "test" } }';
 

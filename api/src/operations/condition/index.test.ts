@@ -79,4 +79,15 @@ describe('Operations / Condition', () => {
 			expect(err[1]!.message).toBe(`Validation failed for field "other". Value is required.`);
 		}
 	});
+
+	test('refuses a condition holding an unreadable $NOW as a query', () => {
+		const filter = { due_on: { _gte: '$NOW(-1 dya)' } };
+
+		expect(() => config.handler({ filter }, { data: {} } as any)).toThrowError(
+			expect.objectContaining({
+				code: 'INVALID_QUERY',
+				message: 'Invalid query. "$NOW(-1 dya)" holds no date adjustment.',
+			}),
+		);
+	});
 });

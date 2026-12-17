@@ -1,3 +1,4 @@
+import { InvalidQueryError } from '@directus/errors';
 import { matchBetweenParens } from '@directus/utils';
 
 /**
@@ -14,7 +15,14 @@ import { matchBetweenParens } from '@directus/utils';
 export function applyFunctionToColumnName(column: string): string {
 	if (column.includes('(') && column.includes(')')) {
 		const functionName = column.split('(')[0];
-		const columnName = matchBetweenParens(column)![1];
+		const columnName = matchBetweenParens(column)?.[1];
+
+		if (columnName === undefined) {
+			throw new InvalidQueryError({
+				reason: `Function ${JSON.stringify(column)} names no field`,
+			});
+		}
+
 		return `${columnName}_${functionName}`;
 	} else {
 		return column;

@@ -3,6 +3,7 @@ import FormField from '@/components/v-form/form-field.vue';
 import { i18n } from '@/lang';
 import { Width } from '@directus/system-data';
 import { mount } from '@vue/test-utils';
+import { InvalidDateAdjustmentError } from '@directus/utils';
 import { describe, it, expect } from 'vitest';
 
 const baseField = {
@@ -67,5 +68,23 @@ describe('FormField', () => {
 		});
 
 		expect(wrapper.findComponent({ name: 'FormFieldLabel' }).exists()).toBe(false);
+	});
+
+	it('shows the refusal of a condition holding an unreadable $NOW', () => {
+		const wrapper = mount(FormField, {
+			props: {
+				field: {
+					...baseField,
+					conditionDateAdjustmentError: new InvalidDateAdjustmentError(
+						'"$NOW(-1 dya)" holds no date adjustment',
+					),
+				},
+			},
+			global,
+		});
+
+		expect(wrapper.find('.validation-error').text()).toBe(
+			'"$NOW(-1 dya)" holds no date adjustment',
+		);
 	});
 });

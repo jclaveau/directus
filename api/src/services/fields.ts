@@ -5,7 +5,11 @@ import {
 } from '@directus/constants';
 import { useEnv } from '@directus/env';
 import { withoutMeta } from '../utils/read-meta.js';
-import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
+import {
+	ForbiddenError,
+	InvalidPayloadError,
+	isDirectusError,
+} from '@directus/errors';
 import type { Column, SchemaInspector } from '@directus/schema';
 import { createInspector } from '@directus/schema';
 import type {
@@ -639,6 +643,11 @@ export class FieldsService {
 							}
 						});
 					} catch (err: any) {
+						// A refusal thrown before the DDL is not a driver error to translate
+						if (isDirectusError(err)) {
+							throw err;
+						}
+
 						throw await translateDatabaseError(err, field, this.knex);
 					}
 				}
@@ -1009,8 +1018,15 @@ export class FieldsService {
 			if (newDefaultIsSetToCurrentTime) {
 				column.defaultTo(this.knex.fn.now());
 			} else if (newDefaultIsTimestampWithPrecision) {
-				const precision = matchBetweenParens(defaultValue)![1];
-				column.defaultTo(this.knex.fn.now(Number(precision)));
+				const timestampPrecision = Number(matchBetweenParens(defaultValue)?.[1]);
+
+				if (Number.isNaN(timestampPrecision)) {
+					throw new InvalidPayloadError({
+						reason: `Default ${JSON.stringify(defaultValue)} holds no precision`,
+					});
+				}
+
+				column.defaultTo(this.knex.fn.now(timestampPrecision));
 			} else if (newDefaultIsAFunction) {
 				column.defaultTo(this.knex.raw(defaultValue));
 			} else {

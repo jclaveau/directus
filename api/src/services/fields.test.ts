@@ -91,6 +91,32 @@ describe('Services / Fields', () => {
 				'Invalid payload. Illegal type passed: "illegal".',
 			);
 		});
+
+		it('rejects a default echoing a pool phrase as a payload', async () => {
+			vi.spyOn(FieldsService.prototype, 'columnInfo').mockResolvedValueOnce({
+				name: 'stamp',
+				table: 'test',
+				data_type: 'timestamp',
+			} as any);
+
+			const service = new FieldsService({ knex: db, schema, accountability: admin });
+
+			const promise = service.updateField(
+				'test',
+				{
+					field: 'stamp',
+					type: 'timestamp',
+					schema: { default_value: 'CURRENT_TIMESTAMP((pool is probably full)' },
+				} as any,
+				{ emitEvents: false, autoPurgeCache: false, autoPurgeSystemCache: false },
+			);
+
+			await expect(promise).rejects.toThrowError(expect.objectContaining({
+				code: 'INVALID_PAYLOAD',
+				message: 'Invalid payload. Default "CURRENT_TIMESTAMP((pool is'
+					+ ' probably full)" holds no precision.',
+			}));
+		});
 	});
 
 	describe('deleteField', () => {
@@ -108,7 +134,6 @@ describe('Services / Fields', () => {
 	describe('addColumnToTable', () => {
 		it.each([
 			['CURRENT_TIMESTAMP(3)', 'CURRENT_TIMESTAMP(3)'],
-			['CURRENT_TIMESTAMP((3)', 'CURRENT_TIMESTAMP(NaN)'],
 			['CURRENT_TIMESTAMP(3)(4)', 'CURRENT_TIMESTAMP(3)'],
 		])('defaults the column to %j as %j', (defaultValue, defaultSql) => {
 			const column = { nullable: vi.fn(), defaultTo: vi.fn() };
@@ -126,7 +151,16 @@ describe('Services / Fields', () => {
 			);
 		});
 
-		it('throws on a timestamp precision with nothing between parens', () => {
+		it.each([
+			[
+				'CURRENT_TIMESTAMP((3)',
+				'Invalid payload. Default "CURRENT_TIMESTAMP((3)" holds no precision.',
+			],
+			[
+				'CURRENT_TIMESTAMP()',
+				'Invalid payload. Default "CURRENT_TIMESTAMP()" holds no precision.',
+			],
+		])('refuses the default %j with %j', (defaultValue, message) => {
 			const column = { nullable: vi.fn(), defaultTo: vi.fn() };
 			const table = { timestamp: vi.fn().mockReturnValue(column) };
 			const service = new FieldsService({ knex: db, schema, accountability: admin });
@@ -135,11 +169,11 @@ describe('Services / Fields', () => {
 				service.addColumnToTable(table as any, 'test', {
 					field: 'stamp',
 					type: 'timestamp',
-					schema: { default_value: 'CURRENT_TIMESTAMP()' },
+					schema: { default_value: defaultValue },
 				} as any);
-			}).toThrowError(
-				new TypeError('Cannot read properties of null (reading \'1\')'),
-			);
+			}).toThrowError(expect.objectContaining({ code: 'INVALID_PAYLOAD', message }));
+
+			expect(column.defaultTo).not.toHaveBeenCalled();
 		});
 	});
 

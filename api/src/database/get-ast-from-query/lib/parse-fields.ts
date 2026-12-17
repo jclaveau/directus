@@ -1,3 +1,4 @@
+import { InvalidQueryError } from '@directus/errors';
 import type { Accountability, Query, Relation, SchemaOverview } from '@directus/types';
 import { getRelation, matchBetweenParens } from '@directus/utils';
 import type { Knex } from 'knex';
@@ -115,7 +116,14 @@ export async function parseFields(
 			}
 		} else {
 			if (name.includes('(') && name.includes(')')) {
-				const columnName = matchBetweenParens(name)![1]!;
+				const columnName = matchBetweenParens(name)?.[1];
+
+				if (columnName === undefined) {
+					throw new InvalidQueryError({
+						reason: `Function ${JSON.stringify(name)} names no field`,
+					});
+				}
+
 				const foundField = context.schema.collections[options.parentCollection]!.fields[columnName];
 
 				if (foundField && foundField.type === 'alias') {
