@@ -12,6 +12,7 @@ import type { AbstractServiceOptions, Accountability, LoginResult, SchemaOvervie
 import jwt from 'jsonwebtoken';
 import type { Knex } from 'knex';
 import type { StringValue } from 'ms';
+import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import argon2 from 'argon2';
 import {
@@ -299,6 +300,8 @@ export class AuthenticationService {
 			token: refreshToken,
 			user: user.id,
 			identity: loginIdentity?.id ?? null,
+			// 6 A: the login every refresh of this session keeps
+			login_id: randomUUID(),
 			expires: refreshTokenExpiration,
 			ip: this.accountability?.ip,
 			user_agent: this.accountability?.userAgent,
@@ -351,6 +354,7 @@ export class AuthenticationService {
 				session_expires: 's.expires',
 				session_next_token: 's.next_token',
 				session_last_reauthentication: 's.last_reauthentication',
+				session_login_id: 's.login_id',
 				user_id: 'u.id',
 				user_first_name: 'u.first_name',
 				user_last_name: 'u.last_name',
@@ -569,6 +573,7 @@ export class AuthenticationService {
 			expires: sessionExpiration,
 			// 156 A: the proof stays with the session through its token rotation
 			last_reauthentication: sessionRecord['session_last_reauthentication'],
+			login_id: sessionRecord['session_login_id'],
 			ip: this.accountability?.ip,
 			user_agent: this.accountability?.userAgent,
 			origin: this.accountability?.origin,

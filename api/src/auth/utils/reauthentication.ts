@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { useEnv } from '@directus/env';
 import { ReauthenticationRequiredError } from '@directus/errors';
 import type { Accountability } from '@directus/types';
@@ -36,14 +35,16 @@ export async function refuseStaleReauthentication(
 		throw new ReauthenticationRequiredError();
 	}
 
+	// 6 A: any session of its login holds the proof
 	const provenSession = await knex
-		.select('token')
-		.from('directus_sessions')
-		.where('token', accountability.session)
-		.andWhere('user', accountUser)
-		.andWhere('expires', '>=', new Date())
+		.select('session.token')
+		.from('directus_sessions AS session')
+		.join('directus_sessions AS proof', 'proof.login_id', 'session.login_id')
+		.where('session.token', accountability.session)
+		.andWhere('session.user', accountUser)
+		.andWhere('session.expires', '>=', new Date())
 		.andWhere(
-			'last_reauthentication',
+			'proof.last_reauthentication',
 			'>=',
 			new Date(Date.now() - readReauthenticationTtl()),
 		)
@@ -74,17 +75,20 @@ export async function readReauthenticationExpiry(
 
 	const reauthenticationTtl = readReauthenticationTtl();
 
+	// 6 A: the latest proof of any session of its login
 	const provenSession = await knex
-		.select('last_reauthentication')
-		.from('directus_sessions')
-		.where('token', accountability.session)
-		.andWhere('user', accountUser)
-		.andWhere('expires', '>=', new Date())
+		.select('proof.last_reauthentication')
+		.from('directus_sessions AS session')
+		.join('directus_sessions AS proof', 'proof.login_id', 'session.login_id')
+		.where('session.token', accountability.session)
+		.andWhere('session.user', accountUser)
+		.andWhere('session.expires', '>=', new Date())
 		.andWhere(
-			'last_reauthentication',
+			'proof.last_reauthentication',
 			'>=',
 			new Date(Date.now() - reauthenticationTtl),
 		)
+		.orderBy('proof.last_reauthentication', 'desc')
 		.first();
 
 	if (provenSession === undefined) {
@@ -147,7 +151,31 @@ export function readReauthenticationTtl(): number {
 }
 
 /**
- * Records that the session `sessionToken` of `userId` proved its user now.
+ * 6 A: the login the live session `sessionToken` of `userId` comes from, kept
+ * by every session its refreshes open; `undefined` when it is not the user's
+ * live session.
+ *
+ * `readLoginId(knex, 'ada-session', 'ada')` → `'ada-login'`
+ */
+export async function readLoginId(
+	knex: Knex,
+	sessionToken: string,
+	userId: string,
+): Promise<string | undefined> {
+	const liveSession: { login_id: string | null } | undefined = await knex
+		.select('login_id')
+		.from('directus_sessions')
+		.where('token', sessionToken)
+		.andWhere('user', userId)
+		.andWhere('expires', '>=', new Date())
+		.first();
+
+	return liveSession?.login_id ?? undefined;
+}
+
+/**
+ * Records that the session `sessionToken` of `userId` proved its user now, on
+ * every live session of its login (6 A).
  *
  * @throws ReauthenticationRequiredError when the session is not the user's
  * live one
@@ -161,51 +189,37 @@ export async function recordReauthentication(
 		throw new ReauthenticationRequiredError();
 	}
 
+	await recordLoginReauthentication(
+		knex,
+		await readLoginId(knex, sessionToken, userId),
+		userId,
+	);
+}
+
+/**
+ * 6 A: records the proof on every live session of `userId` the login
+ * `loginId` opened, so a refresh between an SSO proof's start and its
+ * callback keeps it; the flow cookie names the login, never the token (5 A).
+ *
+ * @throws ReauthenticationRequiredError when the login has no live session of
+ * the user
+ */
+export async function recordLoginReauthentication(
+	knex: Knex,
+	loginId: string | undefined,
+	userId: string,
+): Promise<void> {
+	if (!loginId) {
+		throw new ReauthenticationRequiredError();
+	}
+
 	const updatedCount = await knex('directus_sessions')
 		.update({ last_reauthentication: new Date() })
-		.where('token', sessionToken)
+		.where('login_id', loginId)
 		.andWhere('user', userId)
 		.andWhere('expires', '>=', new Date());
 
 	if (updatedCount === 0) {
 		throw new ReauthenticationRequiredError();
 	}
-}
-
-/**
- * 5 A: the digest an SSO proof's flow cookie names its session by, so the
- * cookie never carries the session's token.
- *
- * `toSessionDigest('ada-session')` → `'ca0395ac…125a'`
- */
-export function toSessionDigest(sessionToken: string): string {
-	return createHash('sha256').update(sessionToken)
-		.digest('hex');
-}
-
-/**
- * 5 A: records the proof on the live session of `userId` whose digest is
- * `sessionDigest`, as recordReauthentication does by token.
- *
- * @throws ReauthenticationRequiredError when no live session of the user has
- * that digest
- */
-export async function recordDigestReauthentication(
-	knex: Knex,
-	sessionDigest: string | undefined,
-	userId: string,
-): Promise<void> {
-	const liveSessions: { token: string }[] = await knex
-		.select('token')
-		.from('directus_sessions')
-		.where('user', userId)
-		.andWhere('expires', '>=', new Date());
-
-	await recordReauthentication(
-		knex,
-		liveSessions.find((liveSession) => {
-			return toSessionDigest(liveSession.token) === sessionDigest;
-		})?.token,
-		userId,
-	);
 }

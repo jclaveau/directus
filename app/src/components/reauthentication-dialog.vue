@@ -14,7 +14,8 @@ import { useEventListener } from '@vueuse/core';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-const PROVING_SSO_PROTOCOLS = ['oauth2', 'openid', 'saml'];
+// 14 A: an OAuth2 provider dates no login (4 A), so it never proves
+const PROVING_SSO_PROTOCOLS = ['openid', 'saml'];
 
 const { t } = useI18n();
 

@@ -21,3 +21,5 @@ fields:
     width: half
   - field: last_reauthentication
     width: half
+  - field: login_id
+    width: half
