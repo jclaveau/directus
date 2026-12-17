@@ -4,6 +4,7 @@ import {
 	KNEX_TYPES,
 } from '@directus/constants';
 import { useEnv } from '@directus/env';
+import { refuseUnsavableFieldMeta } from '../utils/parse-filter.js';
 import { withoutMeta } from '../utils/read-meta.js';
 import {
 	ForbiddenError,
@@ -415,6 +416,8 @@ export class FieldsService {
 			});
 		}
 
+		refuseUnsavableFieldMeta(field.meta);
+
 		const runPostColumnChange = await this.helpers.schema.preColumnChange();
 		const nestedActionEvents: ActionEventParams[] = [];
 
@@ -550,6 +553,8 @@ export class FieldsService {
 				reason: `'${this.accountability.user}' does not have the permission to update the field '${field}' in '${collection}'`,
 			});
 		}
+
+		refuseUnsavableFieldMeta(field.meta);
 
 		const runPostColumnChange = await this.helpers.schema.preColumnChange();
 		const nestedActionEvents: ActionEventParams[] = [];
