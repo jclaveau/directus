@@ -89,7 +89,7 @@ describe('Services / Fields', () => {
 						},
 					],
 				},
-			} as RawField)).rejects.toThrowError(expect.objectContaining({
+			} as unknown as RawField)).rejects.toThrowError(expect.objectContaining({
 				code: 'INVALID_PAYLOAD',
 				message: 'Invalid payload. "$NOW(-1 dya)" holds no date adjustment.',
 			}));
