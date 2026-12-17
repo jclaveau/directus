@@ -1,6 +1,5 @@
-import { REGEX_BETWEEN_PARENS } from '@directus/constants';
 import type { Accountability, Query, Relation, SchemaOverview } from '@directus/types';
-import { getRelation } from '@directus/utils';
+import { getRelation, matchBetweenParens } from '@directus/utils';
 import type { Knex } from 'knex';
 import { fetchPermissions } from '../../../permissions/lib/fetch-permissions.js';
 import { fetchPolicies } from '../../../permissions/lib/fetch-policies.js';
@@ -116,7 +115,7 @@ export async function parseFields(
 			}
 		} else {
 			if (name.includes('(') && name.includes(')')) {
-				const columnName = name.match(REGEX_BETWEEN_PARENS)![1]!;
+				const columnName = matchBetweenParens(name)![1]!;
 				const foundField = context.schema.collections[options.parentCollection]!.fields[columnName];
 
 				if (foundField && foundField.type === 'alias') {

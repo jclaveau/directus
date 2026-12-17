@@ -2,7 +2,6 @@ import {
 	DEFAULT_NUMERIC_PRECISION,
 	DEFAULT_NUMERIC_SCALE,
 	KNEX_TYPES,
-	REGEX_BETWEEN_PARENS,
 } from '@directus/constants';
 import { useEnv } from '@directus/env';
 import { withoutMeta } from '../utils/read-meta.js';
@@ -20,7 +19,12 @@ import type {
 	SchemaOverview,
 	Type,
 } from '@directus/types';
-import { addFieldFlag, getRelations, toArray } from '@directus/utils';
+import {
+	addFieldFlag,
+	getRelations,
+	matchBetweenParens,
+	toArray,
+} from '@directus/utils';
 import type Keyv from 'keyv';
 import type { Knex } from 'knex';
 import { clearSystemCache, getCache, getCacheValue, setCacheValue } from '../cache.js';
@@ -1005,7 +1009,7 @@ export class FieldsService {
 			if (newDefaultIsSetToCurrentTime) {
 				column.defaultTo(this.knex.fn.now());
 			} else if (newDefaultIsTimestampWithPrecision) {
-				const precision = defaultValue.match(REGEX_BETWEEN_PARENS)![1];
+				const precision = matchBetweenParens(defaultValue)![1];
 				column.defaultTo(this.knex.fn.now(Number(precision)));
 			} else if (newDefaultIsAFunction) {
 				column.defaultTo(this.knex.raw(defaultValue));

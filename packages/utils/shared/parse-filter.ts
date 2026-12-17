@@ -1,10 +1,10 @@
-import { REGEX_BETWEEN_PARENS } from '@directus/constants';
 import type { Accountability, Filter, Policy, Role, User } from '@directus/types';
 import { adjustDate } from './adjust-date.js';
 import { deepMap } from './deep-map.js';
 import { get } from './get-with-arrays.js';
 import { isObject } from './is-object.js';
 import { isObjectLike } from './lodash-es-used.js';
+import { matchBetweenParens } from './match-between-parens.js';
 import { parseJSON } from './parse-json.js';
 import { toArray } from './to-array.js';
 
@@ -146,7 +146,7 @@ function parseDynamicVariable(value: any, accountability: BasicAccountability | 
 
 	if (value.startsWith('$NOW')) {
 		if (value.includes('(') && value.includes(')')) {
-			const adjustment = value.match(REGEX_BETWEEN_PARENS)?.[1];
+			const adjustment = matchBetweenParens(value)?.[1];
 			if (!adjustment) return new Date();
 			return adjustDate(new Date(), adjustment);
 		}

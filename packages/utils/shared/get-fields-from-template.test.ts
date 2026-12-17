@@ -28,4 +28,16 @@ describe('getFieldsFromTemplate', () => {
 	])('reads the fields of %j as %j', (template, fields) => {
 		expect(getFieldsFromTemplate(template)).toStrictEqual(fields);
 	});
+
+	it('reads no field from 100k unclosed `{{{{a`', () => {
+		const template = `{{{{${'{{{{a'.repeat(100_000)}`;
+
+		expect(getFieldsFromTemplate(template)).toStrictEqual([]);
+	});
+
+	it('reads one field after 100k lines opening `{{`', () => {
+		expect(getFieldsFromTemplate(`${'{{\n'.repeat(100_000)}{{a}}`)).toStrictEqual([
+			'a',
+		]);
+	});
 });

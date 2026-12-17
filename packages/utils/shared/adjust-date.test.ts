@@ -69,4 +69,8 @@ describe('Adjust a given date by a given change in duration.', () => {
 			expect(adjustDate(date, adjustment)).toBe(undefined);
 		},
 	);
+
+	it('returns undefined on 100k zeros then an unknown unit', () => {
+		expect(adjustDate(date, `${'0'.repeat(100_000)}!`)).toBe(undefined);
+	});
 });
