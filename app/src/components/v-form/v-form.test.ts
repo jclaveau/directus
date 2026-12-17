@@ -30,7 +30,7 @@ beforeEach(() => {
 	);
 });
 
-test('a hidden field a refused condition shows names the refusal instead', () => {
+test('a hidden field whose condition is refused shows the refusal', () => {
 	const wrapper = mount(VForm, {
 		props: {
 			fields: [
