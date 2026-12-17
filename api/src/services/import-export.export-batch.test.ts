@@ -154,7 +154,7 @@ Your export of articles is ready.
 	});
 
 	test('links the export inline, as upstream, under the switch (5)', async () => {
-		vi.mocked(useEnv).mockReturnValue({
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			EXPORT_BATCH_SIZE: 100,
 			PUBLIC_URL: 'http://localhost:8055',
 			STORAGE_LOCATIONS: ['local'],

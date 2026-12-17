@@ -458,7 +458,7 @@ Sam Sender has mentioned you in a comment:
 	});
 
 	it('links the mention inline, as upstream, under the switch (5)', async () => {
-		vi.mocked(useEnv).mockReturnValue({
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			PUBLIC_URL: 'http://example.com',
 			USER_URLS_FALL_BACK_TO_ADMIN: true,
 		});
