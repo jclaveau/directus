@@ -295,6 +295,31 @@ export function validateMarketplaceEnabledEnv(): void {
 	}
 }
 
+/**
+ * Refuse `CORS_ORIGIN=true` beside `CORS_CREDENTIALS=true`: cors then echoes
+ * any request's Origin as allowed, and a browser sends the user's session
+ * cookie along, so any site reads what the user reads.
+ */
+export function validateCorsOriginEnv(): void {
+	const env = useEnv();
+
+	if (
+		env['CORS_ENABLED'] === true
+		&& env['CORS_ORIGIN'] === true
+		&& env['CORS_CREDENTIALS'] === true
+	) {
+		useLogger().error(
+			`"CORS_ORIGIN" Environment Variable is ${JSON.stringify(env['CORS_ORIGIN'])}`
+				+ ' while "CORS_CREDENTIALS" is'
+				+ ` ${JSON.stringify(env['CORS_CREDENTIALS'])}, which lets any site`
+				+ ' read what a logged-in user reads: list the allowed origins, or'
+				+ ' set CORS_CREDENTIALS=false.',
+		);
+
+		process.exit(1);
+	}
+}
+
 /** The out-of-scope features an `AUTH_<NAME>_DRIVER` turns on, by its value. */
 const OUT_OF_SCOPE_AUTH_DRIVERS = ['ldap', 'oauth2', 'openid', 'saml'];
 
