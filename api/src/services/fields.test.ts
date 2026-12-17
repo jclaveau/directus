@@ -59,6 +59,43 @@ describe('Services / Fields', () => {
 		});
 	});
 
+	describe('createField of an unreadable $NOW', () => {
+		it('refuses a validation holding one', async () => {
+			const service = new FieldsService({ knex: db, schema, accountability: admin });
+
+			await expect(service.createField('test', {
+				field: 'due_on',
+				type: 'date',
+				meta: { validation: { due_on: { _gte: '$NOW(-1 dya)' } } } as any,
+			})).rejects.toThrowError(expect.objectContaining({
+				code: 'INVALID_PAYLOAD',
+				message: 'Invalid payload. "$NOW(-1 dya)" holds no date adjustment.',
+			}));
+		});
+	});
+
+	describe('updateField of an unreadable $NOW', () => {
+		it('refuses a condition rule holding one', async () => {
+			const service = new FieldsService({ knex: db, schema, accountability: admin });
+
+			await expect(service.updateField('test', {
+				field: 'id',
+				meta: {
+					conditions: [
+						{
+							name: 'overdue',
+							rule: { due_on: { _lt: '$NOW(-1 dya)' } },
+							hidden: true,
+						},
+					],
+				},
+			} as RawField)).rejects.toThrowError(expect.objectContaining({
+				code: 'INVALID_PAYLOAD',
+				message: 'Invalid payload. "$NOW(-1 dya)" holds no date adjustment.',
+			}));
+		});
+	});
+
 	describe('updateField', () => {
 		it('throws ForbiddenError for non-admin user', async () => {
 			const service = new FieldsService({ knex: db, schema, accountability: nonAdmin });

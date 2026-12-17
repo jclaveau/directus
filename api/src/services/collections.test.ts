@@ -120,6 +120,27 @@ describe('Services / Collections', () => {
 		});
 	});
 
+	describe('createOne of an unreadable $NOW', () => {
+		it('refuses a field validation holding one', async () => {
+			await expect(new CollectionsService({ knex: db, schema }).createOne({
+				collection: 'articles',
+				schema: {},
+				meta: {},
+				fields: [
+					{
+						field: 'due_on',
+						type: 'date',
+						schema: {},
+						meta: { validation: { due_on: { _gte: '$NOW(-1 dya)' } } },
+					},
+				],
+			} as any)).rejects.toThrowError(expect.objectContaining({
+				code: 'INVALID_PAYLOAD',
+				message: 'Invalid payload. "$NOW(-1 dya)" holds no date adjustment.',
+			}));
+		});
+	});
+
 	describe('updateOne', () => {
 		it('should throw ForbiddenError for non-admin user', async () => {
 			const service = new CollectionsService({

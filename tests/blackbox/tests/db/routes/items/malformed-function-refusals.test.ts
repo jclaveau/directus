@@ -5,6 +5,7 @@ const CREATED_COLLECTIONS = [
 	'test_mfr_validation',
 	'test_mfr_permission',
 	'test_mfr_default',
+	'test_mfr_saved',
 ];
 
 defineSingularWriteFeature(
