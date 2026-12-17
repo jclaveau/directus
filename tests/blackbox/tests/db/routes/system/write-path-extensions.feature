@@ -5,7 +5,11 @@ Feature: Extension settings rows are rewritten, toggled and removed
   - `/extension-settings-probe` is a harness endpoint loaded as a package
     dependency of the instance. It answers with its own settings row, plants a
     registry row for a folder no extension holds, and reads a planted row back,
-    null once it is gone.
+    null once it is gone. It also makes a `tmp-<run>` folder holding a `kept`
+    file in the instance's working directory, lists its files, null once it is
+    gone, and removes it.
+  - The instance keeps its marketplace extensions in `./extensions/.registry`,
+    so a row's folder `../../tmp-<run>` names that `tmp-<run>` folder.
   - An extension update answers once the extensions are reloaded. A request
     marked `eventually` is sent again until its response matches, for up to
     ten seconds: the probe answers only once the extensions are loaded.
@@ -95,3 +99,135 @@ Feature: Extension settings rows are rewritten, toggled and removed
       | path: /extension-settings-probe | body:                             |
       |                                 |   data:                           |
       |                                 |     id: <probe>                   |
+
+  Scenario: an uninstall refuses a folder that is not one plain name
+    Given these requests are sent:
+      | request                                       | response  |
+      | method: POST                                  | code: 200 |+
+      | path: /extension-settings-probe/folders       |           |
+      | payload:                                      |           |
+      |   name: tmp-<run>                             |           |
+      | eventually: true                              |           |
+      | method: POST                                  | code: 200 |+
+      | path: /extension-settings-probe/registry-rows |           |
+      | payload:                                      |           |
+      |   folder: ../../tmp-<run>                     |           |
+      | remember: row                                 |           |
+    Then these requests get these responses:
+      | request                                             | response                  |
+      | method: DELETE                                      | code: 400                 |+
+      | path: /extensions/registry/uninstall/<row>          | body:                     |
+      |                                                     |   errors:                 |
+      |                                                     |     - message: >-         |
+      |                                                     |         Invalid payload.  |
+      |                                                     |         Extension folder  |
+      |                                                     |         "../../tmp-<run>" |
+      |                                                     |         must be one       |
+      |                                                     |         folder name.      |
+      |                                                     |       extensions:         |
+      |                                                     |         code: >-          |
+      |                                                     |           INVALID_PAYLOAD |
+      | method: GET                                         | code: 200                 |+
+      | path: /extension-settings-probe/folders/tmp-<run>   | body:                     |
+      |                                                     |   data:                   |
+      |                                                     |     files:                |
+      |                                                     |       - kept              |
+      | method: GET                                         | code: 200                 |+
+      | path: /extension-settings-probe/registry-rows/<row> | body:                     |
+      |                                                     |   data:                   |
+      |                                                     |     folder: >-            |
+      |                                                     |       ../../tmp-<run>     |
+      | method: DELETE                                      | code: 204                 |+
+      | path: /extensions/<row>                             |                           |
+      | method: DELETE                                      | code: 200                 |+
+      | path: /extension-settings-probe/folders/tmp-<run>   |                           |
+
+  Scenario: an extension update refuses a folder that is not one plain name
+    Given these requests are sent:
+      | request                                       | response  |
+      | method: POST                                  | code: 200 |+
+      | path: /extension-settings-probe/registry-rows |           |
+      | payload:                                      |           |
+      |   folder: probe-renamed-<run>                 |           |
+      | remember: row                                 |           |
+      | eventually: true                              |           |
+    Then these requests get these responses:
+      | request                                             | response                  |
+      | method: PATCH                                       | code: 400                 |+
+      | path: /extensions/<row>                             | body:                     |
+      | payload:                                            |   errors:                 |
+      |   meta:                                             |     - message: >-         |
+      |     folder: ../tmp-<run>                            |         Invalid payload.  |
+      |                                                     |         Extension folder  |
+      |                                                     |         "../tmp-<run>"    |
+      |                                                     |         must be one       |
+      |                                                     |         folder name.      |
+      |                                                     |       extensions:         |
+      |                                                     |         code: >-          |
+      |                                                     |           INVALID_PAYLOAD |
+      | method: GET                                         | code: 200                 |+
+      | path: /extension-settings-probe/registry-rows/<row> | body:                     |
+      |                                                     |   data:                   |
+      |                                                     |     folder: >-            |
+      |                                                     |       probe-renamed-<run> |
+      | method: DELETE                                      | code: 204                 |+
+      | path: /extensions/<row>                             |                           |
+
+  Scenario: an extension update accepts the folder its row already holds
+    Given these requests are sent:
+      | request                                       | response  |
+      | method: POST                                  | code: 200 |+
+      | path: /extension-settings-probe/registry-rows |           |
+      | payload:                                      |           |
+      |   folder: '@acme/chart-<run>'                 |           |
+      | remember: row                                 |           |
+      | eventually: true                              |           |
+    Then these requests get these responses:
+      | request                         | response                          |
+      | method: PATCH                   | code: 200                         |+
+      | path: /extensions/<row>         | body:                             |
+      | payload:                        |   data:                           |
+      |   meta:                         |     meta:                         |
+      |     enabled: false              |       enabled: false              |
+      |     folder: '@acme/chart-<run>' |       folder: '@acme/chart-<run>' |
+      | method: DELETE                  | code: 204                         |+
+      | path: /extensions/<row>         |                                   |
+
+  Scenario: an extension update refuses a folder another row holds
+    Given these requests are sent:
+      | request                                       | response  |
+      | method: POST                                  | code: 200 |+
+      | path: /extension-settings-probe/registry-rows |           |
+      | payload:                                      |           |
+      |   folder: chart-<run>                         |           |
+      | remember: row                                 |           |
+      | eventually: true                              |           |
+      | method: POST                                  | code: 200 |+
+      | path: /extension-settings-probe/registry-rows |           |
+      | payload:                                      |           |
+      |   folder: map-<run>                           |           |
+      | remember: other_row                           |           |
+    Then these requests get these responses:
+      | request                                             | response                  |
+      | method: PATCH                                       | code: 400                 |+
+      | path: /extensions/<row>                             | body:                     |
+      | payload:                                            |   errors:                 |
+      |   meta:                                             |     - message: >-         |
+      |     folder: map-<run>                               |         Invalid payload.  |
+      |                                                     |         Extension folder  |
+      |                                                     |         "map-<run>" is    |
+      |                                                     |         already held by   |
+      |                                                     |         another           |
+      |                                                     |         extension.        |
+      |                                                     |       extensions:         |
+      |                                                     |         code: >-          |
+      |                                                     |           INVALID_PAYLOAD |
+      | method: GET                                         | code: 200                 |+
+      | path: /extension-settings-probe/registry-rows/<row> | body:                     |
+      |                                                     |   data:                   |
+      |                                                     |     folder: >-            |
+      |                                                     |       chart-<run>         |
+      | method: DELETE                                      | code: 204                 |+
+      | path: /extensions/<row>                             |                           |
+      | method: DELETE                                      | code: 204                 |+
+      | path: /extensions/<other_row>                       |                           |

@@ -53,6 +53,7 @@ vi.mock('../../../logger/index.js', () => {
 import { InstallationManager } from './manager.js';
 
 afterEach(() => {
+	vi.clearAllMocks();
 	vi.restoreAllMocks();
 });
 
@@ -75,6 +76,26 @@ test('uninstall deletes the version folder from the storage location', async () 
 	expect(mocks.remove.mock.calls).toEqual([
 		['extensions/.registry/version-id/package.json'],
 		['extensions/.registry/version-id/dist/api.js'],
+	]);
+});
+
+test('uninstall of `a` leaves `.registry/abc` on the storage location', async () => {
+	const deleteDiskFile = vi.fn();
+
+	// An S3 disk with a root lists `.registry/abc` under the prefix
+	// `.registry/a` too, each path led by a `/`.
+	mocks.location.mockReturnValue({
+		list: async function* () {
+			yield '/extensions/.registry/a/index.js';
+			yield '/extensions/.registry/abc/index.js';
+		},
+		delete: deleteDiskFile,
+	});
+
+	await new InstallationManager().uninstall('a');
+
+	expect(deleteDiskFile.mock.calls).toEqual([
+		['/extensions/.registry/a/index.js'],
 	]);
 });
 

@@ -24,6 +24,7 @@ import getDatabase from '../database/index.js';
 import { getExtensionManager } from '../extensions/index.js';
 import { useLogger } from '../logger/index.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
+import { isPlainPathSegment } from './files/lib/disk-name.js';
 import { emitActionEvents, ItemsService } from './items.js';
 
 export class ExtensionReadError extends Error {
@@ -32,6 +33,25 @@ export class ExtensionReadError extends Error {
 		super();
 		this.originalError = originalError;
 	}
+}
+
+/**
+ * An uninstall removes `.registry/<folder>`, so a folder such as `../uploads`
+ * would remove a folder outside it. `\` separates folders on Windows.
+ */
+function assertPlainExtensionFolderName(folder: unknown) {
+	if (
+		typeof folder === 'string'
+		&& !/[/\\]/.test(folder)
+		&& isPlainPathSegment(folder)
+	) {
+		return;
+	}
+
+	throw new InvalidPayloadError({
+		reason: `Extension folder ${JSON.stringify(folder)}`
+			+ ' must be one folder name',
+	});
 }
 
 export class ExtensionsService {
@@ -132,6 +152,8 @@ export class ExtensionsService {
 			});
 		}
 
+		assertPlainExtensionFolderName(settings.folder);
+
 		await this.deleteOne(id);
 		await this.extensionsManager.uninstall(settings.folder);
 	}
@@ -220,6 +242,46 @@ export class ExtensionsService {
 		}
 
 		const updatedMeta = data.meta;
+
+		const placementKeys = ['folder', 'source', 'bundle'] as const;
+
+		if (placementKeys.some((placementKey) => placementKey in updatedMeta)) {
+			const storedMeta = await this.extensionsItemService.readOne(id);
+			const placedMeta = { ...storedMeta, ...updatedMeta };
+
+			// A folder the row already holds, such as `@acme/chart`, adds no path.
+			if (placedMeta.folder !== storedMeta.folder) {
+				assertPlainExtensionFolderName(placedMeta.folder);
+			}
+
+			const hasMovedPlacement = placementKeys.some(
+				(placementKey) => placedMeta[placementKey] !== storedMeta[placementKey],
+			);
+
+			// Two rows on one folder: either uninstall removes the other's files.
+			const [folderHolder] = hasMovedPlacement
+				? await this.extensionsItemService.readByQuery({
+					fields: ['id'],
+					filter: {
+						id: { _neq: id },
+						source: { _eq: placedMeta.source },
+						bundle: placedMeta.bundle === null
+							? { _null: true }
+							: { _eq: placedMeta.bundle },
+						folder: { _eq: placedMeta.folder },
+					},
+					limit: 1,
+				})
+				: [];
+
+			if (folderHolder) {
+				throw new InvalidPayloadError({
+					reason: `Extension folder ${JSON.stringify(placedMeta.folder)}`
+						+ ' is already held by another extension',
+				});
+			}
+		}
+
 		const heldActionEvents: ActionEventParams[] = [];
 
 		const result = await transactionHoldingActions(
@@ -304,6 +366,8 @@ export class ExtensionsService {
 		entryName: string,
 		data: DeepPartial<ApiOutput>,
 	) {
+		assertPlainExtensionFolderName(entryName);
+
 		const bundle = await this.readOne(bundleId);
 
 		if ((bundle.schema as BundleExtension | null)?.entriesFrom !== 'code') {
