@@ -541,8 +541,64 @@ describe('validateCorsOriginEnv', () => {
 		expect(process.exit).toHaveBeenCalledWith(1);
 	});
 
+	// cors echoes the Origin for any value but a string, a RegExp or a falsy one,
+	// and for a list holding such an item: `CORS_ORIGIN=https://a.example.com,true`
+	// casts its `true` to the boolean.
+	test.each([
+		{
+			CORS_ORIGIN: 2,
+			message: '"CORS_ORIGIN" Environment Variable is 2 while'
+				+ ' "CORS_CREDENTIALS" is true, which lets any site read what a'
+				+ ' logged-in user reads: list the allowed origins, or set'
+				+ ' CORS_CREDENTIALS=false.',
+		},
+		{
+			CORS_ORIGIN: {},
+			message: '"CORS_ORIGIN" Environment Variable is {} while'
+				+ ' "CORS_CREDENTIALS" is true, which lets any site read what a'
+				+ ' logged-in user reads: list the allowed origins, or set'
+				+ ' CORS_CREDENTIALS=false.',
+		},
+		{
+			CORS_ORIGIN: ['https://a.example.com', true],
+			message: '"CORS_ORIGIN" Environment Variable is'
+				+ ' ["https://a.example.com",true] while "CORS_CREDENTIALS" is true,'
+				+ ' which lets any site read what a logged-in user reads: list the'
+				+ ' allowed origins, or set CORS_CREDENTIALS=false.',
+		},
+		{
+			CORS_ORIGIN: ['https://a.example.com', 2],
+			message: '"CORS_ORIGIN" Environment Variable is'
+				+ ' ["https://a.example.com",2] while "CORS_CREDENTIALS" is true,'
+				+ ' which lets any site read what a logged-in user reads: list the'
+				+ ' allowed origins, or set CORS_CREDENTIALS=false.',
+		},
+	])('refuses CORS_ORIGIN $CORS_ORIGIN', ({ CORS_ORIGIN, message }) => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			CORS_ENABLED: true,
+			CORS_ORIGIN,
+			CORS_CREDENTIALS: true,
+		});
+
+		validateCorsOriginEnv();
+
+		expect(mockLogger.error).toHaveBeenCalledWith(message);
+		expect(process.exit).toHaveBeenCalledWith(1);
+	});
+
 	test.each([
 		{ CORS_ENABLED: true, CORS_ORIGIN: 0, CORS_CREDENTIALS: true },
+		{ CORS_ENABLED: true, CORS_ORIGIN: false, CORS_CREDENTIALS: true },
+		{
+			CORS_ENABLED: true,
+			CORS_ORIGIN: ['https://a.example.com', 'false'],
+			CORS_CREDENTIALS: true,
+		},
+		{
+			CORS_ENABLED: true,
+			CORS_ORIGIN: ['https://a.example.com', false, 0],
+			CORS_CREDENTIALS: true,
+		},
 		{ CORS_ENABLED: true, CORS_ORIGIN: 1, CORS_CREDENTIALS: false },
 		{ CORS_ENABLED: true, CORS_ORIGIN: true, CORS_CREDENTIALS: false },
 		{ CORS_ENABLED: true, CORS_ORIGIN: '*', CORS_CREDENTIALS: true },
