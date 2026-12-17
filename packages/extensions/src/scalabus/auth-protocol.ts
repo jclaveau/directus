@@ -181,7 +181,10 @@ export interface AuthProtocolKit {
 	): Router;
 	isLoginRedirectAllowed(redirect: unknown, providerName: string): boolean;
 	respond: RequestHandler;
-	/** #782: the per-IP RATE_LIMITER_AUTH budget of every sso start and return */
+	/**
+	 * #782, #807: the per-IP RATE_LIMITER_AUTH budget of every sso start and
+	 * return and every login that posts a password
+	 */
 	checkAuthRateLimit: RequestHandler;
 	/**
 	 * Ruling 66 A: the same budget on a route the provider sends the browser

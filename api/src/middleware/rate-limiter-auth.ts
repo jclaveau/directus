@@ -29,8 +29,8 @@ export let spendAuthBudget = async (
 
 const env = useEnv();
 
-// One budget per IP over every sso start and callback, whatever its provider
-// or purpose (#782, CodeQL #102/#103).
+// One budget per IP over every sso start and callback and every password or
+// LDAP login, whatever its provider or purpose (#782, #807, CodeQL #102/#103).
 if (env['RATE_LIMITER_AUTH_ENABLED'] === true) {
 	validateCountEnv(['RATE_LIMITER_AUTH_POINTS', 'RATE_LIMITER_AUTH_DURATION']);
 
