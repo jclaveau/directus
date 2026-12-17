@@ -1,4 +1,4 @@
-import { useEnv } from '@directus/env';
+import { type Env, useEnv } from '@directus/env';
 import type { Logger } from 'pino';
 import {
 	afterEach,
@@ -14,6 +14,7 @@ import {
 	validateAutoMigrateEnv,
 	validateBytesEnv,
 	validateChoiceEnv,
+	validateCorsOriginEnv,
 	validateCountEnv,
 	validateDatabaseClientEnv,
 	validateDurationEnv,
@@ -496,6 +497,133 @@ describe('validateMarketplaceEnabledEnv', () => {
 
 		validateMarketplaceEnabledEnv();
 
+		expect(process.exit).not.toHaveBeenCalled();
+	});
+});
+
+// cors echoes any request's Origin when `origin` is true, and credentials let
+// that origin read with the user's session cookie.
+describe('validateCorsOriginEnv', () => {
+	test('refuses CORS_ORIGIN true with CORS_CREDENTIALS true', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			CORS_ENABLED: true,
+			CORS_ORIGIN: true,
+			CORS_CREDENTIALS: true,
+		});
+
+		validateCorsOriginEnv();
+
+		expect(mockLogger.error).toHaveBeenCalledWith(
+			'"CORS_ORIGIN" Environment Variable is true while "CORS_CREDENTIALS"'
+				+ ' is true, which lets any site read what a logged-in user reads:'
+				+ ' list the allowed origins, or set CORS_CREDENTIALS=false.',
+		);
+
+		expect(process.exit).toHaveBeenCalledWith(1);
+	});
+
+	// `CORS_ORIGIN=1` casts to the number 1, which cors reads as true.
+	test('refuses CORS_ORIGIN 1 with CORS_CREDENTIALS true', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			CORS_ENABLED: true,
+			CORS_ORIGIN: 1,
+			CORS_CREDENTIALS: true,
+		});
+
+		validateCorsOriginEnv();
+
+		expect(mockLogger.error).toHaveBeenCalledWith(
+			'"CORS_ORIGIN" Environment Variable is 1 while "CORS_CREDENTIALS"'
+				+ ' is true, which lets any site read what a logged-in user reads:'
+				+ ' list the allowed origins, or set CORS_CREDENTIALS=false.',
+		);
+
+		expect(process.exit).toHaveBeenCalledWith(1);
+	});
+
+	// cors echoes the Origin for any value but a string, a RegExp or a falsy one,
+	// and for a list holding such an item: `CORS_ORIGIN=https://a.example.com,true`
+	// casts its `true` to the boolean, which Env's `string[]` leaves out.
+	test.each<{ CORS_ORIGIN: unknown; message: string }>([
+		{
+			CORS_ORIGIN: 2,
+			message: '"CORS_ORIGIN" Environment Variable is 2 while'
+				+ ' "CORS_CREDENTIALS" is true, which lets any site read what a'
+				+ ' logged-in user reads: list the allowed origins, or set'
+				+ ' CORS_CREDENTIALS=false.',
+		},
+		{
+			CORS_ORIGIN: {},
+			message: '"CORS_ORIGIN" Environment Variable is {} while'
+				+ ' "CORS_CREDENTIALS" is true, which lets any site read what a'
+				+ ' logged-in user reads: list the allowed origins, or set'
+				+ ' CORS_CREDENTIALS=false.',
+		},
+		{
+			CORS_ORIGIN: ['https://a.example.com', true],
+			message: '"CORS_ORIGIN" Environment Variable is'
+				+ ' ["https://a.example.com",true] while "CORS_CREDENTIALS" is true,'
+				+ ' which lets any site read what a logged-in user reads: list the'
+				+ ' allowed origins, or set CORS_CREDENTIALS=false.',
+		},
+		{
+			CORS_ORIGIN: ['https://a.example.com', 2],
+			message: '"CORS_ORIGIN" Environment Variable is'
+				+ ' ["https://a.example.com",2] while "CORS_CREDENTIALS" is true,'
+				+ ' which lets any site read what a logged-in user reads: list the'
+				+ ' allowed origins, or set CORS_CREDENTIALS=false.',
+		},
+	])('refuses CORS_ORIGIN $CORS_ORIGIN', ({ CORS_ORIGIN, message }) => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			CORS_ENABLED: true,
+			CORS_ORIGIN: CORS_ORIGIN as Env['CORS_ORIGIN'],
+			CORS_CREDENTIALS: true,
+		});
+
+		validateCorsOriginEnv();
+
+		expect(mockLogger.error).toHaveBeenCalledWith(message);
+		expect(process.exit).toHaveBeenCalledWith(1);
+	});
+
+	test.each<{
+		CORS_ENABLED: boolean;
+		CORS_ORIGIN: unknown;
+		CORS_CREDENTIALS: boolean;
+	}>([
+		{ CORS_ENABLED: true, CORS_ORIGIN: 0, CORS_CREDENTIALS: true },
+		{ CORS_ENABLED: true, CORS_ORIGIN: false, CORS_CREDENTIALS: true },
+		{
+			CORS_ENABLED: true,
+			CORS_ORIGIN: ['https://a.example.com', 'false'],
+			CORS_CREDENTIALS: true,
+		},
+		{
+			CORS_ENABLED: true,
+			CORS_ORIGIN: ['https://a.example.com', false, 0],
+			CORS_CREDENTIALS: true,
+		},
+		{ CORS_ENABLED: true, CORS_ORIGIN: 1, CORS_CREDENTIALS: false },
+		{ CORS_ENABLED: true, CORS_ORIGIN: true, CORS_CREDENTIALS: false },
+		{ CORS_ENABLED: true, CORS_ORIGIN: '*', CORS_CREDENTIALS: true },
+		{
+			CORS_ENABLED: true,
+			CORS_ORIGIN: 'https://app.example.com',
+			CORS_CREDENTIALS: true,
+		},
+		{
+			CORS_ENABLED: true,
+			CORS_ORIGIN: ['https://a.example.com', 'https://b.example.com'],
+			CORS_CREDENTIALS: true,
+		},
+		{ CORS_ENABLED: false, CORS_ORIGIN: true, CORS_CREDENTIALS: true },
+	])('takes %j', (corsEnv) => {
+		vi.mocked(useEnv, { partial: true })
+			.mockReturnValue(corsEnv as Partial<Env>);
+
+		validateCorsOriginEnv();
+
+		expect(mockLogger.error).not.toHaveBeenCalled();
 		expect(process.exit).not.toHaveBeenCalled();
 	});
 });

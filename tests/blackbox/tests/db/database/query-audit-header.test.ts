@@ -26,7 +26,7 @@ describe.each(vendors)('%s', (vendor) => {
 	env[vendor]['QUERY_AUDIT_HEADER'] = queryAuditHeader;
 	env[vendor]['QUERY_AUDIT_LEVEL'] = 'statements';
 	env[vendor]['CORS_ENABLED'] = 'true';
-	env[vendor]['CORS_ORIGIN'] = 'true';
+	env[vendor]['CORS_ORIGIN'] = 'http://example.com';
 
 	let instance: ChildProcess;
 	let cappedInstance: ChildProcess | undefined;

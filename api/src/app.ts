@@ -64,6 +64,7 @@ import {
 import {
 	validateBytesEnv,
 	validateChoiceEnv,
+	validateCorsOriginEnv,
 	validateCountEnv,
 	validateDurationEnv,
 	validateHeaderNameEnv,
@@ -142,6 +143,7 @@ export default async function createApp(): Promise<express.Application> {
 	validateAutoMigrateEnv();
 	validateMarketplaceEnabledEnv();
 	validateOutOfScopeFeaturesEnv();
+	validateCorsOriginEnv();
 
 	await validateDatabaseConnection();
 

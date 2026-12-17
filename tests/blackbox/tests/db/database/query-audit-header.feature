@@ -1,7 +1,7 @@
 Feature: A request reports the SQL it ran, one entry per transaction
 
   - The instance: QUERY_AUDIT_HEADER `x-query-audit`, QUERY_AUDIT_LEVEL
-    `statements`, CORS on.
+    `statements`, CORS on for http://example.com.
   - A request asks `no-timings`, so its header carries no `ms`, `db`, `wait`.
   - A request authenticates as the admin unless its headers say otherwise.
   - A response states the keys it checks; `x-query-audit` reads parsed.

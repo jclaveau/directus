@@ -295,6 +295,46 @@ export function validateMarketplaceEnabledEnv(): void {
 	}
 }
 
+/**
+ * Whether cors echoes any request's Origin as allowed for this `origin`: it
+ * matches a string or a RegExp, and reads anything else by its truthiness, in
+ * a list item by item (`CORS_ORIGIN=1` casts to the number 1).
+ */
+function reflectsAnyOrigin(corsOrigin: unknown): boolean {
+	if (Array.isArray(corsOrigin)) {
+		return corsOrigin.some(reflectsAnyOrigin);
+	}
+
+	return typeof corsOrigin !== 'string'
+		&& !(corsOrigin instanceof RegExp)
+		&& Boolean(corsOrigin);
+}
+
+/**
+ * Refuse a `CORS_ORIGIN` cors reflects any Origin on (`true`, `1`) beside
+ * `CORS_CREDENTIALS=true`: a browser sends the user's session cookie along, so
+ * any site reads what the user reads.
+ */
+export function validateCorsOriginEnv(): void {
+	const env = useEnv();
+
+	if (
+		env['CORS_ENABLED'] === true
+		&& reflectsAnyOrigin(env['CORS_ORIGIN'])
+		&& env['CORS_CREDENTIALS'] === true
+	) {
+		useLogger().error(
+			`"CORS_ORIGIN" Environment Variable is ${JSON.stringify(env['CORS_ORIGIN'])}`
+				+ ' while "CORS_CREDENTIALS" is'
+				+ ` ${JSON.stringify(env['CORS_CREDENTIALS'])}, which lets any site`
+				+ ' read what a logged-in user reads: list the allowed origins, or'
+				+ ' set CORS_CREDENTIALS=false.',
+		);
+
+		process.exit(1);
+	}
+}
+
 /** The out-of-scope features an `AUTH_<NAME>_DRIVER` turns on, by its value. */
 const OUT_OF_SCOPE_AUTH_DRIVERS = ['ldap', 'oauth2', 'openid', 'saml'];
 
