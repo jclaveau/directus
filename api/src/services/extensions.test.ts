@@ -361,6 +361,52 @@ describe('Services / Extensions / uninstall', () => {
 
 		expect(uninstallSpy).toHaveBeenCalledWith('version-1');
 	});
+
+	it.each([
+		[
+			'../../uploads',
+			oneLine`
+				Invalid payload. Extension folder "../../uploads"
+				must be one folder name.
+			`,
+		],
+		[
+			'version-1/nested',
+			oneLine`
+				Invalid payload. Extension folder "version-1/nested"
+				must be one folder name.
+			`,
+		],
+		['..', 'Invalid payload. Extension folder ".." must be one folder name.'],
+		['.', 'Invalid payload. Extension folder "." must be one folder name.'],
+		['', 'Invalid payload. Extension folder "" must be one folder name.'],
+	])('refuses the folder %j before deleting anything', async (folder, message) => {
+		const uninstallSpy = vi.fn();
+
+		vi.mocked(getExtensionManager)
+			.mockReturnValue({ uninstall: uninstallSpy } as any);
+
+		vi.spyOn(ItemsService.prototype, 'readOne').mockResolvedValue({
+			id: 'extension-id',
+			source: 'registry',
+			bundle: null,
+			folder,
+		});
+
+		const deleteOneSpy = vi.spyOn(ItemsService.prototype, 'deleteOne');
+
+		const service = new ExtensionsService({
+			knex: knex.default({ client: MockClient }),
+			schema,
+		});
+
+		const removal = service.uninstall('extension-id');
+
+		await expect(removal).rejects.toThrowError(InvalidPayloadError);
+		await expect(removal).rejects.toHaveProperty('message', message);
+		expect(deleteOneSpy).not.toHaveBeenCalled();
+		expect(uninstallSpy).not.toHaveBeenCalled();
+	});
 });
 
 describe('Services / Extensions / reinstall', () => {
@@ -627,6 +673,31 @@ describe('Services / Extensions / updateOne', () => {
 
 		await expect(service.updateOne('extension-id', {})).rejects.toThrowError(
 			InvalidPayloadError,
+		);
+
+		expect(transaction).not.toHaveBeenCalled();
+	});
+
+	it('refuses a folder that is not one plain name', async () => {
+		vi.mocked(getExtensionManager).mockReturnValue({} as any);
+
+		const service = new ExtensionsService({
+			knex: knex.default({ client: MockClient }),
+			schema,
+		});
+
+		const update = service.updateOne('extension-id', {
+			meta: { folder: '../../uploads' },
+		});
+
+		await expect(update).rejects.toThrowError(InvalidPayloadError);
+
+		await expect(update).rejects.toHaveProperty(
+			'message',
+			oneLine`
+				Invalid payload. Extension folder "../../uploads"
+				must be one folder name.
+			`,
 		);
 
 		expect(transaction).not.toHaveBeenCalled();
@@ -1316,6 +1387,35 @@ describe('Services / Extensions / updateEntry', () => {
 				'Invalid payload. "meta" is required.',
 			);
 
+		expect(createOneSpy).not.toHaveBeenCalled();
+	});
+
+	it('refuses an entry name that is not one plain name', async () => {
+		vi.mocked(getExtensionManager).mockReturnValue({} as any);
+
+		const readByQuerySpy = vi.spyOn(ItemsService.prototype, 'readByQuery');
+		const createOneSpy = vi.spyOn(ItemsService.prototype, 'createOne');
+
+		const service = new ExtensionsService({
+			knex: knex.default({ client: MockClient }),
+			schema,
+		});
+
+		const update = service.updateEntry('bundle-id', '../../uploads', {
+			meta: { enabled: false },
+		});
+
+		await expect(update).rejects.toThrowError(InvalidPayloadError);
+
+		await expect(update).rejects.toHaveProperty(
+			'message',
+			oneLine`
+				Invalid payload. Extension folder "../../uploads"
+				must be one folder name.
+			`,
+		);
+
+		expect(readByQuerySpy).not.toHaveBeenCalled();
 		expect(createOneSpy).not.toHaveBeenCalled();
 	});
 
