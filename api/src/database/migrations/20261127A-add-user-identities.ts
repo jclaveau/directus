@@ -544,15 +544,34 @@ function rewriteEmailRule(ruleNode: unknown): unknown {
 const computedUserFields = ['primary_email', 'primary_identifier'];
 
 async function revertPermissionFields(knex: Knex): Promise<void> {
+	// 8 A: a users read listing `identities` read `provider`, and
+	// `external_identifier` when its policy's identities grant reads `value`
+	const identityGrants: Pick<PermissionRow, 'policy' | 'fields'>[] = await knex
+		.select('policy', 'fields')
+		.from('directus_permissions')
+		.where('collection', IDENTITIES_TABLE)
+		.andWhere('action', 'read');
+
+	const identifierPolicies = new Set(identityGrants
+		.filter((identityGrant) => {
+			return (identityGrant.fields ?? '').split(',').includes('value');
+		})
+		.map((identityGrant) => identityGrant.policy));
+
+	const providerPolicies = new Set(identityGrants.map((identityGrant) => {
+		return identityGrant.policy;
+	}));
+
 	await knex('directus_permissions').delete()
 		.whereIn('collection', [EMAILS_TABLE, IDENTITIES_TABLE]);
 
-	const userPermissions: PermissionRow[] = await knex
-		.select('id', 'fields')
-		.from('directus_permissions')
-		.where('collection', 'directus_users');
+	const permissionRows: (PermissionRow & { collection: string })[] = await knex
+		.select('id', 'policy', 'collection', 'fields', 'permissions', 'validation')
+		.from('directus_permissions');
 
-	for (const permissionRow of userPermissions) {
+	for (const permissionRow of permissionRows) {
+		const revertedColumns: Record<string, string> = {};
+		const isUsersRow = permissionRow.collection === 'directus_users';
 		const permissionFields = (permissionRow.fields ?? '').split(',');
 
 		const namesNewField = permissionFields.some((permissionField) => {
@@ -561,25 +580,99 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
 				|| computedUserFields.includes(permissionField);
 		});
 
-		if (!namesNewField) {
-			continue;
+		if (isUsersRow && namesNewField) {
+			revertedColumns['fields'] = permissionFields
+				.flatMap((permissionField) => {
+					if (permissionField === 'identities') {
+						return [
+							...providerPolicies.has(permissionRow.policy)
+								? ['provider']
+								: [],
+							...identifierPolicies.has(permissionRow.policy)
+								? ['external_identifier']
+								: [],
+						];
+					}
+
+					if (computedUserFields.includes(permissionField)) {
+						return [];
+					}
+
+					return permissionField === 'emails'
+						? ['email']
+						: [permissionField];
+				})
+				.join(',');
 		}
 
-		const revertedFields = permissionFields
-			.filter((permissionField) => {
-				return permissionField !== 'identities'
-					&& !computedUserFields.includes(permissionField);
-			})
-			.map((permissionField) => {
-				return permissionField === 'emails'
-					? 'email'
-					: permissionField;
-			});
+		for (const ruleColumn of ['permissions', 'validation'] as const) {
+			const storedRule = parseStoredRule(permissionRow[ruleColumn]);
+			const currentUserRule = restoreEmailRule(storedRule);
 
-		await knex('directus_permissions')
-			.update({ fields: revertedFields.join(',') })
-			.where('id', permissionRow.id);
+			const revertedRule = isUsersRow
+				? moveAddressRules(currentUserRule)
+				: currentUserRule;
+
+			if (JSON.stringify(revertedRule) !== JSON.stringify(storedRule)) {
+				revertedColumns[ruleColumn] = JSON.stringify(revertedRule);
+			}
+		}
+
+		if (Object.keys(revertedColumns).length > 0) {
+			await knex('directus_permissions').update(revertedColumns)
+				.where('id', permissionRow.id);
+		}
 	}
+}
+
+/** 8 A: `$CURRENT_USER.emails.address` compares to `$CURRENT_USER.email` again */
+// eslint-disable-next-line local/no-single-caller-function -- recursive walk
+function restoreEmailRule(ruleNode: unknown): unknown {
+	if (Array.isArray(ruleNode)) {
+		return ruleNode.map(restoreEmailRule);
+	}
+
+	if (ruleNode === null || typeof ruleNode !== 'object') {
+		return ruleNode;
+	}
+
+	if (JSON.stringify(ruleNode) === JSON.stringify(CURRENT_USER_EMAILS_RULE)) {
+		return CURRENT_USER_EMAIL_RULE;
+	}
+
+	return Object.fromEntries(
+		Object.entries(ruleNode).map(([ruleKey, ruleValue]) => {
+			return [ruleKey, restoreEmailRule(ruleValue)];
+		}),
+	);
+}
+
+/** 8 A: `{"emails":{"_some":{"address":R}}}` becomes `{"email":R}` again */
+// eslint-disable-next-line local/no-single-caller-function -- recursive walk
+function moveAddressRules(ruleNode: unknown): unknown {
+	if (Array.isArray(ruleNode)) {
+		return ruleNode.map(moveAddressRules);
+	}
+
+	if (ruleNode === null || typeof ruleNode !== 'object') {
+		return ruleNode;
+	}
+
+	return Object.fromEntries(
+		Object.entries(ruleNode).map(([ruleKey, ruleValue]) => {
+			const addressRule = (ruleValue as { _some?: { address?: unknown } })
+				?._some
+				?.address;
+
+			if (ruleKey === 'emails' && addressRule !== undefined) {
+				return ['email', addressRule];
+			}
+
+			return [ruleKey, ruleKey === '_and' || ruleKey === '_or'
+				? moveAddressRules(ruleValue)
+				: ruleValue];
+		}),
+	);
 }
 
 /**

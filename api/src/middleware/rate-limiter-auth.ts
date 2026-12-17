@@ -16,6 +16,17 @@ let checkAuthRateLimit: RequestHandler = (_req, _res, next) => next();
  */
 export let checkCallbackRateLimit: RequestHandler = checkAuthRateLimit;
 
+/**
+ * 7 A: the login budget a route spends where no middleware runs, a GraphQL
+ * resolver's; `res` takes the Retry-After header when given
+ *
+ * @throws HitRateLimitError past the budget
+ */
+export let spendAuthBudget = async (
+	_req: Request,
+	_res?: Response,
+): Promise<void> => {};
+
 const env = useEnv();
 
 // One budget per IP over every sso start and callback, whatever its provider
@@ -25,7 +36,7 @@ if (env['RATE_LIMITER_AUTH_ENABLED'] === true) {
 
 	const authRateLimiter = createRateLimiter('RATE_LIMITER_AUTH');
 
-	const spendAuthBudget = async (req: Request, res: Response) => {
+	spendAuthBudget = async (req: Request, res?: Response) => {
 		const requestIp = getIPFromReq(req);
 
 		if (requestIp) {
@@ -38,7 +49,7 @@ if (env['RATE_LIMITER_AUTH_ENABLED'] === true) {
 					throw rateLimiterRes;
 				}
 
-				res.set(
+				res?.set(
 					'Retry-After',
 					String(Math.round(rateLimiterRes.msBeforeNext / 1000)),
 				);

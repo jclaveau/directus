@@ -608,8 +608,10 @@ router.post(
 	respond,
 );
 
+// 11 A: each password guess spends the login budget
 router.post(
 	'/me/tfa/generate/',
+	checkAuthRateLimit,
 	asyncHandler(async (req, res, next) => {
 		if (!req.accountability?.user) {
 			throw new InvalidCredentialsError();

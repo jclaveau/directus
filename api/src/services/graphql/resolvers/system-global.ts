@@ -19,6 +19,7 @@ import {
 	REFRESH_COOKIE_OPTIONS,
 	SESSION_COOKIE_OPTIONS,
 } from '../../../constants.js';
+import { spendAuthBudget } from '../../../middleware/rate-limiter-auth.js';
 import { rateLimiter } from '../../../middleware/rate-limiter-registration.js';
 import { createDefaultAccountability } from '../../../permissions/utils/create-default-accountability.js';
 import type { AuthenticationMode } from '../../../types/index.js';
@@ -522,13 +523,10 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 				token: new GraphQLNonNull(GraphQLString),
 				password: GraphQLString,
 			},
-			resolve: async (_, args, { req }) => {
-				const ip = req
-					? getIPFromReq(req)
-					: null;
-
-				if (ip) {
-					await rateLimiter.consume(ip);
+			resolve: async (_, args, { req, res }) => {
+				// 7 A: the login budget, as REST's POST /users/emails/verify
+				if (req) {
+					await spendAuthBudget(req, res);
 				}
 
 				await new AddressProofsService({

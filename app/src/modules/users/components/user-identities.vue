@@ -7,12 +7,14 @@ import { readApiError } from '@/utils/api-error';
 import { getRootPath } from '@/utils/get-root-path';
 import { needsEmail } from '@/utils/needs-email';
 import { notify } from '@/utils/notify';
+import { requestReauthentication } from '@/utils/reauthentication';
 import { toAddressProofPage } from '@/utils/address-proof';
 import { unexpectedError } from '@/utils/unexpected-error';
 import { findPrimaryEmail } from '@directus/utils';
 import formatTitle from '@directus/format-title';
 import type { UserEmail, UserIdentity } from '@directus/types';
 import { useEventListener } from '@vueuse/core';
+import { omit } from 'lodash';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
@@ -170,6 +172,16 @@ const ldapProviders = computed(() => {
 
 onMounted(async () => {
 	addingEmail.value = addressMissing.value;
+
+	// 3 A: a link refused for a stale proof asks the proof, then drops the refusal
+	if (route.query.reason === 'REAUTHENTICATION_REQUIRED') {
+		requestReauthentication().then(async (proofGiven) => {
+			if (proofGiven) {
+				await router.replace({ query: omit(route.query, 'reason') });
+			}
+		});
+	}
+
 	await fetchIdentities();
 });
 

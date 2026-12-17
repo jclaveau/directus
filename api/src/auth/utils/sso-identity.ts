@@ -4,6 +4,7 @@ import {
 	InvalidCredentialsError,
 	InvalidProviderError,
 	isDirectusError,
+	ReauthenticationRequiredError,
 	RecordNotUniqueError,
 	UserSuspendedError,
 } from '@directus/errors';
@@ -139,10 +140,12 @@ export async function resolveSsoIdentity(
 /**
  * 155 A: any identity that logs the session's account in proves its user
  * again, when the provider logged the person in within REAUTHENTICATION_TTL.
- * A provider that sends no `auth_time` is trusted with its `prompt=login`.
+ * 4 A: a provider that sends no `auth_time` proves nothing, whatever its
+ * `prompt=login`: an OAuth2 one never does, Google ignores it.
  *
  * @throws InvalidCredentialsError when the identity is another account's, or
  * the provider's login is older than REAUTHENTICATION_TTL
+ * @throws ReauthenticationRequiredError when the provider sends no `auth_time`
  */
 export async function reauthenticateSsoIdentity(
 	context: SsoContext,
@@ -164,12 +167,7 @@ export async function reauthenticateSsoIdentity(
 	const knownIdentity = await loginSsoIdentity(context, ssoProfile);
 
 	if (ssoProfile.authTime === undefined) {
-		// TODO(#772): untested whether Google sends auth_time for max_age=0
-		useLogger().warn(
-			`${ssoProfile.logPrefix} No auth_time: the fresh login is not checked`,
-		);
-
-		return knownIdentity;
+		throw new ReauthenticationRequiredError();
 	}
 
 	if (ssoProfile.authTime * 1000 < Date.now() - readReauthenticationTtl()) {
@@ -641,7 +639,7 @@ async function createAccountIdentity(
 		scope: ssoProfile.scope,
 	});
 
-	await updateUserFields(trxContext, userId, updatedPayload, false);
+	await updateUserFields(trxContext, userId, updatedPayload);
 
 	return (await fetchIdentityById(trxContext.knex, identityId as string))!;
 }
@@ -685,16 +683,7 @@ async function updateSsoIdentity(
 ): Promise<UserIdentity> {
 	const updatedPayload = await emitAuthUpdate(context, ssoProfile);
 
-	// Point 21 A: the provider that created the account holds its oldest
-	// identity, and only it rewrites the role
-	const isAccountCreatorIdentity = await isOldestIdentity(context, knownIdentity);
-
-	await updateUserFields(
-		context,
-		knownIdentity.user,
-		updatedPayload,
-		isAccountCreatorIdentity,
-	);
+	await updateUserFields(context, knownIdentity.user, updatedPayload);
 
 	const identityFields: Partial<UserIdentity> = {
 		user_info: toStoredUserInfo(ssoProfile.userInfo),
@@ -762,39 +751,21 @@ async function emitAuthUpdate(
 	);
 }
 
+/**
+ * 2: a provider maps the role at the register only, a login or a link never
+ * rewrites it. This may change with PR #749 (multi-role users).
+ */
 async function updateUserFields(
 	context: SsoContext,
 	userId: string,
 	updatedPayload: Record<string, unknown>,
-	isAccountCreatorIdentity: boolean,
 ): Promise<void> {
-	const omittedKeys = isAccountCreatorIdentity
-		? IDENTITY_PAYLOAD_KEYS
-		: [...IDENTITY_PAYLOAD_KEYS, 'role'];
-
-	const userFields = omit(updatedPayload, omittedKeys);
+	const userFields = omit(updatedPayload, [...IDENTITY_PAYLOAD_KEYS, 'role']);
 
 	if (Object.values(userFields).some((fieldValue) => fieldValue !== undefined)) {
 		await new UsersService({ knex: context.knex, schema: context.schema })
 			.updateOne(userId, userFields);
 	}
-}
-
-async function isOldestIdentity(
-	context: SsoContext,
-	knownIdentity: UserIdentity,
-): Promise<boolean> {
-	const oldestIdentity: { id: string } | undefined = await context.knex
-		.select('id')
-		.from(IDENTITIES_COLLECTION)
-		.where('user', knownIdentity.user)
-		.orderBy([
-			{ column: 'date_created', order: 'asc' },
-			{ column: 'id', order: 'asc' },
-		])
-		.first();
-
-	return oldestIdentity?.id === knownIdentity.id;
 }
 
 /**
