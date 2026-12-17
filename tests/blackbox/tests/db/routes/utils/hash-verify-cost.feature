@@ -120,3 +120,18 @@ Feature: Verifying a hash costs at most what the instance's own hash costs
       |       HohNQ1efIzEc0dGNOhQuUA$\               |       extensions:              |
       |       iPYCxTPTugI+6p68vfrgHStez6gXW/riDZ1jG\ |         code: INVALID_PAYLOAD  |
       |       1xO5sc"                                |                                |
+
+  Scenario: graphql utils_hash_verify refuses a string that is no hash as the REST route
+    Then these requests get these responses:
+      | request                                | response                       |
+      | as: public                             | code: 200                      |+
+      | method: POST                           | body:                          |
+      | path: /graphql/system                  |   data:                        |
+      | payload:                               |     utils_hash_verify: null    |
+      |   query: >-                            |   errors:                      |
+      |     mutation { utils_hash_verify(      |     - message: >-              |
+      |     string: "any", hash: "not-a-hash") |         Invalid payload.       |
+      |     }                                  |         Invalid "hash" or      |
+      |                                        |         "string".              |
+      |                                        |       extensions:              |
+      |                                        |         code: INVALID_PAYLOAD  |
