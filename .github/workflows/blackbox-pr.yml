@@ -4,6 +4,7 @@ on:
   pull_request:
     types:
       - opened
+      - reopened
       - synchronize
       - labeled
       - unlabeled
@@ -40,6 +41,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
+          set -o pipefail
+
           has_label() {
             printf '%s' "$LABELS" | jq -e --arg name "$1" 'index($name)' > /dev/null
           }
