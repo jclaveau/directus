@@ -14,6 +14,7 @@ import {
 	validateAutoMigrateEnv,
 	validateBytesEnv,
 	validateChoiceEnv,
+	validateCorsOriginEnv,
 	validateCountEnv,
 	validateDatabaseClientEnv,
 	validateDurationEnv,
@@ -496,6 +497,51 @@ describe('validateMarketplaceEnabledEnv', () => {
 
 		validateMarketplaceEnabledEnv();
 
+		expect(process.exit).not.toHaveBeenCalled();
+	});
+});
+
+// cors echoes any request's Origin when `origin` is true, and credentials let
+// that origin read with the user's session cookie.
+describe('validateCorsOriginEnv', () => {
+	test('refuses CORS_ORIGIN true with CORS_CREDENTIALS true', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			CORS_ENABLED: true,
+			CORS_ORIGIN: true,
+			CORS_CREDENTIALS: true,
+		});
+
+		validateCorsOriginEnv();
+
+		expect(mockLogger.error).toHaveBeenCalledWith(
+			'"CORS_ORIGIN" Environment Variable is true while "CORS_CREDENTIALS"'
+				+ ' is true, which lets any site read what a logged-in user reads:'
+				+ ' list the allowed origins, or set CORS_CREDENTIALS=false.',
+		);
+
+		expect(process.exit).toHaveBeenCalledWith(1);
+	});
+
+	test.each([
+		{ CORS_ENABLED: true, CORS_ORIGIN: true, CORS_CREDENTIALS: false },
+		{ CORS_ENABLED: true, CORS_ORIGIN: '*', CORS_CREDENTIALS: true },
+		{
+			CORS_ENABLED: true,
+			CORS_ORIGIN: 'https://app.example.com',
+			CORS_CREDENTIALS: true,
+		},
+		{
+			CORS_ENABLED: true,
+			CORS_ORIGIN: ['https://a.example.com', 'https://b.example.com'],
+			CORS_CREDENTIALS: true,
+		},
+		{ CORS_ENABLED: false, CORS_ORIGIN: true, CORS_CREDENTIALS: true },
+	])('takes %j', (corsEnv) => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue(corsEnv);
+
+		validateCorsOriginEnv();
+
+		expect(mockLogger.error).not.toHaveBeenCalled();
 		expect(process.exit).not.toHaveBeenCalled();
 	});
 });
