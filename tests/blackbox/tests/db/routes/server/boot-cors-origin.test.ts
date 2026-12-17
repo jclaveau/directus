@@ -1,4 +1,4 @@
-import config, { getUrl, paths } from '@common/config';
+import config, { paths } from '@common/config';
 import {
 	cellOfKnownKeys,
 	defineFeature,
@@ -21,7 +21,7 @@ const STEP_LIBRARY = 'boot-cors-origin.test.ts';
 
 type VariableRow = { variable: string; value: string };
 type ErrorsRow = { errors: string };
-type Row = { request: string; response: string };
+type RequestResponseRow = { request: string; response: string };
 
 type RequestCell = {
 	method: 'GET';
@@ -35,26 +35,26 @@ type ResponseCell = {
 };
 
 // pino's number for the error level; fatal is above it.
-const ERROR_LEVEL = 50;
+const PINO_ERROR_LEVEL = 50;
 
 // An instance that neither answers its ping nor exits by then is left to the
 // step after, which fails on it.
-const START_DEADLINE_MS = 30_000;
+const PING_OR_EXIT_DEADLINE_MS = 30_000;
 
-type StartedInstance = {
+type SpawnedInstance = {
 	process: ChildProcess;
 	url: string;
 	stdout: string;
 	stderr: string;
-	exitCode: number | null | undefined;
+	closeCode: number | null | undefined;
 };
 
 describe.each(vendors)('%s', (vendor) => {
-	let startedInstance: StartedInstance | undefined;
+	let spawnedInstance: SpawnedInstance | undefined;
 
 	afterEach(async () => {
-		await stopSpawnedInstance(startedInstance?.process);
-		startedInstance = undefined;
+		await stopSpawnedInstance(spawnedInstance?.process);
+		spawnedInstance = undefined;
 	}, 60_000);
 
 	defineFeature(feature, (scenario) => {
@@ -67,49 +67,56 @@ describe.each(vendors)('%s', (vendor) => {
 					async (variables: VariableRow[]) => {
 						const env = cloneDeep(config.envs);
 						env[vendor].PORT = String(await freePortOfWorker());
-						env[vendor]['PUBLIC_URL'] = getUrl(vendor, env);
+						// Not getUrl: under TEST_LOCAL or TEST_NO_CACHE it names the shared
+						// instance's port, whose ping would stand in for this one.
+						const instanceUrl = `http://127.0.0.1:${env[vendor].PORT}`;
+						env[vendor]['PUBLIC_URL'] = instanceUrl;
 						env[vendor]['LOG_STYLE'] = 'raw';
 
 						for (const { variable, value } of variables) {
 							env[vendor][variable] = value;
 						}
 
-						const instance: StartedInstance = {
+						const launchedInstance: SpawnedInstance = {
 							process: spawn('node', [paths.cli, 'start'], {
 								cwd: paths.cwd,
 								env: env[vendor],
 							}),
-							url: getUrl(vendor, env),
+							url: instanceUrl,
 							stdout: '',
 							stderr: '',
-							exitCode: undefined,
+							closeCode: undefined,
 						};
 
-						startedInstance = instance;
+						spawnedInstance = launchedInstance;
 
-						instance.process.stdout!.on('data', (chunk) => {
-							instance.stdout += String(chunk);
+						launchedInstance.process.stdout!.on('data', (outputChunk) => {
+							launchedInstance.stdout += String(outputChunk);
 						});
 
-						instance.process.stderr!.on('data', (chunk) => {
-							instance.stderr += String(chunk);
+						launchedInstance.process.stderr!.on('data', (outputChunk) => {
+							launchedInstance.stderr += String(outputChunk);
 						});
 
 						// Not `exit`: that can fire before the last log line is read.
-						instance.process.on('close', (code) => {
-							instance.exitCode = code;
+						launchedInstance.process.on('close', (processCloseCode) => {
+							launchedInstance.closeCode = processCloseCode;
 						});
 
 						const startedAt = Date.now();
 
 						while (
-							instance.exitCode === undefined
-							&& Date.now() - startedAt < START_DEADLINE_MS
+							launchedInstance.closeCode === undefined
+							&& Date.now() - startedAt < PING_OR_EXIT_DEADLINE_MS
 						) {
 							try {
-								const ping = await fetch(`${instance.url}/server/ping`);
+								// A ping left unanswered holds the loop past the deadline otherwise.
+								const pingResponse = await fetch(
+									`${launchedInstance.url}/server/ping`,
+									{ signal: AbortSignal.timeout(5_000) },
+								);
 
-								if (ping.ok) {
+								if (pingResponse.ok) {
 									return;
 								}
 							}
@@ -124,62 +131,77 @@ describe.each(vendors)('%s', (vendor) => {
 
 				then.optional(
 					'it exits with code 1, logging these errors:',
-					(table: ErrorsRow[]) => {
-						const exitedInstance = startedInstance!;
-						const output = exitedInstance.stdout + exitedInstance.stderr;
+					(errorsRows: ErrorsRow[]) => {
+						const exitedInstance = spawnedInstance!;
+						const instanceOutput = exitedInstance.stdout + exitedInstance.stderr;
 
-						expect(exitedInstance.exitCode, output).toBe(1);
+						expect(exitedInstance.closeCode, instanceOutput).toBe(1);
 
 						const loggedErrors = exitedInstance.stdout
 							.split('\n')
-							.filter((line) => line.startsWith('{'))
-							.map((line) => JSON.parse(line) as { level: number; msg: string })
-							.filter((logLine) => logLine.level >= ERROR_LEVEL)
+							.filter((stdoutLine) => stdoutLine.startsWith('{'))
+							.map((stdoutLine) => {
+								return JSON.parse(stdoutLine) as { level: number; msg: string };
+							})
+							.filter((logLine) => logLine.level >= PINO_ERROR_LEVEL)
 							.map((logLine) => logLine.msg);
 
-						expect(loggedErrors, output).toEqual(
-							table.flatMap((row) => loadYaml(row.errors) as string[]),
+						expect(loggedErrors, instanceOutput).toEqual(
+							errorsRows.flatMap((errorsRow) => {
+								return loadYaml(errorsRow.errors) as string[];
+							}),
 						);
 					},
 				);
 
 				then.optional(
 					'these requests get these responses:',
-					async (table: Row[]) => {
-						const instance = startedInstance;
+					async (requestResponseRows: RequestResponseRow[]) => {
+						const queriedInstance = spawnedInstance;
 
-						if (instance === undefined || instance.exitCode !== undefined) {
+						if (
+							queriedInstance === undefined
+							|| queriedInstance.closeCode !== undefined
+						) {
 							throw new Error(
 								'The instance is not running: it exited with code '
-								+ `${JSON.stringify(instance?.exitCode)}\n`
-								+ `${instance?.stdout}${instance?.stderr}`,
+								+ `${JSON.stringify(queriedInstance?.closeCode)}\n`
+								+ `${queriedInstance?.stdout}${queriedInstance?.stderr}`,
 							);
 						}
 
-						for (const row of table) {
+						for (const requestResponseRow of requestResponseRows) {
 							const requestCell = cellOfKnownKeys<RequestCell>(
 								'request',
-								loadYaml(row.request),
+								loadYaml(requestResponseRow.request),
 								['method', 'path', 'headers'],
 								STEP_LIBRARY,
 							);
 
 							const expectedResponse = responseCellOf<ResponseCell>(
-								loadYaml(row.response),
+								loadYaml(requestResponseRow.response),
 								['code', 'headers'],
 								STEP_LIBRARY,
 							);
 
-							const response = await request(instance.url)
+							// The step sends a GET only: another method would be checked as one.
+							if (requestCell.method !== 'GET') {
+								throw new Error(
+									`${STEP_LIBRARY} sends GET requests only, not`
+									+ ` ${JSON.stringify(requestCell.method)}`,
+								);
+							}
+
+							const actualResponse = await request(queriedInstance.url)
 								.get(requestCell.path)
 								.set(requestCell.headers);
 
 							expect({
-								code: response.statusCode,
+								code: actualResponse.statusCode,
 								// `~` states an absent header, which supertest leaves undefined.
 								headers: Object.fromEntries(
 									Object.keys(expectedResponse.headers).map((headerName) => {
-										return [headerName, response.headers[headerName] ?? null];
+										return [headerName, actualResponse.headers[headerName] ?? null];
 									}),
 								),
 							}).toEqual(expectedResponse);
