@@ -26,6 +26,10 @@ import VIcon from '@/components/v-icon/v-icon.vue';
 import VInput from '@/components/v-input.vue';
 import { useUserStore } from '@/stores/user';
 import { notify } from '@/utils/notify';
+import {
+	pendingProof,
+	settleReauthentication,
+} from '@/utils/reauthentication';
 import { unexpectedError } from '@/utils/unexpected-error';
 import UserIdentities from './user-identities.vue';
 
@@ -408,6 +412,27 @@ describe('linking a provider', () => {
 			'This provider sent no email address. Add one there and verify it,'
 			+ ' then sign in again.',
 		);
+	});
+
+	test('a link refused for a stale proof asks the proof (3 A)', async () => {
+		await mountIdentities([], null, '/?reason=REAUTHENTICATION_REQUIRED');
+
+		expect(pendingProof.value).toBeInstanceOf(Promise);
+
+		settleReauthentication(false);
+	});
+
+	test('the proof given, the page drops the refusal (3 A)', async () => {
+		const { testRouter } = await mountIdentities(
+			[],
+			null,
+			'/?reason=REAUTHENTICATION_REQUIRED',
+		);
+
+		settleReauthentication(true);
+		await flushPromises();
+
+		expect(testRouter.currentRoute.value.fullPath).toBe('/');
 	});
 
 	test('links an LDAP identity through its form (point 17.1 A)', async () => {

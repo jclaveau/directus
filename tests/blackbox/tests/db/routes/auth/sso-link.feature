@@ -10,7 +10,9 @@ Feature: A link adds an identity to a logged-in account that proved its user
     and the address when the provider verified it.
   - A link asks a session that proved its user within REAUTHENTICATION_TTL
     (157 A): a `reauthenticate: <provider>` row does, walking the same flow from
-    `/auth/reauthenticate/<provider>` with an identity of the account.
+    `/auth/reauthenticate/<provider>` with an identity of the account. Only a
+    login the provider dates proves it (4 A): `mockopenid` sends `auth_time`
+    when asked `max_age`, `mockoauth` never.
   - A suspension ends the account's sessions: its link is refused before the
     provider. A link's `before_callback` is a request as the admin once the
     provider answered: a suspension there leaves the callback to refuse it,
@@ -22,28 +24,28 @@ Feature: A link adds an identity to a logged-in account that proved its user
     verified is refused, naming how that account logs in (180.1 A).
   - Any other row is a request as the admin.
 
-  Scenario: an active account links an OpenID identity once it proved its user
+  Scenario: an active account links an OAuth2 identity once it proved its user
     Then these requests get these responses:
       | request                           | response                                    |
-      | register: mockoauth               | code: 200                                   |+
+      | register: mockopenid              | code: 200                                   |+
       | profile:                          |                                             |
-      |   sub: fay-oauth                  |                                             |
+      |   sub: fay-openid                 |                                             |
       |   email: fay@sso-link.example.com |                                             |
       | remember_session: fay_session     |                                             |
-      | link: mockopenid                  | code: 403                                   |+
+      | link: mockoauth                   | code: 403                                   |+
       | session: <fay_session>            | body:                                       |
       | profile:                          |   errors:                                   |
-      |   sub: fay-openid                 |   - message: Confirm it is you again first. |
+      |   sub: fay-oauth                  |   - message: Confirm it is you again first. |
       |                                   |     extensions:                             |
       |                                   |       code: REAUTHENTICATION_REQUIRED       |
-      | reauthenticate: mockoauth         | code: 204                                   |+
-      | session: <fay_session>            |                                             |
-      | profile:                          |                                             |
-      |   sub: fay-oauth                  |                                             |
-      | link: mockopenid                  | code: 200                                   |+
+      | reauthenticate: mockopenid        | code: 204                                   |+
       | session: <fay_session>            |                                             |
       | profile:                          |                                             |
       |   sub: fay-openid                 |                                             |
+      | link: mockoauth                   | code: 200                                   |+
+      | session: <fay_session>            |                                             |
+      | profile:                          |                                             |
+      |   sub: fay-oauth                  |                                             |
       |   email: fay@sso-link.example.com |                                             |
       |   email_verified: true            |                                             |
       | method: GET                       | code: 200                                   |+
@@ -134,18 +136,18 @@ Feature: A link adds an identity to a logged-in account that proved its user
   Scenario: a link asks the provider for a login whatever its PARAMS ask
     Then these requests get these responses:
       | request                       | response          |
-      | register: mockoauth           | code: 200         |+
+      | register: mockopenid          | code: 200         |+
       | profile:                      | authorize_query:  |
-      |   sub: ivy-oauth              |   prompt: consent |
+      |   sub: ivy-openid             |   prompt: consent |
       | remember_session: ivy_session |                   |
-      | reauthenticate: mockoauth     | code: 204         |+
+      | reauthenticate: mockopenid    | code: 204         |+
+      | session: <ivy_session>        | authorize_query:  |
+      | profile:                      |   prompt: login   |
+      |   sub: ivy-openid             |   max_age: '0'    |
+      | link: mockoauth               | code: 200         |+
       | session: <ivy_session>        | authorize_query:  |
       | profile:                      |   prompt: login   |
       |   sub: ivy-oauth              |                   |
-      | link: mockopenid              | code: 200         |+
-      | session: <ivy_session>        | authorize_query:  |
-      | profile:                      |   prompt: login   |
-      |   sub: ivy-openid             |                   |
 
   Scenario: an account suspended before the link's callback gets no identity
     Then these requests get these responses:
@@ -196,18 +198,18 @@ Feature: A link adds an identity to a logged-in account that proved its user
       |   emails:                              |                                      |
       |     - address: jo@sso-link.example.com |                                      |
       |       verified: true                   |                                      |
-      | register: mockoauth                    | code: 200                            |+
+      | register: mockopenid                   | code: 200                            |+
       | profile:                               |                                      |
-      |   sub: kit-oauth                       |                                      |
+      |   sub: kit-openid                      |                                      |
       | remember_session: kit_session          |                                      |
-      | reauthenticate: mockoauth              | code: 204                            |+
+      | reauthenticate: mockopenid             | code: 204                            |+
       | session: <kit_session>                 |                                      |
       | profile:                               |                                      |
-      |   sub: kit-oauth                       |                                      |
-      | link: mockopenid                       | code: 409                            |+
+      |   sub: kit-openid                      |                                      |
+      | link: mockoauth                        | code: 409                            |+
       | session: <kit_session>                 | body:                                |
       | profile:                               |   errors:                            |
-      |   sub: kit-openid                      |   - message: >-                      |
+      |   sub: kit-oauth                       |   - message: >-                      |
       |   email: jo@sso-link.example.com       |       Another account uses           |
       |   email_verified: true                 |       "jo@sso-link.example.com". Log |
       |                                        |       in to it with a password.      |
@@ -218,9 +220,29 @@ Feature: A link adds an identity to a logged-in account that proved its user
       | query:                                 |   data:                              |
       |   fields:                              |   - emails: []                       |
       |     - emails.address                   |     identities:                      |
-      |     - identities.kind                  |     - kind: mockoauth                |
-      |     - identities.value                 |       value: kit-oauth               |
+      |     - identities.kind                  |     - kind: mockopenid               |
+      |     - identities.value                 |       value: kit-openid              |
       |   filter:                              |                                      |
       |     identities:                        |                                      |
       |       value:                           |                                      |
-      |         _eq: kit-oauth                 |                                      |
+      |         _eq: kit-openid                |                                      |
+
+  Scenario: an OAuth2 login proves no user, it sends no auth_time (4 A)
+    Then these requests get these responses:
+      | request                       | response                                    |
+      | register: mockoauth           | code: 200                                   |+
+      | profile:                      |                                             |
+      |   sub: max-oauth              |                                             |
+      | remember_session: max_session |                                             |
+      | reauthenticate: mockoauth     | code: 403                                   |+
+      | session: <max_session>        | body:                                       |
+      | profile:                      |   errors:                                   |
+      |   sub: max-oauth              |   - message: Confirm it is you again first. |
+      |                               |     extensions:                             |
+      |                               |       code: REAUTHENTICATION_REQUIRED       |
+      | link: mockopenid              | code: 403                                   |+
+      | session: <max_session>        | body:                                       |
+      | profile:                      |   errors:                                   |
+      |   sub: max-openid             |   - message: Confirm it is you again first. |
+      |                               |     extensions:                             |
+      |                               |       code: REAUTHENTICATION_REQUIRED       |

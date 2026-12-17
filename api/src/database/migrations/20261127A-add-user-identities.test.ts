@@ -667,10 +667,18 @@ describe('down', () => {
 		tracker.on.select('directus_user_emails').response([]);
 		tracker.on.select('directus_user_identities').response([]);
 
+		tracker.on.select((query) => {
+			return query.bindings.includes('directus_user_identities');
+		}).response([]);
+
 		tracker.on.select('directus_permissions').response([
-			{ id: 1, fields: 'first_name,emails,identities,primary_email' },
-			{ id: 3, fields: '*' },
-			{ id: 4, fields: 'id,primary_identifier' },
+			{
+				id: 1,
+				collection: 'directus_users',
+				fields: 'first_name,emails,identities,primary_email',
+			},
+			{ id: 3, collection: 'directus_users', fields: '*' },
+			{ id: 4, collection: 'directus_users', fields: 'id,primary_identifier' },
 		]);
 
 		tracker.on.update('directus_permissions').response([]);
@@ -686,6 +694,81 @@ describe('down', () => {
 		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
 			['first_name,email', 1],
 			['id', 4],
+		]);
+	});
+
+	it(oneLine`
+		reverts identities to the columns its identities grant read, and the
+		rules on addresses to email (8 A)
+	`, async () => {
+		tracker.on.select('directus_user_emails').response([]);
+		tracker.on.select('directus_user_identities').response([]);
+
+		tracker.on.select((query) => {
+			return query.bindings.includes('directus_user_identities');
+		}).response([
+			{ policy: 'reader', fields: 'id,kind,value,date_created' },
+			{ policy: 'kinder', fields: 'id,kind,date_created' },
+		]);
+
+		tracker.on.select('directus_permissions').response([
+			{
+				id: 1,
+				policy: 'reader',
+				collection: 'directus_users',
+				fields: 'id,identities',
+				permissions: null,
+				validation: null,
+			},
+			{
+				id: 2,
+				policy: 'kinder',
+				collection: 'directus_users',
+				fields: 'id,identities',
+				permissions: null,
+				validation: null,
+			},
+			{
+				id: 3,
+				policy: 'reader',
+				collection: 'directus_users',
+				fields: 'id',
+				permissions: JSON.stringify({
+					emails: { _some: { address: { _ends_with: '@x.test' } } },
+				}),
+				validation: JSON.stringify({
+					emails: {
+						_some: { address: { _in: '$CURRENT_USER.emails.address' } },
+					},
+				}),
+			},
+			{
+				id: 5,
+				policy: 'reader',
+				collection: 'articles',
+				fields: '*',
+				permissions: JSON.stringify({
+					author_email: { _in: '$CURRENT_USER.emails.address' },
+				}),
+				validation: null,
+			},
+		]);
+
+		tracker.on.update('directus_permissions').response([]);
+		tracker.on.delete('directus_permissions').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await down(db);
+
+		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
+			['id,provider,external_identifier', 1],
+			['id,provider', 2],
+			[
+				'{"email":{"_ends_with":"@x.test"}}',
+				'{"email":{"_eq":"$CURRENT_USER.email"}}',
+				3,
+			],
+			['{"author_email":{"_eq":"$CURRENT_USER.email"}}', 5],
 		]);
 	});
 

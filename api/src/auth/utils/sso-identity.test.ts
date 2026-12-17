@@ -3,6 +3,7 @@ import {
 	InvalidCredentialsError,
 	InvalidPayloadError,
 	InvalidProviderError,
+	ReauthenticationRequiredError,
 	RecordNotUniqueError,
 	UserSuspendedError,
 } from '@directus/errors';
@@ -275,9 +276,8 @@ describe('resolveSsoIdentity for a login', () => {
 			email: 'email-1',
 		});
 
-		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([
-			['known-user', { role: 'mapped-role' }],
-		]);
+		// 2: a login never rewrites the role, the register alone maps it
+		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([]);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
 			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
@@ -1057,7 +1057,7 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 		expect(mockedDeps.logger.warn).not.toHaveBeenCalled();
 	});
 
-	test('trusts prompt=login when the provider sends no auth_time', async () => {
+	test('refuses a provider that sends no auth_time (4 A)', async () => {
 		vi.mocked(fetchIdentityByKindValue).mockResolvedValue({
 			id: 'identity-1',
 			user: 'ada',
@@ -1089,11 +1089,7 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 				allowPublicRegistration: true,
 			},
 			{ purpose: 'reauthenticate', linkUserId: 'ada' },
-		)).resolves.toStrictEqual({ id: 'identity-1', user: 'ada' });
-
-		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([
-			['[OAuth2] No auth_time: the fresh login is not checked'],
-		]);
+		)).rejects.toStrictEqual(new ReauthenticationRequiredError());
 	});
 });
 

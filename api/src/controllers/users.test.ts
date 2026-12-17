@@ -1005,6 +1005,14 @@ describe('users controller DELETE /me/emails/:email', () => {
 	});
 });
 
+describe('users controller POST /me/tfa/generate (11 A)', () => {
+	test('spends the login budget first', () => {
+		expect(router.stack.find((l: any) => {
+			return l.route?.path === '/me/tfa/generate/' && l.route.methods.post;
+		})!.route!.stack[0]!.handle).toBe(checkAuthRateLimit);
+	});
+});
+
 describe('users controller POST /me/tfa/disable (199 A)', () => {
 	test('spends the login budget first', () => {
 		const layer = router.stack.find((l: any) => {

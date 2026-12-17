@@ -19,6 +19,8 @@ const SSO_SUBJECTS = [
 	'hal-link-openid',
 	'kit-oauth',
 	'joy-oauth',
+	'kit-openid',
+	'max-oauth',
 ];
 
 // The prompt a link and a reauthenticate ask over (22 A, 14 A)
@@ -43,6 +45,7 @@ defineSsoFeature(
 			AUTH_MOCKOAUTH_IDENTIFIER_KEY: 'sub',
 			AUTH_MOCKOAUTH_ALLOW_PUBLIC_REGISTRATION: 'true',
 			AUTH_MOCKOAUTH_PARAMS: CONSENT_PARAMS,
+			AUTH_MOCKOAUTH_EMAIL_VERIFIED_KEY: 'email_verified',
 
 			AUTH_MOCKOPENID_PROTOCOL: 'openid',
 			AUTH_MOCKOPENID_REQUIRE_VERIFIED_EMAIL: 'false',

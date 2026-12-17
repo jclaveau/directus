@@ -54,6 +54,12 @@ vi.mock('../../../middleware/rate-limiter-registration.js', () => {
 	return { rateLimiter: { consume: consumeBudget } };
 });
 
+const spendAuthBudget = vi.fn();
+
+vi.mock('../../../middleware/rate-limiter-auth.js', () => {
+	return { spendAuthBudget };
+});
+
 vi.mock('../../../utils/get-ip-from-req.js', () => {
 	return { getIPFromReq: vi.fn((request) => request.ip ?? null) };
 });
@@ -157,7 +163,11 @@ test('users_register_verify takes the password (185 A)', async () => {
 	);
 
 	expect(resolved).toBe(true);
-	expect(consumeBudget.mock.calls).toStrictEqual([['10.0.0.7']]);
+	// 7 A: the login budget, as REST spends it
+	expect(spendAuthBudget.mock.calls).toStrictEqual([
+		[{ ip: '10.0.0.7' }, undefined],
+	]);
+	expect(consumeBudget.mock.calls).toStrictEqual([]);
 
 	expect(vi.mocked(AddressProofsService).mock.calls).toStrictEqual([
 		[{
@@ -189,6 +199,7 @@ test('users_register_verify takes the session (185 A)', async () => {
 	);
 
 	expect(resolved).toBe(true);
+	expect(spendAuthBudget.mock.calls).toStrictEqual([[{}, undefined]]);
 	expect(consumeBudget.mock.calls).toStrictEqual([]);
 
 	expect(vi.mocked(AddressProofsService).mock.calls).toStrictEqual([
@@ -221,6 +232,7 @@ test('users_register_verify spends no budget without a request', async () => {
 	);
 
 	expect(resolved).toBe(true);
+	expect(spendAuthBudget.mock.calls).toStrictEqual([]);
 	expect(consumeBudget.mock.calls).toStrictEqual([]);
 
 	expect(vi.mocked(AddressProofsService).mock.calls).toStrictEqual([
@@ -233,8 +245,8 @@ test('users_register_verify spends no budget without a request', async () => {
 	expect(verifyAddress.mock.calls).toStrictEqual([['mailed-token', null]]);
 });
 
-test('users_register_verify verifies nothing past the budget', async () => {
-	consumeBudget.mockRejectedValueOnce(new HitRateLimitError({
+test('users_register_verify verifies nothing past the login budget', async () => {
+	spendAuthBudget.mockRejectedValueOnce(new HitRateLimitError({
 		limit: 5,
 		reset: new Date(0),
 	}));

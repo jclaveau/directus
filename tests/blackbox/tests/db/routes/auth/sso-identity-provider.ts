@@ -20,6 +20,8 @@ type PendingCode = {
 	profile: IdentityProfile;
 	nonce: string | null;
 	redirectUri: string | null;
+	/** 4 A: a `max_age` asks the login's time, as a compliant provider sends */
+	asksLoginTime: boolean;
 };
 
 const SIGNING_KEY_ID = 'sso-mock-key';
@@ -139,6 +141,7 @@ export class MockIdentityProvider {
 			profile: this.nextProfile,
 			nonce: requestUrl.searchParams.get('nonce'),
 			redirectUri: requestUrl.searchParams.get('redirect_uri'),
+			asksLoginTime: requestUrl.searchParams.has('max_age'),
 		});
 
 		const callbackUrl = new URL(
@@ -254,7 +257,7 @@ export class MockIdentityProvider {
 		};
 	}
 
-	private signIdToken({ profile, nonce }: PendingCode) {
+	private signIdToken({ profile, nonce, asksLoginTime }: PendingCode) {
 		const issuedAt = Math.floor(Date.now() / 1000);
 
 		const header = toBase64Url({
@@ -270,6 +273,7 @@ export class MockIdentityProvider {
 			nonce,
 			iat: issuedAt,
 			exp: issuedAt + 300,
+			...asksLoginTime && { auth_time: issuedAt },
 		});
 
 		return `${header}.${claims}.${

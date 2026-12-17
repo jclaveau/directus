@@ -30,7 +30,8 @@ Feature: An SSO register creates the user, a later login updates it
   - Both give the group "staff" the role 5b3e8f0a-... (sso_staff), the
     group "auditors" the role 0c6f2a9d-... (sso_auditors), anyone else the
     default role d70c0943-... A user in several mapped groups gets one role:
-    the first the mapping lists.
+    the first the mapping lists. Only the register maps it: a later login
+    keeps the role (2).
   - Any other row is a request as the admin.
 
   Scenario: an OAuth2 register creates the user, a later login updates it
@@ -78,7 +79,7 @@ Feature: An SSO register creates the user, a later login updates it
       |     - last_name                |     first_name: Augusta                    |
       |     - role                     |     last_name: King                        |
       |   filter:                      |     role: >-                               |
-      |     identities:                |       d70c0943-5b55-4c5d-a613-f539a27a57f5 |
+      |     identities:                |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
       |       value:                   |                                            |
       |         _eq: ada-oauth         |                                            |
       | method: POST                   | code: 200                                  |+
@@ -193,7 +194,7 @@ Feature: An SSO register creates the user, a later login updates it
       | path: /users                 | body:                                      |
       | query:                       |   data:                                    |
       |   fields:                    |   - role: >-                               |
-      |     - role                   |       0c6f2a9d-3e18-4b57-9d40-7a1e5c8b2f63 |
+      |     - role                   |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
       |   filter:                    |                                            |
       |     identities:              |                                            |
       |       value:                 |                                            |
@@ -227,7 +228,7 @@ Feature: An SSO register creates the user, a later login updates it
       | 4       | pg_index                 | 2      | 0      | 0      | 0      | 0    |
       | 4       | pg_proc                  | 1      | 0      | 0      | 0      | 0    |
 
-  Scenario: an OpenID user's group maps their role, a later login changes it
+  Scenario: an OpenID user's group maps their role, a later login keeps it
     Then these requests get these responses:
       | request                      | response                                   |
       | register: mockopenid         | code: 200                                  |+
@@ -257,7 +258,7 @@ Feature: An SSO register creates the user, a later login updates it
       | path: /users                 | body:                                      |
       | query:                       |   data:                                    |
       |   fields:                    |   - role: >-                               |
-      |     - role                   |       0c6f2a9d-3e18-4b57-9d40-7a1e5c8b2f63 |
+      |     - role                   |       5b3e8f0a-9c41-4d6e-8a2f-1c7d3e9b6a04 |
       |   filter:                    |                                            |
       |     identities:              |                                            |
       |       value:                 |                                            |
