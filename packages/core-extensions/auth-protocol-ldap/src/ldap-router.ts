@@ -32,6 +32,7 @@ export function createLdapRouter(
 
 	ldapRouter.post(
 		'/',
+		authKit.checkAuthRateLimit,
 		authKit.asyncHandler(async (httpRequest, httpResponse, nextHandler) => {
 			const requestAccountability: Accountability = authKit
 				.createDefaultAccountability({ ip: authKit.getIPFromReq(httpRequest) });
