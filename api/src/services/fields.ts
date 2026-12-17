@@ -1009,8 +1009,15 @@ export class FieldsService {
 			if (newDefaultIsSetToCurrentTime) {
 				column.defaultTo(this.knex.fn.now());
 			} else if (newDefaultIsTimestampWithPrecision) {
-				const precision = matchBetweenParens(defaultValue)![1];
-				column.defaultTo(this.knex.fn.now(Number(precision)));
+				const precision = Number(matchBetweenParens(defaultValue)?.[1]);
+
+				if (Number.isNaN(precision)) {
+					throw new InvalidPayloadError({
+						reason: `Default ${JSON.stringify(defaultValue)} holds no precision`,
+					});
+				}
+
+				column.defaultTo(this.knex.fn.now(precision));
 			} else if (newDefaultIsAFunction) {
 				column.defaultTo(this.knex.raw(defaultValue));
 			} else {
