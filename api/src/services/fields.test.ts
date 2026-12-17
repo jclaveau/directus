@@ -105,6 +105,44 @@ describe('Services / Fields', () => {
 		});
 	});
 
+	describe('addColumnToTable', () => {
+		it.each([
+			['CURRENT_TIMESTAMP(3)', 'CURRENT_TIMESTAMP(3)'],
+			['CURRENT_TIMESTAMP((3)', 'CURRENT_TIMESTAMP(NaN)'],
+			['CURRENT_TIMESTAMP(3)(4)', 'CURRENT_TIMESTAMP(3)'],
+		])('defaults the column to %j as %j', (defaultValue, defaultSql) => {
+			const column = { nullable: vi.fn(), defaultTo: vi.fn() };
+			const table = { timestamp: vi.fn().mockReturnValue(column) };
+			const service = new FieldsService({ knex: db, schema, accountability: admin });
+
+			service.addColumnToTable(table as any, 'test', {
+				field: 'stamp',
+				type: 'timestamp',
+				schema: { default_value: defaultValue },
+			} as any);
+
+			expect(column.defaultTo).toHaveBeenCalledWith(
+				expect.objectContaining({ sql: defaultSql }),
+			);
+		});
+
+		it('throws on a timestamp precision with nothing between parens', () => {
+			const column = { nullable: vi.fn(), defaultTo: vi.fn() };
+			const table = { timestamp: vi.fn().mockReturnValue(column) };
+			const service = new FieldsService({ knex: db, schema, accountability: admin });
+
+			expect(() => {
+				service.addColumnToTable(table as any, 'test', {
+					field: 'stamp',
+					type: 'timestamp',
+					schema: { default_value: 'CURRENT_TIMESTAMP()' },
+				} as any);
+			}).toThrowError(
+				new TypeError('Cannot read properties of null (reading \'1\')'),
+			);
+		});
+	});
+
 	describe('deleteField that rolled back', () => {
 		it('fires no action of its nested relation delete', async () => {
 			const emitActionSpy = vi

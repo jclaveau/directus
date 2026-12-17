@@ -514,3 +514,66 @@ test('parse fields with links.*.* and backlinks disabled', async () => {
 		},
 	]);
 });
+
+test('parse fields with a function over an o2m alias', async () => {
+	fetchAllowedFieldsMock.mockResolvedValueOnce([]);
+
+	const result = await parseFields(
+		{
+			accountability,
+			fields: ['count(links)'],
+			parentCollection: 'articles',
+			query: {},
+		},
+		{ knex: db, schema: schemaRelational },
+	);
+
+	expect(result).toEqual([
+		{
+			cases: [],
+			fieldKey: 'count(links)',
+			name: 'count(links)',
+			query: {},
+			relatedCollection: 'links',
+			type: 'functionField',
+			whenCase: [],
+		},
+	]);
+});
+
+test('parse fields with a function over a column name opening a paren', async () => {
+	fetchAllowedFieldsMock.mockResolvedValueOnce([]);
+
+	const result = await parseFields(
+		{
+			accountability,
+			fields: ['count((links)'],
+			parentCollection: 'articles',
+			query: {},
+		},
+		{ knex: db, schema: schemaRelational },
+	);
+
+	expect(result).toEqual([
+		{
+			alias: false,
+			fieldKey: 'count((links)',
+			name: 'count((links)',
+			type: 'field',
+			whenCase: [],
+		},
+	]);
+});
+
+test('parse fields throws on a function with nothing between parens', async () => {
+	fetchAllowedFieldsMock.mockResolvedValueOnce([]);
+
+	const result = parseFields(
+		{ accountability, fields: ['count()'], parentCollection: 'articles', query: {} },
+		{ knex: db, schema: schemaRelational },
+	);
+
+	await expect(result).rejects.toThrowError(
+		new TypeError('Cannot read properties of null (reading \'1\')'),
+	);
+});

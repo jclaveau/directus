@@ -11,4 +11,21 @@ describe('getFieldsFromTemplate', () => {
 	it('returns fields as an array of strings', () => {
 		expect(getFieldsFromTemplate('{{ field }}')).toStrictEqual(['field']);
 	});
+
+	it.each([
+		['{{a}} and {{ b.c }}', ['a', 'b.c']],
+		['{{a}}}', ['a']],
+		['{{{a}}', ['{a']],
+		['{{a{{b}}', ['ab']],
+		['{{}}', ['']],
+		['{{a}}{{b', ['a']],
+		['}}{{a}}', ['a']],
+		['{{ é }}', ['é']],
+		['{{a\nb}} {{c}}', ['c']],
+		['{{a}}\r{{b}}', ['a', 'b']],
+		['{{a\u2028b}}', []],
+		['no braces', []],
+	])('reads the fields of %j as %j', (template, fields) => {
+		expect(getFieldsFromTemplate(template)).toStrictEqual(fields);
+	});
 });

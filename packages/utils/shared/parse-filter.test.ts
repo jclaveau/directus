@@ -671,6 +671,16 @@ describe('#parseFilter', () => {
 		expect(parseFilter(mockFilter, mockAccountability)).toStrictEqual(mockResult);
 	});
 
+	it.each([
+		['$NOW()', new Date('2021-09-23T21:11:45.992Z')],
+		['$NOW()(-1 day)', new Date('2021-09-22T21:11:45.992Z')],
+		['$NOW((-1 day)', undefined],
+	])('reads the adjustment of %j as %j', (now, adjusted) => {
+		expect(parseFilter({ date: { _eq: now } }, null)).toStrictEqual({
+			date: { _eq: adjusted },
+		});
+	});
+
 	it('replaces field from user using the $CURRENT_USER variable', () => {
 		const mockFilter = {
 			_and: [

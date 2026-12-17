@@ -7,6 +7,14 @@ test.each([
 	{ input: 'year(date_created)', expected: 'date_created_year' },
 	{ input: `hour(timestamp)`, expected: 'timestamp_hour' },
 	{ input: `count(value)`, expected: 'value_count' },
+	{ input: 'count((value)', expected: '(value_count' },
+	{ input: 'count()(value)', expected: 'value_count' },
 ])('should return "$expected" for "$input"', ({ input, expected }) => {
 	expect(applyFunctionToColumnName(input)).toBe(expected);
+});
+
+test('throws on a function with nothing between parens', () => {
+	expect(() => applyFunctionToColumnName('count()')).toThrowError(
+		new TypeError('Cannot read properties of null (reading \'1\')'),
+	);
 });
