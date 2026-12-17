@@ -249,6 +249,27 @@ export class ExtensionsService {
 			// A folder the row already holds, such as `@acme/chart`, adds no path.
 			if (updatedMeta.folder !== storedMeta.folder) {
 				assertPlainExtensionFolderName(updatedMeta.folder);
+
+				// Two rows on one folder: either uninstall removes the other's files.
+				const [folderHolder] = await this.extensionsItemService.readByQuery({
+					fields: ['id'],
+					filter: {
+						id: { _neq: id },
+						source: { _eq: storedMeta.source },
+						bundle: storedMeta.bundle === null
+							? { _null: true }
+							: { _eq: storedMeta.bundle },
+						folder: { _eq: updatedMeta.folder },
+					},
+					limit: 1,
+				});
+
+				if (folderHolder) {
+					throw new InvalidPayloadError({
+						reason: `Extension folder ${JSON.stringify(updatedMeta.folder)}`
+							+ ' is already held by another extension',
+					});
+				}
 			}
 		}
 
