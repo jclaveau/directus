@@ -28,7 +28,10 @@ import { isLoginRedirectAllowed } from '../utils/is-login-redirect-allowed.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { toUserPageUrl } from '../utils/user-page-url.js';
 import { readBrowserSession, readLinkSessionUser } from './utils/link-user.js';
-import { recordReauthentication } from './utils/reauthentication.js';
+import {
+	recordDigestReauthentication,
+	toSessionDigest,
+} from './utils/reauthentication.js';
 import { toFlowCookieName } from './utils/sso-purpose.js';
 
 /**
@@ -56,8 +59,11 @@ export function createSsoAuthRouter(
 			redirect: unknown;
 			prompt: boolean;
 			linkUserId: string | null;
-			/** 156 A: the session a reauthenticate proves, the callback writes */
-			sessionToken?: string;
+			/**
+			 * 156 A: the session a reauthenticate proves, the callback writes; 5 A:
+			 * by its digest, never its token
+			 */
+			sessionDigest?: string;
 		},
 	) => {
 		const provider = getAuthProvider(providerName) as SsoAuthProtocolInstance;
@@ -76,6 +82,8 @@ export function createSsoAuthRouter(
 		res.cookie(cookieName, token, {
 			httpOnly: true,
 			sameSite: 'lax',
+			// 5 A: sent over https only, as the session cookie is
+			secure: Boolean(env['SESSION_COOKIE_SECURE']),
 		});
 
 		try {
@@ -111,7 +119,7 @@ export function createSsoAuthRouter(
 			}
 
 			let linkUserId: string | null = null;
-			let sessionToken: string | undefined;
+			let sessionDigest: string | undefined;
 
 			if (flowPurpose === 'link') {
 				try {
@@ -140,14 +148,14 @@ export function createSsoAuthRouter(
 				);
 
 				linkUserId = browserSession.user;
-				sessionToken = browserSession.token;
+				sessionDigest = toSessionDigest(browserSession.token);
 			}
 
 			return await startFlow(res, {
 				redirect,
 				prompt: !!req.query['prompt'],
 				linkUserId,
-				...(sessionToken !== undefined && { sessionToken }),
+				...(sessionDigest !== undefined && { sessionDigest }),
 			});
 		}),
 		respond,
@@ -176,7 +184,7 @@ export function createSsoAuthRouter(
 					redirect?: string;
 					prompt: boolean;
 					linkUserId?: string | null;
-					sessionToken?: string;
+					sessionDigest?: string;
 				};
 			}
 			catch (e: any) {
@@ -196,7 +204,7 @@ export function createSsoAuthRouter(
 				redirect,
 				prompt,
 				linkUserId,
-				sessionToken,
+				sessionDigest,
 			} = tokenData;
 
 			const accountability: Accountability = createDefaultAccountability({
@@ -254,7 +262,7 @@ export function createSsoAuthRouter(
 
 				// 156 A: a proof writes the session it started in, and opens none
 				if (flowPurpose === 'reauthenticate') {
-					if (!linkUserId || !sessionToken) {
+					if (!linkUserId || !sessionDigest) {
 						throw new InvalidCredentialsError();
 					}
 
@@ -263,7 +271,11 @@ export function createSsoAuthRouter(
 						linkUserId,
 					});
 
-					await recordReauthentication(getDatabase(), sessionToken, linkUserId);
+					await recordDigestReauthentication(
+						getDatabase(),
+						sessionDigest,
+						linkUserId,
+					);
 
 					if (redirect) {
 						return res.redirect(redirect);
@@ -288,7 +300,7 @@ export function createSsoAuthRouter(
 							redirect,
 							prompt: true,
 							linkUserId: linkUserId ?? null,
-							...(sessionToken !== undefined && { sessionToken }),
+							...(sessionDigest !== undefined && { sessionDigest }),
 						});
 					}
 

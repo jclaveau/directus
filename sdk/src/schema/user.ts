@@ -17,6 +17,8 @@ export type DirectusUser<Schema = any> = MergeCoreCollection<
 		last_name: string | null;
 		emails: DirectusUserEmail<Schema>[] | string[];
 		identities: DirectusUserIdentity<Schema>[] | string[];
+		/** The address of the primary email row, computed */
+		primary_email: string | null;
 		password: string | null; // will just be *s
 		location: string | null;
 		title: string | null;
@@ -46,7 +48,7 @@ export type DirectusUser<Schema = any> = MergeCoreCollection<
  * user's addresses are written as nested emails
  */
 export type DirectusUserPayload<Schema = any> = Partial<
-	Omit<DirectusUser<Schema>, 'emails' | 'identities'>
+	Omit<DirectusUser<Schema>, 'emails' | 'identities' | 'primary_email'>
 > & {
 	emails?:
 		| Partial<DirectusUserEmail<Schema>>[]

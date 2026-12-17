@@ -139,19 +139,24 @@ export const verifyProvenEmail = <Schema>(
 /**
  * Generates a secret and returns the URL to be used in an authenticator app.
  *
- * @param password The user's password.
+ * @param password The user's password; without it, the session must have
+ * proved its user recently (`reauthenticate`).
  *
  * @returns A two-factor secret
  */
-export const generateTwoFactorSecret =
-	<Schema>(password: string): RestCommand<{ secret: string; otpauth_url: string }, Schema> =>
-	() => ({
-		path: `/users/me/tfa/generate`,
-		method: 'POST',
-		body: JSON.stringify({
-			password,
-		}),
-	});
+export const generateTwoFactorSecret = <Schema>(
+	password?: string,
+): RestCommand<{ secret: string; otpauth_url: string }, Schema> => {
+	return () => {
+		return {
+			path: `/users/me/tfa/generate`,
+			method: 'POST',
+			body: JSON.stringify(password === undefined
+				? {}
+				: { password }),
+		};
+	};
+};
 
 /**
  * Adds a TFA secret to the user account.
@@ -327,6 +332,26 @@ export const mailUserEmailVerification = <Schema>(
 			path: `/users/${user}/emails`,
 			method: 'POST',
 			body: JSON.stringify({ address, verification_url }),
+		};
+	};
+};
+
+/**
+ * Lists the providers whose login may prove the address: those hosting its
+ * mail first, then those vouching an address.
+ *
+ * @param address The address to prove.
+ *
+ * @returns The names of the providers
+ */
+export const readEmailProviders = <Schema>(
+	address: string,
+): RestCommand<string[], Schema> => {
+	return () => {
+		return {
+			path: '/users/me/email-providers',
+			method: 'GET',
+			params: { address },
 		};
 	};
 };

@@ -889,6 +889,8 @@ reauthentication_title: Confirm it is you
 reauthentication_copy: This change to your account needs your password, or a login with one of its providers, first.
 reauthentication_confirm: Confirm
 reauthentication_popup_blocked: Your browser blocked the login window. Allow pop-ups for this site, then try again.
+reauthentication_password_missing: For your security, set a password first
+reauthentication_password_request: Mail me a link to set it
 register_with: 'Register with {provider}'
 link_identity_with: 'Link {provider}'
 add_email_identity: Add an Email

@@ -410,7 +410,7 @@ describe('users controller POST /me/tfa/generate (157 A)', () => {
 		// as any: request and response stubs carry only what the handler reads
 		await router.stack.find((l: any) => {
 			return l.route?.path === '/me/tfa/generate/' && l.route.methods.post;
-		})!.route!.stack[0]!.handle(
+		})!.route!.stack[1]!.handle(
 			{
 				accountability: { user: 'u-1', session: 'session-1' },
 				body: {},
@@ -440,7 +440,7 @@ describe('users controller POST /me/tfa/generate (157 A)', () => {
 		// as any: request and response stubs carry only what the handler reads
 		await router.stack.find((l: any) => {
 			return l.route?.path === '/me/tfa/generate/' && l.route.methods.post;
-		})!.route!.stack[0]!.handle(
+		})!.route!.stack[1]!.handle(
 			{
 				accountability: { user: 'u-1', session: 'session-1' },
 				body: {},
@@ -460,7 +460,7 @@ describe('users controller POST /me/tfa/generate (157 A)', () => {
 		// as any: request and response stubs carry only what the handler reads
 		await router.stack.find((l: any) => {
 			return l.route?.path === '/me/tfa/generate/' && l.route.methods.post;
-		})!.route!.stack[0]!.handle(
+		})!.route!.stack[1]!.handle(
 			{
 				accountability: { user: 'u-1', session: 'session-1' },
 				body: { password: '0ld-pass' },

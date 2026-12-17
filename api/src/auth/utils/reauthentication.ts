@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { useEnv } from '@directus/env';
 import { ReauthenticationRequiredError } from '@directus/errors';
 import type { Accountability } from '@directus/types';
@@ -169,4 +170,42 @@ export async function recordReauthentication(
 	if (updatedCount === 0) {
 		throw new ReauthenticationRequiredError();
 	}
+}
+
+/**
+ * 5 A: the digest an SSO proof's flow cookie names its session by, so the
+ * cookie never carries the session's token.
+ *
+ * `toSessionDigest('ada-session')` → `'ca0395ac…125a'`
+ */
+export function toSessionDigest(sessionToken: string): string {
+	return createHash('sha256').update(sessionToken)
+		.digest('hex');
+}
+
+/**
+ * 5 A: records the proof on the live session of `userId` whose digest is
+ * `sessionDigest`, as recordReauthentication does by token.
+ *
+ * @throws ReauthenticationRequiredError when no live session of the user has
+ * that digest
+ */
+export async function recordDigestReauthentication(
+	knex: Knex,
+	sessionDigest: string | undefined,
+	userId: string,
+): Promise<void> {
+	const liveSessions: { token: string }[] = await knex
+		.select('token')
+		.from('directus_sessions')
+		.where('user', userId)
+		.andWhere('expires', '>=', new Date());
+
+	await recordReauthentication(
+		knex,
+		liveSessions.find((liveSession) => {
+			return toSessionDigest(liveSession.token) === sessionDigest;
+		})?.token,
+		userId,
+	);
 }

@@ -24,6 +24,11 @@ const typedPassword = ref<string | null>(null);
 const provingPassword = ref(false);
 const proofRefusal = ref<string | null>(null);
 const identityKinds = ref<string[]>([]);
+// 13 A: an account with no password proves nothing by one, a mail sets it
+const passwordMissing = ref(false);
+const primaryAddress = ref<string | null>(null);
+const requestingPassword = ref(false);
+const passwordRequestSent = ref(false);
 
 const proofAsked = computed(() => pendingProof.value !== null);
 
@@ -50,17 +55,22 @@ watch(proofAsked, async (askedNow) => {
 
 	typedPassword.value = null;
 	proofRefusal.value = null;
+	passwordRequestSent.value = false;
 
 	try {
 		const response = await api.get('/users/me', {
-			params: { fields: ['identities.kind'] },
+			params: { fields: ['identities.kind', 'password', 'primary_email'] },
 		});
 
 		identityKinds.value = response.data.data.identities
 			.map(({ kind }: { kind: string }) => kind);
+
+		passwordMissing.value = response.data.data.password === null;
+		primaryAddress.value = response.data.data.primary_email ?? null;
 	}
 	catch (error) {
 		identityKinds.value = [];
+		passwordMissing.value = false;
 		proofRefusal.value = describeApiError(error);
 	}
 });
@@ -108,6 +118,26 @@ async function provePassword() {
 	}
 }
 
+async function requestPassword() {
+	if (requestingPassword.value) {
+		return;
+	}
+
+	requestingPassword.value = true;
+	proofRefusal.value = null;
+
+	try {
+		await api.post('/auth/password/request', { email: primaryAddress.value });
+		passwordRequestSent.value = true;
+	}
+	catch (error) {
+		proofRefusal.value = describeApiError(error);
+	}
+	finally {
+		requestingPassword.value = false;
+	}
+}
+
 function proveWithProvider(providerName: string) {
 	proofRefusal.value = null;
 
@@ -135,7 +165,27 @@ function proveWithProvider(providerName: string) {
 			<v-card-text>
 				<p>{{ t('reauthentication_copy') }}</p>
 
-				<form class="password-proof" @submit.prevent="provePassword">
+				<template v-if="passwordMissing">
+					<v-notice class="password-missing" type="warning">
+						{{ t('reauthentication_password_missing') }}
+					</v-notice>
+
+					<v-button
+						class="request-password"
+						secondary
+						full-width
+						:loading="requestingPassword"
+						@click="requestPassword"
+					>
+						{{ t('reauthentication_password_request') }}
+					</v-button>
+
+					<p v-if="passwordRequestSent" class="password-request-sent">
+						{{ t('password_reset_sent') }}
+					</p>
+				</template>
+
+				<form v-else class="password-proof" @submit.prevent="provePassword">
 					<v-input
 						v-model="typedPassword"
 						type="password"
@@ -169,6 +219,7 @@ function proveWithProvider(providerName: string) {
 					{{ t('cancel') }}
 				</v-button>
 				<v-button
+					v-if="!passwordMissing"
 					class="submit-password"
 					:disabled="!typedPassword"
 					:loading="provingPassword"
@@ -183,6 +234,9 @@ function proveWithProvider(providerName: string) {
 
 <style lang="scss" scoped>
 .password-proof,
+.password-missing,
+.request-password,
+.password-request-sent,
 .provider-proof {
 	margin-block-start: 12px;
 }
