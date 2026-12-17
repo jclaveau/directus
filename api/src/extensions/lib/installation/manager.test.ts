@@ -79,7 +79,7 @@ test('uninstall deletes the version folder from the storage location', async () 
 	]);
 });
 
-test('uninstall of a leaves .registry/abc on the storage location', async () => {
+test('uninstall of `a` leaves `.registry/abc` on the storage location', async () => {
 	const deleteDiskFile = vi.fn();
 
 	// An S3 disk with a root lists `.registry/abc` under the prefix

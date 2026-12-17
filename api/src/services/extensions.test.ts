@@ -793,7 +793,7 @@ describe('Services / Extensions / updateOne', () => {
 
 		const readByQuerySpy = vi
 			.spyOn(ItemsService.prototype, 'readByQuery')
-			.mockResolvedValue([{ id: 'other-id' }]);
+			.mockResolvedValue([{ id: 'other-id' }] as any);
 
 		const service = new ExtensionsService({
 			knex: knex.default({ client: MockClient }),
@@ -843,7 +843,7 @@ describe('Services / Extensions / updateOne', () => {
 
 		const readByQuerySpy = vi
 			.spyOn(ItemsService.prototype, 'readByQuery')
-			.mockResolvedValue([]);
+			.mockResolvedValue([] as any);
 
 		const updateOneSpy = vi
 			.spyOn(ItemsService.prototype, 'updateOne')
@@ -888,6 +888,53 @@ describe('Services / Extensions / updateOne', () => {
 			{ folder: 'map' },
 			{ bypassEmitAction: expect.any(Function) },
 		);
+	});
+
+	it('refuses a source whose rows already hold the folder', async () => {
+		vi.mocked(getExtensionManager).mockReturnValue({} as any);
+
+		vi.spyOn(ItemsService.prototype, 'readOne').mockResolvedValue({
+			id: 'extension-id',
+			folder: 'map',
+			source: 'local',
+			bundle: null,
+		});
+
+		const readByQuerySpy = vi
+			.spyOn(ItemsService.prototype, 'readByQuery')
+			.mockResolvedValue([{ id: 'other-id' }] as any);
+
+		const service = new ExtensionsService({
+			knex: knex.default({ client: MockClient }),
+			schema,
+		});
+
+		const sourceUpdate = service.updateOne('extension-id', {
+			meta: { source: 'registry' },
+		});
+
+		await expect(sourceUpdate).rejects.toThrowError(InvalidPayloadError);
+
+		await expect(sourceUpdate).rejects.toHaveProperty(
+			'message',
+			oneLine`
+				Invalid payload. Extension folder "map"
+				is already held by another extension.
+			`,
+		);
+
+		expect(readByQuerySpy).toHaveBeenCalledWith({
+			fields: ['id'],
+			filter: {
+				id: { _neq: 'extension-id' },
+				source: { _eq: 'registry' },
+				bundle: { _null: true },
+				folder: { _eq: 'map' },
+			},
+			limit: 1,
+		});
+
+		expect(transaction).not.toHaveBeenCalled();
 	});
 
 	it('accepts the folder its row already holds', async () => {
