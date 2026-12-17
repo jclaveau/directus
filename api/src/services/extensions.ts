@@ -24,6 +24,7 @@ import getDatabase from '../database/index.js';
 import { getExtensionManager } from '../extensions/index.js';
 import { useLogger } from '../logger/index.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
+import { isPlainPathSegment } from './files/lib/disk-name.js';
 import { emitActionEvents, ItemsService } from './items.js';
 
 export class ExtensionReadError extends Error {
@@ -32,6 +33,25 @@ export class ExtensionReadError extends Error {
 		super();
 		this.originalError = originalError;
 	}
+}
+
+/**
+ * An uninstall removes `.registry/<folder>`, so a folder such as `../uploads`
+ * would remove a folder outside it.
+ */
+function assertPlainFolderName(folder: unknown) {
+	if (
+		typeof folder === 'string'
+		&& !folder.includes('/')
+		&& isPlainPathSegment(folder)
+	) {
+		return;
+	}
+
+	throw new InvalidPayloadError({
+		reason: `Extension folder ${JSON.stringify(folder)}`
+			+ ' must be one folder name',
+	});
 }
 
 export class ExtensionsService {
@@ -132,6 +152,8 @@ export class ExtensionsService {
 			});
 		}
 
+		assertPlainFolderName(settings.folder);
+
 		await this.deleteOne(id);
 		await this.extensionsManager.uninstall(settings.folder);
 	}
@@ -220,6 +242,11 @@ export class ExtensionsService {
 		}
 
 		const updatedMeta = data.meta;
+
+		if ('folder' in updatedMeta) {
+			assertPlainFolderName(updatedMeta.folder);
+		}
+
 		const heldActionEvents: ActionEventParams[] = [];
 
 		const result = await transactionHoldingActions(
@@ -304,6 +331,8 @@ export class ExtensionsService {
 		entryName: string,
 		data: DeepPartial<ApiOutput>,
 	) {
+		assertPlainFolderName(entryName);
+
 		const bundle = await this.readOne(bundleId);
 
 		if ((bundle.schema as BundleExtension | null)?.entriesFrom !== 'code') {
