@@ -177,7 +177,7 @@ describe('a parsed message', () => {
 });
 
 describe('a socket email and password auth past the auth budget (1 A)', () => {
-	const exceededFrame = '{"type":"auth","status":"error","error":'
+	const budgetExceededFrame = '{"type":"auth","status":"error","error":'
 		+ '{"code":"REQUESTS_EXCEEDED",'
 		+ '"message":"Too many requests, retry after 45s."}}';
 
@@ -215,7 +215,7 @@ describe('a socket email and password auth past the auth budget (1 A)', () => {
 			[upgradeRequest],
 		]);
 
-		expect(send.mock.calls).toStrictEqual([[exceededFrame]]);
+		expect(send.mock.calls).toStrictEqual([[budgetExceededFrame]]);
 		expect(close).not.toHaveBeenCalled();
 	});
 
@@ -263,7 +263,7 @@ describe('a socket email and password auth past the auth budget (1 A)', () => {
 			[upgradeRequest],
 		]);
 
-		expect(send.mock.calls).toStrictEqual([[exceededFrame]]);
+		expect(send.mock.calls).toStrictEqual([[budgetExceededFrame]]);
 	});
 });
 

@@ -8,7 +8,8 @@ export type AuthenticationState = {
 	accountability: Accountability | null;
 	expires_at: number | null;
 	refresh_token?: string;
-	// The budget a socket login spends (#808 1 A)
+	// The upgrade request whose IP pays a socket login's auth budget (#808 1 A),
+	// held with its headers for the socket's life
 	upgradeRequest?: IncomingMessage;
 };
 

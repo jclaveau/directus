@@ -19,7 +19,8 @@ export let checkCallbackRateLimit: RequestHandler = checkAuthRateLimit;
 
 /**
  * 7 A: the login budget a route spends where no middleware runs, a GraphQL
- * resolver's; `res` takes the Retry-After header when given
+ * resolver's or a socket login's upgrade request's (#808 1 A); `res` takes
+ * the Retry-After header when given
  *
  * @throws HitRateLimitError past the budget
  */

@@ -4,6 +4,7 @@ import type { IncomingMessage } from 'node:http';
 import { EMAIL_AUTH_PROVIDER } from '../constants.js';
 import getDatabase from '../database/index.js';
 import emitter from '../emitter.js';
+import { useLogger } from '../logger/index.js';
 import { spendAuthBudget } from '../middleware/rate-limiter-auth.js';
 import { createDefaultAccountability } from '../permissions/utils/create-default-accountability.js';
 import { AuthenticationService } from '../services/index.js';
@@ -26,7 +27,11 @@ export async function authenticateConnection(
 		if ('email' in message && 'password' in message) {
 			// No request to spend a budget from: refused rather than unlimited
 			if (upgradeRequest === undefined) {
-				throw new Error('A socket login has no upgrade request to spend');
+				const missingRequestMessage
+					= 'A socket login has no upgrade request to spend the auth budget of';
+
+				useLogger().error(missingRequestMessage);
+				throw new Error(missingRequestMessage);
 			}
 
 			await spendAuthBudget(upgradeRequest);
@@ -83,13 +88,13 @@ export async function authenticateConnection(
 
 		return authenticationState;
 	}
-	catch (authError) {
+	catch (connectionAuthError) {
 		// 1 A: past the budget the client learns to wait, not to retry
-		if (authError instanceof HitRateLimitError) {
+		if (connectionAuthError instanceof HitRateLimitError) {
 			throw new WebSocketError(
 				'auth',
-				authError.code,
-				authError.message,
+				connectionAuthError.code,
+				connectionAuthError.message,
 				message['uid'],
 			);
 		}

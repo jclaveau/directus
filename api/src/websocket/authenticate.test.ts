@@ -39,6 +39,14 @@ const { authenticationLogin } = vi.hoisted(() => {
 	};
 });
 
+const { loggerError } = vi.hoisted(() => {
+	return { loggerError: vi.fn() };
+});
+
+vi.mock('../logger/index.js', () => {
+	return { useLogger: () => ({ error: loggerError }) };
+});
+
 vi.mock('../middleware/rate-limiter-auth.js', () => {
 	return { default: vi.fn(), spendAuthBudget: vi.fn() };
 });
@@ -131,19 +139,32 @@ describe('authenticateConnection', () => {
 			type: 'auth',
 			email: 'ann@example.com',
 			password: 'guess-1',
-		} as WebSocketAuthMessage)).rejects.toThrow('Authentication failed.');
+		} as WebSocketAuthMessage)).rejects.toStrictEqual(new WebSocketError(
+			'auth',
+			'AUTH_FAILED',
+			'Authentication failed.',
+			undefined,
+		));
 
 		expect(authenticationLogin).not.toHaveBeenCalled();
+
+		expect(loggerError.mock.calls).toStrictEqual([
+			['A socket login has no upgrade request to spend the auth budget of'],
+		]);
 	});
 
 	test('Success with refresh_token', async () => {
 		const TIMESTAMP = 987654;
 		(getExpiresAtForToken as Mock).mockReturnValue(TIMESTAMP);
 
+		vi.mocked(spendAuthBudget).mockClear();
+
 		const result = await authenticateConnection({
 			type: 'auth',
 			refresh_token: 'refresh_token',
 		} as WebSocketAuthMessage);
+
+		expect(spendAuthBudget).not.toHaveBeenCalled();
 
 		expect(result).toStrictEqual({
 			accountability: { role: null },
@@ -156,10 +177,14 @@ describe('authenticateConnection', () => {
 		const TIMESTAMP = 456987;
 		(getExpiresAtForToken as Mock).mockReturnValue(TIMESTAMP);
 
+		vi.mocked(spendAuthBudget).mockClear();
+
 		const result = await authenticateConnection({
 			type: 'auth',
 			access_token: 'access_token',
 		} as WebSocketAuthMessage);
+
+		expect(spendAuthBudget).not.toHaveBeenCalled();
 
 		expect(result).toStrictEqual({
 			accountability: { role: null },
