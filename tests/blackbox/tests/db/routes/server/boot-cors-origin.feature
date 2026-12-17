@@ -1,9 +1,10 @@
 Feature: An instance refuses to start on CORS that lets any site read as its users
 
-  - With CORS_ORIGIN true, cors echoes a request's Origin back as the allowed
-    origin; with CORS_CREDENTIALS true too (its default), a browser sends the
-    user's session cookie along and hands the answer to that site. An instance
-    refuses to start on that combination while CORS_ENABLED is true.
+  - With CORS_ORIGIN true, or 1 (cast to a number cors reads as true), cors
+    echoes a request's Origin back as the allowed origin; with CORS_CREDENTIALS
+    true too (its default), a browser sends the user's session cookie along and
+    hands the answer to that site. An instance refuses to start on that
+    combination while CORS_ENABLED is true.
   - An instance starts from the shared environment, which sets no CORS_*
     variable. The variables a scenario lists override it.
   - An instance logs JSON lines (LOG_STYLE raw): an errors cell lists every
@@ -33,6 +34,20 @@ Feature: An instance refuses to start on CORS that lets any site read as its use
       | errors                                                        |
       | - >-                                                          |+
       |   "CORS_ORIGIN" Environment Variable is true while            |
+      |   "CORS_CREDENTIALS" is true, which lets any site read what a |
+      |   logged-in user reads: list the allowed origins, or set      |
+      |   CORS_CREDENTIALS=false.                                     |
+
+  Scenario: CORS_ORIGIN 1, which cors reads as true, refuses to start
+    When an instance starts with these variables:
+      | variable         | value |
+      | CORS_ENABLED     | true  |
+      | CORS_ORIGIN      | 1     |
+      | CORS_CREDENTIALS | true  |
+    Then it exits with code 1, logging these errors:
+      | errors                                                        |
+      | - >-                                                          |+
+      |   "CORS_ORIGIN" Environment Variable is 1 while               |
       |   "CORS_CREDENTIALS" is true, which lets any site read what a |
       |   logged-in user reads: list the allowed origins, or set      |
       |   CORS_CREDENTIALS=false.                                     |

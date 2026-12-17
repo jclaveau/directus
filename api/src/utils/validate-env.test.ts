@@ -522,7 +522,28 @@ describe('validateCorsOriginEnv', () => {
 		expect(process.exit).toHaveBeenCalledWith(1);
 	});
 
+	// `CORS_ORIGIN=1` casts to the number 1, which cors reads as true.
+	test('refuses CORS_ORIGIN 1 with CORS_CREDENTIALS true', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			CORS_ENABLED: true,
+			CORS_ORIGIN: 1,
+			CORS_CREDENTIALS: true,
+		});
+
+		validateCorsOriginEnv();
+
+		expect(mockLogger.error).toHaveBeenCalledWith(
+			'"CORS_ORIGIN" Environment Variable is 1 while "CORS_CREDENTIALS"'
+				+ ' is true, which lets any site read what a logged-in user reads:'
+				+ ' list the allowed origins, or set CORS_CREDENTIALS=false.',
+		);
+
+		expect(process.exit).toHaveBeenCalledWith(1);
+	});
+
 	test.each([
+		{ CORS_ENABLED: true, CORS_ORIGIN: 0, CORS_CREDENTIALS: true },
+		{ CORS_ENABLED: true, CORS_ORIGIN: 1, CORS_CREDENTIALS: false },
 		{ CORS_ENABLED: true, CORS_ORIGIN: true, CORS_CREDENTIALS: false },
 		{ CORS_ENABLED: true, CORS_ORIGIN: '*', CORS_CREDENTIALS: true },
 		{
