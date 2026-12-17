@@ -11,13 +11,13 @@ vi.mock('graphql', async () => {
 });
 
 const logout = vi.fn();
-const login = vi.fn();
+const authenticationLogin = vi.fn();
 const verifyPassword = vi.fn();
 
 vi.mock('../../authentication.js', () => {
 	return {
 		AuthenticationService: vi.fn(function () {
-			return { logout, login, verifyPassword };
+			return { logout, login: authenticationLogin, verifyPassword };
 		}),
 	};
 });
@@ -37,6 +37,16 @@ vi.mock('../../../utils/jwt.js', () => {
 vi.mock('../../../utils/get-secret.js', () => {
 	return {
 		getSecret: vi.fn(() => 'secret'),
+	};
+});
+
+const verifyOTP = vi.fn();
+
+vi.mock('../../tfa.js', () => {
+	return {
+		TFAService: vi.fn(function () {
+			return { verifyOTP };
+		}),
 	};
 });
 
@@ -302,11 +312,11 @@ test('auth_login checks no password past the login budget (5 A)', async () => {
 		[{ ip: '10.0.0.7' }, { statusCode: 200 }],
 	]);
 
-	expect(login).not.toHaveBeenCalled();
+	expect(authenticationLogin).not.toHaveBeenCalled();
 });
 
 test('auth_login spends no budget without a request', async () => {
-	login.mockRejectedValueOnce(new InvalidCredentialsError());
+	authenticationLogin.mockRejectedValueOnce(new InvalidCredentialsError());
 
 	const schemaComposer = new SchemaComposer();
 
@@ -365,11 +375,11 @@ test('users_me_tfa_generate spends no budget without a request', async () => {
 	globalResolvers({ schema: {} } as any, schemaComposer as any);
 
 	// as any: the resolve info is not read
-	const resolved = await schemaComposer.Mutation.getFieldConfig(
+	const resolvedPayload = await schemaComposer.Mutation.getFieldConfig(
 		'users_me_tfa_generate',
 	).resolve!(undefined, { password: 'guess-1' }, {}, {} as any);
 
-	expect(resolved).toBe(null);
+	expect(resolvedPayload).toBe(null);
 	expect(spendAuthBudget.mock.calls).toStrictEqual([]);
 });
 
@@ -403,6 +413,8 @@ test('users_me_tfa_disable checks no OTP past the login budget (6 A)', async () 
 	expect(spendAuthBudget.mock.calls).toStrictEqual([
 		[{ ip: '10.0.0.7' }, undefined],
 	]);
+
+	expect(verifyOTP).not.toHaveBeenCalled();
 });
 
 test('users_me_tfa_disable spends no budget without a request', async () => {
@@ -412,10 +424,56 @@ test('users_me_tfa_disable spends no budget without a request', async () => {
 	globalResolvers({ schema: {} } as any, schemaComposer as any);
 
 	// as any: the resolve info is not read
-	const resolved = await schemaComposer.Mutation.getFieldConfig(
+	const resolvedPayload = await schemaComposer.Mutation.getFieldConfig(
 		'users_me_tfa_disable',
 	).resolve!(undefined, { otp: '000000' }, {}, {} as any);
 
-	expect(resolved).toBe(null);
+	expect(resolvedPayload).toBe(null);
 	expect(spendAuthBudget.mock.calls).toStrictEqual([]);
+});
+
+test('users_me_tfa_generate spends the budget with nobody logged in (6 A)', async () => {
+	const schemaComposer = new SchemaComposer();
+
+	// as any: the stubs carry only what the resolvers read
+	globalResolvers({ schema: {} } as any, schemaComposer as any);
+
+	// as any: the resolve info is not read
+	const resolvedPayload = await schemaComposer.Mutation.getFieldConfig(
+		'users_me_tfa_generate',
+	).resolve!(
+		undefined,
+		{ password: 'guess-1' },
+		{ req: { ip: '10.0.0.7' } },
+		{} as any,
+	);
+
+	expect(resolvedPayload).toBe(null);
+
+	expect(spendAuthBudget.mock.calls).toStrictEqual([
+		[{ ip: '10.0.0.7' }, undefined],
+	]);
+});
+
+test('users_me_tfa_disable spends the budget with nobody logged in (6 A)', async () => {
+	const schemaComposer = new SchemaComposer();
+
+	// as any: the stubs carry only what the resolvers read
+	globalResolvers({ schema: {} } as any, schemaComposer as any);
+
+	// as any: the resolve info is not read
+	const resolvedPayload = await schemaComposer.Mutation.getFieldConfig(
+		'users_me_tfa_disable',
+	).resolve!(
+		undefined,
+		{ otp: '000000' },
+		{ req: { ip: '10.0.0.7' } },
+		{} as any,
+	);
+
+	expect(resolvedPayload).toBe(null);
+
+	expect(spendAuthBudget.mock.calls).toStrictEqual([
+		[{ ip: '10.0.0.7' }, undefined],
+	]);
 });
