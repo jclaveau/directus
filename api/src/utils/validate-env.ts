@@ -296,16 +296,17 @@ export function validateMarketplaceEnabledEnv(): void {
 }
 
 /**
- * Refuse `CORS_ORIGIN=true` beside `CORS_CREDENTIALS=true`: cors then echoes
- * any request's Origin as allowed, and a browser sends the user's session
- * cookie along, so any site reads what the user reads.
+ * Refuse `CORS_ORIGIN=true` (or `1`, cast to a number cors reads as true)
+ * beside `CORS_CREDENTIALS=true`: cors then echoes any request's Origin as
+ * allowed, and a browser sends the user's session cookie along, so any site
+ * reads what the user reads.
  */
 export function validateCorsOriginEnv(): void {
 	const env = useEnv();
 
 	if (
 		env['CORS_ENABLED'] === true
-		&& env['CORS_ORIGIN'] === true
+		&& (env['CORS_ORIGIN'] === true || env['CORS_ORIGIN'] === 1)
 		&& env['CORS_CREDENTIALS'] === true
 	) {
 		useLogger().error(
