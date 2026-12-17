@@ -710,6 +710,28 @@ describe('Services / Extensions / updateOne', () => {
 		expect(transaction).not.toHaveBeenCalled();
 	});
 
+	it('refuses a folder that is not a string', async () => {
+		vi.mocked(getExtensionManager).mockReturnValue({} as any);
+
+		const service = new ExtensionsService({
+			knex: knex.default({ client: MockClient }),
+			schema,
+		});
+
+		const update = service.updateOne('extension-id', {
+			meta: { folder: null as any },
+		});
+
+		await expect(update).rejects.toThrowError(InvalidPayloadError);
+
+		await expect(update).rejects.toHaveProperty(
+			'message',
+			'Invalid payload. Extension folder null must be one folder name.',
+		);
+
+		expect(transaction).not.toHaveBeenCalled();
+	});
+
 	it('answers only once the extensions are reloaded', async () => {
 		const reloadSteps: string[] = [];
 
