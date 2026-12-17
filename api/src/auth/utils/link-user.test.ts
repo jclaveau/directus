@@ -41,9 +41,13 @@ test('returns the session user, its session proved lately (157 A)', async () => 
 	expect(tracker.history.select).toMatchObject([
 		{
 			sql: oneLine`
-				select "token" from "directus_sessions"
-				where "token" = ? and "user" = ? and "expires" >= ?
-				and "last_reauthentication" >= ? limit ?
+				select "session"."token"
+				from "directus_sessions" as "session"
+				inner join "directus_sessions" as "proof"
+				on "proof"."login_id" = "session"."login_id"
+				where "session"."token" = ? and "session"."user" = ?
+				and "session"."expires" >= ?
+				and "proof"."last_reauthentication" >= ? limit ?
 			`,
 			bindings: [
 				'session-token',
@@ -128,9 +132,13 @@ test(oneLine`
 		},
 		{
 			sql: oneLine`
-				select "token" from "directus_sessions"
-				where "token" = ? and "user" = ? and "expires" >= ?
-				and "last_reauthentication" >= ? limit ?
+				select "session"."token"
+				from "directus_sessions" as "session"
+				inner join "directus_sessions" as "proof"
+				on "proof"."login_id" = "session"."login_id"
+				where "session"."token" = ? and "session"."user" = ?
+				and "session"."expires" >= ?
+				and "proof"."last_reauthentication" >= ? limit ?
 			`,
 			bindings: [
 				'refresh-token',

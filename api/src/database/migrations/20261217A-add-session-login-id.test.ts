@@ -28,19 +28,16 @@ describe('up (6 A)', () => {
 
 		await up(db);
 
-		expect(tracker.history.any.map((query) => query.sql)).toStrictEqual([
-			'alter table "directus_sessions" add column "login_id" uuid null',
-		]);
-
-		expect(tracker.history.update.map((query) => {
+		expect(tracker.history.any.map((query) => {
 			return [query.sql, query.bindings];
 		})).toStrictEqual([
+			['alter table "directus_sessions" add column "login_id" uuid null', []],
 			[
-				'update "directus_sessions" set "login_id" = ? where "token" = ?',
+				'update "directus_sessions" set "login_id" = $1 where "token" = $2',
 				['6a6a6a6a-0000-4000-8000-000000000001', 'ada-session'],
 			],
 			[
-				'update "directus_sessions" set "login_id" = ? where "token" = ?',
+				'update "directus_sessions" set "login_id" = $1 where "token" = $2',
 				['6a6a6a6a-0000-4000-8000-000000000001', 'bob-session'],
 			],
 		]);
