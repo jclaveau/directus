@@ -10,7 +10,7 @@ export type AuthenticationState = {
 	refresh_token?: string;
 	// The upgrade request whose IP pays a socket login's auth budget (#808 1 A),
 	// held with its headers for the socket's life
-	upgradeRequest?: IncomingMessage;
+	upgradeRequest?: IncomingMessage | undefined;
 };
 
 export type WebSocketClient = WebSocket &
