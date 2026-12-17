@@ -3,6 +3,7 @@ import { ServiceUnavailableError } from '@directus/errors';
 import { EXTENSION_PKG_KEY, ExtensionManifest } from '@directus/extensions';
 import { download, type DownloadOptions } from '@directus/extensions-registry';
 import DriverLocal from '@directus/storage-driver-local';
+import { normalizePath } from '@directus/utils';
 import { move, remove } from 'fs-extra';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { Readable } from 'node:stream';
@@ -114,7 +115,12 @@ export class InstallationManager {
 			const prefix = join(REGISTRY_STORAGE_ROOT, '.registry', folder);
 
 			for await (const filepath of remoteDisk.list(prefix)) {
-				queue.add(() => remoteDisk.delete(filepath));
+				const listedFilePath = normalizePath(filepath, { removeLeading: true });
+
+				// The prefix `.registry/a` lists `.registry/abc` too.
+				if (listedFilePath.startsWith(`${prefix}/`)) {
+					queue.add(() => remoteDisk.delete(filepath));
+				}
 			}
 
 			await queue.onIdle();

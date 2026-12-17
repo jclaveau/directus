@@ -244,7 +244,12 @@ export class ExtensionsService {
 		const updatedMeta = data.meta;
 
 		if ('folder' in updatedMeta) {
-			assertPlainExtensionFolderName(updatedMeta.folder);
+			const storedMeta = await this.extensionsItemService.readOne(id);
+
+			// A folder the row already holds, such as `@acme/chart`, adds no path.
+			if (updatedMeta.folder !== storedMeta.folder) {
+				assertPlainExtensionFolderName(updatedMeta.folder);
+			}
 		}
 
 		const heldActionEvents: ActionEventParams[] = [];
