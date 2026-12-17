@@ -17,12 +17,14 @@ import { load as loadYaml } from 'js-yaml';
 import { cloneDeep } from 'lodash-es';
 import request from 'supertest';
 import { afterEach, beforeAll, describe, expect } from 'vitest';
+import { WebSocket } from 'ws';
 import { type ScenarioKeys, withKeys } from '../system/spawned-write-steps';
 
 const feature = loadFeature('./tests/db/routes/auth/auth-rate-limit.feature');
 
 type VariableRow = { variable: string; value: string };
 type Row = { request: string; response: string };
+type FrameRow = { sent: string; received: string };
 
 type RequestCell = {
 	as?: string;
@@ -44,6 +46,9 @@ const REQUEST_CELL_KEYS = [
 
 const RESPONSE_CELL_KEYS = ['code', 'headers', 'body'] as const;
 
+// Long enough for a frame the API answers after a login's password check.
+const FRAME_WAIT_MS = 20_000;
+
 // An instance that neither answers its ping nor exits by then is left to the
 // step after, which fails on it.
 const START_DEADLINE_MS = 30_000;
@@ -58,6 +63,7 @@ type StartedInstance = {
 
 describe.each(vendors)('%s', (vendor) => {
 	let startedInstance: StartedInstance | undefined;
+	let openSocket: WebSocket | undefined;
 	let firstPasswordHash: string;
 
 	beforeAll(async () => {
@@ -65,6 +71,8 @@ describe.each(vendors)('%s', (vendor) => {
 	});
 
 	afterEach(async () => {
+		openSocket?.terminate();
+		openSocket = undefined;
 		await stopSpawnedInstance(startedInstance?.process);
 		startedInstance = undefined;
 	}, 60_000);
@@ -190,7 +198,7 @@ describe.each(vendors)('%s', (vendor) => {
 					},
 				);
 
-				then(
+				then.optional(
 					'these requests get these responses:',
 					async (table: Row[]) => {
 						const instance = startedInstance!;
@@ -248,6 +256,51 @@ describe.each(vendors)('%s', (vendor) => {
 								body: response.body,
 							}, `${requestCell.method} ${requestCell.path}`)
 								.toMatchObject(expectedResponse);
+						}
+					},
+				);
+
+				then.optional(
+					'the socket exchanges these frames:',
+					async (table: FrameRow[]) => {
+						const instance = startedInstance!;
+						const output = instance.stdout + instance.stderr;
+
+						expect(instance.exitCode, output).toBeUndefined();
+
+						const receivedFrames: unknown[] = [];
+						const socketUrl = `${instance.url.replace(/^http/, 'ws')}/websocket`;
+						openSocket = new WebSocket(socketUrl);
+
+						openSocket.on('message', (frameData) => {
+							receivedFrames.push(JSON.parse(frameData.toString()));
+						});
+
+						await new Promise((resolve, reject) => {
+							openSocket!.once('open', resolve);
+							openSocket!.once('error', reject);
+						});
+
+						for (const { sent, received } of table) {
+							const sentFrame = loadYaml(withKeys(sent, scenarioKeys));
+
+							const expectedFrames = loadYaml(
+								withKeys(received, scenarioKeys),
+							) as unknown[];
+
+							const startIndex = receivedFrames.length;
+							const deadlineMs = Date.now() + FRAME_WAIT_MS;
+							openSocket.send(JSON.stringify(sentFrame));
+
+							while (
+								receivedFrames.length - startIndex < expectedFrames.length
+								&& Date.now() < deadlineMs
+							) {
+								await sleep(10);
+							}
+
+							expect(receivedFrames.slice(startIndex), sent)
+								.toEqual(expectedFrames);
 						}
 					},
 				);

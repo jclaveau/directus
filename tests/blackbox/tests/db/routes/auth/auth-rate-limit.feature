@@ -22,6 +22,9 @@ Feature: An IP past its login or registration budget is refused
   - A response cell states the keys it checks: code, headers and body. In a
     response, $USER_LOGIN_URL is the instance's USER_LOGIN_URL, the login page
     a redirect sends back to, never /admin.
+  - A socket opens on the instance's /websocket at its first frame. A `sent`
+    cell is a frame the socket sends, its `received` cell lists every frame
+    the socket gets after it.
   - Database 12 of the docker Redis is this feature's alone.
 
   Scenario: the sso start past the auth budget redirects to the login page
@@ -351,3 +354,34 @@ Feature: An IP past its login or registration budget is refused
       |                            |       extensions:               |
       |                            |         code: REQUESTS_EXCEEDED |
       |                            |         limit: 1                |
+
+  Scenario: a socket's email and password auth past the auth budget is refused
+    # 1 A: the twin of POST /auth/login/email on WEBSOCKETS_REST_AUTH public
+    Given the rows of directus_users:
+      | id    | password              |
+      | <ann> | <first-password-hash> |
+    And the rows of directus_user_emails:
+      | id         | user  | address               | primary | verified |
+      | <ann-mail> | <ann> | ann-<run>@example.com | true    | true     |
+    When an instance starts with these variables:
+      | variable                         | value  |
+      | WEBSOCKETS_ENABLED               | true   |
+      | WEBSOCKETS_REST_AUTH             | public |
+      | RATE_LIMITER_AUTH_ENABLED        | true   |
+      | RATE_LIMITER_AUTH_POINTS         | 1      |
+      | RATE_LIMITER_AUTH_BLOCK_DURATION | 45     |
+    Then the socket exchanges these frames:
+      | sent                         | received                     |
+      | type: auth                   | - type: auth                 |+
+      | email: ann-<run>@example.com |   status: error              |
+      | password: guess-1            |   error:                     |
+      |                              |     code: AUTH_FAILED        |
+      |                              |     message: >-              |
+      |                              |       Authentication failed. |
+      | type: auth                   | - type: auth                 |+
+      | email: ann-<run>@example.com |   status: error              |
+      | password: guess-2            |   error:                     |
+      |                              |     code: REQUESTS_EXCEEDED  |
+      |                              |     message: >-              |
+      |                              |       Too many requests,     |
+      |                              |       retry after 45s.       |
