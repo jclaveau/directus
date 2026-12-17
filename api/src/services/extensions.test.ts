@@ -781,6 +781,115 @@ describe('Services / Extensions / updateOne', () => {
 		expect(transaction).not.toHaveBeenCalled();
 	});
 
+	it('refuses a folder another row of its source holds', async () => {
+		vi.mocked(getExtensionManager).mockReturnValue({} as any);
+
+		vi.spyOn(ItemsService.prototype, 'readOne').mockResolvedValue({
+			id: 'extension-id',
+			folder: 'chart',
+			source: 'registry',
+			bundle: null,
+		});
+
+		const readByQuerySpy = vi
+			.spyOn(ItemsService.prototype, 'readByQuery')
+			.mockResolvedValue([{ id: 'other-id' }]);
+
+		const service = new ExtensionsService({
+			knex: knex.default({ client: MockClient }),
+			schema,
+		});
+
+		const folderUpdate = service.updateOne('extension-id', {
+			meta: { folder: 'map' },
+		});
+
+		await expect(folderUpdate).rejects.toThrowError(InvalidPayloadError);
+
+		await expect(folderUpdate).rejects.toHaveProperty(
+			'message',
+			oneLine`
+				Invalid payload. Extension folder "map"
+				is already held by another extension.
+			`,
+		);
+
+		expect(readByQuerySpy).toHaveBeenCalledWith({
+			fields: ['id'],
+			filter: {
+				id: { _neq: 'extension-id' },
+				source: { _eq: 'registry' },
+				bundle: { _null: true },
+				folder: { _eq: 'map' },
+			},
+			limit: 1,
+		});
+
+		expect(transaction).not.toHaveBeenCalled();
+	});
+
+	it('writes a folder no other entry of its bundle holds', async () => {
+		vi.mocked(getExtensionManager).mockReturnValue({
+			reload: vi.fn().mockResolvedValue(undefined),
+			broadcastReloadNotification: vi.fn().mockResolvedValue(undefined),
+		} as any);
+
+		vi.spyOn(ItemsService.prototype, 'readOne').mockResolvedValue({
+			id: 'entry-id',
+			folder: 'chart',
+			source: 'registry',
+			bundle: 'bundle-id',
+		});
+
+		const readByQuerySpy = vi
+			.spyOn(ItemsService.prototype, 'readByQuery')
+			.mockResolvedValue([]);
+
+		const updateOneSpy = vi
+			.spyOn(ItemsService.prototype, 'updateOne')
+			.mockResolvedValue('entry-id');
+
+		vi.spyOn(ExtensionsService.prototype, 'readOne').mockResolvedValue({
+			id: 'entry-id',
+			bundle: 'bundle-id',
+			schema: null,
+			meta: { folder: 'map' },
+		} as any);
+
+		const service = new ExtensionsService({
+			knex: knex.default({ client: MockClient }),
+			schema,
+		});
+
+		const folderUpdate = service.updateOne('entry-id', {
+			meta: { folder: 'map' },
+		});
+
+		await expect(folderUpdate).resolves.toEqual({
+			id: 'entry-id',
+			bundle: 'bundle-id',
+			schema: null,
+			meta: { folder: 'map' },
+		});
+
+		expect(readByQuerySpy).toHaveBeenCalledWith({
+			fields: ['id'],
+			filter: {
+				id: { _neq: 'entry-id' },
+				source: { _eq: 'registry' },
+				bundle: { _eq: 'bundle-id' },
+				folder: { _eq: 'map' },
+			},
+			limit: 1,
+		});
+
+		expect(updateOneSpy).toHaveBeenCalledWith(
+			'entry-id',
+			{ folder: 'map' },
+			{ bypassEmitAction: expect.any(Function) },
+		);
+	});
+
 	it('accepts the folder its row already holds', async () => {
 		vi.mocked(getExtensionManager).mockReturnValue({
 			reload: vi.fn().mockResolvedValue(undefined),

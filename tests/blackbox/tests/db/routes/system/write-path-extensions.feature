@@ -192,3 +192,42 @@ Feature: Extension settings rows are rewritten, toggled and removed
       |     folder: '@acme/chart-<run>' |       folder: '@acme/chart-<run>' |
       | method: DELETE                  | code: 204                         |+
       | path: /extensions/<row>         |                                   |
+
+  Scenario: an extension update refuses a folder another row holds
+    Given these requests are sent:
+      | request                                       | response  |
+      | method: POST                                  | code: 200 |+
+      | path: /extension-settings-probe/registry-rows |           |
+      | payload:                                      |           |
+      |   folder: chart-<run>                         |           |
+      | remember: row                                 |           |
+      | eventually: true                              |           |
+      | method: POST                                  | code: 200 |+
+      | path: /extension-settings-probe/registry-rows |           |
+      | payload:                                      |           |
+      |   folder: map-<run>                           |           |
+      | remember: other_row                           |           |
+    Then these requests get these responses:
+      | request                                             | response                  |
+      | method: PATCH                                       | code: 400                 |+
+      | path: /extensions/<row>                             | body:                     |
+      | payload:                                            |   errors:                 |
+      |   meta:                                             |     - message: >-         |
+      |     folder: map-<run>                               |         Invalid payload.  |
+      |                                                     |         Extension folder  |
+      |                                                     |         "map-<run>" is    |
+      |                                                     |         already held by   |
+      |                                                     |         another           |
+      |                                                     |         extension.        |
+      |                                                     |       extensions:         |
+      |                                                     |         code: >-          |
+      |                                                     |           INVALID_PAYLOAD |
+      | method: GET                                         | code: 200                 |+
+      | path: /extension-settings-probe/registry-rows/<row> | body:                     |
+      |                                                     |   data:                   |
+      |                                                     |     folder: >-            |
+      |                                                     |       chart-<run>         |
+      | method: DELETE                                      | code: 204                 |+
+      | path: /extensions/<row>                             |                           |
+      | method: DELETE                                      | code: 204                 |+
+      | path: /extensions/<other_row>                       |                           |
