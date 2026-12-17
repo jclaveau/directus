@@ -1,4 +1,4 @@
-import { useEnv } from '@directus/env';
+import { type Env, useEnv } from '@directus/env';
 import type { Logger } from 'pino';
 import {
 	afterEach,
@@ -543,8 +543,8 @@ describe('validateCorsOriginEnv', () => {
 
 	// cors echoes the Origin for any value but a string, a RegExp or a falsy one,
 	// and for a list holding such an item: `CORS_ORIGIN=https://a.example.com,true`
-	// casts its `true` to the boolean.
-	test.each([
+	// casts its `true` to the boolean, which Env's `string[]` leaves out.
+	test.each<{ CORS_ORIGIN: unknown; message: string }>([
 		{
 			CORS_ORIGIN: 2,
 			message: '"CORS_ORIGIN" Environment Variable is 2 while'
@@ -576,7 +576,7 @@ describe('validateCorsOriginEnv', () => {
 	])('refuses CORS_ORIGIN $CORS_ORIGIN', ({ CORS_ORIGIN, message }) => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			CORS_ENABLED: true,
-			CORS_ORIGIN,
+			CORS_ORIGIN: CORS_ORIGIN as Env['CORS_ORIGIN'],
 			CORS_CREDENTIALS: true,
 		});
 
@@ -586,7 +586,11 @@ describe('validateCorsOriginEnv', () => {
 		expect(process.exit).toHaveBeenCalledWith(1);
 	});
 
-	test.each([
+	test.each<{
+		CORS_ENABLED: boolean;
+		CORS_ORIGIN: unknown;
+		CORS_CREDENTIALS: boolean;
+	}>([
 		{ CORS_ENABLED: true, CORS_ORIGIN: 0, CORS_CREDENTIALS: true },
 		{ CORS_ENABLED: true, CORS_ORIGIN: false, CORS_CREDENTIALS: true },
 		{
@@ -614,7 +618,8 @@ describe('validateCorsOriginEnv', () => {
 		},
 		{ CORS_ENABLED: false, CORS_ORIGIN: true, CORS_CREDENTIALS: true },
 	])('takes %j', (corsEnv) => {
-		vi.mocked(useEnv, { partial: true }).mockReturnValue(corsEnv);
+		vi.mocked(useEnv, { partial: true })
+			.mockReturnValue(corsEnv as Partial<Env>);
 
 		validateCorsOriginEnv();
 
