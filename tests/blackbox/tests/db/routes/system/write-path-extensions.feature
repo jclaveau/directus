@@ -172,3 +172,23 @@ Feature: Extension settings rows are rewritten, toggled and removed
       |                                                     |       probe-renamed-<run> |
       | method: DELETE                                      | code: 204                 |+
       | path: /extensions/<row>                             |                           |
+
+  Scenario: an extension update accepts the folder its row already holds
+    Given these requests are sent:
+      | request                                       | response  |
+      | method: POST                                  | code: 200 |+
+      | path: /extension-settings-probe/registry-rows |           |
+      | payload:                                      |           |
+      |   folder: '@acme/chart-<run>'                 |           |
+      | remember: row                                 |           |
+      | eventually: true                              |           |
+    Then these requests get these responses:
+      | request                         | response                          |
+      | method: PATCH                   | code: 200                         |+
+      | path: /extensions/<row>         | body:                             |
+      | payload:                        |   data:                           |
+      |   meta:                         |     meta:                         |
+      |     enabled: false              |       enabled: false              |
+      |     folder: '@acme/chart-<run>' |       folder: '@acme/chart-<run>' |
+      | method: DELETE                  | code: 204                         |+
+      | path: /extensions/<row>         |                                   |

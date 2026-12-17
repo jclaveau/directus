@@ -70,11 +70,32 @@ test('uninstall deletes the version folder from the storage location', async () 
 	await new InstallationManager().uninstall('version-id');
 
 	expect(mocks.location).toHaveBeenCalledWith('remote');
-	expect(mocks.list).toHaveBeenCalledWith('extensions/.registry/version-id');
+	expect(mocks.list).toHaveBeenCalledWith('extensions/.registry/version-id/');
 
 	expect(mocks.remove.mock.calls).toEqual([
 		['extensions/.registry/version-id/package.json'],
 		['extensions/.registry/version-id/dist/api.js'],
+	]);
+});
+
+test('uninstall leaves a folder whose name starts with the folder', async () => {
+	const deleteDiskFile = vi.fn();
+
+	// A storage disk lists every file whose path starts with the prefix.
+	mocks.location.mockReturnValue({
+		list: async function* (prefix: string) {
+			yield* [
+				'extensions/.registry/a/index.js',
+				'extensions/.registry/abc/index.js',
+			].filter((filepath) => filepath.startsWith(prefix));
+		},
+		delete: deleteDiskFile,
+	});
+
+	await new InstallationManager().uninstall('a');
+
+	expect(deleteDiskFile.mock.calls).toEqual([
+		['extensions/.registry/a/index.js'],
 	]);
 });
 

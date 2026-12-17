@@ -688,6 +688,11 @@ describe('Services / Extensions / updateOne', () => {
 	it('refuses a folder that is not one plain name', async () => {
 		vi.mocked(getExtensionManager).mockReturnValue({} as any);
 
+		vi.spyOn(ItemsService.prototype, 'readOne').mockResolvedValue({
+			id: 'extension-id',
+			folder: 'version-1',
+		});
+
 		const service = new ExtensionsService({
 			knex: knex.default({ client: MockClient }),
 			schema,
@@ -713,6 +718,11 @@ describe('Services / Extensions / updateOne', () => {
 	it('refuses a folder that is not a string', async () => {
 		vi.mocked(getExtensionManager).mockReturnValue({} as any);
 
+		vi.spyOn(ItemsService.prototype, 'readOne').mockResolvedValue({
+			id: 'extension-id',
+			folder: 'version-1',
+		});
+
 		const service = new ExtensionsService({
 			knex: knex.default({ client: MockClient }),
 			schema,
@@ -730,6 +740,51 @@ describe('Services / Extensions / updateOne', () => {
 		);
 
 		expect(transaction).not.toHaveBeenCalled();
+	});
+
+	it('accepts the folder its row already holds', async () => {
+		vi.mocked(getExtensionManager).mockReturnValue({
+			reload: vi.fn().mockResolvedValue(undefined),
+			broadcastReloadNotification: vi.fn().mockResolvedValue(undefined),
+		} as any);
+
+		vi.spyOn(ItemsService.prototype, 'readOne').mockResolvedValue({
+			id: 'extension-id',
+			folder: '@acme/chart',
+		});
+
+		const updateOneSpy = vi
+			.spyOn(ItemsService.prototype, 'updateOne')
+			.mockResolvedValue('extension-id');
+
+		vi.spyOn(ExtensionsService.prototype, 'readOne').mockResolvedValue({
+			id: 'extension-id',
+			bundle: null,
+			schema: null,
+			meta: { folder: '@acme/chart' },
+		} as any);
+
+		const service = new ExtensionsService({
+			knex: knex.default({ client: MockClient }),
+			schema,
+		});
+
+		const update = service.updateOne('extension-id', {
+			meta: { folder: '@acme/chart' },
+		});
+
+		await expect(update).resolves.toEqual({
+			id: 'extension-id',
+			bundle: null,
+			schema: null,
+			meta: { folder: '@acme/chart' },
+		});
+
+		expect(updateOneSpy).toHaveBeenCalledWith(
+			'extension-id',
+			{ folder: '@acme/chart' },
+			{ bypassEmitAction: expect.any(Function) },
+		);
 	});
 
 	it('answers only once the extensions are reloaded', async () => {
