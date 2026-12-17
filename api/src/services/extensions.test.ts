@@ -387,33 +387,42 @@ describe('Services / Extensions / uninstall', () => {
 		['..', 'Invalid payload. Extension folder ".." must be one folder name.'],
 		['.', 'Invalid payload. Extension folder "." must be one folder name.'],
 		['', 'Invalid payload. Extension folder "" must be one folder name.'],
-	])('refuses the folder %j before deleting anything', async (folder, message) => {
-		const uninstallSpy = vi.fn();
+	])(
+		'refuses the folder %j before deleting anything',
+		async (storedFolder, refusalMessage) => {
+			const uninstallSpy = vi.fn();
 
-		vi.mocked(getExtensionManager)
-			.mockReturnValue({ uninstall: uninstallSpy } as any);
+			vi.mocked(getExtensionManager)
+				.mockReturnValue({ uninstall: uninstallSpy } as any);
 
-		vi.spyOn(ItemsService.prototype, 'readOne').mockResolvedValue({
-			id: 'extension-id',
-			source: 'registry',
-			bundle: null,
-			folder,
-		});
+			vi.spyOn(ItemsService.prototype, 'readOne').mockResolvedValue({
+				id: 'extension-id',
+				source: 'registry',
+				bundle: null,
+				folder: storedFolder,
+			});
 
-		const deleteOneSpy = vi.spyOn(ItemsService.prototype, 'deleteOne');
+			const deleteOneSpy = vi.spyOn(ItemsService.prototype, 'deleteOne');
 
-		const service = new ExtensionsService({
-			knex: knex.default({ client: MockClient }),
-			schema,
-		});
+			const service = new ExtensionsService({
+				knex: knex.default({ client: MockClient }),
+				schema,
+			});
 
-		const removal = service.uninstall('extension-id');
+			const folderUninstall = service.uninstall('extension-id');
 
-		await expect(removal).rejects.toThrowError(InvalidPayloadError);
-		await expect(removal).rejects.toHaveProperty('message', message);
-		expect(deleteOneSpy).not.toHaveBeenCalled();
-		expect(uninstallSpy).not.toHaveBeenCalled();
-	});
+			await expect(folderUninstall)
+				.rejects
+				.toThrowError(InvalidPayloadError);
+
+			await expect(folderUninstall)
+				.rejects
+				.toHaveProperty('message', refusalMessage);
+
+			expect(deleteOneSpy).not.toHaveBeenCalled();
+			expect(uninstallSpy).not.toHaveBeenCalled();
+		},
+	);
 });
 
 describe('Services / Extensions / reinstall', () => {
@@ -698,13 +707,13 @@ describe('Services / Extensions / updateOne', () => {
 			schema,
 		});
 
-		const update = service.updateOne('extension-id', {
+		const folderUpdate = service.updateOne('extension-id', {
 			meta: { folder: '../../uploads' },
 		});
 
-		await expect(update).rejects.toThrowError(InvalidPayloadError);
+		await expect(folderUpdate).rejects.toThrowError(InvalidPayloadError);
 
-		await expect(update).rejects.toHaveProperty(
+		await expect(folderUpdate).rejects.toHaveProperty(
 			'message',
 			oneLine`
 				Invalid payload. Extension folder "../../uploads"
@@ -728,15 +737,45 @@ describe('Services / Extensions / updateOne', () => {
 			schema,
 		});
 
-		const update = service.updateOne('extension-id', {
+		const folderUpdate = service.updateOne('extension-id', {
 			meta: { folder: null as any },
 		});
 
-		await expect(update).rejects.toThrowError(InvalidPayloadError);
+		await expect(folderUpdate).rejects.toThrowError(InvalidPayloadError);
 
-		await expect(update).rejects.toHaveProperty(
+		await expect(folderUpdate).rejects.toHaveProperty(
 			'message',
 			'Invalid payload. Extension folder null must be one folder name.',
+		);
+
+		expect(transaction).not.toHaveBeenCalled();
+	});
+
+	it('refuses a scoped folder written over another folder', async () => {
+		vi.mocked(getExtensionManager).mockReturnValue({} as any);
+
+		vi.spyOn(ItemsService.prototype, 'readOne').mockResolvedValue({
+			id: 'extension-id',
+			folder: 'version-1',
+		});
+
+		const service = new ExtensionsService({
+			knex: knex.default({ client: MockClient }),
+			schema,
+		});
+
+		const folderUpdate = service.updateOne('extension-id', {
+			meta: { folder: '@acme/chart' },
+		});
+
+		await expect(folderUpdate).rejects.toThrowError(InvalidPayloadError);
+
+		await expect(folderUpdate).rejects.toHaveProperty(
+			'message',
+			oneLine`
+				Invalid payload. Extension folder "@acme/chart"
+				must be one folder name.
+			`,
 		);
 
 		expect(transaction).not.toHaveBeenCalled();
@@ -769,11 +808,11 @@ describe('Services / Extensions / updateOne', () => {
 			schema,
 		});
 
-		const update = service.updateOne('extension-id', {
+		const folderUpdate = service.updateOne('extension-id', {
 			meta: { folder: '@acme/chart' },
 		});
 
-		await expect(update).resolves.toEqual({
+		await expect(folderUpdate).resolves.toEqual({
 			id: 'extension-id',
 			bundle: null,
 			schema: null,
@@ -1485,13 +1524,13 @@ describe('Services / Extensions / updateEntry', () => {
 			schema,
 		});
 
-		const update = service.updateEntry('bundle-id', '../../uploads', {
+		const entryUpdate = service.updateEntry('bundle-id', '../../uploads', {
 			meta: { enabled: false },
 		});
 
-		await expect(update).rejects.toThrowError(InvalidPayloadError);
+		await expect(entryUpdate).rejects.toThrowError(InvalidPayloadError);
 
-		await expect(update).rejects.toHaveProperty(
+		await expect(entryUpdate).rejects.toHaveProperty(
 			'message',
 			oneLine`
 				Invalid payload. Extension folder "../../uploads"

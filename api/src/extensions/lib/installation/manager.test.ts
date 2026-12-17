@@ -53,6 +53,7 @@ vi.mock('../../../logger/index.js', () => {
 import { InstallationManager } from './manager.js';
 
 afterEach(() => {
+	vi.clearAllMocks();
 	vi.restoreAllMocks();
 });
 
@@ -70,7 +71,7 @@ test('uninstall deletes the version folder from the storage location', async () 
 	await new InstallationManager().uninstall('version-id');
 
 	expect(mocks.location).toHaveBeenCalledWith('remote');
-	expect(mocks.list).toHaveBeenCalledWith('extensions/.registry/version-id/');
+	expect(mocks.list).toHaveBeenCalledWith('extensions/.registry/version-id');
 
 	expect(mocks.remove.mock.calls).toEqual([
 		['extensions/.registry/version-id/package.json'],
@@ -78,16 +79,15 @@ test('uninstall deletes the version folder from the storage location', async () 
 	]);
 });
 
-test('uninstall leaves a folder whose name starts with the folder', async () => {
+test('uninstall of a leaves .registry/abc on the storage location', async () => {
 	const deleteDiskFile = vi.fn();
 
-	// A storage disk lists every file whose path starts with the prefix.
+	// An S3 disk with a root lists `.registry/abc` under the prefix
+	// `.registry/a` too, each path led by a `/`.
 	mocks.location.mockReturnValue({
-		list: async function* (prefix: string) {
-			yield* [
-				'extensions/.registry/a/index.js',
-				'extensions/.registry/abc/index.js',
-			].filter((filepath) => filepath.startsWith(prefix));
+		list: async function* () {
+			yield '/extensions/.registry/a/index.js';
+			yield '/extensions/.registry/abc/index.js';
 		},
 		delete: deleteDiskFile,
 	});
@@ -95,7 +95,7 @@ test('uninstall leaves a folder whose name starts with the folder', async () => 
 	await new InstallationManager().uninstall('a');
 
 	expect(deleteDiskFile.mock.calls).toEqual([
-		['extensions/.registry/a/index.js'],
+		['/extensions/.registry/a/index.js'],
 	]);
 });
 

@@ -1,6 +1,7 @@
 // Reads and plants directus_extensions rows, because the routes that
 // write them need rows no HTTP route creates: a registry install needs the
-// marketplace.
+// marketplace. Makes and removes the throwaway folders an uninstall must
+// leave in place.
 //
 //   GET    /                   — this extension's own settings row.
 //   POST   /registry-rows      — plants a registry row for `folder`.
@@ -29,14 +30,14 @@ const THROWAWAY_FOLDER_NAME = /^tmp-[0-9a-f-]+$/;
 export default {
 	id: PACKAGE_NAME,
 	handler(router, { database }) {
-		function answerWith(readRow) {
+		function answerWith(readAnswer) {
 			return async (req, res) => {
 				if (!req.accountability?.admin) {
 					return res.status(403).json({ errors: [{ message: 'admin only' }] });
 				}
 
 				try {
-					return res.json({ data: (await readRow(req)) ?? null });
+					return res.json({ data: (await readAnswer(req)) ?? null });
 				}
 				catch (error) {
 					return res.status(500).json({ errors: [{ message: error.message }] });
@@ -89,7 +90,7 @@ export default {
 		router.post('/folders', answerWith(async (req) => {
 			const folderPath = throwawayFolderPath(req.body.name);
 
-			await mkdir(folderPath);
+			await mkdir(folderPath, { recursive: true });
 			await writeFile(join(folderPath, 'kept'), '');
 
 			return { files: await readdir(folderPath) };
