@@ -296,17 +296,31 @@ export function validateMarketplaceEnabledEnv(): void {
 }
 
 /**
- * Refuse `CORS_ORIGIN=true` (or `1`, cast to a number cors reads as true)
- * beside `CORS_CREDENTIALS=true`: cors then echoes any request's Origin as
- * allowed, and a browser sends the user's session cookie along, so any site
- * reads what the user reads.
+ * Whether cors echoes any request's Origin as allowed for this `origin`: it
+ * matches a string or a RegExp, and reads anything else by its truthiness, in
+ * a list item by item (`CORS_ORIGIN=1` casts to the number 1).
+ */
+function reflectsAnyOrigin(corsOrigin: unknown): boolean {
+	if (Array.isArray(corsOrigin)) {
+		return corsOrigin.some(reflectsAnyOrigin);
+	}
+
+	return typeof corsOrigin !== 'string'
+		&& !(corsOrigin instanceof RegExp)
+		&& Boolean(corsOrigin);
+}
+
+/**
+ * Refuse a `CORS_ORIGIN` cors reflects any Origin on (`true`, `1`) beside
+ * `CORS_CREDENTIALS=true`: a browser sends the user's session cookie along, so
+ * any site reads what the user reads.
  */
 export function validateCorsOriginEnv(): void {
 	const env = useEnv();
 
 	if (
 		env['CORS_ENABLED'] === true
-		&& (env['CORS_ORIGIN'] === true || env['CORS_ORIGIN'] === 1)
+		&& reflectsAnyOrigin(env['CORS_ORIGIN'])
 		&& env['CORS_CREDENTIALS'] === true
 	) {
 		useLogger().error(
