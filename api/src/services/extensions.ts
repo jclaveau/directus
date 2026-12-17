@@ -243,33 +243,42 @@ export class ExtensionsService {
 
 		const updatedMeta = data.meta;
 
-		if ('folder' in updatedMeta) {
+		const placementKeys = ['folder', 'source', 'bundle'] as const;
+
+		if (placementKeys.some((placementKey) => placementKey in updatedMeta)) {
 			const storedMeta = await this.extensionsItemService.readOne(id);
+			const placedMeta = { ...storedMeta, ...updatedMeta };
 
 			// A folder the row already holds, such as `@acme/chart`, adds no path.
-			if (updatedMeta.folder !== storedMeta.folder) {
-				assertPlainExtensionFolderName(updatedMeta.folder);
+			if (placedMeta.folder !== storedMeta.folder) {
+				assertPlainExtensionFolderName(placedMeta.folder);
+			}
 
-				// Two rows on one folder: either uninstall removes the other's files.
-				const [folderHolder] = await this.extensionsItemService.readByQuery({
+			const hasMovedPlacement = placementKeys.some(
+				(placementKey) => placedMeta[placementKey] !== storedMeta[placementKey],
+			);
+
+			// Two rows on one folder: either uninstall removes the other's files.
+			const [folderHolder] = hasMovedPlacement
+				? await this.extensionsItemService.readByQuery({
 					fields: ['id'],
 					filter: {
 						id: { _neq: id },
-						source: { _eq: storedMeta.source },
-						bundle: storedMeta.bundle === null
+						source: { _eq: placedMeta.source },
+						bundle: placedMeta.bundle === null
 							? { _null: true }
-							: { _eq: storedMeta.bundle },
-						folder: { _eq: updatedMeta.folder },
+							: { _eq: placedMeta.bundle },
+						folder: { _eq: placedMeta.folder },
 					},
 					limit: 1,
-				});
+				})
+				: [];
 
-				if (folderHolder) {
-					throw new InvalidPayloadError({
-						reason: `Extension folder ${JSON.stringify(updatedMeta.folder)}`
-							+ ' is already held by another extension',
-					});
-				}
+			if (folderHolder) {
+				throw new InvalidPayloadError({
+					reason: `Extension folder ${JSON.stringify(placedMeta.folder)}`
+						+ ' is already held by another extension',
+				});
 			}
 		}
 
