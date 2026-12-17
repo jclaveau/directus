@@ -76,6 +76,11 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 				otp: GraphQLString,
 			},
 			resolve: async (_, args, { req, res }) => {
+				// 5 A: the login budget, as REST's POST /auth/login/<provider>
+				if (req) {
+					await spendAuthBudget(req, res);
+				}
+
 				const accountability: Accountability = createDefaultAccountability();
 
 				if (req?.ip) accountability.ip = req.ip;
@@ -322,7 +327,12 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 			args: {
 				password: { type: GraphQLString },
 			},
-			resolve: async (_, args) => {
+			resolve: async (_, args, { req, res }) => {
+				// 6 A: the login budget, as REST's POST /users/me/tfa/generate
+				if (req) {
+					await spendAuthBudget(req, res);
+				}
+
 				if (!gql.accountability?.user) return null;
 
 				const service = new TFAService({
@@ -372,7 +382,12 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 			args: {
 				otp: new GraphQLNonNull(GraphQLString),
 			},
-			resolve: async (_, args) => {
+			resolve: async (_, args, { req, res }) => {
+				// 6 A: the login budget, as REST's POST /users/me/tfa/disable
+				if (req) {
+					await spendAuthBudget(req, res);
+				}
+
 				if (!gql.accountability?.user) return null;
 
 				const service = new TFAService({

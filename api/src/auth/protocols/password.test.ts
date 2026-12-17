@@ -2,8 +2,9 @@ import { InvalidCredentialsError } from '@directus/errors';
 import knex from 'knex';
 import { MockClient } from 'knex-mock-client';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import checkAuthRateLimit from '../../middleware/rate-limiter-auth.js';
 import { fetchEmailByAddress } from '../utils/user-emails.js';
-import { PasswordAuthProtocol } from './password.js';
+import { createPasswordAuthRouter, PasswordAuthProtocol } from './password.js';
 
 vi.mock('../../auth.js', () => ({ getAuthProvider: vi.fn() }));
 
@@ -12,6 +13,7 @@ vi.mock('../../services/authentication.js', () => {
 });
 
 vi.mock('../../middleware/respond.js', () => ({ respond: vi.fn() }));
+vi.mock('../../middleware/rate-limiter-auth.js', () => ({ default: vi.fn() }));
 vi.mock('../utils/user-emails.js', () => ({ fetchEmailByAddress: vi.fn() }));
 
 const db = knex.default({ client: MockClient });
@@ -116,4 +118,10 @@ describe('PasswordAuthProtocol', () => {
 			{ purpose: 'login', linkUserId: null },
 		)).rejects.toStrictEqual(new InvalidCredentialsError());
 	});
+});
+
+test('the login spends the auth budget first (5 A)', () => {
+	const loginRoute = createPasswordAuthRouter('email').stack[0]!.route!;
+
+	expect(loginRoute.stack[0]!.handle).toBe(checkAuthRateLimit);
 });

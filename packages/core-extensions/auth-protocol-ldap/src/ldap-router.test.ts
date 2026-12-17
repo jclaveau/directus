@@ -25,7 +25,7 @@ describe('createRouter', () => {
 		const ldapRouter = createLdapProtocol(fakeContext)
 			.createRouter('ldap', 'login')!;
 
-		await expect(ldapRouter.stack[0]!.route!.stack[0]!.handle(
+		await expect(ldapRouter.stack[0]!.route!.stack[1]!.handle(
 			{
 				get: () => undefined,
 				body: { identifier: 'jdoe' },
@@ -40,11 +40,18 @@ describe('createRouter', () => {
 		expect(mockedDeps.login).not.toHaveBeenCalled();
 	});
 
+	test('spends the auth budget before it checks a password (5 A)', () => {
+		expect(createLdapProtocol(fakeContext)
+			.createRouter('ldap', 'login')!
+			.stack[0]!.route!.stack[0]!.handle)
+			.toBe(fakeContext.auth.checkAuthRateLimit);
+	});
+
 	test('answers through the respond handler', () => {
 		const ldapRouter = createLdapProtocol(fakeContext)
 			.createRouter('ldap', 'login')!;
 
-		expect(ldapRouter.stack[0]!.route!.stack[1]!.handle)
+		expect(ldapRouter.stack[0]!.route!.stack[2]!.handle)
 			.toBe(fakeContext.auth.respond);
 	});
 
@@ -65,7 +72,7 @@ describe('createRouter', () => {
 			expires: 900000,
 		});
 
-		await ldapRouter.stack[0]!.route!.stack[0]!.handle(
+		await ldapRouter.stack[0]!.route!.stack[1]!.handle(
 			{
 				get: () => undefined,
 				body: { identifier: 'jdoe', password: 'pw', otp: '123456' },
@@ -120,7 +127,7 @@ describe('createRouter', () => {
 			expires: 900000,
 		});
 
-		await ldapRouter.stack[0]!.route!.stack[0]!.handle(
+		await ldapRouter.stack[0]!.route!.stack[1]!.handle(
 			httpRequest as any,
 			{ locals: {}, cookie: vi.fn() } as any,
 			vi.fn(),
@@ -156,7 +163,7 @@ describe('createRouter', () => {
 			expires: 900000,
 		});
 
-		await ldapRouter.stack[0]!.route!.stack[0]!.handle(
+		await ldapRouter.stack[0]!.route!.stack[1]!.handle(
 			{
 				get: () => undefined,
 				body: { identifier: 'jdoe', password: 'pw', mode: 'cookie' },
@@ -192,7 +199,7 @@ describe('createRouter', () => {
 			expires: 900000,
 		});
 
-		await ldapRouter.stack[0]!.route!.stack[0]!.handle(
+		await ldapRouter.stack[0]!.route!.stack[1]!.handle(
 			{
 				get: () => undefined,
 				body: { identifier: 'jdoe', password: 'pw', mode: 'session' },
@@ -244,7 +251,7 @@ describe('createRouter', () => {
 		vi.mocked(fakeContext.auth.readLinkSessionUser)
 			.mockResolvedValueOnce('session-user');
 
-		await ldapRouter.stack[0]!.route!.stack[0]!.handle(
+		await ldapRouter.stack[0]!.route!.stack[1]!.handle(
 			httpRequest as any,
 			httpResponse as any,
 			nextHandler,
@@ -283,7 +290,7 @@ describe('createRouter', () => {
 		vi.mocked(fakeContext.auth.getAuthProvider)
 			.mockReturnValueOnce({ getIdentity } as any);
 
-		await expect(ldapRouter.stack[0]!.route!.stack[0]!.handle(
+		await expect(ldapRouter.stack[0]!.route!.stack[1]!.handle(
 			{
 				get: () => undefined,
 				body: { identifier: 'jdoe', password: 'wrong' },
@@ -317,7 +324,7 @@ describe('createRouter', () => {
 			expires: 900000,
 		});
 
-		await ldapRouter.stack[0]!.route!.stack[0]!.handle(
+		await ldapRouter.stack[0]!.route!.stack[1]!.handle(
 			{
 				get: () => undefined,
 				body: { identifier: 'jdoe', password: 'pw' },

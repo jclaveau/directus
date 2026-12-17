@@ -1,6 +1,7 @@
 import { useEnv } from '@directus/env';
 import { ErrorCode, HitRateLimitError } from '@directus/errors';
 import type { Request, RequestHandler, Response } from 'express';
+import type { IncomingMessage } from 'node:http';
 import { createRateLimiter } from '../rate-limiter.js';
 import asyncHandler from '../utils/async-handler.js';
 import { getIPFromReq } from '../utils/get-ip-from-req.js';
@@ -18,25 +19,26 @@ export let checkCallbackRateLimit: RequestHandler = checkAuthRateLimit;
 
 /**
  * 7 A: the login budget a route spends where no middleware runs, a GraphQL
- * resolver's; `res` takes the Retry-After header when given
+ * resolver's or a socket login's upgrade request's (#808 1 A); `res` takes
+ * the Retry-After header when given
  *
  * @throws HitRateLimitError past the budget
  */
 export let spendAuthBudget = async (
-	_req: Request,
+	_req: Request | IncomingMessage,
 	_res?: Response,
 ): Promise<void> => {};
 
 const env = useEnv();
 
-// One budget per IP over every sso start and callback, whatever its provider
-// or purpose (#782, CodeQL #102/#103).
+// One budget per IP over every sso start and callback and every password or
+// LDAP login, whatever its provider or purpose (#782, #807, CodeQL #102/#103).
 if (env['RATE_LIMITER_AUTH_ENABLED'] === true) {
 	validateCountEnv(['RATE_LIMITER_AUTH_POINTS', 'RATE_LIMITER_AUTH_DURATION']);
 
 	const authRateLimiter = createRateLimiter('RATE_LIMITER_AUTH');
 
-	spendAuthBudget = async (req: Request, res?: Response) => {
+	spendAuthBudget = async (req: Request | IncomingMessage, res?: Response) => {
 		const requestIp = getIPFromReq(req);
 
 		if (requestIp) {

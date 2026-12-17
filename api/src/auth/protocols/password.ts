@@ -6,6 +6,7 @@ import { Router } from 'express';
 import Joi from 'joi';
 import { performance } from 'node:perf_hooks';
 import { REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../../constants.js';
+import checkAuthRateLimit from '../../middleware/rate-limiter-auth.js';
 import { respond } from '../../middleware/respond.js';
 import { createDefaultAccountability } from '../../permissions/utils/create-default-accountability.js';
 import { AuthenticationService } from '../../services/authentication.js';
@@ -86,6 +87,7 @@ export function createPasswordAuthRouter(provider: string): Router {
 
 	router.post(
 		'/',
+		checkAuthRateLimit,
 		asyncHandler(async (req, res, next) => {
 			const STALL_TIME = env['LOGIN_STALL_TIME'];
 			const timeStart = performance.now();
