@@ -39,7 +39,7 @@ export class ExtensionReadError extends Error {
  * An uninstall removes `.registry/<folder>`, so a folder such as `../uploads`
  * would remove a folder outside it. `\` separates folders on Windows.
  */
-function assertPlainFolderName(folder: unknown) {
+function assertPlainExtensionFolderName(folder: unknown) {
 	if (
 		typeof folder === 'string'
 		&& !/[/\\]/.test(folder)
@@ -152,7 +152,7 @@ export class ExtensionsService {
 			});
 		}
 
-		assertPlainFolderName(settings.folder);
+		assertPlainExtensionFolderName(settings.folder);
 
 		await this.deleteOne(id);
 		await this.extensionsManager.uninstall(settings.folder);
@@ -244,7 +244,7 @@ export class ExtensionsService {
 		const updatedMeta = data.meta;
 
 		if ('folder' in updatedMeta) {
-			assertPlainFolderName(updatedMeta.folder);
+			assertPlainExtensionFolderName(updatedMeta.folder);
 		}
 
 		const heldActionEvents: ActionEventParams[] = [];
@@ -331,7 +331,7 @@ export class ExtensionsService {
 		entryName: string,
 		data: DeepPartial<ApiOutput>,
 	) {
-		assertPlainFolderName(entryName);
+		assertPlainExtensionFolderName(entryName);
 
 		const bundle = await this.readOne(bundleId);
 
