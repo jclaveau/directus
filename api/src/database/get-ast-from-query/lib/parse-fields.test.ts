@@ -565,7 +565,7 @@ test('parse fields with a function over a column name opening a paren', async ()
 	]);
 });
 
-test('parse fields throws on a function with nothing between parens', async () => {
+test('parse fields refuses a function with nothing between parens', async () => {
 	fetchAllowedFieldsMock.mockResolvedValueOnce([]);
 
 	const result = parseFields(
@@ -573,7 +573,8 @@ test('parse fields throws on a function with nothing between parens', async () =
 		{ knex: db, schema: schemaRelational },
 	);
 
-	await expect(result).rejects.toThrowError(
-		new TypeError('Cannot read properties of null (reading \'1\')'),
-	);
+	await expect(result).rejects.toThrowError(expect.objectContaining({
+		code: 'INVALID_QUERY',
+		message: 'Invalid query. Function "count()" names no field.',
+	}));
 });

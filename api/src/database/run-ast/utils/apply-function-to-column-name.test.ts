@@ -13,8 +13,11 @@ test.each([
 	expect(applyFunctionToColumnName(input)).toBe(expected);
 });
 
-test('throws on a function with nothing between parens', () => {
+test('refuses a function with nothing between parens', () => {
 	expect(() => applyFunctionToColumnName('count()')).toThrowError(
-		new TypeError('Cannot read properties of null (reading \'1\')'),
+		expect.objectContaining({
+			code: 'INVALID_QUERY',
+			message: 'Invalid query. Function "count()" names no field.',
+		}),
 	);
 });
