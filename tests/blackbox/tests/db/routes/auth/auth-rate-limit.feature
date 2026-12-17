@@ -292,8 +292,8 @@ Feature: An IP past its login or registration budget is refused
     # CodeQL 22: the twin of POST /users/me/tfa/generate, a stolen session
     # guessing the password
     Given the rows of directus_users:
-      | id    | token     | password              |
-      | <own> | own-<run> | <first-password-hash> |
+      | id              | token               | password              |
+      | <session-owner> | session-owner-<run> | <first-password-hash> |
     When an instance starts with these variables:
       | variable                         | value |
       | RATE_LIMITER_AUTH_ENABLED        | true  |
@@ -301,7 +301,7 @@ Feature: An IP past its login or registration budget is refused
       | RATE_LIMITER_AUTH_BLOCK_DURATION | 45    |
     Then these requests get these responses:
       | request                     | response                          |
-      | as: own-<run>               | code: 200                         |+
+      | as: session-owner-<run>     | code: 200                         |+
       | method: POST                | body:                             |
       | path: /graphql/system       |   errors:                         |
       | payload:                    |     - message: >-                 |
@@ -310,7 +310,7 @@ Feature: An IP past its login or registration budget is refused
       |       users_me_tfa_generate |         code: INVALID_CREDENTIALS |
       |       (password: "guess-1") |                                   |
       |       { secret } }          |                                   |
-      | as: own-<run>               | code: 200                         |+
+      | as: session-owner-<run>     | code: 200                         |+
       | method: POST                | headers:                          |
       | path: /graphql/system       |   retry-after: '45'               |
       | payload:                    | body:                             |
@@ -326,8 +326,8 @@ Feature: An IP past its login or registration budget is refused
     # CodeQL 23: the twin of POST /users/me/tfa/disable, a stolen session
     # guessing the OTP
     Given the rows of directus_users:
-      | id    | token     | tfa_secret       |
-      | <own> | own-<run> | JBSWY3DPEHPK3PXP |
+      | id              | token               | tfa_secret       |
+      | <session-owner> | session-owner-<run> | JBSWY3DPEHPK3PXP |
     When an instance starts with these variables:
       | variable                         | value |
       | RATE_LIMITER_AUTH_ENABLED        | true  |
@@ -335,7 +335,7 @@ Feature: An IP past its login or registration budget is refused
       | RATE_LIMITER_AUTH_BLOCK_DURATION | 45    |
     Then these requests get these responses:
       | request                    | response                        |
-      | as: own-<run>              | code: 200                       |+
+      | as: session-owner-<run>    | code: 200                       |+
       | method: POST               | body:                           |
       | path: /graphql/system      |   errors:                       |
       | payload:                   |     - message: >-               |
@@ -343,7 +343,7 @@ Feature: An IP past its login or registration budget is refused
       |     mutation {             |         "otp" is invalid.       |
       |       users_me_tfa_disable |       extensions:               |
       |       (otp: "000000") }    |         code: INVALID_PAYLOAD   |
-      | as: own-<run>              | code: 200                       |+
+      | as: session-owner-<run>    | code: 200                       |+
       | method: POST               | headers:                        |
       | path: /graphql/system      |   retry-after: '45'             |
       | payload:                   | body:                           |
@@ -356,7 +356,8 @@ Feature: An IP past its login or registration budget is refused
       |                            |         limit: 1                |
 
   Scenario: a socket's email and password auth past the auth budget is refused
-    # 1 A: the twin of POST /auth/login/email on WEBSOCKETS_REST_AUTH public
+    # The twin of POST /auth/login/email on a WEBSOCKETS_REST_AUTH public
+    # socket, which stays open past the budget
     Given the rows of directus_users:
       | id    | password              |
       | <ann> | <first-password-hash> |
@@ -365,7 +366,6 @@ Feature: An IP past its login or registration budget is refused
       | <ann-mail> | <ann> | ann-<run>@example.com | true    | true     |
     When an instance starts with these variables:
       | variable                         | value  |
-      | WEBSOCKETS_ENABLED               | true   |
       | WEBSOCKETS_REST_AUTH             | public |
       | RATE_LIMITER_AUTH_ENABLED        | true   |
       | RATE_LIMITER_AUTH_POINTS         | 1      |

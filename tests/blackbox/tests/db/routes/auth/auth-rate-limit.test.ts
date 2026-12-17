@@ -48,6 +48,7 @@ const RESPONSE_CELL_KEYS = ['code', 'headers', 'body'] as const;
 
 // Long enough for a frame the API answers after a login's password check.
 const FRAME_WAIT_MS = 20_000;
+const FRAME_SETTLE_MS = 500;
 
 // An instance that neither answers its ping nor exits by then is left to the
 // step after, which fails on it.
@@ -276,6 +277,10 @@ describe.each(vendors)('%s', (vendor) => {
 							receivedFrames.push(JSON.parse(frameData.toString()));
 						});
 
+						openSocket.on('close', (code, reason) => {
+							receivedFrames.push({ close: code, reason: reason.toString() });
+						});
+
 						await new Promise((resolve, reject) => {
 							openSocket!.once('open', resolve);
 							openSocket!.once('error', reject);
@@ -292,12 +297,17 @@ describe.each(vendors)('%s', (vendor) => {
 							const deadlineMs = Date.now() + FRAME_WAIT_MS;
 							openSocket.send(JSON.stringify(sentFrame));
 
+							// Every frame a row expects, or the close, ends the wait.
 							while (
 								receivedFrames.length - startIndex < expectedFrames.length
+								&& openSocket.readyState !== WebSocket.CLOSED
 								&& Date.now() < deadlineMs
 							) {
 								await sleep(10);
 							}
+
+							// A frame or a close past the expected ones shows up in the compare
+							await sleep(FRAME_SETTLE_MS);
 
 							expect(receivedFrames.slice(startIndex), sent)
 								.toEqual(expectedFrames);
