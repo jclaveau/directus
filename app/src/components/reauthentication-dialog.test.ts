@@ -190,3 +190,25 @@ test('an account without a password is asked to set one first (13 A)', async () 
 	expect(wrapper.find('.password-request-sent').text()).toBe('If you have'
 		+ ' an account, we\'ve sent you a secure link to reset your password');
 });
+
+test(
+	'an OAuth2 identity, which never proves, offers no login (14 A)',
+	async () => {
+		vi.mocked(api.get).mockResolvedValue({
+			data: {
+				data: {
+					identities: [{ kind: 'discord' }],
+					password: null,
+					primary_email: 'ada@example.com',
+				},
+			},
+		});
+
+		const { wrapper } = await mountDialog();
+
+		expect(wrapper.findAll('.provider-proof')).toStrictEqual([]);
+
+		expect(wrapper.find('.request-password').text())
+			.toBe('Mail me a link to set it');
+	},
+);

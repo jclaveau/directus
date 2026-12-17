@@ -14,7 +14,8 @@ import { verifyJWT } from '../utils/jwt.js';
 import { createSsoAuthRouter } from './sso-auth-router.js';
 import { AddressOnOtherAccountError } from './utils/address-errors.js';
 import {
-	recordDigestReauthentication,
+	readLoginId,
+	recordLoginReauthentication,
 	refuseStaleReauthentication,
 } from './utils/reauthentication.js';
 
@@ -56,7 +57,8 @@ vi.mock('../utils/jwt.js', () => ({ verifyJWT: vi.fn() }));
 vi.mock('./utils/reauthentication.js', async (importOriginal) => {
 	return {
 		...await importOriginal<typeof import('./utils/reauthentication.js')>(),
-		recordDigestReauthentication: vi.fn(),
+		readLoginId: vi.fn(),
+		recordLoginReauthentication: vi.fn(),
 		refuseStaleReauthentication: vi.fn(),
 	};
 });
@@ -444,9 +446,12 @@ describe('the openid link callback', () => {
 });
 
 describe('the openid reauthenticate flow (160 A)', () => {
-	// 5 A: the session's digest, never its token; Secure as the session cookie
-	test('signs the session it proves in its cookie', async () => {
+	// 5 A, 6 A: the session's login, never its token, so a refresh before the
+	// callback keeps the proof; Secure as the session cookie
+	test('signs the login of the session it proves in its cookie', async () => {
 		mockEnv['SESSION_COOKIE_SECURE'] = true;
+		vi.mocked(getDatabase).mockReturnValue('database' as any);
+		vi.mocked(readLoginId).mockResolvedValueOnce('login-1');
 		const generateAuthUrl = vi.fn(() => 'https://idp.example.com/authorize');
 
 		// as: the route reads the two code-flow methods only
@@ -483,12 +488,14 @@ describe('the openid reauthenticate flow (160 A)', () => {
 			verifier: 'verifier',
 			prompt: false,
 			linkUserId: 'user-1',
-			sessionDigest:
-				'84097828fc31a8c8d29210df48901a85de7fd013f686b17be77d1be29cb7a98b',
+			loginId: 'login-1',
 			iat: expect.any(Number),
 			exp: expect.any(Number),
 			iss: 'directus',
 		});
+
+		expect(vi.mocked(readLoginId).mock.calls)
+			.toStrictEqual([['database', 'session-1', 'user-1']]);
 
 		expect(generateAuthUrl)
 			.toHaveBeenCalledWith('verifier', false, 'reauthenticate');
@@ -515,8 +522,7 @@ describe('the openid reauthenticate flow (160 A)', () => {
 			redirect: 'http://localhost:8055/admin/users/me',
 			prompt: false,
 			linkUserId: 'user-1',
-			sessionDigest:
-				'84097828fc31a8c8d29210df48901a85de7fd013f686b17be77d1be29cb7a98b',
+			loginId: 'login-1',
 		});
 
 		const getIdentity = vi.fn(async () => ({ id: 'identity-1' }));
@@ -548,13 +554,8 @@ describe('the openid reauthenticate flow (160 A)', () => {
 			{ purpose: 'reauthenticate', linkUserId: 'user-1' },
 		);
 
-		expect(vi.mocked(recordDigestReauthentication).mock.calls).toStrictEqual([
-			[
-				'database',
-				'84097828fc31a8c8d29210df48901a85de7fd013f686b17be77d1be29cb7a98b',
-				'user-1',
-			],
-		]);
+		expect(vi.mocked(recordLoginReauthentication).mock.calls)
+			.toStrictEqual([['database', 'login-1', 'user-1']]);
 
 		expect(res.redirect).toHaveBeenCalledWith(
 			'http://localhost:8055/admin/users/me',
@@ -569,8 +570,7 @@ describe('the openid reauthenticate flow (160 A)', () => {
 			redirect: 'http://localhost:8055/admin/users/me',
 			prompt: false,
 			linkUserId: 'user-1',
-			sessionDigest:
-				'84097828fc31a8c8d29210df48901a85de7fd013f686b17be77d1be29cb7a98b',
+			loginId: 'login-1',
 		});
 
 		// as: the route reads getIdentity only
@@ -598,7 +598,7 @@ describe('the openid reauthenticate flow (160 A)', () => {
 				vi.fn(),
 			);
 
-		expect(recordDigestReauthentication).not.toHaveBeenCalled();
+		expect(recordLoginReauthentication).not.toHaveBeenCalled();
 
 		expect(res.redirect).toHaveBeenCalledWith(
 			'http://localhost:8055/admin/users/me?reason=INVALID_CREDENTIALS',
@@ -637,7 +637,7 @@ describe('the openid reauthenticate flow (160 A)', () => {
 
 		expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
 		expect(getIdentity).not.toHaveBeenCalled();
-		expect(recordDigestReauthentication).not.toHaveBeenCalled();
+		expect(recordLoginReauthentication).not.toHaveBeenCalled();
 	});
 });
 

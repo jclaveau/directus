@@ -21,6 +21,7 @@ const SSO_SUBJECTS = [
 	'joy-oauth',
 	'kit-openid',
 	'max-oauth',
+	'nia-openid',
 ];
 
 // The prompt a link and a reauthenticate ask over (22 A, 14 A)

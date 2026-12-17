@@ -5,8 +5,9 @@ import { MockClient, createTracker } from 'knex-mock-client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
 	readReauthenticationExpiry,
+	readLoginId,
 	readReauthenticationTtl,
-	recordDigestReauthentication,
+	recordLoginReauthentication,
 	recordReauthentication,
 	refuseStaleReauthentication,
 } from './reauthentication.js';
@@ -41,12 +42,16 @@ describe('refuseStaleReauthentication', () => {
 			session: 'ada-session',
 		} as never, ['ada'])).resolves.toBeUndefined();
 
+		// 6 A: any session of its login holds the proof
 		expect(tracker.history.select).toMatchObject([
 			{
 				sql: oneLine`
-					select "token" from "directus_sessions"
-					where "token" = ? and "user" = ? and "expires" >= ?
-					and "last_reauthentication" >= ? limit ?
+					select "session"."token" from "directus_sessions" as "session"
+					inner join "directus_sessions" as "proof"
+					on "proof"."login_id" = "session"."login_id"
+					where "session"."token" = ? and "session"."user" = ?
+					and "session"."expires" >= ?
+					and "proof"."last_reauthentication" >= ? limit ?
 				`,
 				bindings: [
 					'ada-session',
@@ -115,12 +120,18 @@ describe('readReauthenticationExpiry (230 A)', () => {
 			session: 'ada-session',
 		} as never)).resolves.toBe(240_000);
 
+		// 6 A: the latest proof of any session of its login
 		expect(tracker.history.select).toMatchObject([
 			{
 				sql: oneLine`
-					select "last_reauthentication" from "directus_sessions"
-					where "token" = ? and "user" = ? and "expires" >= ?
-					and "last_reauthentication" >= ? limit ?
+					select "proof"."last_reauthentication"
+					from "directus_sessions" as "session"
+					inner join "directus_sessions" as "proof"
+					on "proof"."login_id" = "session"."login_id"
+					where "session"."token" = ? and "session"."user" = ?
+					and "session"."expires" >= ?
+					and "proof"."last_reauthentication" >= ?
+					order by "proof"."last_reauthentication" desc limit ?
 				`,
 				bindings: [
 					'ada-session',
@@ -169,9 +180,36 @@ describe('readReauthenticationExpiry (230 A)', () => {
 	});
 });
 
+describe('readLoginId (6 A)', () => {
+	test('reads the login of the live session of the user', async () => {
+		tracker.on.select('directus_sessions').response({ login_id: 'ada-login' });
+
+		await expect(readLoginId(db, 'ada-session', 'ada'))
+			.resolves.toBe('ada-login');
+
+		expect(tracker.history.select).toMatchObject([
+			{
+				sql: oneLine`
+					select "login_id" from "directus_sessions"
+					where "token" = ? and "user" = ? and "expires" >= ? limit ?
+				`,
+				bindings: ['ada-session', 'ada', new Date(1_764_460_800_000), 1],
+			},
+		]);
+	});
+
+	test('gives undefined for a session that is not live for the user', async () => {
+		tracker.on.select('directus_sessions').response(undefined);
+
+		await expect(readLoginId(db, 'bob-session', 'ada'))
+			.resolves.toBeUndefined();
+	});
+});
+
 describe('recordReauthentication', () => {
-	test('writes now on the live session of the user', async () => {
-		tracker.on.update('directus_sessions').response(1);
+	test('writes now on every live session of its login (6 A)', async () => {
+		tracker.on.select('directus_sessions').response({ login_id: 'ada-login' });
+		tracker.on.update('directus_sessions').response(2);
 
 		await expect(recordReauthentication(db, 'ada-session', 'ada'))
 			.resolves.toBeUndefined();
@@ -180,11 +218,11 @@ describe('recordReauthentication', () => {
 			{
 				sql: oneLine`
 					update "directus_sessions" set "last_reauthentication" = ?
-					where "token" = ? and "user" = ? and "expires" >= ?
+					where "login_id" = ? and "user" = ? and "expires" >= ?
 				`,
 				bindings: [
 					new Date(1_764_460_800_000),
-					'ada-session',
+					'ada-login',
 					'ada',
 					new Date(1_764_460_800_000),
 				],
@@ -193,51 +231,41 @@ describe('recordReauthentication', () => {
 	});
 
 	test('refuses a session that is not the user\'s live one', async () => {
-		tracker.on.update('directus_sessions').response(0);
+		tracker.on.select('directus_sessions').response(undefined);
 
 		await expect(recordReauthentication(db, 'bob-session', 'ada'))
 			.rejects.toStrictEqual(new ReauthenticationRequiredError());
+
+		expect(tracker.history.update).toEqual([]);
 	});
 
 	test('refuses a request with no session', async () => {
 		await expect(recordReauthentication(db, undefined, 'ada'))
 			.rejects.toStrictEqual(new ReauthenticationRequiredError());
 
+		expect(tracker.history.select).toEqual([]);
 		expect(tracker.history.update).toEqual([]);
 	});
 });
 
-// 5 A: an SSO proof's cookie names its session by digest, never by token
-describe('recordDigestReauthentication (5 A)', () => {
-	test('writes now on the live session the digest names', async () => {
-		tracker.on.select('directus_sessions').response([
-			{ token: 'bob-session' },
-			{ token: 'ada-session' },
-		]);
+// 6 A: an SSO proof's cookie names its session by its login, which a refresh
+// between the start and the callback keeps
+describe('recordLoginReauthentication (6 A)', () => {
+	test('writes now on every live session of the login', async () => {
+		tracker.on.update('directus_sessions').response(2);
 
-		tracker.on.update('directus_sessions').response(1);
-
-		await expect(recordDigestReauthentication(
-			db,
-			'ca0395ac494fa26e9f953c426b422a579c281af2f0f9a62044233e28fc21125a',
-			'ada',
-		)).resolves.toBeUndefined();
-
-		expect(tracker.history.select).toMatchObject([
-			{
-				sql: oneLine`
-					select "token" from "directus_sessions"
-					where "user" = ? and "expires" >= ?
-				`,
-				bindings: ['ada', new Date(1_764_460_800_000)],
-			},
-		]);
+		await expect(recordLoginReauthentication(db, 'ada-login', 'ada'))
+			.resolves.toBeUndefined();
 
 		expect(tracker.history.update).toMatchObject([
 			{
+				sql: oneLine`
+					update "directus_sessions" set "last_reauthentication" = ?
+					where "login_id" = ? and "user" = ? and "expires" >= ?
+				`,
 				bindings: [
 					new Date(1_764_460_800_000),
-					'ada-session',
+					'ada-login',
 					'ada',
 					new Date(1_764_460_800_000),
 				],
@@ -245,14 +273,16 @@ describe('recordDigestReauthentication (5 A)', () => {
 		]);
 	});
 
-	test('refuses a digest naming no live session of the user', async () => {
-		tracker.on.select('directus_sessions').response([{ token: 'bob-session' }]);
+	test('refuses a login with no live session of the user', async () => {
+		tracker.on.update('directus_sessions').response(0);
 
-		await expect(recordDigestReauthentication(
-			db,
-			'ca0395ac494fa26e9f953c426b422a579c281af2f0f9a62044233e28fc21125a',
-			'ada',
-		)).rejects.toStrictEqual(new ReauthenticationRequiredError());
+		await expect(recordLoginReauthentication(db, 'bob-login', 'ada'))
+			.rejects.toStrictEqual(new ReauthenticationRequiredError());
+	});
+
+	test('refuses a flow naming no login', async () => {
+		await expect(recordLoginReauthentication(db, undefined, 'ada'))
+			.rejects.toStrictEqual(new ReauthenticationRequiredError());
 
 		expect(tracker.history.update).toEqual([]);
 	});

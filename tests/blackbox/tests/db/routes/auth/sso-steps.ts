@@ -49,6 +49,7 @@ type RequestCell = {
 	query?: Record<string, string>;
 	payload?: unknown;
 	remember?: string;
+	remember_session?: string;
 };
 
 const FLOW_PURPOSES = ['login', 'register', 'link', 'reauthenticate'] as const;
@@ -75,6 +76,7 @@ const REQUEST_CELL_KEYS = [
 	'query',
 	'payload',
 	'remember',
+	'remember_session',
 ] as const satisfies readonly (keyof RequestCell)[];
 
 const RESPONSE_CELL_KEYS = ['code', 'headers', 'body'] as const;
@@ -124,10 +126,11 @@ const REGISTRATION_FIELDS = [
  * walks it from `/users/me/identities/<provider>`, a `reauthenticate:
  * <provider>` from `/auth/reauthenticate/<provider>`, `session` sent as the
  * refresh-token cookie; a start refused before the provider is the row's
- * response. `remember_session: name` keeps a flow's refresh token,
- * `remember_proof: name` the `proof` proof of its error, and a request's
- * `remember: name` the id of the item it answers; `<public_url>` stands for
- * the instance's PUBLIC_URL, `<user_login_url>` for its USER_LOGIN_URL.
+ * response. `remember_session: name` keeps a flow's or a request's refresh
+ * token, `remember_proof: name` the `proof` proof of its error, and a
+ * request's `remember: name` the id of the item it answers; `<public_url>`
+ * stands for the instance's PUBLIC_URL, `<user_login_url>` for its
+ * USER_LOGIN_URL.
  * A flow's `redirect` is the start's `?redirect=`, `before_callback` a request
  * as the admin sent once the provider answered, `flow_cookie` the value the
  * callback sends as the flow cookie in place of the signed one (`''` sends
@@ -450,6 +453,13 @@ async function sendBeforeCallback(
 			+ ` ${JSON.stringify(beforeCallback.body)}`,
 		);
 	}
+
+	if (requestCell.remember_session) {
+		ssoInstance.keysByName[requestCell.remember_session] = rememberedText(
+			requestCell.remember_session,
+			beforeCallback.body.data.refresh_token,
+		);
+	}
 }
 
 function sendRequest(
@@ -528,9 +538,7 @@ async function sendRows(
 				'sso-steps.ts',
 			));
 
-		const rememberedName = isFlowCell
-			? (requestCell as LoginCell).remember_session
-			: undefined;
+		const rememberedName = requestCell.remember_session;
 
 		if (rememberedName) {
 			ssoInstance.keysByName[rememberedName] = rememberedText(

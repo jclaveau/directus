@@ -33,6 +33,13 @@ const state = vi.hoisted(() => {
 	};
 });
 
+vi.mock('node:crypto', async (importOriginal) => {
+	return {
+		...await importOriginal<typeof import('node:crypto')>(),
+		randomUUID: () => '6a6a6a6a-0000-4000-8000-000000000001',
+	};
+});
+
 vi.mock('argon2', () => {
 	return {
 		default: { verify: async () => state.passwordMatches },
@@ -338,12 +345,19 @@ describe('a login opening its session', () => {
 		]]);
 
 		expect(tracker.history.insert).toMatchObject([{
+			// 6 A: a login opens the login its refreshed sessions keep
 			sql: oneLine`
-				insert into "directus_sessions" ("expires", "identity", "ip", "origin",
-				"token", "user", "user_agent") values (?, ?, DEFAULT, DEFAULT, ?, ?,
-				DEFAULT)
+				insert into "directus_sessions" ("expires", "identity", "ip",
+				"login_id", "origin", "token", "user", "user_agent") values (?, ?,
+				DEFAULT, ?, DEFAULT, ?, ?, DEFAULT)
 			`,
-			bindings: [expect.any(Date), null, expect.any(String), 'u-1'],
+			bindings: [
+				expect.any(Date),
+				null,
+				'6a6a6a6a-0000-4000-8000-000000000001',
+				expect.any(String),
+				'u-1',
+			],
 		}]);
 	});
 
@@ -365,6 +379,7 @@ describe('a login opening its session', () => {
 			bindings: [
 				expect.any(Date),
 				'identity-7',
+				'6a6a6a6a-0000-4000-8000-000000000001',
 				expect.any(String),
 				'u-1',
 			],
@@ -545,6 +560,41 @@ describe('a refresh calling the provider of the session identity', () => {
 			{
 				sql: expect.stringContaining('"last_reauthentication"'),
 				bindings: expect.arrayContaining(['2026-12-08T10:00:00.000Z']),
+			},
+		]);
+	});
+
+	it(oneLine`
+		carries the session's login onto the rotated session (6 A)
+	`, async () => {
+		tracker.on.select('directus_sessions').response({
+			session_expires: null,
+			session_next_token: null,
+			session_last_reauthentication: null,
+			session_login_id: 'ada-login',
+			user_id: 'u-1',
+			user_status: 'active',
+			user_role: 'role-1',
+			identity_id: null,
+			identity_kind: null,
+			share_id: null,
+			share_start: null,
+			share_end: null,
+		});
+
+		tracker.on.update('directus_sessions').response([{ next_token: 'n' }]);
+		tracker.on.insert('directus_sessions').response([1]);
+
+		await new AuthenticationService({ knex: db, schema })
+			.refresh('refresh-token', { session: true });
+
+		expect(tracker.history.select[0]!.sql)
+			.toContain('"s"."login_id" as "session_login_id"');
+
+		expect(tracker.history.insert).toMatchObject([
+			{
+				sql: expect.stringContaining('"login_id"'),
+				bindings: expect.arrayContaining(['ada-login']),
 			},
 		]);
 	});

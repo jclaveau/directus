@@ -22,6 +22,9 @@ Feature: A link adds an identity to a logged-in account that proved its user
     with, where a link and a reauthenticate ask `prompt=login` (22 A, 14 A).
   - An address is on one account only: a link proving one another account
     verified is refused, naming how that account logs in (180.1 A).
+  - A proof survives a refresh of its session between its start and its
+    callback: the refreshed token keeps the login it came from (6 A). A
+    `before_callback` row's `remember_session` keeps the refreshed token.
   - Any other row is a request as the admin.
 
   Scenario: an active account links an OAuth2 identity once it proved its user
@@ -246,3 +249,26 @@ Feature: A link adds an identity to a logged-in account that proved its user
       |   sub: max-openid             |   - message: Confirm it is you again first. |
       |                               |     extensions:                             |
       |                               |       code: REAUTHENTICATION_REQUIRED       |
+
+  Scenario: a session refreshed during the proof keeps it for a link (6 A)
+    Then these requests get these responses:
+      | request                                  | response  |
+      | register: mockopenid                     | code: 200 |+
+      | profile:                                 |           |
+      |   sub: nia-openid                        |           |
+      | remember_session: nia_session            |           |
+      | reauthenticate: mockopenid               | code: 204 |+
+      | session: <nia_session>                   |           |
+      | profile:                                 |           |
+      |   sub: nia-openid                        |           |
+      | before_callback:                         |           |
+      |   method: POST                           |           |
+      |   path: /auth/refresh                    |           |
+      |   payload:                               |           |
+      |     refresh_token: <nia_session>         |           |
+      |     mode: json                           |           |
+      |   remember_session: nia_refreshed        |           |
+      | link: mockoauth                          | code: 200 |+
+      | session: <nia_refreshed>                 |           |
+      | profile:                                 |           |
+      |   sub: nia-oauth                         |           |
