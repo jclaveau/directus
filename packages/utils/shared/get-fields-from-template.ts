@@ -18,7 +18,6 @@ export function getFieldsFromTemplate(template?: string | null): string[] {
 				break;
 			}
 
-
 			fields.push(templateLine.slice(openIndex, closeIndex + 2));
 			openIndex = templateLine.indexOf('{{', closeIndex + 2);
 		}
