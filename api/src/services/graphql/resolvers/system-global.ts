@@ -406,7 +406,12 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 			resolve: async (_, args) => {
 				assertHashWithinInstanceCosts(args['hash']);
 
-				return await argon2.verify(args['hash'], args['string']);
+				try {
+					return await argon2.verify(args['hash'], args['string']);
+				}
+				catch {
+					throw new InvalidPayloadError({ reason: `Invalid "hash" or "string"` });
+				}
 			},
 		},
 		utils_sort: {
