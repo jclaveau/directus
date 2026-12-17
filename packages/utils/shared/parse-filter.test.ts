@@ -1,6 +1,6 @@
 import type { Filter, Policy, User } from '@directus/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseFilter } from './parse-filter.js';
+import { InvalidDateAdjustmentError, parseFilter } from './parse-filter.js';
 
 describe('#parseFilter', () => {
 	beforeEach(() => {
@@ -674,11 +674,19 @@ describe('#parseFilter', () => {
 	it.each([
 		['$NOW()', new Date('2021-09-23T21:11:45.992Z')],
 		['$NOW()(-1 day)', new Date('2021-09-22T21:11:45.992Z')],
-		['$NOW((-1 day)', undefined],
 	])('reads the adjustment of %j as %j', (now, adjusted) => {
 		expect(parseFilter({ date: { _eq: now } }, null)).toStrictEqual({
 			date: { _eq: adjusted },
 		});
+	});
+
+	it.each([
+		['$NOW((-1 day)', '"$NOW((-1 day)" holds no date adjustment'],
+		['$NOW(-1 dya)', '"$NOW(-1 dya)" holds no date adjustment'],
+	])('refuses %j with %j', (now, message) => {
+		expect(() => parseFilter({ date: { _eq: now } }, null)).toThrowError(
+			new InvalidDateAdjustmentError(message),
+		);
 	});
 
 	it('reads no adjustment of `$NOW)` then 100k opening parens', () => {

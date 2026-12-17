@@ -1,7 +1,11 @@
 import { useEnv } from '@directus/env';
 import { InvalidQueryError } from '@directus/errors';
 import type { Accountability, Aggregate, Query, SchemaOverview } from '@directus/types';
-import { parseFilter, parseJSON } from '@directus/utils';
+import {
+	InvalidDateAdjustmentError,
+	parseFilter,
+	parseJSON,
+} from '@directus/utils';
 import getDatabase from '../database/index.js';
 import { useLogger } from '../logger/index.js';
 import { fetchPolicies } from '../permissions/lib/fetch-policies.js';
@@ -205,7 +209,12 @@ async function sanitizeFilter(rawFilter: any, schema: SchemaOverview, accountabi
 		}
 
 		return parseFilter(filters, accountability, filterContext);
-	} catch {
+	}
+	catch (error) {
+		if (error instanceof InvalidDateAdjustmentError) {
+			throw new InvalidQueryError({ reason: error.message });
+		}
+
 		throw new InvalidQueryError({ reason: 'Invalid filter object' });
 	}
 }
