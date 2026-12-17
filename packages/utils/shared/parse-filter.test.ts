@@ -689,6 +689,13 @@ describe('#parseFilter', () => {
 		);
 	});
 
+	it('names its date adjustment error for the logs', () => {
+		expect(() => parseFilter({ date: { _eq: '$NOW(-1 dya)' } }, null))
+			.toThrowError(expect.objectContaining({
+				name: 'InvalidDateAdjustmentError',
+			}));
+	});
+
 	it('reads no adjustment of `$NOW)` then 100k opening parens', () => {
 		const now = `$NOW)${'('.repeat(100_000)}`;
 

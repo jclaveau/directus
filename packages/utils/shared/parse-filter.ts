@@ -22,7 +22,9 @@ type BasicAccountability = Pick<Accountability, 'user' | 'role' | 'roles'>;
  * A `$NOW(…)` whose adjustment `adjustDate` cannot read. The api answers it as
  * an InvalidQueryError: this package does not depend on `@directus/errors`.
  */
-export class InvalidDateAdjustmentError extends Error {}
+export class InvalidDateAdjustmentError extends Error {
+	override name = 'InvalidDateAdjustmentError';
+}
 
 export function parseFilter(
 	filter: Filter | null,
