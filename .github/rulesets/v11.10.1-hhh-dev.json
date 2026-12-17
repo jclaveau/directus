@@ -1,0 +1,40 @@
+{
+	"name": "v11.10.1-hhh-dev required checks",
+	"target": "branch",
+	"enforcement": "active",
+	"conditions": {
+		"ref_name": {
+			"include": ["refs/heads/v11.10.1-hhh-dev"],
+			"exclude": []
+		}
+	},
+	"bypass_actors": [
+		{
+			"actor_id": 5,
+			"actor_type": "RepositoryRole",
+			"bypass_mode": "always"
+		}
+	],
+	"rules": [
+		{
+			"type": "required_status_checks",
+			"parameters": {
+				"strict_required_status_checks_policy": false,
+				"do_not_enforce_on_create": false,
+				"required_status_checks": [
+					{ "context": "Lint" },
+					{ "context": "Format" },
+					{ "context": "Stylelint" },
+					{ "context": "Unit Tests (api)" },
+					{ "context": "Unit Tests (app)" },
+					{ "context": "Unit Tests (rest)" },
+					{ "context": "Style (changes)" },
+					{ "context": "Admin smoke" },
+					{ "context": "Analyze (javascript)" },
+					{ "context": "Blackbox gate" },
+					{ "context": "codecov/patch" }
+				]
+			}
+		}
+	]
+}
