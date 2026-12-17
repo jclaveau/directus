@@ -683,6 +683,10 @@ describe('#parseFilter', () => {
 	it.each([
 		['$NOW((-1 day)', '"$NOW((-1 day)" holds no date adjustment'],
 		['$NOW(-1 dya)', '"$NOW(-1 dya)" holds no date adjustment'],
+		[
+			'$NOW(99999999 years)',
+			'"$NOW(99999999 years)" holds no date adjustment',
+		],
 	])('refuses %j with %j', (now, message) => {
 		expect(() => parseFilter({ date: { _eq: now } }, null)).toThrowError(
 			new InvalidDateAdjustmentError(message),

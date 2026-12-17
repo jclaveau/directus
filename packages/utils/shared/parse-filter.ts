@@ -158,7 +158,7 @@ function parseDynamicVariable(value: any, accountability: BasicAccountability | 
 			if (!adjustment) return new Date();
 			const adjustedDate = adjustDate(new Date(), adjustment);
 
-			if (!adjustedDate) {
+			if (!adjustedDate || Number.isNaN(adjustedDate.getTime())) {
 				throw new InvalidDateAdjustmentError(
 					`${JSON.stringify(value)} holds no date adjustment`,
 				);
