@@ -11,6 +11,7 @@ const COST_PARAMETERS = [
  * Refuses a caller's hash whose argon2 parameters ask more time, threads or
  * memory than a hash of this instance: argon2.verify spends whatever the hash
  * asks. A hash it cannot read is left to argon2.verify, which refuses it.
+ * Its output and salt lengths are bounded by the request body size only.
  */
 export function assertHashWithinInstanceCosts(callerHash: unknown): void {
 	if (typeof callerHash !== 'string') {
