@@ -210,9 +210,9 @@ async function sanitizeFilter(rawFilter: any, schema: SchemaOverview, accountabi
 
 		return parseFilter(filters, accountability, filterContext);
 	}
-	catch (error) {
-		if (error instanceof InvalidDateAdjustmentError) {
-			throw new InvalidQueryError({ reason: error.message });
+	catch (filterParseError) {
+		if (filterParseError instanceof InvalidDateAdjustmentError) {
+			throw new InvalidQueryError({ reason: filterParseError.message });
 		}
 
 		throw new InvalidQueryError({ reason: 'Invalid filter object' });

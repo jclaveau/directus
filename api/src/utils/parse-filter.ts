@@ -1,8 +1,8 @@
 import { InvalidQueryError } from '@directus/errors';
 import {
 	InvalidDateAdjustmentError,
-	parseFilter as parseStoredFilter,
-	parsePreset as parseStoredPreset,
+	parseFilter,
+	parsePreset,
 } from '@directus/utils';
 
 /**
@@ -10,27 +10,29 @@ import {
  * $NOW adjustment it cannot read is refused as a 400, as the same $NOW in a
  * request filter is in sanitizeQuery.
  */
-function refuseDateAdjustment<Parsed>(parseStored: () => Parsed): Parsed {
+function refuseUnreadableDateAdjustment<Parsed>(
+	parseStored: () => Parsed,
+): Parsed {
 	try {
 		return parseStored();
 	}
-	catch (error) {
-		if (error instanceof InvalidDateAdjustmentError) {
-			throw new InvalidQueryError({ reason: error.message });
+	catch (parseError) {
+		if (parseError instanceof InvalidDateAdjustmentError) {
+			throw new InvalidQueryError({ reason: parseError.message });
 		}
 
-		throw error;
+		throw parseError;
 	}
 }
 
-export function parseFilter(
-	...parseArguments: Parameters<typeof parseStoredFilter>
+export function parseStoredFilter(
+	...parseArguments: Parameters<typeof parseFilter>
 ) {
-	return refuseDateAdjustment(() => parseStoredFilter(...parseArguments));
+	return refuseUnreadableDateAdjustment(() => parseFilter(...parseArguments));
 }
 
-export function parsePreset(
-	...parseArguments: Parameters<typeof parseStoredPreset>
+export function parseStoredPreset(
+	...parseArguments: Parameters<typeof parsePreset>
 ) {
-	return refuseDateAdjustment(() => parseStoredPreset(...parseArguments));
+	return refuseUnreadableDateAdjustment(() => parsePreset(...parseArguments));
 }
