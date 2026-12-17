@@ -13,8 +13,15 @@ Settled by jean 2026-12-16 ("1A 2A 3A"): do NOT re-offer the payload-key or Plan
 - Planner (#864): one `Accept-Language` set on the SDK client from `profileStore.language` (`apps/quasar/src/modules/profile/profile.store.ts:124`: picked language, else `getLocale()`). SSO redirects send no SDK call, so they carry the browser's own header.
 - Mails with no triggering request (admin invitation) use the saved language.
 - Notification/export/share/comment mails stay English until asked.
+- 3 A (2026-12-16): a custom `EMAIL_TEMPLATES_PATH` template with no French copy
+  sends the whole mail in en, subject included; a custom `base.liquid` alone still
+  lays out French mails.
+- 4 A (2026-12-16): a malformed `Accept-Language` q-value (`fr;q=abc`) is skipped,
+  the mail still goes, and a warning logs `Accept-Language "fr;q=abc" has a
+  malformed q-value`; never a 400.
+- `*` counts as no preference; invites' language is oos (#778 point 2).
 
 **Why:** every mail went out in English whatever the browser language.
 **How to apply:** a new mail the fork sends needs an `en` and `fr` text and goes through the same language pick.
 
-Open (asked, unanswered): password-reset link points to the admin app; students must never reach it. Audit of every mail link built by the fork was in progress.
+The admin-link question is settled in [[project_directus_mail_links_front_decision]].

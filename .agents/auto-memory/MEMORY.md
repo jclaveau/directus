@@ -20,7 +20,7 @@ line appended below.
 - [New bb files are Gherkin](feedback_directus_blackbox_gherkin_standard.md) — `.feature` + step `.test.ts`
 - [Every PR stays non-oos](feedback_directus_non_oos_scope_every_pr.md) — SAML #777, LDAP #619, flows #651, shares #657, uploads #709, Redis cluster #646, non-PG #610 → filed in their issue, never built
 
-## settled (47) — per-PR accepted exceptions; read before reviewing that PR
+## settled (48) — per-PR accepted exceptions; read before reviewing that PR
 `.agents/auto-memory/index/settled.md`
 
 - [PR #607 accepted exceptions](project_directus_pr607_accepted_exceptions.md) — context.transaction on mutation filters; non-PG → #610
@@ -63,9 +63,10 @@ line appended below.
 - [knex-mock matches raw SQL](reference_directus_knex_mock_sql_matching.md) — register the narrower handler first
 - [useEnv mock needs vi.hoisted](reference_directus_useenv_mock_hoisted.md) — automock evals the real module first
 
-## api (55) — Directus core internals, env, errors, migrations, DB
+## api (57) — Directus core internals, env, errors, migrations, DB
 `.agents/auto-memory/index/api.md`
 
+- [Never send users to /admin](feedback_directus_never_send_users_to_admin.md) — no mail link, redirect or mail image to `/admin/...`; API or front only; test pages via an extension
 - [IMPORTANT: default = raw SQL behaviour](feedback_directus_default_matches_dbms.md) — service queries/mutations behave like the equivalent raw SQL by default; stricter = opt-in option
 - [A bad env var fails the boot](feedback_directus_bad_env_var_fails_boot.md) — exit before listen naming the var; never fall back
 - [Env TYPE_MAP coverage](project_directus_env_type_map.md) — register every env var you touch

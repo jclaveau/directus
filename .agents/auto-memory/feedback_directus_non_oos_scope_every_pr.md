@@ -17,6 +17,7 @@ Out of scope:
 - file uploads (#709)
 - Redis cluster (#646)
 - non-PG dialects (#610)
+- SSO with AUTH_*_REQUIRE_VERIFIED_EMAIL off (#798): a consumer MUST turn it on
 
 Their files, and their part of any finding that spans every protocol, go into the
 issue that gathers them as a numbered point. Edit that issue's body and put the

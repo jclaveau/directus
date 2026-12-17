@@ -2,6 +2,8 @@
 
 Full hooks for this area. The routing keys live in `../MEMORY.md`.
 
+- [Mail links off /admin decision](../project_directus_mail_links_front_decision.md) — 2026-12-16: 1 A one env var per front page, 2 A unset fails boot unless USER_URLS_FALL_BACK_TO_ADMIN (off), 3 A drop /admin/verify-email page, test extension pages
+- [Never send users to /admin](../feedback_directus_never_send_users_to_admin.md) — jean 2026-12-16: no mail link, no redirect, no mail image to `/admin/...` (API/back-office split, Api is SERVE_APP=false); test pages from a test/example extension
 - [Mail language decision](../project_directus_mail_language_decision.md) — settled 2026-12-16: Accept-Language > user.language > en; fork ships en+fr templates/subjects; Planner sets the header from profileStore.language
 - [/users/me swallows a refused field](../reference_directus_users_me_swallows_forbidden.md) — 200 {data:{id}} when any requested field is unreadable; looks like a wiped profile (Planner f7bb839b user_info)
 - [Mail branding comes from the settings row](../project_directus_mail_branding_defaults.md) — name/logo/color not env; a code fallback behind a NOT NULL seed default never fires; Scalabus defaults (222 A/223 B)
