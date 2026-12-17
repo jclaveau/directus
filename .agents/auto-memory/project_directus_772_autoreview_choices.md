@@ -32,6 +32,10 @@ https://github.com/jclaveau/directus/pull/772#issuecomment-7768266874 (Rules 1-1
 - 5 A — the flow cookie stops carrying the raw session token; Secure flag.
 - 6 A — the proof survives a refresh mid round trip; key = a stable session id
   carried through rotation (not a token hash, which a refresh changes) — proposed.
+  Ruled 2026-12-17 "6 A": the column is `directus_sessions.login_id`, copied on
+  every refresh; the proof is looked up by it.
+- 14 A (2026-12-17) — the "Confirm it is you" dialog drops oauth2 providers
+  (they always end 403 after 4 A); 13 A's "set a password first" is the proof left.
 - 7 A — GraphQL users_register_verify spends the auth budget, as REST.
 - 8 A — migration down() reverts provider/external_identifier fields and rules.
 - 9 A — "Write to the administrator" gets its own env var; no link when unset.

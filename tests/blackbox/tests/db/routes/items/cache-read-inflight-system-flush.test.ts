@@ -96,6 +96,7 @@ describe(oneLine`
 				await CreateUser(vendor, {
 					token: `inflight-system-flush-${vendor}`,
 					email: `inflight-system-flush-${vendor}@tests.com`,
+					password: `inflight-system-flush-${vendor}-password`,
 					role: roleId,
 				})
 			).id;

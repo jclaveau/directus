@@ -1,6 +1,7 @@
 import type { Query, SchemaOverview } from '@directus/types';
 import type { FieldNode, FunctionFieldNode, NestedCollectionNode } from '../../../types/ast.js';
 import { parseFilterKey } from '../../../utils/parse-filter-key.js';
+import { isPrimaryIdentityField } from '../../../utils/primary-identity-fields.js';
 
 export async function parseCurrentLevel(
 	schema: SchemaOverview,
@@ -18,7 +19,11 @@ export async function parseCurrentLevel(
 		if (child.type === 'field' || child.type === 'functionField') {
 			const { fieldName } = parseFilterKey(child.name);
 
-			if (columnsInCollection.includes(fieldName)) {
+			// No column: filled from the identity rows once they are read
+			const isComputed = collection === 'directus_users'
+				&& isPrimaryIdentityField(fieldName);
+
+			if (columnsInCollection.includes(fieldName) && !isComputed) {
 				columnsToSelectInternal.push(child.fieldKey);
 			}
 

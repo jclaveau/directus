@@ -81,6 +81,8 @@ env:
   REDIS: redis://127.0.0.1:6108
   KEY: bench-key
   SECRET: bench-secret
+  # No front of its own: mails and redirects link the admin app.
+  USER_URLS_FALL_BACK_TO_ADMIN: 'true'
   ADMIN_EMAIL: admin@example.com
   ADMIN_PASSWORD: bench
   # Minted by `cli bootstrap` so a bench reaches the API with no login round trip.

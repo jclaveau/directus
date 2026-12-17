@@ -6,6 +6,19 @@ import { fetchPermissions } from '../../../permissions/lib/fetch-permissions.js'
 import { fetchPolicies } from '../../../permissions/lib/fetch-policies.js';
 import type { FieldNode, FunctionFieldNode, NestedCollectionNode, O2MNode } from '../../../types/index.js';
 import { getRelationType } from '../../../utils/get-relation-type.js';
+import {
+	COMPUTED_SOURCES,
+	type ComputedSource,
+	isPrimaryIdentityField,
+	type PrimaryIdentityField,
+	refuseUnreadableComputedFields,
+} from '../../../utils/primary-identity-fields.js';
+import {
+	formatA2oKey,
+} from '../../../permissions/modules/process-ast/utils/format-a2o-key.js';
+import {
+	fetchAllowedFields,
+} from '../../../permissions/modules/fetch-allowed-fields/fetch-allowed-fields.js';
 import { isEmpty } from '../../../utils/lodash-es-used.js';
 import { getAllowedSort } from '../utils/get-allowed-sort.js';
 import { getDeepQuery } from '../utils/get-deep-query.js';
@@ -28,6 +41,8 @@ export interface ParseFieldsContext {
 	schema: SchemaOverview;
 	knex: Knex;
 	parentRelation?: Relation;
+	/** The field keys leading to the fields parsed, as an error names them */
+	queryPath?: string[];
 }
 
 export async function parseFields(
@@ -222,7 +237,14 @@ export async function parseFields(
 						deep: options.deep?.[`${fieldKey}:${relatedCollection}`],
 						accountability: options.accountability,
 					},
-					{ ...context, parentRelation: relation },
+					{
+						...context,
+						parentRelation: relation,
+						queryPath: [
+							...context.queryPath ?? [],
+							formatA2oKey(fieldKey, relatedCollection),
+						],
+					},
 				);
 
 				child.query[relatedCollection] = getDeepQuery(options.deep?.[`${fieldKey}:${relatedCollection}`] || {});
@@ -271,7 +293,11 @@ export async function parseFields(
 						deep: options.deep?.[fieldKey] || {},
 						accountability: options.accountability,
 					},
-					{ ...context, parentRelation: relation },
+					{
+						...context,
+						parentRelation: relation,
+						queryPath: [...context.queryPath ?? [], fieldKey],
+					},
 				),
 				cases: [],
 				whenCase: [],
@@ -296,6 +322,8 @@ export async function parseFields(
 		}
 	}
 
+	children.push(...await buildComputedSourceNodes(options, context, children));
+
 	// Deduplicate any children fields that are included both as a regular field, and as a nested m2o field
 	const nestedCollectionNodes = children.filter((childNode) => childNode.type !== 'field');
 
@@ -308,6 +336,138 @@ export async function parseFields(
 
 		return true;
 	});
+}
+
+/**
+ * The emails and identities `primary_email` and `primary_identifier` are
+ * computed from, each read as a nested o2m under the reader's own permissions:
+ * rows it may not read are absent. 110 B: a reader who may not read the
+ * relation, or a column the asked field is computed from, is refused that
+ * field, as any field it may not read.
+ */
+async function buildComputedSourceNodes(
+	options: ParseFieldsOptions,
+	context: ParseFieldsContext,
+	children: (NestedCollectionNode | FieldNode | FunctionFieldNode)[],
+): Promise<O2MNode[]> {
+	if (options.parentCollection !== 'directus_users') {
+		return [];
+	}
+
+	const askedFields = [
+		...new Set(children.flatMap((child) => {
+			return child.type === 'field' && isPrimaryIdentityField(child.name)
+				? [child.name]
+				: [];
+		})),
+	];
+
+	const sourceNodes: O2MNode[] = [];
+
+	for (const source of COMPUTED_SOURCES) {
+		const isAsked = source.computedFields.some((computedField) => {
+			return askedFields.includes(computedField);
+		});
+
+		const relation = isAsked
+			&& getRelation(
+				context.schema.relations,
+				'directus_users',
+				source.aliasField,
+			);
+
+		if (!relation) {
+			continue;
+		}
+
+		const rowFields = await readSourceFields(
+			options,
+			context,
+			source,
+			relation.collection,
+			askedFields,
+		);
+
+		sourceNodes.push({
+			type: 'o2m',
+			name: relation.collection,
+			fieldKey: source.fieldKey,
+			parentKey: context.schema.collections['directus_users']!.primary,
+			relatedKey: context.schema.collections[relation.collection]!.primary,
+			relation,
+			query: {
+				sort: await getAllowedSort(
+					{
+						collection: relation.collection,
+						relation,
+						accountability: options.accountability,
+					},
+					context,
+				),
+				limit: -1,
+			},
+			children: rowFields.map((rowField): FieldNode => {
+				return {
+					type: 'field',
+					name: rowField,
+					fieldKey: rowField,
+					whenCase: [],
+					alias: false,
+				};
+			}),
+			cases: [],
+			whenCase: [],
+		});
+	}
+
+	return sourceNodes;
+}
+
+/** The columns of `source` the reader may read */
+async function readSourceFields(
+	options: ParseFieldsOptions,
+	context: ParseFieldsContext,
+	source: ComputedSource,
+	sourceCollection: string,
+	askedFields: PrimaryIdentityField[],
+): Promise<string[]> {
+	const { accountability } = options;
+
+	if (!accountability || accountability.admin !== false) {
+		return source.rowFields;
+	}
+
+	const allowedUserFields = await fetchAllowedFields(
+		{ collection: 'directus_users', action: 'read', accountability },
+		context,
+	);
+
+	const readsAlias = allowedUserFields.includes('*')
+		|| allowedUserFields.includes(source.aliasField);
+
+	const allowedRowFields = readsAlias
+		? await fetchAllowedFields(
+			{ collection: sourceCollection, action: 'read', accountability },
+			context,
+		)
+		: [];
+
+	const rowFields = allowedRowFields.includes('*')
+		? source.rowFields
+		: source.rowFields.filter((rowField) => {
+			return allowedRowFields.includes(rowField);
+		});
+
+	refuseUnreadableComputedFields(
+		askedFields,
+		source,
+		readsAlias
+			? rowFields
+			: null,
+		context.queryPath ?? [],
+	);
+
+	return rowFields;
 }
 
 export function isO2MNode(node: NestedCollectionNode | null): node is O2MNode {

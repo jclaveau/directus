@@ -65,6 +65,7 @@ jobs:
       vendors: ${{ steps.matrix.outputs.vendors }}
       shards: ${{ steps.matrix.outputs.shards }}
       shardCount: ${{ steps.matrix.outputs.shardCount }}
+      gmailReady: ${{ steps.gmail.outputs.gmailReady }}
     steps:
       # `.github/ci-dialect` is read from the branch, so the checkout has to come first.
       - name: Checkout repository
@@ -100,6 +101,21 @@ jobs:
           echo "shardCount=$SHARD_COUNT" >> "$GITHUB_OUTPUT"
           echo "shards=$(seq 1 "$SHARD_COUNT" | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
 
+      # A job-level `if` cannot read `secrets`, so this step tells the gmail job
+      # whether they reached the run: a fork's PR gets none, and the job then
+      # shows as skipped instead of failing.
+      - name: Check the gmail secrets
+        id: gmail
+        env:
+          GMAIL_ADDRESS: ${{ secrets.CI_GMAIL_ADDRESS }}
+          GMAIL_PASSWORD: ${{ secrets.CI_GMAIL_APP_PASSWORD }}
+        run: |
+          if [ -n "$GMAIL_ADDRESS" ] && [ -n "$GMAIL_PASSWORD" ]; then
+            echo "gmailReady=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "gmailReady=false" >> "$GITHUB_OUTPUT"
+          fi
+
   common:
     name: common
     runs-on: ubuntu-latest
@@ -122,7 +138,7 @@ jobs:
 
       - name: Start services
         run:
-          docker compose -f tests/blackbox/docker-compose.yml up auth-saml redis minio -d --quiet-pull --wait
+          docker compose -f tests/blackbox/docker-compose.yml up auth-saml redis minio mailpit -d --quiet-pull --wait
 
       # What the runner itself did while the suite ran, to tell a slow file
       # from a starved one. The job's end reaps both samplers.
@@ -268,7 +284,7 @@ jobs:
 
       - name: Start services
         run:
-          docker compose -f tests/blackbox/docker-compose.yml up auth-saml redis minio -d --quiet-pull --wait
+          docker compose -f tests/blackbox/docker-compose.yml up auth-saml redis minio mailpit -d --quiet-pull --wait
 
       # What the runner itself did while the suite ran, to tell a slow file
       # from a starved one. The job's end reaps both samplers.
@@ -392,3 +408,51 @@ jobs:
           path: coverage/blackbox/coverage-final.json
           if-no-files-found: warn
           retention-days: 14
+
+  # Every kind of mail the instance sends, through gmail's SMTP server to the CI
+  # account's own `+<tag>` addresses, read back over IMAP: what mailpit cannot
+  # tell, that a real provider accepts and delivers them.
+  gmail:
+    name: Blackbox (gmail)
+    needs: setup
+    if: needs.setup.outputs.gmailReady == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Prepare
+        uses: ./.github/actions/prepare
+
+      - name: Start database
+        run: docker compose -f tests/blackbox/docker-compose.yml up postgres -d --quiet-pull --wait
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The shared instance boots with SAML, redis and minio whatever the project.
+      - name: Start services
+        run:
+          docker compose -f tests/blackbox/docker-compose.yml up auth-saml redis minio mailpit -d --quiet-pull --wait
+
+      - name: Run tests
+        env:
+          CI_GMAIL_ADDRESS: ${{ secrets.CI_GMAIL_ADDRESS }}
+          CI_GMAIL_APP_PASSWORD: ${{ secrets.CI_GMAIL_APP_PASSWORD }}
+        run: TEST_DB=postgres pnpm run test:blackbox --project gmail
+
+      - name: Upload server logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blackbox-server-logs-gmail
+          path: |
+            tests/blackbox/server-logs/
+            tests/blackbox/server-log-*.txt
+          if-no-files-found: ignore
+          retention-days: 30

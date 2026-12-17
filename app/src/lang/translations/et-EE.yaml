@@ -23,7 +23,6 @@ about: Info
 identifier: Identifikaator
 avatar: Avatar
 application: Rakendus
-default_provider: Vaikimisi
 method: Meetod
 published: Avaldatud
 draft: Mustand

@@ -1,5 +1,7 @@
 export {
 	BUNDLE_ENTRIES_FORMAT,
+	defineAuthProtocol,
+	defineAuthProviderPreset,
 	defineBundleApi,
 	defineBundleApp,
 	defineDisplay,
@@ -17,12 +19,26 @@ export {
 } from '@directus/extensions/scalabus';
 
 export type {
+	AuthProtocolClass,
+	AuthProtocolConfig,
+	AuthProtocolContext,
+	AuthProtocolFactory,
+	AuthProtocolInstance,
+	AuthProtocolKit,
+	AuthProtocolOptions,
+	AuthProviderPresetVars,
 	BundleApiEntry,
 	BundleAppEntry,
 	BundleEntries,
 	ExtensionEnvVars,
 	ExtensionEnvVarsHelpers,
+	FlowPurpose,
+	IdentityLookupOptions,
 	MigrationConfig,
 	MigrationPhase,
+	SsoAuthProtocolInstance,
+	SsoProfile,
+	User,
+	UserIdentity,
 	WithDeclaredEnvVars,
 } from '@directus/extensions/scalabus';

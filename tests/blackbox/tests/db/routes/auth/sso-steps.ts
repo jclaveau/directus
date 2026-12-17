@@ -24,27 +24,50 @@ import { afterAll, beforeAll, describe, expect } from 'vitest';
 import {
 	MockIdentityProvider,
 	type IdentityProfile,
+	type RegisteredClient,
 } from './sso-identity-provider';
 
 type LoginCell = {
-	login: string;
+	login?: string;
+	register?: string;
+	link?: string;
+	reauthenticate?: string;
+	session?: string;
 	profile: IdentityProfile;
 	code?: string;
+	registered_client?: Partial<RegisteredClient>;
 	remember_session?: string;
+	remember_proof?: string;
+	redirect?: string;
+	flow_cookie?: string;
+	before_callback?: RequestCell;
 };
 
 type RequestCell = {
-	method: 'GET' | 'POST';
+	method: 'GET' | 'POST' | 'PATCH';
 	path: string;
 	query?: Record<string, string>;
 	payload?: unknown;
+	remember?: string;
+	remember_session?: string;
 };
+
+const FLOW_PURPOSES = ['login', 'register', 'link', 'reauthenticate'] as const;
 
 const LOGIN_CELL_KEYS = [
 	'login',
+	'register',
+	'link',
+	'reauthenticate',
+	'session',
 	'profile',
 	'code',
+	'registered_client',
 	'remember_session',
+	'remember_proof',
+	'redirect',
+	'flow_cookie',
+	'before_callback',
 ] as const satisfies readonly (keyof LoginCell)[];
 
 const REQUEST_CELL_KEYS = [
@@ -52,28 +75,69 @@ const REQUEST_CELL_KEYS = [
 	'path',
 	'query',
 	'payload',
+	'remember',
+	'remember_session',
 ] as const satisfies readonly (keyof RequestCell)[];
 
 const RESPONSE_CELL_KEYS = ['code', 'headers', 'body'] as const;
+
+const FLOW_RESPONSE_CELL_KEYS = [
+	...RESPONSE_CELL_KEYS,
+	'authorize_query',
+] as const;
 
 type Row = { request: string; response: string };
 
 type SsoInstance = {
 	vendorEnv: Env;
 	providersByName: Record<string, MockIdentityProvider>;
+	mockNameByProvider: Record<string, MockName>;
 	keysByName: Record<string, string>;
+};
+
+type MockName = 'mockoauth' | 'mockopenid';
+
+type FlowAnswer = {
+	response: Response;
+	/** The query Directus sent the browser to the provider with */
+	authorizeQuery?: Record<string, string>;
 };
 
 const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
 
 export const SSO_CLIENT_ID = 'sso-blackbox-client';
 
+export const SSO_CLIENT_SECRET = 'sso-blackbox-secret';
+
+const REGISTRATION_FIELDS = [
+	'public_registration',
+	'public_registration_email_filter',
+];
+
 /**
  * Binds a feature whose scenarios each hold `Then these requests get these
  * responses:`, against an instance of its own trusting the `mockoauth` (OAuth2)
  * and `mockopenid` (OpenID) providers this file starts. A row is a request to
  * that instance, or a `login: <provider>` walking the code flow with `profile`
- * as the provider's answer, and `code`, when given, as the code it hands back.
+ * as the provider's answer, and `code`, when given, as the code it hands back;
+ * `registered_client` changes the client the provider knows for that login.
+ * A `register: <provider>` walks the same flow from `/users/register/<provider>`,
+ * public registration open the time the feature runs. A `link: <provider>`
+ * walks it from `/users/me/identities/<provider>`, a `reauthenticate:
+ * <provider>` from `/auth/reauthenticate/<provider>`, `session` sent as the
+ * refresh-token cookie; a start refused before the provider is the row's
+ * response. `remember_session: name` keeps a flow's or a request's refresh
+ * token, `remember_proof: name` the `proof` proof of its error, and a
+ * request's `remember: name` the id of the item it answers; `<public_url>`
+ * stands for the instance's PUBLIC_URL, `<user_login_url>` for its
+ * USER_LOGIN_URL.
+ * A flow's `redirect` is the start's `?redirect=`, `before_callback` a request
+ * as the admin sent once the provider answered, `flow_cookie` the value the
+ * callback sends as the flow cookie in place of the signed one (`''` sends
+ * none). A flow's response may state `authorize_query`, the query Directus
+ * sent the browser to the provider with.
+ * `mockNameByProvider` lets a provider the feature declares beside the two
+ * be served by one of them: `{ mockclosed: 'mockoauth' }`.
  * A scenario may end with the statements its requests ran on postgres.
  */
 export function defineSsoFeature(
@@ -85,6 +149,7 @@ export function defineSsoFeature(
 	hooks: {
 		beforeFeature?: (vendor: Vendor) => Promise<void>;
 		afterFeature?: (vendor: Vendor) => Promise<void>;
+		mockNameByProvider?: Record<string, MockName>;
 	} = {},
 ) {
 	const feature = loadFeature(featurePath);
@@ -92,17 +157,44 @@ export function defineSsoFeature(
 	describe.each(vendors)('%s', (vendor) => {
 		const ssoInstance: SsoInstance = {
 			vendorEnv: cloneDeep(config.envs),
+			// The redirect URIs wait for the instance's port.
 			providersByName: {
-				mockoauth: new MockIdentityProvider(SSO_CLIENT_ID, false),
-				mockopenid: new MockIdentityProvider(SSO_CLIENT_ID, true),
+				mockoauth: new MockIdentityProvider({
+					client_id: SSO_CLIENT_ID,
+					client_secret: SSO_CLIENT_SECRET,
+					redirect_uris: [],
+				}, false),
+				mockopenid: new MockIdentityProvider({
+					client_id: SSO_CLIENT_ID,
+					client_secret: SSO_CLIENT_SECRET,
+					redirect_uris: [],
+				}, true),
 			},
+			mockNameByProvider: hooks.mockNameByProvider ?? {},
 			keysByName: {},
 		};
 
 		let instance: ChildProcess;
+		let registrationSettings: Record<string, unknown> = {};
 
 		beforeAll(async () => {
 			await hooks.beforeFeature?.(vendor);
+
+			const readSettings = await request(getUrl(vendor))
+				.get('/settings')
+				.query({ fields: REGISTRATION_FIELDS.join(',') })
+				.set('Authorization', AUTH);
+
+			expect(readSettings.statusCode).toBe(200);
+
+			registrationSettings = readSettings.body.data;
+
+			const openedSettings = await request(getUrl(vendor))
+				.patch('/settings')
+				.send({ public_registration: true })
+				.set('Authorization', AUTH);
+
+			expect(openedSettings.statusCode).toBe(200);
 
 			for (const provider of Object.values(ssoInstance.providersByName)) {
 				await provider.start();
@@ -112,6 +204,29 @@ export function defineSsoFeature(
 
 			vendorEnv.PORT = String(await freePortOfWorker());
 			vendorEnv['PUBLIC_URL'] = `http://127.0.0.1:${vendorEnv.PORT}`;
+			ssoInstance.keysByName['public_url'] = vendorEnv['PUBLIC_URL'];
+			ssoInstance.keysByName['user_login_url'] = vendorEnv['USER_LOGIN_URL'];
+
+			for (const [mockName, provider] of Object.entries(
+				ssoInstance.providersByName,
+			)) {
+				provider.registeredClient.redirect_uris = [
+					mockName,
+					...Object.keys(ssoInstance.mockNameByProvider)
+						.filter((providerName) => {
+							return ssoInstance.mockNameByProvider[providerName] === mockName;
+						}),
+				]
+					.flatMap((providerName) => {
+						return [
+							`auth/login/${providerName}/callback`,
+							`users/register/${providerName}/callback`,
+							`users/me/identities/${providerName}/callback`,
+							`auth/reauthenticate/${providerName}/callback`,
+						];
+					})
+					.map((callbackPath) => `${vendorEnv['PUBLIC_URL']}/${callbackPath}`);
+			}
 
 			Object.assign(vendorEnv, authEnv({
 				mockoauth: ssoInstance.providersByName['mockoauth']!.issuerUrl,
@@ -120,9 +235,11 @@ export function defineSsoFeature(
 
 			Object.assign(vendorEnv, auditEnvForFeature(feature, vendor));
 
+			// An unread stdout pipe fills and stalls the instance mid-feature
 			instance = spawn('node', [paths.cli, 'start'], {
 				cwd: paths.cwd,
 				env: vendorEnv,
+				stdio: 'ignore',
 			});
 
 			await awaitDirectusConnection(Number(vendorEnv.PORT));
@@ -140,6 +257,13 @@ export function defineSsoFeature(
 			for (const provider of Object.values(ssoInstance.providersByName)) {
 				await provider.stop();
 			}
+
+			const restoredSettings = await request(getUrl(vendor))
+				.patch('/settings')
+				.send(registrationSettings)
+				.set('Authorization', AUTH);
+
+			expect(restoredSettings.statusCode).toBe(200);
 
 			await hooks.afterFeature?.(vendor);
 		}, 60_000);
@@ -165,7 +289,7 @@ export function defineSsoFeature(
 	});
 }
 
-// A `<name>` stands for what a `remember_session: name` row stored.
+// A `<name>` stands for what a `remember: name` row or one of its kinds stored.
 function withKeys(cell: string, ssoInstance: SsoInstance) {
 	return cell.replaceAll(/<([\w-]+)>/g, (_placeholder, name: string) => {
 		return ssoInstance.keysByName[name] ?? `<${name}>`;
@@ -185,38 +309,157 @@ async function logIn(
 	vendor: Vendor,
 	ssoInstance: SsoInstance,
 	loginCell: LoginCell,
-) {
+): Promise<FlowAnswer> {
 	const instanceUrl = getUrl(vendor, ssoInstance.vendorEnv);
-	const provider = ssoInstance.providersByName[loginCell.login]!;
 
-	provider.nextProfile = loginCell.profile;
+	const flowPurposes = FLOW_PURPOSES
+		.filter((flowPurpose) => loginCell[flowPurpose] !== undefined);
 
-	const loginStart = await request(instanceUrl)
-		.get(`/auth/login/${loginCell.login}`);
-
-	expect(loginStart.statusCode).toBe(302);
-
-	// `oauth2.<provider>` or `openid.<provider>`, after the driver.
-	const flowCookie = ([] as string[])
-		.concat(loginStart.headers['set-cookie'] ?? [])
-		.find((cookie) => cookie.includes(`.${loginCell.login}=`))
-		?.split(';')[0];
-
-	const authorizeAnswer = await request(provider.issuerUrl)
-		.get(pathOf(loginStart.headers['location']!));
-
-	expect(authorizeAnswer.statusCode).toBe(302);
-
-	const callbackUrl = new URL(authorizeAnswer.headers['location']!);
-
-	// A code the provider never issued, as one already traded would be.
-	if (loginCell.code !== undefined) {
-		callbackUrl.searchParams.set('code', loginCell.code);
+	if (flowPurposes.length !== 1) {
+		throw new Error(
+			`A row names not one of ${JSON.stringify(FLOW_PURPOSES)}: ${
+				JSON.stringify(loginCell)
+			}`,
+		);
 	}
 
-	return request(instanceUrl)
-		.get(pathOf(callbackUrl.href))
-		.set('Cookie', flowCookie ?? '');
+	const flowPurpose = flowPurposes[0]!;
+	const providerName = loginCell[flowPurpose]!;
+
+	const provider = ssoInstance.providersByName[
+		ssoInstance.mockNameByProvider[providerName] ?? providerName
+	];
+
+	if (provider === undefined) {
+		throw new Error(
+			`No mock provider serves ${JSON.stringify(providerName)}: map it in`
+			+ ' mockNameByProvider',
+		);
+	}
+
+	const knownClient = provider.registeredClient;
+
+	provider.nextProfile = loginCell.profile;
+	provider.registeredClient = { ...knownClient, ...loginCell.registered_client };
+
+	try {
+		const startPaths = {
+			login: `/auth/login/${providerName}`,
+			register: `/users/register/${providerName}`,
+			link: `/users/me/identities/${providerName}`,
+			reauthenticate: `/auth/reauthenticate/${providerName}`,
+		};
+
+		const pendingStart = request(instanceUrl).get(startPaths[flowPurpose]);
+
+		if (loginCell.redirect !== undefined) {
+			pendingStart.query({ redirect: loginCell.redirect });
+		}
+
+		if (loginCell.session !== undefined) {
+			const refreshCookieName = ssoInstance.vendorEnv[vendor][
+				'REFRESH_TOKEN_COOKIE_NAME'
+			] ?? 'directus_refresh_token';
+
+			pendingStart.set('Cookie', `${refreshCookieName}=${loginCell.session}`);
+		}
+
+		const loginStart = await pendingStart;
+
+		// Refused before the provider, as a link without a session, or sent back
+		// to the start's redirect, as a link on a stale proof (197 A)
+		if (
+			loginStart.statusCode !== 302
+			|| !loginStart.headers['location']?.startsWith(provider.issuerUrl)
+		) {
+			return { response: loginStart };
+		}
+
+		// `<protocol>.<provider>.<purpose>`, the protocol `oauth2` or `openid`
+		const cookieSuffix = `.${providerName}.${flowPurpose}=`;
+
+		const flowCookie = ([] as string[])
+			.concat(loginStart.headers['set-cookie'] ?? [])
+			.find((cookie) => cookie.includes(cookieSuffix))
+			?.split(';')[0];
+
+		const authorizeUrl = new URL(loginStart.headers['location']!);
+
+		const authorizeAnswer = await request(provider.issuerUrl)
+			.get(pathOf(authorizeUrl.href));
+
+		expect(authorizeAnswer.statusCode).toBe(302);
+
+		const callbackUrl = new URL(authorizeAnswer.headers['location']!);
+
+		// A code the provider never issued, as one already traded would be.
+		if (loginCell.code !== undefined) {
+			callbackUrl.searchParams.set('code', loginCell.code);
+		}
+
+		if (loginCell.before_callback !== undefined) {
+			await sendBeforeCallback(vendor, ssoInstance, loginCell.before_callback);
+		}
+
+		const callbackResponse = await request(instanceUrl)
+			.get(pathOf(callbackUrl.href))
+			.set('Cookie', callbackCookieOf(flowCookie, loginCell.flow_cookie));
+
+		return {
+			response: callbackResponse,
+			authorizeQuery: Object.fromEntries(authorizeUrl.searchParams),
+		};
+	}
+	finally {
+		provider.registeredClient = knownClient;
+	}
+}
+
+// The signed flow cookie, or the one a row forges in its place
+function callbackCookieOf(
+	flowCookie: string | undefined,
+	forgedValue: string | undefined,
+) {
+	if (forgedValue === undefined) {
+		return flowCookie ?? '';
+	}
+
+	if (forgedValue === '') {
+		return '';
+	}
+
+	if (flowCookie === undefined) {
+		throw new Error(
+			`The start set no flow cookie to forge as ${JSON.stringify(forgedValue)}`,
+		);
+	}
+
+	return `${flowCookie.split('=')[0]}=${forgedValue}`;
+}
+
+async function sendBeforeCallback(
+	vendor: Vendor,
+	ssoInstance: SsoInstance,
+	requestCell: RequestCell,
+) {
+	cellOfKnownKeys('request', requestCell, REQUEST_CELL_KEYS, 'sso-steps.ts');
+
+	const beforeCallback = await sendRequest(vendor, ssoInstance, requestCell);
+
+	if (beforeCallback.statusCode >= 300) {
+		throw new Error(
+			`The before_callback ${JSON.stringify(requestCell)} got`
+			+ ` ${JSON.stringify(beforeCallback.statusCode)}:`
+			+ ` ${JSON.stringify(beforeCallback.body)}`,
+		);
+	}
+
+	if (requestCell.remember_session) {
+		ssoInstance.keysByName[requestCell.remember_session] = rememberedText(
+			requestCell.remember_session,
+			beforeCallback.body.data.refresh_token,
+		);
+	}
 }
 
 function sendRequest(
@@ -227,9 +470,17 @@ function sendRequest(
 	const { method, path, query = {}, payload } = requestCell;
 	const instanceUrl = getUrl(vendor, ssoInstance.vendorEnv);
 
-	const pendingRequest = method === 'GET'
-		? request(instanceUrl).get(path)
-		: request(instanceUrl).post(path);
+	const sendByMethod = {
+		GET: () => request(instanceUrl).get(path),
+		POST: () => request(instanceUrl).post(path),
+		PATCH: () => request(instanceUrl).patch(path),
+	}[method];
+
+	if (sendByMethod === undefined) {
+		throw new Error(`sso-steps.ts sends no method ${JSON.stringify(method)}`);
+	}
+
+	const pendingRequest = sendByMethod();
 
 	pendingRequest.query(query).set('Authorization', AUTH);
 
@@ -249,34 +500,72 @@ async function sendRows(
 		const requestCell = loadYaml(withKeys(requestText, ssoInstance)) as
 			LoginCell | RequestCell;
 
+		const isFlowCell = FLOW_PURPOSES
+			.some((flowPurpose) => flowPurpose in requestCell);
+
 		cellOfKnownKeys(
 			'request',
 			requestCell,
-			'login' in requestCell
-? LOGIN_CELL_KEYS
-: REQUEST_CELL_KEYS,
+			isFlowCell
+				? LOGIN_CELL_KEYS
+				: REQUEST_CELL_KEYS,
 			'sso-steps.ts',
 		);
 
-		const response = 'login' in requestCell
-			? await logIn(vendor, ssoInstance, requestCell)
-			: await sendRequest(vendor, ssoInstance, requestCell);
+		const flowAnswer: FlowAnswer = isFlowCell
+			? await logIn(vendor, ssoInstance, requestCell as LoginCell)
+			: {
+				response: await sendRequest(
+					vendor,
+					ssoInstance,
+					requestCell as RequestCell,
+				),
+			};
+
+		const { response } = flowAnswer;
 
 		expect({
 			code: response.statusCode,
 			headers: response.headers,
 			body: response.body,
+			...isFlowCell && { authorize_query: flowAnswer.authorizeQuery },
 		})
 			.toMatchObject(responseCellOf<object>(
-				loadYaml(responseText),
-				RESPONSE_CELL_KEYS,
+				loadYaml(withKeys(responseText, ssoInstance)),
+				isFlowCell
+					? FLOW_RESPONSE_CELL_KEYS
+					: RESPONSE_CELL_KEYS,
 				'sso-steps.ts',
 			));
 
-		if ('login' in requestCell && requestCell.remember_session) {
-			ssoInstance.keysByName[requestCell.remember_session] = rememberedText(
-				requestCell.remember_session,
+		const rememberedName = requestCell.remember_session;
+
+		if (rememberedName) {
+			ssoInstance.keysByName[rememberedName] = rememberedText(
+				rememberedName,
 				response.body.data.refresh_token,
+			);
+		}
+
+		const rememberedIdName = isFlowCell
+			? undefined
+			: (requestCell as RequestCell).remember;
+
+		if (rememberedIdName) {
+			ssoInstance.keysByName[rememberedIdName] = rememberedText(
+				rememberedIdName,
+				response.body.data.id,
+			);
+		}
+
+		const rememberedProofName = isFlowCell
+			? (requestCell as LoginCell).remember_proof
+			: undefined;
+
+		if (rememberedProofName) {
+			ssoInstance.keysByName[rememberedProofName] = rememberedText(
+				rememberedProofName,
+				response.body.errors[0].extensions.proof,
 			);
 		}
 

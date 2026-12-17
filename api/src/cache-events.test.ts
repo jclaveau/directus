@@ -47,13 +47,15 @@ import {
 import getDatabase from './database/index.js';
 import { redisConfigAvailable, useRedis } from './redis/index.js';
 
-const env: Record<string, any> = {
-	CACHE_STATS_ENABLED: true,
-	CACHE_NAMESPACE: 'scalabus',
-	CACHE_STATS_MAX_BYTES: false,
-	CACHE_STATS_MAX_BUFFER: false,
-	CACHE_STATS_GAP_LOOKBACK: '1h',
-};
+const env = vi.hoisted((): Record<string, any> => {
+	return {
+		CACHE_STATS_ENABLED: true,
+		CACHE_NAMESPACE: 'scalabus',
+		CACHE_STATS_MAX_BYTES: false,
+		CACHE_STATS_MAX_BUFFER: false,
+		CACHE_STATS_GAP_LOOKBACK: '1h',
+	};
+});
 
 vi.mock('@directus/env', () => ({ useEnv: () => env }));
 
@@ -233,13 +235,19 @@ beforeEach(() => {
 		},
 	};
 
-	mockDb = vi.fn((table: string) => {
-		lastTable = table;
+	// An aliased sub-query (`db({ alias: table })`) builds inside the outer
+	// query, so the outer table keeps its staged rows.
+	mockDb = vi.fn((table: string | Record<string, string>) => {
+		if (typeof table === 'string') {
+			lastTable = table;
+		}
+
 		return builder;
 	});
 
 	mockDb.batchInsert = vi.fn();
 	mockDb.raw = vi.fn();
+	mockDb.ref = vi.fn();
 	mockDb.client = { config: { client: 'pg' } };
 	// persistStreamBatch wraps its inserts in a transaction; run the callback with the
 	// same mock so batchInsert/builder assertions still see the calls.
@@ -2219,7 +2227,6 @@ describe('listCacheEntries', () => {
 				path: '/items/a',
 				collection: 'a',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/a',
 				bytes: '10',
@@ -2241,7 +2248,6 @@ describe('listCacheEntries', () => {
 				path: '/items/b',
 				collection: 'b',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/b',
 				bytes: '10',
@@ -2295,7 +2301,6 @@ describe('listCacheEntries', () => {
 				path: '/items/articles',
 				collection: 'articles',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/articles',
 				bytes: '10',
@@ -2338,7 +2343,6 @@ describe('listCacheEntries', () => {
 				path: '/items/articles',
 				collection: 'articles',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/articles',
 				bytes: '10',
@@ -2389,7 +2393,11 @@ describe('listCacheEntries', () => {
 				path: '/items/a',
 				collection: 'a',
 				user_id: 'u1',
-				user_email: 'alice@corp.io',
+				user_first_name: null,
+				user_last_name: null,
+				user_address: 'alice@corp.io',
+				user_identity_kind: 'github',
+				user_identity_value: 'alice-sub',
 				query: 'limit=5',
 				bytes: '42',
 				last_filled: new Date(1000).toISOString(),
@@ -2443,7 +2451,7 @@ describe('listCacheEntries', () => {
 				method: 'GET',
 				path: '/items/a',
 				collection: 'a',
-				user: { id: 'u1', email: 'alice@corp.io' },
+				user: { id: 'u1', email: 'alice@corp.io', name: 'alice@corp.io' },
 				query: 'limit=5',
 				url: '/items/a?limit=5',
 				size: 42,
@@ -2492,6 +2500,68 @@ describe('listCacheEntries', () => {
 		]);
 	});
 
+	it(oneLine`
+		shows no email for a user logging in by sso or holding no identity
+	`, async () => {
+		queryRows = [
+			{
+				cache_key: 'k1',
+				redis_key: '',
+				coarse: false,
+				method: 'GET',
+				path: '/items/b',
+				collection: null,
+				user_id: 'u-k1',
+				user_first_name: null,
+				user_last_name: null,
+				user_identity_kind: 'github',
+				user_identity_value: '12345',
+				query: '{}',
+				bytes: '0',
+				last_filled: new Date(500).toISOString(),
+				hits: '0',
+				misses: '0',
+				fills: '0',
+				last_hit_at: null,
+				ttl_ms: null,
+				fill_ms: null,
+				hit_ms: null,
+				recommended_ttl_ms: null,
+				audited_at: null,
+			},
+			{
+				cache_key: 'k2',
+				redis_key: '',
+				coarse: false,
+				method: 'GET',
+				path: '/items/b',
+				collection: null,
+				user_id: 'u-k2',
+				user_first_name: null,
+				user_last_name: null,
+				user_identity_kind: null,
+				user_identity_value: null,
+				query: '{}',
+				bytes: '0',
+				last_filled: new Date(500).toISOString(),
+				hits: '0',
+				misses: '0',
+				fills: '0',
+				last_hit_at: null,
+				ttl_ms: null,
+				fill_ms: null,
+				hit_ms: null,
+				recommended_ttl_ms: null,
+				audited_at: null,
+			},
+		];
+
+		await expect(listCacheEntries()).resolves.toMatchObject([
+			{ user: { id: 'u-k1', email: null, name: 'github:12345' } },
+			{ user: { id: 'u-k2', email: null, name: 'Unknown User' } },
+		]);
+	});
+
 	// The ranking is decided in SQL and the merge must not re-derive it: reading
 	// the order back off the descriptor lookup would re-rank the page by key.
 	it('keeps the order the aggregate returned', async () => {
@@ -2504,7 +2574,6 @@ describe('listCacheEntries', () => {
 				path: '/items/b',
 				collection: 'b',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/b',
 				bytes: '10',
@@ -2526,7 +2595,6 @@ describe('listCacheEntries', () => {
 				path: '/items/a',
 				collection: 'a',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/a',
 				bytes: '10',
@@ -2589,7 +2657,6 @@ describe('listCacheEntries', () => {
 				path: '/items/a',
 				collection: 'a',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/a',
 				bytes: '10',
@@ -2604,7 +2671,6 @@ describe('listCacheEntries', () => {
 				path: '/items/b',
 				collection: 'b',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/b',
 				bytes: '20',
@@ -2637,7 +2703,6 @@ describe('listCacheEntries', () => {
 				path: '/items/a',
 				collection: 'a',
 				user_id: null,
-				user_email: null,
 				query: 'limit=5',
 				bytes: '10',
 				last_filled: new Date(500).toISOString(),
@@ -2674,7 +2739,6 @@ describe('listCacheEntries', () => {
 				path: '/items/a',
 				collection: 'a',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/a',
 				bytes: '10',
@@ -2740,7 +2804,6 @@ describe('listCacheEntries', () => {
 				path: '/items/a',
 				collection: 'a',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/a',
 				bytes: '10',

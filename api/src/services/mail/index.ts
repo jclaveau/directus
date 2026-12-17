@@ -13,11 +13,21 @@ import emitter from '../../emitter.js';
 import { useLogger } from '../../logger/index.js';
 import getMailer from '../../mailer.js';
 import { Url } from '../../utils/url.js';
+import type { MailLanguage } from './language.js';
 
 const env = useEnv();
 const logger = useLogger();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// 3 A: a project without a logo shows the Scalabus one, carried by the mail
+const SCALABUS_LOGO_SRC = 'cid:scalabus-logo';
+
+const SCALABUS_LOGO_ATTACHMENT = {
+	filename: 'scalabus-logo.png',
+	path: path.resolve(__dirname, 'img', 'scalabus-logo.png'),
+	cid: 'scalabus-logo',
+};
 
 const liquidEngine = new Liquid({
 	root: [
@@ -27,10 +37,22 @@ const liquidEngine = new Liquid({
 	extname: '.liquid',
 });
 
+// A custom `base.liquid` lays out the French mails too
+const frenchLiquidEngine = new Liquid({
+	root: [
+		path.resolve(env['EMAIL_TEMPLATES_PATH']),
+		path.resolve(__dirname, 'templates', 'fr'),
+		path.resolve(__dirname, 'templates'),
+	],
+	extname: '.liquid',
+});
+
 export type EmailOptions = SendMailOptions & {
 	template?: {
 		name: string;
 		data: Record<string, any>;
+		/** The text of a system template, en when not given */
+		language?: MailLanguage;
 	};
 };
 
@@ -64,6 +86,7 @@ export class MailService {
 		const { template, ...emailOptions } = payload;
 
 		let { html } = options;
+		let { attachments } = emailOptions;
 
 		const defaultTemplateData = await this.getDefaultTemplateData();
 
@@ -86,7 +109,15 @@ export class MailService {
 				...templateData,
 			};
 
-			html = await this.renderTemplate(template.name, templateData);
+			html = await this.renderTemplate(
+				template.name,
+				templateData,
+				template.language ?? 'en',
+			);
+
+			if (templateData['projectLogo'] === SCALABUS_LOGO_SRC) {
+				attachments = [...attachments ?? [], SCALABUS_LOGO_ATTACHMENT];
+			}
 		}
 
 		if (typeof html === 'string') {
@@ -97,26 +128,52 @@ export class MailService {
 				.join('\n');
 		}
 
-		const info = await this.mailer.sendMail({ ...emailOptions, from, html });
+		const attachmentOptions = attachments === undefined
+			? {}
+			: { attachments };
+
+		const info = await this.mailer.sendMail({
+			...emailOptions,
+			from,
+			html,
+			...attachmentOptions,
+		});
+
 		return info;
 	}
 
-	private async renderTemplate(template: string, variables: Record<string, any>) {
+	private async renderTemplate(
+		template: string,
+		variables: Record<string, any>,
+		mailLanguage: MailLanguage,
+	) {
 		const customTemplatePath = path.resolve(
 			env['EMAIL_TEMPLATES_PATH'],
 			`${template}.liquid`,
 		);
 
-		const systemTemplatePath = path.join(__dirname, 'templates', template + '.liquid');
+		const systemTemplatePath = mailLanguage === 'fr'
+			? path.join(__dirname, 'templates', 'fr', `${template}.liquid`)
+			: path.join(__dirname, 'templates', `${template}.liquid`);
 
-		const templatePath = (await fse.pathExists(customTemplatePath)) ? customTemplatePath : systemTemplatePath;
+		const isCustomTemplate = await fse.pathExists(customTemplatePath);
+
+		const templatePath = isCustomTemplate
+			? customTemplatePath
+			: systemTemplatePath;
 
 		if ((await fse.pathExists(templatePath)) === false) {
 			throw new InvalidPayloadError({ reason: `Template "${template}" doesn't exist` });
 		}
 
 		const templateString = await fse.readFile(templatePath, 'utf8');
-		const html = await liquidEngine.parseAndRender(templateString, variables);
+
+		// A custom template keeps its own text, whatever the language
+		const templateEngine = mailLanguage === 'fr' && !isCustomTemplate
+			? frenchLiquidEngine
+			: liquidEngine;
+
+		const html = await templateEngine.parseAndRender(templateString, variables);
 
 		return html;
 	}
@@ -128,22 +185,21 @@ export class MailService {
 			.first();
 
 		return {
-			projectName: projectInfo?.project_name || 'Directus',
+			// 222 A: the fork mails under its own name, not Directus's
+			projectName: projectInfo?.project_name || 'Scalabus',
 			projectColor: projectInfo?.project_color || '#171717',
 			projectLogo: getProjectLogoURL(projectInfo?.project_logo),
 			projectUrl: projectInfo?.project_url || '',
 		};
 
 		function getProjectLogoURL(logoID?: string) {
-			const projectLogoUrl = new Url(env['PUBLIC_URL']);
-
-			if (logoID) {
-				projectLogoUrl.addPath('assets', logoID);
-			} else {
-				projectLogoUrl.addPath('admin', 'img', 'directus-white.png');
+			if (!logoID) {
+				return SCALABUS_LOGO_SRC;
 			}
 
-			return projectLogoUrl.toString();
+			return new Url(env['PUBLIC_URL'])
+				.addPath('assets', logoID)
+				.toString();
 		}
 	}
 }

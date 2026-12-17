@@ -8,6 +8,7 @@ export type ServerInfoOutput = {
 		public_registration: boolean;
 		public_registration_verify_email: boolean;
 	};
+	contactAddress: string | null;
 	rateLimit?:
 		| {
 				points: number;

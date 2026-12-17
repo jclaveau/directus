@@ -64,6 +64,69 @@ test('Returns filter context for current user', async () => {
 	expect(UsersService.prototype.readOne).toHaveBeenCalledWith('user', { fields: ['email'] });
 });
 
+test('computes emails.verified_address (94 A)', async () => {
+	vi.mocked(UsersService.prototype.readOne).mockResolvedValue(withMeta({
+		emails: [
+			{ address: 'ada@x.test', verified: true },
+			{ address: 'guest@x.test', verified: false },
+			{ address: null, verified: true },
+		],
+	}, { scopedCacheFingerprints: [] }));
+
+	const res = await fetchDynamicVariableData(
+		{
+			accountability: { user: 'user', roles: [] as string[] } as Accountability,
+			policies: [],
+			dynamicVariableContext: {
+				$CURRENT_USER: new Set(['emails.verified_address']),
+				$CURRENT_ROLE: new Set(),
+				$CURRENT_ROLES: new Set(),
+				$CURRENT_POLICIES: new Set(),
+			},
+		},
+		{} as Context,
+	);
+
+	expect(UsersService.prototype.readOne).toHaveBeenCalledWith('user', {
+		fields: ['emails.address', 'emails.verified'],
+	});
+
+	expect(res['$CURRENT_USER']).toStrictEqual({
+		emails: [
+			{ address: 'ada@x.test', verified: true, verified_address: 'ada@x.test' },
+			{ address: 'guest@x.test', verified: false, verified_address: null },
+			{ address: null, verified: true, verified_address: null },
+		],
+	});
+});
+
+test('reads emails.address once beside verified_address (94 A)', async () => {
+	vi.mocked(UsersService.prototype.readOne).mockResolvedValue(withMeta({
+		emails: [],
+	}, { scopedCacheFingerprints: [] }));
+
+	await fetchDynamicVariableData(
+		{
+			accountability: { user: 'user', roles: [] as string[] } as Accountability,
+			policies: [],
+			dynamicVariableContext: {
+				$CURRENT_USER: new Set([
+					'emails.address',
+					'emails.verified_address',
+				]),
+				$CURRENT_ROLE: new Set(),
+				$CURRENT_ROLES: new Set(),
+				$CURRENT_POLICIES: new Set(),
+			},
+		},
+		{} as Context,
+	);
+
+	expect(UsersService.prototype.readOne).toHaveBeenCalledWith('user', {
+		fields: ['emails.address', 'emails.verified'],
+	});
+});
+
 test('Returns filter context for current role', async () => {
 	const role = withMeta({}, { scopedCacheFingerprints: [] });
 

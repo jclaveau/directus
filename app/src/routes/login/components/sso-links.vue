@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AUTH_SSO_DRIVERS } from '@/constants';
+import { AUTH_SSO_PROTOCOLS } from '@/constants';
 import { translateAPIError } from '@/lang';
 import { AuthProvider } from '@/types/login';
 import { getRootPath } from '@/utils/get-root-path';
@@ -8,9 +8,17 @@ import { computed, ref, toRefs, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 
-const props = defineProps<{
-	providers: AuthProvider[];
-}>();
+const props = withDefaults(
+	defineProps<{
+		providers: AuthProvider[];
+		ssoPurpose?: 'login' | 'register';
+	}>(),
+	{
+		ssoPurpose: 'login',
+	},
+);
+
+const REGISTERING_SSO_PROTOCOLS = ['oauth2', 'openid', 'saml'];
 
 const { t } = useI18n();
 
@@ -22,13 +30,29 @@ const ssoProviders = ref<{ name: string; label: string; link: string; icon: stri
 watch(
 	providers,
 	() => {
+		const linkProtocols = props.ssoPurpose === 'register'
+			? REGISTERING_SSO_PROTOCOLS
+			: AUTH_SSO_PROTOCOLS;
+
 		ssoProviders.value = providers.value
-			.filter((provider) => AUTH_SSO_DRIVERS.includes(provider.driver))
+			.filter((provider) => linkProtocols.includes(provider.protocol))
+			// Point 12 A: a provider that refuses a register gets no register button
+			.filter((provider) => {
+				return props.ssoPurpose !== 'register'
+					|| provider.allowPublicRegistration === true;
+			})
 			.map((provider) => {
 				const ssoLoginLink = new URL(window.location.origin);
-				ssoLoginLink.pathname = `${getRootPath()}auth/login/${provider.name}`;
 
-				const redirectToLink = new URL(window.location.href);
+				ssoLoginLink.pathname = props.ssoPurpose === 'register'
+					? `${getRootPath()}users/register/${provider.name}`
+					: `${getRootPath()}auth/login/${provider.name}`;
+
+				// A registered account lands logged in on the login page
+				const redirectToLink = props.ssoPurpose === 'register'
+					? new URL(`${getRootPath()}admin/login`, window.location.origin)
+					: new URL(window.location.href);
+
 				redirectToLink.searchParams.set('continue', '');
 
 				ssoLoginLink.searchParams.set('redirect', redirectToLink.toString());
@@ -71,7 +95,13 @@ const errorFormatted = computed(() => {
 					<v-icon :name="provider.icon" />
 				</div>
 				<div class="sso-title">
-					<v-text-overflow :text="t('log_in_with', { provider: provider.label })" />
+					<v-text-overflow
+						:text="
+							ssoPurpose === 'register'
+								? t('register_with', { provider: provider.label })
+								: t('log_in_with', { provider: provider.label })
+						"
+					/>
 				</div>
 			</a>
 		</template>

@@ -60,7 +60,6 @@ import { ItemsService } from './items.js';
 import { PayloadService } from './payload.js';
 import { RelationsService } from './relations.js';
 
-const systemFieldRows = getSystemFieldRowsWithAuthProviders();
 const env = useEnv();
 
 // `emitEvents: false` still writes an activity row, whose action has to wait for
@@ -136,6 +135,9 @@ export class FieldsService {
 	}
 
 	async readAll(collection?: string): Promise<Field[]> {
+		// Per read: a provider its AUTH_<P>_PRESET sets registers after load (60 A)
+		const systemFieldRows = getSystemFieldRowsWithAuthProviders();
+
 		let fields: FieldMeta[];
 
 		if (this.accountability) {
@@ -307,6 +309,9 @@ export class FieldsService {
 	}
 
 	async readOne(collection: string, field: string): Promise<Record<string, any>> {
+		// Per read: a provider its AUTH_<P>_PRESET sets registers after load (60 A)
+		const systemFieldRows = getSystemFieldRowsWithAuthProviders();
+
 		if (this.accountability && this.accountability.admin !== true) {
 			await validateAccess(
 				{

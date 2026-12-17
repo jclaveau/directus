@@ -109,9 +109,17 @@ describe('formatLastHit', () => {
 });
 
 describe('formatUser', () => {
-	it('shows the email, else the public label', () => {
-		expect(formatUser({ id: 'x', email: 'a@b.com' }, 'public')).toBe('a@b.com');
-		expect(formatUser({ id: 'x', email: null }, 'public')).toBe('public');
+	it('shows the user name, else the public label', () => {
+		expect(formatUser(
+			{ id: 'x', email: 'a@b.com', name: 'a@b.com' },
+			'public',
+		)).toBe('a@b.com');
+
+		expect(formatUser(
+			{ id: 'x', email: null, name: 'Unknown User' },
+			'public',
+		)).toBe('Unknown User');
+
 		expect(formatUser(null, 'public')).toBe('public');
 	});
 });
@@ -133,7 +141,11 @@ describe('formatQuery', () => {
 
 describe('filterEntries', () => {
 	const rows = [
-		entry({ key: 'a', path: '/items/x', user: { id: 'u', email: 'ann@co' } }),
+		entry({
+			key: 'a',
+			path: '/items/x',
+			user: { id: 'u', email: 'ann@co', name: 'ann@co' },
+		}),
 		entry({ key: 'b', path: '/items/y', user: null }),
 	];
 
@@ -147,6 +159,18 @@ describe('filterEntries', () => {
 	it('applies the free-text search over path/email', () => {
 		expect(filterEntries(rows, null, 'items/y', map)).toEqual([rows[1]]);
 		expect(filterEntries(rows, null, 'ann@co', map)).toEqual([rows[0]]);
+	});
+
+	it('finds an SSO-only user by its shown name', () => {
+		const ssoRows = [
+			entry({
+				key: 'c',
+				user: { id: 'u2', email: null, name: 'Ada Lovelace' },
+			}),
+			entry({ key: 'd', user: null }),
+		];
+
+		expect(filterEntries(ssoRows, null, 'lovelace', map)).toEqual([ssoRows[0]]);
 	});
 
 	it('returns all rows with no filter and no search', () => {
@@ -180,17 +204,25 @@ describe('sortEntries', () => {
 			.toEqual(['a', 'c', 'b']);
 	});
 
+	it('sorts by the shown user name, an SSO-only user included', () => {
+		expect(sortEntries([
+			entry({ key: 'x', user: { id: 'u1', email: 'zed@co', name: 'zed@co' } }),
+			entry({ key: 'y', user: { id: 'u2', email: null, name: 'Ada Lovelace' } }),
+		], { field: 'user', dir: 1 }).map((r) => r.key))
+			.toEqual(['y', 'x']);
+	});
+
 	it('sorts by user email, then size and key', () => {
 		const rows = [
 			entry({
 				key: 'x',
-				user: { id: 'u', email: 'bob@co' },
+				user: { id: 'u', email: 'bob@co', name: 'bob@co' },
 				size: 5,
 				redisKey: 'rk-x',
 			}),
 			entry({
 				key: 'y',
-				user: { id: 'u', email: 'ann@co' },
+				user: { id: 'u', email: 'ann@co', name: 'ann@co' },
 				size: 9,
 				redisKey: 'rk-y',
 			}),

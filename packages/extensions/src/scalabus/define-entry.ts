@@ -11,6 +11,7 @@ import type {
 	Theme,
 } from '@directus/types';
 import type { Knex } from 'knex';
+import type { AuthProtocolFactory } from './auth-protocol.js';
 import type { ExtensionEnvVars } from './define-env.js';
 import {
 	refuseInvalidExtensionEnvVars,
@@ -55,6 +56,21 @@ export type MigrationEntry = DeclaringEntry & {
 	config: MigrationConfig;
 };
 
+/** The variables a preset sets, named after their `AUTH_<P>_` prefix */
+export type AuthProviderPresetVars = Record<string, string | number | boolean>;
+
+export type AuthProviderPresetEntry = DeclaringEntry & {
+	type: 'auth-provider-preset';
+	name: string;
+	config: AuthProviderPresetVars;
+};
+
+export type AuthProtocolEntry = DeclaringEntry & {
+	type: 'auth-protocol';
+	name: string;
+	config: AuthProtocolFactory;
+};
+
 export type InterfaceEntry = {
 	type: 'interface';
 	name: string;
@@ -75,7 +91,9 @@ export type BundleApiEntry =
 	| HookEntry
 	| EndpointEntry
 	| OperationApiEntry
-	| MigrationEntry;
+	| MigrationEntry
+	| AuthProviderPresetEntry
+	| AuthProtocolEntry;
 
 export type BundleAppEntry =
 	| InterfaceEntry
@@ -133,6 +151,53 @@ export function defineMigration(
 	}
 
 	return { type: 'migration', name, config: { ...config, phase } };
+}
+
+/**
+ * A preset `AUTH_<P>_PRESET` names: the variables it sets, each after the
+ * `AUTH_<P>_` prefix, where the env leaves them unset.
+ */
+export function defineAuthProviderPreset(
+	name: string,
+	presetVars: AuthProviderPresetVars,
+): AuthProviderPresetEntry {
+	if (typeof presetVars !== 'object' || presetVars === null) {
+		throw new Error(
+			`Auth provider preset entry ${JSON.stringify(name)} sets its variables`
+				+ ` in ${JSON.stringify(presetVars)}, not an object`,
+		);
+	}
+
+	for (const [presetVarSuffix, presetValue] of Object.entries(presetVars)) {
+		if (!['string', 'number', 'boolean'].includes(typeof presetValue)) {
+			throw new Error(
+				`Auth provider preset entry ${JSON.stringify(name)} sets`
+					+ ` ${JSON.stringify(presetVarSuffix)}`
+					+ ` to ${JSON.stringify(presetValue)},`
+					+ ' which is not a string, a number or a boolean',
+			);
+		}
+	}
+
+	return { type: 'auth-provider-preset', name, config: presetVars };
+}
+
+/**
+ * A protocol `AUTH_<P>_PROTOCOL` names (point 50 A): its factory gets the
+ * extension context, with core's protocol kit as `auth`.
+ */
+export function defineAuthProtocol(
+	name: string,
+	protocolFactory: AuthProtocolFactory,
+): AuthProtocolEntry {
+	if (typeof protocolFactory !== 'function') {
+		throw new Error(
+			`Auth protocol entry ${JSON.stringify(name)} gives`
+				+ ` ${JSON.stringify(typeof protocolFactory)} instead of a factory`,
+		);
+	}
+
+	return { type: 'auth-protocol', name, config: protocolFactory };
 }
 
 export function defineInterface(

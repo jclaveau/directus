@@ -30,12 +30,23 @@ RUN <<EOF
 	pnpm install --recursive --offline --frozen-lockfile
 	npm_config_workspace_concurrency=1 pnpm run build
 	pnpm --filter directus deploy --legacy --prod dist
+	# The bundles the image ships, each deployed with its own node_modules. The
+	# regenerated package.json lists them as `link:` dependencies, so a later
+	# `pnpm add` of an extension keeps them rather than looking them up on npm.
+	for bundle_name in $(node -p 'require("./packages/core-extensions/image-bundles.json").join(" ")'); do
+		bundle_folder="${bundle_name#@scalabus/}"
+		pnpm --filter "$bundle_name" deploy --legacy --prod "dist/core-extensions/$bundle_folder"
+		mkdir -p dist/node_modules/@scalabus
+		ln -s "../../core-extensions/$bundle_folder" "dist/node_modules/$bundle_name"
+	done
 	cd dist
 	# Regenerate package.json file with essential fields only
 	# (see https://github.com/directus/directus/issues/20338)
+	# plus the shipped bundles, which the API loads as extensions
 	node -e '
 		const f = "package.json", {name, version, type, exports, bin} = require(`./${f}`), {packageManager} = require(`../${f}`);
-		fs.writeFileSync(f, JSON.stringify({name, version, type, exports, bin, packageManager}, null, 2));
+		const dependencies = Object.fromEntries(require("../packages/core-extensions/image-bundles.json").map((bundleName) => [bundleName, `link:core-extensions/${bundleName.replace("@scalabus/", "")}`]));
+		fs.writeFileSync(f, JSON.stringify({name, version, type, exports, bin, packageManager, dependencies}, null, 2));
 	'
 	mkdir -p database extensions uploads
 EOF

@@ -26,6 +26,13 @@ tag syntax and exit rules are in its header. What the header does not say:
   read in attempt 2); only a whole-run rerun cleared it. Proven on a real rerun the
   same day (#772 at 2c33c5dfa9, shard 4: audit passed on attempt 2); a push to the
   base never runs the audit, so only a PR rerun can show it.
+- Flake (#801 run 49952411472, 2026-12-17): the `common` shard runs a sqlite
+  instance; a random `SQLITE_BUSY: database is locked` (4× in
+  server-logs/start-default-*.log) runs `translate.ts:42`, tagged
+  `bb-out-of-scope: #610`, so the audit fails "Blackbox runs all the tag … drop the
+  tag". `rerun --failed` reruns only the audit on the SAME coverage → red again;
+  rerun the `Blackbox Tests / common` job (`gh run rerun <run> --job <id>`).
+  Find the shard: per-shard `coverage-final.json`, `s` counts of that line.
 - `// bb-unit-only:` also needs the api unit tests to run every counter it covers.
 - CLI coverage (`dumpCoverageAtExit`): a bb command always runs instrumented with
   `COVERAGE_DIR` set, and `renameSync` runs after the dump read the hit counters, so

@@ -3,14 +3,20 @@ import { hydrate } from '@/hydrate';
 import AcceptInviteRoute from '@/routes/accept-invite.vue';
 import LoginRoute from '@/routes/login/login.vue';
 import LogoutRoute from '@/routes/logout.vue';
+import AddressProofRoute from '@/routes/address-proof/address-proof.vue';
 import PrivateNotFoundRoute from '@/routes/private-not-found.vue';
 import RegisterRoute from '@/routes/register/register.vue';
+import ReauthenticatedPopupRoute
+	from '@/routes/reauthenticated-popup/reauthenticated-popup.vue';
 import ResetPasswordRoute from '@/routes/reset-password/reset-password.vue';
 import ShareRoute from '@/routes/shared/shared.vue';
 import TFASetup from '@/routes/tfa-setup.vue';
+import VerifyEmailRoute from '@/routes/verify-email/verify-email.vue';
 import { useServerStore } from '@/stores/server';
 import { useUserStore } from '@/stores/user';
 import { getRootPath } from '@/utils/get-root-path';
+import { needsEmail } from '@/utils/needs-email';
+import { readProofHash, toAddressProofPage } from '@/utils/address-proof';
 import { useAppStore } from '@directus/stores';
 import { createRouter, createWebHistory, NavigationGuard, NavigationHookAfter, RouteRecordRaw } from 'vue-router';
 
@@ -51,6 +57,30 @@ export const defaultRoutes: RouteRecordRaw[] = [
 		name: 'accept-invite',
 		path: '/accept-invite',
 		component: AcceptInviteRoute,
+		meta: {
+			public: true,
+		},
+	},
+	{
+		name: 'verify-email',
+		path: '/verify-email',
+		component: VerifyEmailRoute,
+		meta: {
+			public: true,
+		},
+	},
+	{
+		name: 'address-proof',
+		path: '/address-proof',
+		component: AddressProofRoute,
+		meta: {
+			public: true,
+		},
+	},
+	{
+		name: 'reauthenticated',
+		path: '/reauthenticated',
+		component: ReauthenticatedPopupRoute,
 		meta: {
 			public: true,
 		},
@@ -118,6 +148,18 @@ export const onBeforeEach: NavigationGuard = async (to) => {
 		}
 	}
 
+	// 173.1 A: an external login proved an address another account holds
+	const proofToken = readProofHash(to.hash);
+
+	if (proofToken !== null && to.path !== '/address-proof') {
+		return toAddressProofPage(proofToken);
+	}
+
+	// 175 A: the session is the account's last way in until it has an address
+	if (to.path === '/logout' && needsEmail(userStore.currentUser)) {
+		return `/users/${userStore.currentUser.id}`;
+	}
+
 	if (to.meta?.public !== true) {
 		if (appStore.hydrated === false) {
 			appStore.hydrating = false;
@@ -155,6 +197,14 @@ export const onBeforeEach: NavigationGuard = async (to) => {
 				}
 			} else if (userStore.currentUser.tfa_secret !== null) {
 				return userStore.currentUser.last_page || '/login';
+			}
+
+			if (needsEmail(userStore.currentUser)) {
+				const accountPath = `/users/${userStore.currentUser.id}`;
+
+				if (to.path !== accountPath && to.path !== '/tfa-setup') {
+					return accountPath;
+				}
 			}
 		}
 	}

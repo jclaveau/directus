@@ -4,6 +4,7 @@ import { useRelationsStore } from '@/stores/relations';
 import { extractFieldFromFunction } from '@/utils/extract-field-from-function';
 import { useSync } from '@directus/composables';
 import {
+	Field,
 	FieldFilter,
 	FieldFilterOperator,
 	FieldFunction,
@@ -40,6 +41,8 @@ interface Props {
 	filter: Filter[];
 	collection: string;
 	field?: string;
+	/** Fields typing a key, in place of the collection's field of that key */
+	typedFields?: Record<string, Field>;
 	depth?: number;
 	inline?: boolean;
 	includeValidation?: boolean;
@@ -51,6 +54,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
 	field: undefined,
+	typedFields: () => ({}),
 	depth: 1,
 	inline: false,
 	includeValidation: false,
@@ -249,7 +253,9 @@ function getCompareOptions(name: string) {
 		const functionName = name.split('(')[0] as FieldFunction;
 		type = getOutputTypeForFunction(functionName);
 	} else {
-		const fieldInfo = fieldsStore.getField(props.collection, name);
+		const fieldInfo = props.typedFields[name]
+			?? fieldsStore.getField(props.collection, name);
+
 		type = fieldInfo?.type || 'unknown';
 
 		// Alias uses the foreign key type
@@ -334,6 +340,7 @@ function isExistingField(node: Record<string, any>): boolean {
 						<input-group
 							:field="element"
 							:collection="collection"
+							:typed-fields="typedFields"
 							:variable-input-enabled="variableInputEnabled"
 							@update:field="replaceNode(index, $event)"
 						/>
@@ -381,6 +388,7 @@ function isExistingField(node: Record<string, any>): boolean {
 					<nodes
 						:filter="element[filterInfo[index].name]"
 						:collection="collection"
+						:typed-fields="typedFields"
 						:depth="depth + 1"
 						:inline="inline"
 						:raw-field-names="rawFieldNames"

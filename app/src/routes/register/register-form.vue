@@ -4,6 +4,7 @@ import { login } from '@/auth';
 import { translateAPIError } from '@/lang';
 import { useServerStore } from '@/stores/server';
 import { useUserStore } from '@/stores/user';
+import { describeApiError } from '@/utils/api-error';
 import { ErrorCode } from '@directus/errors';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -20,6 +21,7 @@ const serverStore = useServerStore();
 const userStore = useUserStore();
 const isLoading = ref(false);
 const email = ref<string | null>(null);
+const retypedEmail = ref<string | null>(null);
 const password = ref<string | null>(null);
 const error = ref<RequestError | string | null>(null);
 
@@ -36,10 +38,17 @@ const errorFormatted = computed(() => {
 	}
 
 	if (error.value) {
-		return translateAPIError(error.value);
+		return typeof error.value === 'string'
+			? translateAPIError(error.value)
+			: describeApiError(error.value);
 	}
 
 	return null;
+});
+
+// 172.2 A: a mistyped address is caught by typing it twice
+const emailsDiffer = computed(() => {
+	return (email.value ?? '').trim() !== (retypedEmail.value ?? '').trim();
 });
 
 async function onSubmit() {
@@ -51,6 +60,10 @@ async function onSubmit() {
 		return;
 	}
 
+	if (emailsDiffer.value) {
+		return;
+	}
+
 	try {
 		isLoading.value = true;
 
@@ -59,7 +72,7 @@ async function onSubmit() {
 			password: password.value,
 		};
 
-		await api.post('/users/register', credentials);
+		await api.post('/users/register/email', credentials);
 
 		// If email verification is not required, automatically log in the user
 		if (!requiresEmailVerification.value) {
@@ -76,7 +89,7 @@ async function onSubmit() {
 			emit('wasSuccessful', true);
 		}
 	} catch (err: any) {
-		error.value = err.errors?.[0]?.extensions?.code || err;
+		error.value = err;
 		emit('wasSuccessful', false);
 	} finally {
 		isLoading.value = false;
@@ -94,13 +107,37 @@ async function onSubmit() {
 			:placeholder="t('email')"
 			:disabled="isLoading"
 		/>
+		<v-input
+			v-model="retypedEmail"
+			class="retyped-email"
+			autocomplete="off"
+			type="email"
+			:placeholder="t('retype_email')"
+			:disabled="isLoading"
+			@paste.capture.prevent
+			@drop.capture.prevent
+		/>
+		<v-notice
+			v-if="retypedEmail && emailsDiffer"
+			class="emails-differ"
+			type="warning"
+		>
+			{{ t('emails_dont_match') }}
+		</v-notice>
 		<interface-system-input-password :value="password" :disabled="isLoading" @input="password = $event" />
 
 		<v-notice v-if="error" type="warning">
 			{{ errorFormatted }}
 		</v-notice>
 		<div class="buttons">
-			<v-button type="submit" :loading="isLoading" :disabled="isLoading" large>{{ t('register') }}</v-button>
+			<v-button
+				type="submit"
+				:loading="isLoading"
+				:disabled="isLoading || emailsDiffer"
+				large
+			>
+				{{ t('register') }}
+			</v-button>
 		</div>
 	</form>
 </template>

@@ -53,6 +53,7 @@ import { readMeta, withMeta } from '../utils/read-meta.js';
 import { transaction } from '../utils/transaction.js';
 import { validateUserCountIntegrity } from '../utils/validate-user-count-integrity.js';
 import { ItemsService } from './items.js';
+import { PayloadService } from './payload.js';
 import { UsersService } from './users.js';
 
 // Mirrors scoped-cache-purge.test.ts: force auto-purge on so shouldClearCache() routes to a
@@ -700,6 +701,37 @@ describe('Integration Tests', () => {
 				expect(result).toEqual([10, 20]);
 
 				transactionSpy.mockRestore();
+			});
+
+			it('tells the nested o2m rows the keys it inserted (121 A)', async () => {
+				vi.mocked(getDatabaseClient).mockReturnValue('postgres');
+
+				const batchReturning = vi.fn().mockResolvedValue([{ id: 10 }, { id: 20 }]);
+				const insert = vi.fn().mockReturnValue({ returning: batchReturning });
+				const insertInto = vi.fn().mockReturnValue({ insert });
+
+				vi.spyOn(db, 'transaction').mockImplementation(async (callback) => {
+					return callback(Object.assign(insertInto, db) as any);
+				});
+
+				const processO2MSpy = vi
+					.spyOn(PayloadService.prototype, 'processO2M')
+					.mockResolvedValue({
+						revisionsByParent: [[], []],
+						nestedActionEvents: [],
+						userIntegrityCheckFlags: UserIntegrityCheckFlag.None,
+					});
+
+				await batchService().createMany([{ name: 'a' }, { name: 'b' }]);
+
+				expect(processO2MSpy).toHaveBeenCalledExactlyOnceWith(
+					[
+						{ data: { id: 10, name: 'a' }, key: 10 },
+						{ data: { id: 20, name: 'b' }, key: 20 },
+					],
+					expect.any(Object),
+					[10, 20],
+				);
 			});
 
 			it(oneLine`
@@ -7679,6 +7711,14 @@ describe('Services / Items / a batched upsert', () => {
 				table.string('status');
 			});
 
+			await database.schema.createTable('directus_user_identities', (table) => {
+				table.uuid('id').primary();
+				table.uuid('user');
+				table.string('kind');
+				table.string('value');
+				table.boolean('primary');
+			});
+
 			await database.schema.createTable('directus_roles', (table) => {
 				table.uuid('id').primary();
 				table.uuid('parent');
@@ -7736,6 +7776,16 @@ describe('Services / Items / a batched upsert', () => {
 
 						c.field('role').uuid();
 						c.field('status').string();
+						c.field('identities').o2m('directus_user_identities', 'user');
+					})
+					.collection('directus_user_identities', (c) => {
+						c.field('id').uuid()
+							.primary();
+
+						c.field('user').m2o('directus_users');
+						c.field('kind').string();
+						c.field('value').string();
+						c.field('primary').boolean();
 					})
 					.build(),
 			}).upsertMany([
@@ -7743,6 +7793,11 @@ describe('Services / Items / a batched upsert', () => {
 					id: '20000000-0000-4000-8000-000000000002',
 					role: 'a0000000-0000-4000-8000-000000000001',
 					status: 'active',
+					identities: [{
+						kind: 'github',
+						value: '12345',
+						primary: true,
+					}],
 				},
 				{
 					id: '10000000-0000-4000-8000-000000000001',
@@ -7804,6 +7859,16 @@ describe('Services / Items / a batched upsert', () => {
 
 						c.field('role').uuid();
 						c.field('status').string();
+						c.field('identities').o2m('directus_user_identities', 'user');
+					})
+					.collection('directus_user_identities', (c) => {
+						c.field('id').uuid()
+							.primary();
+
+						c.field('user').m2o('directus_users');
+						c.field('kind').string();
+						c.field('value').string();
+						c.field('primary').boolean();
 					})
 					.build(),
 			}).upsertMany([
@@ -7811,6 +7876,11 @@ describe('Services / Items / a batched upsert', () => {
 					id: '20000000-0000-4000-8000-000000000002',
 					role: 'e0000000-0000-4000-8000-000000000001',
 					status: 'active',
+					identities: [{
+						kind: 'github',
+						value: '12345',
+						primary: true,
+					}],
 				},
 				{
 					id: '10000000-0000-4000-8000-000000000001',

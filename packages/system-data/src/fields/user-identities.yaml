@@ -1,0 +1,48 @@
+table: directus_user_identities
+
+fields:
+  - field: id
+    special:
+      - uuid
+    hidden: true
+  - field: user
+    special:
+      - m2o
+    width: half
+    readonly: true
+  - field: kind
+    width: half
+    interface: select-dropdown
+    readonly: true
+  - field: value
+    width: half
+    interface: input
+    readonly: true
+  - field: email
+    special:
+      - m2o
+    width: half
+    interface: select-dropdown-m2o
+    options:
+      template: '{{address}}'
+    display: related-values
+    display_options:
+      template: '{{address}}'
+    readonly: true
+  - field: date_created
+    width: half
+    special:
+      - date-created
+    interface: datetime
+    readonly: true
+  - field: auth_data
+    special:
+      - conceal
+    hidden: true
+  - field: user_info
+    special:
+      - cast-json
+    hidden: true
+  - field: scope
+    width: full
+    readonly: true
