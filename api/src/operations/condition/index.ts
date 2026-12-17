@@ -1,6 +1,7 @@
 import { defineOperationApi } from '@directus/extensions';
 import type { Filter } from '@directus/types';
-import { parseFilter, validatePayload } from '@directus/utils';
+import { validatePayload } from '@directus/utils';
+import { parseStoredFilter } from '../../utils/parse-filter.js';
 import { FailedValidationError, joiValidationErrorItemToErrorExtensions } from '@directus/validation';
 
 type Options = {
@@ -11,7 +12,7 @@ export default defineOperationApi<Options>({
 	id: 'condition',
 
 	handler: ({ filter }, { data, accountability }) => { // bb-out-of-scope: #651 flows
-		const parsedFilter = parseFilter(filter, accountability, undefined, true);
+		const parsedFilter = parseStoredFilter(filter, accountability, undefined, true);
 
 		if (!parsedFilter) {
 			return null;

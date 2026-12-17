@@ -1,10 +1,10 @@
-import { REGEX_BETWEEN_PARENS } from '@directus/constants';
 import type { Accountability, Filter, Policy, Role, User } from '@directus/types';
 import { adjustDate } from './adjust-date.js';
 import { deepMap } from './deep-map.js';
 import { get } from './get-with-arrays.js';
 import { isObject } from './is-object.js';
 import { isObjectLike } from './lodash-es-used.js';
+import { matchBetweenParens } from './match-between-parens.js';
 import { parseJSON } from './parse-json.js';
 import { toArray } from './to-array.js';
 
@@ -17,6 +17,14 @@ type ParseFilterContext = {
 };
 
 type BasicAccountability = Pick<Accountability, 'user' | 'role' | 'roles'>;
+
+/**
+ * A `$NOW(…)` whose adjustment `adjustDate` cannot read. The api answers it as
+ * an InvalidQueryError: this package does not depend on `@directus/errors`.
+ */
+export class InvalidDateAdjustmentError extends Error {
+	override name = 'InvalidDateAdjustmentError';
+}
 
 export function parseFilter(
 	filter: Filter | null,
@@ -146,9 +154,17 @@ function parseDynamicVariable(value: any, accountability: BasicAccountability | 
 
 	if (value.startsWith('$NOW')) {
 		if (value.includes('(') && value.includes(')')) {
-			const adjustment = value.match(REGEX_BETWEEN_PARENS)?.[1];
+			const adjustment = matchBetweenParens(value)?.[1];
 			if (!adjustment) return new Date();
-			return adjustDate(new Date(), adjustment);
+			const adjustedDate = adjustDate(new Date(), adjustment);
+
+			if (!adjustedDate || Number.isNaN(adjustedDate.getTime())) {
+				throw new InvalidDateAdjustmentError(
+					`${JSON.stringify(value)} holds no date adjustment`,
+				);
+			}
+
+			return adjustedDate;
 		}
 
 		return new Date();

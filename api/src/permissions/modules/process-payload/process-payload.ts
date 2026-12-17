@@ -1,6 +1,7 @@
 import { ForbiddenError } from '@directus/errors';
 import type { Accountability, Filter, Item, PermissionsAction } from '@directus/types';
-import { parseFilter, validatePayload } from '@directus/utils';
+import { validatePayload } from '@directus/utils';
+import { parseStoredFilter } from '../../../utils/parse-filter.js';
 import { FailedValidationError, joiValidationErrorItemToErrorExtensions } from '@directus/validation';
 import { assign, difference, uniq } from '../../../utils/lodash-es-used.js';
 import { fetchPermissions } from '../../lib/fetch-permissions.js';
@@ -101,7 +102,11 @@ export async function processPayload(options: ProcessPayloadOptions, context: Co
 					)
 				: undefined;
 
-			const validationFilter = parseFilter(field.validation, options.accountability, filterContext);
+			const validationFilter = parseStoredFilter(
+				field.validation,
+				options.accountability,
+				filterContext,
+			);
 
 			fieldValidationRules.push(validationFilter);
 		}

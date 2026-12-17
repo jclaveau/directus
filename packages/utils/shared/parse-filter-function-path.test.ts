@@ -34,4 +34,13 @@ describe('parseFilterFunctionPath', () => {
 		const input = 'a.b.function(c.d.field)';
 		expect(parseFilterFunctionPath(input)).toBe('a.b.c.d.function(field)');
 	});
+
+	it.each([
+		['count()', 'count()'],
+		['count((a.b)', '(a.count(b)'],
+		['a.count(b)(c.d)', 'a.count(b)'],
+		['count)(a.b)', 'a.count)(b)'],
+	])('parses the unbalanced path %j as %j', (path, parsed) => {
+		expect(parseFilterFunctionPath(path)).toBe(parsed);
+	});
 });

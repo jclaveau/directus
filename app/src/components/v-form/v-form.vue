@@ -429,6 +429,14 @@ function useRawEditor() {
 					@toggle-batch="toggleBatchField(fieldsMap[fieldName]!)"
 					@toggle-raw="toggleRawField(fieldsMap[fieldName]!)"
 				/>
+
+				<v-notice
+					v-else-if="fieldsMap[fieldName]!.conditionDateAdjustmentError"
+					class="full"
+					type="warning"
+				>
+					{{ fieldsMap[fieldName]!.conditionDateAdjustmentError!.message }}
+				</v-notice>
 			</template>
 		</template>
 		<v-divider v-if="showDivider && !noVisibleFields" />

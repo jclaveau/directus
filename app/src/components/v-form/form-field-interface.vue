@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { useExtension } from '@/composables/use-extension';
 import { getDefaultInterfaceForType } from '@/utils/get-default-interface-for-type';
-import { computed } from 'vue';
+import { InvalidDateAdjustmentError } from '@directus/utils';
+import { computed, inject, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { FormField } from './types';
 
@@ -36,6 +37,8 @@ const componentName = computed(() => {
 		: `interface-${getDefaultInterfaceForType(props.field.type!)}`;
 });
 
+const itemValues = inject('values', ref<Record<string, unknown>>({}));
+
 const value = computed(() =>
 	props.modelValue === undefined ? (props.field.schema?.default_value ?? null) : props.modelValue,
 );
@@ -50,7 +53,11 @@ const value = computed(() =>
 	>
 		<v-skeleton-loader v-if="loading && field.hideLoader !== true" />
 
-		<v-error-boundary v-if="interfaceExists && !rawEditorActive" :name="componentName">
+		<v-error-boundary
+			v-if="interfaceExists && !rawEditorActive"
+			:name="componentName"
+			:reset-on="itemValues"
+		>
 			<component
 				:is="componentName"
 				v-bind="(field.meta && field.meta.options) || {}"
@@ -73,8 +80,19 @@ const value = computed(() =>
 				@set-field-value="$emit('setFieldValue', $event)"
 			/>
 
-			<template #fallback>
-				<v-notice type="warning">{{ t('unexpected_error') }}</v-notice>
+			<template #fallback="{ error }">
+				<v-notice
+					v-if="error instanceof InvalidDateAdjustmentError"
+					type="warning"
+				>
+					{{ error.message }}
+				</v-notice>
+				<v-notice
+					v-else
+					type="warning"
+				>
+					{{ t('unexpected_error') }}
+				</v-notice>
 			</template>
 		</v-error-boundary>
 

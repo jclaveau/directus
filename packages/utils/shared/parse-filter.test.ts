@@ -1,6 +1,6 @@
 import type { Filter, Policy, User } from '@directus/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseFilter } from './parse-filter.js';
+import { InvalidDateAdjustmentError, parseFilter } from './parse-filter.js';
 
 describe('#parseFilter', () => {
 	beforeEach(() => {
@@ -669,6 +669,43 @@ describe('#parseFilter', () => {
 
 		const mockAccountability = { role: 'admin', user: 'user' };
 		expect(parseFilter(mockFilter, mockAccountability)).toStrictEqual(mockResult);
+	});
+
+	it.each([
+		['$NOW()', new Date('2021-09-23T21:11:45.992Z')],
+		['$NOW()(-1 day)', new Date('2021-09-22T21:11:45.992Z')],
+	])('reads the adjustment of %j as %j', (now, adjusted) => {
+		expect(parseFilter({ date: { _eq: now } }, null)).toStrictEqual({
+			date: { _eq: adjusted },
+		});
+	});
+
+	it.each([
+		['$NOW((-1 day)', '"$NOW((-1 day)" holds no date adjustment'],
+		['$NOW(-1 dya)', '"$NOW(-1 dya)" holds no date adjustment'],
+		[
+			'$NOW(99999999 years)',
+			'"$NOW(99999999 years)" holds no date adjustment',
+		],
+	])('refuses %j with %j', (now, message) => {
+		expect(() => parseFilter({ date: { _eq: now } }, null)).toThrowError(
+			new InvalidDateAdjustmentError(message),
+		);
+	});
+
+	it('names its date adjustment error for the logs', () => {
+		expect(() => parseFilter({ date: { _eq: '$NOW(-1 dya)' } }, null))
+			.toThrowError(expect.objectContaining({
+				name: 'InvalidDateAdjustmentError',
+			}));
+	});
+
+	it('reads no adjustment of `$NOW)` then 100k opening parens', () => {
+		const now = `$NOW)${'('.repeat(100_000)}`;
+
+		expect(parseFilter({ date: { _eq: now } }, null)).toStrictEqual({
+			date: { _eq: new Date('2021-09-23T21:11:45.992Z') },
+		});
 	});
 
 	it('replaces field from user using the $CURRENT_USER variable', () => {

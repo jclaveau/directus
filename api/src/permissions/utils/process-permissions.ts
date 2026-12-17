@@ -1,5 +1,5 @@
 import type { Accountability, Permission } from '@directus/types';
-import { parseFilter, parsePreset } from '@directus/utils';
+import { parseStoredFilter, parseStoredPreset } from '../../utils/parse-filter.js';
 
 export interface ProcessPermissionsOptions {
 	permissions: Permission[];
@@ -11,9 +11,21 @@ export function processPermissions({ permissions, accountability, permissionsCon
 	return permissions.map((permission) => {
 		return {
 			...permission,
-			permissions: parseFilter(permission.permissions, accountability, permissionsContext),
-			validation: parseFilter(permission.validation, accountability, permissionsContext),
-			presets: parsePreset(permission.presets, accountability, permissionsContext),
+			permissions: parseStoredFilter(
+				permission.permissions,
+				accountability,
+				permissionsContext,
+			),
+			validation: parseStoredFilter(
+				permission.validation,
+				accountability,
+				permissionsContext,
+			),
+			presets: parseStoredPreset(
+				permission.presets,
+				accountability,
+				permissionsContext,
+			),
 		};
 	});
 }

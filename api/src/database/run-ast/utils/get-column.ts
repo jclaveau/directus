@@ -1,5 +1,5 @@
-import { REGEX_BETWEEN_PARENS } from '@directus/constants';
 import type { FieldFunction, Filter, Permission, Query, SchemaOverview } from '@directus/types';
+import { matchBetweenParens } from '@directus/utils';
 import { getFunctionsForType } from '@directus/utils/values';
 import type { Knex } from 'knex';
 import { getFunctions } from '../../helpers/index.js';
@@ -44,7 +44,13 @@ export function getColumn(
 
 	if (column.includes('(') && column.includes(')')) {
 		const functionName = column.split('(')[0] as FieldFunction;
-		const columnName = column.match(REGEX_BETWEEN_PARENS)![1];
+		const columnName = matchBetweenParens(column)?.[1];
+
+		if (columnName === undefined) {
+			throw new InvalidQueryError({
+				reason: `Function ${JSON.stringify(column)} names no field`,
+			});
+		}
 
 		if (functionName in fn) {
 			const collectionName = options.originalCollectionName || table;

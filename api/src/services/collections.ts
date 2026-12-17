@@ -37,6 +37,7 @@ import { FieldsService } from './fields.js';
 import { buildCollectionAndFieldRelations } from './fields/build-collection-and-field-relations.js';
 import { getCollectionMetaUpdates } from './fields/get-collection-meta-updates.js';
 import { getCollectionRelationList } from './fields/get-collection-relation-list.js';
+import { refuseUnsavableFieldMeta } from '../utils/parse-filter.js';
 import { ItemsService } from './items.js';
 
 export class CollectionsService {
@@ -78,6 +79,13 @@ export class CollectionsService {
 
 		if (payload.collection.startsWith('directus_')) {
 			throw new InvalidPayloadError({ reason: `Collections can't start with "directus_"` });
+		}
+
+		// A `fields` that is not an array is refused further down, by name.
+		if (Array.isArray(payload.fields)) {
+			for (const collectionField of payload.fields) {
+				refuseUnsavableFieldMeta(collectionField.meta);
+			}
 		}
 
 		const nestedActionEvents: ActionEventParams[] = [];

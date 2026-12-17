@@ -99,3 +99,22 @@ test('column for invalid function', async () => {
 		}).toSQL();
 	}).toThrowError(`Invalid query. Invalid function specified "invalid".`);
 });
+
+test('column for a function with nothing between parens', async () => {
+	const schema = new SchemaBuilder()
+		.collection('articles', (c) => {
+			c.field('id').id();
+		})
+		.build();
+
+	const db = knex.default({ client: Client_SQLite3 });
+
+	expect(() => {
+		getColumn(db, 'articles', 'count()', false, schema, {
+			generateAlias: aliasFn,
+		});
+	}).toThrowError(expect.objectContaining({
+		code: 'INVALID_QUERY',
+		message: 'Invalid query. Function "count()" names no field.',
+	}));
+});

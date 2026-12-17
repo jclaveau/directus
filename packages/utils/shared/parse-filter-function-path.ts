@@ -1,4 +1,4 @@
-import { REGEX_BETWEEN_PARENS } from '@directus/constants';
+import { matchBetweenParens } from './match-between-parens.js';
 
 /**
  * Parse count(a.b.c) as a.b.count(c) and a.b.count(c.d) as a.b.c.count(d)
@@ -10,7 +10,7 @@ export function parseFilterFunctionPath(path: string): string {
 		const preColumns = preHasColumns ? pre.slice(0, pre.lastIndexOf('.') + 1) : '';
 		const functionName = preHasColumns ? pre.slice(pre.lastIndexOf('.') + 1) : pre;
 
-		const matched = path.match(REGEX_BETWEEN_PARENS);
+		const matched = matchBetweenParens(path);
 
 		if (matched) {
 			const fields = matched[1]!;

@@ -1,4 +1,5 @@
-import { REGEX_BETWEEN_PARENS } from '@directus/constants';
+import { InvalidQueryError } from '@directus/errors';
+import { matchBetweenParens } from '@directus/utils';
 
 /**
  * Takes in a column name, and transforms the original name with the generated column name based on
@@ -14,7 +15,14 @@ import { REGEX_BETWEEN_PARENS } from '@directus/constants';
 export function applyFunctionToColumnName(column: string): string {
 	if (column.includes('(') && column.includes(')')) {
 		const functionName = column.split('(')[0];
-		const columnName = column.match(REGEX_BETWEEN_PARENS)![1];
+		const columnName = matchBetweenParens(column)?.[1];
+
+		if (columnName === undefined) {
+			throw new InvalidQueryError({
+				reason: `Function ${JSON.stringify(column)} names no field`,
+			});
+		}
+
 		return `${columnName}_${functionName}`;
 	} else {
 		return column;
