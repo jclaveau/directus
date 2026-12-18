@@ -840,6 +840,36 @@ test('an oauth2 login start names its cookie after its protocol', async () => {
 	);
 });
 
+test('a cookie refusal adds its reason to the query of USER_LOGIN_URL', async () => {
+	mockEnv['USER_LOGIN_URL'] = 'https://front.example.com/login?lang=fr';
+
+	vi.mocked(verifyJWT).mockImplementation(() => {
+		throw new Error('jwt expired');
+	});
+
+	const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+	try {
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/callback' && layer.route.methods.get;
+			})
+			.route.stack.at(-2).handle(
+				{ cookies: {}, ip: '127.0.0.1', query: {}, get: () => undefined },
+				res,
+				vi.fn(),
+			);
+	}
+	finally {
+		mockEnv['USER_LOGIN_URL'] = 'https://front.example.com/login';
+	}
+
+	expect(res.redirect.mock.calls).toStrictEqual([
+		['https://front.example.com/login?lang=fr&reason=INVALID_CREDENTIALS'],
+	]);
+});
+
 // Point 53 A: an oauth2 cookie refusal redirects as openid's does
 test('an oauth2 cookie that fails to verify redirects to the login', async () => {
 	vi.mocked(verifyJWT).mockImplementation(() => {

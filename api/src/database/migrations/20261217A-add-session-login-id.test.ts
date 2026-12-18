@@ -6,7 +6,9 @@ import { down, up } from './20261217A-add-session-login-id.js';
 vi.mock('node:crypto', async (importOriginal) => {
 	return {
 		...await importOriginal<typeof import('node:crypto')>(),
-		randomUUID: () => '6a6a6a6a-0000-4000-8000-000000000001',
+		randomUUID: vi.fn()
+			.mockReturnValueOnce('6a6a6a6a-0000-4000-8000-000000000001')
+			.mockReturnValueOnce('6a6a6a6a-0000-4000-8000-000000000002'),
 	};
 });
 
@@ -38,7 +40,7 @@ describe('up (6 A)', () => {
 			],
 			[
 				'update "directus_sessions" set "login_id" = $1 where "token" = $2',
-				['6a6a6a6a-0000-4000-8000-000000000001', 'bob-session'],
+				['6a6a6a6a-0000-4000-8000-000000000002', 'bob-session'],
 			],
 		]);
 	});

@@ -716,6 +716,7 @@ describe('down', () => {
 				id: 1,
 				policy: 'reader',
 				collection: 'directus_users',
+				action: 'read',
 				fields: 'id,identities',
 				permissions: null,
 				validation: null,
@@ -724,6 +725,7 @@ describe('down', () => {
 				id: 2,
 				policy: 'kinder',
 				collection: 'directus_users',
+				action: 'read',
 				fields: 'id,identities',
 				permissions: null,
 				validation: null,
@@ -769,6 +771,52 @@ describe('down', () => {
 				3,
 			],
 			['{"author_email":{"_eq":"$CURRENT_USER.email"}}', 5],
+		]);
+	});
+
+	it(oneLine`
+		drops identities from a users create or update, which up() never
+		grants (8 A)
+	`, async () => {
+		tracker.on.select('directus_user_emails').response([]);
+		tracker.on.select('directus_user_identities').response([]);
+
+		tracker.on.select((query) => {
+			return query.bindings.includes('directus_user_identities');
+		}).response([
+			{ policy: 'reader', fields: 'id,kind,value,date_created' },
+		]);
+
+		tracker.on.select('directus_permissions').response([
+			{
+				id: 6,
+				policy: 'reader',
+				collection: 'directus_users',
+				action: 'update',
+				fields: 'first_name,identities',
+				permissions: null,
+				validation: null,
+			},
+			{
+				id: 7,
+				policy: 'reader',
+				collection: 'directus_users',
+				action: 'create',
+				fields: 'emails,identities',
+				permissions: null,
+				validation: null,
+			},
+		]);
+
+		tracker.on.update('directus_permissions').response([]);
+		tracker.on.delete('directus_permissions').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await down(db);
+
+		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
+			['first_name', 6],
+			['email', 7],
 		]);
 	});
 

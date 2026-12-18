@@ -1093,6 +1093,36 @@ describe('validateUserPageUrlsEnv', () => {
 		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
 	});
 
+	test.each([false, true])(
+		'refuses a page var that is no http(s) url, switch %s',
+		(fallsBackToAdmin) => {
+			vi.mocked(useEnv, { partial: true }).mockReturnValue({
+				USER_URLS_FALL_BACK_TO_ADMIN: fallsBackToAdmin,
+				USER_RESET_PASSWORD_URL: 'front.example.com/reset-password',
+				USER_VERIFY_EMAIL_URL: '/verify-email',
+				USER_ACCEPT_INVITE_URL: 'https://front.example.com/accept-invite',
+				USER_LOGIN_URL: 'https://front.example.com/login',
+				USER_ACCOUNT_URL: 'https://front.example.com/account',
+			});
+
+			validateUserPageUrlsEnv();
+
+			expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+				[
+					'"USER_RESET_PASSWORD_URL" Environment Variable is'
+						+ ' "front.example.com/reset-password", which is not an'
+						+ ' http(s) url.',
+				],
+				[
+					'"USER_VERIFY_EMAIL_URL" Environment Variable is'
+						+ ' "/verify-email", which is not an http(s) url.',
+				],
+			]);
+
+			expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+		},
+	);
+
 	test('passes every page var set', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			USER_URLS_FALL_BACK_TO_ADMIN: false,
