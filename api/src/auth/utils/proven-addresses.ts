@@ -5,6 +5,8 @@ import { recordAuthEvents } from '../../services/auth-events.js';
 import { ItemsService } from '../../services/items.js';
 import { MailService } from '../../services/mail/index.js';
 import {
+	type MailLanguage,
+	pickNotificationLanguage,
 	readSavedMailLanguage,
 	readTemplateLanguage,
 } from '../../services/mail/language.js';
@@ -27,6 +29,7 @@ import {
 } from './user-emails.js';
 import {
 	fetchIdentityByKindValue,
+	IDENTITIES_COLLECTION,
 	MAIL_LINK_IDENTITY_KIND,
 } from './user-identities.js';
 
@@ -187,6 +190,137 @@ export async function releaseAddress(
 		message: `The owner of ${addressRow.address} proved it is theirs: it moved`
 			+ ' to their account. Yours keeps everything else.',
 	});
+}
+
+/** Logins a delete removes, all of them proving one address */
+export type RemovedAddressProof = {
+	identityIds: string[];
+	addressId: string;
+	kind: string;
+	isRemovedByOwner: boolean;
+};
+
+/**
+ * 238.1 A: a removed login takes the primary address's last proof. The oldest
+ * other proved address takes the primary, if any, and the account is told.
+ * Runs in the delete's transaction, before the rows go, so the removed logins
+ * prove nothing.
+ */
+export async function flagProvedAddressPrimary(
+	trxContext: AddressContext,
+	removedProof: RemovedAddressProof,
+): Promise<void> {
+	const leftAddressRow: Pick<StoredUserEmail, 'user' | 'address' | 'primary'>
+		| undefined = await trxContext.knex
+		.select('user', 'address', 'primary')
+		.from(EMAILS_COLLECTION)
+		.where('id', removedProof.addressId)
+		.first();
+
+	if (!leftAddressRow?.primary) {
+		return;
+	}
+
+	const keptProofRow: { id: string } | undefined = await trxContext.knex
+		.select('id')
+		.from(IDENTITIES_COLLECTION)
+		.where('email', removedProof.addressId)
+		.whereNotIn('id', removedProof.identityIds)
+		.first();
+
+	if (keptProofRow !== undefined) {
+		return;
+	}
+
+	const nextRow: { id: string; address: string } | undefined = await trxContext
+		.knex
+		.select('id', 'address')
+		.from(EMAILS_COLLECTION)
+		.where('user', leftAddressRow.user)
+		.whereExists(
+			selectAddressProofs(trxContext.knex)
+				.whereNotIn(`${IDENTITIES_COLLECTION}.id`, removedProof.identityIds),
+		)
+		.orderBy([
+			{ column: 'date_created', order: 'asc' },
+			{ column: 'id', order: 'asc' },
+		])
+		.first();
+
+	if (nextRow !== undefined) {
+		await systemEmailsService(trxContext)
+			.updateOne(nextRow.id, { primary: true });
+	}
+
+	const userRow: { language: string | null } | undefined = await trxContext
+		.knex
+		.select('language')
+		.from('directus_users')
+		.where('id', leftAddressRow.user)
+		.first();
+
+	await new NotificationsService({
+		knex: trxContext.knex,
+		schema: trxContext.schema,
+		accountability: null,
+	}).createOne({
+		recipient: leftAddressRow.user,
+		...describeUnprovenPrimary(
+			pickNotificationLanguage(userRow?.language),
+			toProviderLabel(removedProof.kind),
+			removedProof.isRemovedByOwner,
+			leftAddressRow.address,
+			nextRow?.address,
+		),
+	});
+}
+
+function describeUnprovenPrimary(
+	notificationLanguage: MailLanguage,
+	providerLabel: string,
+	isRemovedByOwner: boolean,
+	leftAddress: string,
+	nextAddress: string | undefined,
+): { subject: string; message: string } {
+	if (notificationLanguage === 'fr') {
+		const removerText = isRemovedByOwner
+			? 'Vous avez retiré'
+			: 'Un administrateur a retiré';
+
+		const removalText = `${removerText} ${providerLabel}, la dernière`
+			+ ` connexion qui vérifiait ${leftAddress}.`;
+
+		return nextAddress === undefined
+			? {
+				subject: `${leftAddress} n'est plus vérifiée`,
+				message: `${removalText} Votre e-mail de contact ne reçoit plus de`
+					+ ' mail tant que vous ne vérifiez pas une de vos adresses.',
+			}
+			: {
+				subject: `Votre e-mail de contact est désormais ${nextAddress}`,
+				message: `${removalText} Votre e-mail de contact devient`
+					+ ` ${nextAddress}.`,
+			};
+	}
+
+	const removerText = isRemovedByOwner
+		? 'You removed'
+		: 'An administrator removed';
+
+	const removalText = `${removerText} ${providerLabel}, the last login that`
+		+ ` verified ${leftAddress}.`;
+
+	return nextAddress === undefined
+		? {
+			subject: `${leftAddress} is no longer verified`,
+			message: `${removalText} Your contact email gets no mail until you`
+				+ ' verify one of your addresses.',
+		}
+		: {
+			subject: `Your contact email is now ${nextAddress}`,
+			message: `${removalText} Your contact email now becomes`
+				+ ` ${nextAddress}.`,
+		};
 }
 
 /**

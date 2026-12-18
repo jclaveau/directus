@@ -5,6 +5,7 @@ import {
 } from '@directus/errors';
 import type {
 	AbstractServiceOptions,
+	Accountability,
 	MutationOptions,
 	PrimaryKey,
 	UpdateGroup,
@@ -14,6 +15,10 @@ import {
 	readWrittenUserIds,
 	refuseStaleReauthentication,
 } from '../auth/utils/reauthentication.js';
+import {
+	flagProvedAddressPrimary,
+	type RemovedAddressProof,
+} from '../auth/utils/proven-addresses.js';
 import { EMAILS_COLLECTION } from '../auth/utils/user-emails.js';
 import {
 	IDENTITIES_COLLECTION,
@@ -56,6 +61,49 @@ export function refuseIdentityWrite(identityRows: Partial<UserIdentity>[]): void
 			});
 		}
 	}
+}
+
+type IdentityLockRow = {
+	id: string;
+	user: string;
+	kind: string;
+	email: string | null;
+};
+
+/**
+ * 238.1 A: the addresses a delete takes proofs from, one entry per address,
+ * named by the first removed login proving it.
+ */
+function groupRemovedProofs(
+	identityRows: IdentityLockRow[],
+	deletedIds: string[],
+	accountability: Accountability | null,
+): RemovedAddressProof[] {
+	const removedProofs: RemovedAddressProof[] = [];
+
+	for (const identityRow of identityRows) {
+		if (!deletedIds.includes(identityRow.id) || identityRow.email === null) {
+			continue;
+		}
+
+		const groupedProof = removedProofs.find(({ addressId }) => {
+			return addressId === identityRow.email;
+		});
+
+		if (groupedProof === undefined) {
+			removedProofs.push({
+				identityIds: [identityRow.id],
+				addressId: identityRow.email,
+				kind: identityRow.kind,
+				isRemovedByOwner: accountability?.user === identityRow.user,
+			});
+		}
+		else {
+			groupedProof.identityIds.push(identityRow.id);
+		}
+	}
+
+	return removedProofs;
 }
 
 /**
@@ -162,8 +210,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	): Promise<void> {
 		// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent deletes of one
 		// account's identities both read the rows before either deletes
-		const identityRows: { id: string; user: string; kind: string }[] = await trx
-			.select('id', 'user', 'kind')
+		const identityRows: IdentityLockRow[] = await trx
+			.select('id', 'user', 'kind', 'email')
 			.from(IDENTITIES_COLLECTION)
 			.whereIn(
 				'user',
@@ -209,14 +257,12 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 				});
 		});
 
-		if (lastRows.length === 0) {
-			return;
-		}
-
-		const addressHolders: { user: string }[] = await trx
-			.distinct('user')
-			.from(EMAILS_COLLECTION)
-			.whereIn('user', lastRows.map(({ user }) => user));
+		const addressHolders: { user: string }[] = lastRows.length === 0
+			? []
+			: await trx
+				.distinct('user')
+				.from(EMAILS_COLLECTION)
+				.whereIn('user', lastRows.map(({ user }) => user));
 
 		const lastRow = lastRows.find((accountRow) => {
 			return !addressHolders.some(({ user }) => user === accountRow.user);
@@ -227,6 +273,18 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 				reason: `The identity ${JSON.stringify(lastRow.id)} is the account's`
 					+ ' last way to log in: add an address first',
 			});
+		}
+
+		// 238.1 A: last, so a refused delete tells the account nothing
+		for (const removedProof of groupRemovedProofs(
+			identityRows,
+			deletedIds,
+			this.accountability,
+		)) {
+			await flagProvedAddressPrimary(
+				{ knex: trx, schema: this.schema },
+				removedProof,
+			);
 		}
 	}
 

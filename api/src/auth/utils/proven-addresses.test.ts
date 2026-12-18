@@ -14,6 +14,7 @@ import { listAccountProviders, signAddressProof } from './address-tokens.js';
 import {
 	recordClaimAndCreateHeldAddressError,
 	createHeldAddressError,
+	flagProvedAddressPrimary,
 	joinProofIdentity,
 	mailLinkedIdentity,
 	releaseAddress,
@@ -705,4 +706,278 @@ test('mailLinkedIdentity logs a mail that fails', async () => {
 			[new Error('smtp down'), 'Could not send the linked identity mail'],
 		]);
 	});
+});
+
+test(oneLine`
+	flagProvedAddressPrimary hands the primary to the oldest proved address
+	(238.1 A)
+`, async () => {
+	knexTracker.on.select('exists').response({
+		id: 'email-2',
+		address: 'ann@home.test',
+	});
+
+	knexTracker.on.select('directus_user_emails').response({
+		user: 'ann',
+		address: 'ann@work.test',
+		primary: true,
+	});
+
+	knexTracker.on.select('directus_user_identities').response(undefined);
+	knexTracker.on.select('directus_users').response({ language: null });
+
+	await flagProvedAddressPrimary(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			identityIds: ['sso-1'],
+			addressId: 'email-1',
+			kind: 'github',
+			isRemovedByOwner: true,
+		},
+	);
+
+	expect(knexTracker.history.select).toMatchObject([
+		{
+			sql: 'select "user", "address", "primary" from "directus_user_emails"'
+				+ ' where "id" = $1 limit $2',
+		},
+		{
+			sql: 'select "id" from "directus_user_identities" where "email" = $1'
+				+ ' and "id" not in ($2) limit $3',
+			bindings: ['email-1', 'sso-1', 1],
+		},
+		{
+			sql: 'select "id", "address" from "directus_user_emails"'
+				+ ' where "user" = $1 and exists (select 1'
+				+ ' from "directus_user_identities"'
+				+ ' where "directus_user_identities"."email"'
+				+ ' = "directus_user_emails"."id"'
+				+ ' and "directus_user_identities"."id" not in ($2))'
+				+ ' order by "date_created" asc, "id" asc limit $3',
+			bindings: ['ann', 'sso-1', 1],
+		},
+		{
+			sql: 'select "language" from "directus_users" where "id" = $1 limit $2',
+		},
+	]);
+
+	expect(mockedDeps.updateEmail.mock.calls).toStrictEqual([
+		['email-2', { primary: true }],
+	]);
+
+	expect(vi.mocked(NotificationsService).mock.calls).toStrictEqual([
+		[{ knex: mockedKnex, schema: 'schema', accountability: null }],
+	]);
+
+	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
+		recipient: 'ann',
+		subject: 'Your contact email is now ann@home.test',
+		message: 'You removed Github, the last login that verified'
+			+ ' ann@work.test. Your contact email now becomes ann@home.test.',
+	}]]);
+});
+
+test(oneLine`
+	flagProvedAddressPrimary keeps the primary no proved address can take
+`, async () => {
+	knexTracker.on.select('exists').response(undefined);
+
+	knexTracker.on.select('directus_user_emails').response({
+		user: 'ann',
+		address: 'ann@work.test',
+		primary: true,
+	});
+
+	knexTracker.on.select('directus_user_identities').response(undefined);
+	knexTracker.on.select('directus_users').response({ language: null });
+
+	await flagProvedAddressPrimary(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			identityIds: ['sso-1'],
+			addressId: 'email-1',
+			kind: 'github',
+			isRemovedByOwner: true,
+		},
+	);
+
+	expect(mockedDeps.updateEmail).not.toHaveBeenCalled();
+
+	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
+		recipient: 'ann',
+		subject: 'ann@work.test is no longer verified',
+		message: 'You removed Github, the last login that verified'
+			+ ' ann@work.test. Your contact email gets no mail until you verify'
+			+ ' one of your addresses.',
+	}]]);
+});
+
+test(oneLine`
+	flagProvedAddressPrimary tells an account saving no language in its
+	request's
+`, async () => {
+	knexTracker.on.select('exists').response({
+		id: 'email-2',
+		address: 'ann@home.test',
+	});
+
+	knexTracker.on.select('directus_user_emails').response({
+		user: 'ann',
+		address: 'ann@work.test',
+		primary: true,
+	});
+
+	knexTracker.on.select('directus_user_identities').response(undefined);
+	knexTracker.on.select('directus_users').response({ language: null });
+
+	await requestStore.run(
+		{
+			acceptLanguage: 'fr-FR',
+			scopedCachePurged: { purged: [], queuedPurges: [] },
+		},
+		() => {
+			return flagProvedAddressPrimary(
+				{ knex: mockedKnex, schema: 'schema' } as any,
+				{
+					identityIds: ['sso-1'],
+					addressId: 'email-1',
+					kind: 'github',
+					isRemovedByOwner: true,
+				},
+			);
+		},
+	);
+
+	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
+		recipient: 'ann',
+		subject: 'Votre e-mail de contact est désormais ann@home.test',
+		message: 'Vous avez retiré Github, la dernière connexion qui vérifiait'
+			+ ' ann@work.test. Votre e-mail de contact devient ann@home.test.',
+	}]]);
+});
+
+test(oneLine`
+	flagProvedAddressPrimary tells the account in its saved language over
+	the request's
+`, async () => {
+	knexTracker.on.select('exists').response(undefined);
+
+	knexTracker.on.select('directus_user_emails').response({
+		user: 'ann',
+		address: 'ann@work.test',
+		primary: true,
+	});
+
+	knexTracker.on.select('directus_user_identities').response(undefined);
+	knexTracker.on.select('directus_users').response({ language: 'fr-FR' });
+
+	await requestStore.run(
+		{
+			acceptLanguage: 'en',
+			scopedCachePurged: { purged: [], queuedPurges: [] },
+		},
+		() => {
+			return flagProvedAddressPrimary(
+				{ knex: mockedKnex, schema: 'schema' } as any,
+				{
+					identityIds: ['sso-1'],
+					addressId: 'email-1',
+					kind: 'github',
+					isRemovedByOwner: true,
+				},
+			);
+		},
+	);
+
+	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
+		recipient: 'ann',
+		subject: 'ann@work.test n\'est plus vérifiée',
+		message: 'Vous avez retiré Github, la dernière connexion qui vérifiait'
+			+ ' ann@work.test. Votre e-mail de contact ne reçoit plus de mail'
+			+ ' tant que vous ne vérifiez pas une de vos adresses.',
+	}]]);
+});
+
+test(oneLine`
+	flagProvedAddressPrimary leaves a primary another login proves
+`, async () => {
+	knexTracker.on.select('directus_user_emails').response({
+		user: 'ann',
+		address: 'ann@work.test',
+		primary: true,
+	});
+
+	knexTracker.on.select('directus_user_identities').response({ id: 'sso-2' });
+
+	await flagProvedAddressPrimary(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			identityIds: ['sso-1'],
+			addressId: 'email-1',
+			kind: 'github',
+			isRemovedByOwner: true,
+		},
+	);
+
+	expect(mockedDeps.updateEmail).not.toHaveBeenCalled();
+	expect(mockedDeps.createNotification).not.toHaveBeenCalled();
+});
+
+test(oneLine`
+	flagProvedAddressPrimary leaves an address the account did not flag
+`, async () => {
+	knexTracker.on.select('directus_user_emails').response({
+		user: 'ann',
+		address: 'ann@work.test',
+		primary: false,
+	});
+
+	await flagProvedAddressPrimary(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			identityIds: ['sso-1'],
+			addressId: 'email-1',
+			kind: 'github',
+			isRemovedByOwner: true,
+		},
+	);
+
+	expect(knexTracker.history.select).toHaveLength(1);
+	expect(mockedDeps.createNotification).not.toHaveBeenCalled();
+});
+
+test(oneLine`
+	flagProvedAddressPrimary tells the account an administrator removed the
+	login
+`, async () => {
+	knexTracker.on.select('exists').response({
+		id: 'email-2',
+		address: 'ann@home.test',
+	});
+
+	knexTracker.on.select('directus_user_emails').response({
+		user: 'ann',
+		address: 'ann@work.test',
+		primary: true,
+	});
+
+	knexTracker.on.select('directus_user_identities').response(undefined);
+	knexTracker.on.select('directus_users').response({ language: null });
+
+	await flagProvedAddressPrimary(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			identityIds: ['sso-1'],
+			addressId: 'email-1',
+			kind: 'github',
+			isRemovedByOwner: false,
+		},
+	);
+
+	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
+		recipient: 'ann',
+		subject: 'Your contact email is now ann@home.test',
+		message: 'An administrator removed Github, the last login that verified'
+			+ ' ann@work.test. Your contact email now becomes ann@home.test.',
+	}]]);
 });
