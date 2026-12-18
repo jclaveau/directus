@@ -10,7 +10,7 @@ const ADDRESS_INDEX_NAME = 'directus_user_emails_address_unique';
 const PRIMARY_INDEX_NAME = 'directus_user_emails_user_primary_unique';
 
 /** A migration keeps its own copy: the api's constant may change */
-const MAIL_LINK_KIND = 'mail-link';
+const MAIL_LINK_IDENTITY_KIND = 'mail-link';
 const IDENTITY_INDEX_NAME = 'directus_user_identities_kind_value_unique';
 const UPSTREAM_DEFAULT_PROVIDER = 'default';
 const PASSWORD_PROTOCOLS = ['password', 'local'];
@@ -127,7 +127,7 @@ export async function down(knex: Knex): Promise<void> {
 	// A mail-link identity proved an address upstream never verified: dropped
 	const identityRows: IdentityRow[] = await knex(IDENTITIES_TABLE)
 		.select('*')
-		.whereNot('kind', MAIL_LINK_KIND)
+		.whereNot('kind', MAIL_LINK_IDENTITY_KIND)
 		.orderBy('user');
 
 	refuseUnrevertibleUsers(emailRows, identityRows);

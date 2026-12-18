@@ -28,16 +28,16 @@ export async function fetchEmailByAddress(
 /**
  * An address is verified while an identity points at it: the SSO login or
  * the mailed link that proved it. A subquery of the identities proving the
- * address the outer query reads in that column.
+ * address row the outer query reads.
  */
-export function selectAddressProofs(
-	knex: Knex,
-	addressColumn = `${EMAILS_COLLECTION}.id`,
-): Knex.QueryBuilder {
+export function selectAddressProofs(knex: Knex): Knex.QueryBuilder {
 	return knex
 		.select(1)
 		.from(IDENTITIES_COLLECTION)
-		.where(`${IDENTITIES_COLLECTION}.email`, knex.ref(addressColumn));
+		.where(
+			`${IDENTITIES_COLLECTION}.email`,
+			knex.ref(`${EMAILS_COLLECTION}.id`),
+		);
 }
 
 /** Whether an identity proves that address */
@@ -45,11 +45,11 @@ export async function isAddressProven(
 	knex: Knex,
 	addressId: string,
 ): Promise<boolean> {
-	const proofRow: { id: string } | undefined = await knex
+	const proofIdentityRow: { id: string } | undefined = await knex
 		.select('id')
 		.from(IDENTITIES_COLLECTION)
 		.where('email', addressId)
 		.first();
 
-	return proofRow !== undefined;
+	return proofIdentityRow !== undefined;
 }
