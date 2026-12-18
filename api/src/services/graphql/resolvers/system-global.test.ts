@@ -477,3 +477,72 @@ test('users_me_tfa_disable spends the budget logged out (6 A)', async () => {
 		[{ ip: '10.0.0.7' }, undefined],
 	]);
 });
+
+test('utils_hash_verify refuses a hash above the instance costs', async () => {
+	const schemaComposer = new SchemaComposer();
+
+	// as any: the stubs carry only what the resolvers read
+	globalResolvers({ schema: {} } as any, schemaComposer as any);
+
+	// as any: neither the context nor the resolve info is read
+	const resolving = schemaComposer.Mutation.getFieldConfig(
+		'utils_hash_verify',
+	).resolve!(
+		undefined,
+		{
+			string: 'any',
+			hash: '$argon2id$v=19$m=65536,p=5,t=3$c2FsdHNhbHRzYWx0$aGFzaA',
+		},
+		{} as any,
+		{} as any,
+	);
+
+	await expect(resolving).rejects.toThrow(
+		'Invalid payload. "hash" asks p=5, above this instance\'s'
+		+ ' HASH_PARALLELISM 4.',
+	);
+});
+
+test('utils_hash_verify refuses a non-hash string as the REST route', async () => {
+	const schemaComposer = new SchemaComposer();
+
+	// as any: the stubs carry only what the resolvers read
+	globalResolvers({ schema: {} } as any, schemaComposer as any);
+
+	// as any: neither the context nor the resolve info is read
+	const resolving = schemaComposer.Mutation.getFieldConfig(
+		'utils_hash_verify',
+	).resolve!(
+		undefined,
+		{ string: 'any', hash: 'not-a-hash' },
+		{} as any,
+		{} as any,
+	);
+
+	await expect(resolving).rejects.toThrow(
+		'Invalid payload. Invalid "hash" or "string".',
+	);
+});
+
+test('utils_hash_verify answers true for the string of a hash', async () => {
+	const schemaComposer = new SchemaComposer();
+
+	// as any: the stubs carry only what the resolvers read
+	globalResolvers({ schema: {} } as any, schemaComposer as any);
+
+	// as any: neither the context nor the resolve info is read
+	const resolving = schemaComposer.Mutation.getFieldConfig(
+		'utils_hash_verify',
+	).resolve!(
+		undefined,
+		{
+			string: 'right',
+			hash: '$argon2id$v=19$m=65536,p=4,t=3$WJ6l53uCIZGGFHndoSEjqQ$'
+				+ 'bB+ZhLOr7287b0C3DtizRV2OgBkNps9Puu5qaMY6U78',
+		},
+		{} as any,
+		{} as any,
+	);
+
+	await expect(resolving).resolves.toBe(true);
+});

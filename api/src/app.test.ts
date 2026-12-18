@@ -10,6 +10,7 @@ import {
 	validateAuthProtocolsEnv,
 	validateAuthProvidersEnv,
 	validateChoiceEnv,
+	validateCorsOriginEnv,
 	validateCountEnv,
 	validateOutOfScopeFeaturesEnv,
 } from './utils/validate-env.js';
@@ -296,6 +297,12 @@ describe('createApp', async () => {
 
 		expect(validateCountEnv)
 			.toHaveBeenCalledWith(['CACHE_SCOPED_MAX_ON_DELETE_ROWS']);
+	});
+
+	test('validates CORS_ORIGIN at boot', async () => {
+		await createApp();
+
+		expect(validateCorsOriginEnv).toHaveBeenCalledExactlyOnceWith();
 	});
 
 	// What a rate-limit token buys is decided by where the limiter is registered, so

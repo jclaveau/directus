@@ -30,6 +30,9 @@ import { redisConfigAvailable } from '../redis/index.js';
 import { RevisionsService } from '../services/revisions.js';
 import { UtilsService } from '../services/utils.js';
 import { answerOnce } from '../utils/answer-once.js';
+import {
+	assertHashWithinInstanceCosts,
+} from '../utils/assert-hash-within-instance-costs.js';
 import asyncHandler from '../utils/async-handler.js';
 import { cacheAuditEnabled } from '../utils/cache-audit-enabled.js';
 import { CacheAuditOptionsSchema } from '../utils/cache-audit-options.js';
@@ -79,6 +82,8 @@ router.post(
 		if (!req.body?.hash) {
 			throw new InvalidPayloadError({ reason: `"hash" is required` });
 		}
+
+		assertHashWithinInstanceCosts(req.body.hash);
 
 		try {
 			const result = await argon2.verify(req.body.hash, req.body.string);

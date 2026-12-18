@@ -19,6 +19,10 @@ import type { ValidateAccessOptions } from '../permissions/modules/validate-acce
 import { validateAccess } from '../permissions/modules/validate-access/validate-access.js';
 import { uniq } from '../utils/lodash-es-used.js';
 import { withMeta, withoutMeta } from '../utils/read-meta.js';
+import {
+	refuseUnsavableFilter,
+	refuseUnsavablePreset,
+} from '../utils/parse-filter.js';
 import { ItemsService } from './items.js';
 
 export class PermissionsService extends ItemsService {
@@ -49,6 +53,8 @@ export class PermissionsService extends ItemsService {
 	}
 
 	override async createMany(data: Partial<Item>[], opts?: MutationOptions) {
+		refuseUnsavablePermissions(data);
+
 		const res = await super.createMany(data, opts);
 
 		await this.clearCaches(opts);
@@ -57,6 +63,10 @@ export class PermissionsService extends ItemsService {
 	}
 
 	override async updateGroups(groups: UpdateGroup<Item>[], opts?: MutationOptions) {
+		refuseUnsavablePermissions(groups.map((group) => {
+			return group.data;
+		}));
+
 		const res = await super.updateGroups(groups, opts);
 
 		await this.clearCaches(opts);
@@ -65,6 +75,8 @@ export class PermissionsService extends ItemsService {
 	}
 
 	override async upsertMany(payloads: Partial<Item>[], opts?: MutationOptions) {
+		refuseUnsavablePermissions(payloads);
+
 		const res = await super.upsertMany(payloads, opts);
 
 		await this.clearCaches(opts);
@@ -189,5 +201,13 @@ export class PermissionsService extends ItemsService {
 		}
 
 		return itemPermissions;
+	}
+}
+
+function refuseUnsavablePermissions(permissionPayloads: Partial<Item>[]) {
+	for (const permissionPayload of permissionPayloads) {
+		refuseUnsavableFilter(permissionPayload['permissions']);
+		refuseUnsavableFilter(permissionPayload['validation']);
+		refuseUnsavablePreset(permissionPayload['presets']);
 	}
 }

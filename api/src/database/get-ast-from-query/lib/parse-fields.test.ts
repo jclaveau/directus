@@ -939,3 +939,67 @@ test('a refused computed field names the path it was asked in (110 B)', async ()
 			+ ' "recipient".',
 	}));
 });
+
+test('parse fields with a function over an o2m alias', async () => {
+	fetchAllowedFieldsMock.mockResolvedValueOnce([]);
+
+	const result = await parseFields(
+		{
+			accountability,
+			fields: ['count(links)'],
+			parentCollection: 'articles',
+			query: {},
+		},
+		{ knex: db, schema: schemaRelational },
+	);
+
+	expect(result).toEqual([
+		{
+			cases: [],
+			fieldKey: 'count(links)',
+			name: 'count(links)',
+			query: {},
+			relatedCollection: 'links',
+			type: 'functionField',
+			whenCase: [],
+		},
+	]);
+});
+
+test('parse fields with a function over a column name opening a paren', async () => {
+	fetchAllowedFieldsMock.mockResolvedValueOnce([]);
+
+	const result = await parseFields(
+		{
+			accountability,
+			fields: ['count((links)'],
+			parentCollection: 'articles',
+			query: {},
+		},
+		{ knex: db, schema: schemaRelational },
+	);
+
+	expect(result).toEqual([
+		{
+			alias: false,
+			fieldKey: 'count((links)',
+			name: 'count((links)',
+			type: 'field',
+			whenCase: [],
+		},
+	]);
+});
+
+test('parse fields refuses a function with nothing between parens', async () => {
+	fetchAllowedFieldsMock.mockResolvedValueOnce([]);
+
+	const result = parseFields(
+		{ accountability, fields: ['count()'], parentCollection: 'articles', query: {} },
+		{ knex: db, schema: schemaRelational },
+	);
+
+	await expect(result).rejects.toThrowError(expect.objectContaining({
+		code: 'INVALID_QUERY',
+		message: 'Invalid query. Function "count()" names no field.',
+	}));
+});

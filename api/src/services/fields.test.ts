@@ -59,6 +59,43 @@ describe('Services / Fields', () => {
 		});
 	});
 
+	describe('createField of an unreadable $NOW', () => {
+		it('refuses a validation holding one', async () => {
+			const service = new FieldsService({ knex: db, schema, accountability: admin });
+
+			await expect(service.createField('test', {
+				field: 'due_on',
+				type: 'date',
+				meta: { validation: { due_on: { _gte: '$NOW(-1 dya)' } } } as any,
+			})).rejects.toThrowError(expect.objectContaining({
+				code: 'INVALID_PAYLOAD',
+				message: 'Invalid payload. "$NOW(-1 dya)" holds no date adjustment.',
+			}));
+		});
+	});
+
+	describe('updateField of an unreadable $NOW', () => {
+		it('refuses a condition rule holding one', async () => {
+			const service = new FieldsService({ knex: db, schema, accountability: admin });
+
+			await expect(service.updateField('test', {
+				field: 'id',
+				meta: {
+					conditions: [
+						{
+							name: 'overdue',
+							rule: { due_on: { _lt: '$NOW(-1 dya)' } },
+							hidden: true,
+						},
+					],
+				},
+			} as unknown as RawField)).rejects.toThrowError(expect.objectContaining({
+				code: 'INVALID_PAYLOAD',
+				message: 'Invalid payload. "$NOW(-1 dya)" holds no date adjustment.',
+			}));
+		});
+	});
+
 	describe('updateField', () => {
 		it('throws ForbiddenError for non-admin user', async () => {
 			const service = new FieldsService({ knex: db, schema, accountability: nonAdmin });
@@ -91,6 +128,32 @@ describe('Services / Fields', () => {
 				'Invalid payload. Illegal type passed: "illegal".',
 			);
 		});
+
+		it('rejects a default echoing a pool phrase as a payload', async () => {
+			vi.spyOn(FieldsService.prototype, 'columnInfo').mockResolvedValueOnce({
+				name: 'stamp',
+				table: 'test',
+				data_type: 'timestamp',
+			} as any);
+
+			const service = new FieldsService({ knex: db, schema, accountability: admin });
+
+			const promise = service.updateField(
+				'test',
+				{
+					field: 'stamp',
+					type: 'timestamp',
+					schema: { default_value: 'CURRENT_TIMESTAMP((pool is probably full)' },
+				} as any,
+				{ emitEvents: false, autoPurgeCache: false, autoPurgeSystemCache: false },
+			);
+
+			await expect(promise).rejects.toThrowError(expect.objectContaining({
+				code: 'INVALID_PAYLOAD',
+				message: 'Invalid payload. Default "CURRENT_TIMESTAMP((pool is'
+					+ ' probably full)" holds no precision.',
+			}));
+		});
 	});
 
 	describe('deleteField', () => {
@@ -102,6 +165,52 @@ describe('Services / Fields', () => {
 			await expect(service.deleteField('test', 'foo')).rejects.toThrowError(
 				'does not have the permission to delete the field',
 			);
+		});
+	});
+
+	describe('addColumnToTable', () => {
+		it.each([
+			['CURRENT_TIMESTAMP(3)', 'CURRENT_TIMESTAMP(3)'],
+			['CURRENT_TIMESTAMP(3)(4)', 'CURRENT_TIMESTAMP(3)'],
+		])('defaults the column to %j as %j', (defaultValue, defaultSql) => {
+			const column = { nullable: vi.fn(), defaultTo: vi.fn() };
+			const table = { timestamp: vi.fn().mockReturnValue(column) };
+			const service = new FieldsService({ knex: db, schema, accountability: admin });
+
+			service.addColumnToTable(table as any, 'test', {
+				field: 'stamp',
+				type: 'timestamp',
+				schema: { default_value: defaultValue },
+			} as any);
+
+			expect(column.defaultTo).toHaveBeenCalledWith(
+				expect.objectContaining({ sql: defaultSql }),
+			);
+		});
+
+		it.each([
+			[
+				'CURRENT_TIMESTAMP((3)',
+				'Invalid payload. Default "CURRENT_TIMESTAMP((3)" holds no precision.',
+			],
+			[
+				'CURRENT_TIMESTAMP()',
+				'Invalid payload. Default "CURRENT_TIMESTAMP()" holds no precision.',
+			],
+		])('refuses the default %j with %j', (defaultValue, message) => {
+			const column = { nullable: vi.fn(), defaultTo: vi.fn() };
+			const table = { timestamp: vi.fn().mockReturnValue(column) };
+			const service = new FieldsService({ knex: db, schema, accountability: admin });
+
+			expect(() => {
+				service.addColumnToTable(table as any, 'test', {
+					field: 'stamp',
+					type: 'timestamp',
+					schema: { default_value: defaultValue },
+				} as any);
+			}).toThrowError(expect.objectContaining({ code: 'INVALID_PAYLOAD', message }));
+
+			expect(column.defaultTo).not.toHaveBeenCalled();
 		});
 	});
 

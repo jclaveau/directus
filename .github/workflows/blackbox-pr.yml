@@ -4,6 +4,7 @@ on:
   pull_request:
     types:
       - opened
+      - reopened
       - synchronize
       - labeled
       - unlabeled
@@ -40,6 +41,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
+          set -o pipefail
+
           has_label() {
             printf '%s' "$LABELS" | jq -e --arg name "$1" 'index($name)' > /dev/null
           }
@@ -182,3 +185,45 @@ jobs:
           path: coverage-shards/branch-audit.md
           if-no-files-found: ignore
           retention-days: 30
+
+  # The one blackbox check a ruleset can require: a skipped blackbox reports a single
+  # "Blackbox Tests" check instead of the shard names, so requiring the shards would
+  # leave a docs-only PR pending forever. Skipped passes; failed or cancelled fails.
+  # A label event Decide ignores renames this job, so its skipped check never lands
+  # over the real "Blackbox gate" result of the same head.
+  blackbox-gate:
+    name: >-
+      ${{
+        ((github.event.action != 'labeled' && github.event.action != 'unlabeled')
+        || contains(fromJSON('["Run Blackbox", "Run Blackbox Full", "Skip Blackbox"]'),
+          github.event.label.name))
+        && 'Blackbox gate' || 'Blackbox gate (label ignored)'
+      }}
+    needs: [decide, blackbox-tests]
+    if: >-
+      always()
+      && ((github.event.action != 'labeled' && github.event.action != 'unlabeled')
+      || contains(fromJSON('["Run Blackbox", "Run Blackbox Full", "Skip Blackbox"]'),
+        github.event.label.name))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every blackbox job passed or was skipped
+        env:
+          DECIDE_RESULT: ${{ needs.decide.result }}
+          BLACKBOX_RESULT: ${{ needs.blackbox-tests.result }}
+        run: |
+          echo "decide: $DECIDE_RESULT, blackbox: $BLACKBOX_RESULT"
+
+          if [ "$DECIDE_RESULT" != success ]; then
+            echo "Decide ended $DECIDE_RESULT"
+            exit 1
+          fi
+
+          case "$BLACKBOX_RESULT" in
+            success | skipped) ;;
+            *)
+              echo "Blackbox Tests ended $BLACKBOX_RESULT"
+              exit 1
+              ;;
+          esac

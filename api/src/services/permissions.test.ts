@@ -265,3 +265,73 @@ describe('PermissionsService updates', () => {
 		expect(clearSystemCache).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe('PermissionsService refuses an unreadable $NOW on save', () => {
+	const permissionsSchema = new SchemaBuilder()
+		.collection('directus_permissions', (c) => {
+			c.field('id').id();
+		})
+		.build();
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it.each([
+		['permissions', { due_on: { _gte: '$NOW(-1 dya)' } }],
+		['validation', { due_on: { _gte: '$NOW(-1 dya)' } }],
+		['presets', { due_on: '$NOW(-1 dya)' }],
+	])('refuses a created %s holding one', async (column, storedValue) => {
+		const createMany = vi.spyOn(ItemsService.prototype, 'createMany')
+			.mockResolvedValue([1]);
+
+		await expect(new PermissionsService({
+			knex: knex.default({ client: MockClient }),
+			schema: permissionsSchema,
+		}).createOne({
+			collection: 'articles',
+			action: 'read',
+			[column]: storedValue,
+		})).rejects.toThrowError(expect.objectContaining({
+			code: 'INVALID_PAYLOAD',
+			message: 'Invalid payload. "$NOW(-1 dya)" holds no date adjustment.',
+		}));
+
+		expect(createMany).not.toHaveBeenCalled();
+	});
+
+	it('refuses an updated permission holding one', async () => {
+		const updateGroups = vi.spyOn(ItemsService.prototype, 'updateGroups')
+			.mockResolvedValue([1]);
+
+		await expect(new PermissionsService({
+			knex: knex.default({ client: MockClient }),
+			schema: permissionsSchema,
+		}).updateOne(1, {
+			permissions: { due_on: { _gte: '$NOW(-1 dya)' } },
+		})).rejects.toThrowError(expect.objectContaining({
+			code: 'INVALID_PAYLOAD',
+			message: 'Invalid payload. "$NOW(-1 dya)" holds no date adjustment.',
+		}));
+
+		expect(updateGroups).not.toHaveBeenCalled();
+	});
+
+	it('refuses an upserted permission holding one', async () => {
+		const upsertMany = vi.spyOn(ItemsService.prototype, 'upsertMany')
+			.mockResolvedValue([1]);
+
+		await expect(new PermissionsService({
+			knex: knex.default({ client: MockClient }),
+			schema: permissionsSchema,
+		}).upsertMany([{
+			id: 1,
+			validation: { due_on: { _gte: '$NOW(-1 dya)' } },
+		}])).rejects.toThrowError(expect.objectContaining({
+			code: 'INVALID_PAYLOAD',
+			message: 'Invalid payload. "$NOW(-1 dya)" holds no date adjustment.',
+		}));
+
+		expect(upsertMany).not.toHaveBeenCalled();
+	});
+});
