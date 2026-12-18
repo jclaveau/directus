@@ -1072,3 +1072,75 @@ test(oneLine`
 			+ ' ann@home.test.',
 	}]]);
 });
+
+test(oneLine`
+	flagProvedAddressPrimary tells a removed mail-link proof as a verification
+	(242 A)
+`, async () => {
+	knexTracker.on.select('exists').response({
+		id: 'email-2',
+		address: 'ann@home.test',
+	});
+
+	knexTracker.on.select('directus_user_emails').response({
+		user: 'ann',
+		address: 'ann@work.test',
+		primary: true,
+	});
+
+	knexTracker.on.select('directus_user_identities').response(undefined);
+	knexTracker.on.select('directus_users').response({ language: null });
+
+	await flagProvedAddressPrimary(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			identityIds: ['link-1'],
+			addressId: 'email-1',
+			kind: 'mail-link',
+			isRemovedByOwner: false,
+		},
+	);
+
+	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
+		recipient: 'ann',
+		subject: 'Your contact email is now ann@home.test',
+		message: 'An administrator removed the verification of ann@work.test.'
+			+ ' Your contact email now becomes ann@home.test.',
+	}]]);
+});
+
+test(oneLine`
+	flagProvedAddressPrimary tells a removed verification in the saved
+	language (242 A)
+`, async () => {
+	knexTracker.on.select('exists').response({
+		id: 'email-2',
+		address: 'ann@home.test',
+	});
+
+	knexTracker.on.select('directus_user_emails').response({
+		user: 'ann',
+		address: 'ann@work.test',
+		primary: true,
+	});
+
+	knexTracker.on.select('directus_user_identities').response(undefined);
+	knexTracker.on.select('directus_users').response({ language: 'fr-FR' });
+
+	await flagProvedAddressPrimary(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			identityIds: ['link-1'],
+			addressId: 'email-1',
+			kind: 'mail-link',
+			isRemovedByOwner: false,
+		},
+	);
+
+	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
+		recipient: 'ann',
+		subject: 'Votre e-mail de contact est désormais ann@home.test',
+		message: 'Un administrateur a retiré la vérification de ann@work.test.'
+			+ ' Votre e-mail de contact devient ann@home.test.',
+	}]]);
+});

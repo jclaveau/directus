@@ -447,6 +447,39 @@ Feature: A mailed link proves its address by a mail-link identity
       |                           |         email now becomes                    |
       |                           |         home-<run>@example.com.              |
 
+  Scenario: an admin removing a mail-link proof tells the owner, naming no login (242 A)
+    Given the rows of directus_users:
+      | id    |
+      | <own> |
+    And the rows of directus_user_emails:
+      | id     | user  | address                | primary | date_created |
+      | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
+      | <home> | <own> | home-<run>@example.com | false   | 2026-01-02   |
+    And the rows of directus_user_identities:
+      | id     | user  | kind      | value                  | email  |
+      | <link> | <own> | mail-link | work-<run>@example.com | <work> |
+      | <sso>  | <own> | saml      | subject-<run>          | <home> |
+    Then these requests get these responses:
+      | request              | response                                     |
+      | method: PATCH        | code: 200                                    |+
+      | path: /users/<own>   |                                              |
+      | payload:             |                                              |
+      |   identities:        |                                              |
+      |     delete:          |                                              |
+      |       - <link>       |                                              |
+      | method: GET          | code: 200                                    |+
+      | path: /notifications | body:                                        |
+      | query:               |   data:                                      |
+      |   filter:            |     - subject: >-                            |
+      |     recipient:       |         Your contact email is now            |
+      |       _eq: <own>     |         home-<run>@example.com               |
+      |   fields:            |       message: >-                            |
+      |     - subject        |         An administrator removed the         |
+      |     - message        |         verification of                      |
+      |                      |         work-<run>@example.com. Your contact |
+      |                      |         email now becomes                    |
+      |                      |         home-<run>@example.com.              |
+
   Scenario: an admin removing two logins flags the address neither proved (238.1 A)
     Given the rows of directus_users:
       | id    |
