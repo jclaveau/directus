@@ -293,9 +293,21 @@ Feature: A mailed link proves its address by a mail-link identity
       |     update:                             |                                |
       |       - id: <mailed>                    |                                |
       |         primary: true                   |                                |
-      | method: DELETE                          | code: 204                      |+
-      | path: >-                                |                                |
-      |   /items/directus_user_identities/<sso> |                                |
+      | method: POST                            | code: 200                      |+
+      | path: /auth/login/email                 |                                |
+      | payload:                                |                                |
+      |   email: mail-<run>@example.com         |                                |
+      |   password: first-password              |                                |
+      |   mode: session                         |                                |
+      | remember_session: own-session           |                                |
+      | as: <own-session>                       | code: 204                      |+
+      | method: POST                            |                                |
+      | path: /auth/reauthenticate              |                                |
+      | payload:                                |                                |
+      |   password: first-password              |                                |
+      | as: <own-session>                       | code: 204                      |+
+      | method: DELETE                          |                                |
+      | path: /users/me/identities/<sso>        |                                |
       | method: PATCH                           | code: 400                      |+
       | path: /users/<own>                      | body:                          |
       | payload:                                |   errors:                      |

@@ -499,6 +499,7 @@ describe('a refresh calling the provider of the session identity', () => {
 				value: '4242',
 				date_created: '2026-11-29T10:00:00.000Z',
 				email: 'email-ada',
+				user_verified: null,
 				auth_data: '{"refreshToken":"refresh-1"}',
 				user_info: { login: 'ada' },
 				scope: 'read:user',

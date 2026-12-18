@@ -79,11 +79,13 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
       |   filter[emails][address][_eq]: >- |       role: <same-role> |
       |     again-<run>@example.com        |                         |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 2      | 0      | 0      | 0      |
-      | 2       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 2       | directus_users       | 2      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 2      | 0      | 0      | 0      |
+      | 2       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 2       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 2       | directus_users           | 2      | 0      | 0      | 0      |
 
   Scenario: an invitation of an active user leaves the user as they were
     Given these requests are sent:
@@ -119,9 +121,10 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
       |   filter[emails][address][_eq]: >- |       role: <kept-role> |
       |     active-<run>@example.com       |                         |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 2      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 2      | 0      | 0      | 0      |
 
   Scenario: a registration needing no verification makes an active user
     Given these requests are sent:
@@ -223,7 +226,8 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
       |   reset_url: >-                      |           |
       |     https://allowed.test/reset       |           |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_settings    | 1      | 0      | 0      | 0      |
-      | 1       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 2      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_settings        | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 2      | 0      | 0      | 0      |

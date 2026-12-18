@@ -435,6 +435,8 @@ export class AuthenticationService {
 						value: record.identity_value,
 						date_created: record.identity_date_created,
 						email: record.identity_email,
+						// A session logs in by SSO, never by a mail-link an admin wrote
+						user_verified: null,
 						auth_data: record.identity_auth_data,
 						user_info: record.identity_user_info,
 						scope: record.identity_scope,

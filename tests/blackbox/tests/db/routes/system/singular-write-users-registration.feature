@@ -185,21 +185,23 @@ Feature: A visitor registers and verifies the email address
       | new-<run>@allowed.example.com | subject: You already have an account |+
       |                               | link: /mail-link-pages/account       |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_access      | 2      | 0      | 0      | 0      |
-      | 1       | directus_settings    | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 1      | 0      | 0      | 0      |
-      | 2       | directus_access      | 2      | 0      | 0      | 0      |
-      | 2       | directus_auth_events | 0      | 1      | 0      | 0      |
-      | 2       | directus_settings    | 3      | 0      | 0      | 0      |
-      | 2       | directus_user_emails | 3      | 1      | 0      | 0      |
-      | 2       | directus_users       | 1      | 1      | 0      | 0      |
-      | 3       | directus_access      | 2      | 0      | 0      | 0      |
-      | 3       | directus_settings    | 2      | 0      | 0      | 0      |
-      | 3       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 3       | directus_users       | 2      | 0      | 0      | 0      |
-      | 12      | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 12      | directus_users       | 3      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_access          | 2      | 0      | 0      | 0      |
+      | 1       | directus_settings        | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 1      | 0      | 0      | 0      |
+      | 2       | directus_access          | 2      | 0      | 0      | 0      |
+      | 2       | directus_auth_events     | 0      | 1      | 0      | 0      |
+      | 2       | directus_settings        | 3      | 0      | 0      | 0      |
+      | 2       | directus_user_emails     | 3      | 1      | 0      | 0      |
+      | 2       | directus_users           | 1      | 1      | 0      | 0      |
+      | 3       | directus_access          | 2      | 0      | 0      | 0      |
+      | 3       | directus_settings        | 2      | 0      | 0      | 0      |
+      | 3       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 3       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 3       | directus_users           | 2      | 0      | 0      | 0      |
+      | 12      | directus_user_emails     | 2      | 0      | 0      | 0      |
+      | 12      | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 12      | directus_users           | 4      | 0      | 0      | 0      |
 
   Scenario: a registered user takes the registration role
     Given these requests are sent:

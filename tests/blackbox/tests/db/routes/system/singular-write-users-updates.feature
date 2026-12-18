@@ -934,7 +934,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     create_user_emails_item(data: {      |         flows write an address.    |
       |     user: "<member>",                    |                                    |
       |     address: "gql-<run>@example.com",    |                                    |
-      |     primary: false, verified: false })   |                                    |
+      |     primary: false })                    |                                    |
       |     { address } }                        |                                    |
       | as: <member-token>                       | code: 200                          |+
       | method: POST                             | body:                              |
@@ -1004,7 +1004,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     create_user_emails_item(data: {      |                                  |
       |     user: { id: "<own>" },               |                                  |
       |     address: "added-<run>@example.com",  |                                  |
-      |     verified: true, primary: false })    |                                  |
+      |     primary: false })                    |                                  |
       |     { address } }                        |                                  |
       | as: <own-session>                        | code: 200                        |+
       | method: POST                             | body:                            |
@@ -1046,7 +1046,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     create_user_emails_item(data: {      |                                  |
       |     user: { id: "<own>" },               |                                  |
       |     address: "added-<run>@example.com",  |                                  |
-      |     verified: true, primary: false })    |                                  |
+      |     primary: false })                    |                                  |
       |     { address } }                        |                                  |
       | as: <own-session>                        | code: 200                        |+
       | method: POST                             | body:                            |

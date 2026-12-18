@@ -40,13 +40,14 @@ Feature: A user requests a password reset and resets the password
       | payload:                              |                                        |
       |   email: requesting-<run>@example.com |                                        |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 1      | 0      | 0      | 0      |
-      | 2       | directus_users       | 1      | 0      | 0      | 0      |
-      | 3       | directus_settings    | 1      | 0      | 0      | 0      |
-      | 3       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 3       | directus_users       | 2      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 1      | 0      | 0      | 0      |
+      | 2       | directus_users           | 1      | 0      | 0      | 0      |
+      | 3       | directus_settings        | 1      | 0      | 0      | 0      |
+      | 3       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 3       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 3       | directus_users           | 2      | 0      | 0      | 0      |
 
   Scenario: a reset request mails its address
     Given these requests are sent:
@@ -101,11 +102,12 @@ Feature: A user requests a password reset and resets the password
       |     hash: 33c587                       |                                    |
       |   password: reset-password             |                                    |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_users       | 1      | 0      | 0      | 0      |
-      | 2       | directus_settings    | 1      | 0      | 0      | 0      |
-      | 2       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 2       | directus_users       | 2      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_users           | 1      | 0      | 0      | 0      |
+      | 2       | directus_settings        | 1      | 0      | 0      | 0      |
+      | 2       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 2       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 2       | directus_users           | 2      | 0      | 0      | 0      |
 
   Scenario: a reset token sets the password once
     Given the rows of directus_users:
@@ -152,17 +154,19 @@ Feature: A user requests a password reset and resets the password
       | request | table                    | select | insert | update | delete |
       | 1       | directus_settings        | 1      | 0      | 0      | 0      |
       | 1       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
       | 1       | directus_users           | 2      | 0      | 0      | 0      |
       | 2       | directus_access          | 1      | 0      | 0      | 0      |
       | 2       | directus_activity        | 0      | 1      | 0      | 0      |
       | 2       | directus_revisions       | 0      | 1      | 0      | 0      |
       | 2       | directus_sessions        | 0      | 0      | 0      | 1      |
       | 2       | directus_settings        | 2      | 0      | 0      | 0      |
-      | 2       | directus_user_emails     | 2      | 0      | 1      | 0      |
-      | 2       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 2       | directus_user_emails     | 3      | 0      | 0      | 0      |
+      | 2       | directus_user_identities | 3      | 0      | 0      | 0      |
       | 2       | directus_users           | 3      | 0      | 1      | 0      |
       | 3       | directus_settings        | 1      | 0      | 0      | 0      |
       | 3       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 3       | directus_user_identities | 1      | 0      | 0      | 0      |
       | 3       | directus_users           | 2      | 0      | 0      | 0      |
       | 4       | directus_access          | 2      | 0      | 0      | 0      |
       | 4       | directus_activity        | 0      | 1      | 0      | 0      |
