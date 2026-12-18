@@ -15,6 +15,7 @@ import emitter from '../../emitter.js';
 import { useLogger } from '../../logger/index.js';
 import { recordAuthEvents } from '../../services/auth-events.js';
 import { SettingsService } from '../../services/settings.js';
+import { systemEmailsService } from '../../services/user-emails.js';
 import { systemIdentitiesService } from '../../services/user-identities.js';
 import {
 	type PublicRegistrationSettings,
@@ -40,7 +41,12 @@ import {
 	writeProvenAddress,
 } from './proven-addresses.js';
 import { readReauthenticationTtl } from './reauthentication.js';
-import { fetchEmailByAddress, isAddressProven } from './user-emails.js';
+import {
+	EMAILS_COLLECTION,
+	fetchEmailByAddress,
+	isAddressProven,
+	type StoredUserEmail,
+} from './user-emails.js';
 import { isEmailVouched } from './verified-email.js';
 
 /**
@@ -721,7 +727,36 @@ async function updateSsoIdentity(
 
 	await systemIdentitiesService(context).updateOne(knownIdentity.id, identityFields);
 
+	if (identityFields.email !== undefined
+		&& typeof knownIdentity.email === 'string') {
+		await flagRenamedAddressPrimary(context, knownIdentity.email, addressId!);
+	}
+
 	return (await fetchIdentityById(context.knex, knownIdentity.id))!;
+}
+
+/**
+ * 239.1 A: the address a login renamed takes the primary flag from the one
+ * it left, the provider vouching for the left one no more.
+ */
+async function flagRenamedAddressPrimary(
+	context: SsoContext,
+	leftAddressId: string,
+	renamedAddressId: string,
+): Promise<void> {
+	const leftAddressRow: Pick<StoredUserEmail, 'primary'> | undefined
+		= await context.knex
+			.select('primary')
+			.from(EMAILS_COLLECTION)
+			.where('id', leftAddressId)
+			.first();
+
+	if (!leftAddressRow?.primary) {
+		return;
+	}
+
+	await systemEmailsService(context)
+		.updateOne(renamedAddressId, { primary: true });
 }
 
 /**
