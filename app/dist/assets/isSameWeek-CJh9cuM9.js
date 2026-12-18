@@ -1,0 +1,1 @@
+import{ct as e}from"./dist-TwtBAtNz.js";import{w as t}from"./index.CEl4kENE.entry.js";function n(n,r,i){let[a,o]=t(i?.in,n,r);return+e(a,i)==+e(o,i)}export{n as t};

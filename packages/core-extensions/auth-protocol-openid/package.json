@@ -1,42 +1,42 @@
 {
-	"name": "@scalabus/auth-protocol-openid",
-	"version": "0.1.0",
-	"description": "OpenID Connect login protocol an AUTH_<P>_PROTOCOL names",
-	"private": true,
-	"license": "BUSL-1.1",
-	"type": "module",
-	"exports": {
-		"./package.json": "./package.json"
-	},
-	"directus:extension": {
-		"type": "bundle",
-		"path": {
-			"app": "dist/app.js",
-			"api": "dist/api.js"
-		},
-		"host": "^11.10.0"
-	},
-	"files": [
-		"dist"
-	],
-	"scripts": {
-		"build": "directus-extension build --external openid-client,flat",
-		"test": "vitest run",
-		"test:coverage": "vitest run --coverage"
-	},
-	"dependencies": {
-		"@directus/errors": "workspace:*",
-		"flat": "catalog:",
-		"openid-client": "catalog:"
-	},
-	"devDependencies": {
-		"@directus/extensions-sdk": "workspace:*",
-		"@directus/tsconfig": "catalog:",
-		"@directus/types": "workspace:*",
-		"@types/node": "catalog:",
-		"@vitest/coverage-v8": "catalog:",
-		"knex": "catalog:",
-		"typescript": "catalog:",
-		"vitest": "catalog:"
-	}
+  "name": "@scalabus/auth-protocol-openid",
+  "version": "0.1.0",
+  "description": "OpenID Connect login protocol an AUTH_<P>_PROTOCOL names",
+  "private": true,
+  "license": "BUSL-1.1",
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "directus:extension": {
+    "type": "bundle",
+    "path": {
+      "app": "dist/app.js",
+      "api": "dist/api.js"
+    },
+    "host": "^11.10.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@directus/errors": "2.0.3",
+    "flat": "6.0.1",
+    "openid-client": "5.7.1"
+  },
+  "devDependencies": {
+    "@directus/extensions-sdk": "16.0.0",
+    "@directus/tsconfig": "4.0.0",
+    "@directus/types": "13.2.1",
+    "@types/node": "22.20.1",
+    "@vitest/coverage-v8": "4.1.11",
+    "knex": "git+https://github.com/jclaveau/knex.git#4e2ff562d2e3a703d0b02e26849629e0ace17e9d",
+    "typescript": "5.8.3",
+    "vitest": "4.1.11"
+  },
+  "scripts": {
+    "build": "directus-extension build --external openid-client,flat",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  }
 }

@@ -1,0 +1,2 @@
+const e=require(`../../utils/throw-if-empty.cjs`),t=e=>()=>({path:`/auth-events`,params:e??{},method:`GET`}),n=(t,n)=>()=>(e.throwIfEmpty(String(t),`Key cannot be empty`),{path:`/auth-events/${t}`,params:n??{},method:`GET`});exports.readAuthEvent=n,exports.readAuthEvents=t;
+//# sourceMappingURL=auth-events.cjs.map

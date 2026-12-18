@@ -1,0 +1,40 @@
+{% layout 'base' %} {% block content %}
+
+<h1>Vérifiez votre adresse e-mail</h1>
+
+<p style='padding-bottom: 30px'>
+  Merci de votre inscription sur <i>{{ projectName }}</i>.
+  Pour la terminer, vous devez vérifier votre adresse e-mail en ouvrant le lien
+  de vérification suivant. Si vous n'êtes pas à l'origine de cette inscription,
+  vous pouvez ignorer cet e-mail.
+</p>
+
+<a
+  class='button'
+  rel='noopener'
+  target='_blank'
+  href='{{url}}'
+  style='
+    font-size: 16px;
+    font-weight: 600;
+    color: #ffffff;
+    text-decoration: none;
+    display: inline-block;
+    padding: 11px 24px;
+    border-radius: 8px;
+    background: #171717;
+    border: 1px solid #ffffff;
+  '
+>
+  <!--[if mso]>
+    <i style="letter-spacing: 25px; mso-font-width: -100%; mso-text-raise: 30pt"
+      >&nbsp;</i
+    >
+  <![endif]-->
+  <span style='mso-text-raise: 15pt'>Vérifier l'adresse e-mail</span>
+  <!--[if mso]>
+    <i style="letter-spacing: 25px; mso-font-width: -100%">&nbsp;</i>
+  <![endif]-->
+</a>
+
+{% endblock %}
