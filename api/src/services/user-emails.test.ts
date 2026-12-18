@@ -924,6 +924,42 @@ describe('when and by whom an address is verified (91 A\')', () => {
 	});
 
 	test(oneLine`
+		a verified create a filter cancelled writes no identity and answers
+		null
+	`, async () => {
+		tracker.on.select('LOWER').response([]);
+
+		tracker.on.select('select "id", "user", "address"').response([
+			{ id: 'email-two', user: 'user-ada', address: 'two@example.com' },
+		]);
+
+		tracker.on.select('directus_user_emails').response([{ user: 'user-ada' }]);
+
+		vi.spyOn(ItemsService.prototype, 'createMany')
+			.mockResolvedValue([null, 'email-two'] as any);
+
+		const createOne = vi.spyOn(UserIdentitiesService.prototype, 'createOne')
+			.mockResolvedValue('proof-two');
+
+		await expect(new UserEmailsService({ knex: db, schema }).createMany(
+			[
+				{ user: 'user-ada', address: 'one@example.com', verified: true },
+				{ user: 'user-ada', address: 'two@example.com', verified: true },
+			],
+			{ allowFilterCancel: true },
+		)).resolves.toStrictEqual([null, 'email-two']);
+
+		expect(createOne.mock.calls.map(([identityRow]) => identityRow))
+			.toStrictEqual([{
+				user: 'user-ada',
+				kind: 'mail-link',
+				value: 'two@example.com',
+				email: 'email-two',
+				user_verified: null,
+			}]);
+	});
+
+	test(oneLine`
 		a verified create in its caller's transaction writes the identity under
 		the caller's options
 	`, async () => {

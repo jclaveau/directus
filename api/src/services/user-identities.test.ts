@@ -264,6 +264,34 @@ test(oneLine`
 });
 
 test(oneLine`
+	a delete of a mail-link identity and the login proving one address names
+	the login, whichever row is read first (238.1 A)
+`, async () => {
+	tracker.on.select('"directus_user_identities"').response([
+		{ id: 'identity-mail', user: 'user-ada', kind: 'mail-link', email: 'a-1' },
+		{ id: 'identity-google', user: 'user-ada', kind: 'google', email: 'a-1' },
+		{ id: 'identity-gitlab', user: 'user-ada', kind: 'gitlab', email: null },
+	]);
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-bob', admin: true } as any,
+	})['validateKeysToDelete'](['identity-mail', 'identity-google'], {}, db))
+		.resolves.toBe(undefined);
+
+	expect(vi.mocked(flagProvedAddressPrimary).mock.calls).toStrictEqual([[
+		{ knex: db, schema },
+		{
+			identityIds: ['identity-mail', 'identity-google'],
+			addressId: 'a-1',
+			kind: 'google',
+			isRemovedByOwner: false,
+		},
+	]]);
+});
+
+test(oneLine`
 	a delete of logins proving two addresses counts none of them as a kept
 	proof (238.1 A)
 `, async () => {
