@@ -277,3 +277,66 @@ Feature: An SSO login brings the address its provider verified
       |     identities:                  |                       |
       |       value:                     |                       |
       |         _eq: lea-address-oauth   |                       |
+
+  Scenario: a login renaming the primary address flags the new one primary
+    # 239.1 A: the identity leaves the old address, which keeps no proof
+    Then these requests get these responses:
+      | request                          | response                               |
+      | register: mockopenid             | code: 200                              |+
+      | profile:                         |                                        |
+      |   sub: mia-address-openid        |                                        |
+      |   email: mia@address.example.com |                                        |
+      |   email_verified: true           |                                        |
+      | login: mockopenid                | code: 200                              |+
+      | profile:                         |                                        |
+      |   sub: mia-address-openid        |                                        |
+      |   email: mia@renamed.example.com |                                        |
+      |   email_verified: true           |                                        |
+      | method: GET                      | code: 200                              |+
+      | path: /users                     | body:                                  |
+      | query:                           |   data:                                |
+      |   fields:                        |   - emails:                            |
+      |     - emails.address             |     - address: mia@address.example.com |
+      |     - emails.primary             |       primary: false                   |
+      |   deep:                          |     - address: mia@renamed.example.com |
+      |     emails:                      |       primary: true                    |
+      |       _sort: address             |                                        |
+      |   filter:                        |                                        |
+      |     identities:                  |                                        |
+      |       value:                     |                                        |
+      |         _eq: mia-address-openid  |                                        |
+
+  Scenario: a login renaming an address the account did not flag keeps the primary
+    # 239.1 A: noa's flag stays on the address noa picked
+    Then these requests get these responses:
+      | request                                | response                               |
+      | method: POST                           | code: 200                              |+
+      | path: /users                           |                                        |
+      | payload:                               |                                        |
+      |   first_name: Noa of sso-address       |                                        |
+      |   emails:                              |                                        |
+      |     - address: noa@home.example.com    |                                        |
+      |       verified: true                   |                                        |
+      |     - address: noa@address.example.com |                                        |
+      |       verified: true                   |                                        |
+      | remember: noa                          |                                        |
+      | login: mockopenid                      | code: 200                              |+
+      | profile:                               |                                        |
+      |   sub: noa-address-openid              |                                        |
+      |   email: noa@address.example.com       |                                        |
+      |   email_verified: true                 |                                        |
+      | login: mockopenid                      | code: 200                              |+
+      | profile:                               |                                        |
+      |   sub: noa-address-openid              |                                        |
+      |   email: noa@renamed.example.com       |                                        |
+      |   email_verified: true                 |                                        |
+      | method: GET                            | code: 200                              |+
+      | path: /users/<noa>                     | body:                                  |
+      | query:                                 |   data:                                |
+      |   fields:                              |     emails:                            |
+      |     - emails.address                   |     - address: noa@address.example.com |
+      |     - emails.primary                   |       primary: false                   |
+      |   deep:                                |     - address: noa@home.example.com    |
+      |     emails:                            |       primary: true                    |
+      |       _sort: address                   |     - address: noa@renamed.example.com |
+      |                                        |       primary: false                   |
