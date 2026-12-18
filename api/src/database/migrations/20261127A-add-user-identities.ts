@@ -333,12 +333,13 @@ async function migratePermissionFields(
 		}
 
 		const addedGrants = columnMapping.grants
-			.map((columnGrant) => {
+			.map(({ rowFilter, ...columnGrant }) => {
 				return {
 					...columnGrant,
-					permissions: JSON.stringify(userFilter
-						? { user: userFilter }
-						: {}),
+					permissions: JSON.stringify({
+						...(userFilter && { user: userFilter }),
+						...rowFilter,
+					}),
 				};
 			})
 			.filter((addedGrant) => {
@@ -368,13 +369,18 @@ async function migratePermissionFields(
 
 type ColumnMapping = {
 	userFields: string[];
-	grants: { collection: string; fields: string }[];
+	grants: {
+		collection: string;
+		fields: string;
+		rowFilter?: Record<string, unknown>;
+	}[];
 };
 
 /**
  * 109 B, for a users read reading the dropped columns `readColumns`:
  * - `email`: `emails` and `primary_email`; the addresses
- * - `external_identifier`: `identities`; an identity's kind and value
+ * - `external_identifier`: `identities`; an identity's kind and value, the
+ *   mail-link ones left out without `email`: their value is an address (243 A)
  * - `provider`: `identities`; an identity's kind
  * - `email` and `external_identifier`: `primary_identifier` too
  */
@@ -403,6 +409,9 @@ function mapReadColumns(readColumns: string[]): ColumnMapping {
 			fields: readsIdentifier
 				? 'id,kind,value,date_created'
 				: 'id,kind,date_created',
+			...(readsIdentifier && !readsEmail
+				? { rowFilter: { kind: { _neq: MAIL_LINK_IDENTITY_KIND } } }
+				: {}),
 		});
 	}
 
