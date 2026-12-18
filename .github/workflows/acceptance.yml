@@ -56,6 +56,8 @@ jobs:
       DB_PASSWORD: directus
       KEY: e2e
       SECRET: e2e
+      # No front of its own: mails and redirects link the admin app.
+      USER_URLS_FALL_BACK_TO_ADMIN: 'true'
       CACHE_ENABLED: 'true'
       CACHE_STORE: redis
       REDIS: redis://localhost:6379
@@ -96,7 +98,7 @@ jobs:
         run: |
           set -o pipefail
 
-          TOKEN=$(curl -s -X POST http://localhost:8055/auth/login \
+          TOKEN=$(curl -s -X POST http://localhost:8055/auth/login/email \
             -H 'content-type: application/json' \
             -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}" \
             | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).data.access_token))')

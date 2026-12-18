@@ -4,7 +4,7 @@ defineSpawnedWriteFeature(
 	'./tests/db/routes/server/out-of-scope-services.feature',
 	{
 		envOverrides: {
-			OUT_OF_SCOPE_FEATURES_ALLOWED: 'saml,oauth2,openid,websockets-graphql',
+			OUT_OF_SCOPE_FEATURES_ALLOWED: 'saml,websockets-graphql',
 		},
 	},
 );

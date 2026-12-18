@@ -112,7 +112,7 @@ describe('Rate limiter charge', () => {
 
 			// One point left. Spend it on a second miss — asserted as a MISS, so the
 			// budget provably reaches zero — then read the warm key again.
-			const secondMiss = await readAsIp(vendor, chargeDefault, ip, 'email');
+			const secondMiss = await readAsIp(vendor, chargeDefault, ip, 'location');
 			expect(secondMiss.headers[cacheStatusHeader]).toBe('MISS');
 			expect(secondMiss.status).toBe(200);
 

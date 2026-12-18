@@ -116,8 +116,11 @@ export function defineSpawnedWriteFeature(
 				auditEnvForFeature(feature, vendor),
 			);
 
+			// Its output is not read, so it is not piped: a full pipe stalls the
+			// instance's synchronous log writes, and every request with them.
 			instance = spawn('node', [paths.cli, 'start'], {
 				cwd: paths.cwd,
+				stdio: 'ignore',
 				env: env[vendor],
 			});
 

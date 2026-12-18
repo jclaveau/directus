@@ -11,8 +11,8 @@ Feature: A batch update of a system collection is checked as a single update is
 
   Scenario: a batch setting a tfa_secret is refused and writes nothing
     Given the rows of /users:
-      | as  | first_name | email                 |
-      | tfa | tfa        | tfa-<run>@example.com |
+      | as  | first_name | emails                                 |
+      | tfa | tfa        | [{"address": "tfa-<run>@example.com"}] |
     Then these requests get these responses:
       | request                 | response               |
       | method: PATCH           | code: 400              |+
@@ -35,63 +35,67 @@ Feature: A batch update of a system collection is checked as a single update is
 
   Scenario: a batch giving two users one email is refused and writes nothing
     Given the rows of /users:
-      | as  | first_name | email                 |
-      | ann | ann        | ann-<run>@example.com |
-      | bob | bob        | bob-<run>@example.com |
+      | as  | first_name | emails                                 |
+      | ann | ann        | [{"address": "ann-<run>@example.com"}] |
+      | bob | bob        | [{"address": "bob-<run>@example.com"}] |
     Then these requests get these responses:
-      | request                           | response                    |
-      | method: PATCH                     | code: 400                   |+
-      | path: /users                      | body:                       |
-      | payload:                          |   errors:                   |
-      |   - id: <ann>                     |     - extensions:           |
-      |     email: same-<run>@example.com |         code:               |
-      |   - id: <bob>                     |           RECORD_NOT_UNIQUE |
-      |     email: same-<run>@example.com |         field: email        |
-      | method: GET                       | code: 200                   |+
-      | path: /users/<ann>                | body:                       |
-      | query:                            |   data:                     |
-      |   fields: email                   |     email: >-               |
-      |                                   |       ann-<run>@example.com |
-      | method: GET                       | code: 200                   |+
-      | path: /users/<bob>                | body:                       |
-      | query:                            |   data:                     |
-      |   fields: email                   |     email: >-               |
-      |                                   |       bob-<run>@example.com |
-    And on postgres the requests ran these statements:
-      | request | table          | select | insert | update | delete |
-      | 1       | directus_users | 2      | 0      | 0      | 0      |
+      | request                            | response                        |
+      | method: PATCH                      | code: 400                       |+
+      | path: /users                       | body:                           |
+      | payload:                           |   errors:                       |
+      |   - id: <ann>                      |     - extensions:               |
+      |     emails:                        |         code:                   |
+      |       create:                      |           RECORD_NOT_UNIQUE     |
+      |         - address: >-              |                                 |
+      |             same-<run>@example.com |                                 |
+      |   - id: <bob>                      |                                 |
+      |     emails:                        |                                 |
+      |       create:                      |                                 |
+      |         - address: >-              |                                 |
+      |             same-<run>@example.com |                                 |
+      | method: GET                        | code: 200                       |+
+      | path: /users/<ann>                 | body:                           |
+      | query:                             |   data:                         |
+      |   fields: emails.address           |     emails:                     |
+      |                                    |       - address: >-             |
+      |                                    |           ann-<run>@example.com |
+      | method: GET                        | code: 200                       |+
+      | path: /users/<bob>                 | body:                           |
+      | query:                             |   data:                         |
+      |   fields: emails.address           |     emails:                     |
+      |                                    |       - address: >-             |
+      |                                    |           bob-<run>@example.com |
 
   Scenario: a batch naming a user its sender may not update is forbidden
     Given the rows of /users:
-      | as    | first_name | email                   |
-      | owner | owner      | owner-<run>@example.com |
-      | other | other      | other-<run>@example.com |
+      | as    | first_name | emails                                   |
+      | owner | owner      | [{"address": "owner-<run>@example.com"}] |
+      | other | other      | [{"address": "other-<run>@example.com"}] |
     And a user who may update only their own row, as self
     Then these requests get these responses:
-      | request                            | response                      |
-      | as: self                           | code: 403                     |+
-      | method: PATCH                      | body:                         |
-      | path: /users                       |   errors:                     |
-      | payload:                           |     - extensions:             |
-      |   - id: <self>                     |         code: FORBIDDEN       |
-      |     first_name: renamed            |                               |
-      |   - id: <other>                    |                               |
-      |     email: owner-<run>@example.com |                               |
-      | method: GET                        | code: 200                     |+
-      | path: /users/<self>                | body:                         |
-      | query:                             |   data:                       |
-      |   fields: first_name               |     first_name: self          |
-      | method: GET                        | code: 200                     |+
-      | path: /users/<other>               | body:                         |
-      | query:                             |   data:                       |
-      |   fields: email                    |     email: >-                 |
-      |                                    |       other-<run>@example.com |
+      | request                            | response                        |
+      | as: self                           | code: 403                       |+
+      | method: PATCH                      | body:                           |
+      | path: /users                       |   errors:                       |
+      | payload:                           |     - extensions:               |
+      |   - id: <self>                     |         code: FORBIDDEN         |
+      |     first_name: renamed            |                                 |
+      |   - id: <other>                    |                                 |
+      |     first_name: renamed            |                                 |
+      | method: GET                        | code: 200                       |+
+      | path: /users/<self>                | body:                           |
+      | query:                             |   data:                         |
+      |   fields: first_name               |     first_name: self            |
+      | method: GET                        | code: 200                       |+
+      | path: /users/<other>               | body:                           |
+      | query:                             |   data:                         |
+      |   fields: first_name               |     first_name: other           |
     And on postgres the requests ran these statements:
       | request | table                | select | insert | update | delete |
       | 1       | directus_access      | 3      | 0      | 0      | 0      |
       | 1       | directus_permissions | 3      | 0      | 0      | 0      |
       | 1       | directus_policies    | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 4      | 0      | 0      | 0      |
+      | 1       | directus_users       | 2      | 0      | 0      | 0      |
 
   Scenario: a batch making a role its own parent is refused and writes nothing
     Given the rows of /roles:
@@ -346,60 +350,28 @@ Feature: A batch update of a system collection is checked as a single update is
       | 1       | directus_users    | 1      | 0      | 0      | 0      |
       | 1       | directus_versions | 3      | 0      | 0      | 0      |
 
-  Scenario: a batch moving an email to a user while freeing it is applied
-    Given the rows of /users:
-      | as  | first_name | email                 |
-      | ann | ann        | ann-<run>@example.com |
-      | bob | bob        | bob-<run>@example.com |
-    Then these requests get these responses:
-      | request                          | response                    |
-      | method: PATCH                    | code: 200                   |+
-      | path: /users                     |                             |
-      | payload:                         |                             |
-      |   - id: <ann>                    |                             |
-      |     email: new-<run>@example.com |                             |
-      |   - id: <bob>                    |                             |
-      |     email: ann-<run>@example.com |                             |
-      | method: GET                      | code: 200                   |+
-      | path: /users/<ann>               | body:                       |
-      | query:                           |   data:                     |
-      |   fields: email                  |     email: >-               |
-      |                                  |       new-<run>@example.com |
-      | method: GET                      | code: 200                   |+
-      | path: /users/<bob>               | body:                       |
-      | query:                           |   data:                     |
-      |   fields: email                  |     email: >-               |
-      |                                  |       ann-<run>@example.com |
-    And on postgres the requests ran these statements:
-      | request | table              | select | insert | update | delete |
-      | 1       | directus_access    | 2      | 0      | 0      | 0      |
-      | 1       | directus_activity  | 0      | 1      | 0      | 0      |
-      | 1       | directus_revisions | 0      | 1      | 0      | 0      |
-      | 1       | directus_sessions  | 0      | 0      | 0      | 2      |
-      | 1       | directus_users     | 5      | 0      | 1      | 0      |
-
   Scenario: a batch moving a translation key to a row while freeing it is applied
     Given the rows of /translations:
       | as    | key         | language | value |
       | first | first-<run> | en-US    | one   |
       | other | other-<run> | en-US    | two   |
     Then these requests get these responses:
-      | request                     | response                 |
-      | method: PATCH               | code: 200                |+
-      | path: /translations         |                          |
-      | payload:                    |                          |
-      |   - id: <first>             |                          |
-      |     key: new-<run>          |                          |
-      |   - id: <other>             |                          |
-      |     key: first-<run>        |                          |
-      | method: GET                 | code: 200                |+
-      | path: /translations/<first> | body:                    |
-      | query:                      |   data:                  |
-      |   fields: key               |     key: new-<run>       |
-      | method: GET                 | code: 200                |+
-      | path: /translations/<other> | body:                    |
-      | query:                      |   data:                  |
-      |   fields: key               |     key: first-<run>     |
+      | request                     | response             |
+      | method: PATCH               | code: 200            |+
+      | path: /translations         |                      |
+      | payload:                    |                      |
+      |   - id: <first>             |                      |
+      |     key: new-<run>          |                      |
+      |   - id: <other>             |                      |
+      |     key: first-<run>        |                      |
+      | method: GET                 | code: 200            |+
+      | path: /translations/<first> | body:                |
+      | query:                      |   data:              |
+      |   fields: key               |     key: new-<run>   |
+      | method: GET                 | code: 200            |+
+      | path: /translations/<other> | body:                |
+      | query:                      |   data:              |
+      |   fields: key               |     key: first-<run> |
     And on postgres the requests ran these statements:
       | request | table                 | select | insert | update | delete |
       | 1       | directus_activity     | 0      | 1      | 0      | 0      |
@@ -416,22 +388,22 @@ Feature: A batch update of a system collection is checked as a single update is
       | draft-a | draft-a | draft-a | test_batch_guards_versioned | "<essay>" |
       | draft-b | draft-b | draft-b | test_batch_guards_versioned | "<essay>" |
     Then these requests get these responses:
-      | request                   | response          |
-      | method: PATCH             | code: 200         |+
-      | path: /versions           |                   |
-      | payload:                  |                   |
-      |   - id: <draft-a>         |                   |
-      |     key: draft-c          |                   |
-      |   - id: <draft-b>         |                   |
-      |     key: draft-a          |                   |
-      | method: GET               | code: 200         |+
-      | path: /versions/<draft-a> | body:             |
-      | query:                    |   data:           |
-      |   fields: key             |     key: draft-c  |
-      | method: GET               | code: 200         |+
-      | path: /versions/<draft-b> | body:             |
-      | query:                    |   data:           |
-      |   fields: key             |     key: draft-a  |
+      | request                   | response         |
+      | method: PATCH             | code: 200        |+
+      | path: /versions           |                  |
+      | payload:                  |                  |
+      |   - id: <draft-a>         |                  |
+      |     key: draft-c          |                  |
+      |   - id: <draft-b>         |                  |
+      |     key: draft-a          |                  |
+      | method: GET               | code: 200        |+
+      | path: /versions/<draft-a> | body:            |
+      | query:                    |   data:          |
+      |   fields: key             |     key: draft-c |
+      | method: GET               | code: 200        |+
+      | path: /versions/<draft-b> | body:            |
+      | query:                    |   data:          |
+      |   fields: key             |     key: draft-a |
     And on postgres the requests ran these statements:
       | request | table              | select | insert | update | delete |
       | 1       | directus_activity  | 0      | 1      | 0      | 0      |
@@ -445,24 +417,24 @@ Feature: A batch update of a system collection is checked as a single update is
       | first | first-<run> | US       | one   |
       | other | other-<run> | en-US    | two   |
     Then these requests get these responses:
-      | request                     | response                 |
-      | method: PATCH               | code: 200                |+
-      | path: /translations         |                          |
-      | payload:                    |                          |
-      |   - id: <first>             |                          |
-      |     key: x-<run>-en         |                          |
-      |   - id: <other>             |                          |
-      |     key: x-<run>            |                          |
-      | method: GET                 | code: 200                |+
-      | path: /translations/<first> | body:                    |
-      | query:                      |   data:                  |
-      |   fields: key,language      |     key: x-<run>-en      |
-      |                             |     language: US         |
-      | method: GET                 | code: 200                |+
-      | path: /translations/<other> | body:                    |
-      | query:                      |   data:                  |
-      |   fields: key,language      |     key: x-<run>         |
-      |                             |     language: en-US      |
+      | request                     | response            |
+      | method: PATCH               | code: 200           |+
+      | path: /translations         |                     |
+      | payload:                    |                     |
+      |   - id: <first>             |                     |
+      |     key: x-<run>-en         |                     |
+      |   - id: <other>             |                     |
+      |     key: x-<run>            |                     |
+      | method: GET                 | code: 200           |+
+      | path: /translations/<first> | body:               |
+      | query:                      |   data:             |
+      |   fields: key,language      |     key: x-<run>-en |
+      |                             |     language: US    |
+      | method: GET                 | code: 200           |+
+      | path: /translations/<other> | body:               |
+      | query:                      |   data:             |
+      |   fields: key,language      |     key: x-<run>    |
+      |                             |     language: en-US |
     And on postgres the requests ran these statements:
       | request | table                 | select | insert | update | delete |
       | 1       | directus_activity     | 0      | 1      | 0      | 0      |

@@ -283,6 +283,8 @@ describe('ServerService health', () => {
 describe('ServerService serverInfo', () => {
 	afterEach(() => {
 		delete mockEnv['MARKETPLACE_ENABLED'];
+		delete mockEnv['EMAIL_FROM'];
+		delete mockEnv['CONTACT_ADDRESS'];
 	});
 
 	it.each([
@@ -303,5 +305,34 @@ describe('ServerService serverInfo', () => {
 		}).serverInfo();
 
 		expect(info['extensions']).toEqual({ limit: null, marketplace });
+	});
+
+	// 9 A: a variable of its own, the sender is a no-reply address
+	it.each([
+		{
+			administratorAddress: 'hello@proton.me',
+			mailSender: 'no-reply@proton.me',
+			contactAddress: 'hello@proton.me',
+		},
+		{
+			administratorAddress: undefined,
+			mailSender: 'no-reply@proton.me',
+			contactAddress: null,
+		},
+	])(oneLine`
+		tells a visitor to write to $contactAddress under CONTACT_ADDRESS
+		$administratorAddress
+	`, async ({ administratorAddress, mailSender, contactAddress }) => {
+		mockEnv['CONTACT_ADDRESS'] = administratorAddress;
+		mockEnv['EMAIL_FROM'] = mailSender;
+		vi.resetModules();
+		const { ServerService } = await import('./server.js');
+
+		const info = await new ServerService({
+			accountability: null,
+			schema: { collections: {}, relations: [] } as any,
+		}).serverInfo();
+
+		expect(info['contactAddress']).toBe(contactAddress);
 	});
 });

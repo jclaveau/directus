@@ -284,7 +284,19 @@ export class SharesService extends ItemsService {
 		const mailService = new MailService({ schema: this.schema, accountability: this.accountability });
 
 		const userInfo = await usersService.readOne(this.accountability.user, {
-			fields: ['first_name', 'last_name', 'email', 'id'],
+			fields: [
+				'first_name',
+				'last_name',
+				'emails.address',
+				'emails.primary',
+				'emails.date_created',
+				'emails.id',
+				'identities.kind',
+				'identities.value',
+				'identities.date_created',
+				'identities.id',
+				'id',
+			],
 		});
 
 		const message = `

@@ -1,5 +1,5 @@
 import { resumeQueue } from '@/api';
-import { DEFAULT_AUTH_PROVIDER, SDK_AUTH_REFRESH_BEFORE_EXPIRES } from '@/constants';
+import { SDK_AUTH_REFRESH_BEFORE_EXPIRES } from '@/constants';
 import { dehydrate, hydrate } from '@/hydrate';
 import { router } from '@/router';
 import { sdk } from '@/sdk';
@@ -48,7 +48,10 @@ export async function login({ credentials, provider, share }: LoginParams): Prom
 
 		if (!password) throw new Error('Missing password');
 
-		const loginOptions: LoginOptions = { otp, ...(provider !== DEFAULT_AUTH_PROVIDER && { provider }) };
+		const loginOptions: LoginOptions = {
+			otp,
+			...(provider !== undefined && { provider }),
+		};
 
 		if (email) {
 			response = await sdk.login({ email, password }, loginOptions);

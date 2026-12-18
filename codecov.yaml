@@ -12,7 +12,7 @@ coverage:
       default:
         informational: true
 
-# Controllers (and auth drivers) used to be ignored — thin HTTP guards exercised only by the
+# Controllers (and auth protocols) used to be ignored — thin HTTP guards exercised only by the
 # blackbox suite, which fed no codecov flag, so they could not lift patch coverage. The
 # `blackbox` flag (instrumented build → __coverage__ dump → merged lcov, see blackbox.yml)
 # now carries their integration coverage, so the ignore is dropped.

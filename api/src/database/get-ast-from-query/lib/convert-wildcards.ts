@@ -3,6 +3,7 @@ import { getRelation } from '@directus/utils';
 import type { Knex } from 'knex';
 import { fetchAllowedFields } from '../../../permissions/modules/fetch-allowed-fields/fetch-allowed-fields.js';
 import { cloneDeep } from '../../../utils/lodash-es-used.js';
+import { isPrimaryIdentityField } from '../../../utils/primary-identity-fields.js';
 import { parseFilterKey } from '../../../utils/parse-filter-key.js';
 
 export interface ConvertWildcardsOptions {
@@ -54,7 +55,12 @@ export async function convertWildcards(options: ConvertWildcardsOptions, context
 
 			// Set to all fields in collection
 			if (allowedFields.includes('*')) {
-				fields.splice(index, 1, ...fieldsInCollection, ...aliases);
+				fields.splice(
+					index,
+					1,
+					...leaveOutComputed(options.collection, fieldsInCollection),
+					...aliases,
+				);
 			} else {
 				// Set to all allowed fields
 				const allowedAliases = aliases.filter((fieldKey) => {
@@ -62,7 +68,12 @@ export async function convertWildcards(options: ConvertWildcardsOptions, context
 					return allowedFields!.includes(fieldName);
 				});
 
-				fields.splice(index, 1, ...allowedFields, ...allowedAliases);
+				fields.splice(
+					index,
+					1,
+					...leaveOutComputed(options.collection, allowedFields),
+					...allowedAliases,
+				);
 			}
 		}
 
@@ -124,4 +135,16 @@ export async function convertWildcards(options: ConvertWildcardsOptions, context
 	}
 
 	return fields;
+}
+
+/**
+ * `*` leaves out the fields computed from a user's identities: each costs a
+ * nested read, so a reader asks them by name
+ */
+function leaveOutComputed(collection: string, fieldNames: string[]) {
+	if (collection !== 'directus_users') {
+		return fieldNames;
+	}
+
+	return fieldNames.filter((fieldName) => !isPrimaryIdentityField(fieldName));
 }

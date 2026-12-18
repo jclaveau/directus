@@ -80,6 +80,8 @@ interface AuthenticationService {
 		options?: Partial<{
 			otp: string;
 			session: boolean;
+			/** A register creates the account the identity logs in */
+			purpose: 'login' | 'register';
 		}>,
 	): Promise<LoginResult>;
 	refresh(refreshToken: string, options?: Partial<{ session: boolean }>): Promise<LoginResult>;
@@ -430,7 +432,6 @@ interface UsersService {
 	inviteUser(email: string | string[], role: string, url: string | null, subject?: string | null): Promise<void>;
 	acceptInvite(token: string, password: string): Promise<void>;
 	registerUser(input: RegisterUserInput): Promise<void>;
-	verifyRegistration(token: string): Promise<string>;
 	requestPasswordReset(email: string, url: string | null, subject?: string | null): Promise<void>;
 	resetPassword(token: string, password: string): Promise<void>;
 }

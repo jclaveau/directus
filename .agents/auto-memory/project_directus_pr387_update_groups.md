@@ -4,6 +4,7 @@ description: PR #387 updateGroups — the settled shape of the grouped items.upd
 metadata:
   author: Jean Claveau
   type: project
+  repeated_on: [2026-11-30]
 ---
 
 > Once PR #605 (`v11.10.1-feat/row-helpers`) merges, `items.create.one` /

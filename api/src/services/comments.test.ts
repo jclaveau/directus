@@ -1,6 +1,7 @@
 import type { Accountability } from '@directus/types';
 import knex from 'knex';
 import { MockClient } from 'knex-mock-client';
+import { useEnv } from '@directus/env';
 import { ForbiddenError } from '@directus/errors';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCache } from '../cache.js';
@@ -112,18 +113,23 @@ describe('Services / Comments', () => {
 				id: senderUuid,
 				first_name: 'Sam',
 				last_name: 'Sender',
-				email: 'sam@x.com',
+				emails: [{ address: 'sam@x.com' }],
 			}, { scopedCacheFingerprints: [] }))
 			.mockResolvedValueOnce(withMeta({
 				id: mentionUuid,
 				first_name: 'Jane',
 				last_name: 'Doe',
-				email: 'jane@x.com',
+				emails: [{ address: 'jane@x.com' }],
 				role: { id: null },
 			}, { scopedCacheFingerprints: [] }));
 
 		vi.mocked(UsersService.prototype.readByQuery).mockResolvedValue(withMeta([
-			{ id: mentionUuid, first_name: 'Jane', last_name: 'Doe', email: 'jane@x.com' },
+			{
+				id: mentionUuid,
+				first_name: 'Jane',
+				last_name: 'Doe',
+				emails: [{ address: 'jane@x.com' }],
+			},
 		], { scopedCacheFingerprints: [] }));
 
 		const result = await service.createMany([
@@ -182,13 +188,13 @@ describe('Services / Comments', () => {
 				id: senderUuid,
 				first_name: 'Sam',
 				last_name: 'Sender',
-				email: 'sam@x.com',
+				emails: [{ address: 'sam@x.com' }],
 			}, { scopedCacheFingerprints: [] }))
 			.mockResolvedValueOnce(withMeta({
 				id: mentionUuid,
 				first_name: 'Jane',
 				last_name: 'Doe',
-				email: 'jane@x.com',
+				emails: [{ address: 'jane@x.com' }],
 				role: { id: null },
 			}, { scopedCacheFingerprints: [] }));
 
@@ -229,8 +235,6 @@ Hello Jane Doe,
 Sam Sender has mentioned you in a comment:
 
 > hey @Unknown User please review
-
-<a href="http://example.com/admin/content/articles/42">Click here to view.</a>
 `,
 				collection: 'articles',
 				item: '42',
@@ -275,13 +279,13 @@ Sam Sender has mentioned you in a comment:
 				id: senderUuid,
 				first_name: 'Sam',
 				last_name: 'Sender',
-				email: 'sam@x.com',
+				emails: [{ address: 'sam@x.com' }],
 			}, { scopedCacheFingerprints: [] }))
 			.mockResolvedValueOnce(withMeta({
 				id: mentionUuid,
 				first_name: 'Jane',
 				last_name: 'Doe',
-				email: 'jane@x.com',
+				emails: [{ address: 'jane@x.com' }],
 				role: { id: null },
 			}, { scopedCacheFingerprints: [] }));
 
@@ -308,11 +312,25 @@ Sam Sender has mentioned you in a comment:
 		expect(result).toEqual(['comment-pk-8']);
 
 		expect(vi.mocked(UsersService.prototype.readOne).mock.calls).toEqual([
-			[senderUuid, { fields: ['id', 'first_name', 'last_name', 'email'] }],
-			[
-				'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-				{ fields: ['id', 'first_name', 'last_name', 'email', 'role.id'] },
-			],
+			[senderUuid, {
+				fields: ['id', 'first_name', 'last_name'],
+			}],
+			['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', {
+				fields: [
+					'id',
+					'first_name',
+					'last_name',
+					'emails.address',
+					'emails.primary',
+					'emails.date_created',
+					'emails.id',
+					'identities.kind',
+					'identities.value',
+					'identities.date_created',
+					'identities.id',
+					'role.id',
+				],
+			}],
 		]);
 
 		expect(vi.mocked(UsersService.prototype.readByQuery).mock.calls).toEqual([
@@ -322,7 +340,19 @@ Sam Sender has mentioned you in a comment:
 				limit: -1,
 			}],
 			[{
-				fields: ['id', 'first_name', 'last_name', 'email'],
+				fields: [
+					'id',
+					'first_name',
+					'last_name',
+					'emails.address',
+					'emails.primary',
+					'emails.date_created',
+					'emails.id',
+					'identities.kind',
+					'identities.value',
+					'identities.date_created',
+					'identities.id',
+				],
 				filter: { id: { _in: ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'] } },
 			}],
 		]);
@@ -338,8 +368,6 @@ Hello Jane Doe,
 Sam Sender has mentioned you in a comment:
 
 > hey <em>Jane Doe</em>
-
-<a href="http://example.com/admin/content/articles/42">Click here to view.</a>
 `,
 				collection: 'articles',
 				item: '42',
@@ -357,13 +385,13 @@ Sam Sender has mentioned you in a comment:
 				id: senderUuid,
 				first_name: 'Sam',
 				last_name: 'Sender',
-				email: 'sam@x.com',
+				emails: [{ address: 'sam@x.com' }],
 			}, { scopedCacheFingerprints: [] }))
 			.mockResolvedValue(withMeta({
 				id: mentionUuid,
 				first_name: 'Jane',
 				last_name: 'Doe',
-				email: 'jane@x.com',
+				emails: [{ address: 'jane@x.com' }],
 				role: { id: null },
 			}, { scopedCacheFingerprints: [] }));
 
@@ -399,8 +427,6 @@ Hello Jane Doe,
 Sam Sender has mentioned you in a comment:
 
 > hey <em>Jane Doe</em> and <em>Jane Doe</em>
-
-<a href="http://example.com/admin/content/articles/42">Click here to view.</a>
 `,
 				collection: 'articles',
 				item: '42',
@@ -413,10 +439,87 @@ Sam Sender has mentioned you in a comment:
 				limit: -1,
 			}],
 			[{
-				fields: ['id', 'first_name', 'last_name', 'email'],
+				fields: [
+					'id',
+					'first_name',
+					'last_name',
+					'emails.address',
+					'emails.primary',
+					'emails.date_created',
+					'emails.id',
+					'identities.kind',
+					'identities.value',
+					'identities.date_created',
+					'identities.id',
+				],
 				filter: { id: { _in: ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'] } },
 			}],
 		]);
+	});
+
+	it('links the mention inline, as upstream, under the switch (5)', async () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			PUBLIC_URL: 'http://example.com',
+			USER_URLS_FALL_BACK_TO_ADMIN: true,
+		});
+
+		vi.spyOn(ItemsService.prototype, 'createMany')
+			.mockResolvedValue(['comment-pk-9']);
+
+		const service = new CommentsService({ knex: db, schema, accountability });
+
+		vi.mocked(UsersService.prototype.readOne)
+			.mockResolvedValueOnce(withMeta({
+				id: senderUuid,
+				first_name: 'Sam',
+				last_name: 'Sender',
+				emails: [{ address: 'sam@x.com' }],
+			}, { scopedCacheFingerprints: [] }))
+			.mockResolvedValue(withMeta({
+				id: mentionUuid,
+				first_name: 'Jane',
+				last_name: 'Doe',
+				emails: [{ address: 'jane@x.com' }],
+				role: { id: null },
+			}, { scopedCacheFingerprints: [] }));
+
+		vi.mocked(fetchGlobalAccess)
+			.mockResolvedValue({
+				admin: false,
+				app: true,
+				grantedDbConnections: [],
+			});
+
+		vi.mocked(UsersService.prototype.readByQuery)
+			.mockResolvedValue(withMeta([
+				{ id: mentionUuid, first_name: 'Jane', last_name: 'Doe' },
+			], { scopedCacheFingerprints: [] }));
+
+		await service.createMany([
+			{
+				comment: 'hey @aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+				collection: 'articles',
+				item: '42',
+			},
+		]);
+
+		expect(NotificationsService.prototype.createOne)
+			.toHaveBeenCalledExactlyOnceWith({
+				recipient: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+				sender: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+				subject: 'You were mentioned in articles',
+				message: `
+Hello Jane Doe,
+
+Sam Sender has mentioned you in a comment:
+
+> hey <em>Jane Doe</em>
+
+<a href="http://example.com/admin/content/articles/42">Click here to view.</a>
+`,
+				collection: 'articles',
+				item: '42',
+			}, { bypassEmitAction: undefined });
 	});
 
 	describe('as an author who is not an admin', () => {
@@ -444,7 +547,7 @@ Sam Sender has mentioned you in a comment:
 					id: senderUuid,
 					first_name: 'Sam',
 					last_name: 'Sender',
-					email: 'sam@x.com',
+					emails: [{ address: 'sam@x.com' }],
 				}, { scopedCacheFingerprints: [] }));
 
 			vi.mocked(UsersService.prototype.readByQuery)
@@ -483,7 +586,7 @@ Sam Sender has mentioned you in a comment:
 					id: senderUuid,
 					first_name: 'Sam',
 					last_name: 'Sender',
-					email: 'sam@x.com',
+					emails: [{ address: 'sam@x.com' }],
 				}, { scopedCacheFingerprints: [] }));
 
 			vi.mocked(UsersService.prototype.readByQuery)
@@ -532,13 +635,13 @@ Sam Sender has mentioned you in a comment:
 					id: senderUuid,
 					first_name: 'Sam',
 					last_name: 'Sender',
-					email: 'sam@x.com',
+					emails: [{ address: 'sam@x.com' }],
 				}, { scopedCacheFingerprints: [] }))
 				.mockResolvedValueOnce(withMeta({
 					id: mentionUuid,
 					first_name: 'Jane',
 					last_name: 'Doe',
-					email: 'jane@x.com',
+					emails: [{ address: 'jane@x.com' }],
 					role: { id: null },
 				}, { scopedCacheFingerprints: [] }));
 
@@ -561,7 +664,7 @@ Sam Sender has mentioned you in a comment:
 						id: mentionUuid,
 						first_name: 'Jane',
 						last_name: 'Doe',
-						email: 'jane@x.com',
+						emails: [{ address: 'jane@x.com' }],
 					},
 				], { scopedCacheFingerprints: [] }));
 
@@ -586,8 +689,6 @@ Hello Jane Doe,
 Sam Sender has mentioned you in a comment:
 
 > hey <em>Jane Doe</em> please review
-
-<a href="http://example.com/admin/content/articles/42">Click here to view.</a>
 `,
 					collection: 'articles',
 					item: '42',

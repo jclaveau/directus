@@ -2,7 +2,7 @@
 import { useFakeVersionField } from '@/composables/use-fake-version-field';
 import { useFieldsStore } from '@/stores/fields';
 import { useRelationsStore } from '@/stores/relations';
-import { FieldFilter } from '@directus/types';
+import { Field, FieldFilter } from '@directus/types';
 import { clone, get } from 'lodash';
 import { ref, computed, onBeforeMount, toRef, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -17,6 +17,7 @@ type ScalarValue = string | boolean | number | null;
 const props = defineProps<{
 	field: FieldFilter;
 	collection: string;
+	typedFields?: Record<string, Field>;
 	variableInputEnabled?: boolean;
 }>();
 
@@ -40,7 +41,8 @@ const fieldInfo = computed(() => {
 		return fakeVersionField.value;
 	}
 
-	const fieldInfo = fieldsStore.getField(props.collection, fieldPath.value);
+	const fieldInfo = props.typedFields?.[fieldPath.value]
+		?? fieldsStore.getField(props.collection, fieldPath.value);
 
 	// Alias uses the foreign key type
 	if (fieldInfo?.type === 'alias') {

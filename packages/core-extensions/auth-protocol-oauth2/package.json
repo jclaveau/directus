@@ -1,0 +1,44 @@
+{
+	"name": "@scalabus/auth-protocol-oauth2",
+	"version": "0.1.0",
+	"description": "OAuth 2.0 login protocol an AUTH_<P>_PROTOCOL names",
+	"private": true,
+	"license": "BUSL-1.1",
+	"type": "module",
+	"exports": {
+		"./package.json": "./package.json"
+	},
+	"directus:extension": {
+		"type": "bundle",
+		"path": {
+			"app": "dist/app.js",
+			"api": "dist/api.js"
+		},
+		"host": "^11.10.0"
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "directus-extension build --external openid-client,flat",
+		"test": "vitest run",
+		"test:coverage": "vitest run --coverage"
+	},
+	"dependencies": {
+		"@directus/errors": "workspace:*",
+		"flat": "catalog:",
+		"openid-client": "catalog:"
+	},
+	"devDependencies": {
+		"@directus/extensions-sdk": "workspace:*",
+		"@directus/tsconfig": "catalog:",
+		"@directus/types": "workspace:*",
+		"@types/express": "catalog:",
+		"@types/node": "catalog:",
+		"@vitest/coverage-v8": "catalog:",
+		"express": "catalog:",
+		"knex": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	}
+}

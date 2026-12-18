@@ -1001,10 +1001,15 @@ export class PayloadService {
 	 * naming it, and a child moving from one parent of the call to another is
 	 * not nullified on the way. An alterations object ({ create, update,
 	 * delete }) is applied for its parent in its place between the lists.
+	 *
+	 * A create passes the keys it inserted as `createdParentKeys`, which the
+	 * children's mutations get: never read from `opts`, which a nested create
+	 * of an update carries too.
 	 */
 	async processO2M(
 		parentRows: { data: Partial<Item>; key: PrimaryKey }[],
 		opts?: MutationOptions,
+		createdParentKeys?: PrimaryKey[],
 	): Promise<PayloadServiceProcessO2MResult> {
 		// a caller of the former processO2M(data, key) would get a TypeError
 		if (!Array.isArray(parentRows)) {
@@ -1030,6 +1035,7 @@ export class PayloadService {
 			mutationTracker: opts?.mutationTracker,
 			mutationBatching: opts?.mutationBatching,
 			nestedUpdates: opts?.nestedUpdates,
+			createdParentKeys,
 		};
 
 		const relations = this.schema.relations.filter((relation) => {
@@ -1152,6 +1158,7 @@ export class PayloadService {
 						mutationTracker: opts?.mutationTracker,
 						mutationBatching: opts?.mutationBatching,
 						nestedUpdates: opts?.nestedUpdates,
+						createdParentKeys,
 					});
 				}
 

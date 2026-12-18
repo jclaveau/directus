@@ -1,5 +1,10 @@
+export type BlackboxProject = 'db' | 'common' | 'gmail';
+
 // Tests will run sequentially according to this list
-export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> = {
+export const sequentialTestsList: Record<
+	BlackboxProject,
+	SequentialTestsList
+> = {
 	common: {
 		before: ['/common/common.test.ts'],
 		firstShardOnly: [],
@@ -148,6 +153,16 @@ export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> =
 			// Turn public registration on and off in the settings singleton, which a
 			// sibling registering or reading the settings would see mid-change.
 			'/tests/db/routes/system/singular-write-users-registration.test.ts',
+			'/tests/db/routes/system/singular-write-users-address-take-backs.test.ts',
+			// Turns public registration on, like `singular-write-users-registration`.
+			'/tests/db/routes/auth/email-provider-env.test.ts',
+			// Each saves public registration, turns it on and puts the saved value
+			// back after: two side by side, the first to finish closes it under the
+			// other's register (`Public registration is disabled`).
+			'/tests/db/routes/auth/sso-login.test.ts',
+			'/tests/db/routes/auth/sso-login-unmapped.test.ts',
+			'/tests/db/routes/auth/sso-link.test.ts',
+			'/tests/db/routes/auth/sso-address.test.ts',
 			// Adds a foreign key column to `directus_users` and drops it after, like
 			// `cache-nested-relation-tags`.
 			'/tests/db/routes/system/singular-write-users-nested-delete.test.ts',
@@ -212,10 +227,17 @@ export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> =
 			// '/common/common.test.ts',
 		],
 	},
+	// The admin `common.test.ts` creates signs every request of the gmail job.
+	gmail: {
+		before: ['/common/common.test.ts'],
+		firstShardOnly: [],
+		after: [],
+		only: [],
+	},
 };
 
 // The `after` entries, chains unwrapped, in the order they are declared.
-export function flatAfterList(project: 'db' | 'common'): string[] {
+export function flatAfterList(project: BlackboxProject): string[] {
 	return sequentialTestsList[project].after.flat();
 }
 
@@ -230,7 +252,7 @@ export function flatAfterList(project: 'db' | 'common'): string[] {
  */
 export function getReversedTestIndex(
 	testFilePath: string,
-	project: 'db' | 'common',
+	project: BlackboxProject,
 	shardBeforeFiles: string[],
 	shardAfterFiles: string[],
 ) {

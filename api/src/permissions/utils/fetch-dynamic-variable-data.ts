@@ -28,9 +28,11 @@ export async function fetchDynamicVariableData(options: FetchDynamicVariableCont
 			async (fields) => {
 				const usersService = new UsersService(context);
 
-				return await usersService.readOne(options.accountability.user!, {
-					fields,
+				const userRow = await usersService.readOne(options.accountability.user!, {
+					fields: toUserReadFields(fields),
 				});
+
+				return withVerifiedAddress(userRow, fields);
 			},
 		);
 	}
@@ -93,6 +95,43 @@ export async function fetchDynamicVariableData(options: FetchDynamicVariableCont
 	}
 
 	return contextData;
+}
+
+/**
+ * 94 A: `$CURRENT_USER.emails.verified_address` is no column. It is the
+ * address while it is verified, else null, so an `_in` filter on it matches only
+ * the addresses the user proved.
+ */
+const VERIFIED_ADDRESS_FIELD = 'emails.verified_address';
+
+function toUserReadFields(fields: string[]): string[] {
+	if (!fields.includes(VERIFIED_ADDRESS_FIELD)) {
+		return fields;
+	}
+
+	const readFields = fields.filter((field) => field !== VERIFIED_ADDRESS_FIELD);
+
+	return [...new Set([...readFields, 'emails.address', 'emails.verified'])];
+}
+
+function withVerifiedAddress(
+	userRow: Record<string, any>,
+	fields: string[],
+): Record<string, any> {
+	const addressRows = userRow['emails'];
+
+	if (!fields.includes(VERIFIED_ADDRESS_FIELD) || !Array.isArray(addressRows)) {
+		return userRow;
+	}
+
+	// In place: the row carries the read meta the scoped cache tags with
+	for (const addressRow of addressRows) {
+		addressRow.verified_address = addressRow.verified
+			? (addressRow.address ?? null)
+			: null;
+	}
+
+	return userRow;
 }
 
 async function fetchContextData(

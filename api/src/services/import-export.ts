@@ -33,11 +33,11 @@ import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';
 import { validateAccess } from '../permissions/modules/validate-access/validate-access.js';
 import type { FunctionFieldNode, FieldNode, NestedCollectionNode } from '../types/index.js';
+import { toStaffMailAdminUrl } from '../utils/staff-mail-admin-url.js';
 import { getDateFormatted } from '../utils/get-date-formatted.js';
 import { getService } from '../utils/get-service.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
 import { queueAfterCommit, transaction } from '../utils/transaction.js';
-import { Url } from '../utils/url.js';
 import { userName } from '../utils/user-name.js';
 import { FilesService } from './files.js';
 import { NotificationsService } from './notifications.js';
@@ -468,17 +468,30 @@ export class ExportService {
 				});
 
 				const user = await usersService.readOne(this.accountability.user, {
-					fields: ['first_name', 'last_name', 'email'],
+					fields: [
+						'first_name',
+						'last_name',
+						'emails.address',
+						'emails.primary',
+						'emails.date_created',
+						'emails.id',
+						'identities.kind',
+						'identities.value',
+						'identities.date_created',
+						'identities.id',
+					],
 				});
 
-				const href = new Url(env['PUBLIC_URL'])
-					.addPath('admin', 'files', savedFile)
-					.toString();
+				const href = toStaffMailAdminUrl(['files', String(savedFile)]);
+
+				const viewLink = href === null
+					? ''
+					: ` <a href="${href}">Click here to view.</a>`;
 
 				const message = `
 Hello ${userName(user)},
 
-Your export of ${collection} is ready. <a href="${href}">Click here to view.</a>
+Your export of ${collection} is ready.${viewLink}
 `;
 
 				await notificationsService.createOne({

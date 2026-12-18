@@ -162,7 +162,14 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 	};
 });
 
+// The kit's real module reaches the services and the mailer
+vi.mock('../auth/protocol-kit.js', () => {
+	return { authProtocolKit: { kitMarker: 'protocol-kit' } };
+});
+
 const { ExtensionManager } = await import('./manager.js');
+const { findAuthProviderPreset } = await import('../auth/provider-presets.js');
+const { findAuthProtocol } = await import('../auth/protocol-registry.js');
 
 afterEach(() => {
 	vi.resetAllMocks();
@@ -1037,4 +1044,166 @@ test('gives core its guess back on a reload without the bundle', async () => {
 		EXTENSIONS_SANDBOX_TIMEOUT: 10000,
 		SUBSCRIPTIONS_CODE: 123,
 	});
+});
+
+test('registers the presets of a code bundle until a reload drops it', async () => {
+	mocks.extensions = {
+		module: new Map([
+			[
+				'auth-provider-presets',
+				{
+					type: 'bundle',
+					name: 'auth-provider-presets',
+					path: '/extensions/auth-provider-presets',
+					entrypoint: { app: 'app.js', api: 'api.js' },
+					entriesFrom: 'code',
+					entries: [],
+				},
+			],
+		]),
+		registry: new Map(),
+	};
+
+	mocks.settings = [
+		{
+			id: 'presets-id',
+			source: 'module',
+			folder: 'auth-provider-presets',
+			bundle: null,
+			enabled: true,
+		},
+	];
+
+	mocks.importCodeBundles.mockResolvedValue({
+		codeBundles: [
+			{
+				source: 'module',
+				folder: 'auth-provider-presets',
+				name: 'auth-provider-presets',
+				apiPath: '/extensions/auth-provider-presets/api.js',
+				entries: [
+					{
+						type: 'auth-provider-preset',
+						name: 'google',
+						config: { PROTOCOL: 'openid' },
+					},
+				],
+			},
+		],
+		failures: [],
+	});
+
+	mocks.pathExists.mockResolvedValue(false);
+
+	const manager = new ExtensionManager();
+
+	await manager.initialize({ schedule: false, watch: false });
+
+	expect(findAuthProviderPreset('google')).toEqual({ PROTOCOL: 'openid' });
+
+	expect(manager.getExtension('module', 'auth-provider-presets')).toEqual({
+		type: 'bundle',
+		name: 'auth-provider-presets',
+		path: '/extensions/auth-provider-presets',
+		entrypoint: { app: 'app.js', api: 'api.js' },
+		entriesFrom: 'code',
+		entries: [],
+	});
+
+	mocks.extensions = { module: new Map(), registry: new Map() };
+	mocks.settings = [];
+
+	mocks.importCodeBundles.mockResolvedValue({
+		codeBundles: [],
+		failures: [],
+	});
+
+	await manager.reload();
+
+	expect(findAuthProviderPreset('google')).toBe(undefined);
+});
+
+// Point 50 A: the protocol's factory gets core's kit as `auth`
+test('registers the protocol of a code bundle until a reload drops it', async () => {
+	const protocolConfig = { protocolClass: vi.fn(), createRouter: vi.fn() };
+	const protocolFactory = vi.fn().mockReturnValue(protocolConfig);
+
+	mocks.extensions = {
+		module: new Map([
+			[
+				'auth-protocol-corp',
+				{
+					type: 'bundle',
+					name: 'auth-protocol-corp',
+					path: '/extensions/auth-protocol-corp',
+					entrypoint: { app: 'app.js', api: 'api.js' },
+					entriesFrom: 'code',
+					entries: [],
+				},
+			],
+		]),
+		registry: new Map(),
+	};
+
+	mocks.settings = [
+		{
+			id: 'protocol-id',
+			source: 'module',
+			folder: 'auth-protocol-corp',
+			bundle: null,
+			enabled: true,
+		},
+	];
+
+	mocks.importCodeBundles.mockResolvedValue({
+		codeBundles: [
+			{
+				source: 'module',
+				folder: 'auth-protocol-corp',
+				name: 'auth-protocol-corp',
+				apiPath: '/extensions/auth-protocol-corp/api.js',
+				entries: [
+					{
+						type: 'auth-protocol',
+						name: 'corp',
+						config: protocolFactory,
+					},
+				],
+			},
+		],
+		failures: [],
+	});
+
+	mocks.pathExists.mockResolvedValue(false);
+
+	const manager = new ExtensionManager();
+
+	await manager.initialize({ schedule: false, watch: false });
+
+	expect(findAuthProtocol('corp')).toBe(protocolConfig);
+
+	expect(manager.getExtension('module', 'auth-protocol-corp')).toEqual({
+		type: 'bundle',
+		name: 'auth-protocol-corp',
+		path: '/extensions/auth-protocol-corp',
+		entrypoint: { app: 'app.js', api: 'api.js' },
+		entriesFrom: 'code',
+		entries: [],
+	});
+
+	expect(protocolFactory).toHaveBeenCalledWith(expect.objectContaining({
+		auth: { kitMarker: 'protocol-kit' },
+	}));
+
+	mocks.extensions = { module: new Map(), registry: new Map() };
+	mocks.settings = [];
+
+	mocks.importCodeBundles.mockResolvedValue({
+		codeBundles: [],
+		failures: [],
+	});
+
+	await manager.reload();
+
+	expect(findAuthProtocol('corp')).toBe(undefined);
 });

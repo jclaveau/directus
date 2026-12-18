@@ -1,0 +1,252 @@
+import {
+	type DirectusError,
+	ForbiddenError,
+	InvalidPayloadError,
+} from '@directus/errors';
+import type {
+	AbstractServiceOptions,
+	MutationOptions,
+	PrimaryKey,
+	UpdateGroup,
+} from '@directus/types';
+import type { Knex } from 'knex';
+import {
+	readWrittenUserIds,
+	refuseStaleReauthentication,
+} from '../auth/utils/reauthentication.js';
+import { EMAILS_COLLECTION } from '../auth/utils/user-emails.js';
+import { IDENTITIES_COLLECTION } from '../auth/utils/user-identities.js';
+import type { UserIdentity } from '../types/index.js';
+import {
+	flushResponseCacheAfterCommit,
+} from '../utils/clear-caches-after-commit.js';
+import { transaction } from '../utils/transaction.js';
+import { ItemsService } from './items.js';
+
+/**
+ * Rule 15 B: the keys a write changes the account's identities by; the SSO
+ * fields and a rotated refresh token flush nothing.
+ */
+const FLUSHING_IDENTITY_KEYS = ['kind', 'value', 'user', 'email'];
+
+/** 79 B, 88 A': the user is the aggregate of its identities */
+export const IDENTITY_WRITE_FLOWS_REASON = 'Only the register, login and'
+	+ ' invite flows write an identity';
+
+/** 168 A: an identity is the proof an SSO login left, nobody rewrites it */
+export function refuseIdentityWrite(identityRows: Partial<UserIdentity>[]): void {
+	for (const identityRow of identityRows) {
+		const refusedKey = Object.keys(identityRow)
+			.find((identityKey) => identityKey !== 'id');
+
+		if (refusedKey !== undefined) {
+			throw new InvalidPayloadError({
+				reason: `You can't change the ${JSON.stringify(refusedKey)} value manually`,
+			});
+		}
+	}
+}
+
+/**
+ * Point 2 A: the identity rules hold for every writer of
+ * `directus_user_identities`, the users endpoints, an extension or a flow.
+ */
+export class UserIdentitiesService extends ItemsService<UserIdentity> {
+	constructor(options: AbstractServiceOptions) {
+		super(IDENTITIES_COLLECTION, options);
+	}
+
+	override async createMany(
+		data: Partial<UserIdentity>[],
+		opts: MutationOptions = {},
+	): Promise<PrimaryKey[]> {
+		// 79 B, 88 A': a non-admin's grant never writes an identity, nested or not
+		if (this.accountability !== null && this.accountability.admin !== true) {
+			opts.preMutationError ??= new InvalidPayloadError({
+				reason: IDENTITY_WRITE_FLOWS_REASON,
+			}) as DirectusError<any>;
+		}
+		else {
+			try {
+				// 189 A: `/items` adds an own identity as `/users/me` would
+				await refuseStaleReauthentication(
+					this.knex,
+					this.accountability,
+					readWrittenUserIds(data),
+				);
+			}
+			catch (error: any) {
+				opts.preMutationError ??= error;
+			}
+		}
+
+		const writtenKeys = await super.createMany(data, opts);
+
+		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+		await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
+
+		return writtenKeys;
+	}
+
+	override async updateGroups(
+		groups: UpdateGroup<UserIdentity>[],
+		opts: MutationOptions = {},
+	): Promise<PrimaryKey[]> {
+		for (const { data, keys } of groups) {
+			try {
+				// The api's own writes, with no accountability, set the SSO fields
+				if (this.accountability !== null) {
+					refuseIdentityWrite([data]);
+				}
+			}
+			catch (error: any) {
+				opts.preMutationErrorsByKey ??= new Map();
+
+				for (const key of keys) {
+					if (!opts.preMutationErrorsByKey.has(String(key))) {
+						opts.preMutationErrorsByKey.set(String(key), error);
+					}
+				}
+			}
+		}
+
+		const writtenKeys = await super.updateGroups(groups, opts);
+
+		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+		if (groups.some(({ data }) => {
+			return Object.keys(data).some((identityKey) => {
+				return FLUSHING_IDENTITY_KEYS.includes(identityKey);
+			});
+		})) {
+			await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
+		}
+
+		return writtenKeys;
+	}
+
+	override async deleteMany(
+		keys: PrimaryKey[],
+		opts: MutationOptions = {},
+	): Promise<PrimaryKey[]> {
+		const writtenKeys = await super.deleteMany(keys, opts);
+
+		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
+		await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
+
+		return writtenKeys;
+	}
+
+	/**
+	 * Point 6 A: an account keeps a way to log in, another identity or an
+	 * address its password is reset by. Rule 14 A: its rows are locked in the
+	 * delete's transaction, so of two deletes of an account's last two
+	 * identities, the one committing second is refused.
+	 *
+	 * @throws InvalidPayloadError naming the account's last identity
+	 */
+	protected override async validateKeysToDelete(
+		keys: PrimaryKey[],
+		_opts: MutationOptions,
+		trx: Knex,
+	): Promise<void> {
+		// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent deletes of one
+		// account's identities both read the rows before either deletes
+		const accountRows: { id: string; user: string }[] = await trx
+			.select('id', 'user')
+			.from(IDENTITIES_COLLECTION)
+			.whereIn(
+				'user',
+				trx.select('user').from(IDENTITIES_COLLECTION)
+					.whereIn('id', keys),
+			)
+			.forUpdate();
+
+		// Postgres matches a uuid key in any case and returns it lower-case
+		const deletedIds = keys.map((key) => String(key).toLowerCase());
+
+		// 189 A: `/items` removes an own identity as `/users/me` would
+		await refuseStaleReauthentication(
+			trx,
+			this.accountability,
+			accountRows
+				.filter((accountRow) => deletedIds.includes(accountRow.id))
+				.map(({ user }) => user),
+		);
+
+		const lastRows = accountRows.filter((accountRow) => {
+			return deletedIds.includes(accountRow.id)
+				&& accountRows.every((keptRow) => {
+					return keptRow.user !== accountRow.user
+						|| deletedIds.includes(keptRow.id);
+				});
+		});
+
+		if (lastRows.length === 0) {
+			return;
+		}
+
+		const addressHolders: { user: string }[] = await trx
+			.distinct('user')
+			.from(EMAILS_COLLECTION)
+			.whereIn('user', lastRows.map(({ user }) => user));
+
+		const lastRow = lastRows.find((accountRow) => {
+			return !addressHolders.some(({ user }) => user === accountRow.user);
+		});
+
+		if (lastRow !== undefined) {
+			throw new InvalidPayloadError({
+				reason: `The identity ${JSON.stringify(lastRow.id)} is the account's`
+					+ ' last way to log in: add an address first',
+			});
+		}
+	}
+
+	/**
+	 * Point 4: removes one of the account's identities and the sessions it
+	 * opened.
+	 *
+	 * @throws ForbiddenError when the identity isn't the account's
+	 * @throws InvalidPayloadError when it is the account's last way to log in
+	 */
+	async removeAccountIdentity(
+		userId: string,
+		identityId: string,
+	): Promise<void> {
+		await refuseStaleReauthentication(this.knex, this.accountability, [userId]);
+
+		await transaction(this.knex, async (trx) => {
+			const accountIdentity: { id: string } | undefined = await trx
+				.select('id')
+				.from(IDENTITIES_COLLECTION)
+				.where({ id: identityId, user: userId })
+				.first();
+
+			if (accountIdentity === undefined) {
+				throw new ForbiddenError({
+					reason: `The identity ${JSON.stringify(identityId)} isn't one of the`
+						+ ' account\'s',
+				});
+			}
+
+			// Point 2 A: the service refuses the account's last way to log in
+			await systemIdentitiesService({ knex: trx, schema: this.schema })
+				.deleteOne(identityId);
+		});
+	}
+}
+
+/**
+ * Null accountability: an identity write the account's owner asked through
+ * its own endpoints, checked there, writes no revision.
+ */
+export function systemIdentitiesService(context: {
+	knex: Knex;
+	schema: AbstractServiceOptions['schema'];
+}): UserIdentitiesService {
+	return new UserIdentitiesService({
+		knex: context.knex,
+		schema: context.schema,
+		accountability: null,
+	});
+}

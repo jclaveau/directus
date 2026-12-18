@@ -1,0 +1,53 @@
+table: directus_user_emails
+
+fields:
+  - field: id
+    special:
+      - uuid
+    hidden: true
+  - field: user
+    special:
+      - m2o
+    width: half
+    readonly: true
+  - field: address
+    width: half
+    interface: input
+    readonly: true
+  - field: primary
+    width: half
+    special:
+      - cast-boolean
+    interface: boolean
+  - field: verified
+    width: half
+    special:
+      - cast-boolean
+    interface: boolean
+    readonly: true
+  - field: date_created
+    width: half
+    special:
+      - date-created
+    interface: datetime
+    readonly: true
+  - field: date_verified
+    width: half
+    special:
+      - cast-timestamp
+    interface: datetime
+    readonly: true
+  - field: user_verified
+    width: half
+    special:
+      - m2o
+    display: user
+    readonly: true
+  - field: identities
+    special:
+      - o2m
+    interface: list-o2m
+    options:
+      template: '{{kind}}'
+    readonly: true
+    width: full

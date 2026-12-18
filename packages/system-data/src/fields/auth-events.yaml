@@ -1,0 +1,26 @@
+table: directus_auth_events
+
+fields:
+  - field: id
+    readonly: true
+    hidden: true
+  - field: event
+    width: half
+    readonly: true
+  - field: address
+    width: half
+    readonly: true
+  - field: from_user
+    width: half
+    readonly: true
+  - field: to_user
+    width: half
+    readonly: true
+  - field: date
+    width: half
+    special:
+      - date-created
+      - cast-timestamp
+    interface: datetime
+    display: datetime
+    readonly: true

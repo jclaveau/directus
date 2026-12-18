@@ -87,7 +87,9 @@ describe('mutationBatching on a create or an update', () => {
 	test('a system create and update take it', () => {
 		assertType(
 			restClient.request(
-				createUsers([{ email: 'ada@example.com' }], {
+				createUsers([{
+					identities: [{ kind: 'email', value: 'ada@example.com' }],
+				}], {
 					mutationBatching: 'preserveMutationOrder',
 				}),
 			),
@@ -105,7 +107,9 @@ describe('mutationBatching on a create or an update', () => {
 	test('an unknown mode is refused on a system command', () => {
 		assertType(
 			restClient.request(
-				createUsers([{ email: 'ada@example.com' }], {
+				createUsers([{
+					identities: [{ kind: 'email', value: 'ada@example.com' }],
+				}], {
 					fields: ['id'],
 					// @ts-expect-error batchEverything is not a mutationBatching mode
 					mutationBatching: 'batchEverything',
