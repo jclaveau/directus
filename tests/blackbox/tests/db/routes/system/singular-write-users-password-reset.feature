@@ -112,8 +112,11 @@ Feature: A user requests a password reset and resets the password
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id           | user   | address                     | verified |
-      | <user-email> | <user> | resetting-<run>@example.com | true     |
+      | id           | user   | address                     |
+      | <user-email> | <user> | resetting-<run>@example.com |
+    And the rows of directus_user_identities:
+      | id           | user   | kind      | value                       | email        |
+      | <user-proof> | <user> | mail-link | resetting-<run>@example.com | <user-email> |
     Then these requests get these responses:
       | request                                | response                            |
       | method: POST                           | code: 403                           |+
@@ -173,8 +176,11 @@ Feature: A user requests a password reset and resets the password
       | id     |
       | <user> |
     And the rows of directus_user_emails:
-      | id           | user   | address                      | verified |
-      | <user-email> | <user> | nopassword-<run>@example.com | true     |
+      | id           | user   | address                      |
+      | <user-email> | <user> | nopassword-<run>@example.com |
+    And the rows of directus_user_identities:
+      | id           | user   | kind      | value                        | email        |
+      | <user-proof> | <user> | mail-link | nopassword-<run>@example.com | <user-email> |
     Then these requests get these responses:
       | request                                 | response                      |
       | method: POST                            | code: 204                     |+
@@ -211,8 +217,8 @@ Feature: A user requests a password reset and resets the password
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id           | user   | address                      | verified |
-      | <user-email> | <user> | unverified-<run>@example.com | false    |
+      | id           | user   | address                      |
+      | <user-email> | <user> | unverified-<run>@example.com |
     Then these requests get these responses:
       | request                                 | response                 |
       | method: POST                            | code: 204                |+
@@ -230,5 +236,6 @@ Feature: A user requests a password reset and resets the password
       | method: GET                             | code: 200                |+
       | path: /users/<user>                     | body:                    |
       | query:                                  |   data:                  |
-      |   fields: emails.verified               |     emails:              |
-      |                                         |     - verified: true     |
+      |   fields: emails.identities.kind        |     emails:              |
+      |                                         |     - identities:        |
+      |                                         |       - kind: mail-link  |

@@ -56,13 +56,13 @@ Feature: A link adds an identity to a logged-in account that proved its user
       | query:                            |   data:                                     |
       |   fields:                         |   - emails:                                 |
       |     - emails.address              |     - address: fay@sso-link.example.com     |
-      |     - emails.verified             |       verified: true                        |
-      |     - identities.kind             |     identities:                             |
-      |     - identities.value            |     - kind: mockoauth                       |
-      |   filter:                         |       value: fay-oauth                      |
-      |     identities:                   |     - kind: mockopenid                      |
-      |       value:                      |       value: fay-openid                     |
-      |         _eq: fay-oauth            |                                             |
+      |     - emails.identities.kind      |       identities:                           |
+      |     - identities.kind             |       - kind: mockoauth                     |
+      |     - identities.value            |     identities:                             |
+      |   filter:                         |     - kind: mockoauth                       |
+      |     identities:                   |       value: fay-oauth                      |
+      |       value:                      |     - kind: mockopenid                      |
+      |         _eq: fay-oauth            |       value: fay-openid                     |
       |   deep:                           |                                             |
       |     identities:                   |                                             |
       |       _sort: kind                 |                                             |

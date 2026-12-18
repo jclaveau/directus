@@ -61,12 +61,17 @@ import {
 	describeProviders,
 	listPasswordProviderNames,
 } from '../auth/utils/provider-labels.js';
+import { writeProvenAddress } from '../auth/utils/proven-addresses.js';
 import {
 	EMAILS_COLLECTION,
 	fetchEmailByAddress,
+	isAddressProven,
 	type StoredUserEmail,
 } from '../auth/utils/user-emails.js';
-import { IDENTITIES_COLLECTION } from '../auth/utils/user-identities.js';
+import {
+	IDENTITIES_COLLECTION,
+	MAIL_LINK_IDENTITY_KIND,
+} from '../auth/utils/user-identities.js';
 import { PRIMARY_IDENTITY_FIELDS } from '../utils/primary-identity-fields.js';
 import { transaction } from '../utils/transaction.js';
 import { MailService } from './mail/index.js';
@@ -80,7 +85,6 @@ import { SettingsService } from './settings.js';
 import { recordAuthEvents } from './auth-events.js';
 import {
 	EMAIL_WRITE_FLOWS_REASON,
-	systemEmailsService,
 	refuseDoublyFlaggedPrimary,
 	refuseNonBooleanPrimary,
 	refusePrimaryUnflag,
@@ -313,7 +317,7 @@ export class UsersService extends ItemsService {
 			...user,
 			email: addressRow.address,
 			emailId: addressRow.id,
-			emailVerified: addressRow.verified,
+			emailVerified: await isAddressProven(this.knex, addressRow.id),
 		};
 	}
 
@@ -871,8 +875,12 @@ export class UsersService extends ItemsService {
 
 			await service.updateOne(user.id, { password, status: 'active' });
 
-			await systemEmailsService({ knex: trx, schema: this.schema })
-				.updateOne(user.emailId, { verified: true });
+			await writeProvenAddress(
+				{ knex: trx, schema: this.schema },
+				user.id,
+				user.email,
+				MAIL_LINK_IDENTITY_KIND,
+			);
 		});
 	}
 
@@ -914,7 +922,7 @@ export class UsersService extends ItemsService {
 
 		const partialUser: Partial<Item> = {
 			// Required fields
-			emails: [{ address: input.email, verified: false, primary: true }],
+			emails: [{ address: input.email, primary: true }],
 			password: input.password,
 			role: publicRegistrationRole,
 			status: hasEmailVerification ? 'unverified' : 'active',
@@ -1335,8 +1343,12 @@ export class UsersService extends ItemsService {
 
 			await service.updateOne(user.id, { password, status: 'active' }, opts);
 
-			await systemEmailsService({ knex: trx, schema: this.schema })
-				.updateOne(user.emailId, { verified: true });
+			await writeProvenAddress(
+				{ knex: trx, schema: this.schema },
+				user.id,
+				user.email,
+				MAIL_LINK_IDENTITY_KIND,
+			);
 		});
 	}
 

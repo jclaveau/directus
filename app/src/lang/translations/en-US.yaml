@@ -1545,10 +1545,7 @@ fields:
     user: User
     address: Address
     primary: Primary
-    verified: Verified
     date_created: Date Created
-    date_verified: Date Verified
-    user_verified: Verified By
     identities: Proved By
   directus_user_identities:
     user: User
@@ -1556,6 +1553,7 @@ fields:
     value: Value
     email: Email
     date_created: Date Created
+    user_verified: Verified By
     scope: Scope
   directus_auth_events:
     event: Event

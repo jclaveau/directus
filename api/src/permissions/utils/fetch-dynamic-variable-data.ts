@@ -99,8 +99,8 @@ export async function fetchDynamicVariableData(options: FetchDynamicVariableCont
 
 /**
  * 94 A: `$CURRENT_USER.emails.verified_address` is no column. It is the
- * address while it is verified, else null, so an `_in` filter on it matches only
- * the addresses the user proved.
+ * address while an identity proves it, else null, so an `_in` filter on it
+ * matches only the addresses the user proved.
  */
 const VERIFIED_ADDRESS_FIELD = 'emails.verified_address';
 
@@ -111,7 +111,7 @@ function toUserReadFields(fields: string[]): string[] {
 
 	const readFields = fields.filter((field) => field !== VERIFIED_ADDRESS_FIELD);
 
-	return [...new Set([...readFields, 'emails.address', 'emails.verified'])];
+	return [...new Set([...readFields, 'emails.address', 'emails.identities.id'])];
 }
 
 function withVerifiedAddress(
@@ -126,7 +126,9 @@ function withVerifiedAddress(
 
 	// In place: the row carries the read meta the scoped cache tags with
 	for (const addressRow of addressRows) {
-		addressRow.verified_address = addressRow.verified
+		const proofRows = addressRow.identities;
+
+		addressRow.verified_address = Array.isArray(proofRows) && proofRows.length > 0
 			? (addressRow.address ?? null)
 			: null;
 	}

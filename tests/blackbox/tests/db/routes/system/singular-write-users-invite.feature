@@ -71,8 +71,8 @@ Feature: A user is invited, re-invited and accepts the invitation
       | id          | role           | status  |
       | <accepting> | <invitee-role> | invited |
     And the rows of directus_user_emails:
-      | id         | user        | address                     | verified |
-      | <address>  | <accepting> | accepting-<run>@example.com | false    |
+      | id        | user        | address                     |
+      | <address> | <accepting> | accepting-<run>@example.com |
     Then these requests get these responses:
       | request                                | response                     |
       | method: POST                           | code: 204                    |+
@@ -88,8 +88,8 @@ Feature: A user is invited, re-invited and accepts the invitation
       |   fields:                              |     - status: active         |
       |     - status                           |       password: '**********' |
       |     - password                         |       emails:                |
-      |     - emails.verified                  |       - verified: true       |
-      |   filter[emails][address][_eq]: >-     |                              |
+      |     - emails.identities.kind           |       - identities:          |
+      |   filter[emails][address][_eq]: >-     |         - kind: mail-link    |
       |     accepting-<run>@example.com        |                              |
       | method: POST                           | code: 200                    |+
       | path: /auth/login/email                |                              |

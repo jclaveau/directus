@@ -64,7 +64,7 @@ Feature: An SSO login brings the address its provider verified
       | query:                           |   data:                           |
       |   fields:                        |   - emails: []                    |
       |     - emails.address             |     identities:                   |
-      |     - emails.verified            |     - kind: mockoauth             |
+      |     - emails.identities.kind     |     - kind: mockoauth             |
       |     - identities.kind            |     primary_identifier: >-        |
       |     - primary_identifier         |       mockoauth:ben-address-oauth |
       |   filter:                        |                                   |
@@ -94,10 +94,15 @@ Feature: An SSO login brings the address its provider verified
       | query:                                 |   data:                                |
       |   fields:                              |     emails:                            |
       |     - emails.address                   |     - address: cam@address.example.com |
-      |     - emails.verified                  |       verified: true                   |
-      |     - identities.kind                  |     identities:                        |
-      |     - identities.value                 |     - kind: mockopenid                 |
-      |                                        |       value: cam-address-openid        |
+      |     - emails.identities.kind           |       identities:                      |
+      |     - identities.kind                  |       - kind: mail-link                |
+      |     - identities.value                 |       - kind: mockopenid               |
+      |   deep:                                |     identities:                        |
+      |     emails:                            |     - kind: mail-link                  |
+      |       identities:                      |       value: cam@address.example.com   |
+      |         _sort: kind                    |     - kind: mockopenid                 |
+      |     identities:                        |       value: cam-address-openid        |
+      |       _sort: kind                      |                                        |
       | method: GET                            | code: 200                              |+
       | path: /auth-events                     | body:                                  |
       | query:                                 |   data:                                |
@@ -152,9 +157,10 @@ Feature: An SSO login brings the address its provider verified
       | query:                                 |   data:                                |
       |   fields:                              |     emails:                            |
       |     - emails.address                   |     - address: dan@address.example.com |
-      |     - emails.verified                  |       verified: true                   |
-      |     - identities.kind                  |     identities:                        |
-      |     - identities.value                 |     - kind: mockopenid                 |
+      |     - emails.identities.kind           |       identities:                      |
+      |     - identities.kind                  |       - kind: mockopenid               |
+      |     - identities.value                 |     identities:                        |
+      |                                        |     - kind: mockopenid                 |
       |                                        |       value: dan-address-openid        |
       | method: GET                            | code: 200                              |+
       | path: /auth-events                     | body:                                  |
@@ -199,7 +205,7 @@ Feature: An SSO login brings the address its provider verified
       | query:                                 |   data:                                |
       |   fields:                              |     emails: []                         |
       |     - emails.address                   |     identities: []                     |
-      |     - emails.verified                  |                                        |
+      |     - emails.identities.kind           |                                        |
       |     - identities.kind                  |                                        |
       |     - identities.value                 |                                        |
       | method: GET                            | code: 200                              |+
@@ -207,12 +213,12 @@ Feature: An SSO login brings the address its provider verified
       | query:                                 |   data:                                |
       |   fields:                              |   - emails:                            |
       |     - emails.address                   |     - address: ira@address.example.com |
-      |     - emails.verified                  |       verified: true                   |
-      |     - identities.kind                  |     identities:                        |
-      |     - primary_identifier               |     - kind: mockopenid                 |
-      |   filter:                              |     primary_identifier: >-             |
-      |     identities:                        |       ira@address.example.com          |
-      |       value:                           |                                        |
+      |     - emails.identities.kind           |       identities:                      |
+      |     - identities.kind                  |       - kind: mockopenid               |
+      |     - primary_identifier               |     identities:                        |
+      |   filter:                              |     - kind: mockopenid                 |
+      |     identities:                        |     primary_identifier: >-             |
+      |       value:                           |       ira@address.example.com          |
       |         _eq: ira-address-openid        |                                        |
       | method: GET                            | code: 200                              |+
       | path: /auth-events                     | body:                                  |

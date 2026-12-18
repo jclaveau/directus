@@ -31,7 +31,9 @@ import { refuseStaleReauthentication } from '../auth/utils/reauthentication.js';
 import {
 	EMAILS_COLLECTION,
 	fetchEmailByAddress,
+	isAddressProven,
 } from '../auth/utils/user-emails.js';
+import { MAIL_LINK_IDENTITY_KIND } from '../auth/utils/user-identities.js';
 import getDatabase from '../database/index.js';
 import { useLogger } from '../logger/index.js';
 import { transaction } from '../utils/transaction.js';
@@ -87,9 +89,12 @@ export class AddressProofsService {
 
 		const addressRow = await fetchEmailByAddress(this.knex, address);
 
+		const isProvenAddress = addressRow !== undefined
+			&& await isAddressProven(this.knex, addressRow.id);
+
 		// Mailing its link again gives the account nothing new
 		const isOwnUnverifiedAddress = addressRow?.user === userId
-			&& !addressRow.verified;
+			&& !isProvenAddress;
 
 		if (!isOwnUnverifiedAddress) {
 			await refuseStaleReauthentication(
@@ -99,7 +104,7 @@ export class AddressProofsService {
 			);
 		}
 
-		if (addressRow?.verified) {
+		if (isProvenAddress) {
 			const HeldEmailError = addressRow.user === userId
 				? AddressVerifiedOnThisAccountError
 				: AddressVerifiedOnOtherAccountError;
@@ -169,7 +174,8 @@ export class AddressProofsService {
 		const addressRow = await fetchEmailByAddress(this.knex, address);
 
 		if (addressRow !== undefined && addressRow.user !== user) {
-			if (flow === 'sign-up' || addressRow.verified) {
+			if (flow === 'sign-up'
+				|| await isAddressProven(this.knex, addressRow.id)) {
 				throw await createHeldAddressError(this, addressRow);
 			}
 
@@ -196,14 +202,17 @@ export class AddressProofsService {
 			}
 		}
 
-		if (addressRow?.verified) {
-			return;
-		}
-
+		// 180.1 A: a second click finds the mail-link identity the first wrote
 		await transaction(this.knex, async (trx) => {
 			const trxContext = { knex: trx, schema: this.schema };
 
-			await writeProvenAddress(trxContext, user, address);
+			await writeProvenAddress(
+				trxContext,
+				user,
+				address,
+				MAIL_LINK_IDENTITY_KIND,
+			);
+
 			await activateRegisteredUser(trxContext, user);
 		});
 	}
@@ -242,6 +251,7 @@ export class AddressProofsService {
 				trxContext,
 				addressRow.user,
 				address,
+				identity?.kind ?? MAIL_LINK_IDENTITY_KIND,
 			);
 
 			await activateRegisteredUser(trxContext, addressRow.user);
@@ -301,7 +311,8 @@ export class AddressProofsService {
 			const trxContext = { knex: trx, schema: this.schema };
 			const addressRow = await fetchEmailByAddress(trx, address);
 
-			if (addressRow?.verified) {
+			if (addressRow !== undefined
+				&& await isAddressProven(trx, addressRow.id)) {
 				throw await createHeldAddressError(trxContext, addressRow);
 			}
 
@@ -314,18 +325,18 @@ export class AddressProofsService {
 				status: 'active',
 				...identity?.account,
 				...password !== null && { password },
-				emails: [{ address, primary: true, verified: true }],
+				emails: [{ address, primary: true }],
 			}) as string;
 
-			if (identity !== undefined) {
-				const createdRow = await fetchEmailByAddress(trx, address);
+			const addressId = await writeProvenAddress(
+				trxContext,
+				createdId,
+				address,
+				identity?.kind ?? MAIL_LINK_IDENTITY_KIND,
+			);
 
-				await joinProofIdentity(
-					trxContext,
-					createdId,
-					identity,
-					createdRow!.id,
-				);
+			if (identity !== undefined) {
+				await joinProofIdentity(trxContext, createdId, identity, addressId);
 			}
 
 			await recordAuthEvents(trxContext, [
@@ -382,7 +393,7 @@ export class AddressProofsService {
 			const isHeldElsewhere = addressRow !== undefined
 				&& addressRow.user !== takeBackTo;
 
-			if (isHeldElsewhere && addressRow.verified) {
+			if (isHeldElsewhere && await isAddressProven(trx, addressRow.id)) {
 				throw await createHeldAddressError(trxContext, addressRow);
 			}
 
@@ -397,7 +408,12 @@ export class AddressProofsService {
 				}]);
 			}
 
-			const addressId = await writeProvenAddress(trxContext, takeBackTo, address);
+			const addressId = await writeProvenAddress(
+				trxContext,
+				takeBackTo,
+				address,
+				identity?.kind ?? MAIL_LINK_IDENTITY_KIND,
+			);
 
 			if (identity !== undefined) {
 				await joinProofIdentity(trxContext, takeBackTo, identity, addressId);

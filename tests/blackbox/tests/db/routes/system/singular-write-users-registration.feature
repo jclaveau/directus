@@ -172,10 +172,12 @@ Feature: A visitor registers and verifies the email address
       | method: GET                                | code: 200                         |+
       | path: /users                               | body:                             |
       | query:                                     |   data:                           |
-      |   fields: >-                               |     - status: active              |
-      |     status,first_name,emails.verified      |       first_name: first-<run>     |
-      |   filter[emails][address][_eq]: >-         |       emails:                     |
-      |     new-<run>@allowed.example.com          |         - verified: true          |
+      |   fields:                                  |     - status: active              |
+      |     - status                               |       first_name: first-<run>     |
+      |     - first_name                           |       emails:                     |
+      |     - emails.identities.kind               |         - identities:             |
+      |   filter[emails][address][_eq]: >-         |             - kind: mail-link     |
+      |     new-<run>@allowed.example.com          |                                   |
     And these mails were sent:
       | to                            | mail                                 |
       | new-<run>@allowed.example.com | subject: Verify your email address   |+

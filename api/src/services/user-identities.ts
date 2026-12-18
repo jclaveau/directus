@@ -15,7 +15,10 @@ import {
 	refuseStaleReauthentication,
 } from '../auth/utils/reauthentication.js';
 import { EMAILS_COLLECTION } from '../auth/utils/user-emails.js';
-import { IDENTITIES_COLLECTION } from '../auth/utils/user-identities.js';
+import {
+	IDENTITIES_COLLECTION,
+	MAIL_LINK_IDENTITY_KIND,
+} from '../auth/utils/user-identities.js';
 import type { UserIdentity } from '../types/index.js';
 import {
 	flushResponseCacheAfterCommit,
@@ -32,6 +35,14 @@ const FLUSHING_IDENTITY_KEYS = ['kind', 'value', 'user', 'email'];
 /** 79 B, 88 A': the user is the aggregate of its identities */
 export const IDENTITY_WRITE_FLOWS_REASON = 'Only the register, login and'
 	+ ' invite flows write an identity';
+
+/** f: a mail-link identity proves its address, it logs in to nothing */
+function createMailLinkDeleteError(identityId: string): InvalidPayloadError {
+	return new InvalidPayloadError({
+		reason: `The identity ${JSON.stringify(identityId)} proves an address:`
+			+ ' remove the address instead',
+	});
+}
 
 /** 168 A: an identity is the proof an SSO login left, nobody rewrites it */
 export function refuseIdentityWrite(identityRows: Partial<UserIdentity>[]): void {
@@ -151,8 +162,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	): Promise<void> {
 		// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent deletes of one
 		// account's identities both read the rows before either deletes
-		const accountRows: { id: string; user: string }[] = await trx
-			.select('id', 'user')
+		const identityRows: { id: string; user: string; kind: string }[] = await trx
+			.select('id', 'user', 'kind')
 			.from(IDENTITIES_COLLECTION)
 			.whereIn(
 				'user',
@@ -164,12 +175,29 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		// Postgres matches a uuid key in any case and returns it lower-case
 		const deletedIds = keys.map((key) => String(key).toLowerCase());
 
+		const deletedProof = identityRows.find((identityRow) => {
+			return deletedIds.includes(identityRow.id)
+				&& identityRow.kind === MAIL_LINK_IDENTITY_KIND;
+		});
+
+		// An admin's delete leaves the address unverified, the owner's is refused
+		if (deletedProof !== undefined
+			&& this.accountability !== null
+			&& this.accountability.admin !== true) {
+			throw createMailLinkDeleteError(deletedProof.id);
+		}
+
+		// f: a mail-link identity is no way to log in
+		const accountRows = identityRows.filter(({ kind }) => {
+			return kind !== MAIL_LINK_IDENTITY_KIND;
+		});
+
 		// 189 A: `/items` removes an own identity as `/users/me` would
 		await refuseStaleReauthentication(
 			trx,
 			this.accountability,
-			accountRows
-				.filter((accountRow) => deletedIds.includes(accountRow.id))
+			identityRows
+				.filter((identityRow) => deletedIds.includes(identityRow.id))
 				.map(({ user }) => user),
 		);
 
@@ -216,8 +244,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		await refuseStaleReauthentication(this.knex, this.accountability, [userId]);
 
 		await transaction(this.knex, async (trx) => {
-			const accountIdentity: { id: string } | undefined = await trx
-				.select('id')
+			const accountIdentity: { id: string; kind: string } | undefined = await trx
+				.select('id', 'kind')
 				.from(IDENTITIES_COLLECTION)
 				.where({ id: identityId, user: userId })
 				.first();
@@ -227,6 +255,10 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 					reason: `The identity ${JSON.stringify(identityId)} isn't one of the`
 						+ ' account\'s',
 				});
+			}
+
+			if (accountIdentity.kind === MAIL_LINK_IDENTITY_KIND) {
+				throw createMailLinkDeleteError(identityId);
 			}
 
 			// Point 2 A: the service refuses the account's last way to log in

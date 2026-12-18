@@ -37,6 +37,7 @@ import { transaction } from '../utils/transaction.js';
 import { withMeta } from '../utils/read-meta.js';
 import { stall } from '../utils/stall.js';
 import { AddressOnOtherAccountError } from '../auth/utils/address-errors.js';
+import { writeProvenAddress } from '../auth/utils/proven-addresses.js';
 import {
 	ItemsService,
 	MailService,
@@ -97,6 +98,8 @@ vi.mock('@directus/env', () => ({
 vi.mock('../permissions/modules/validate-remaining-admin/validate-remaining-admin-users.js');
 
 vi.mock('../permissions/modules/validate-access/validate-access.js');
+
+vi.mock('../auth/utils/proven-addresses.js');
 
 vi.mock('../cache.js', async (importOriginal) => {
 	return {
@@ -163,7 +166,6 @@ const schema = new SchemaBuilder()
 		c.field('user').uuid();
 		c.field('address').string();
 		c.field('primary').boolean();
-		c.field('verified').boolean();
 		c.field('date_created').timestamp();
 	})
 	.collection('directus_auth_events', (c) => {
@@ -1909,6 +1911,7 @@ describe('Integration Tests', () => {
 					.mockResolvedValueOnce({
 						id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b0',
 						status: 'invited',
+						email: 'ann@example.com',
 						emailId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b1',
 					});
 
@@ -1922,20 +1925,17 @@ describe('Integration Tests', () => {
 
 				await service.acceptInvite('invite-token', 'new-password');
 
-				expect(superUpdateGroupsSpy).toHaveBeenNthCalledWith(
-					2,
-					[{
-						data: {
-							verified: true,
-							date_verified: '2025-11-30T00:00:00.000Z',
-							user_verified: null,
-						},
-						keys: ['8e2b4c10-5d3a-4f6e-9a7b-0000000000b1'],
-					}],
-					expect.anything(),
-				);
+				expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
+					{ knex: expect.any(Function), schema },
+					'8e2b4c10-5d3a-4f6e-9a7b-0000000000b0',
+					'ann@example.com',
+					'mail-link',
+				]]);
 
-				expect(writtenInTransaction).toStrictEqual([true, true]);
+				expect(vi.mocked(writeProvenAddress).mock.calls[0]![0])
+					.toHaveProperty('knex.isTransaction', true);
+
+				expect(writtenInTransaction).toStrictEqual([true]);
 			});
 		});
 
@@ -2332,7 +2332,6 @@ describe('Integration Tests', () => {
 				expect(superCreateOneSpy.mock.calls).toStrictEqual([[{
 					emails: [{
 						address: 'ada@example.com',
-						verified: false,
 						primary: true,
 					}],
 					password: 'new-password',
@@ -2418,8 +2417,10 @@ describe('Integration Tests', () => {
 					id: 'email-ada',
 					user: 'user-ada',
 					address: 'Ada@Example.com',
-					verified: true,
 				});
+
+				tracker.on.select('select "id" from "directus_user_identities"')
+					.response({ id: 'identity-ada' });
 
 				tracker.on.select('select "id", "role"').response({
 					id: 'user-ada',
@@ -2537,8 +2538,10 @@ describe('Integration Tests', () => {
 					id: 'email-ada',
 					user: 'user-ada',
 					address: 'Ada@Example.com',
-					verified: true,
 				});
+
+				tracker.on.select('select "id" from "directus_user_identities"')
+					.response({ id: 'identity-ada' });
 
 				tracker.on.select('select "id", "role"').response({
 					id: 'user-ada',
@@ -2610,8 +2613,10 @@ describe('Integration Tests', () => {
 					id: 'email-ada',
 					user: 'user-ada',
 					address: 'Ada@Example.com',
-					verified: true,
 				});
+
+				tracker.on.select('select "id" from "directus_user_identities"')
+					.response({ id: 'identity-ada' });
 
 				tracker.on.select('select "id", "role"').response({
 					id: 'user-ada',
@@ -2970,7 +2975,6 @@ describe('Integration Tests', () => {
 					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000061',
 					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000060',
 					address: 'gone@example.com',
-					verified: true,
 				});
 
 				tracker.on.select('"directus_users"').response(undefined);
@@ -3129,7 +3133,6 @@ describe('Integration Tests', () => {
 					{
 						emails: [{
 							address: 'ada@example.com',
-							verified: false,
 							primary: true,
 						}],
 						password: 'new-password',
@@ -3510,7 +3513,6 @@ describe('Integration Tests', () => {
 					id: 'email-ada',
 					user: 'user-ada',
 					address: 'ada@example.com',
-					verified: false,
 				});
 
 				tracker.on.select('select "id", "role"').response({
@@ -3850,6 +3852,7 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000082',
 						status: 'active',
 						password: 'hashed',
+						email: 'ada@example.com',
 						emailId: '8e2b4c10-5d3a-4f6e-9a7b-000000000083',
 						emailVerified: false,
 					});
@@ -3870,20 +3873,17 @@ describe('Integration Tests', () => {
 
 				await service.resetPassword('reset-token', 'new-password');
 
-				expect(superUpdateGroupsSpy).toHaveBeenNthCalledWith(
-					2,
-					[{
-						data: {
-							verified: true,
-							date_verified: '2025-11-30T00:00:00.000Z',
-							user_verified: null,
-						},
-						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000083'],
-					}],
-					expect.anything(),
-				);
+				expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
+					{ knex: expect.any(Function), schema },
+					'8e2b4c10-5d3a-4f6e-9a7b-000000000082',
+					'ada@example.com',
+					'mail-link',
+				]]);
 
-				expect(writtenInTransaction).toStrictEqual([true, true]);
+				expect(vi.mocked(writeProvenAddress).mock.calls[0]![0])
+					.toHaveProperty('knex.isTransaction', true);
+
+				expect(writtenInTransaction).toStrictEqual([true]);
 			});
 		});
 

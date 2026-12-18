@@ -7,7 +7,10 @@ import { getSecret } from '../../utils/get-secret.js';
 import { verifyJWT } from '../../utils/jwt.js';
 import { findProviderNameByKind } from '../auth-providers.js';
 import { listPasswordProviderNames } from './provider-labels.js';
-import { IDENTITIES_COLLECTION } from './user-identities.js';
+import {
+	IDENTITIES_COLLECTION,
+	MAIL_LINK_IDENTITY_KIND,
+} from './user-identities.js';
 
 const VERIFICATION_SCOPE = 'email-verification';
 const PROOF_SCOPE = 'address-proof';
@@ -113,6 +116,8 @@ export async function listAccountProviders(
 		.select('kind')
 		.from(IDENTITIES_COLLECTION)
 		.where('user', userId)
+		// f: a mail-link identity logs in to nothing
+		.whereNot('kind', MAIL_LINK_IDENTITY_KIND)
 		.orderBy([
 			{ column: 'date_created', order: 'asc' },
 			{ column: 'id', order: 'asc' },

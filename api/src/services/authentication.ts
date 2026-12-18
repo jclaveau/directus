@@ -23,6 +23,7 @@ import {
 import {
 	EMAIL_IDENTITY_KIND,
 	fetchIdentityById,
+	MAIL_LINK_IDENTITY_KIND,
 } from '../auth/utils/user-identities.js';
 import { EMAIL_AUTH_PROVIDER } from '../constants.js';
 import getDatabase from '../database/index.js';
@@ -180,6 +181,8 @@ export class AuthenticationService {
 		if (
 			user?.status !== 'active'
 			|| (loginIdentity !== null && loginIdentity.kind !== provider.identityKind)
+			// f: a mailed link proved an address, it logs in to nothing
+			|| loginIdentity?.kind === MAIL_LINK_IDENTITY_KIND
 		) {
 			emitStatus('fail');
 			await stall(STALL_TIME, timeStart);

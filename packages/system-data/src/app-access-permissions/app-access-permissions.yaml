@@ -114,7 +114,6 @@
     - user
     - address
     - primary
-    - verified
     - date_created
     - identities
 

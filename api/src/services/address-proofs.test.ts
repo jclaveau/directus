@@ -194,8 +194,10 @@ describe('mailAddressVerification (179.1 A)', () => {
 			id: 'email-work',
 			user: 'user-ada',
 			address: 'ada@example.com',
-			verified: false,
 		});
+
+		tracker.on.select('select "id" from "directus_user_identities"')
+			.response(undefined);
 
 		tracker.on.select('"directus_users"').response({ language: null });
 
@@ -262,8 +264,10 @@ describe('mailAddressVerification (179.1 A)', () => {
 			id: 'email-work',
 			user: 'user-ada',
 			address: 'ada@example.com',
-			verified: false,
 		});
+
+		tracker.on.select('select "id" from "directus_user_identities"')
+			.response(undefined);
 
 		tracker.on.select('"directus_users"').response({ language: null });
 
@@ -366,8 +370,10 @@ describe('mailAddressVerification (179.1 A)', () => {
 			id: 'email-work',
 			user: 'user-bob',
 			address: 'ada@example.com',
-			verified: false,
 		});
+
+		tracker.on.select('select "id" from "directus_user_identities"')
+			.response(undefined);
 
 		await expect(new AddressProofsService({
 			knex: db,
@@ -410,8 +416,10 @@ describe('mailAddressVerification (179.1 A)', () => {
 			id: 'email-work',
 			user: 'user-ada',
 			address: 'ada@example.com',
-			verified: true,
 		});
+
+		tracker.on.select('select "id" from "directus_user_identities"')
+			.response({ id: 'proof-mail' });
 
 		await expect(new AddressProofsService({ knex: db, schema })
 			.mailAddressVerification('user-ada', 'Ada@Example.com', null))
@@ -429,8 +437,10 @@ describe('mailAddressVerification (179.1 A)', () => {
 			id: 'email-bob',
 			user: 'user-bob',
 			address: 'bob@example.com',
-			verified: true,
 		});
+
+		tracker.on.select('select "id" from "directus_user_identities"')
+			.response({ id: 'proof-mail' });
 
 		await expect(new AddressProofsService({ knex: db, schema })
 			.mailAddressVerification('user-ada', 'bob@example.com', null))
@@ -519,7 +529,12 @@ describe('verifyAddress (185 A)', () => {
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
-			[{ knex: expect.any(Function), schema }, 'user-ada', 'ada@example.com'],
+			[
+				{ knex: expect.any(Function), schema },
+				'user-ada',
+				'ada@example.com',
+				'mail-link',
+			],
 		]);
 
 		// 180.2 A: a removal is looked for since the mail, to the millisecond
@@ -556,7 +571,6 @@ describe('verifyAddress (185 A)', () => {
 			id: 'email-ada',
 			user: 'user-ada',
 			address: 'ada@example.org',
-			verified: false,
 		});
 
 		tracker.on.select('select "status" from "directus_users"')
@@ -583,7 +597,12 @@ describe('verifyAddress (185 A)', () => {
 		expect(verifyPassword.mock.calls).toStrictEqual([['user-ada', 'pw-ada']]);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
-			[{ knex: expect.any(Function), schema }, 'user-ada', 'ada@example.org'],
+			[
+				{ knex: expect.any(Function), schema },
+				'user-ada',
+				'ada@example.org',
+				'mail-link',
+			],
 		]);
 
 		expect(updateUser.mock.calls)
@@ -592,13 +611,17 @@ describe('verifyAddress (185 A)', () => {
 		expect(updateUser.mock.contexts[0]).toMatchObject({ accountability: null });
 	});
 
-	test('a second click on the link writes nothing (180.1 A)', async () => {
+	// 180.1 A: writeProvenAddress finds the mail-link identity the first wrote
+	test('a second click on the link succeeds again (180.1 A)', async () => {
 		tracker.on.select('"directus_user_emails"').response({
 			id: 'email-ada',
 			user: 'user-ada',
 			address: 'ada@example.org',
-			verified: true,
 		});
+
+		tracker.on.select('"directus_users"').response(undefined);
+
+		vi.spyOn(UsersService.prototype, 'updateOne').mockResolvedValue('user-ada');
 
 		await expect(new AddressProofsService({
 			knex: db,
@@ -612,7 +635,17 @@ describe('verifyAddress (185 A)', () => {
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
 			.resolves.toBe(undefined);
 
-		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([]);
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
+			[
+				{ knex: expect.any(Function), schema },
+				'user-ada',
+				'ada@example.org',
+				'mail-link',
+			],
+		]);
+
+		expect(vi.mocked(UsersService.prototype.updateOne).mock.calls)
+			.toStrictEqual([]);
 	});
 
 	test('a token of another scope is refused', async () => {
@@ -731,8 +764,10 @@ describe('verifyAddress (185 A)', () => {
 			id: 'email-bob',
 			user: 'user-bob',
 			address: 'Bob@Example.com',
-			verified: true,
 		});
+
+		tracker.on.select('select "id" from "directus_user_identities"')
+			.response({ id: 'proof-mail' });
 
 		tracker.on.select('"directus_user_identities"')
 			.response([{ kind: 'google' }]);
@@ -762,7 +797,6 @@ describe('verifyAddress (185 A)', () => {
 			id: 'email-bob',
 			user: 'user-bob',
 			address: 'bob@example.com',
-			verified: false,
 		});
 
 		tracker.on.select('"directus_user_identities"').response([]);
@@ -789,8 +823,10 @@ describe('verifyAddress (185 A)', () => {
 			id: 'email-bob',
 			user: 'user-bob',
 			address: 'ada@example.com',
-			verified: false,
 		});
+
+		tracker.on.select('select "id" from "directus_user_identities"')
+			.response(undefined);
 
 		tracker.on.select('"directus_auth_events"').response({ id: 7 });
 		tracker.on.select('"directus_user_identities"').response([]);
@@ -819,8 +855,10 @@ describe('verifyAddress (185 A)', () => {
 			id: 'email-bob',
 			user: 'user-bob',
 			address: 'bob@example.com',
-			verified: false,
 		});
+
+		tracker.on.select('select "id" from "directus_user_identities"')
+			.response(undefined);
 
 		tracker.on.select('"directus_auth_events"').response(undefined);
 		tracker.on.select('"directus_user_identities"').response([]);
@@ -869,8 +907,10 @@ describe('verifyAddress (185 A)', () => {
 			id: 'email-bob',
 			user: 'user-bob',
 			address: 'bob@example.com',
-			verified: false,
 		});
+
+		tracker.on.select('select "id" from "directus_user_identities"')
+			.response(undefined);
 
 		tracker.on.select('select "status" from "directus_users"')
 			.response({ status: 'active' });
@@ -899,7 +939,6 @@ describe('verifyAddress (185 A)', () => {
 				id: 'email-bob',
 				user: 'user-bob',
 				address: 'bob@example.com',
-				verified: false,
 			},
 		]]);
 
@@ -914,7 +953,12 @@ describe('verifyAddress (185 A)', () => {
 		]]);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
-			[{ knex: expect.any(Function), schema }, 'user-ada', 'bob@example.com'],
+			[
+				{ knex: expect.any(Function), schema },
+				'user-ada',
+				'bob@example.com',
+				'mail-link',
+			],
 		]);
 	});
 });
@@ -925,7 +969,6 @@ describe('verifyProvenAddress (173.1 A)', () => {
 			id: 'email-bob',
 			user: 'user-bob',
 			address: 'bob@example.com',
-			verified: false,
 		});
 
 		tracker.on.select('select "status" from "directus_users"')
@@ -951,7 +994,12 @@ describe('verifyProvenAddress (173.1 A)', () => {
 		expect(verifyPassword.mock.calls).toStrictEqual([['user-bob', 'pw-bob']]);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
-			[{ knex: expect.any(Function), schema }, 'user-bob', 'bob@example.com'],
+			[
+				{ knex: expect.any(Function), schema },
+				'user-bob',
+				'bob@example.com',
+				'google',
+			],
 		]);
 
 		expect(vi.mocked(joinProofIdentity).mock.calls).toStrictEqual([[
@@ -976,7 +1024,6 @@ describe('verifyProvenAddress (173.1 A)', () => {
 			id: 'email-bob',
 			user: 'user-bob',
 			address: 'bob@example.com',
-			verified: false,
 		});
 
 		tracker.on.select('"directus_sessions"').response({ token: 'session-bob' });
@@ -1000,7 +1047,12 @@ describe('verifyProvenAddress (173.1 A)', () => {
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
-			[{ knex: expect.any(Function), schema }, 'user-bob', 'bob@example.com'],
+			[
+				{ knex: expect.any(Function), schema },
+				'user-bob',
+				'bob@example.com',
+				'mail-link',
+			],
 		]);
 
 		expect(updateUser.mock.calls)
@@ -1015,7 +1067,6 @@ describe('verifyProvenAddress (173.1 A)', () => {
 			id: 'email-bob',
 			user: 'user-bob',
 			address: 'bob@example.com',
-			verified: false,
 		});
 
 		tracker.on.select('"directus_sessions"').response(undefined);
@@ -1040,7 +1091,6 @@ describe('verifyProvenAddress (173.1 A)', () => {
 			id: 'email-bob',
 			user: 'user-bob',
 			address: 'bob@example.com',
-			verified: false,
 		});
 
 		tracker.on.select('"directus_user_identities"').response([]);
@@ -1095,19 +1145,16 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 			public_registration_email_filter: null,
 		} as any);
 
-		tracker.on.select('"directus_user_emails"').responseOnce({
+		tracker.on.select('"directus_user_emails"').response({
 			id: 'email-bob',
 			user: 'user-bob',
 			address: 'ada@example.com',
-			verified: false,
 		});
 
-		tracker.on.select('"directus_user_emails"').responseOnce({
-			id: 'email-new',
-			user: 'user-new',
-			address: 'ada@example.com',
-			verified: true,
-		});
+		tracker.on.select('select "id" from "directus_user_identities"')
+			.response(undefined);
+
+		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-new');
 
 		const createUser = vi.spyOn(UsersService.prototype, 'createOne')
 			.mockResolvedValue('user-new');
@@ -1132,7 +1179,6 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 				id: 'email-bob',
 				user: 'user-bob',
 				address: 'ada@example.com',
-				verified: false,
 			},
 		]]);
 
@@ -1141,10 +1187,19 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 			role: 'role-hook',
 			status: 'active',
 			first_name: 'Ada',
-			emails: [{ address: 'ada@example.com', primary: true, verified: true }],
+			emails: [{ address: 'ada@example.com', primary: true }],
 		}]]);
 
 		expect(createUser.mock.contexts[0]).toMatchObject({ accountability: null });
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
+			[
+				{ knex: expect.any(Function), schema },
+				'user-new',
+				'ada@example.com',
+				'google',
+			],
+		]);
 
 		expect(vi.mocked(joinProofIdentity).mock.calls).toStrictEqual([[
 			{ knex: expect.any(Function), schema },
@@ -1200,8 +1255,17 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 			role: null,
 			status: 'active',
 			password: 'pw-ada',
-			emails: [{ address: 'ada@example.com', primary: true, verified: true }],
+			emails: [{ address: 'ada@example.com', primary: true }],
 		}]]);
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
+			[
+				{ knex: expect.any(Function), schema },
+				'user-new',
+				'ada@example.com',
+				'mail-link',
+			],
+		]);
 
 		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([]);
 		expect(vi.mocked(joinProofIdentity).mock.calls).toStrictEqual([]);
@@ -1268,8 +1332,10 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 			id: 'email-bob',
 			user: 'user-bob',
 			address: 'ada@example.com',
-			verified: true,
 		});
+
+		tracker.on.select('select "id" from "directus_user_identities"')
+			.response({ id: 'proof-mail' });
 
 		tracker.on.select('"directus_user_identities"').response([]);
 		tracker.on.select('"directus_users"').response({ password: 'hashed' });
@@ -1302,8 +1368,10 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 			id: 'email-bob',
 			user: 'user-bob',
 			address: 'ada@example.com',
-			verified: false,
 		});
+
+		tracker.on.select('select "id" from "directus_user_identities"')
+			.response(undefined);
 
 		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-new');
 
@@ -1326,7 +1394,6 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 				id: 'email-bob',
 				user: 'user-bob',
 				address: 'ada@example.com',
-				verified: false,
 			},
 		]]);
 
@@ -1341,7 +1408,12 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 		]]);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
-			[{ knex: expect.any(Function), schema }, 'user-ada', 'ada@example.com'],
+			[
+				{ knex: expect.any(Function), schema },
+				'user-ada',
+				'ada@example.com',
+				'google',
+			],
 		]);
 
 		expect(vi.mocked(joinProofIdentity).mock.calls).toStrictEqual([[
@@ -1369,7 +1441,12 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }));
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
-			[{ knex: expect.any(Function), schema }, 'user-ada', 'ada@example.com'],
+			[
+				{ knex: expect.any(Function), schema },
+				'user-ada',
+				'ada@example.com',
+				'mail-link',
+			],
 		]);
 
 		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([]);
@@ -1384,8 +1461,10 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 			id: 'email-bob',
 			user: 'user-bob',
 			address: 'ada@example.com',
-			verified: true,
 		});
+
+		tracker.on.select('select "id" from "directus_user_identities"')
+			.response({ id: 'proof-mail' });
 
 		tracker.on.select('"directus_user_identities"').response([]);
 		tracker.on.select('"directus_users"').response({ password: 'hashed' });

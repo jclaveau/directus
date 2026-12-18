@@ -13,8 +13,11 @@ Feature: Each kind of mail reaches a real gmail inbox
       | id          |
       | <resetting> |
     And the rows of directus_user_emails:
-      | id        | user        | address                            | verified |
-      | <address> | <resetting> | <gmail-user>+reset-<run>@gmail.com | true     |
+      | id      | user        | address                            |
+      | <email> | <resetting> | <gmail-user>+reset-<run>@gmail.com |
+    And the rows of directus_user_identities:
+      | id      | user        | kind      | value                              | email   |
+      | <proof> | <resetting> | mail-link | <gmail-user>+reset-<run>@gmail.com | <email> |
     Then these requests get these responses:
       | request                                     | response  |
       | method: POST                                | code: 204 |+
@@ -55,8 +58,11 @@ Feature: Each kind of mail reaches a real gmail inbox
       | id       | password                                                              |
       | <holder> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id        | user     | address                           | primary | verified |
-      | <address> | <holder> | <gmail-user>+held-<run>@gmail.com | true    | true     |
+      | id        | user     | address                           | primary |
+      | <address> | <holder> | <gmail-user>+held-<run>@gmail.com | true    |
+    And the rows of directus_user_identities:
+      | id      | user     | kind      | value                             | email     |
+      | <proof> | <holder> | mail-link | <gmail-user>+held-<run>@gmail.com | <address> |
     Then these requests get these responses:
       | request                                    | response  |
       | method: PATCH                              | code: 200 |+

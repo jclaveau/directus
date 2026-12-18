@@ -36,6 +36,7 @@ const mockedDeps = vi.hoisted(() => {
 		updateEmail: vi.fn(),
 		createIdentity: vi.fn(),
 		updateIdentity: vi.fn(),
+		deleteIdentities: vi.fn(),
 		deleteItem: vi.fn(),
 		sendMail: vi.fn(),
 		createNotification: vi.fn(),
@@ -97,6 +98,7 @@ vi.mock('../../services/user-identities.js', () => {
 			return {
 				createOne: mockedDeps.createIdentity,
 				updateOne: mockedDeps.updateIdentity,
+				deleteByQuery: mockedDeps.deleteIdentities,
 			};
 		},
 	};
@@ -116,7 +118,12 @@ vi.mock('./user-emails.js', async (importOriginal) => {
 	};
 });
 
-vi.mock('./user-identities.js', () => ({ fetchIdentityByKindValue: vi.fn() }));
+vi.mock('./user-identities.js', async (importOriginal) => {
+	return {
+		...await importOriginal<object>(),
+		fetchIdentityByKindValue: vi.fn(),
+	};
+});
 
 const mockedKnex = knex.default({ client: MockClient, dialect: 'pg' });
 const knexTracker = createTracker(mockedKnex);
@@ -409,7 +416,6 @@ test('releaseAddress hands the primary to the next address', async () => {
 
 test('releaseAddress deletes the mail-link identity of the address', async () => {
 	knexTracker.on.select('directus_user_emails').response(undefined);
-	knexTracker.on.delete('directus_user_identities').response(1);
 
 	await releaseAddress(
 		{ knex: mockedKnex, schema: 'schema' } as any,
@@ -421,11 +427,12 @@ test('releaseAddress deletes the mail-link identity of the address', async () =>
 		} as any,
 	);
 
-	expect(knexTracker.history.delete).toMatchObject([{
-		sql: 'delete from "directus_user_identities"'
-			+ ' where "email" = $1 and "kind" = $2',
-		bindings: ['email-1', 'mail-link'],
-	}]);
+	expect(mockedDeps.deleteIdentities.mock.calls).toStrictEqual([[{
+		filter: {
+			email: { _eq: 'email-1' },
+			kind: { _eq: 'mail-link' },
+		},
+	}]]);
 
 	expect(mockedDeps.deleteItem.mock.calls).toStrictEqual([['email-1']]);
 });

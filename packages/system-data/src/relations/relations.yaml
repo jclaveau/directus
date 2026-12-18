@@ -189,7 +189,7 @@ data:
     one_collection: directus_users
     one_field: emails
     one_deselect_action: delete
-  - many_collection: directus_user_emails
+  - many_collection: directus_user_identities
     many_field: user_verified
     one_collection: directus_users
 

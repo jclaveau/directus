@@ -119,7 +119,6 @@ export default async function init(): Promise<void> {
 		id: randomUUID(),
 		user: adminId,
 		address: firstUser.email.trim(),
-		verified: false,
 		primary: true,
 		date_created: new Date(),
 	});

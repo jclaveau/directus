@@ -57,12 +57,11 @@ describe('up', () => {
 				'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 				true,
 				'ada',
-				false,
 			],
 			[
 				null,
 				new Date(1_764_460_800_000),
-				'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
+				null,
 				'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 				'github',
 				'ada',
@@ -506,7 +505,8 @@ describe('up', () => {
 	});
 
 	it(oneLine`
-		links the user who verified an address, unlinked on their delete (91 A')
+		links the admin who verified an address to its identity, unlinked on
+		their delete (91 A')
 	`, async () => {
 		tracker.on.select('directus_users').response([]);
 		tracker.on.any(() => true).response([]);
@@ -514,8 +514,8 @@ describe('up', () => {
 		await up(db);
 
 		expect(tracker.history.all.map((query) => query.sql)).toContain(
-			'alter table "directus_user_emails" add constraint'
-			+ ' "directus_user_emails_user_verified_foreign" foreign key'
+			'alter table "directus_user_identities" add constraint'
+			+ ' "directus_user_identities_user_verified_foreign" foreign key'
 			+ ' ("user_verified") references "directus_users" ("id")'
 			+ ' on delete SET NULL',
 		);
@@ -543,7 +543,6 @@ describe('up', () => {
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			true,
 			'bob',
-			false,
 		]);
 	});
 
@@ -580,13 +579,11 @@ describe('up', () => {
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			true,
 			'own',
-			false,
 			'old@x.test',
 			new Date(1_764_460_800_000),
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			true,
 			'old',
-			false,
 		]);
 	});
 
@@ -615,7 +612,6 @@ describe('up', () => {
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
 			true,
 			'boss',
-			false,
 		]);
 	});
 

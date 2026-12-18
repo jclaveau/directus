@@ -38,7 +38,6 @@ test('the app reads its own emails', () => {
 			'user',
 			'address',
 			'primary',
-			'verified',
 			'date_created',
 			'identities',
 		],

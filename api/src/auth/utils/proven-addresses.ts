@@ -22,9 +22,13 @@ import { toProviderLabel } from './provider-labels.js';
 import {
 	EMAILS_COLLECTION,
 	fetchEmailByAddress,
+	selectAddressProofs,
 	type StoredUserEmail,
 } from './user-emails.js';
-import { fetchIdentityByKindValue } from './user-identities.js';
+import {
+	fetchIdentityByKindValue,
+	MAIL_LINK_IDENTITY_KIND,
+} from './user-identities.js';
 
 type AddressContext = {
 	knex: Knex;
@@ -32,8 +36,10 @@ type AddressContext = {
 };
 
 /**
- * An address its provider or its mailbox proved, written verified on the
- * account. Returns the id of its row.
+ * An address its provider or its mailbox proved, added to the account. A
+ * mailed link writes the mail-link identity proving it, once (180.1 A); an
+ * SSO proof leaves its identity, pointing at the address, to the caller.
+ * Returns the id of the address row.
  *
  * @throws AddressOnOtherAccountError when another account holds it
  */
@@ -41,27 +47,38 @@ export async function writeProvenAddress(
 	context: AddressContext,
 	userId: string,
 	address: string,
+	proofKind: string,
 ): Promise<string> {
 	const addressRow = await fetchEmailByAddress(context.knex, address);
 
-	if (addressRow === undefined) {
-		return await systemEmailsService(context).createOne({
-			user: userId,
-			address,
-			verified: true,
-		}) as string;
-	}
-
-	if (addressRow.user !== userId) {
+	if (addressRow !== undefined && addressRow.user !== userId) {
 		throw await createHeldAddressError(context, addressRow);
 	}
 
-	if (!addressRow.verified) {
-		await systemEmailsService(context)
-			.updateOne(addressRow.id, { verified: true });
+	const addressId = addressRow?.id ?? await systemEmailsService(context)
+		.createOne({ user: userId, address }) as string;
+
+	if (proofKind !== MAIL_LINK_IDENTITY_KIND) {
+		return addressId;
 	}
 
-	return addressRow.id;
+	const proofValue = address.toLowerCase();
+
+	const mailProof = addressRow === undefined
+		? undefined
+		: await fetchIdentityByKindValue(context.knex, proofKind, proofValue);
+
+	// A proof of another row is refused by the unique (kind, value)
+	if (mailProof?.email !== addressId) {
+		await systemIdentitiesService(context).createOne({
+			user: userId,
+			kind: MAIL_LINK_IDENTITY_KIND,
+			value: proofValue,
+			email: addressId,
+		});
+	}
+
+	return addressId;
 }
 
 /** 180.1 A: another account proved the address first, nothing to offer */
@@ -117,6 +134,14 @@ export async function releaseAddress(
 	trxContext: AddressContext,
 	addressRow: StoredUserEmail,
 ): Promise<void> {
+	// e: the proof of the address leaves with it; an SSO identity stays a login
+	await systemIdentitiesService(trxContext).deleteByQuery({
+		filter: {
+			email: { _eq: addressRow.id },
+			kind: { _eq: MAIL_LINK_IDENTITY_KIND },
+		},
+	});
+
 	// Past UserEmailsService, which keeps an account's last and primary address
 	await new ItemsService(EMAILS_COLLECTION, {
 		knex: trxContext.knex,
@@ -129,8 +154,8 @@ export async function releaseAddress(
 			.select('id')
 			.from(EMAILS_COLLECTION)
 			.where('user', addressRow.user)
+			.orderByRaw('EXISTS ? desc', [selectAddressProofs(trxContext.knex)])
 			.orderBy([
-				{ column: 'verified', order: 'desc' },
 				{ column: 'date_created', order: 'asc' },
 				{ column: 'id', order: 'asc' },
 			])
@@ -196,7 +221,8 @@ export async function mailLinkedIdentity(
 	const otherRows: { address: string }[] = await context.knex
 		.select('address')
 		.from(EMAILS_COLLECTION)
-		.where({ user: userId, verified: true })
+		.where('user', userId)
+		.whereExists(selectAddressProofs(context.knex))
 		.whereRaw('LOWER(??) <> LOWER(?)', ['address', linkedIdentity.address]);
 
 	if (otherRows.length === 0) {

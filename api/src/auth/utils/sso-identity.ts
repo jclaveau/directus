@@ -40,7 +40,7 @@ import {
 	writeProvenAddress,
 } from './proven-addresses.js';
 import { readReauthenticationTtl } from './reauthentication.js';
-import { fetchEmailByAddress } from './user-emails.js';
+import { fetchEmailByAddress, isAddressProven } from './user-emails.js';
 import { isEmailVouched } from './verified-email.js';
 
 /**
@@ -301,7 +301,7 @@ export async function linkSsoIdentity(
 		: await fetchEmailByAddress(context.knex, provenAddress);
 
 	if (addressRow && addressRow.user !== linkUserId) {
-		if (addressRow.verified) {
+		if (await isAddressProven(context.knex, addressRow.id)) {
 			throw await createHeldAddressError(context, addressRow);
 		}
 
@@ -398,7 +398,7 @@ export async function registerSsoAccount(
 			const userId = await new UsersService(trxContext).createOne({
 				...omit(createdPayload, IDENTITY_PAYLOAD_KEYS),
 				...accountAddress !== null && {
-					emails: [{ address: accountAddress, primary: true, verified: true }],
+					emails: [{ address: accountAddress, primary: true }],
 				},
 				identities: [{
 					kind: ssoProfile.provider,
@@ -427,7 +427,12 @@ export async function registerSsoAccount(
 			}
 
 			await systemIdentitiesService(trxContext).updateOne(createdIdentity.id, {
-				email: await writeProvenAddress(trxContext, userId, accountAddress),
+				email: await writeProvenAddress(
+					trxContext,
+					userId,
+					accountAddress,
+					ssoProfile.provider,
+				),
 			});
 
 			await recordAuthEvents(trxContext, [{
@@ -516,7 +521,7 @@ async function joinAccountByAddress(
 		return undefined;
 	}
 
-	if (!addressRow.verified) {
+	if (!await isAddressProven(context.knex, addressRow.id)) {
 		const account = await readOfferedAccount(
 			context,
 			ssoProfile,
@@ -632,7 +637,12 @@ async function createAccountIdentity(
 		value: ssoProfile.identifier,
 		email: provenAddress === null
 			? null
-			: await writeProvenAddress(trxContext, userId, provenAddress),
+			: await writeProvenAddress(
+				trxContext,
+				userId,
+				provenAddress,
+				ssoProfile.provider,
+			),
 		auth_data: (updatedPayload['auth_data'] ?? null) as
 			UserIdentity['auth_data'],
 		user_info: toStoredUserInfo(ssoProfile.userInfo),
@@ -736,7 +746,12 @@ async function writeLoginAddress(
 		return null;
 	}
 
-	return await writeProvenAddress(context, userId, provenAddress);
+	return await writeProvenAddress(
+		context,
+		userId,
+		provenAddress,
+		ssoProfile.provider,
+	);
 }
 
 async function emitAuthUpdate(

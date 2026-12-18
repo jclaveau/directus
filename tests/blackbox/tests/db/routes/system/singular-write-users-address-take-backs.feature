@@ -25,8 +25,8 @@ Feature: An address goes to the one who proves its mailbox
       | id    | password                                                              |
       | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id     | user  | address                | primary | verified |
-      | <held> | <old> | held-<run>@example.com | true    | false    |
+      | id     | user  | address                | primary |
+      | <held> | <old> | held-<run>@example.com | true    |
     Then these requests get these responses:
       | request                              | response                               |
       | method: POST                         | code: 204                              |+
@@ -65,7 +65,7 @@ Feature: An address goes to the one who proves its mailbox
       | query:                               |   data:                                |
       |   fields:                            |     emails: []                         |
       |     - emails.address                 |                                        |
-      |     - emails.verified                |                                        |
+      |     - emails.identities.kind         |                                        |
       |   deep[emails][_sort]: address       |                                        |
       | method: GET                          | code: 200                              |+
       | path: /auth-events                   | body:                                  |
@@ -118,8 +118,8 @@ Feature: An address goes to the one who proves its mailbox
       | id    | password                                                              |
       | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id     | user  | address                | primary | verified |
-      | <held> | <old> | held-<run>@example.com | true    | false    |
+      | id     | user  | address                | primary |
+      | <held> | <old> | held-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id     | user  | kind | value         |
       | <saml> | <old> | saml | subject-<run> |
@@ -164,9 +164,12 @@ Feature: An address goes to the one who proves its mailbox
       | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id         | user  | address                | primary | verified |
-      | <held>     | <old> | held-<run>@example.com | true    | false    |
-      | <own-mail> | <own> | own-<run>@example.com  | true    | true     |
+      | id         | user  | address                | primary |
+      | <held>     | <old> | held-<run>@example.com | true    |
+      | <own-mail> | <own> | own-<run>@example.com  | true    |
+    And the rows of directus_user_identities:
+      | id          | user  | kind      | value                 | email      |
+      | <own-proof> | <own> | mail-link | own-<run>@example.com | <own-mail> |
     Then these requests get these responses:
       | request                                 | response                             |
       | method: POST                            | code: 200                            |+
@@ -230,17 +233,19 @@ Feature: An address goes to the one who proves its mailbox
       | query:                                  |   data:                              |
       |   fields:                               |     emails:                          |
       |     - emails.address                    |       - address: >-                  |
-      |     - emails.verified                   |           held-<run>@example.com     |
-      |   deep[emails][_sort]: address          |         verified: true               |
+      |     - emails.identities.kind            |           held-<run>@example.com     |
+      |   deep[emails][_sort]: address          |         identities:                  |
+      |                                         |           - kind: mail-link          |
       |                                         |       - address: >-                  |
       |                                         |           own-<run>@example.com      |
-      |                                         |         verified: true               |
+      |                                         |         identities:                  |
+      |                                         |           - kind: mail-link          |
       | method: GET                             | code: 200                            |+
       | path: /users/<old>                      | body:                                |
       | query:                                  |   data:                              |
       |   fields:                               |     emails: []                       |
       |     - emails.address                    |                                      |
-      |     - emails.verified                   |                                      |
+      |     - emails.identities.kind            |                                      |
       |   deep[emails][_sort]: address          |                                      |
       | method: GET                             | code: 200                            |+
       | path: /auth-events                      | body:                                |
@@ -266,9 +271,12 @@ Feature: An address goes to the one who proves its mailbox
       | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id         | user  | address                | primary | verified |
-      | <held>     | <old> | held-<run>@example.com | true    | false    |
-      | <own-mail> | <own> | own-<run>@example.com  | true    | true     |
+      | id         | user  | address                | primary |
+      | <held>     | <old> | held-<run>@example.com | true    |
+      | <own-mail> | <own> | own-<run>@example.com  | true    |
+    And the rows of directus_user_identities:
+      | id          | user  | kind      | value                 | email      |
+      | <own-proof> | <own> | mail-link | own-<run>@example.com | <own-mail> |
     Then these requests get these responses:
       | request                                 | response                             |
       | as: public                              | code: 204                            |+
@@ -287,17 +295,19 @@ Feature: An address goes to the one who proves its mailbox
       | query:                                  |   data:                              |
       |   fields:                               |     emails:                          |
       |     - emails.address                    |       - address: >-                  |
-      |     - emails.verified                   |           held-<run>@example.com     |
-      |   deep[emails][_sort]: address          |         verified: true               |
+      |     - emails.identities.kind            |           held-<run>@example.com     |
+      |   deep[emails][_sort]: address          |         identities:                  |
+      |                                         |           - kind: mail-link          |
       |                                         |       - address: >-                  |
       |                                         |           own-<run>@example.com      |
-      |                                         |         verified: true               |
+      |                                         |         identities:                  |
+      |                                         |           - kind: mail-link          |
       | method: GET                             | code: 200                            |+
       | path: /users/<old>                      | body:                                |
       | query:                                  |   data:                              |
       |   fields:                               |     emails: []                       |
       |     - emails.address                    |                                      |
-      |     - emails.verified                   |                                      |
+      |     - emails.identities.kind            |                                      |
       |   deep[emails][_sort]: address          |                                      |
       | method: GET                             | code: 200                            |+
       | path: /auth-events                      | body:                                |

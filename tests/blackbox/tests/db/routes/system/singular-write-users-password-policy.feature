@@ -102,8 +102,11 @@ Feature: A single user's password is checked against the password policy
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id           | user   | address                 | verified |
-      | <user-email> | <user> | reset-<run>@example.com | true     |
+      | id           | user   | address                 |
+      | <user-email> | <user> | reset-<run>@example.com |
+    And the rows of directus_user_identities:
+      | id           | user   | kind      | value                   | email        |
+      | <user-proof> | <user> | mail-link | reset-<run>@example.com | <user-email> |
     Then these requests get these responses:
       | request                                    | response                         |
       | method: POST                               | code: 400                        |+

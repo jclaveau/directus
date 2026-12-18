@@ -90,7 +90,7 @@ test('an account\'s last way to log in is refused its delete', async () => {
 	tracker.on.select('"directus_user_emails"').response([]);
 
 	tracker.on.select('"directus_user_identities"').response([
-		{ id: 'identity-google', user: 'user-ada' },
+		{ id: 'identity-google', user: 'user-ada', kind: 'google' },
 	]);
 
 	await expect(new UserIdentitiesService({ knex: db, schema })[
@@ -103,7 +103,7 @@ test('an account\'s last way to log in is refused its delete', async () => {
 	// Rule 14 A: the delete committing second reads the first one's commit
 	expect(tracker.history.select).toMatchObject([
 		{
-			sql: 'select "id", "user" from "directus_user_identities"'
+			sql: 'select "id", "user", "kind" from "directus_user_identities"'
 				+ ' where "user" in (select "user" from "directus_user_identities"'
 				+ ' where "id" in ($1)) for update',
 			bindings: ['identity-google'],
@@ -120,8 +120,8 @@ test('a delete of both identities of an account is refused', async () => {
 	tracker.on.select('"directus_user_emails"').response([]);
 
 	tracker.on.select('"directus_user_identities"').response([
-		{ id: 'identity-google', user: 'user-ada' },
-		{ id: 'identity-github', user: 'user-ada' },
+		{ id: 'identity-google', user: 'user-ada', kind: 'google' },
+		{ id: 'identity-github', user: 'user-ada', kind: 'github' },
 	]);
 
 	await expect(new UserIdentitiesService({ knex: db, schema })[
@@ -137,8 +137,8 @@ test('the account holding no address is the one named', async () => {
 	tracker.on.select('"directus_user_emails"').response([{ user: 'user-ada' }]);
 
 	tracker.on.select('"directus_user_identities"').response([
-		{ id: 'identity-ada', user: 'user-ada' },
-		{ id: 'identity-bob', user: 'user-bob' },
+		{ id: 'identity-ada', user: 'user-ada', kind: 'google' },
+		{ id: 'identity-bob', user: 'user-bob', kind: 'github' },
 	]);
 
 	await expect(new UserIdentitiesService({ knex: db, schema })[
@@ -154,7 +154,7 @@ test('the last identity of an account holding an address goes', async () => {
 	tracker.on.select('"directus_user_emails"').response([{ user: 'user-ada' }]);
 
 	tracker.on.select('"directus_user_identities"').response([
-		{ id: 'identity-google', user: 'user-ada' },
+		{ id: 'identity-google', user: 'user-ada', kind: 'google' },
 	]);
 
 	await expect(new UserIdentitiesService({ knex: db, schema })[
@@ -164,8 +164,8 @@ test('the last identity of an account holding an address goes', async () => {
 
 test('an identity of an account holding others reads no address', async () => {
 	tracker.on.select('"directus_user_identities"').response([
-		{ id: 'identity-google', user: 'user-ada' },
-		{ id: 'identity-github', user: 'user-ada' },
+		{ id: 'identity-google', user: 'user-ada', kind: 'google' },
+		{ id: 'identity-github', user: 'user-ada', kind: 'github' },
 	]);
 
 	await expect(new UserIdentitiesService({ knex: db, schema })[
@@ -179,7 +179,11 @@ test('an upper-case key names the same last identity', async () => {
 	tracker.on.select('"directus_user_emails"').response([]);
 
 	tracker.on.select('"directus_user_identities"').response([
-		{ id: '6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c', user: 'user-ada' },
+		{
+			id: '6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c',
+			user: 'user-ada',
+			kind: 'google',
+		},
 	]);
 
 	await expect(new UserIdentitiesService({ knex: db, schema })[
@@ -398,8 +402,8 @@ test(oneLine`
 	refused (189 A)
 `, async () => {
 	tracker.on.select('"directus_user_identities"').response([
-		{ id: 'identity-google', user: 'user-ada' },
-		{ id: 'identity-github', user: 'user-ada' },
+		{ id: 'identity-google', user: 'user-ada', kind: 'google' },
+		{ id: 'identity-github', user: 'user-ada', kind: 'github' },
 	]);
 
 	tracker.on.select('directus_sessions').response(undefined);

@@ -67,9 +67,9 @@ test('Returns filter context for current user', async () => {
 test('computes emails.verified_address (94 A)', async () => {
 	vi.mocked(UsersService.prototype.readOne).mockResolvedValue(withMeta({
 		emails: [
-			{ address: 'ada@x.test', verified: true },
-			{ address: 'guest@x.test', verified: false },
-			{ address: null, verified: true },
+			{ address: 'ada@x.test', identities: [{ id: 'ada-proof' }] },
+			{ address: 'guest@x.test', identities: [] },
+			{ address: null, identities: [{ id: 'null-proof' }] },
 		],
 	}, { scopedCacheFingerprints: [] }));
 
@@ -88,14 +88,22 @@ test('computes emails.verified_address (94 A)', async () => {
 	);
 
 	expect(UsersService.prototype.readOne).toHaveBeenCalledWith('user', {
-		fields: ['emails.address', 'emails.verified'],
+		fields: ['emails.address', 'emails.identities.id'],
 	});
 
 	expect(res['$CURRENT_USER']).toStrictEqual({
 		emails: [
-			{ address: 'ada@x.test', verified: true, verified_address: 'ada@x.test' },
-			{ address: 'guest@x.test', verified: false, verified_address: null },
-			{ address: null, verified: true, verified_address: null },
+			{
+				address: 'ada@x.test',
+				identities: [{ id: 'ada-proof' }],
+				verified_address: 'ada@x.test',
+			},
+			{ address: 'guest@x.test', identities: [], verified_address: null },
+			{
+				address: null,
+				identities: [{ id: 'null-proof' }],
+				verified_address: null,
+			},
 		],
 	});
 });
@@ -123,7 +131,7 @@ test('reads emails.address once beside verified_address (94 A)', async () => {
 	);
 
 	expect(UsersService.prototype.readOne).toHaveBeenCalledWith('user', {
-		fields: ['emails.address', 'emails.verified'],
+		fields: ['emails.address', 'emails.identities.id'],
 	});
 });
 
