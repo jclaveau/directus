@@ -1499,6 +1499,7 @@ describe('the addresses a delete keeps', () => {
 					email: { _in: ['email-two'] },
 					kind: { _eq: 'mail-link' },
 				},
+				limit: -1,
 			}]]);
 
 		expect(createEvents.mock.calls).toStrictEqual([[[{

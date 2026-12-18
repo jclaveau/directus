@@ -190,12 +190,19 @@ test('writeProvenAddress writes nothing on a second link (180.1 A)', async () =>
 		email: 'email-1',
 	} as any);
 
+	knexTracker.on.select('directus_user_emails').response([{ id: 'email-1' }]);
+
 	expect(await writeProvenAddress(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		'ann',
 		'ann@example.com',
 		'mail-link',
 	)).toBe('email-1');
+
+	// Two clicks at once: the second reads the identity once the first wrote it
+	expect(knexTracker.history.select[0]?.sql).toBe(
+		'select "id" from "directus_user_emails" where "id" = $1 for update',
+	);
 
 	expect(vi.mocked(fetchIdentityByKindValue).mock.calls).toStrictEqual([
 		[mockedKnex, 'mail-link', 'ann@example.com'],
