@@ -1,5 +1,9 @@
 import { assertType, describe, test } from 'vitest';
-import type { DirectusUser, DirectusUserPayload } from '../src/index.js';
+import type {
+	DirectusUser,
+	DirectusUserEmail,
+	DirectusUserPayload,
+} from '../src/index.js';
 
 describe('a user reads its addresses through emails', () => {
 	test('the user holds emails, each proved by identities', () => {
@@ -49,5 +53,27 @@ describe('a user reads its addresses through emails', () => {
 
 		// @ts-expect-error the api refuses an email key on a users write
 		assertType<DirectusUserPayload<any>>({ email: 'ada@example.com' });
+	});
+
+	test('an admin creates an address with its proof (240 A)', () => {
+		assertType<DirectusUserPayload<any>>({
+			emails: [{ address: 'ada@example.com', verified: true }],
+		});
+
+		assertType<DirectusUserPayload<any>>({
+			emails: {
+				create: [
+					{
+						address: 'ada@example.com',
+						verified: true,
+						date_verified: '2026-01-01T00:00:00.000Z',
+						user_verified: '0bc7b36a-9ba9-4ce0-83f0-0a526f354e07',
+					},
+				],
+			},
+		});
+
+		// @ts-expect-error the proof is the identity's, no address holds it
+		assertType<DirectusUserEmail<any>['verified']>(true);
 	});
 });
