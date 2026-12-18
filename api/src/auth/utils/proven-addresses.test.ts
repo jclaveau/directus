@@ -133,52 +133,18 @@ afterEach(() => {
 	vi.resetAllMocks();
 });
 
-test('writeProvenAddress adds an unknown address verified', async () => {
-	vi.mocked(fetchEmailByAddress).mockResolvedValueOnce(undefined);
-	mockedDeps.createEmail.mockResolvedValueOnce('email-1');
-
-	expect(await writeProvenAddress(
-		{ knex: mockedKnex, schema: 'schema' } as any,
-		'ann',
-		'ann@example.com',
-	)).toBe('email-1');
-
-	expect(mockedDeps.createEmail.mock.calls).toStrictEqual([
-		[{ user: 'ann', address: 'ann@example.com', verified: true }],
-	]);
-});
-
-test('writeProvenAddress verifies an address of the account', async () => {
+test('writeProvenAddress keeps an address of the account', async () => {
 	vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
 		id: 'email-1',
 		user: 'ann',
 		address: 'ann@example.com',
-		verified: false,
 	} as any);
 
 	expect(await writeProvenAddress(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		'ann',
 		'ann@example.com',
-	)).toBe('email-1');
-
-	expect(mockedDeps.updateEmail.mock.calls).toStrictEqual([
-		['email-1', { verified: true }],
-	]);
-});
-
-test('writeProvenAddress writes nothing on a verified address', async () => {
-	vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
-		id: 'email-1',
-		user: 'ann',
-		address: 'ann@example.com',
-		verified: true,
-	} as any);
-
-	expect(await writeProvenAddress(
-		{ knex: mockedKnex, schema: 'schema' } as any,
-		'ann',
-		'ann@example.com',
+		'google',
 	)).toBe('email-1');
 
 	expect(mockedDeps.createEmail).not.toHaveBeenCalled();
@@ -263,7 +229,6 @@ test('writeProvenAddress refuses an address of another account', async () => {
 		id: 'email-1',
 		user: 'bob',
 		address: 'ann@example.com',
-		verified: false,
 	} as any);
 
 	vi.mocked(listAccountProviders).mockResolvedValueOnce(['google']);
@@ -272,6 +237,7 @@ test('writeProvenAddress refuses an address of another account', async () => {
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		'ann',
 		'ann@example.com',
+		'google',
 	)).rejects.toMatchObject({
 		code: 'ADDRESS_ON_OTHER_ACCOUNT',
 		status: 409,
@@ -393,7 +359,10 @@ test('releaseAddress hands the primary to the next address', async () => {
 
 	expect(knexTracker.history.select[0]!.sql).toBe(
 		'select "id" from "directus_user_emails" where "user" = $1'
-		+ ' order by "verified" desc, "date_created" asc, "id" asc limit $2',
+		+ ' order by EXISTS (select 1 from "directus_user_identities"'
+		+ ' where "directus_user_identities"."email"'
+		+ ' = "directus_user_emails"."id") desc,'
+		+ ' "date_created" asc, "id" asc limit $2',
 	);
 
 	expect(knexTracker.history.select[0]!.bindings).toStrictEqual(['bob', 1]);
@@ -536,13 +505,15 @@ test('mailLinkedIdentity tells the other verified addresses', async () => {
 
 	expect(knexTracker.history.select[0]!.sql).toBe(
 		'select "address" from "directus_user_emails"'
-		+ ' where "user" = $1 and "verified" = $2'
-		+ ' and LOWER("address") <> LOWER($3)',
+		+ ' where "user" = $1 and exists (select 1'
+		+ ' from "directus_user_identities"'
+		+ ' where "directus_user_identities"."email"'
+		+ ' = "directus_user_emails"."id")'
+		+ ' and LOWER("address") <> LOWER($2)',
 	);
 
 	expect(knexTracker.history.select[0]!.bindings).toStrictEqual([
 		'ann',
-		true,
 		'ann@example.com',
 	]);
 

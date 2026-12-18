@@ -37,7 +37,7 @@ export const IDENTITY_WRITE_FLOWS_REASON = 'Only the register, login and'
 	+ ' invite flows write an identity';
 
 /** f: a mail-link identity proves its address, it logs in to nothing */
-function createMailLinkDeleteError(identityId: string): InvalidPayloadError {
+function createMailLinkDeleteError(identityId: string) {
 	return new InvalidPayloadError({
 		reason: `The identity ${JSON.stringify(identityId)} proves an address:`
 			+ ' remove the address instead',

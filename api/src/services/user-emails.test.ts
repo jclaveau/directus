@@ -858,7 +858,7 @@ describe('when and by whom an address is verified (91 A\')', () => {
 			.mockResolvedValue([]);
 
 		await new UserEmailsService({ knex: db, schema, accountability: null })
-			.updateGroups([{ keys: ['email-ann'], data: sentData }]);
+			.updateGroups([{ keys: ['email-ann'], data: sentData as any }]);
 
 		expect(superUpdateGroups.mock.calls).toStrictEqual([[
 			[{ keys: ['email-ann'], data: sentData }],
@@ -999,7 +999,7 @@ describe('the flushes of the response cache (point 3 A)', () => {
 			.mockResolvedValue(['email-own']);
 
 		await new UserEmailsService({ knex: db, schema }).updateGroups([
-			{ keys: ['email-own'], data: { user_verified: 'user-admin' } },
+			{ keys: ['email-own'], data: { user_verified: 'user-admin' } as any },
 		]);
 
 		expect(flushResponseCacheAfterCommit).not.toHaveBeenCalled();
@@ -1226,7 +1226,7 @@ describe('updateAccountEmail (point 6 C)', () => {
 		],
 	])('refuses %j unread: %s', async (sentData, reason) => {
 		await expect(new UserEmailsService({ knex: db, schema })
-			.updateAccountEmail('user-own', 'email-one', sentData))
+			.updateAccountEmail('user-own', 'email-one', sentData as any))
 			.rejects.toStrictEqual(new InvalidPayloadError({ reason }));
 
 		expect(tracker.history.select).toStrictEqual([]);

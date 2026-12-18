@@ -26,6 +26,8 @@ export interface UserIdentity {
 	date_created: string | Date;
 	/** The `directus_user_emails` row its provider proved, null for none */
 	email: string | null;
+	/** Who verified a `mail-link` an admin wrote; null for the api's flows */
+	user_verified: string | null;
 	auth_data: string | Record<string, unknown> | null;
 	user_info: string | Record<string, unknown> | null;
 	scope: string | null;
