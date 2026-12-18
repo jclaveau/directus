@@ -180,7 +180,7 @@ describe('up', () => {
 				'read',
 				'directus_user_identities',
 				'id,kind,value,date_created',
-				'{}',
+				'{"kind":{"_neq":"mail-link"}}',
 				'support',
 			],
 			[
@@ -206,8 +206,40 @@ describe('up', () => {
 				'read',
 				'directus_user_identities',
 				'id,kind,value,date_created',
-				'{}',
+				'{"kind":{"_neq":"mail-link"}}',
 				'linker',
+			],
+		]);
+	});
+
+	it(oneLine`
+		keeps the mailed addresses from a policy reading external_identifier
+		without email, its own rule kept (243 A)
+	`, async () => {
+		tracker.on.select('directus_permissions').response([
+			{
+				id: 12,
+				policy: 'desk',
+				action: 'read',
+				permissions: { status: { _eq: 'active' } },
+				fields: 'external_identifier',
+			},
+		]);
+
+		tracker.on.select('directus_users').response([]);
+		tracker.on.update('directus_permissions').response([]);
+		tracker.on.insert('directus_permissions').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.insert.map((query) => query.bindings)).toStrictEqual([
+			[
+				'read',
+				'directus_user_identities',
+				'id,kind,value,date_created',
+				'{"user":{"status":{"_eq":"active"}},"kind":{"_neq":"mail-link"}}',
+				'desk',
 			],
 		]);
 	});
