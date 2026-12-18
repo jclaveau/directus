@@ -611,22 +611,31 @@ export function validateOutOfScopeFeaturesEnv(): void {
 /**
  * Refuse a page a mail or a redirect links to left unset, at boot like
  * {@link validateDurationEnv}: a link never falls back to /admin unless
- * USER_URLS_FALL_BACK_TO_ADMIN says so.
+ * USER_URLS_FALL_BACK_TO_ADMIN says so. A page set is an http(s) url, which a
+ * mail links to as is.
  */
 export function validateUserPageUrlsEnv(): void {
 	const env = useEnv();
+	const fallsBackToAdmin = env['USER_URLS_FALL_BACK_TO_ADMIN'] === true;
 
-	if (env['USER_URLS_FALL_BACK_TO_ADMIN'] === true) {
-		return;
-	}
+	exitOnRefusals(USER_PAGE_URL_VAR_NAMES.flatMap((pageVarName) => {
+		const pageUrl = env[pageVarName];
 
-	exitOnRefusals(USER_PAGE_URL_VAR_NAMES
-		.filter((pageVarName) => {
-			const pageUrl = env[pageVarName];
+		if (typeof pageUrl !== 'string' || pageUrl === '') {
+			return fallsBackToAdmin
+				? []
+				: [toMissingPageUrlMessage(pageVarName)];
+		}
 
-			return typeof pageUrl !== 'string' || pageUrl === '';
-		})
-		.map(toMissingPageUrlMessage));
+		if (URL.canParse(pageUrl) && /^https?:$/.test(new URL(pageUrl).protocol)) {
+			return [];
+		}
+
+		return [
+			`${JSON.stringify(pageVarName)} Environment Variable is `
+				+ `${JSON.stringify(pageUrl)}, which is not an http(s) url.`,
+		];
+	}));
 }
 
 /** `"a", "b"`: the names a refusal offers */

@@ -98,7 +98,7 @@ test.each([
 	},
 );
 
-test('pickMailLanguage warns of no well-formed q-value', () => {
+test('pickMailLanguage does not warn of well-formed q-values', () => {
 	requestStore.run(
 		{
 			acceptLanguage: 'de-DE, fr;q=0.5, en;Q=1.000',

@@ -572,6 +572,8 @@ export class AuthenticationService {
 			share: sessionRecord['share_id'],
 			expires: sessionExpiration,
 			// 156 A: the proof stays with the session through its token rotation
+			// A proof written after this read lands on the old row only: the user
+			// proves again once it is purged
 			last_reauthentication: sessionRecord['session_last_reauthentication'],
 			login_id: sessionRecord['session_login_id'],
 			ip: this.accountability?.ip,

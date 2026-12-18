@@ -11,11 +11,11 @@ export async function up(knex: Knex): Promise<void> {
 		table.uuid('login_id').nullable();
 	});
 
-	const openSessions: { token: string }[] = await knex
+	const storedSessions: { token: string }[] = await knex
 		.select('token')
 		.from('directus_sessions');
 
-	for (const { token } of openSessions) {
+	for (const { token } of storedSessions) {
 		await knex('directus_sessions')
 			.update({ login_id: randomUUID() })
 			.where('token', token);

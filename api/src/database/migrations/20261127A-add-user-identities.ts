@@ -552,13 +552,13 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
 		.where('collection', IDENTITIES_TABLE)
 		.andWhere('action', 'read');
 
-	const identifierPolicies = new Set(identityGrants
+	const valueReadingPolicies = new Set(identityGrants
 		.filter((identityGrant) => {
 			return (identityGrant.fields ?? '').split(',').includes('value');
 		})
 		.map((identityGrant) => identityGrant.policy));
 
-	const providerPolicies = new Set(identityGrants.map((identityGrant) => {
+	const identityReadingPolicies = new Set(identityGrants.map((identityGrant) => {
 		return identityGrant.policy;
 	}));
 
@@ -566,7 +566,15 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
 		.whereIn('collection', [EMAILS_TABLE, IDENTITIES_TABLE]);
 
 	const permissionRows: (PermissionRow & { collection: string })[] = await knex
-		.select('id', 'policy', 'collection', 'fields', 'permissions', 'validation')
+		.select(
+			'id',
+			'policy',
+			'collection',
+			'action',
+			'fields',
+			'permissions',
+			'validation',
+		)
 		.from('directus_permissions');
 
 	for (const permissionRow of permissionRows) {
@@ -583,12 +591,20 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
 		if (isUsersRow && namesNewField) {
 			revertedColumns['fields'] = permissionFields
 				.flatMap((permissionField) => {
+					// up() grants no write of provider nor external_identifier
+					if (
+						permissionField === 'identities'
+						&& permissionRow.action !== 'read'
+					) {
+						return [];
+					}
+
 					if (permissionField === 'identities') {
 						return [
-							...providerPolicies.has(permissionRow.policy)
+							...identityReadingPolicies.has(permissionRow.policy)
 								? ['provider']
 								: [],
-							...identifierPolicies.has(permissionRow.policy)
+							...valueReadingPolicies.has(permissionRow.policy)
 								? ['external_identifier']
 								: [],
 						];
@@ -607,11 +623,11 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
 
 		for (const ruleColumn of ['permissions', 'validation'] as const) {
 			const storedRule = parseStoredRule(permissionRow[ruleColumn]);
-			const currentUserRule = restoreEmailRule(storedRule);
+			const restoredEmailRule = restoreEmailRule(storedRule);
 
 			const revertedRule = isUsersRow
-				? moveAddressRules(currentUserRule)
-				: currentUserRule;
+				? moveAddressRules(restoredEmailRule)
+				: restoredEmailRule;
 
 			if (JSON.stringify(revertedRule) !== JSON.stringify(storedRule)) {
 				revertedColumns[ruleColumn] = JSON.stringify(revertedRule);

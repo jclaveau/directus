@@ -8,7 +8,7 @@ import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';
 import { fetchRolesTree } from '../permissions/lib/fetch-roles-tree.js';
 import { fetchGlobalAccess } from '../permissions/modules/fetch-global-access/fetch-global-access.js';
-import { toAdminUrl } from '../utils/admin-view-link.js';
+import { toStaffMailAdminUrl } from '../utils/staff-mail-admin-url.js';
 import { md } from '../utils/md.js';
 import { queueAfterCommit } from '../utils/transaction.js';
 import { ItemsService } from './items.js';
@@ -39,7 +39,7 @@ export class NotificationsService extends ItemsService<Notification> {
 			}).readMailAddress(user['id']);
 
 			if (recipientEmail && user['email_notifications'] === true) {
-				const manageUserAccountUrl = toAdminUrl(['users', user['id']]);
+				const manageUserAccountUrl = toStaffMailAdminUrl(['users', user['id']]);
 
 				const html = data.message ? md(data.message) : '';
 				const roles = await fetchRolesTree(user['role'], this.knex);

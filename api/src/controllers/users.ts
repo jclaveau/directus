@@ -128,11 +128,12 @@ router.get(
 		} catch (error: any) {
 			// A refused field the app asked by name is a 403, as on /users/<id>: an
 			// { id } answer would drop every other field unsaid.
-			const asksOnlyId = (req.sanitizedQuery.fields ?? ['*']).every((field) => {
-				return field === 'id' || field === '*';
-			});
+			const asksIdOrEverything = (req.sanitizedQuery.fields ?? ['*'])
+				.every((field) => {
+					return field === 'id' || field === '*';
+				});
 
-			if (isDirectusError(error, ErrorCode.Forbidden) && asksOnlyId) {
+			if (isDirectusError(error, ErrorCode.Forbidden) && asksIdOrEverything) {
 				res.locals['payload'] = { data: { id: req.accountability.user } };
 				return next();
 			}

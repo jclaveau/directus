@@ -33,7 +33,7 @@ import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';
 import { validateAccess } from '../permissions/modules/validate-access/validate-access.js';
 import type { FunctionFieldNode, FieldNode, NestedCollectionNode } from '../types/index.js';
-import { toAdminUrl } from '../utils/admin-view-link.js';
+import { toStaffMailAdminUrl } from '../utils/staff-mail-admin-url.js';
 import { getDateFormatted } from '../utils/get-date-formatted.js';
 import { getService } from '../utils/get-service.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
@@ -482,7 +482,7 @@ export class ExportService {
 					],
 				});
 
-				const href = toAdminUrl(['files', String(savedFile)]);
+				const href = toStaffMailAdminUrl(['files', String(savedFile)]);
 
 				const viewLink = href === null
 					? ''

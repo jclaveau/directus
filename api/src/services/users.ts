@@ -1036,7 +1036,7 @@ export class UsersService extends ItemsService {
 	 * 184.1 A: someone signed up with the verified address of an account. The
 	 * answer tells nothing, so neither does a mail left unsent.
 	 */
-	private async mailHeldAddress(holder: {
+	private async mailHeldAddress(addressHolder: {
 		id: string;
 		email: string;
 		language: string | null;
@@ -1044,7 +1044,7 @@ export class UsersService extends ItemsService {
 		try {
 			await spendAddressMail(
 				{ knex: this.knex, schema: this.schema },
-				holder.email.toLowerCase(),
+				addressHolder.email.toLowerCase(),
 			);
 		}
 		catch (error) {
@@ -1053,16 +1053,19 @@ export class UsersService extends ItemsService {
 			return;
 		}
 
-		const accountProviders = await listAccountProviders(this.knex, holder.id);
+		const accountProviders = await listAccountProviders(
+			this.knex,
+			addressHolder.id,
+		);
 
 		const mailLanguage = await readTemplateLanguage(
 			'user-registration-held',
-			pickMailLanguage(holder.language),
+			pickMailLanguage(addressHolder.language),
 		);
 
 		new MailService({ schema: this.schema, knex: this.knex, accountability: null })
 			.send({
-				to: holder.email,
+				to: addressHolder.email,
 				subject: {
 					en: 'You already have an account',
 					fr: 'Vous avez déjà un compte',

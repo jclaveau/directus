@@ -1,6 +1,6 @@
 import { useEnv } from '@directus/env';
 import { afterEach, expect, test, vi } from 'vitest';
-import { toAdminUrl } from './admin-view-link.js';
+import { toStaffMailAdminUrl } from './staff-mail-admin-url.js';
 
 vi.mock('@directus/env', () => ({ useEnv: vi.fn() }));
 
@@ -14,7 +14,7 @@ test('a staff mail links nothing without the switch', () => {
 		USER_URLS_FALL_BACK_TO_ADMIN: false,
 	});
 
-	expect(toAdminUrl(['files', 'file-1'])).toBe(null);
+	expect(toStaffMailAdminUrl(['files', 'file-1'])).toBe(null);
 });
 
 test('a staff mail links its admin page under the switch', () => {
@@ -23,6 +23,6 @@ test('a staff mail links its admin page under the switch', () => {
 		USER_URLS_FALL_BACK_TO_ADMIN: true,
 	});
 
-	expect(toAdminUrl(['files', 'file-1']))
+	expect(toStaffMailAdminUrl(['files', 'file-1']))
 		.toBe('http://localhost:8055/admin/files/file-1');
 });

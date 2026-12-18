@@ -198,9 +198,10 @@ export function createSsoAuthRouter(
 					`[${protocolName}:${providerName}] Couldn't verify the flow cookie`,
 				);
 
-				const url = toUserPageUrl('USER_LOGIN_URL', ['admin', 'login']);
 				return res.redirect(
-					`${url.toString()}?reason=${ErrorCode.InvalidCredentials}`,
+					toUserPageUrl('USER_LOGIN_URL', ['admin', 'login'])
+						.setQuery('reason', ErrorCode.InvalidCredentials)
+						.toString(),
 				);
 			}
 

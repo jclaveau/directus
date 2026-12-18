@@ -11,7 +11,7 @@ export type MailLanguage = 'en' | 'fr';
 const MAIL_LANGUAGES: MailLanguage[] = ['en', 'fr'];
 
 /** RFC 9110 `qvalue`: 0 to 1, three decimals at most */
-const QUALITY_PATTERN = /^(0(\.\d{0,3})?|1(\.0{0,3})?)$/;
+const QVALUE_PATTERN = /^(0(\.\d{0,3})?|1(\.0{0,3})?)$/;
 
 const env = useEnv();
 const logger = useLogger();
@@ -100,7 +100,7 @@ function negotiateAcceptLanguage(
 				? 1
 				: Number(qualityText),
 			hasMalformedQuality: qualityText !== undefined
-				&& !QUALITY_PATTERN.test(qualityText),
+				&& !QVALUE_PATTERN.test(qualityText),
 		};
 	});
 
