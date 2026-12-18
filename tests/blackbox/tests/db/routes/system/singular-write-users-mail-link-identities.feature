@@ -8,7 +8,8 @@ Feature: A mailed link proves its address by a mail-link identity
     never the proof alone.
   - Removing the last login that proves the primary address flags the oldest
     other proved address primary, if any, and a notification tells the
-    account: in its saved `language`, else its request's, else en (238.1 A).
+    account: in its saved `language`, else its request's, else en, naming
+    who removed it, the account or an administrator (238.1 A).
   - `!jwt` signs its claims with the instance's secret, as Directus signs the
     token it mails. A password row holds the argon2 hash of `first-password`,
     whose `hash` is `570182ad`.
@@ -370,6 +371,49 @@ Feature: A mailed link proves its address by a mail-link identity
       |                                  |         work-<run>@example.com. Your contact |
       |                                  |         email now becomes                    |
       |                                  |         home-<run>@example.com.              |
+
+  Scenario: an admin removing that login flags it too, told who removed it (238.1 A)
+    Given the rows of directus_users:
+      | id    |
+      | <own> |
+    And the rows of directus_user_emails:
+      | id     | user  | address                | primary | date_created |
+      | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
+      | <home> | <own> | home-<run>@example.com | false   | 2026-01-02   |
+    And the rows of directus_user_identities:
+      | id     | user  | kind      | value                  | email  |
+      | <sso>  | <own> | saml      | subject-<run>          | <work> |
+      | <link> | <own> | mail-link | home-<run>@example.com | <home> |
+    Then these requests get these responses:
+      | request                   | response                                     |
+      | method: PATCH             | code: 200                                    |+
+      | path: /users/<own>        |                                              |
+      | payload:                  |                                              |
+      |   identities:             |                                              |
+      |     delete:               |                                              |
+      |       - <sso>             |                                              |
+      | method: GET               | code: 200                                    |+
+      | path: /users/<own>        | body:                                        |
+      | query:                    |   data:                                      |
+      |   fields:                 |     emails:                                  |
+      |     - emails.address      |       - address: >-                          |
+      |     - emails.primary      |           work-<run>@example.com             |
+      |   deep:                   |         primary: false                       |
+      |     emails:               |       - address: >-                          |
+      |       _sort: date_created |           home-<run>@example.com             |
+      |                           |         primary: true                        |
+      | method: GET               | code: 200                                    |+
+      | path: /notifications      | body:                                        |
+      | query:                    |   data:                                      |
+      |   filter:                 |     - subject: >-                            |
+      |     recipient:            |         Your contact email is now            |
+      |       _eq: <own>          |         home-<run>@example.com               |
+      |   fields:                 |       message: >-                            |
+      |     - subject             |         An administrator removed Saml, the   |
+      |     - message             |         last login that verified             |
+      |                           |         work-<run>@example.com. Your contact |
+      |                           |         email now becomes                    |
+      |                           |         home-<run>@example.com.              |
 
   Scenario: with no other proved address the primary stays, told in the saved language
     Given the rows of directus_users:
