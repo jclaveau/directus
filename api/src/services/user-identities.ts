@@ -136,6 +136,16 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			catch (error: any) {
 				opts.preMutationError ??= error;
 			}
+
+			// 241 A: the api's own flows write it, with no accountability
+			if (this.accountability !== null && data.some((identityRow) => {
+				return identityRow.kind === MAIL_LINK_IDENTITY_KIND;
+			})) {
+				opts.preMutationError ??= new InvalidPayloadError({
+					reason: 'A mail-link identity proves an address: send its "verified"'
+						+ ' instead',
+				}) as DirectusError<any>;
+			}
 		}
 
 		const writtenKeys = await super.createMany(data, opts);
