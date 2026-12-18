@@ -45,9 +45,10 @@ function readSortableDate(createdDate: unknown): string {
 		: String(createdDate ?? '');
 }
 
-/** A user's oldest identity */
+/** A user's oldest identity it logs in by: a mail-link one proves an address */
 export function findFirstIdentity(
 	identities: (string | Partial<UserIdentity> | null)[],
 ): Partial<UserIdentity> | undefined {
-	return sortAccountRows<UserIdentity>(identities)[0];
+	return sortAccountRows<UserIdentity>(identities)
+		.find(({ kind }) => kind !== 'mail-link');
 }

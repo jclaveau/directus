@@ -113,6 +113,7 @@ vi.mock('./proven-addresses.js', () => {
 	return {
 		recordClaimAndCreateHeldAddressError: vi.fn(),
 		createHeldAddressError: vi.fn(),
+		flagRenamedAddressPrimary: vi.fn(),
 		mailLinkedIdentity: vi.fn(),
 		writeProvenAddress: vi.fn(),
 	};

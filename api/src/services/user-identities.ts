@@ -86,21 +86,17 @@ function groupRemovedProofs(
 			continue;
 		}
 
-		const groupedProof = removedProofs.find(({ addressId }) => {
-			return addressId === identityRow.email;
-		});
+		if (removedProofs.some(({ addressId }) => addressId === identityRow.email)) {
+			continue;
+		}
 
-		if (groupedProof === undefined) {
-			removedProofs.push({
-				identityIds: [identityRow.id],
-				addressId: identityRow.email,
-				kind: identityRow.kind,
-				isRemovedByOwner: removerId === identityRow.user,
-			});
-		}
-		else {
-			groupedProof.identityIds.push(identityRow.id);
-		}
+		removedProofs.push({
+			// All of them: none proves the address the primary moves to
+			identityIds: deletedIds,
+			addressId: identityRow.email,
+			kind: identityRow.kind,
+			isRemovedByOwner: removerId === identityRow.user,
+		});
 	}
 
 	return removedProofs;
@@ -202,7 +198,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	 * Point 6 A: an account keeps a way to log in, another identity or an
 	 * address its password is reset by. Rule 14 A: its rows are locked in the
 	 * delete's transaction, so of two deletes of an account's last two
-	 * identities, the one committing second is refused.
+	 * identities, the one committing second is refused. Its addresses are locked
+	 * first, as a delete of an address does: the two never wait on each other.
 	 *
 	 * @throws InvalidPayloadError naming the account's last identity
 	 */
@@ -213,6 +210,16 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	): Promise<void> {
 		// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent deletes of one
 		// account's identities both read the rows before either deletes
+		const addressRows: { id: string; user: string }[] = await trx
+			.select('id', 'user')
+			.from(EMAILS_COLLECTION)
+			.whereIn(
+				'user',
+				trx.select('user').from(IDENTITIES_COLLECTION)
+					.whereIn('id', keys),
+			)
+			.forUpdate();
+
 		const identityRows: IdentityLockRow[] = await trx
 			.select('id', 'user', 'kind', 'email')
 			.from(IDENTITIES_COLLECTION)
@@ -260,15 +267,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 				});
 		});
 
-		const addressHolders: { user: string }[] = lastRows.length === 0
-			? []
-			: await trx
-				.distinct('user')
-				.from(EMAILS_COLLECTION)
-				.whereIn('user', lastRows.map(({ user }) => user));
-
 		const lastRow = lastRows.find((accountRow) => {
-			return !addressHolders.some(({ user }) => user === accountRow.user);
+			return !addressRows.some(({ user }) => user === accountRow.user);
 		});
 
 		if (lastRow !== undefined) {

@@ -192,7 +192,7 @@ export async function releaseAddress(
 	});
 }
 
-/** Logins a delete removes, all of them proving one address */
+/** An address a delete takes proofs from, and every identity it removes */
 export type RemovedAddressProof = {
 	identityIds: string[];
 	addressId: string;
@@ -324,8 +324,33 @@ function describeUnprovenPrimary(
 }
 
 /**
+ * 239.1 A: the address an identity renamed takes the primary flag from the
+ * one it left, the provider vouching for the left one no more.
+ */
+export async function flagRenamedAddressPrimary(
+	context: AddressContext,
+	leftAddressId: string,
+	renamedAddressId: string,
+): Promise<void> {
+	const leftAddressRow: Pick<StoredUserEmail, 'primary'> | undefined
+		= await context.knex
+			.select('primary')
+			.from(EMAILS_COLLECTION)
+			.where('id', leftAddressId)
+			.first();
+
+	if (!leftAddressRow?.primary) {
+		return;
+	}
+
+	await systemEmailsService(context)
+		.updateOne(renamedAddressId, { primary: true });
+}
+
+/**
  * The identity an address proof carries joins the account, pointing at the
- * address it proved. One the account holds already only points at it.
+ * address it proved. One the account holds already only points at it, and
+ * hands it the primary of the address it leaves (239.1 A).
  */
 export async function joinProofIdentity(
 	trxContext: AddressContext,
@@ -344,6 +369,15 @@ export async function joinProofIdentity(
 	if (knownIdentity?.user === userId) {
 		await systemIdentitiesService(trxContext)
 			.updateOne(knownIdentity.id, { email: addressId });
+
+		if (typeof knownIdentity.email === 'string'
+			&& knownIdentity.email !== addressId) {
+			await flagRenamedAddressPrimary(
+				trxContext,
+				knownIdentity.email,
+				addressId,
+			);
+		}
 
 		return;
 	}

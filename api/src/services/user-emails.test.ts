@@ -920,7 +920,6 @@ describe('when and by whom an address is verified (91 A\')', () => {
 
 		expect(vi.mocked(fireNestedActionEvents).mock.calls).toStrictEqual([[
 			[{ event: 'items.create', meta: { key: 'email-one' }, context: {} }],
-			{},
 		]]);
 	});
 

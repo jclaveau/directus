@@ -7,6 +7,7 @@ import {
 } from '@directus/errors';
 import type {
 	AbstractServiceOptions,
+	ActionEventParams,
 	MutationOptions,
 	PrimaryKey,
 	UpdateGroup,
@@ -31,6 +32,10 @@ import {
 import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
+import {
+	fireNestedActionEvents,
+} from '../utils/clear-caches-then-fire-actions.js';
+import { pick } from '../utils/lodash-es-used.js';
 import { transaction } from '../utils/transaction.js';
 import { recordAuthEvents } from './auth-events.js';
 import { ItemsService } from './items.js';
@@ -326,6 +331,11 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		data: SentUserEmail[],
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
+		if (!this.knex.isTransaction
+			&& data.some(({ verified }) => verified === true)) {
+			return await this.createWithProofs(data, opts);
+		}
+
 		let firstEmailRows: SentUserEmail[] = [];
 
 		try {
@@ -384,18 +394,48 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 
 		const writtenKeys = await super.createMany(flaggedData, opts);
 
-		// One write with the addresses only in the caller's transaction: a
-		// top-level create commits them before a failing identity insert
 		await this.writeMailLinkIdentities(
 			data.flatMap((sentRow, rowIndex) => {
 				return sentRow.verified === true
 					? [{ sentRow, addressId: writtenKeys[rowIndex]! }]
 					: [];
 			}),
+			opts,
 		);
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the addresses untagged
 		await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
+
+		return writtenKeys;
+	}
+
+	/** A top-level create commits its addresses with the identities proving them */
+	private async createWithProofs(
+		data: SentUserEmail[],
+		opts: MutationOptions,
+	): Promise<PrimaryKey[]> {
+		const heldActionEvents: ActionEventParams[] = [];
+
+		const writtenKeys = await transaction(
+			this.knex,
+			(trx) => {
+				return new UserEmailsService({
+					knex: trx,
+					schema: this.schema,
+					accountability: this.accountability,
+				}).createMany(data, {
+					...opts,
+					bypassEmitAction: opts.bypassEmitAction
+						?? ((actionEvent) => heldActionEvents.push(actionEvent)),
+				});
+			},
+			() => {
+				heldActionEvents.length = 0;
+			},
+		);
+
+		// Under `emitEvents: false` only the activity rows' actions are held
+		await fireNestedActionEvents(heldActionEvents);
 
 		return writtenKeys;
 	}
@@ -547,6 +587,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	 */
 	private async writeMailLinkIdentities(
 		verifiedSentRows: { sentRow: SentUserEmail; addressId: PrimaryKey }[],
+		opts: MutationOptions,
 	): Promise<void> {
 		if (verifiedSentRows.length === 0) {
 			return;
@@ -576,7 +617,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 				user_verified: sentRow.user_verified === undefined
 					? this.accountability?.user ?? null
 					: sentRow.user_verified as string | null,
-			});
+			}, pick(opts, ['autoPurgeCache', 'bypassEmitAction', 'emitEvents']));
 
 			// `date_created` is stamped on create, an import keeps its own date
 			if (sentRow.date_verified !== undefined
