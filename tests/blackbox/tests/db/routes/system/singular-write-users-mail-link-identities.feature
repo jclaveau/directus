@@ -225,6 +225,38 @@ Feature: A mailed link proves its address by a mail-link identity
       |         date_created:                    |                                   |
       |           _lt: 2026-01-02                |                                   |
 
+  Scenario: an admin's create of a mail-link identity is refused (241 A)
+    Given the rows of directus_users:
+      | id    | password                                                              |
+      | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id            | user  | address                 | primary |
+      | <own-address> | <own> | own-<run>@example.com   | true    |
+      | <claim>       | <own> | claim-<run>@example.com | false   |
+    Then these requests get these responses:
+      | request                                | response                             |
+      | method: PATCH                          | code: 400                            |+
+      | path: /users/<own>                     | body:                                |
+      | payload:                               |   errors:                            |
+      |   identities:                          |     - message: >-                    |
+      |     create:                            |         Invalid payload. A mail-link |
+      |       - kind: mail-link                |         identity proves an address:  |
+      |         value: claim-<run>@example.com |         send its "verified" instead. |
+      | method: POST                           | code: 204                            |+
+      | path: /users/emails/verify             |                                      |
+      | payload:                               |                                      |
+      |   token: !jwt                          |                                      |
+      |     user: <own>                        |                                      |
+      |     address: claim-<run>@example.com   |                                      |
+      |     flow: add                          |                                      |
+      |     scope: email-verification          |                                      |
+      |   password: first-password             |                                      |
+      | method: GET                            | code: 200                            |+
+      | path: /users/<own>                     | body:                                |
+      | query:                                 |   data:                              |
+      |   fields: identities.email             |     identities:                      |
+      |                                        |       - email: <claim>               |
+
   Scenario: a user removes the address a mail-link identity proves, never the proof
     Given the rows of directus_users:
       | id    | password                                                              |

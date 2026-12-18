@@ -559,6 +559,33 @@ test('an admin create outside a login goes through (79 B)', async () => {
 	]]);
 });
 
+test('an admin create of a mail-link identity is refused (241 A)', async () => {
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue([]);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', admin: true } as any,
+	}).createMany([
+		{ user: 'user-ada', kind: 'google', value: 'g-1' },
+		{ user: 'user-ada', kind: 'mail-link', value: 'ada@example.com' },
+	] as any);
+
+	expect(superCreateMany.mock.calls).toStrictEqual([[
+		[
+			{ user: 'user-ada', kind: 'google', value: 'g-1' },
+			{ user: 'user-ada', kind: 'mail-link', value: 'ada@example.com' },
+		],
+		{
+			preMutationError: new InvalidPayloadError({
+				reason: 'A mail-link identity proves an address: send its "verified"'
+					+ ' instead',
+			}),
+		},
+	]]);
+});
+
 test.each([
 	['kind', 'github', 'You can\'t change the "kind" value manually'],
 	['value', 'g-2', 'You can\'t change the "value" value manually'],
