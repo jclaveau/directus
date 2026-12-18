@@ -11,6 +11,7 @@ import {
 	findAuthProviderPreset,
 	listAuthProviderPresetNames,
 } from '../auth/provider-presets.js';
+import { MAIL_LINK_IDENTITY_KIND } from '../auth/utils/user-identities.js';
 import { useLogger } from '../logger/index.js';
 import { getMilliseconds } from './get-milliseconds.js';
 import { listAuthProviderNames } from './list-auth-provider-names.js';
@@ -375,6 +376,17 @@ export function validateAuthProvidersEnv(): void {
 				`${JSON.stringify('AUTH_PROVIDERS')} lists ${JSON.stringify(providerName)},`
 					+ ' which this build does not read: the password login is'
 					+ ` ${JSON.stringify('email')}.`,
+			);
+
+			continue;
+		}
+
+		// 236 A: every login of a provider of that name is refused
+		if (providerName === MAIL_LINK_IDENTITY_KIND) {
+			refusalMessages.push(
+				`${JSON.stringify('AUTH_PROVIDERS')} lists ${JSON.stringify(providerName)},`
+					+ ' the kind of the identity a mailed link writes:'
+					+ ' name the provider otherwise.',
 			);
 
 			continue;
