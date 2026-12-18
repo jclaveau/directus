@@ -36,7 +36,7 @@ const FLUSHING_IDENTITY_KEYS = ['kind', 'value', 'user', 'email'];
 export const IDENTITY_WRITE_FLOWS_REASON = 'Only the register, login and'
 	+ ' invite flows write an identity';
 
-/** f: a mail-link identity proves its address, it logs in to nothing */
+/** a: a mail-link identity proves its address, it leaves with the address */
 function createMailLinkDeleteError(identityId: string) {
 	return new InvalidPayloadError({
 		reason: `The identity ${JSON.stringify(identityId)} proves an address:`
@@ -175,16 +175,16 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		// Postgres matches a uuid key in any case and returns it lower-case
 		const deletedIds = keys.map((key) => String(key).toLowerCase());
 
-		const deletedProof = identityRows.find((identityRow) => {
+		const deletedMailLinkIdentity = identityRows.find((identityRow) => {
 			return deletedIds.includes(identityRow.id)
 				&& identityRow.kind === MAIL_LINK_IDENTITY_KIND;
 		});
 
 		// An admin's delete leaves the address unverified, the owner's is refused
-		if (deletedProof !== undefined
+		if (deletedMailLinkIdentity !== undefined
 			&& this.accountability !== null
 			&& this.accountability.admin !== true) {
-			throw createMailLinkDeleteError(deletedProof.id);
+			throw createMailLinkDeleteError(deletedMailLinkIdentity.id);
 		}
 
 		// f: a mail-link identity is no way to log in

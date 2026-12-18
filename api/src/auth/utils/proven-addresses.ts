@@ -47,7 +47,7 @@ export async function writeProvenAddress(
 	context: AddressContext,
 	userId: string,
 	address: string,
-	proofKind: string,
+	proofIdentityKind: string,
 ): Promise<string> {
 	const addressRow = await fetchEmailByAddress(context.knex, address);
 
@@ -58,22 +58,32 @@ export async function writeProvenAddress(
 	const addressId = addressRow?.id ?? await systemEmailsService(context)
 		.createOne({ user: userId, address }) as string;
 
-	if (proofKind !== MAIL_LINK_IDENTITY_KIND) {
+	if (proofIdentityKind !== MAIL_LINK_IDENTITY_KIND) {
 		return addressId;
 	}
 
-	const proofValue = address.toLowerCase();
+	const mailLinkValue = address.toLowerCase();
 
-	const mailProof = addressRow === undefined
+	// 180.1 A: a second click at once reads the identity the first one wrote.
+	// TODO(#610): SQLite ignores FOR UPDATE, the second click then fails
+	if (addressRow !== undefined) {
+		await context.knex
+			.select('id')
+			.from(EMAILS_COLLECTION)
+			.where('id', addressId)
+			.forUpdate();
+	}
+
+	const knownMailLinkIdentity = addressRow === undefined
 		? undefined
-		: await fetchIdentityByKindValue(context.knex, proofKind, proofValue);
+		: await fetchIdentityByKindValue(context.knex, proofIdentityKind, mailLinkValue);
 
 	// A proof of another row is refused by the unique (kind, value)
-	if (mailProof?.email !== addressId) {
+	if (knownMailLinkIdentity?.email !== addressId) {
 		await systemIdentitiesService(context).createOne({
 			user: userId,
 			kind: MAIL_LINK_IDENTITY_KIND,
-			value: proofValue,
+			value: mailLinkValue,
 			email: addressId,
 		});
 	}

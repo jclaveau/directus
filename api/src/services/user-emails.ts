@@ -176,7 +176,7 @@ const VERIFICATION_RECORD_KEYS = ['date_verified', 'user_verified'] as const;
  * 90, 91 A': an admin's new address sends `verified: true`, and when and by
  * whom, for the mail-link identity proving it; no column holds them.
  */
-const PROOF_INPUT_KEYS = ['verified', ...VERIFICATION_RECORD_KEYS] as const;
+const MAIL_LINK_INPUT_KEYS = ['verified', ...VERIFICATION_RECORD_KEYS] as const;
 
 /** An address row as an admin sends it, the proof it holds included */
 export type SentUserEmail = Partial<StoredUserEmail> & {
@@ -372,7 +372,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		const flaggedData = data.map((sentRow) => {
 			const addressRow: Partial<StoredUserEmail> = Object.fromEntries(
 				Object.entries(sentRow).filter(([addressKey]) => {
-					return !(PROOF_INPUT_KEYS as readonly string[]).includes(addressKey);
+					return !(MAIL_LINK_INPUT_KEYS as readonly string[]).includes(addressKey);
 				}),
 			);
 
@@ -384,7 +384,9 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 
 		const writtenKeys = await super.createMany(flaggedData, opts);
 
-		await this.writeMailLinkProofs(
+		// One write with the addresses only in the caller's transaction: a
+		// top-level create commits them before a failing identity insert
+		await this.writeMailLinkIdentities(
 			data.flatMap((sentRow, rowIndex) => {
 				return sentRow.verified === true
 					? [{ sentRow, addressId: writtenKeys[rowIndex]! }]
@@ -510,7 +512,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 				// An identity verifies an address, no column does
 				refuseUnpatchableEmailKeys([Object.fromEntries(
 					Object.entries(data).filter(([addressKey]) => {
-						return (PROOF_INPUT_KEYS as readonly string[]).includes(addressKey);
+						return (MAIL_LINK_INPUT_KEYS as readonly string[]).includes(addressKey);
 					}),
 				)]);
 			}
@@ -543,10 +545,10 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	 * 90, 91 A': an address an admin sends verified gets the mail-link
 	 * identity proving it, recording when and by whom unless it sends them.
 	 */
-	private async writeMailLinkProofs(
-		provenRows: { sentRow: SentUserEmail; addressId: PrimaryKey }[],
+	private async writeMailLinkIdentities(
+		verifiedSentRows: { sentRow: SentUserEmail; addressId: PrimaryKey }[],
 	): Promise<void> {
-		if (provenRows.length === 0) {
+		if (verifiedSentRows.length === 0) {
 			return;
 		}
 
@@ -554,19 +556,19 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			= await this.knex
 				.select('id', 'user', 'address')
 				.from(EMAILS_COLLECTION)
-				.whereIn('id', provenRows.map(({ addressId }) => addressId));
+				.whereIn('id', verifiedSentRows.map(({ addressId }) => addressId));
 
 		const identitiesService = systemIdentitiesService({
 			knex: this.knex,
 			schema: this.schema,
 		});
 
-		for (const { sentRow, addressId } of provenRows) {
+		for (const { sentRow, addressId } of verifiedSentRows) {
 			const addressRow = addressRows.find(({ id }) => {
 				return id === String(addressId).toLowerCase();
 			})!;
 
-			const proofId = await identitiesService.createOne({
+			const mailLinkIdentityId = await identitiesService.createOne({
 				user: addressRow.user,
 				kind: MAIL_LINK_IDENTITY_KIND,
 				value: addressRow.address.toLowerCase(),
@@ -582,7 +584,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 				await this.knex
 					.update({ date_created: sentRow.date_verified })
 					.from(IDENTITIES_COLLECTION)
-					.where('id', proofId);
+					.where('id', mailLinkIdentityId);
 			}
 		}
 	}
@@ -857,6 +859,8 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 					email: { _in: deletedIds },
 					kind: { _eq: MAIL_LINK_IDENTITY_KIND },
 				},
+				// A left one would hold its address's unique (kind, value)
+				limit: -1,
 			});
 
 		// 180.2 A: a link mailed before the removal tells it
