@@ -9,6 +9,7 @@ import { recordAuthEvents } from '../../services/auth-events.js';
 import { ItemsService } from '../../services/items.js';
 import { MailService } from '../../services/mail/index.js';
 import { NotificationsService } from '../../services/notifications.js';
+import { requestStore } from '../../utils/request-store.js';
 import { listAccountProviders, signAddressProof } from './address-tokens.js';
 import {
 	recordClaimAndCreateHeldAddressError,
@@ -485,6 +486,59 @@ test('mailLinkedIdentity writes in the saved language (3 A)', async () => {
 		template: {
 			name: 'identity-linked',
 			language: 'fr',
+			data: {
+				url: 'https://front.example.com/account',
+				provider: 'GitHub',
+				email: 'ann@example.com',
+			},
+		},
+	}]]);
+});
+
+test.each([
+	{
+		acceptLanguage: 'en-US',
+		savedLanguage: 'fr-FR',
+		subject: 'Votre compte s\'ouvre désormais avec GitHub',
+		mailLanguage: 'fr',
+	},
+	{
+		acceptLanguage: 'fr-FR',
+		savedLanguage: null,
+		subject: 'GitHub now logs in to your account',
+		mailLanguage: 'en',
+	},
+])(oneLine`
+	mailLinkedIdentity writes in $mailLanguage, saved $savedLanguage, asked
+	$acceptLanguage (4 A)
+`, async ({ acceptLanguage, savedLanguage, subject, mailLanguage }) => {
+	knexTracker.on.select('directus_user_emails').response([
+		{ address: 'ann@home.test' },
+	]);
+
+	knexTracker.on.select('directus_users').response({ language: savedLanguage });
+	mockedDeps.sendMail.mockResolvedValueOnce(undefined);
+
+	await requestStore.run(
+		{
+			acceptLanguage,
+			scopedCachePurged: { purged: [], queuedPurges: [] },
+		},
+		() => {
+			return mailLinkedIdentity(
+				{ knex: mockedKnex, schema: 'schema' } as any,
+				'ann',
+				{ provider: 'github', address: 'ann@example.com' },
+			);
+		},
+	);
+
+	expect(mockedDeps.sendMail.mock.calls).toStrictEqual([[{
+		to: ['ann@home.test'],
+		subject,
+		template: {
+			name: 'identity-linked',
+			language: mailLanguage,
 			data: {
 				url: 'https://front.example.com/account',
 				provider: 'GitHub',

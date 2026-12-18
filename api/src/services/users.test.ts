@@ -2575,6 +2575,84 @@ describe('Integration Tests', () => {
 				expect(vi.mocked(stall).mock.calls.length).toBe(1);
 			});
 
+			it.each([
+				{
+					acceptLanguage: 'en-US',
+					savedLanguage: 'fr-FR',
+					subject: 'Vous avez déjà un compte',
+					mailLanguage: 'fr',
+					providers: 'Google ou un mot de passe',
+				},
+				{
+					acceptLanguage: 'fr-FR',
+					savedLanguage: null,
+					subject: 'You already have an account',
+					mailLanguage: 'en',
+					providers: 'Google or a password',
+				},
+			])(oneLine`
+				tells the holder in $mailLanguage, saved $savedLanguage, asked
+				$acceptLanguage (4 A)
+			`, async (
+				{ acceptLanguage, savedLanguage, subject, mailLanguage, providers },
+			) => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta({
+						public_registration: true,
+						public_registration_verify_email: true,
+					}, { scopedCacheFingerprints: [] }))
+					.mockResolvedValueOnce(withMeta(
+						{ auth_login_attempts: null },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				tracker.on.select('"directus_user_emails"').response({
+					id: 'email-ada',
+					user: 'user-ada',
+					address: 'Ada@Example.com',
+					verified: true,
+				});
+
+				tracker.on.select('select "id", "role"').response({
+					id: 'user-ada',
+					role: null,
+					status: 'active',
+					password: 'hashed',
+					language: savedLanguage,
+				});
+
+				tracker.on.select('"directus_user_identities"')
+					.response([{ kind: 'google' }]);
+
+				tracker.on.select('select "password"').response({ password: 'hashed' });
+
+				await requestStore.run(
+					{
+						acceptLanguage,
+						scopedCachePurged: { purged: [], queuedPurges: [] },
+					},
+					() => {
+						return service.registerUser({
+							email: 'ada@example.com',
+							password: 'new-password',
+						});
+					},
+				);
+
+				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+					to: 'Ada@Example.com',
+					subject,
+					template: {
+						name: 'user-registration-held',
+						language: mailLanguage,
+						data: {
+							url: 'https://front.example.com/account',
+							providers,
+						},
+					},
+				}]]);
+			});
+
 			it(oneLine`
 				mails the holder auth_login_attempts times whatever the casing, then
 				answers the same without a mail (184.1 A)
