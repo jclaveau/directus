@@ -35,6 +35,7 @@ import {
 import {
 	fireNestedActionEvents,
 } from '../utils/clear-caches-then-fire-actions.js';
+import { isMissingPrimaryKey } from '../utils/is-primary-key.js';
 import { pick } from '../utils/lodash-es-used.js';
 import { transaction } from '../utils/transaction.js';
 import { recordAuthEvents } from './auth-events.js';
@@ -396,8 +397,11 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 
 		await this.writeMailLinkIdentities(
 			data.flatMap((sentRow, rowIndex) => {
-				return sentRow.verified === true
-					? [{ sentRow, addressId: writtenKeys[rowIndex]! }]
+				const addressId = writtenKeys[rowIndex];
+
+				// A row a filter cancelled holds a null key
+				return sentRow.verified === true && !isMissingPrimaryKey(addressId)
+					? [{ sentRow, addressId: addressId! }]
 					: [];
 			}),
 			opts,

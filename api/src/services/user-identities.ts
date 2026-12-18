@@ -28,6 +28,7 @@ import type { UserIdentity } from '../types/index.js';
 import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
+import { sortBy } from '../utils/lodash-es-used.js';
 import { transaction } from '../utils/transaction.js';
 import { ItemsService } from './items.js';
 
@@ -72,7 +73,7 @@ type IdentityLockRow = {
 
 /**
  * 238.1 A: the addresses a delete takes proofs from, one entry per address,
- * named by the first removed login proving it.
+ * named by the first removed login proving it, else by its mail-link identity.
  */
 function groupRemovedProofs(
 	identityRows: IdentityLockRow[],
@@ -81,7 +82,12 @@ function groupRemovedProofs(
 ): RemovedAddressProof[] {
 	const removedProofs: RemovedAddressProof[] = [];
 
-	for (const identityRow of identityRows) {
+	// Logins first, whichever order the rows are read in
+	const namingRows = sortBy(identityRows, ({ kind }) => {
+		return kind === MAIL_LINK_IDENTITY_KIND;
+	});
+
+	for (const identityRow of namingRows) {
 		if (!deletedIds.includes(identityRow.id) || identityRow.email === null) {
 			continue;
 		}
