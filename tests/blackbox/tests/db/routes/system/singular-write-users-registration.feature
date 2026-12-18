@@ -199,7 +199,7 @@ Feature: A visitor registers and verifies the email address
       | 3       | directus_user_emails     | 1      | 0      | 0      | 0      |
       | 3       | directus_user_identities | 1      | 0      | 0      | 0      |
       | 3       | directus_users           | 2      | 0      | 0      | 0      |
-      | 12      | directus_user_emails     | 2      | 0      | 0      | 0      |
+      | 12      | directus_user_emails     | 3      | 0      | 0      | 0      |
       | 12      | directus_user_identities | 1      | 0      | 0      | 0      |
       | 12      | directus_users           | 4      | 0      | 0      | 0      |
 

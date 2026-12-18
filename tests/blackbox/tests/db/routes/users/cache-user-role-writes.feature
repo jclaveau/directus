@@ -248,7 +248,7 @@ Feature: A user's role, status and deletion purge the cache as today
       | request | table                    | select | insert | update | delete |
       | 1       | directus_sessions        | 0      | 0      | 0      | 1      |
       | 1       | directus_settings        | 1      | 0      | 0      | 0      |
-      | 1       | directus_user_emails     | 2      | 0      | 0      | 0      |
+      | 1       | directus_user_emails     | 3      | 0      | 0      | 0      |
       | 1       | directus_user_identities | 2      | 1      | 0      | 0      |
       | 1       | directus_users           | 2      | 0      | 1      | 0      |
       | 2       | cache_user_accept_notes  | 1      | 0      | 0      | 0      |

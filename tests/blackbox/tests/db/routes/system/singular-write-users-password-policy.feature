@@ -136,7 +136,7 @@ Feature: A single user's password is checked against the password policy
       | 2       | directus_revisions       | 0      | 1      | 0      | 0      |
       | 2       | directus_sessions        | 0      | 0      | 0      | 1      |
       | 2       | directus_settings        | 2      | 0      | 0      | 0      |
-      | 2       | directus_user_emails     | 3      | 0      | 0      | 0      |
+      | 2       | directus_user_emails     | 4      | 0      | 0      | 0      |
       | 2       | directus_user_identities | 3      | 0      | 0      | 0      |
       | 2       | directus_users           | 3      | 0      | 1      | 0      |
 

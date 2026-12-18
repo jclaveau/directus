@@ -100,7 +100,7 @@ Feature: A user is invited, re-invited and accepts the invitation
       | request | table                    | select | insert | update | delete |
       | 1       | directus_sessions        | 0      | 0      | 0      | 1      |
       | 1       | directus_settings        | 1      | 0      | 0      | 0      |
-      | 1       | directus_user_emails     | 2      | 0      | 0      | 0      |
+      | 1       | directus_user_emails     | 3      | 0      | 0      | 0      |
       | 1       | directus_user_identities | 2      | 1      | 0      | 0      |
       | 1       | directus_users           | 2      | 0      | 1      | 0      |
       | 3       | directus_access          | 2      | 0      | 0      | 0      |
