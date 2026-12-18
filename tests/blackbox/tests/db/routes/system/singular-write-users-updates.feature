@@ -1162,8 +1162,6 @@ Feature: Users are updated by query, by themselves and in their sessions
       |           _some:                         |                                   |
       |             kind:                        |                                   |
       |               _eq: mail-link             |                                   |
-      |             date_created:                |                                   |
-      |               _nnull: true               |                                   |
       |             user_verified:               |                                   |
       |               _eq: $CURRENT_USER         |                                   |
 

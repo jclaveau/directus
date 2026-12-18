@@ -298,10 +298,11 @@ Feature: An SSO login brings the address its provider verified
       |   fields:                        |   - emails:                            |
       |     - emails.address             |     - address: mia@address.example.com |
       |     - emails.primary             |       primary: false                   |
+      |     - emails.identities.kind     |       identities: []                   |
       |   deep:                          |     - address: mia@renamed.example.com |
       |     emails:                      |       primary: true                    |
-      |       _sort: address             |                                        |
-      |   filter:                        |                                        |
+      |       _sort: address             |       identities:                      |
+      |   filter:                        |       - kind: mockopenid               |
       |     identities:                  |                                        |
       |       value:                     |                                        |
       |         _eq: mia-address-openid  |                                        |

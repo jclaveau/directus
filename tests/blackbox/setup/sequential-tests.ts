@@ -154,6 +154,7 @@ export const sequentialTestsList: Record<
 			// sibling registering or reading the settings would see mid-change.
 			'/tests/db/routes/system/singular-write-users-registration.test.ts',
 			'/tests/db/routes/system/singular-write-users-address-take-backs.test.ts',
+			'/tests/db/routes/system/singular-write-users-mail-link-identities.test.ts',
 			// Turns public registration on, like `singular-write-users-registration`.
 			'/tests/db/routes/auth/email-provider-env.test.ts',
 			// Each saves public registration, turns it on and puts the saved value

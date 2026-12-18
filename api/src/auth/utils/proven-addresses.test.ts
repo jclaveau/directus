@@ -472,6 +472,61 @@ test('joinProofIdentity points a known identity at its address', async () => {
 	expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 });
 
+test(oneLine`
+	joinProofIdentity hands the primary of the address a known identity leaves
+	to the one it proves (239.1 A)
+`, async () => {
+	vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+		id: 'identity-1',
+		user: 'ann',
+		email: 'email-left',
+	} as any);
+
+	knexTracker.on.select('directus_user_emails').response({ primary: true });
+
+	await joinProofIdentity(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		'ann',
+		{ kind: 'github', value: 'ann-sub' },
+		'email-1',
+	);
+
+	expect(knexTracker.history.select).toMatchObject([{
+		sql: 'select "primary" from "directus_user_emails" where "id" = $1 limit $2',
+		bindings: ['email-left', 1],
+	}]);
+
+	expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([
+		['identity-1', { email: 'email-1' }],
+	]);
+
+	expect(mockedDeps.updateEmail.mock.calls).toStrictEqual([
+		['email-1', { primary: true }],
+	]);
+});
+
+test(oneLine`
+	joinProofIdentity keeps the primary off the address a known identity
+	leaves (239.1 A)
+`, async () => {
+	vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+		id: 'identity-1',
+		user: 'ann',
+		email: 'email-left',
+	} as any);
+
+	knexTracker.on.select('directus_user_emails').response({ primary: false });
+
+	await joinProofIdentity(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		'ann',
+		{ kind: 'github', value: 'ann-sub' },
+		'email-1',
+	);
+
+	expect(mockedDeps.updateEmail).not.toHaveBeenCalled();
+});
+
 test.each([undefined, { id: 'identity-1', user: 'bob' }])(
 	'joinProofIdentity creates the identity over %j',
 	async (knownIdentity) => {
@@ -979,5 +1034,41 @@ test(oneLine`
 		subject: 'Your contact email is now ann@home.test',
 		message: 'An administrator removed GitHub, the last login that verified'
 			+ ' ann@work.test. Your contact email now becomes ann@home.test.',
+	}]]);
+});
+
+test(oneLine`
+	flagProvedAddressPrimary names an administrator in the saved language
+`, async () => {
+	knexTracker.on.select('exists').response({
+		id: 'email-2',
+		address: 'ann@home.test',
+	});
+
+	knexTracker.on.select('directus_user_emails').response({
+		user: 'ann',
+		address: 'ann@work.test',
+		primary: true,
+	});
+
+	knexTracker.on.select('directus_user_identities').response(undefined);
+	knexTracker.on.select('directus_users').response({ language: 'fr-FR' });
+
+	await flagProvedAddressPrimary(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			identityIds: ['sso-1'],
+			addressId: 'email-1',
+			kind: 'github',
+			isRemovedByOwner: false,
+		},
+	);
+
+	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
+		recipient: 'ann',
+		subject: 'Votre e-mail de contact est désormais ann@home.test',
+		message: 'Un administrateur a retiré GitHub, la dernière connexion qui'
+			+ ' vérifiait ann@work.test. Votre e-mail de contact devient'
+			+ ' ann@home.test.',
 	}]]);
 });

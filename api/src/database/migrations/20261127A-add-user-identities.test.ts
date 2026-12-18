@@ -842,6 +842,13 @@ describe('down', () => {
 			null,
 			'ada',
 		]);
+
+		// A mail-link identity has no upstream column to go back to
+		expect(tracker.history.select).toContainEqual(expect.objectContaining({
+			sql: 'select * from "directus_user_identities"'
+				+ ' where not "kind" = $1 order by "user" asc',
+			bindings: ['mail-link'],
+		}));
 	});
 
 	it('refuses a user holding two addresses', async () => {

@@ -108,19 +108,21 @@ test('an account\'s last way to log in is refused its delete', async () => {
 			+ ' in: add an address first',
 	}));
 
-	// Rule 14 A: the delete committing second reads the first one's commit
+	// Rule 14 A: the delete committing second reads the first one's commit. The
+	// addresses are locked first, as a delete of an address does.
 	expect(tracker.history.select).toMatchObject([
+		{
+			sql: 'select "id", "user" from "directus_user_emails" where "user" in'
+				+ ' (select "user" from "directus_user_identities"'
+				+ ' where "id" in ($1)) for update',
+			bindings: ['identity-google'],
+		},
 		{
 			sql: 'select "id", "user", "kind", "email"'
 				+ ' from "directus_user_identities" where "user" in'
 				+ ' (select "user" from "directus_user_identities"'
 				+ ' where "id" in ($1)) for update',
 			bindings: ['identity-google'],
-		},
-		{
-			sql: 'select distinct "user" from "directus_user_emails"'
-				+ ' where "user" in ($1)',
-			bindings: ['user-ada'],
 		},
 	]);
 
@@ -173,7 +175,7 @@ test('the last identity of an account holding an address goes', async () => {
 	](['identity-google'], {}, db)).resolves.toBe(undefined);
 });
 
-test('an identity of an account holding others reads no address', async () => {
+test('an identity of an account holding others goes', async () => {
 	tracker.on.select('"directus_user_identities"').response([
 		{ id: 'identity-google', user: 'user-ada', kind: 'google', email: null },
 		{ id: 'identity-github', user: 'user-ada', kind: 'github', email: null },
@@ -182,8 +184,6 @@ test('an identity of an account holding others reads no address', async () => {
 	await expect(new UserIdentitiesService({ knex: db, schema })[
 		'validateKeysToDelete'
 	](['identity-google'], {}, db)).resolves.toBe(undefined);
-
-	expect(tracker.history.select.length).toBe(1);
 });
 
 test('an upper-case key names the same last identity', async () => {
@@ -263,6 +263,45 @@ test(oneLine`
 	]]);
 });
 
+test(oneLine`
+	a delete of logins proving two addresses counts none of them as a kept
+	proof (238.1 A)
+`, async () => {
+	tracker.on.select('"directus_user_identities"').response([
+		{ id: 'identity-google', user: 'user-ada', kind: 'google', email: 'a-1' },
+		{ id: 'identity-github', user: 'user-ada', kind: 'github', email: 'a-2' },
+		{ id: 'identity-gitlab', user: 'user-ada', kind: 'gitlab', email: null },
+	]);
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-bob', admin: true } as any,
+	})['validateKeysToDelete'](['identity-google', 'identity-github'], {}, db))
+		.resolves.toBe(undefined);
+
+	expect(vi.mocked(flagProvedAddressPrimary).mock.calls).toStrictEqual([
+		[
+			{ knex: db, schema },
+			{
+				identityIds: ['identity-google', 'identity-github'],
+				addressId: 'a-1',
+				kind: 'google',
+				isRemovedByOwner: false,
+			},
+		],
+		[
+			{ knex: db, schema },
+			{
+				identityIds: ['identity-google', 'identity-github'],
+				addressId: 'a-2',
+				kind: 'github',
+				isRemovedByOwner: false,
+			},
+		],
+	]);
+});
+
 test('a user\'s delete of a mail-link identity is refused', async () => {
 	tracker.on.select('"directus_user_identities"').response([
 		{ id: 'identity-mail', user: 'user-ada', kind: 'mail-link' },
@@ -281,6 +320,12 @@ test('a user\'s delete of a mail-link identity is refused', async () => {
 
 	expect(tracker.history.select).toMatchObject([
 		{
+			sql: 'select "id", "user" from "directus_user_emails" where "user" in'
+				+ ' (select "user" from "directus_user_identities"'
+				+ ' where "id" in ($1)) for update',
+			bindings: ['identity-mail'],
+		},
+		{
 			sql: 'select "id", "user", "kind", "email"'
 				+ ' from "directus_user_identities" where "user" in'
 				+ ' (select "user" from "directus_user_identities"'
@@ -290,9 +335,12 @@ test('a user\'s delete of a mail-link identity is refused', async () => {
 	]);
 });
 
-test('an admin\'s delete of a mail-link identity goes through', async () => {
+test(oneLine`
+	an admin's delete of a mail-link identity goes through, checking the
+	primary it proved (233 A)
+`, async () => {
 	tracker.on.select('"directus_user_identities"').response([
-		{ id: 'identity-mail', user: 'user-ada', kind: 'mail-link', email: null },
+		{ id: 'identity-mail', user: 'user-ada', kind: 'mail-link', email: 'a-1' },
 		{ id: 'identity-google', user: 'user-ada', kind: 'google', email: null },
 	]);
 
@@ -302,6 +350,16 @@ test('an admin\'s delete of a mail-link identity goes through', async () => {
 		accountability: { user: 'user-bob', admin: true } as any,
 	})['validateKeysToDelete'](['identity-mail'], {}, db))
 		.resolves.toBe(undefined);
+
+	expect(vi.mocked(flagProvedAddressPrimary).mock.calls).toStrictEqual([[
+		{ knex: db, schema },
+		{
+			identityIds: ['identity-mail'],
+			addressId: 'a-1',
+			kind: 'mail-link',
+			isRemovedByOwner: false,
+		},
+	]]);
 });
 
 test('a mail-link identity is no way to log in (6 A)', async () => {
