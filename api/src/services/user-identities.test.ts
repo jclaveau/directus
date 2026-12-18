@@ -210,6 +210,8 @@ test(oneLine`
 	an owner's delete of a login proving an address checks its primary
 	(238.1 A)
 `, async () => {
+	tracker.on.select('directus_sessions').response({ token: 'session-ada' });
+
 	tracker.on.select('"directus_user_identities"').response([
 		{ id: 'identity-google', user: 'user-ada', kind: 'google', email: 'a-1' },
 		{ id: 'identity-github', user: 'user-ada', kind: 'github', email: null },
@@ -218,7 +220,7 @@ test(oneLine`
 	await expect(new UserIdentitiesService({
 		knex: db,
 		schema,
-		accountability: { user: 'user-ada', admin: false } as any,
+		accountability: { user: 'user-ada', session: 'session-ada' } as any,
 	})['validateKeysToDelete'](['identity-google'], {}, db))
 		.resolves.toBe(undefined);
 

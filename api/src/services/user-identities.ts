@@ -77,7 +77,7 @@ type IdentityLockRow = {
 function groupRemovedProofs(
 	identityRows: IdentityLockRow[],
 	deletedIds: string[],
-	accountability: Accountability | null,
+	removerId: Accountability['user'],
 ): RemovedAddressProof[] {
 	const removedProofs: RemovedAddressProof[] = [];
 
@@ -95,7 +95,7 @@ function groupRemovedProofs(
 				identityIds: [identityRow.id],
 				addressId: identityRow.email,
 				kind: identityRow.kind,
-				isRemovedByOwner: accountability?.user === identityRow.user,
+				isRemovedByOwner: removerId === identityRow.user,
 			});
 		}
 		else {
@@ -111,6 +111,9 @@ function groupRemovedProofs(
  * `directus_user_identities`, the users endpoints, an extension or a flow.
  */
 export class UserIdentitiesService extends ItemsService<UserIdentity> {
+	/** 238.1 A: the owner whose own endpoint deletes with no accountability */
+	private removingOwnerId: string | null = null;
+
 	constructor(options: AbstractServiceOptions) {
 		super(IDENTITIES_COLLECTION, options);
 	}
@@ -279,7 +282,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		for (const removedProof of groupRemovedProofs(
 			identityRows,
 			deletedIds,
-			this.accountability,
+			this.removingOwnerId ?? this.accountability?.user ?? null,
 		)) {
 			await flagProvedAddressPrimary(
 				{ knex: trx, schema: this.schema },
@@ -319,9 +322,15 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 				throw createMailLinkDeleteError(identityId);
 			}
 
+			const identitiesService = systemIdentitiesService({
+				knex: trx,
+				schema: this.schema,
+			});
+
+			identitiesService.removingOwnerId = userId;
+
 			// Point 2 A: the service refuses the account's last way to log in
-			await systemIdentitiesService({ knex: trx, schema: this.schema })
-				.deleteOne(identityId);
+			await identitiesService.deleteOne(identityId);
 		});
 	}
 }

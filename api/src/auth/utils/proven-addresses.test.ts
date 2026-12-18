@@ -772,7 +772,7 @@ test(oneLine`
 	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
 		recipient: 'ann',
 		subject: 'Your contact email is now ann@home.test',
-		message: 'You removed Github, the last login that verified'
+		message: 'You removed GitHub, the last login that verified'
 			+ ' ann@work.test. Your contact email now becomes ann@home.test.',
 	}]]);
 });
@@ -806,7 +806,7 @@ test(oneLine`
 	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
 		recipient: 'ann',
 		subject: 'ann@work.test is no longer verified',
-		message: 'You removed Github, the last login that verified'
+		message: 'You removed GitHub, the last login that verified'
 			+ ' ann@work.test. Your contact email gets no mail until you verify'
 			+ ' one of your addresses.',
 	}]]);
@@ -851,7 +851,7 @@ test(oneLine`
 	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
 		recipient: 'ann',
 		subject: 'Votre e-mail de contact est désormais ann@home.test',
-		message: 'Vous avez retiré Github, la dernière connexion qui vérifiait'
+		message: 'Vous avez retiré GitHub, la dernière connexion qui vérifiait'
 			+ ' ann@work.test. Votre e-mail de contact devient ann@home.test.',
 	}]]);
 });
@@ -892,7 +892,7 @@ test(oneLine`
 	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
 		recipient: 'ann',
 		subject: 'ann@work.test n\'est plus vérifiée',
-		message: 'Vous avez retiré Github, la dernière connexion qui vérifiait'
+		message: 'Vous avez retiré GitHub, la dernière connexion qui vérifiait'
 			+ ' ann@work.test. Votre e-mail de contact ne reçoit plus de mail'
 			+ ' tant que vous ne vérifiez pas une de vos adresses.',
 	}]]);
@@ -977,7 +977,7 @@ test(oneLine`
 	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
 		recipient: 'ann',
 		subject: 'Your contact email is now ann@home.test',
-		message: 'An administrator removed Github, the last login that verified'
+		message: 'An administrator removed GitHub, the last login that verified'
 			+ ' ann@work.test. Your contact email now becomes ann@home.test.',
 	}]]);
 });
