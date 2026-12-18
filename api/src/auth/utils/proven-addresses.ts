@@ -5,7 +5,7 @@ import { recordAuthEvents } from '../../services/auth-events.js';
 import { ItemsService } from '../../services/items.js';
 import { MailService } from '../../services/mail/index.js';
 import {
-	readMailLanguage,
+	readSavedMailLanguage,
 	readTemplateLanguage,
 } from '../../services/mail/language.js';
 import { NotificationsService } from '../../services/notifications.js';
@@ -207,7 +207,7 @@ export async function mailLinkedIdentity(
 
 	const mailLanguage = await readTemplateLanguage(
 		'identity-linked',
-		await readMailLanguage(context.knex, userId),
+		await readSavedMailLanguage(context.knex, userId),
 	);
 
 	new MailService({ ...context, accountability: null })

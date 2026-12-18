@@ -72,6 +72,7 @@ import { transaction } from '../utils/transaction.js';
 import { MailService } from './mail/index.js';
 import {
 	pickMailLanguage,
+	pickSavedMailLanguage,
 	readTemplateLanguage,
 	type MailLanguage,
 } from './mail/language.js';
@@ -1060,7 +1061,7 @@ export class UsersService extends ItemsService {
 
 		const mailLanguage = await readTemplateLanguage(
 			'user-registration-held',
-			pickMailLanguage(addressHolder.language),
+			pickSavedMailLanguage(addressHolder.language),
 		);
 
 		new MailService({ schema: this.schema, knex: this.knex, accountability: null })

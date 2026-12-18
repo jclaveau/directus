@@ -42,13 +42,31 @@ export async function readMailLanguage(
 		return requestLanguage;
 	}
 
+	return readSavedMailLanguage(knex, userId);
+}
+
+/**
+ * 4 A: an alert to an account holder (held address, linked identity) goes in
+ * the holder's saved `language`, else en: someone else may send the request.
+ */
+export function pickSavedMailLanguage(
+	savedLanguage: string | null | undefined,
+): MailLanguage {
+	return toMailLanguage(savedLanguage) ?? 'en';
+}
+
+/** pickSavedMailLanguage of the account `userId` */
+export async function readSavedMailLanguage(
+	knex: Knex,
+	userId: string,
+): Promise<MailLanguage> {
 	const userRow: { language: string | null } | undefined = await knex
 		.select('language')
 		.from('directus_users')
 		.where('id', userId)
 		.first();
 
-	return toMailLanguage(userRow?.language) ?? 'en';
+	return pickSavedMailLanguage(userRow?.language);
 }
 
 /**
