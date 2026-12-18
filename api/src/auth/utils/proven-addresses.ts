@@ -267,7 +267,7 @@ export async function flagProvedAddressPrimary(
 		recipient: leftAddressRow.user,
 		...describeUnprovenPrimary(
 			pickNotificationLanguage(userRow?.language),
-			toProviderLabel(removedProof.kind),
+			removedProof.kind,
 			removedProof.isRemovedByOwner,
 			leftAddressRow.address,
 			nextRow?.address,
@@ -277,7 +277,7 @@ export async function flagProvedAddressPrimary(
 
 function describeUnprovenPrimary(
 	notificationLanguage: MailLanguage,
-	providerLabel: string,
+	removedKind: string,
 	isRemovedByOwner: boolean,
 	leftAddress: string,
 	nextAddress: string | undefined,
@@ -287,8 +287,11 @@ function describeUnprovenPrimary(
 			? 'Vous avez retiré'
 			: 'Un administrateur a retiré';
 
-		const removalText = `${removerText} ${providerLabel}, la dernière`
-			+ ` connexion qui vérifiait ${leftAddress}.`;
+		// 242 A: a mail-link proof is a clicked link, no login
+		const removalText = removedKind === MAIL_LINK_IDENTITY_KIND
+			? `${removerText} la vérification de ${leftAddress}.`
+			: `${removerText} ${toProviderLabel(removedKind)}, la dernière`
+				+ ` connexion qui vérifiait ${leftAddress}.`;
 
 		return nextAddress === undefined
 			? {
@@ -307,8 +310,11 @@ function describeUnprovenPrimary(
 		? 'You removed'
 		: 'An administrator removed';
 
-	const removalText = `${removerText} ${providerLabel}, the last login that`
-		+ ` verified ${leftAddress}.`;
+	// 242 A: a mail-link proof is a clicked link, no login
+	const removalText = removedKind === MAIL_LINK_IDENTITY_KIND
+		? `${removerText} the verification of ${leftAddress}.`
+		: `${removerText} ${toProviderLabel(removedKind)}, the last login that`
+			+ ` verified ${leftAddress}.`;
 
 	return nextAddress === undefined
 		? {
