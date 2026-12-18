@@ -1912,7 +1912,6 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b0',
 						status: 'invited',
 						email: 'ann@example.com',
-						emailId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b1',
 					});
 
 				const writtenInTransaction: boolean[] = [];
@@ -2021,7 +2020,6 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000160',
 						status: 'active',
 						password: null,
-						emailId: '8e2b4c10-5d3a-4f6e-9a7b-000000000161',
 						emailVerified: true,
 					});
 
@@ -3429,7 +3427,6 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000049',
 						status: 'active',
 						password: 'hashed',
-						emailId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000f8',
 						emailVerified: true,
 					});
 
@@ -3462,7 +3459,6 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000050',
 						status: 'active',
 						password: 'hashed',
-						emailId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000f9',
 						emailVerified: true,
 					});
 
@@ -3758,7 +3754,6 @@ describe('Integration Tests', () => {
 						status: 'active',
 						password: 'hashed',
 						email: 'ada@example.com',
-						emailId: 'email-ada',
 						emailVerified: false,
 					});
 
@@ -3822,7 +3817,6 @@ describe('Integration Tests', () => {
 						status: 'active',
 						password: 'hashed',
 						email: 'ada@example.com',
-						emailId: '8e2b4c10-5d3a-4f6e-9a7b-000000000085',
 						emailVerified: true,
 					});
 
@@ -3853,7 +3847,6 @@ describe('Integration Tests', () => {
 						status: 'active',
 						password: 'hashed',
 						email: 'ada@example.com',
-						emailId: '8e2b4c10-5d3a-4f6e-9a7b-000000000083',
 						emailVerified: false,
 					});
 

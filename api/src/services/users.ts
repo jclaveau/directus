@@ -298,7 +298,6 @@ export class UsersService extends ItemsService {
 		password: string;
 		language: string | null;
 		email: string;
-		emailId: string;
 		emailVerified: boolean;
 	} | undefined> {
 		const addressRow = await fetchEmailByAddress(this.knex, email);
@@ -316,7 +315,6 @@ export class UsersService extends ItemsService {
 		return user && {
 			...user,
 			email: addressRow.address,
-			emailId: addressRow.id,
 			emailVerified: await isAddressProven(this.knex, addressRow.id),
 		};
 	}
