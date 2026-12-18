@@ -337,7 +337,9 @@ async function migratePermissionFields(
 				return {
 					...columnGrant,
 					permissions: JSON.stringify({
-						...(userFilter && { user: userFilter }),
+						...(userFilter
+							? { user: userFilter }
+							: {}),
 						...rowFilter,
 					}),
 				};
