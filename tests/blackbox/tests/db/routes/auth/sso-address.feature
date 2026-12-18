@@ -317,6 +317,7 @@ Feature: An SSO login brings the address its provider verified
       |   emails:                              |                                        |
       |     - address: noa@home.example.com    |                                        |
       |       verified: true                   |                                        |
+      |       primary: true                    |                                        |
       |     - address: noa@address.example.com |                                        |
       |       verified: true                   |                                        |
       | remember: noa                          |                                        |
