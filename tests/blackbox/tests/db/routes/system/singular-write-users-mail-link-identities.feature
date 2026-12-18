@@ -6,6 +6,9 @@ Feature: A mailed link proves its address by a mail-link identity
     when.
   - A `mail-link` identity logs in to nothing: its owner removes the address,
     never the proof alone.
+  - Removing the last login that proves the primary address flags the oldest
+    other proved address primary, if any, and a notification tells the
+    account: in its saved `language`, else its request's, else en (238.1 A).
   - `!jwt` signs its claims with the instance's secret, as Directus signs the
     token it mails. A password row holds the argon2 hash of `first-password`,
     whose `hash` is `570182ad`.
@@ -315,3 +318,167 @@ Feature: A mailed link proves its address by a mail-link identity
       |     update:                             |         Invalid payload. The   |
       |       - id: <sso-proven>                |         address "<sso-proven>" |
       |         primary: true                   |         is not verified.       |
+
+  Scenario: removing the last login proving the primary flags a proved one (238.1 A)
+    Given the rows of directus_users:
+      | id    | password                                                              |
+      | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id     | user  | address                | primary | date_created |
+      | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
+      | <home> | <own> | home-<run>@example.com | false   | 2026-01-02   |
+    And the rows of directus_user_identities:
+      | id     | user  | kind      | value                  | email  |
+      | <sso>  | <own> | saml      | subject-<run>          | <work> |
+      | <link> | <own> | mail-link | home-<run>@example.com | <home> |
+    Then these requests get these responses:
+      | request                          | response                                     |
+      | method: POST                     | code: 200                                    |+
+      | path: /auth/login/email          |                                              |
+      | payload:                         |                                              |
+      |   email: work-<run>@example.com  |                                              |
+      |   password: first-password       |                                              |
+      |   mode: session                  |                                              |
+      | remember_session: own-session    |                                              |
+      | as: <own-session>                | code: 204                                    |+
+      | method: POST                     |                                              |
+      | path: /auth/reauthenticate       |                                              |
+      | payload:                         |                                              |
+      |   password: first-password       |                                              |
+      | as: <own-session>                | code: 204                                    |+
+      | method: DELETE                   |                                              |
+      | path: /users/me/identities/<sso> |                                              |
+      | method: GET                      | code: 200                                    |+
+      | path: /users/<own>               | body:                                        |
+      | query:                           |   data:                                      |
+      |   fields:                        |     emails:                                  |
+      |     - emails.address             |       - address: >-                          |
+      |     - emails.primary             |           work-<run>@example.com             |
+      |   deep:                          |         primary: false                       |
+      |     emails:                      |       - address: >-                          |
+      |       _sort: date_created        |           home-<run>@example.com             |
+      |                                  |         primary: true                        |
+      | method: GET                      | code: 200                                    |+
+      | path: /notifications             | body:                                        |
+      | query:                           |   data:                                      |
+      |   filter:                        |     - subject: >-                            |
+      |     recipient:                   |         Your contact email is now            |
+      |       _eq: <own>                 |         home-<run>@example.com               |
+      |   fields:                        |       message: >-                            |
+      |     - subject                    |         You removed Saml, the last login     |
+      |     - message                    |         that verified                        |
+      |                                  |         work-<run>@example.com. Your contact |
+      |                                  |         email now becomes                    |
+      |                                  |         home-<run>@example.com.              |
+
+  Scenario: with no other proved address the primary stays, told in the saved language
+    Given the rows of directus_users:
+      | id    | password                                                              |
+      | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id     | user  | address                | primary | date_created |
+      | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
+      | <home> | <own> | home-<run>@example.com | false   | 2026-01-02   |
+    And the rows of directus_user_identities:
+      | id     | user  | kind      | value                  | email  |
+      | <sso>  | <own> | saml      | subject-<run>          | <work> |
+    Then these requests get these responses:
+      | request                          | response                                    |
+      | method: POST                     | code: 200                                   |+
+      | path: /auth/login/email          |                                             |
+      | payload:                         |                                             |
+      |   email: work-<run>@example.com  |                                             |
+      |   password: first-password       |                                             |
+      |   mode: session                  |                                             |
+      | remember_session: own-session    |                                             |
+      | as: <own-session>                | code: 204                                   |+
+      | method: POST                     |                                             |
+      | path: /auth/reauthenticate       |                                             |
+      | payload:                         |                                             |
+      |   password: first-password       |                                             |
+      | method: PATCH                    | code: 200                                   |+
+      | path: /users/<own>               |                                             |
+      | payload:                         |                                             |
+      |   language: fr-FR                |                                             |
+      | as: <own-session>                | code: 204                                   |+
+      | method: DELETE                   |                                             |
+      | headers:                         |                                             |
+      |   Accept-Language: en            |                                             |
+      | path: /users/me/identities/<sso> |                                             |
+      | method: GET                      | code: 200                                   |+
+      | path: /users/<own>               | body:                                       |
+      | query:                           |   data:                                     |
+      |   fields:                        |     emails:                                 |
+      |     - emails.address             |       - address: >-                         |
+      |     - emails.primary             |           work-<run>@example.com            |
+      |   deep:                          |         primary: true                       |
+      |     emails:                      |       - address: >-                         |
+      |       _sort: date_created        |           home-<run>@example.com            |
+      |                                  |         primary: false                      |
+      | method: GET                      | code: 200                                   |+
+      | path: /notifications             | body:                                       |
+      | query:                           |   data:                                     |
+      |   filter:                        |     - subject: >-                           |
+      |     recipient:                   |         work-<run>@example.com n'est plus   |
+      |       _eq: <own>                 |         vérifiée                            |
+      |   fields:                        |       message: >-                           |
+      |     - subject                    |         Vous avez retiré Saml, la dernière  |
+      |     - message                    |         connexion qui vérifiait             |
+      |                                  |         work-<run>@example.com. Votre       |
+      |                                  |         e-mail de contact ne reçoit plus de |
+      |                                  |         mail tant que vous ne vérifiez pas  |
+      |                                  |         une de vos adresses.                |
+
+  Scenario: an account saving no language is told in the language of its request
+    Given the rows of directus_users:
+      | id    | password                                                              |
+      | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id     | user  | address                | primary | date_created |
+      | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
+      | <home> | <own> | home-<run>@example.com | false   | 2026-01-02   |
+    And the rows of directus_user_identities:
+      | id     | user  | kind      | value                  | email  |
+      | <sso>  | <own> | saml      | subject-<run>          | <work> |
+      | <link> | <own> | mail-link | home-<run>@example.com | <home> |
+    Then these requests get these responses:
+      | request                          | response                                   |
+      | method: POST                     | code: 200                                  |+
+      | path: /auth/login/email          |                                            |
+      | payload:                         |                                            |
+      |   email: work-<run>@example.com  |                                            |
+      |   password: first-password       |                                            |
+      |   mode: session                  |                                            |
+      | remember_session: own-session    |                                            |
+      | as: <own-session>                | code: 204                                  |+
+      | method: POST                     |                                            |
+      | path: /auth/reauthenticate       |                                            |
+      | payload:                         |                                            |
+      |   password: first-password       |                                            |
+      | as: <own-session>                | code: 204                                  |+
+      | method: DELETE                   |                                            |
+      | headers:                         |                                            |
+      |   Accept-Language: fr-FR         |                                            |
+      | path: /users/me/identities/<sso> |                                            |
+      | method: GET                      | code: 200                                  |+
+      | path: /users/<own>               | body:                                      |
+      | query:                           |   data:                                    |
+      |   fields:                        |     emails:                                |
+      |     - emails.address             |       - address: >-                        |
+      |     - emails.primary             |           work-<run>@example.com           |
+      |   deep:                          |         primary: false                     |
+      |     emails:                      |       - address: >-                        |
+      |       _sort: date_created        |           home-<run>@example.com           |
+      |                                  |         primary: true                      |
+      | method: GET                      | code: 200                                  |+
+      | path: /notifications             | body:                                      |
+      | query:                           |   data:                                    |
+      |   filter:                        |     - subject: >-                          |
+      |     recipient:                   |         Votre e-mail de contact est        |
+      |       _eq: <own>                 |         désormais home-<run>@example.com   |
+      |   fields:                        |       message: >-                          |
+      |     - subject                    |         Vous avez retiré Saml, la dernière |
+      |     - message                    |         connexion qui vérifiait            |
+      |                                  |         work-<run>@example.com. Votre      |
+      |                                  |         e-mail de contact devient          |
+      |                                  |         home-<run>@example.com.            |
