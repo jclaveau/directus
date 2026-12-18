@@ -178,6 +178,79 @@ test('writeProvenAddress writes nothing on a verified address', async () => {
 	expect(mockedDeps.updateEmail).not.toHaveBeenCalled();
 });
 
+test('writeProvenAddress writes the mail-link identity of a link', async () => {
+	vi.mocked(fetchEmailByAddress).mockResolvedValueOnce(undefined);
+	vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+	mockedDeps.createEmail.mockResolvedValueOnce('email-1');
+
+	expect(await writeProvenAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		'ann',
+		'Ann@Example.com',
+		'mail-link',
+	)).toBe('email-1');
+
+	expect(mockedDeps.createEmail.mock.calls).toStrictEqual([
+		[{ user: 'ann', address: 'Ann@Example.com' }],
+	]);
+
+	expect(mockedDeps.createIdentity.mock.calls).toStrictEqual([[{
+		user: 'ann',
+		kind: 'mail-link',
+		value: 'ann@example.com',
+		email: 'email-1',
+	}]]);
+});
+
+test('writeProvenAddress writes nothing on a second link (180.1 A)', async () => {
+	vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+		id: 'email-1',
+		user: 'ann',
+		address: 'ann@example.com',
+	} as any);
+
+	vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+		id: 'identity-1',
+		user: 'ann',
+		kind: 'mail-link',
+		value: 'ann@example.com',
+		email: 'email-1',
+	} as any);
+
+	expect(await writeProvenAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		'ann',
+		'ann@example.com',
+		'mail-link',
+	)).toBe('email-1');
+
+	expect(vi.mocked(fetchIdentityByKindValue).mock.calls).toStrictEqual([
+		[mockedKnex, 'mail-link', 'ann@example.com'],
+	]);
+
+	expect(mockedDeps.createEmail).not.toHaveBeenCalled();
+	expect(mockedDeps.updateEmail).not.toHaveBeenCalled();
+	expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+});
+
+test('writeProvenAddress leaves an SSO proof to its identity', async () => {
+	vi.mocked(fetchEmailByAddress).mockResolvedValueOnce(undefined);
+	mockedDeps.createEmail.mockResolvedValueOnce('email-1');
+
+	expect(await writeProvenAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		'ann',
+		'ann@example.com',
+		'google',
+	)).toBe('email-1');
+
+	expect(mockedDeps.createEmail.mock.calls).toStrictEqual([
+		[{ user: 'ann', address: 'ann@example.com' }],
+	]);
+
+	expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+});
+
 test('writeProvenAddress refuses an address of another account', async () => {
 	vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
 		id: 'email-1',
@@ -332,6 +405,29 @@ test('releaseAddress hands the primary to the next address', async () => {
 		message: 'The owner of ann@example.com proved it is theirs: it moved to'
 			+ ' their account. Yours keeps everything else.',
 	}]]);
+});
+
+test('releaseAddress deletes the mail-link identity of the address', async () => {
+	knexTracker.on.select('directus_user_emails').response(undefined);
+	knexTracker.on.delete('directus_user_identities').response(1);
+
+	await releaseAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			id: 'email-1',
+			user: 'bob',
+			address: 'ann@example.com',
+			primary: false,
+		} as any,
+	);
+
+	expect(knexTracker.history.delete).toMatchObject([{
+		sql: 'delete from "directus_user_identities"'
+			+ ' where "email" = $1 and "kind" = $2',
+		bindings: ['email-1', 'mail-link'],
+	}]);
+
+	expect(mockedDeps.deleteItem.mock.calls).toStrictEqual([['email-1']]);
 });
 
 test('releaseAddress leaves an account without address (175 A)', async () => {

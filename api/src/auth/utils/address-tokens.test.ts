@@ -191,3 +191,19 @@ test.each([
 
 	expect(knexTracker.history.select[0]!.bindings).toStrictEqual(['ann']);
 });
+
+test('listAccountProviders reads no mail-link identity', async () => {
+	knexTracker.on.select('directus_user_identities').response([]);
+	knexTracker.on.select('directus_users').response({ password: 'hash' });
+
+	expect(await listAccountProviders(mockedKnex, 'ann'))
+		.toStrictEqual(['email']);
+
+	expect(knexTracker.history.select[0]!.sql).toBe(
+		'select "kind" from "directus_user_identities" where "user" = $1'
+		+ ' and not "kind" = $2 order by "date_created" asc, "id" asc',
+	);
+
+	expect(knexTracker.history.select[0]!.bindings)
+		.toStrictEqual(['ann', 'mail-link']);
+});

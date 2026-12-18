@@ -191,6 +191,89 @@ test('an upper-case key names the same last identity', async () => {
 		}));
 });
 
+test('a user\'s delete of a mail-link identity is refused', async () => {
+	tracker.on.select('"directus_user_identities"').response([
+		{ id: 'identity-mail', user: 'user-ada', kind: 'mail-link' },
+		{ id: 'identity-google', user: 'user-ada', kind: 'google' },
+	]);
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-bob', admin: false } as any,
+	})['validateKeysToDelete'](['identity-mail'], {}, db))
+		.rejects.toStrictEqual(new InvalidPayloadError({
+			reason: 'The identity "identity-mail" proves an address: remove the'
+				+ ' address instead',
+		}));
+
+	expect(tracker.history.select).toMatchObject([
+		{
+			sql: 'select "id", "user", "kind" from "directus_user_identities"'
+				+ ' where "user" in (select "user" from "directus_user_identities"'
+				+ ' where "id" in ($1)) for update',
+			bindings: ['identity-mail'],
+		},
+	]);
+});
+
+test('an admin\'s delete of a mail-link identity goes through', async () => {
+	tracker.on.select('"directus_user_identities"').response([
+		{ id: 'identity-mail', user: 'user-ada', kind: 'mail-link' },
+		{ id: 'identity-google', user: 'user-ada', kind: 'google' },
+	]);
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-bob', admin: true } as any,
+	})['validateKeysToDelete'](['identity-mail'], {}, db))
+		.resolves.toBe(undefined);
+});
+
+test('a mail-link identity is no way to log in (6 A)', async () => {
+	tracker.on.select('"directus_user_emails"').response([]);
+
+	tracker.on.select('"directus_user_identities"').response([
+		{ id: 'identity-google', user: 'user-ada', kind: 'google' },
+		{ id: 'identity-mail', user: 'user-ada', kind: 'mail-link' },
+	]);
+
+	await expect(new UserIdentitiesService({ knex: db, schema })[
+		'validateKeysToDelete'
+	](['identity-google'], {}, db)).rejects.toStrictEqual(new InvalidPayloadError({
+		reason: 'The identity "identity-google" is the account\'s last way to log'
+			+ ' in: add an address first',
+	}));
+});
+
+test('a remove of the account\'s mail-link identity is refused', async () => {
+	tracker.on.select('"directus_user_identities"').response({
+		id: 'identity-mail',
+		kind: 'mail-link',
+	});
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: null,
+	}).removeAccountIdentity('user-ada', 'identity-mail'))
+		.rejects.toStrictEqual(new InvalidPayloadError({
+			reason: 'The identity "identity-mail" proves an address: remove the'
+				+ ' address instead',
+		}));
+
+	expect(tracker.history.select).toMatchObject([
+		{
+			sql: 'select "id", "kind" from "directus_user_identities"'
+				+ ' where "id" = $1 and "user" = $2 limit $3',
+			bindings: ['identity-mail', 'user-ada', 1],
+		},
+	]);
+
+	expect(tracker.history.delete).toStrictEqual([]);
+});
+
 test('a delete reads no identity before its transaction', async () => {
 	const superDeleteMany = vi.spyOn(ItemsService.prototype, 'deleteMany')
 		.mockResolvedValue(['identity-google']);

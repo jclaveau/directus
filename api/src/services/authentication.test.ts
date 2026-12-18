@@ -403,6 +403,28 @@ describe('a login opening its session', () => {
 		expect(tracker.history.insert).toStrictEqual([]);
 	});
 
+	it('refuses a mail-link identity, which logs in to nothing', async () => {
+		state.provider.identityKind = 'mail-link';
+
+		state.provider.getLoginAccount.mockResolvedValueOnce({
+			userId: 'u-1',
+			identity: {
+				id: 'identity-9',
+				kind: 'mail-link',
+				value: 'ada@example.com',
+			},
+		});
+
+		state.provider.login.mockResolvedValueOnce(undefined as never);
+		const service = new AuthenticationService({ knex: db, schema });
+
+		await expect(service.login('mail-link', { code: 'code-1' }))
+			.rejects.toStrictEqual(new InvalidCredentialsError());
+
+		expect(state.provider.login).not.toHaveBeenCalled();
+		expect(tracker.history.insert).toStrictEqual([]);
+	});
+
 	it('throws the refusal of the provider finding no account', async () => {
 		state.provider.getLoginAccount
 			.mockRejectedValueOnce(new InvalidCredentialsError());
