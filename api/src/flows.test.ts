@@ -10,6 +10,7 @@ import {
 } from './scoped-cache/purged-record.js';
 import { ActivityService } from './services/activity.js';
 import { FlowsService } from './services/flows.js';
+import { RevisionsService } from './services/revisions.js';
 import { requestStore } from './utils/request-store.js';
 
 vi.mock('./bus/index.js', () => {
@@ -1160,6 +1161,80 @@ describe('a log operation of a users create', () => {
 				},
 			}],
 		]);
+	});
+});
+
+describe('the revision of a flow run', () => {
+	// `cookie` mode: the accountability's session is the live refresh token
+	test('holds no session token, in its data nor its steps', async () => {
+		const createRevision = vi.fn();
+
+		getFlowManager().addOperation('echo', (options) => options);
+
+		vi.mocked(ActivityService).mockImplementation(function () {
+			return { createOne: async () => 'activity-1' } as any;
+		});
+
+		vi.mocked(RevisionsService).mockImplementation(function () {
+			return { createOne: createRevision } as any;
+		});
+
+		vi.mocked(FlowsService).mockImplementation(function () {
+			return {
+				readByQuery: async (): Promise<FlowRaw[]> => {
+					return [{
+						id: 'flow-1',
+						trigger: 'event',
+						accountability: 'all',
+						options: {
+							type: 'filter',
+							scope: ['items.create'],
+							collections: ['articles'],
+						},
+						operation: 'op-1',
+						operations: [{
+							id: 'op-1',
+							key: 'echo',
+							type: 'echo',
+							options: { who: '{{$accountability}}' },
+							resolve: null,
+							reject: null,
+							flow: 'flow-1',
+						}],
+					} as unknown as FlowRaw];
+				},
+			} as unknown as FlowsService;
+		});
+
+		await (getFlowManager() as any).load();
+
+		await emitter.emitFilter(
+			'articles.items.create',
+			[{ data: { title: 'One' } }],
+			{ collection: 'articles' },
+			{
+				database: {},
+				schema: {},
+				accountability: { user: 'ada', session: 'live-refresh-token' },
+			} as any,
+		);
+
+		const redactedAccountability = {
+			user: 'ada',
+			session: '--redacted:session--',
+		};
+
+		expect(createRevision.mock.calls).toMatchObject([[{
+			collection: 'directus_flows',
+			item: 'flow-1',
+			data: {
+				steps: [{ key: 'echo', options: { who: redactedAccountability } }],
+				data: {
+					$accountability: redactedAccountability,
+					echo: { who: redactedAccountability },
+				},
+			},
+		}]]);
 	});
 });
 
