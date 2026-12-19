@@ -4,6 +4,8 @@ Feature: A mailed link proves its address by a mail-link identity
     its provider proved it by, or the `mail-link` identity a mailed link
     writes. Its `value` is the id of the address row, so that no search of the
     identities finds an address (244 C). It holds who verified it and when.
+  - An import states an address verified elsewhere by the same identity: an
+    admin creates it, naming the address row in `email` (246 A).
   - A `mail-link` identity logs in to nothing: its owner removes the address,
     never the proof alone.
   - Removing the last login that proves the primary address flags the oldest
@@ -182,88 +184,143 @@ Feature: A mailed link proves its address by a mail-link identity
       |   filter[emails][address][_eq]: >-   |             address: >-              |
       |     free-<run>@example.com           |               free-<run>@example.com |
 
-  Scenario: an admin's verified address is proven by a mail-link identity (90, 91 A')
+  Scenario: an admin's mail-link identity proves its address (246 A)
     Given the rows of directus_users:
       | id     |
       | <user> |
     And the rows of directus_user_emails:
       | id      | user   | address                 | primary |
-      | <first> | <user> | first-<run>@example.com | true    |
+      | <stamp> | <user> | stamp-<run>@example.com | true    |
+      | <dated> | <user> | dated-<run>@example.com | false   |
     Then these requests get these responses:
-      | request                                  | response                            |
-      | method: PATCH                            | code: 200                           |+
-      | path: /users/<user>                      |                                     |
-      | payload:                                 |                                     |
-      |   emails:                                |                                     |
-      |     create:                              |                                     |
-      |       - address: stamp-<run>@example.com |                                     |
-      |         verified: true                   |                                     |
-      |       - address: dated-<run>@example.com |                                     |
-      |         verified: true                   |                                     |
-      |         date_verified: >-                |                                     |
-      |           2026-01-01T00:00:00.000Z       |                                     |
-      | method: GET                              | code: 200                           |+
-      | path: /users/<user>                      | body:                               |
-      | query:                                   |   data:                             |
-      |   fields:                                |     identities:                     |
-      |     - identities.email.address           |       - email:                      |
-      |     - identities.kind                    |           address: >-               |
-      |   deep:                                  |             dated-<run>@example.com |
-      |     identities:                          |         kind: mail-link             |
-      |       _sort: email.address               |       - email:                      |
-      |       _filter:                           |           address: >-               |
-      |         user_verified:                   |             stamp-<run>@example.com |
-      |           _eq: $CURRENT_USER             |         kind: mail-link             |
-      | method: GET                              | code: 200                           |+
-      | path: /users/<user>                      | body:                               |
-      | query:                                   |   data:                             |
-      |   fields:                                |     identities:                     |
-      |     - identities.email.address           |       - email:                      |
-      |   deep:                                  |           address: >-               |
-      |     identities:                          |             dated-<run>@example.com |
-      |       _filter:                           |                                     |
-      |         date_created:                    |                                     |
-      |           _lt: 2026-01-02                |                                     |
-      | method: GET                              | code: 200                           |+
-      | path: /users                             | body:                               |
-      | query:                                   |   data: []                          |
-      |   fields: id                             |                                     |
-      |   filter:                                |                                     |
-      |     identities:                          |                                     |
-      |       value:                             |                                     |
-      |         _starts_with: stamp-<run>@       |                                     |
+      | request                            | response                            |
+      | method: PATCH                      | code: 200                           |+
+      | path: /users/<user>                |                                     |
+      | payload:                           |                                     |
+      |   identities:                      |                                     |
+      |     create:                        |                                     |
+      |       - kind: mail-link            |                                     |
+      |         email: <stamp>             |                                     |
+      |       - kind: mail-link            |                                     |
+      |         email: <dated>             |                                     |
+      |         date_created: >-           |                                     |
+      |           2026-01-01T00:00:00.000Z |                                     |
+      | method: GET                        | code: 200                           |+
+      | path: /users/<user>                | body:                               |
+      | query:                             |   data:                             |
+      |   fields:                          |     identities:                     |
+      |     - identities.email.address     |       - email:                      |
+      |     - identities.kind              |           address: >-               |
+      |     - identities.value             |             dated-<run>@example.com |
+      |   deep:                            |         kind: mail-link             |
+      |     identities:                    |         value: <dated>              |
+      |       _sort: email.address         |       - email:                      |
+      |       _filter:                     |           address: >-               |
+      |         user_verified:             |             stamp-<run>@example.com |
+      |           _eq: $CURRENT_USER       |         kind: mail-link             |
+      |                                    |         value: <stamp>              |
+      | method: GET                        | code: 200                           |+
+      | path: /users/<user>                | body:                               |
+      | query:                             |   data:                             |
+      |   fields:                          |     identities:                     |
+      |     - identities.value             |       - value: <dated>              |
+      |   deep:                            |                                     |
+      |     identities:                    |                                     |
+      |       _filter:                     |                                     |
+      |         date_created:              |                                     |
+      |           _lt: 2026-01-02          |                                     |
 
-  Scenario: an admin's create of a mail-link identity is refused (241 A)
+  Scenario: an admin proves every address of an account, the primary not the oldest
     Given the rows of directus_users:
-      | id    | password                                                              |
-      | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+      | id     |
+      | <user> |
     And the rows of directus_user_emails:
-      | id            | user  | address                 | primary |
-      | <own-address> | <own> | own-<run>@example.com   | true    |
-      | <claim>       | <own> | claim-<run>@example.com | false   |
+      | id       | user   | address                  | primary | date_created |
+      | <old>    | <user> | old-<run>@example.com    | false   | 2026-01-01   |
+      | <picked> | <user> | picked-<run>@example.com | true    | 2026-01-02   |
     Then these requests get these responses:
-      | request                                | response                             |
-      | method: PATCH                          | code: 400                            |+
-      | path: /users/<own>                     | body:                                |
-      | payload:                               |   errors:                            |
-      |   identities:                          |     - message: >-                    |
-      |     create:                            |         Invalid payload. A mail-link |
-      |       - kind: mail-link                |         identity proves an address:  |
-      |         value: claim-<run>@example.com |         send its "verified" instead. |
-      | method: POST                           | code: 204                            |+
-      | path: /users/emails/verify             |                                      |
-      | payload:                               |                                      |
-      |   token: !jwt                          |                                      |
-      |     user: <own>                        |                                      |
-      |     address: claim-<run>@example.com   |                                      |
-      |     flow: add                          |                                      |
-      |     scope: email-verification          |                                      |
-      |   password: first-password             |                                      |
-      | method: GET                            | code: 200                            |+
-      | path: /users/<own>                     | body:                                |
-      | query:                                 |   data:                              |
-      |   fields: identities.email             |     identities:                      |
-      |                                        |       - email: <claim>               |
+      | request                            | response                             |
+      | method: POST                       | code: 200                            |+
+      | path: /users                       | body:                                |
+      | query:                             |   data:                              |
+      |   fields:                          |     emails:                          |
+      |     - emails.address               |       - address: a-<run>@example.com |
+      |     - emails.primary               |         primary: false               |
+      |   deep:                            |       - address: b-<run>@example.com |
+      |     emails:                        |         primary: true                |
+      |       _sort: address               |                                      |
+      | payload:                           |                                      |
+      |   emails:                          |                                      |
+      |     - address: a-<run>@example.com |                                      |
+      |     - address: b-<run>@example.com |                                      |
+      |       primary: true                |                                      |
+      | method: PATCH                      | code: 200                            |+
+      | path: /users/<user>                |                                      |
+      | payload:                           |                                      |
+      |   identities:                      |                                      |
+      |     create:                        |                                      |
+      |       - kind: mail-link            |                                      |
+      |         email: <old>               |                                      |
+      |       - kind: mail-link            |                                      |
+      |         email: <picked>            |                                      |
+      | method: GET                        | code: 200                            |+
+      | path: /users/<user>                | body:                                |
+      | query:                             |   data:                              |
+      |   fields:                          |     emails:                          |
+      |     - emails.primary               |       - primary: false               |
+      |     - emails.identities.value      |         identities:                  |
+      |   deep:                            |           - value: <old>             |
+      |     emails:                        |       - primary: true                |
+      |       _sort: address               |         identities:                  |
+      |                                    |           - value: <picked>          |
+
+  Scenario: an identity verifies an address, no key of the address does (246 A)
+    Given the rows of directus_users:
+      | id      |
+      | <own>   |
+      | <other> |
+    And the rows of directus_user_emails:
+      | id              | user    | address                 | primary |
+      | <own-address>   | <own>   | own-<run>@example.com   | true    |
+      | <other-address> | <other> | other-<run>@example.com | true    |
+    Then these requests get these responses:
+      | request                              | response                             |
+      | method: PATCH                        | code: 400                            |+
+      | path: /users/<own>                   | body:                                |
+      | payload:                             |   errors:                            |
+      |   emails:                            |     - message: >-                    |
+      |     create:                          |         Invalid payload. An identity |
+      |       - address: b-<run>@example.com |         verifies an address: send    |
+      |         verified: true               |         its "mail-link" identity     |
+      |                                      |         instead.                     |
+      | method: PATCH                        | code: 400                            |+
+      | path: /users/<own>                   | body:                                |
+      | payload:                             |   errors:                            |
+      |   identities:                        |     - message: >-                    |
+      |     create:                          |         Invalid payload. A mail-link |
+      |       - kind: mail-link              |         identity needs the "email"   |
+      |         value: own-<run>@example.com |         it proves.                   |
+      | method: PATCH                        | code: 400                            |+
+      | path: /users/<own>                   | body:                                |
+      | payload:                             |   errors:                            |
+      |   identities:                        |     - message: >-                    |
+      |     create:                          |         Invalid payload. The address |
+      |       - kind: mail-link              |         "<other-address>"            |
+      |         email: <other-address>       |         isn't one of the account's.  |
+      | method: PATCH                        | code: 400                            |+
+      | path: /users/<own>                   | body:                                |
+      | payload:                             |   errors:                            |
+      |   identities:                        |     - message: >-                    |
+      |     create:                          |         Invalid payload. The "value" |
+      |       - kind: mail-link              |         of a mail-link identity is   |
+      |         email: <own-address>         |         the id of its address, not   |
+      |         value: own-<run>@example.com |         "own-<run>@example.com".     |
+      | method: GET                          | code: 200                            |+
+      | path: /users/<own>                   | body:                                |
+      | query:                               |   data:                              |
+      |   fields:                            |     emails:                          |
+      |     - emails.id                      |       - id: <own-address>            |
+      |     - identities.id                  |     identities: []                   |
 
   Scenario: a user removes the address a mail-link identity proves, never the proof
     Given the rows of directus_users:

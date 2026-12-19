@@ -9,7 +9,8 @@ Feature: An SSO login brings the address its provider verified
     a `register: <provider>` row from `/users/register/<provider>`, the provider
     answering `profile`. `remember_proof: name` keeps the `proof` of
     the row's error, `remember: name` the id of the account a request creates:
-    `<name>` stands for it afterwards.
+    `<name>` stands for it afterwards. A `<name>` in a Given's rows is a uuid
+    of its own.
   - An address is on one account only. Verified there, the login joins that
     account (173.2.1 A). Unverified there, the person logs in to that account
     (`/users/emails/verify-proven`) or takes the address to a new one
@@ -73,17 +74,17 @@ Feature: An SSO login brings the address its provider verified
       |         _eq: ben-address-oauth   |                                   |
 
   Scenario: a login joins the account that verified its address
+    Given the rows of directus_users:
+      | id    | first_name         |
+      | <cam> | Cam of sso-address |
+    And the rows of directus_user_emails:
+      | id          | user  | address                 | primary |
+      | <cam-email> | <cam> | cam@address.example.com | true    |
+    And the rows of directus_user_identities:
+      | id          | user  | kind      | value       | email       |
+      | <cam-proof> | <cam> | mail-link | <cam-email> | <cam-email> |
     Then these requests get these responses:
       | request                                | response                               |
-      | method: POST                           | code: 200                              |+
-      | path: /users                           |                                        |
-      | payload:                               |                                        |
-      |   first_name: Cam of sso-address       |                                        |
-      |   password: held-pass                  |                                        |
-      |   emails:                              |                                        |
-      |     - address: cam@address.example.com |                                        |
-      |       verified: true                   |                                        |
-      | remember: cam                          |                                        |
       | login: mockopenid                      | code: 200                              |+
       | profile:                               |                                        |
       |   sub: cam-address-openid              |                                        |
@@ -124,7 +125,6 @@ Feature: An SSO login brings the address its provider verified
       |   password: held-pass                  |                                        |
       |   emails:                              |                                        |
       |     - address: dan@address.example.com |                                        |
-      |       verified: false                  |                                        |
       | remember: dan                          |                                        |
       | login: mockopenid                      | code: 409                              |+
       | profile:                               | body:                                  |
@@ -183,7 +183,6 @@ Feature: An SSO login brings the address its provider verified
       |   password: held-pass                  |                                        |
       |   emails:                              |                                        |
       |     - address: ira@address.example.com |                                        |
-      |       verified: false                  |                                        |
       | remember: ira                          |                                        |
       | register: mockopenid                   | code: 409                              |+
       | profile:                               | body:                                  |
@@ -309,19 +308,19 @@ Feature: An SSO login brings the address its provider verified
 
   Scenario: a login renaming an address the account did not flag keeps the primary
     # 239.1 A: noa's flag stays on the address noa picked
+    Given the rows of directus_users:
+      | id    | first_name         |
+      | <noa> | Noa of sso-address |
+    And the rows of directus_user_emails:
+      | id          | user  | address                 | primary |
+      | <noa-home>  | <noa> | noa@home.example.com    | true    |
+      | <noa-email> | <noa> | noa@address.example.com | false   |
+    And the rows of directus_user_identities:
+      | id               | user  | kind      | value       | email       |
+      | <noa-home-proof> | <noa> | mail-link | <noa-home>  | <noa-home>  |
+      | <noa-proof>      | <noa> | mail-link | <noa-email> | <noa-email> |
     Then these requests get these responses:
       | request                                | response                               |
-      | method: POST                           | code: 200                              |+
-      | path: /users                           |                                        |
-      | payload:                               |                                        |
-      |   first_name: Noa of sso-address       |                                        |
-      |   emails:                              |                                        |
-      |     - address: noa@home.example.com    |                                        |
-      |       verified: true                   |                                        |
-      |       primary: true                    |                                        |
-      |     - address: noa@address.example.com |                                        |
-      |       verified: true                   |                                        |
-      | remember: noa                          |                                        |
       | login: mockopenid                      | code: 200                              |+
       | profile:                               |                                        |
       |   sub: noa-address-openid              |                                        |

@@ -1116,54 +1116,30 @@ Feature: Users are updated by query, by themselves and in their sessions
       |                                         |         Invalid payload. An identity |
       |                                         |         revision can't be reverted.  |
 
-  Scenario: an unverified address holds no proof, a verified one gets stamped (92 C)
+  Scenario: an address takes neither who verified it nor when (246 A)
     Given the rows of directus_users:
       | id     |
       | <user> |
     And the rows of directus_user_emails:
       | id      | user   | address                 | primary |
       | <first> | <user> | first-<run>@example.com | true    |
-    And the rows of directus_user_identities:
-      | id            | user   | kind      | value   | email   |
-      | <first-proof> | <user> | mail-link | <first> | <first> |
     Then these requests get these responses:
-      | request                                  | response                          |
-      | method: PATCH                            | code: 400                         |+
-      | path: /users/<user>                      | body:                             |
-      | payload:                                 |   errors:                         |
-      |   emails:                                |     - message: >-                 |
-      |     create:                              |         Invalid payload. An       |
-      |       - address: dated-<run>@example.com |         unverified address holds  |
-      |         date_verified: >-                |         no "date_verified".       |
-      |           2026-01-01T00:00:00.000Z       |                                   |
-      | method: PATCH                            | code: 400                         |+
-      | path: /users/<user>                      | body:                             |
-      | payload:                                 |   errors:                         |
-      |   emails:                                |     - message: >-                 |
-      |     create:                              |         Invalid payload. An       |
-      |       - address: sign-<run>@example.com  |         unverified address holds  |
-      |         verified: false                  |         no "user_verified".       |
-      |         user_verified: <user>            |                                   |
-      | method: PATCH                            | code: 200                         |+
-      | path: /users/<user>                      |                                   |
-      | payload:                                 |                                   |
-      |   emails:                                |                                   |
-      |     create:                              |                                   |
-      |       - address: stamp-<run>@example.com |                                   |
-      |         verified: true                   |                                   |
-      | method: GET                              | code: 200                         |+
-      | path: /users/<user>                      | body:                             |
-      | query:                                   |   data:                           |
-      |   fields: emails.address                 |     emails:                       |
-      |   deep:                                  |       - address: >-               |
-      |     emails:                              |           stamp-<run>@example.com |
-      |       _filter:                           |                                   |
-      |         identities:                      |                                   |
-      |           _some:                         |                                   |
-      |             kind:                        |                                   |
-      |               _eq: mail-link             |                                   |
-      |             user_verified:               |                                   |
-      |               _eq: $CURRENT_USER         |                                   |
+      | request                                 | response                              |
+      | method: PATCH                           | code: 400                             |+
+      | path: /users/<user>                     | body:                                 |
+      | payload:                                |   errors:                             |
+      |   emails:                               |     - message: >-                     |
+      |     create:                             |         Invalid payload. An identity  |
+      |       - address: date-<run>@example.com |         verifies an address: send its |
+      |         date_verified: >-               |         "mail-link" identity instead. |
+      |           2026-01-01T00:00:00.000Z      |                                       |
+      | method: PATCH                           | code: 400                             |+
+      | path: /users/<user>                     | body:                                 |
+      | payload:                                |   errors:                             |
+      |   emails:                               |     - message: >-                     |
+      |     create:                             |         Invalid payload. An identity  |
+      |       - address: sign-<run>@example.com |         verifies an address: send its |
+      |         user_verified: <user>           |         "mail-link" identity instead. |
 
   Scenario: an unverified address is flagged primary only as the oldest of none verified
     Given the rows of directus_users:

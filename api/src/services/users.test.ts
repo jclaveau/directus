@@ -509,8 +509,7 @@ describe('Integration Tests', () => {
 				);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'A new address takes "address", "primary", "verified",'
-						+ ' "date_verified" and "user_verified" only',
+					reason: 'A new address takes "address" and "primary" only',
 				}));
 			});
 
@@ -528,19 +527,30 @@ describe('Integration Tests', () => {
 				);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'A new identity takes "kind" and "value" only',
+					reason: 'A new identity takes "kind" and "value" only, a "mail-link" one'
+						+ ' "email", "user_verified" and "date_created" too',
 				}));
 			});
 
 			it.each([
 				[
 					{ identities: [{ kind: 'github', value: '12345', scope: 'openid' }] },
-					'A new identity takes "kind" and "value" only',
+					'A new identity takes "kind" and "value" only, a "mail-link" one'
+					+ ' "email", "user_verified" and "date_created" too',
+				],
+				[
+					{ identities: [{ kind: 'github', value: '1', email: 'email-4' }] },
+					'A new identity takes "kind" and "value" only, a "mail-link" one'
+					+ ' "email", "user_verified" and "date_created" too',
+				],
+				[
+					{ identities: [{ kind: 'mail-link', user: 'user-eve' }] },
+					'A new identity takes "kind" and "value" only, a "mail-link" one'
+					+ ' "email", "user_verified" and "date_created" too',
 				],
 				[
 					{ emails: [{ address: 'ann@example.com', user: 'user-eve' }] },
-					'A new address takes "address", "primary", "verified",'
-					+ ' "date_verified" and "user_verified" only',
+					'A new address takes "address" and "primary" only',
 				],
 			])('refuses an unknown key on a created row, as %j (28 A)', async (
 				userPayload,
@@ -558,10 +568,13 @@ describe('Integration Tests', () => {
 					.toStrictEqual(new InvalidPayloadError({ reason: refusalReason }));
 			});
 
-			it(oneLine`
-				lets an admin create an address verified on a date, by a user
-				(91 A')
-			`, async () => {
+			it.each([
+				{ verified: true },
+				{ date_verified: '2026-11-02T09:00:00.000Z' },
+				{ user_verified: 'user-admin' },
+			])('refuses an admin\'s address sending %j (246 A)', async (
+				verificationKeys,
+			) => {
 				const opts: MutationOptions = {};
 
 				await new UsersService({
@@ -569,15 +582,38 @@ describe('Integration Tests', () => {
 					schema,
 					accountability: { admin: true } as Accountability,
 				}).createMany([{
-					emails: [{
-						address: 'ann@example.com',
-						verified: true,
-						date_verified: '2026-11-02T09:00:00.000Z',
-						user_verified: 'user-admin',
-					}],
+					emails: [{ address: 'ann@example.com', ...verificationKeys }],
 				}], opts);
 
-				expect(opts.preMutationError).toBe(undefined);
+				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
+					reason: 'An identity verifies an address: send its "mail-link"'
+						+ ' identity instead',
+				}));
+			});
+
+			it(oneLine`
+				lets an admin add the mail-link identity of an address, verified on
+				a date, by a user (246 A)
+			`, async () => {
+				const opts: MutationOptions = {};
+
+				await new UsersService({
+					knex: db,
+					schema,
+					accountability: { admin: true } as Accountability,
+				}).updateMany(['user-id-62'], {
+					identities: {
+						create: [{
+							kind: 'mail-link',
+							value: 'email-id-4',
+							email: 'email-id-4',
+							user_verified: 'user-admin',
+							date_created: '2026-11-02T09:00:00.000Z',
+						}],
+					},
+				}, opts);
+
+				expect(opts.preMutationErrorsByKey).toBe(undefined);
 			});
 
 			it.each([
@@ -1141,7 +1177,8 @@ describe('Integration Tests', () => {
 							create: [{ kind: 'github', value: '12345', user: 'user-id-63' }],
 						},
 					},
-					'A new identity takes "kind" and "value" only',
+					'A new identity takes "kind" and "value" only, a "mail-link" one'
+					+ ' "email", "user_verified" and "date_created" too',
 				],
 				[
 					{
@@ -1149,8 +1186,7 @@ describe('Integration Tests', () => {
 							create: [{ address: 'ann@example.com', user: 'user-id-63' }],
 						},
 					},
-					'A new address takes "address", "primary", "verified",'
-					+ ' "date_verified" and "user_verified" only',
+					'A new address takes "address" and "primary" only',
 				],
 			])('refuses a nested create with an unknown key, as %j (28 A)', async (
 				userPayload,

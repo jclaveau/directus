@@ -12,15 +12,15 @@ Feature: A user requests a password reset and resets the password
     the scenario. A response cell states the keys it checks.
 
   Scenario: a reset requested for an unknown user or a URL off the allow list
-    Given these requests are sent:
-      | request                                     | response  |
-      | method: POST                                | code: 200 |+
-      | path: /users                                |           |
-      | payload:                                    |           |
-      |   emails:                                   |           |
-      |     - address: requesting-<run>@example.com |           |
-      |       verified: true                        |           |
-      |   password: requesting-password             |           |
+    Given the rows of directus_users:
+      | id     | password                                                              |
+      | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id        | user   | address                      | primary |
+      | <address> | <user> | requesting-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id      | user   | kind      | value     | email     |
+      | <proof> | <user> | mail-link | <address> | <address> |
     Then these requests get these responses:
       | request                               | response                               |
       | method: POST                          | code: 204                              |+
@@ -50,15 +50,15 @@ Feature: A user requests a password reset and resets the password
       | 3       | directus_users           | 2      | 0      | 0      | 0      |
 
   Scenario: a reset request mails its address
-    Given these requests are sent:
-      | request                                 | response  |
-      | method: POST                            | code: 200 |+
-      | path: /users                            |           |
-      | payload:                                |           |
-      |   emails:                               |           |
-      |     - address: mailed-<run>@example.com |           |
-      |       verified: true                    |           |
-      |   password: mailed-password             |           |
+    Given the rows of directus_users:
+      | id     | password                                                              |
+      | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id        | user   | address                  | primary |
+      | <address> | <user> | mailed-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id      | user   | kind      | value     | email     |
+      | <proof> | <user> | mail-link | <address> | <address> |
     Then these requests get these responses:
       | request                            | response  |
       | method: POST                       | code: 204 |+
@@ -81,7 +81,6 @@ Feature: A user requests a password reset and resets the password
       |   password: user-password                  |           |
       |   emails:                                  |           |
       |     - address: suspended-<run>@example.com |           |
-      |       verified: true                       |           |
       |   status: suspended                        |           |
     Then these requests get these responses:
       | request                                | response                           |

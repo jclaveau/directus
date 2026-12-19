@@ -55,22 +55,22 @@ describe('a user reads its addresses through emails', () => {
 		assertType<DirectusUserPayload<any>>({ email: 'ada@example.com' });
 	});
 
-	test('an admin creates an address with its proof (240 A)', () => {
+	test('an admin creates an address\'s mail-link identity (246 A)', () => {
 		assertType<DirectusUserPayload<any>>({
-			emails: [{ address: 'ada@example.com', verified: true }],
-		});
-
-		assertType<DirectusUserPayload<any>>({
-			emails: {
+			identities: {
 				create: [
 					{
-						address: 'ada@example.com',
-						verified: true,
-						date_verified: '2026-01-01T00:00:00.000Z',
+						kind: 'mail-link',
+						email: '7a0d2c34-5b1e-4f6a-9c8d-1e2f3a4b5c6d',
 						user_verified: '0bc7b36a-9ba9-4ce0-83f0-0a526f354e07',
 					},
 				],
 			},
+		});
+
+		assertType<DirectusUserPayload<any>>({
+			// @ts-expect-error an identity verifies an address, no key of it does
+			emails: [{ address: 'ada@example.com', verified: true }],
 		});
 
 		// @ts-expect-error the proof is the identity's, no address holds it

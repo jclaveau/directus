@@ -14,9 +14,6 @@ import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
-import {
-	fireNestedActionEvents,
-} from '../utils/clear-caches-then-fire-actions.js';
 import { AuthEventsService } from './auth-events.js';
 import { ItemsService } from './items.js';
 import {
@@ -29,12 +26,6 @@ import { UserIdentitiesService } from './user-identities.js';
 vi.mock('../utils/clear-caches-after-commit.js', () => {
 	return {
 		flushResponseCacheAfterCommit: vi.fn(),
-	};
-});
-
-vi.mock('../utils/clear-caches-then-fire-actions.js', () => {
-	return {
-		fireNestedActionEvents: vi.fn(),
 	};
 });
 
@@ -86,7 +77,6 @@ afterEach(() => {
 	tracker.reset();
 	vi.restoreAllMocks();
 	vi.mocked(flushResponseCacheAfterCommit).mockClear();
-	vi.mocked(fireNestedActionEvents).mockReset();
 });
 
 describe('the address an account is read by', () => {
@@ -458,22 +448,30 @@ describe('who creates an address', () => {
 	});
 });
 
-test('a "verified" other than a boolean is refused (point 18 A)', async () => {
+test.each([
+	{ verified: true },
+	{ verified: false },
+	{ date_verified: '2026-11-02T09:00:00.000Z' },
+	{ user_verified: 'user-admin' },
+])('a create sending %j is refused (246 A)', async (verificationKeys) => {
 	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 		.mockResolvedValue([]);
 
 	await new UserEmailsService({ knex: db, schema }).createMany([
-		{ user: 'user-own', address: 'own@x.test', verified: 'true' as any },
+		{ user: 'user-own', address: 'own@x.test', ...verificationKeys },
 	]);
 
 	expect(superCreateMany.mock.calls).toStrictEqual([[
-		[{ user: 'user-own', address: 'own@x.test' }],
+		[{ user: 'user-own', address: 'own@x.test', ...verificationKeys }],
 		{
 			preMutationError: new InvalidPayloadError({
-				reason: '"verified" must be a boolean',
+				reason: 'An identity verifies an address: send its "mail-link"'
+					+ ' identity instead',
 			}),
 		},
 	]]);
+
+	expect(tracker.history.select).toStrictEqual([]);
 });
 
 describe('the primary address of a create (102 B)', () => {
@@ -771,272 +769,7 @@ describe('the primary address of a create (102 B)', () => {
 	});
 });
 
-describe('when and by whom an address is verified (91 A\')', () => {
-	test(oneLine`
-		a verified create writes a mail-link identity recording both, unless it
-		sends them (90 A)
-	`, async () => {
-		tracker.on.select('LOWER').response([]);
-
-		tracker.on.select('select "id", "user", "address"').response([
-			{ id: 'email-one', user: 'user-ada', address: 'One@example.com' },
-			{ id: 'email-two', user: 'user-ada', address: 'two@example.com' },
-		]);
-
-		tracker.on.select('directus_user_emails')
-			.response([{ user: 'user-ada' }]);
-
-		tracker.on.update('directus_user_identities').response(1);
-
-		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
-			.mockResolvedValue(['email-one', 'email-two', 'email-three']);
-
-		vi.spyOn(UserIdentitiesService.prototype, 'createOne')
-			.mockResolvedValueOnce('proof-one')
-			.mockResolvedValueOnce('proof-two');
-
-		await new UserEmailsService({
-			knex: db,
-			schema,
-			accountability: { user: 'user-admin', role: 'admin', admin: true } as any,
-		}).createMany([
-			{ user: 'user-ada', address: 'one@example.com', verified: true },
-			{
-				user: 'user-ada',
-				address: 'two@example.com',
-				verified: true,
-				date_verified: '2026-11-02T09:00:00.000Z' as any,
-				user_verified: null,
-			},
-			{ user: 'user-ada', address: 'three@example.com' },
-		]);
-
-		expect(superCreateMany.mock.calls).toStrictEqual([[
-			[
-				{ user: 'user-ada', address: 'one@example.com' },
-				{ user: 'user-ada', address: 'two@example.com' },
-				{ user: 'user-ada', address: 'three@example.com' },
-			],
-			{ bypassEmitAction: expect.any(Function) },
-		]]);
-
-		expect(vi.mocked(UserIdentitiesService.prototype.createOne).mock.calls)
-			.toStrictEqual([
-				[{
-					user: 'user-ada',
-					kind: 'mail-link',
-					value: 'email-one',
-					email: 'email-one',
-					user_verified: 'user-admin',
-				}, { bypassEmitAction: expect.any(Function) }],
-				[{
-					user: 'user-ada',
-					kind: 'mail-link',
-					value: 'email-two',
-					email: 'email-two',
-					user_verified: null,
-				}, { bypassEmitAction: expect.any(Function) }],
-			]);
-
-		expect(tracker.history.update).toMatchObject([{
-			sql: 'update "directus_user_identities" set "date_created" = $1'
-				+ ' where "id" = $2',
-			bindings: ['2026-11-02T09:00:00.000Z', 'proof-two'],
-		}]);
-	});
-
-	test(oneLine`
-		a verified create whose mail-link identity fails rolls its address back
-		and fires no action
-	`, async () => {
-		tracker.on.select('LOWER').response([]);
-
-		tracker.on.select('select "id", "user", "address"').response([
-			{ id: 'email-one', user: 'user-ada', address: 'one@example.com' },
-		]);
-
-		tracker.on.select('directus_user_emails').response([{ user: 'user-ada' }]);
-
-		vi.spyOn(ItemsService.prototype, 'createMany')
-			.mockImplementation(async (_data, opts) => {
-				opts!.bypassEmitAction?.({
-					event: 'items.create',
-					meta: { key: 'email-one' },
-					context: {} as any,
-				});
-
-				return ['email-one'];
-			});
-
-		vi.spyOn(UserIdentitiesService.prototype, 'createOne')
-			.mockRejectedValueOnce(new Error('connection lost'));
-
-		await expect(new UserEmailsService({ knex: db, schema }).createMany([
-			{ user: 'user-ada', address: 'one@example.com', verified: true },
-		])).rejects.toStrictEqual(new Error('connection lost'));
-
-		expect(tracker.history.transactions.map(({ state }) => state))
-			.toStrictEqual(['rolled back']);
-
-		expect(fireNestedActionEvents).not.toHaveBeenCalled();
-	});
-
-	test('a verified create fires its actions once committed', async () => {
-		tracker.on.select('LOWER').response([]);
-
-		tracker.on.select('select "id", "user", "address"').response([
-			{ id: 'email-one', user: 'user-ada', address: 'one@example.com' },
-		]);
-
-		tracker.on.select('directus_user_emails').response([{ user: 'user-ada' }]);
-
-		vi.spyOn(ItemsService.prototype, 'createMany')
-			.mockImplementation(async (_data, opts) => {
-				opts!.bypassEmitAction?.({
-					event: 'items.create',
-					meta: { key: 'email-one' },
-					context: {} as any,
-				});
-
-				return ['email-one'];
-			});
-
-		vi.spyOn(UserIdentitiesService.prototype, 'createOne')
-			.mockResolvedValueOnce('proof-one');
-
-		const transactionStates: string[][] = [];
-
-		vi.mocked(fireNestedActionEvents).mockImplementationOnce(async () => {
-			transactionStates.push(
-				tracker.history.transactions.map(({ state }) => state),
-			);
-		});
-
-		await expect(new UserEmailsService({ knex: db, schema }).createMany([
-			{ user: 'user-ada', address: 'one@example.com', verified: true },
-		])).resolves.toStrictEqual(['email-one']);
-
-		expect(transactionStates).toStrictEqual([['committed']]);
-
-		expect(vi.mocked(fireNestedActionEvents).mock.calls).toStrictEqual([[
-			[{ event: 'items.create', meta: { key: 'email-one' }, context: {} }],
-		]]);
-	});
-
-	test(oneLine`
-		a verified create a filter cancelled writes no identity and answers
-		null
-	`, async () => {
-		tracker.on.select('LOWER').response([]);
-
-		tracker.on.select('select "id", "user", "address"').response([
-			{ id: 'email-two', user: 'user-ada', address: 'two@example.com' },
-		]);
-
-		tracker.on.select('directus_user_emails').response([{ user: 'user-ada' }]);
-
-		vi.spyOn(ItemsService.prototype, 'createMany')
-			.mockResolvedValue([null, 'email-two'] as any);
-
-		const createOne = vi.spyOn(UserIdentitiesService.prototype, 'createOne')
-			.mockResolvedValue('proof-two');
-
-		await expect(new UserEmailsService({ knex: db, schema }).createMany(
-			[
-				{ user: 'user-ada', address: 'one@example.com', verified: true },
-				{ user: 'user-ada', address: 'two@example.com', verified: true },
-			],
-			{ allowFilterCancel: true },
-		)).resolves.toStrictEqual([null, 'email-two']);
-
-		expect(createOne.mock.calls.map(([identityRow]) => identityRow))
-			.toStrictEqual([{
-				user: 'user-ada',
-				kind: 'mail-link',
-				value: 'email-two',
-				email: 'email-two',
-				user_verified: null,
-			}]);
-	});
-
-	test(oneLine`
-		a verified create in its caller's transaction writes the identity under
-		the caller's options
-	`, async () => {
-		tracker.on.select('LOWER').response([]);
-
-		tracker.on.select('select "id", "user", "address"').response([
-			{ id: 'email-one', user: 'user-ada', address: 'one@example.com' },
-		]);
-
-		tracker.on.select('directus_user_emails').response([{ user: 'user-ada' }]);
-
-		vi.spyOn(ItemsService.prototype, 'createMany')
-			.mockResolvedValue(['email-one']);
-
-		vi.spyOn(UserIdentitiesService.prototype, 'createOne')
-			.mockResolvedValueOnce('proof-one');
-
-		const bypassEmitAction = vi.fn();
-
-		await db.transaction(async (trx) => {
-			await new UserEmailsService({ knex: trx, schema }).createMany(
-				[{ user: 'user-ada', address: 'one@example.com', verified: true }],
-				{
-					autoPurgeCache: false,
-					autoPurgeSystemCache: false,
-					bypassEmitAction,
-					emitEvents: false,
-				},
-			);
-		});
-
-		expect(vi.mocked(UserIdentitiesService.prototype.createOne).mock.calls)
-			.toStrictEqual([[
-				{
-					user: 'user-ada',
-					kind: 'mail-link',
-					value: 'email-one',
-					email: 'email-one',
-					user_verified: null,
-				},
-				{ autoPurgeCache: false, bypassEmitAction, emitEvents: false },
-			]]);
-	});
-
-	test.each([
-		[
-			{
-				user: 'user-ann',
-				address: 'ann@example.com',
-				verified: false,
-				date_verified: '2026-11-02T09:00:00.000Z' as any,
-			},
-			'An unverified address holds no "date_verified"',
-		],
-		[
-			{
-				user: 'user-ann',
-				address: 'ann@example.com',
-				date_verified: null,
-				user_verified: 'user-admin',
-			},
-			'An unverified address holds no "user_verified"',
-		],
-	])('the create of %j is refused (92 C): %s', async (sentRow, reason) => {
-		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
-			.mockResolvedValue([]);
-
-		await new UserEmailsService({ knex: db, schema }).createMany([sentRow]);
-
-		expect(superCreateMany.mock.calls).toStrictEqual([[
-			[{ user: 'user-ann', address: 'ann@example.com' }],
-			{ preMutationError: new InvalidPayloadError({ reason }) },
-		]]);
-
-		expect(tracker.history.select).toStrictEqual([]);
-	});
-
+describe('an update writes no verification', () => {
 	test.each([
 		{ verified: true },
 		{ verified: false, date_verified: '2026-11-02T09:00:00.000Z' as any },

@@ -10,6 +10,9 @@ import { afterEach, expect, test, vi } from 'vitest';
 import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
+import {
+	fireNestedActionEvents,
+} from '../utils/clear-caches-then-fire-actions.js';
 import { flagProvedAddressPrimary } from '../auth/utils/proven-addresses.js';
 import { ItemsService } from './items.js';
 import { UserIdentitiesService } from './user-identities.js';
@@ -23,6 +26,12 @@ vi.mock('../auth/utils/proven-addresses.js', () => {
 vi.mock('../utils/clear-caches-after-commit.js', () => {
 	return {
 		flushResponseCacheAfterCommit: vi.fn(),
+	};
+});
+
+vi.mock('../utils/clear-caches-then-fire-actions.js', () => {
+	return {
+		fireNestedActionEvents: vi.fn(),
 	};
 });
 
@@ -63,6 +72,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 	vi.mocked(flushResponseCacheAfterCommit).mockClear();
 	vi.mocked(flagProvedAddressPrimary).mockReset();
+	vi.mocked(fireNestedActionEvents).mockReset();
 });
 
 test(oneLine`
@@ -587,7 +597,113 @@ test('an admin create outside a login goes through (79 B)', async () => {
 	]]);
 });
 
-test('an admin create of a mail-link identity is refused (241 A)', async () => {
+test(oneLine`
+	an admin's mail-link identity takes the id of its address as value and the
+	admin as who verified it, unless it sends its own (246 A)
+`, async () => {
+	tracker.on.select('"directus_user_emails"').response([
+		{ id: '7a0d2c34-5b1e-4f6a-9c8d-000000000001', user: 'user-ada' },
+		{ id: '7a0d2c34-5b1e-4f6a-9c8d-000000000002', user: 'user-ada' },
+	]);
+
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['proof-one', 'proof-two', 'identity-google']);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', admin: true } as any,
+	}).createMany([
+		{
+			user: 'user-ada',
+			kind: 'mail-link',
+			email: '7A0D2C34-5B1E-4F6A-9C8D-000000000001',
+		},
+		{
+			user: { id: 'user-ada' },
+			kind: 'mail-link',
+			email: { id: '7a0d2c34-5b1e-4f6a-9c8d-000000000002' },
+			value: '7A0D2C34-5B1E-4F6A-9C8D-000000000002',
+			user_verified: null,
+		},
+		{ user: 'user-ada', kind: 'google', value: 'g-1' },
+	] as any);
+
+	expect(superCreateMany.mock.calls).toStrictEqual([[
+		[
+			{
+				user: 'user-ada',
+				kind: 'mail-link',
+				email: '7A0D2C34-5B1E-4F6A-9C8D-000000000001',
+				value: '7a0d2c34-5b1e-4f6a-9c8d-000000000001',
+				user_verified: 'user-admin',
+			},
+			{
+				user: { id: 'user-ada' },
+				kind: 'mail-link',
+				email: { id: '7a0d2c34-5b1e-4f6a-9c8d-000000000002' },
+				value: '7a0d2c34-5b1e-4f6a-9c8d-000000000002',
+				user_verified: null,
+			},
+			{ user: 'user-ada', kind: 'google', value: 'g-1' },
+		],
+		{},
+	]]);
+
+	expect(tracker.history.select).toMatchObject([{
+		sql: 'select "id", "user" from "directus_user_emails"'
+			+ ' where "id" in ($1, $2)',
+		bindings: [
+			'7A0D2C34-5B1E-4F6A-9C8D-000000000001',
+			'7a0d2c34-5b1e-4f6a-9c8d-000000000002',
+		],
+	}]);
+});
+
+test.each([
+	[
+		{ value: 'ada@example.com' },
+		'A mail-link identity needs the "email" it proves',
+	],
+	[
+		{ email: null },
+		'A mail-link identity needs the "email" it proves',
+	],
+	[
+		{ email: { address: 'ada@example.com' } },
+		'A mail-link identity needs the "email" it proves',
+	],
+	[
+		{ email: 'ada@example.com' },
+		'The address "ada@example.com" isn\'t one of the account\'s',
+	],
+	[
+		{ email: '7a0d2c34-5b1e-4f6a-9c8d-00000000000b' },
+		'The address "7a0d2c34-5b1e-4f6a-9c8d-00000000000b" isn\'t one of the'
+		+ ' account\'s',
+	],
+	[
+		{ email: '7a0d2c34-5b1e-4f6a-9c8d-00000000000c' },
+		'The address "7a0d2c34-5b1e-4f6a-9c8d-00000000000c" isn\'t one of the'
+		+ ' account\'s',
+	],
+	[
+		{
+			email: '7a0d2c34-5b1e-4f6a-9c8d-000000000001',
+			value: 'ada@example.com',
+		},
+		'The "value" of a mail-link identity is the id of its address, not'
+		+ ' "ada@example.com"',
+	],
+])('an admin\'s mail-link identity holding %j is refused (246 A): %s', async (
+	sentKeys,
+	refusedReason,
+) => {
+	tracker.on.select('"directus_user_emails"').response([
+		{ id: '7a0d2c34-5b1e-4f6a-9c8d-000000000001', user: 'user-ada' },
+		{ id: '7a0d2c34-5b1e-4f6a-9c8d-00000000000b', user: 'user-bob' },
+	]);
+
 	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 		.mockResolvedValue([]);
 
@@ -596,22 +712,124 @@ test('an admin create of a mail-link identity is refused (241 A)', async () => {
 		schema,
 		accountability: { user: 'user-admin', admin: true } as any,
 	}).createMany([
-		{ user: 'user-ada', kind: 'google', value: 'g-1' },
-		{ user: 'user-ada', kind: 'mail-link', value: 'ada@example.com' },
+		{ user: 'user-ada', kind: 'mail-link', ...sentKeys },
 	] as any);
 
 	expect(superCreateMany.mock.calls).toStrictEqual([[
-		[
-			{ user: 'user-ada', kind: 'google', value: 'g-1' },
-			{ user: 'user-ada', kind: 'mail-link', value: 'ada@example.com' },
-		],
-		{
-			preMutationError: new InvalidPayloadError({
-				reason: 'A mail-link identity proves an address: send its "verified"'
-					+ ' instead',
-			}),
-		},
+		[{ user: 'user-ada', kind: 'mail-link', ...sentKeys }],
+		{ preMutationError: new InvalidPayloadError({ reason: refusedReason }) },
 	]]);
+});
+
+test('the api\'s own mail-link identity is written as sent', async () => {
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['proof-one']);
+
+	await new UserIdentitiesService({ knex: db, schema }).createMany([
+		{ user: 'user-ada', kind: 'mail-link', value: 'email-1', email: 'email-1' },
+	]);
+
+	expect(superCreateMany.mock.calls).toStrictEqual([[
+		[{
+			user: 'user-ada',
+			kind: 'mail-link',
+			value: 'email-1',
+			email: 'email-1',
+		}],
+		{},
+	]]);
+
+	expect(tracker.history.select).toStrictEqual([]);
+});
+
+test(oneLine`
+	an imported mail-link identity keeps its date, a row a filter cancelled
+	none, and the actions fire once committed (246 A)
+`, async () => {
+	tracker.on.select('"directus_user_emails"').response([
+		{ id: '7a0d2c34-5b1e-4f6a-9c8d-000000000001', user: 'user-ada' },
+		{ id: '7a0d2c34-5b1e-4f6a-9c8d-000000000002', user: 'user-ada' },
+	]);
+
+	tracker.on.update('directus_user_identities').response(1);
+
+	vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockImplementation(async (_data, opts) => {
+			opts!.bypassEmitAction?.({
+				event: 'items.create',
+				meta: { key: 'proof-two' },
+				context: {} as any,
+			});
+
+			return [null, 'proof-two'] as any;
+		});
+
+	const transactionStates: string[][] = [];
+
+	vi.mocked(fireNestedActionEvents).mockImplementationOnce(async () => {
+		transactionStates.push(
+			tracker.history.transactions.map(({ state }) => state),
+		);
+	});
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', admin: true } as any,
+	}).createMany([
+		{
+			user: 'user-ada',
+			kind: 'mail-link',
+			email: '7a0d2c34-5b1e-4f6a-9c8d-000000000001',
+			date_created: '2026-11-01T09:00:00.000Z',
+		},
+		{
+			user: 'user-ada',
+			kind: 'mail-link',
+			email: '7a0d2c34-5b1e-4f6a-9c8d-000000000002',
+			date_created: '2026-11-02T09:00:00.000Z',
+		},
+	])).resolves.toStrictEqual([null, 'proof-two']);
+
+	expect(tracker.history.update).toMatchObject([{
+		sql: 'update "directus_user_identities" set "date_created" = $1'
+			+ ' where "id" = $2',
+		bindings: ['2026-11-02T09:00:00.000Z', 'proof-two'],
+	}]);
+
+	expect(transactionStates).toStrictEqual([['committed']]);
+
+	expect(vi.mocked(fireNestedActionEvents).mock.calls).toStrictEqual([[
+		[{ event: 'items.create', meta: { key: 'proof-two' }, context: {} }],
+	]]);
+});
+
+test('an import whose date fails rolls its identity back (246 A)', async () => {
+	tracker.on.select('"directus_user_emails"').response([
+		{ id: '7a0d2c34-5b1e-4f6a-9c8d-000000000001', user: 'user-ada' },
+	]);
+
+	tracker.on.update('directus_user_identities')
+		.simulateError('connection lost');
+
+	vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['proof-one']);
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', admin: true } as any,
+	}).createMany([{
+		user: 'user-ada',
+		kind: 'mail-link',
+		email: '7a0d2c34-5b1e-4f6a-9c8d-000000000001',
+		date_created: '2026-11-01T09:00:00.000Z',
+	}])).rejects.toThrow('connection lost');
+
+	expect(tracker.history.transactions.map(({ state }) => state))
+		.toStrictEqual(['rolled back']);
+
+	expect(fireNestedActionEvents).not.toHaveBeenCalled();
 });
 
 test.each([
