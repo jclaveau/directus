@@ -6,6 +6,9 @@ Feature: A mailed link proves its address by a mail-link identity
     identities finds an address (244 C). It holds who verified it and when.
   - An import states an address verified elsewhere by the same identity: an
     admin creates it, naming the address row in `email` (246 A).
+  - An exported account is imported, then imported again, with the same rows as
+    result: an unstored id is created with it, a row stored as sent is left
+    unwritten. An export masks a secret, and a mask is refused (247 C).
   - A `mail-link` identity logs in to nothing: its owner removes the address,
     never the proof alone.
   - Removing the last login that proves the primary address flags the oldest
@@ -321,6 +324,306 @@ Feature: A mailed link proves its address by a mail-link identity
       |   fields:                            |     emails:                          |
       |     - emails.id                      |       - id: <own-address>            |
       |     - identities.id                  |     identities: []                   |
+
+  Scenario: an exported account imported twice keeps the same rows (247 C)
+    Then these requests get these responses:
+      | request                            | response                                 |
+      | method: POST                       | code: 200                                |+
+      | path: /utils/import/directus_users |                                          |
+      | file:                              |                                          |
+      |   name: users.json                 |                                          |
+      |   content: >-                      |                                          |
+      |     [{                             |                                          |
+      |     "id": "<ada>",                 |                                          |
+      |     "first_name": "Ada",           |                                          |
+      |     "password": null,              |                                          |
+      |     "token": null,                 |                                          |
+      |     "tfa_secret": null,            |                                          |
+      |     "primary_email":               |                                          |
+      |     "ada-<run>@example.com",       |                                          |
+      |     "emails": [{                   |                                          |
+      |     "id": "<work>",                |                                          |
+      |     "address":                     |                                          |
+      |     "ada-<run>@example.com",       |                                          |
+      |     "primary": true,               |                                          |
+      |     "date_created":                |                                          |
+      |     "2024-03-01T10:00:00.000Z",    |                                          |
+      |     "identities": [{               |                                          |
+      |     "id": "<proof>",               |                                          |
+      |     "kind": "mail-link",           |                                          |
+      |     "value": "<work>",             |                                          |
+      |     "user_verified": null,         |                                          |
+      |     "date_created":                |                                          |
+      |     "2024-03-02T10:00:00.000Z"     |                                          |
+      |     }, {                           |                                          |
+      |     "id": "<google>",              |                                          |
+      |     "kind": "google",              |                                          |
+      |     "value": "g-<run>",            |                                          |
+      |     "user_verified": null,         |                                          |
+      |     "user_info": {"name": "Ada"},  |                                          |
+      |     "scope": "openid",             |                                          |
+      |     "date_created":                |                                          |
+      |     "2024-03-03T10:00:00.000Z"     |                                          |
+      |     }]                             |                                          |
+      |     }],                            |                                          |
+      |     "identities":                  |                                          |
+      |     ["<proof>", "<google>"]        |                                          |
+      |     }]                             |                                          |
+      | method: GET                        | code: 200                                |+
+      | path: /users                       | body:                                    |
+      | query:                             |   - first_name: Ada                      |
+      |   export: json                     |     password: null                       |
+      |   filter:                          |     token: null                          |
+      |     id:                            |     tfa_secret: null                     |
+      |       _eq: <ada>                   |     primary_email: ada-<run>@example.com |
+      |   fields:                          |     emails:                              |
+      |     - first_name                   |       - id: <work>                       |
+      |     - password                     |         address: ada-<run>@example.com   |
+      |     - token                        |         primary: true                    |
+      |     - tfa_secret                   |         date_created:                    |
+      |     - primary_email                |           "2024-03-01T10:00:00.000Z"     |
+      |     - emails.*                     |         identities:                      |
+      |     - emails.identities.*          |           - id: <proof>                  |
+      |     - identities                   |             kind: mail-link              |
+      |   deep:                            |             value: <work>                |
+      |     identities:                    |             user_verified: null          |
+      |       _sort: date_created          |             date_created:                |
+      |     emails:                        |               "2024-03-02T10:00:00.000Z" |
+      |       identities:                  |           - id: <google>                 |
+      |         _sort: date_created        |             kind: google                 |
+      |                                    |             value: g-<run>               |
+      |                                    |             user_verified: null          |
+      |                                    |             user_info:                   |
+      |                                    |               name: Ada                  |
+      |                                    |             scope: openid                |
+      |                                    |             date_created:                |
+      |                                    |               "2024-03-03T10:00:00.000Z" |
+      |                                    |     identities:                          |
+      |                                    |       - <proof>                          |
+      |                                    |       - <google>                         |
+      | method: POST                       | code: 200                                |+
+      | path: /utils/import/directus_users |                                          |
+      | file:                              |                                          |
+      |   name: users.json                 |                                          |
+      |   content: >-                      |                                          |
+      |     [{                             |                                          |
+      |     "id": "<ada>",                 |                                          |
+      |     "first_name": "Ada",           |                                          |
+      |     "password": null,              |                                          |
+      |     "token": null,                 |                                          |
+      |     "tfa_secret": null,            |                                          |
+      |     "primary_email":               |                                          |
+      |     "ada-<run>@example.com",       |                                          |
+      |     "emails": [{                   |                                          |
+      |     "id": "<work>",                |                                          |
+      |     "address":                     |                                          |
+      |     "ada-<run>@example.com",       |                                          |
+      |     "primary": true,               |                                          |
+      |     "date_created":                |                                          |
+      |     "2024-03-01T10:00:00.000Z",    |                                          |
+      |     "identities": [{               |                                          |
+      |     "id": "<proof>",               |                                          |
+      |     "kind": "mail-link",           |                                          |
+      |     "value": "<work>",             |                                          |
+      |     "user_verified": null,         |                                          |
+      |     "date_created":                |                                          |
+      |     "2024-03-02T10:00:00.000Z"     |                                          |
+      |     }, {                           |                                          |
+      |     "id": "<google>",              |                                          |
+      |     "kind": "google",              |                                          |
+      |     "value": "g-<run>",            |                                          |
+      |     "user_verified": null,         |                                          |
+      |     "user_info": {"name": "Ada"},  |                                          |
+      |     "scope": "openid",             |                                          |
+      |     "date_created":                |                                          |
+      |     "2024-03-03T10:00:00.000Z"     |                                          |
+      |     }]                             |                                          |
+      |     }],                            |                                          |
+      |     "identities":                  |                                          |
+      |     ["<proof>", "<google>"]        |                                          |
+      |     }]                             |                                          |
+      | method: GET                        | code: 200                                |+
+      | path: /users                       | body:                                    |
+      | query:                             |   - first_name: Ada                      |
+      |   export: json                     |     password: null                       |
+      |   filter:                          |     token: null                          |
+      |     id:                            |     tfa_secret: null                     |
+      |       _eq: <ada>                   |     primary_email: ada-<run>@example.com |
+      |   fields:                          |     emails:                              |
+      |     - first_name                   |       - id: <work>                       |
+      |     - password                     |         address: ada-<run>@example.com   |
+      |     - token                        |         primary: true                    |
+      |     - tfa_secret                   |         date_created:                    |
+      |     - primary_email                |           "2024-03-01T10:00:00.000Z"     |
+      |     - emails.*                     |         identities:                      |
+      |     - emails.identities.*          |           - id: <proof>                  |
+      |     - identities                   |             kind: mail-link              |
+      |   deep:                            |             value: <work>                |
+      |     identities:                    |             user_verified: null          |
+      |       _sort: date_created          |             date_created:                |
+      |     emails:                        |               "2024-03-02T10:00:00.000Z" |
+      |       identities:                  |           - id: <google>                 |
+      |         _sort: date_created        |             kind: google                 |
+      |                                    |             value: g-<run>               |
+      |                                    |             user_verified: null          |
+      |                                    |             user_info:                   |
+      |                                    |               name: Ada                  |
+      |                                    |             scope: openid                |
+      |                                    |             date_created:                |
+      |                                    |               "2024-03-03T10:00:00.000Z" |
+      |                                    |     identities:                          |
+      |                                    |       - <proof>                          |
+      |                                    |       - <google>                         |
+      | method: GET                        | code: 200                                |+
+      | path: /revisions                   | body:                                    |
+      | query:                             |   data:                                  |
+      |   filter:                          |     - activity:                          |
+      |     item:                          |         action: create                   |
+      |       _in:                         |     - activity:                          |
+      |         - <work>                   |         action: create                   |
+      |         - <proof>                  |     - activity:                          |
+      |         - <google>                 |         action: create                   |
+      |   fields:                          |                                          |
+      |     - activity.action              |                                          |
+
+  Scenario: rows keep their ids, sent again they change nothing (247 C)
+    Then these requests get these responses:
+      | request                                    | response                 |
+      | method: POST                               | code: 200                |+
+      | path: /users                               | body:                    |
+      | query:                                     |   data:                  |
+      |   fields: emails.identities.id             |     emails:              |
+      |   deep:                                    |       - identities:      |
+      |     emails:                                |           - id: <proof>  |
+      |       identities:                          |           - id: <google> |
+      |         _sort: -kind                       |                          |
+      | payload:                                   |                          |
+      |   id: <ada>                                |                          |
+      |   emails:                                  |                          |
+      |     - id: <work>                           |                          |
+      |       address: ada-<run>@example.com       |                          |
+      |       primary: true                        |                          |
+      |       date_created: "2024-03-01T10:00:00Z" |                          |
+      |       identities:                          |                          |
+      |         - id: <proof>                      |                          |
+      |           kind: mail-link                  |                          |
+      |           value: <work>                    |                          |
+      |         - id: <google>                     |                          |
+      |           kind: google                     |                          |
+      |           value: g-<run>                   |                          |
+      | method: PATCH                              | code: 200                |+
+      | path: /users/<ada>                         | body:                    |
+      | query:                                     |   data:                  |
+      |   fields: emails.identities.id             |     emails:              |
+      |   deep:                                    |       - identities:      |
+      |     emails:                                |           - id: <proof>  |
+      |       identities:                          |           - id: <google> |
+      |         _sort: -kind                       |                          |
+      | payload:                                   |                          |
+      |   emails:                                  |                          |
+      |     - id: <work>                           |                          |
+      |       address: ada-<run>@example.com       |                          |
+      |       primary: true                        |                          |
+      |       date_created: "2024-03-01T10:00:00Z" |                          |
+      |       identities:                          |                          |
+      |         - id: <proof>                      |                          |
+      |           kind: mail-link                  |                          |
+      |           value: <work>                    |                          |
+      |         - id: <google>                     |                          |
+      |           kind: google                     |                          |
+      |           value: g-<run>                   |                          |
+      | method: PATCH                              | code: 200                |+
+      | path: /users/<ada>                         | body:                    |
+      | query:                                     |   data:                  |
+      |   fields: emails.identities.id             |     emails:              |
+      |   deep:                                    |       - identities:      |
+      |     emails:                                |           - id: <proof>  |
+      |       identities:                          |           - id: <google> |
+      |         _sort: -kind                       |                          |
+      | payload:                                   |                          |
+      |   emails:                                  |                          |
+      |     - <work>                               |                          |
+      |   identities:                              |                          |
+      |     - <proof>                              |                          |
+      |     - <google>                             |                          |
+
+  Scenario: an import changes no stored row, takes no account's and no mask (247 C)
+    Given the rows of directus_users:
+      | id      |
+      | <own>   |
+      | <other> |
+    And the rows of directus_user_emails:
+      | id              | user    | address                 | primary |
+      | <own-address>   | <own>   | own-<run>@example.com   | true    |
+      | <other-address> | <other> | other-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id             | user    | kind   | value         | email           |
+      | <own-google>   | <own>   | google | g-own-<run>   | <own-address>   |
+      | <other-google> | <other> | google | g-other-<run> | <other-address> |
+    Then these requests get these responses:
+      | request                              | response                                |
+      | method: PATCH                        | code: 400                               |+
+      | path: /users/<own>                   | body:                                   |
+      | payload:                             |   errors:                               |
+      |   emails:                            |     - message: >-                       |
+      |     - id: <own-address>              |         Invalid payload. You can't      |
+      |       address: new-<run>@example.com |         change the "address" value      |
+      |                                      |         manually.                       |
+      | method: PATCH                        | code: 400                               |+
+      | path: /users/<own>                   | body:                                   |
+      | payload:                             |   errors:                               |
+      |   identities:                        |     - message: >-                       |
+      |     create:                          |         Invalid payload. You can't      |
+      |       - id: <own-google>             |         change the "value" value        |
+      |         kind: google                 |         manually.                       |
+      |         value: other-<run>           |                                         |
+      | method: PATCH                        | code: 403                               |+
+      | path: /users/<own>                   | body:                                   |
+      | payload:                             |   errors:                               |
+      |   identities:                        |     - message: >-                       |
+      |     create:                          |         The identity "<other-google>"   |
+      |       - id: <other-google>           |         isn't one of the account's      |
+      |         kind: google                 |                                         |
+      |         value: g-other-<run>         |                                         |
+      | method: POST                         | code: 403                               |+
+      | path: /users                         | body:                                   |
+      | payload:                             |   errors:                               |
+      |   emails:                            |     - message: >-                       |
+      |     - id: <own-address>              |         The address "<own-address>"     |
+      |       address: own-<run>@example.com |         isn't one of the account's      |
+      | method: PATCH                        | code: 400                               |+
+      | path: /users/<own>                   | body:                                   |
+      | payload:                             |   errors:                               |
+      |   password: "**********"             |     - message: >-                       |
+      |                                      |         Invalid payload.                |
+      |                                      |         "password" holds the mask of a  |
+      |                                      |         secret, not its value:          |
+      |                                      |         leave it out.                   |
+      | method: PATCH                        | code: 400                               |+
+      | path: /users/<own>                   | body:                                   |
+      | payload:                             |   errors:                               |
+      |   token: "**********"                |     - message: >-                       |
+      |                                      |         Invalid payload.                |
+      |                                      |         "token" holds the mask of a     |
+      |                                      |         secret, not its value:          |
+      |                                      |         leave it out.                   |
+      | method: PATCH                        | code: 400                               |+
+      | path: /users/<own>                   | body:                                   |
+      | payload:                             |   errors:                               |
+      |   identities:                        |     - message: >-                       |
+      |     update:                          |         Invalid payload.                |
+      |       - id: <own-google>             |         "auth_data" holds the mask of a |
+      |         auth_data: "**********"      |         secret, not its value:          |
+      |                                      |         leave it out.                   |
+      | method: GET                          | code: 200                               |+
+      | path: /users/<own>                   | body:                                   |
+      | query:                               |   data:                                 |
+      |   fields:                            |     password: null                      |
+      |     - password                       |     token: null                         |
+      |     - token                          |     emails:                             |
+      |     - emails.address                 |       - address: own-<run>@example.com  |
+      |     - identities.value               |     identities:                         |
+      |                                      |       - value: g-own-<run>              |
 
   Scenario: a user removes the address a mail-link identity proves, never the proof
     Given the rows of directus_users:

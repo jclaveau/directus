@@ -54,6 +54,8 @@ const schema = new SchemaBuilder()
 		c.field('user').uuid();
 		c.field('address').string();
 		c.field('primary').boolean();
+		c.field('date_created').timestamp();
+		c.field('identities').o2m('directus_user_identities', 'email');
 	})
 	.collection('directus_user_identities', (c) => {
 		c.field('id').uuid()
@@ -1429,5 +1431,86 @@ describe('the addresses a delete keeps', () => {
 			to_user: null,
 			date: new Date('2026-12-03T10:00:00.000Z'),
 		}]]]);
+	});
+});
+
+describe('an admin imports the addresses it exported (247 C)', () => {
+	test.each([
+		[['1d000000-0000-4000-8000-000000000001'], {}],
+		[
+			[
+				'1d000000-0000-4000-8000-000000000001',
+				'1d000000-0000-4000-8000-000000000002',
+			],
+			{ identities: ['1d000000-0000-4000-8000-000000000001'] },
+		],
+	])('proved by %j, the update writes %j', async (provingIds, writtenData) => {
+		tracker.on.select('"directus_user_emails"').response([{
+			id: 'e0000000-0000-4000-8000-000000000001',
+			user: 'ada00000-0000-4000-8000-000000000000',
+			address: 'ada@x.io',
+			primary: true,
+			date_created: new Date('2026-01-01T00:00:00.000Z'),
+		}]);
+
+		tracker.on.select('"directus_user_identities"').response(
+			provingIds.map((id) => {
+				return { id, email: 'e0000000-0000-4000-8000-000000000001' };
+			}),
+		);
+
+		const superUpdateGroups = vi.spyOn(ItemsService.prototype, 'updateGroups')
+			.mockResolvedValue([]);
+
+		await new UserEmailsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-admin', admin: true } as any,
+		}).updateGroups([{
+			keys: ['e0000000-0000-4000-8000-000000000001'],
+			data: {
+				user: 'ada00000-0000-4000-8000-000000000000',
+				address: 'ada@x.io',
+				primary: true,
+				date_created: '2026-01-01T00:00:00.000Z',
+				identities: ['1d000000-0000-4000-8000-000000000001'],
+			} as any,
+		}]);
+
+		expect(superUpdateGroups.mock.calls[0]![0]).toStrictEqual([{
+			keys: ['e0000000-0000-4000-8000-000000000001'],
+			data: writtenData,
+		}]);
+	});
+
+	test('a created address keeps its date', async () => {
+		tracker.on.select('"directus_user_emails"').response([]);
+		tracker.on.update('directus_user_emails').response(1);
+
+		vi.spyOn(ItemsService.prototype, 'createMany')
+			.mockResolvedValue(['e0000000-0000-4000-8000-000000000001']);
+
+		await new UserEmailsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-admin', admin: true } as any,
+		}).createMany([{
+			user: 'ada00000-0000-4000-8000-000000000000',
+			address: 'ada@x.io',
+			primary: true,
+			date_created: '2026-01-01T00:00:00.000Z',
+		}]);
+
+		expect(tracker.history.update).toMatchObject([{
+			sql: 'update "directus_user_emails" set "date_created" = $1'
+				+ ' where "id" = $2',
+			bindings: [
+				'2026-01-01T00:00:00.000Z',
+				'e0000000-0000-4000-8000-000000000001',
+			],
+		}]);
+
+		expect(tracker.history.transactions.map(({ state }) => state))
+			.toStrictEqual(['committed']);
 	});
 });

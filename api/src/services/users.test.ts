@@ -156,6 +156,8 @@ const schema = new SchemaBuilder()
 		c.field('user').uuid();
 		c.field('kind').string();
 		c.field('value').string();
+		c.field('email').uuid();
+		c.field('user_verified').uuid();
 		c.field('date_created').timestamp();
 		c.field('auth_data').json();
 	})
@@ -534,23 +536,12 @@ describe('Integration Tests', () => {
 
 			it.each([
 				[
-					{ identities: [{ kind: 'github', value: '12345', scope: 'openid' }] },
-					'A new identity takes "kind" and "value" only, a "mail-link" one'
-					+ ' "email", "user_verified" and "date_created" too',
+					{ identities: [{ kind: 'github', value: '1', verified: true }] },
+					'A new identity takes no "verified"',
 				],
 				[
-					{ identities: [{ kind: 'github', value: '1', email: 'email-4' }] },
-					'A new identity takes "kind" and "value" only, a "mail-link" one'
-					+ ' "email", "user_verified" and "date_created" too',
-				],
-				[
-					{ identities: [{ kind: 'mail-link', user: 'user-eve' }] },
-					'A new identity takes "kind" and "value" only, a "mail-link" one'
-					+ ' "email", "user_verified" and "date_created" too',
-				],
-				[
-					{ emails: [{ address: 'ann@example.com', user: 'user-eve' }] },
-					'A new address takes "address" and "primary" only',
+					{ emails: [{ address: 'ann@example.com', scope: 'openid' }] },
+					'A new address takes no "scope"',
 				],
 			])('refuses an unknown key on a created row, as %j (28 A)', async (
 				userPayload,
@@ -1174,19 +1165,18 @@ describe('Integration Tests', () => {
 				[
 					{
 						identities: {
-							create: [{ kind: 'github', value: '12345', user: 'user-id-63' }],
+							create: [{ kind: 'github', value: '12345', verified: true }],
 						},
 					},
-					'A new identity takes "kind" and "value" only, a "mail-link" one'
-					+ ' "email", "user_verified" and "date_created" too',
+					'A new identity takes no "verified"',
 				],
 				[
 					{
 						emails: {
-							create: [{ address: 'ann@example.com', user: 'user-id-63' }],
+							create: [{ address: 'ann@example.com', scope: 'openid' }],
 						},
 					},
-					'A new address takes "address" and "primary" only',
+					'A new address takes no "scope"',
 				],
 			])('refuses a nested create with an unknown key, as %j (28 A)', async (
 				userPayload,

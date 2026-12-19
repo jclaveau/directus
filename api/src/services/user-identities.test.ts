@@ -3,6 +3,7 @@ import {
 	ReauthenticationRequiredError,
 } from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
+import type { MutationOptions } from '@directus/types';
 import { oneLine } from '@directus/utils';
 import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
@@ -61,6 +62,8 @@ const schema = new SchemaBuilder()
 		c.field('kind').string();
 		c.field('value').string();
 		c.field('email').uuid();
+		c.field('date_created').timestamp();
+		c.field('scope').text();
 	})
 	.build();
 
@@ -993,4 +996,122 @@ test('an identity deleted flushes the response cache', async () => {
 
 	expect(vi.mocked(flushResponseCacheAfterCommit).mock.calls)
 		.toStrictEqual([[db, null, { emitEvents: false }]]);
+});
+
+test('an admin\'s import of a login identity keeps its date (247 C)', async () => {
+	tracker.on.select('"directus_user_emails"').response([
+		{ id: '7a0d2c34-5b1e-4f6a-9c8d-000000000001', user: 'user-ada' },
+	]);
+
+	tracker.on.update('directus_user_identities').response(1);
+
+	vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['google-ada']);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', admin: true } as any,
+	}).createMany([{
+		user: 'user-ada',
+		kind: 'google',
+		value: 'g-1',
+		email: '7a0d2c34-5b1e-4f6a-9c8d-000000000001',
+		date_created: '2026-11-01T09:00:00.000Z',
+	}]);
+
+	expect(tracker.history.update).toMatchObject([{
+		sql: 'update "directus_user_identities" set "date_created" = $1'
+			+ ' where "id" = $2',
+		bindings: ['2026-11-01T09:00:00.000Z', 'google-ada'],
+	}]);
+});
+
+test(oneLine`
+	a login identity naming another account's address is refused (247 C)
+`, async () => {
+	tracker.on.select('"directus_user_emails"').response([
+		{ id: '7a0d2c34-5b1e-4f6a-9c8d-000000000001', user: 'user-bob' },
+	]);
+
+	vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue(['google-ada']);
+
+	const opts: MutationOptions = {};
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', admin: true } as any,
+	}).createMany([{
+		user: 'user-ada',
+		kind: 'google',
+		value: 'g-1',
+		email: '7a0d2c34-5b1e-4f6a-9c8d-000000000001',
+	}], opts);
+
+	expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
+		reason: 'The address "7a0d2c34-5b1e-4f6a-9c8d-000000000001" isn\'t one of'
+			+ ' the account\'s',
+	}));
+});
+
+test('an identity stored as sent is left unwritten (247 C)', async () => {
+	tracker.on.select('"directus_user_identities"').response([{
+		id: '1d000000-0000-4000-8000-000000000001',
+		user: 'user-ada',
+		kind: 'google',
+		value: 'g-1',
+		scope: 'openid',
+	}]);
+
+	const superUpdateGroups = vi.spyOn(ItemsService.prototype, 'updateGroups')
+		.mockResolvedValue([]);
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', admin: true } as any,
+	}).updateGroups([{
+		keys: ['1d000000-0000-4000-8000-000000000001'],
+		data: { kind: 'google', value: 'g-1', scope: 'openid' },
+	}]);
+
+	expect(superUpdateGroups.mock.calls).toStrictEqual([[
+		[{ keys: ['1d000000-0000-4000-8000-000000000001'], data: {} }],
+		{},
+	]]);
+
+	expect(flushResponseCacheAfterCommit).not.toHaveBeenCalled();
+});
+
+test('a masked auth_data is stored by no writer (247 C)', async () => {
+	vi.spyOn(ItemsService.prototype, 'createMany').mockResolvedValue(['google']);
+	vi.spyOn(ItemsService.prototype, 'updateGroups').mockResolvedValue(['google']);
+
+	const createOpts: MutationOptions = {};
+	const updateOpts: MutationOptions = {};
+	const identitiesService = new UserIdentitiesService({ knex: db, schema });
+
+	await identitiesService.createMany([{
+		user: 'user-ada',
+		kind: 'google',
+		value: 'g-1',
+		auth_data: '**********' as any,
+	}], createOpts);
+
+	await identitiesService.updateGroups([{
+		keys: ['google'],
+		data: { auth_data: '**********' as any },
+	}], updateOpts);
+
+	const maskRefusal = new InvalidPayloadError({
+		reason: '"auth_data" holds the mask of a secret, not its value:'
+			+ ' leave it out',
+	});
+
+	expect(createOpts.preMutationError).toStrictEqual(maskRefusal);
+
+	expect(updateOpts.preMutationErrorsByKey)
+		.toStrictEqual(new Map([['google', maskRefusal]]));
 });

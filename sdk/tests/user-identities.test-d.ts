@@ -76,4 +76,26 @@ describe('a user reads its addresses through emails', () => {
 		// @ts-expect-error the proof is the identity's, no address holds it
 		assertType<DirectusUserEmail<any>['verified']>(true);
 	});
+
+	test('an export is sent back, its computed fields with it (247 C)', () => {
+		assertType<DirectusUserPayload<any>>({
+			id: '0bc7b36a-9ba9-4ce0-83f0-0a526f354e07',
+			primary_email: 'ada@example.com',
+			primary_identifier: 'ada@example.com',
+			emails: [
+				{
+					id: '7a0d2c34-5b1e-4f6a-9c8d-1e2f3a4b5c6d',
+					address: 'ada@example.com',
+					identities: [
+						{
+							id: '4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11',
+							kind: 'google',
+							value: '8812',
+						},
+					],
+				},
+			],
+			identities: ['4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11'],
+		});
+	});
 });
