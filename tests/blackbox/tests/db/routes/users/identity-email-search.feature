@@ -37,9 +37,9 @@ Feature: A users search matches the address of their emails
       | id         | user  | address          | primary |
       | <ada-mail> | <ada> | ada-<run>@x.test | true    |
     And a user whose token is <reader-token> may read:
-      | collection           | fields           | permissions |
-      | directus_users       | '*'              | {}          |
-      | directus_user_emails | primary,verified | {}          |
+      | collection           | fields  | permissions |
+      | directus_users       | '*'     | {}          |
+      | directus_user_emails | primary | {}          |
     Then these requests get these responses:
       | request                    | response    |
       | as: <reader-token>         | code: 200   |+
@@ -55,13 +55,16 @@ Feature: A users search matches the address of their emails
       | <ada> |
       | <bob> |
     And the rows of directus_user_emails:
-      | id         | user  | address          | primary | verified |
-      | <ada-mail> | <ada> | ada-<run>@x.test | true    | true     |
-      | <bob-mail> | <bob> | bob-<run>@x.test | true    | false    |
+      | id         | user  | address          | primary |
+      | <ada-mail> | <ada> | ada-<run>@x.test | true    |
+      | <bob-mail> | <bob> | bob-<run>@x.test | true    |
+    And the rows of directus_user_identities:
+      | id          | user  | kind      | value      | email      |
+      | <ada-proof> | <ada> | mail-link | <ada-mail> | <ada-mail> |
     And a user whose token is <reader-token> may read:
-      | collection           | fields | permissions           |
-      | directus_users       | '*'    | {}                    |
-      | directus_user_emails | '*'    | verified: {_eq: true} |
+      | collection           | fields | permissions                                 |
+      | directus_users       | '*'    | {}                                          |
+      | directus_user_emails | '*'    | identities: {_some: {kind: {_nnull: true}}} |
     Then these requests get these responses:
       | request                    | response        |
       | as: <reader-token>         | code: 200       |+

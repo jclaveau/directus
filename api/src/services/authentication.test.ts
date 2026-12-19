@@ -272,12 +272,16 @@ describe('a login whose account is gone', () => {
 
 		expect(state.provider.getLoginAccount.mock.calls).toStrictEqual([[
 			{ password: 'nope' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', linkUserId: null, ip: null },
 		]]);
 	});
 
 	it('asks the provider for a register account, never a link', async () => {
-		const service = new AuthenticationService({ knex: db, schema });
+		const service = new AuthenticationService({
+			knex: db,
+			schema,
+			accountability: { ip: '203.0.113.7' } as any,
+		});
 
 		await expect(service.login(
 			'email',
@@ -287,7 +291,7 @@ describe('a login whose account is gone', () => {
 
 		expect(state.provider.getLoginAccount.mock.calls).toStrictEqual([[
 			{ password: 'nope' },
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', linkUserId: null, ip: '203.0.113.7' },
 		]]);
 	});
 });
@@ -403,6 +407,28 @@ describe('a login opening its session', () => {
 		expect(tracker.history.insert).toStrictEqual([]);
 	});
 
+	it('refuses a mail-link identity, which logs in to nothing', async () => {
+		state.provider.identityKind = 'mail-link';
+
+		state.provider.getLoginAccount.mockResolvedValueOnce({
+			userId: 'u-1',
+			identity: {
+				id: 'identity-9',
+				kind: 'mail-link',
+				value: 'ada@example.com',
+			},
+		});
+
+		state.provider.login.mockResolvedValueOnce(undefined as never);
+		const service = new AuthenticationService({ knex: db, schema });
+
+		await expect(service.login('mail-link', { code: 'code-1' }))
+			.rejects.toStrictEqual(new InvalidCredentialsError());
+
+		expect(state.provider.login).not.toHaveBeenCalled();
+		expect(tracker.history.insert).toStrictEqual([]);
+	});
+
 	it('throws the refusal of the provider finding no account', async () => {
 		state.provider.getLoginAccount
 			.mockRejectedValueOnce(new InvalidCredentialsError());
@@ -477,6 +503,7 @@ describe('a refresh calling the provider of the session identity', () => {
 				value: '4242',
 				date_created: '2026-11-29T10:00:00.000Z',
 				email: 'email-ada',
+				user_verified: null,
 				auth_data: '{"refreshToken":"refresh-1"}',
 				user_info: { login: 'ada' },
 				scope: 'read:user',

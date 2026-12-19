@@ -53,8 +53,8 @@ test('init gives the first admin its address, primary and unverified', async () 
 
 	expect(addressInsert.sql).toBe(
 		'insert into "directus_user_emails" '
-		+ '("address", "date_created", "id", "primary", "user", "verified") '
-		+ 'values (?, ?, ?, ?, ?, ?)',
+		+ '("address", "date_created", "id", "primary", "user") '
+		+ 'values (?, ?, ?, ?, ?)',
 	);
 
 	expect(addressInsert.bindings).toStrictEqual([
@@ -63,7 +63,6 @@ test('init gives the first admin its address, primary and unverified', async () 
 		expect.any(String),
 		true,
 		expect.any(String),
-		false,
 	]);
 
 	expect(exitSpy).toHaveBeenCalledExactlyOnceWith(0);

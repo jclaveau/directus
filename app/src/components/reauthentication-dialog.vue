@@ -4,6 +4,7 @@ import { translateAPIError } from '@/lang';
 import { useServerStore } from '@/stores/server';
 import { describeApiError } from '@/utils/api-error';
 import { getRootPath } from '@/utils/get-root-path';
+import { MAIL_LINK_IDENTITY_KIND } from '@/utils/mail-link-identity';
 import {
 	REAUTHENTICATION_CHANNEL,
 	pendingProof,
@@ -63,8 +64,10 @@ watch(proofAsked, async (askedNow) => {
 			params: { fields: ['identities.kind', 'password', 'primary_email'] },
 		});
 
+		// 14 A: a mail-link identity is no login to prove the account by
 		identityKinds.value = response.data.data.identities
-			.map(({ kind }: { kind: string }) => kind);
+			.map(({ kind }: { kind: string }) => kind)
+			.filter((kind: string) => kind !== MAIL_LINK_IDENTITY_KIND);
 
 		passwordMissing.value = response.data.data.password === null;
 		primaryAddress.value = response.data.data.primary_email ?? null;

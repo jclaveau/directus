@@ -117,21 +117,18 @@ beforeEach(() => {
 						id: 'work-email',
 						address: 'ada@example.com',
 						primary: false,
-						verified: true,
 						date_created: '2026-01-01T00:00:00.000Z',
 					},
 					{
 						id: 'home-email',
 						address: 'ada@proton.me',
 						primary: false,
-						verified: true,
 						date_created: '2026-02-01T00:00:00.000Z',
 					},
 					{
 						id: 'typed-email',
 						address: 'ada@gmail.com',
 						primary: false,
-						verified: false,
 						date_created: '2026-03-01T00:00:00.000Z',
 					},
 				],
@@ -142,6 +139,13 @@ beforeEach(() => {
 						value: null,
 						email: 'work-email',
 						date_created: '2026-01-01T00:00:00.000Z',
+					},
+					{
+						id: 'home-proof',
+						kind: 'mail-link',
+						value: 'home-email',
+						email: 'home-email',
+						date_created: '2026-02-01T00:00:00.000Z',
 					},
 					{
 						id: 'ldap-identity',
@@ -166,7 +170,6 @@ describe('the email list', () => {
 					'emails.id',
 					'emails.address',
 					'emails.primary',
-					'emails.verified',
 					'emails.date_created',
 					'identities.id',
 					'identities.kind',
@@ -191,6 +194,7 @@ describe('the email list', () => {
 		expect(workEmail.find('.value.hidden').text()).toBe('Hidden');
 
 		expect(homeEmail.find('.primary').exists()).toBe(false);
+		expect(homeEmail.find('.verified').exists()).toBe(true);
 		expect(homeEmail.find('.identity').exists()).toBe(false);
 		expect(typedEmail.find('.verified').exists()).toBe(false);
 	});
@@ -213,14 +217,12 @@ describe('the email list', () => {
 							id: 'work-email',
 							address: 'ada@example.com',
 							primary: false,
-							verified: true,
 							date_created: '2026-01-01T00:00:00.000Z',
 						},
 						{
 							id: 'home-email',
 							address: 'ada@proton.me',
 							primary: true,
-							verified: true,
 							date_created: '2026-02-01T00:00:00.000Z',
 						},
 					],

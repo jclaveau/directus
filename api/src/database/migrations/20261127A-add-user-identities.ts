@@ -8,6 +8,9 @@ const IDENTITIES_TABLE = 'directus_user_identities';
 const AUTH_EVENTS_TABLE = 'directus_auth_events';
 const ADDRESS_INDEX_NAME = 'directus_user_emails_address_unique';
 const PRIMARY_INDEX_NAME = 'directus_user_emails_user_primary_unique';
+
+/** A migration keeps its own copy: the api's constant may change */
+const MAIL_LINK_IDENTITY_KIND = 'mail-link';
 const IDENTITY_INDEX_NAME = 'directus_user_identities_kind_value_unique';
 const UPSTREAM_DEFAULT_PROVIDER = 'default';
 const PASSWORD_PROTOCOLS = ['password', 'local'];
@@ -33,7 +36,6 @@ type EmailRow = {
 	id: string;
 	user: string;
 	address: string;
-	verified: boolean;
 	primary: boolean;
 	date_created: Date;
 };
@@ -122,8 +124,10 @@ export async function down(knex: Knex): Promise<void> {
 		.select('*')
 		.orderBy('user');
 
+	// A mail-link identity proved an address upstream never verified: dropped
 	const identityRows: IdentityRow[] = await knex(IDENTITIES_TABLE)
 		.select('*')
+		.whereNot('kind', MAIL_LINK_IDENTITY_KIND)
 		.orderBy('user');
 
 	refuseUnrevertibleUsers(emailRows, identityRows);
@@ -170,23 +174,12 @@ async function createAccountTables(knex: Knex): Promise<void> {
 
 		table.string('address', 255).notNullable();
 
-		table.boolean('verified').notNullable()
-			.defaultTo(false);
-
 		table.boolean('primary').notNullable()
 			.defaultTo(false);
 
 		table.timestamp('date_created', { useTz: true })
 			.notNullable()
 			.defaultTo(knex.fn.now());
-
-		// 91 A': who verified an address, null for the api's own flows
-		table.timestamp('date_verified', { useTz: true });
-
-		table.uuid('user_verified')
-			.references('id')
-			.inTable('directus_users')
-			.onDelete('SET NULL');
 	});
 
 	// TODO(#610): MariaDB has no expression index: this throws there, and its
@@ -221,12 +214,18 @@ async function createAccountTables(knex: Knex): Promise<void> {
 		table.uuid('email')
 			.references('id')
 			.inTable(EMAILS_TABLE)
-			.onDelete('SET NULL')
+			.onDelete('CASCADE')
 			.index();
 
 		table.timestamp('date_created', { useTz: true })
 			.notNullable()
 			.defaultTo(knex.fn.now());
+
+		// 91 A': the admin who verified an address, null for the api's own flows
+		table.uuid('user_verified')
+			.references('id')
+			.inTable('directus_users')
+			.onDelete('SET NULL');
 
 		table.json('auth_data');
 		table.jsonb('user_info');
@@ -248,6 +247,10 @@ async function createAccountTables(knex: Knex): Promise<void> {
 
 		table.uuid('from_user').index();
 		table.uuid('to_user').index();
+
+		// 302 B: who made the request, the owner or an admin, and from where
+		table.uuid('user_created');
+		table.string('ip', 50);
 
 		table.timestamp('date', { useTz: true })
 			.notNullable()
@@ -732,7 +735,6 @@ function toAccountRows(
 				id: randomUUID(),
 				user: legacyRow.id,
 				address: legacyRow.email,
-				verified: false,
 				primary: true,
 				date_created: migratedAt,
 			}
@@ -757,7 +759,8 @@ function toAccountRows(
 				user: legacyRow.id,
 				kind: ssoProvider,
 				value: ssoValue,
-				email: emailRow?.id ?? null,
+				// Point 1: an identity pointing at it would verify the address
+				email: null,
 				date_created: migratedAt,
 				auth_data: legacyRow.auth_data ?? null,
 			});

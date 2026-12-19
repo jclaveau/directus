@@ -5,6 +5,7 @@ import { useServerStore } from '@/stores/server';
 import { useUserStore } from '@/stores/user';
 import { readApiError } from '@/utils/api-error';
 import { getRootPath } from '@/utils/get-root-path';
+import { MAIL_LINK_IDENTITY_KIND } from '@/utils/mail-link-identity';
 import { needsEmail } from '@/utils/needs-email';
 import { notify } from '@/utils/notify';
 import { requestReauthentication } from '@/utils/reauthentication';
@@ -22,7 +23,7 @@ import UserIdentityRow from './user-identity-row.vue';
 
 type ShownEmail = Pick<
 	UserEmail,
-	'id' | 'address' | 'primary' | 'verified' | 'date_created'
+	'id' | 'address' | 'primary' | 'date_created'
 >;
 
 type ShownIdentity = Pick<
@@ -63,12 +64,22 @@ const savingIdentity = ref(false);
 
 const primaryAddress = computed(() => findPrimaryEmail(userEmails.value));
 
-/** Each address with the logins it came from */
+// f: a mail-link identity proves an address, it is no login to list or remove
+const loginIdentities = computed(() => {
+	return userIdentities.value.filter(({ kind }) => {
+		return kind !== MAIL_LINK_IDENTITY_KIND;
+	});
+});
+
+/** Each address with the logins it came from, verified while one proves it */
 const emailRows = computed(() => {
 	return userEmails.value.map((userEmail) => {
 		return {
 			...userEmail,
-			identities: userIdentities.value.filter(({ email }) => {
+			verified: userIdentities.value.some(({ email }) => {
+				return email === userEmail.id;
+			}),
+			identities: loginIdentities.value.filter(({ email }) => {
 				return email === userEmail.id;
 			}),
 		};
@@ -77,12 +88,12 @@ const emailRows = computed(() => {
 
 // 168.1 A: a login whose provider sent no address
 const addresslessIdentities = computed(() => {
-	return userIdentities.value.filter(({ email }) => email === null);
+	return loginIdentities.value.filter(({ email }) => email === null);
 });
 
 // An account keeps one way to log in
 const hasRemovableIdentity = computed(() => {
-	return userIdentities.value.length > 1 || userEmails.value.length > 0;
+	return loginIdentities.value.length > 1 || userEmails.value.length > 0;
 });
 
 const addressMissing = computed(() => needsEmail(userStore.currentUser));
@@ -111,7 +122,7 @@ const addressStillUnverified = computed(() => {
 		return null;
 	}
 
-	const verifyingEmail = userEmails.value.find(({ address }) => {
+	const verifyingEmail = emailRows.value.find(({ address }) => {
 		return address === verifyingAddress.value;
 	});
 
@@ -212,7 +223,6 @@ async function fetchIdentities() {
 					'emails.id',
 					'emails.address',
 					'emails.primary',
-					'emails.verified',
 					'emails.date_created',
 					'identities.id',
 					'identities.kind',

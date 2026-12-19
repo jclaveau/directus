@@ -35,6 +35,12 @@ fields:
       - date-created
     interface: datetime
     readonly: true
+  - field: user_verified
+    width: half
+    special:
+      - m2o
+    display: user
+    readonly: true
   - field: auth_data
     special:
       - conceal

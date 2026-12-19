@@ -10,6 +10,7 @@ export type DirectusAuthEvent<Schema = any> = MergeCoreCollection<
 		id: number;
 		event:
 			| 'address_register'
+			| 'address_add'
 			| 'address_claim'
 			| 'address_take_back'
 			| 'address_remove'
@@ -19,6 +20,9 @@ export type DirectusAuthEvent<Schema = any> = MergeCoreCollection<
 		from_user: string | null;
 		/** The account the address or the identity came to */
 		to_user: string | null;
+		/** Who made the request: the account's owner, or an admin */
+		user_created: string | null;
+		ip: string | null;
 		date: 'datetime';
 	}
 >;

@@ -123,10 +123,13 @@ describe('notification emails', () => {
 		expect(tracker.history.select).toMatchObject([{
 			sql: oneLine`
 				select "address" from "directus_user_emails"
-				where "user" = ? and "verified" = ?
+				where "user" = ? and exists (select 1
+				from "directus_user_identities"
+				where "directus_user_identities"."email"
+				= "directus_user_emails"."id")
 				order by "primary" desc, "date_created" asc, "id" asc limit ?
 			`,
-			bindings: ['user-a', true, 1],
+			bindings: ['user-a', 1],
 		}]);
 
 		expect(vi.mocked(MailService.prototype.send).mock.calls).toEqual([[{

@@ -37,6 +37,7 @@ import { transaction } from '../utils/transaction.js';
 import { withMeta } from '../utils/read-meta.js';
 import { stall } from '../utils/stall.js';
 import { AddressOnOtherAccountError } from '../auth/utils/address-errors.js';
+import { writeProvenAddress } from '../auth/utils/proven-addresses.js';
 import {
 	ItemsService,
 	MailService,
@@ -98,6 +99,8 @@ vi.mock('../permissions/modules/validate-remaining-admin/validate-remaining-admi
 
 vi.mock('../permissions/modules/validate-access/validate-access.js');
 
+vi.mock('../auth/utils/proven-addresses.js');
+
 vi.mock('../cache.js', async (importOriginal) => {
 	return {
 		...await importOriginal<typeof import('../cache.js')>(),
@@ -153,6 +156,8 @@ const schema = new SchemaBuilder()
 		c.field('user').uuid();
 		c.field('kind').string();
 		c.field('value').string();
+		c.field('email').uuid();
+		c.field('user_verified').uuid();
 		c.field('date_created').timestamp();
 		c.field('auth_data').json();
 	})
@@ -163,7 +168,6 @@ const schema = new SchemaBuilder()
 		c.field('user').uuid();
 		c.field('address').string();
 		c.field('primary').boolean();
-		c.field('verified').boolean();
 		c.field('date_created').timestamp();
 	})
 	.collection('directus_auth_events', (c) => {
@@ -507,8 +511,7 @@ describe('Integration Tests', () => {
 				);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'A new address takes "address", "primary", "verified",'
-						+ ' "date_verified" and "user_verified" only',
+					reason: 'A new account can\'t name the address "email-id-4" by its id',
 				}));
 			});
 
@@ -526,19 +529,33 @@ describe('Integration Tests', () => {
 				);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'A new identity takes "kind" and "value" only',
+					reason: 'A new account can\'t name the identity "identity-id-4" by its'
+						+ ' id',
 				}));
+			});
+
+			it('creates a nested row whose id is null', async () => {
+				const opts: MutationOptions = {};
+
+				await service.createMany(
+					[{
+						emails: [{ id: null, address: 'ada@example.com' }],
+						identities: [{ id: null, kind: 'github', value: '12345' }],
+					}],
+					opts,
+				);
+
+				expect(opts.preMutationError).toBe(undefined);
 			});
 
 			it.each([
 				[
-					{ identities: [{ kind: 'github', value: '12345', scope: 'openid' }] },
-					'A new identity takes "kind" and "value" only',
+					{ identities: [{ kind: 'github', value: '1', verified: true }] },
+					'A new identity takes no "verified"',
 				],
 				[
-					{ emails: [{ address: 'ann@example.com', user: 'user-eve' }] },
-					'A new address takes "address", "primary", "verified",'
-					+ ' "date_verified" and "user_verified" only',
+					{ emails: [{ address: 'ann@example.com', scope: 'openid' }] },
+					'A new address takes no "scope"',
 				],
 			])('refuses an unknown key on a created row, as %j (28 A)', async (
 				userPayload,
@@ -556,10 +573,13 @@ describe('Integration Tests', () => {
 					.toStrictEqual(new InvalidPayloadError({ reason: refusalReason }));
 			});
 
-			it(oneLine`
-				lets an admin create an address verified on a date, by a user
-				(91 A')
-			`, async () => {
+			it.each([
+				{ verified: true },
+				{ date_verified: '2026-11-02T09:00:00.000Z' },
+				{ user_verified: 'user-admin' },
+			])('refuses an admin\'s address sending %j (246 A)', async (
+				verificationKeys,
+			) => {
 				const opts: MutationOptions = {};
 
 				await new UsersService({
@@ -567,15 +587,38 @@ describe('Integration Tests', () => {
 					schema,
 					accountability: { admin: true } as Accountability,
 				}).createMany([{
-					emails: [{
-						address: 'ann@example.com',
-						verified: true,
-						date_verified: '2026-11-02T09:00:00.000Z',
-						user_verified: 'user-admin',
-					}],
+					emails: [{ address: 'ann@example.com', ...verificationKeys }],
 				}], opts);
 
-				expect(opts.preMutationError).toBe(undefined);
+				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
+					reason: 'An identity verifies an address: send its "mail-link"'
+						+ ' identity instead',
+				}));
+			});
+
+			it(oneLine`
+				lets an admin add the mail-link identity of an address, verified on
+				a date, by a user (246 A)
+			`, async () => {
+				const opts: MutationOptions = {};
+
+				await new UsersService({
+					knex: db,
+					schema,
+					accountability: { admin: true } as Accountability,
+				}).updateMany(['user-id-62'], {
+					identities: {
+						create: [{
+							kind: 'mail-link',
+							value: 'email-id-4',
+							email: 'email-id-4',
+							user_verified: 'user-admin',
+							date_created: '2026-11-02T09:00:00.000Z',
+						}],
+					},
+				}, opts);
+
+				expect(opts.preMutationErrorsByKey).toBe(undefined);
 			});
 
 			it.each([
@@ -1136,19 +1179,18 @@ describe('Integration Tests', () => {
 				[
 					{
 						identities: {
-							create: [{ kind: 'github', value: '12345', user: 'user-id-63' }],
+							create: [{ kind: 'github', value: '12345', verified: true }],
 						},
 					},
-					'A new identity takes "kind" and "value" only',
+					'A new identity takes no "verified"',
 				],
 				[
 					{
 						emails: {
-							create: [{ address: 'ann@example.com', user: 'user-id-63' }],
+							create: [{ address: 'ann@example.com', scope: 'openid' }],
 						},
 					},
-					'A new address takes "address", "primary", "verified",'
-					+ ' "date_verified" and "user_verified" only',
+					'A new address takes no "scope"',
 				],
 			])('refuses a nested create with an unknown key, as %j (28 A)', async (
 				userPayload,
@@ -1909,7 +1951,7 @@ describe('Integration Tests', () => {
 					.mockResolvedValueOnce({
 						id: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b0',
 						status: 'invited',
-						emailId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b1',
+						email: 'ann@example.com',
 					});
 
 				const writtenInTransaction: boolean[] = [];
@@ -1920,22 +1962,31 @@ describe('Integration Tests', () => {
 					return ['8e2b4c10-5d3a-4f6e-9a7b-0000000000b0'];
 				});
 
-				await service.acceptInvite('invite-token', 'new-password');
+				await new UsersService({
+					knex: db,
+					schema,
+					accountability: { user: null, ip: '203.0.113.7' } as any,
+				}).acceptInvite('invite-token', 'new-password');
 
-				expect(superUpdateGroupsSpy).toHaveBeenNthCalledWith(
-					2,
-					[{
-						data: {
-							verified: true,
-							date_verified: '2025-11-30T00:00:00.000Z',
-							user_verified: null,
+				expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
+					{
+						knex: expect.any(Function),
+						schema,
+						requester: {
+							user: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b0',
+							ip: '203.0.113.7',
 						},
-						keys: ['8e2b4c10-5d3a-4f6e-9a7b-0000000000b1'],
-					}],
-					expect.anything(),
-				);
+						bypassEmitAction: expect.any(Function),
+					},
+					'8e2b4c10-5d3a-4f6e-9a7b-0000000000b0',
+					'ann@example.com',
+					'mail-link',
+				]]);
 
-				expect(writtenInTransaction).toStrictEqual([true, true]);
+				expect(vi.mocked(writeProvenAddress).mock.calls[0]![0])
+					.toHaveProperty('knex.isTransaction', true);
+
+				expect(writtenInTransaction).toStrictEqual([true]);
 			});
 		});
 
@@ -2021,7 +2072,6 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000160',
 						status: 'active',
 						password: null,
-						emailId: '8e2b4c10-5d3a-4f6e-9a7b-000000000161',
 						emailVerified: true,
 					});
 
@@ -2327,12 +2377,11 @@ describe('Integration Tests', () => {
 				await service.registerUser({
 					email: 'ada@example.com',
 					password: 'new-password',
-				});
+				}, '203.0.113.7');
 
 				expect(superCreateOneSpy.mock.calls).toStrictEqual([[{
 					emails: [{
 						address: 'ada@example.com',
-						verified: false,
 						primary: true,
 					}],
 					password: 'new-password',
@@ -2340,7 +2389,7 @@ describe('Integration Tests', () => {
 					status: 'active',
 					first_name: null,
 					last_name: null,
-				}]]);
+				}, { bypassEmitAction: expect.any(Function) }]]);
 
 				expect(vi.mocked(ItemsService.prototype.createMany).mock.calls)
 					.toStrictEqual([[[{
@@ -2348,8 +2397,10 @@ describe('Integration Tests', () => {
 						to_user: 'user-id-1',
 						event: 'address_register',
 						address: 'ada@example.com',
+						user_created: 'user-id-1',
+						ip: '203.0.113.7',
 						date: new Date(1_764_460_800_000),
-					}]]]);
+					}], { bypassEmitAction: expect.any(Function) }]]);
 
 				expect(vi.mocked(ItemsService.prototype.createMany).mock.contexts[0])
 					.toMatchObject({
@@ -2418,8 +2469,10 @@ describe('Integration Tests', () => {
 					id: 'email-ada',
 					user: 'user-ada',
 					address: 'Ada@Example.com',
-					verified: true,
 				});
+
+				tracker.on.select('select "id" from "directus_user_identities"')
+					.response({ id: 'identity-ada' });
 
 				tracker.on.select('select "id", "role"').response({
 					id: 'user-ada',
@@ -2537,8 +2590,10 @@ describe('Integration Tests', () => {
 					id: 'email-ada',
 					user: 'user-ada',
 					address: 'Ada@Example.com',
-					verified: true,
 				});
+
+				tracker.on.select('select "id" from "directus_user_identities"')
+					.response({ id: 'identity-ada' });
 
 				tracker.on.select('select "id", "role"').response({
 					id: 'user-ada',
@@ -2610,8 +2665,10 @@ describe('Integration Tests', () => {
 					id: 'email-ada',
 					user: 'user-ada',
 					address: 'Ada@Example.com',
-					verified: true,
 				});
+
+				tracker.on.select('select "id" from "directus_user_identities"')
+					.response({ id: 'identity-ada' });
 
 				tracker.on.select('select "id", "role"').response({
 					id: 'user-ada',
@@ -2970,7 +3027,6 @@ describe('Integration Tests', () => {
 					id: '8e2b4c10-5d3a-4f6e-9a7b-000000000061',
 					user: '8e2b4c10-5d3a-4f6e-9a7b-000000000060',
 					address: 'gone@example.com',
-					verified: true,
 				});
 
 				tracker.on.select('"directus_users"').response(undefined);
@@ -3129,7 +3185,6 @@ describe('Integration Tests', () => {
 					{
 						emails: [{
 							address: 'ada@example.com',
-							verified: false,
 							primary: true,
 						}],
 						password: 'new-password',
@@ -3138,6 +3193,7 @@ describe('Integration Tests', () => {
 						first_name: 'Ada',
 						last_name: null,
 					},
+					{ bypassEmitAction: expect.any(Function) },
 				);
 
 				expect(sendMail).toHaveBeenCalledWith({
@@ -3426,7 +3482,6 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000049',
 						status: 'active',
 						password: 'hashed',
-						emailId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000f8',
 						emailVerified: true,
 					});
 
@@ -3459,7 +3514,6 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000050',
 						status: 'active',
 						password: 'hashed',
-						emailId: '8e2b4c10-5d3a-4f6e-9a7b-0000000000f9',
 						emailVerified: true,
 					});
 
@@ -3510,7 +3564,6 @@ describe('Integration Tests', () => {
 					id: 'email-ada',
 					user: 'user-ada',
 					address: 'ada@example.com',
-					verified: false,
 				});
 
 				tracker.on.select('select "id", "role"').response({
@@ -3756,7 +3809,6 @@ describe('Integration Tests', () => {
 						status: 'active',
 						password: 'hashed',
 						email: 'ada@example.com',
-						emailId: 'email-ada',
 						emailVerified: false,
 					});
 
@@ -3820,7 +3872,6 @@ describe('Integration Tests', () => {
 						status: 'active',
 						password: 'hashed',
 						email: 'ada@example.com',
-						emailId: '8e2b4c10-5d3a-4f6e-9a7b-000000000085',
 						emailVerified: true,
 					});
 
@@ -3850,7 +3901,7 @@ describe('Integration Tests', () => {
 						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000082',
 						status: 'active',
 						password: 'hashed',
-						emailId: '8e2b4c10-5d3a-4f6e-9a7b-000000000083',
+						email: 'ada@example.com',
 						emailVerified: false,
 					});
 
@@ -3868,22 +3919,31 @@ describe('Integration Tests', () => {
 					return ['8e2b4c10-5d3a-4f6e-9a7b-000000000082'];
 				});
 
-				await service.resetPassword('reset-token', 'new-password');
+				await new UsersService({
+					knex: db,
+					schema,
+					accountability: { user: null, ip: '203.0.113.7' } as any,
+				}).resetPassword('reset-token', 'new-password');
 
-				expect(superUpdateGroupsSpy).toHaveBeenNthCalledWith(
-					2,
-					[{
-						data: {
-							verified: true,
-							date_verified: '2025-11-30T00:00:00.000Z',
-							user_verified: null,
+				expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
+					{
+						knex: expect.any(Function),
+						schema,
+						requester: {
+							user: '8e2b4c10-5d3a-4f6e-9a7b-000000000082',
+							ip: '203.0.113.7',
 						},
-						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000083'],
-					}],
-					expect.anything(),
-				);
+						bypassEmitAction: expect.any(Function),
+					},
+					'8e2b4c10-5d3a-4f6e-9a7b-000000000082',
+					'ada@example.com',
+					'mail-link',
+				]]);
 
-				expect(writtenInTransaction).toStrictEqual([true, true]);
+				expect(vi.mocked(writeProvenAddress).mock.calls[0]![0])
+					.toHaveProperty('knex.isTransaction', true);
+
+				expect(writtenInTransaction).toStrictEqual([true]);
 			});
 		});
 

@@ -11,11 +11,12 @@ export type DirectusUserIdentity<Schema = any> = MergeCoreCollection<
 	{
 		id: string; // uuid
 		user: DirectusUser<Schema> | string;
-		/** The name of the SSO provider that vouches for `value` */
+		/** The SSO provider that vouches for `value`, or `mail-link` */
 		kind: string;
 		value: string;
 		date_created: 'datetime';
 		email: DirectusUserEmail<Schema> | string | null;
+		user_verified: DirectusUser<Schema> | string | null;
 		auth_data: Record<string, any> | null;
 		user_info: Record<string, unknown> | null;
 		scope: string | null;

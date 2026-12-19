@@ -224,9 +224,13 @@ Feature: An IP past its login or registration budget is refused
       | <ann> | <first-password-hash> |
       | <bob> | <first-password-hash> |
     And the rows of directus_user_emails:
-      | id         | user  | address               | primary | verified |
-      | <ann-mail> | <ann> | ann-<run>@example.com | true    | true     |
-      | <bob-mail> | <bob> | bob-<run>@example.com | true    | true     |
+      | id         | user  | address               | primary |
+      | <ann-mail> | <ann> | ann-<run>@example.com | true    |
+      | <bob-mail> | <bob> | bob-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id          | user  | kind      | value      | email      |
+      | <ann-proof> | <ann> | mail-link | <ann-mail> | <ann-mail> |
+      | <bob-proof> | <bob> | mail-link | <bob-mail> | <bob-mail> |
     When an instance starts with these variables:
       | variable                         | value |
       | RATE_LIMITER_AUTH_ENABLED        | true  |
@@ -259,8 +263,11 @@ Feature: An IP past its login or registration budget is refused
       | id    | password              |
       | <ann> | <first-password-hash> |
     And the rows of directus_user_emails:
-      | id         | user  | address               | primary | verified |
-      | <ann-mail> | <ann> | ann-<run>@example.com | true    | true     |
+      | id         | user  | address               | primary |
+      | <ann-mail> | <ann> | ann-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id          | user  | kind      | value      | email      |
+      | <ann-proof> | <ann> | mail-link | <ann-mail> | <ann-mail> |
     When an instance starts with these variables:
       | variable                         | value |
       | RATE_LIMITER_AUTH_ENABLED        | true  |
@@ -362,8 +369,11 @@ Feature: An IP past its login or registration budget is refused
       | id    | password              |
       | <ann> | <first-password-hash> |
     And the rows of directus_user_emails:
-      | id         | user  | address               | primary | verified |
-      | <ann-mail> | <ann> | ann-<run>@example.com | true    | true     |
+      | id         | user  | address               | primary |
+      | <ann-mail> | <ann> | ann-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id          | user  | kind      | value      | email      |
+      | <ann-proof> | <ann> | mail-link | <ann-mail> | <ann-mail> |
     When an instance starts with these variables:
       | variable                         | value  |
       | WEBSOCKETS_REST_AUTH             | public |

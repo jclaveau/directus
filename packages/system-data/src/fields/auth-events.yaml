@@ -16,6 +16,12 @@ fields:
   - field: to_user
     width: half
     readonly: true
+  - field: user_created
+    width: half
+    readonly: true
+  - field: ip
+    width: half
+    readonly: true
   - field: date
     width: half
     special:

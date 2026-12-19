@@ -157,12 +157,23 @@ export class Emitter {
 		// Run every event's listeners in parallel and await them together, so a slow
 		// handler on one event doesn't serialize behind the others.
 		await Promise.all(
-			events.map((event) =>
-				this.actionEmitter.emitAsync(event, { event, ...meta }, context ?? this.getDefaultContext()).catch((err) => {
-					logger.warn(`An error was thrown while executing action "${event}"`);
-					logger.warn(err);
-				}),
-			),
+			events.flatMap((event) => {
+				const actionMeta = { event, ...meta };
+				const actionContext = context ?? this.getDefaultContext();
+				const listeners = this.actionEmitter.listeners(event) as ActionHandler[];
+
+				// Not `emitAsync`: a listener throwing at once rejects it and stops the
+				// listeners after it
+				return listeners.map(async (listener) => {
+					try {
+						await listener(actionMeta, actionContext);
+					}
+					catch (err: any) {
+						logger.warn(`An error was thrown while executing action "${event}"`);
+						logger.warn(err);
+					}
+				});
+			}),
 		);
 	}
 

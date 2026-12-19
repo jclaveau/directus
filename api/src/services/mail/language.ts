@@ -55,6 +55,18 @@ export function pickSavedMailLanguage(
 	return toMailLanguage(savedLanguage) ?? 'en';
 }
 
+/**
+ * 238.1: a notification to an account goes in its saved `language`, else the
+ * language of the request that triggers it, else en.
+ */
+export function pickNotificationLanguage(
+	savedLanguage: string | null | undefined,
+): MailLanguage {
+	return toMailLanguage(savedLanguage)
+		?? negotiateAcceptLanguage(requestStore.getStore()?.acceptLanguage)
+		?? 'en';
+}
+
 /** pickSavedMailLanguage of the account `userId` */
 export async function readSavedMailLanguage(
 	knex: Knex,

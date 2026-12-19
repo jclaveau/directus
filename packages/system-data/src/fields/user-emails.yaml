@@ -19,29 +19,11 @@ fields:
     special:
       - cast-boolean
     interface: boolean
-  - field: verified
-    width: half
-    special:
-      - cast-boolean
-    interface: boolean
-    readonly: true
   - field: date_created
     width: half
     special:
       - date-created
     interface: datetime
-    readonly: true
-  - field: date_verified
-    width: half
-    special:
-      - cast-timestamp
-    interface: datetime
-    readonly: true
-  - field: user_verified
-    width: half
-    special:
-      - m2o
-    display: user
     readonly: true
   - field: identities
     special:

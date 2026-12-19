@@ -59,7 +59,7 @@ defineSsoFeature(
 		};
 	},
 	{
-		// The users the registers created, and the one the admin did.
+		// The users the registers created, and the one a Given's rows wrote.
 		async afterFeature(vendor) {
 			const linkUsers = await request(getUrl(vendor))
 				.get('/users')
@@ -68,7 +68,7 @@ defineSsoFeature(
 					filter: JSON.stringify({
 						_or: [
 							{ identities: { value: { _in: SSO_SUBJECTS } } },
-							{ first_name: { _eq: 'Jo of sso-link' } },
+							{ emails: { address: { _eq: 'jo@sso-link.example.com' } } },
 						],
 					}),
 				})

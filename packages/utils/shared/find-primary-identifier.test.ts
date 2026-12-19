@@ -29,6 +29,25 @@ test('finds the kind and value of the oldest identity without any address', () =
 	).toBe('github:octocat');
 });
 
+test('finds the login of an account whose mail-link identity is older', () => {
+	expect(
+		findPrimaryIdentifier([], [
+			{
+				id: 'a',
+				kind: 'mail-link',
+				value: 'email-octocat',
+				date_created: '2026-02-01T10:00:00Z',
+			},
+			{
+				id: 'b',
+				kind: 'github',
+				value: 'octocat',
+				date_created: '2026-03-01T10:00:00Z',
+			},
+		]),
+	).toBe('github:octocat');
+});
+
 test('finds null when the oldest identity\'s value is unread', () => {
 	expect(
 		findPrimaryIdentifier([], [{ id: 'a', kind: 'github' }]),

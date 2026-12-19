@@ -431,7 +431,7 @@ interface TFAService {
 interface UsersService {
 	inviteUser(email: string | string[], role: string, url: string | null, subject?: string | null): Promise<void>;
 	acceptInvite(token: string, password: string): Promise<void>;
-	registerUser(input: RegisterUserInput): Promise<void>;
+	registerUser(input: RegisterUserInput, requesterIp?: string | null): Promise<void>;
 	requestPasswordReset(email: string, url: string | null, subject?: string | null): Promise<void>;
 	resetPassword(token: string, password: string): Promise<void>;
 }

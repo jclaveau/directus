@@ -496,6 +496,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 				body: { RelayState: 'YWJj' },
 				cookies: { 'saml.saml.link': 'flow-token' },
 				schema: {},
+				accountability: { ip: '203.0.113.7' },
 			} as any,
 			{ clearCookie, locals } as any,
 			next,
@@ -506,7 +507,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 
 		expect(getIdentity).toHaveBeenCalledWith(
 			{ uid: 'ada' },
-			{ purpose: 'link', linkUserId: 'user-1' },
+			{ purpose: 'link', linkUserId: 'user-1', ip: '203.0.113.7' },
 		);
 
 		expect(clearCookie).toHaveBeenCalledWith('saml.saml.link', {

@@ -18,6 +18,8 @@ const SSO_SUBJECTS = [
 	'ira-address-openid',
 	'kim-address-openid',
 	'lea-address-oauth',
+	'mia-address-openid',
+	'noa-address-openid',
 ];
 
 defineSsoFeature(

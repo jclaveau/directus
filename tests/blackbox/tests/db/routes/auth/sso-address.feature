@@ -9,7 +9,8 @@ Feature: An SSO login brings the address its provider verified
     a `register: <provider>` row from `/users/register/<provider>`, the provider
     answering `profile`. `remember_proof: name` keeps the `proof` of
     the row's error, `remember: name` the id of the account a request creates:
-    `<name>` stands for it afterwards.
+    `<name>` stands for it afterwards. A `<name>` in a Given's rows is a uuid
+    of its own.
   - An address is on one account only. Verified there, the login joins that
     account (173.2.1 A). Unverified there, the person logs in to that account
     (`/users/emails/verify-proven`) or takes the address to a new one
@@ -64,7 +65,7 @@ Feature: An SSO login brings the address its provider verified
       | query:                           |   data:                           |
       |   fields:                        |   - emails: []                    |
       |     - emails.address             |     identities:                   |
-      |     - emails.verified            |     - kind: mockoauth             |
+      |     - emails.identities.kind     |     - kind: mockoauth             |
       |     - identities.kind            |     primary_identifier: >-        |
       |     - primary_identifier         |       mockoauth:ben-address-oauth |
       |   filter:                        |                                   |
@@ -73,17 +74,17 @@ Feature: An SSO login brings the address its provider verified
       |         _eq: ben-address-oauth   |                                   |
 
   Scenario: a login joins the account that verified its address
+    Given the rows of directus_users:
+      | id    | first_name         |
+      | <cam> | Cam of sso-address |
+    And the rows of directus_user_emails:
+      | id          | user  | address                 | primary |
+      | <cam-email> | <cam> | cam@address.example.com | true    |
+    And the rows of directus_user_identities:
+      | id          | user  | kind      | value       | email       |
+      | <cam-proof> | <cam> | mail-link | <cam-email> | <cam-email> |
     Then these requests get these responses:
       | request                                | response                               |
-      | method: POST                           | code: 200                              |+
-      | path: /users                           |                                        |
-      | payload:                               |                                        |
-      |   first_name: Cam of sso-address       |                                        |
-      |   password: held-pass                  |                                        |
-      |   emails:                              |                                        |
-      |     - address: cam@address.example.com |                                        |
-      |       verified: true                   |                                        |
-      | remember: cam                          |                                        |
       | login: mockopenid                      | code: 200                              |+
       | profile:                               |                                        |
       |   sub: cam-address-openid              |                                        |
@@ -94,10 +95,15 @@ Feature: An SSO login brings the address its provider verified
       | query:                                 |   data:                                |
       |   fields:                              |     emails:                            |
       |     - emails.address                   |     - address: cam@address.example.com |
-      |     - emails.verified                  |       verified: true                   |
-      |     - identities.kind                  |     identities:                        |
-      |     - identities.value                 |     - kind: mockopenid                 |
-      |                                        |       value: cam-address-openid        |
+      |     - emails.identities.kind           |       identities:                      |
+      |     - identities.kind                  |       - kind: mail-link                |
+      |     - identities.value                 |       - kind: mockopenid               |
+      |   deep:                                |     identities:                        |
+      |     emails:                            |     - kind: mail-link                  |
+      |       identities:                      |     - kind: mockopenid                 |
+      |         _sort: kind                    |       value: cam-address-openid        |
+      |     identities:                        |                                        |
+      |       _sort: kind                      |                                        |
       | method: GET                            | code: 200                              |+
       | path: /auth-events                     | body:                                  |
       | query:                                 |   data:                                |
@@ -119,7 +125,6 @@ Feature: An SSO login brings the address its provider verified
       |   password: held-pass                  |                                        |
       |   emails:                              |                                        |
       |     - address: dan@address.example.com |                                        |
-      |       verified: false                  |                                        |
       | remember: dan                          |                                        |
       | login: mockopenid                      | code: 409                              |+
       | profile:                               | body:                                  |
@@ -152,9 +157,10 @@ Feature: An SSO login brings the address its provider verified
       | query:                                 |   data:                                |
       |   fields:                              |     emails:                            |
       |     - emails.address                   |     - address: dan@address.example.com |
-      |     - emails.verified                  |       verified: true                   |
-      |     - identities.kind                  |     identities:                        |
-      |     - identities.value                 |     - kind: mockopenid                 |
+      |     - emails.identities.kind           |       identities:                      |
+      |     - identities.kind                  |       - kind: mockopenid               |
+      |     - identities.value                 |     identities:                        |
+      |                                        |     - kind: mockopenid                 |
       |                                        |       value: dan-address-openid        |
       | method: GET                            | code: 200                              |+
       | path: /auth-events                     | body:                                  |
@@ -177,7 +183,6 @@ Feature: An SSO login brings the address its provider verified
       |   password: held-pass                  |                                        |
       |   emails:                              |                                        |
       |     - address: ira@address.example.com |                                        |
-      |       verified: false                  |                                        |
       | remember: ira                          |                                        |
       | register: mockopenid                   | code: 409                              |+
       | profile:                               | body:                                  |
@@ -199,7 +204,7 @@ Feature: An SSO login brings the address its provider verified
       | query:                                 |   data:                                |
       |   fields:                              |     emails: []                         |
       |     - emails.address                   |     identities: []                     |
-      |     - emails.verified                  |                                        |
+      |     - emails.identities.kind           |                                        |
       |     - identities.kind                  |                                        |
       |     - identities.value                 |                                        |
       | method: GET                            | code: 200                              |+
@@ -207,12 +212,12 @@ Feature: An SSO login brings the address its provider verified
       | query:                                 |   data:                                |
       |   fields:                              |   - emails:                            |
       |     - emails.address                   |     - address: ira@address.example.com |
-      |     - emails.verified                  |       verified: true                   |
-      |     - identities.kind                  |     identities:                        |
-      |     - primary_identifier               |     - kind: mockopenid                 |
-      |   filter:                              |     primary_identifier: >-             |
-      |     identities:                        |       ira@address.example.com          |
-      |       value:                           |                                        |
+      |     - emails.identities.kind           |       identities:                      |
+      |     - identities.kind                  |       - kind: mockopenid               |
+      |     - primary_identifier               |     identities:                        |
+      |   filter:                              |     - kind: mockopenid                 |
+      |     identities:                        |     primary_identifier: >-             |
+      |       value:                           |       ira@address.example.com          |
       |         _eq: ira-address-openid        |                                        |
       | method: GET                            | code: 200                              |+
       | path: /auth-events                     | body:                                  |
@@ -271,3 +276,68 @@ Feature: An SSO login brings the address its provider verified
       |     identities:                  |                       |
       |       value:                     |                       |
       |         _eq: lea-address-oauth   |                       |
+
+  Scenario: a login renaming the primary address flags the new one primary
+    # 239.1 A: the identity leaves the old address, which keeps no proof
+    Then these requests get these responses:
+      | request                          | response                               |
+      | register: mockopenid             | code: 200                              |+
+      | profile:                         |                                        |
+      |   sub: mia-address-openid        |                                        |
+      |   email: mia@address.example.com |                                        |
+      |   email_verified: true           |                                        |
+      | login: mockopenid                | code: 200                              |+
+      | profile:                         |                                        |
+      |   sub: mia-address-openid        |                                        |
+      |   email: mia@renamed.example.com |                                        |
+      |   email_verified: true           |                                        |
+      | method: GET                      | code: 200                              |+
+      | path: /users                     | body:                                  |
+      | query:                           |   data:                                |
+      |   fields:                        |   - emails:                            |
+      |     - emails.address             |     - address: mia@address.example.com |
+      |     - emails.primary             |       primary: false                   |
+      |     - emails.identities.kind     |       identities: []                   |
+      |   deep:                          |     - address: mia@renamed.example.com |
+      |     emails:                      |       primary: true                    |
+      |       _sort: address             |       identities:                      |
+      |   filter:                        |       - kind: mockopenid               |
+      |     identities:                  |                                        |
+      |       value:                     |                                        |
+      |         _eq: mia-address-openid  |                                        |
+
+  Scenario: a login renaming an address the account did not flag keeps the primary
+    # 239.1 A: noa's flag stays on the address noa picked
+    Given the rows of directus_users:
+      | id    | first_name         |
+      | <noa> | Noa of sso-address |
+    And the rows of directus_user_emails:
+      | id          | user  | address                 | primary |
+      | <noa-home>  | <noa> | noa@home.example.com    | true    |
+      | <noa-email> | <noa> | noa@address.example.com | false   |
+    And the rows of directus_user_identities:
+      | id               | user  | kind      | value       | email       |
+      | <noa-home-proof> | <noa> | mail-link | <noa-home>  | <noa-home>  |
+      | <noa-proof>      | <noa> | mail-link | <noa-email> | <noa-email> |
+    Then these requests get these responses:
+      | request                                | response                               |
+      | login: mockopenid                      | code: 200                              |+
+      | profile:                               |                                        |
+      |   sub: noa-address-openid              |                                        |
+      |   email: noa@address.example.com       |                                        |
+      |   email_verified: true                 |                                        |
+      | login: mockopenid                      | code: 200                              |+
+      | profile:                               |                                        |
+      |   sub: noa-address-openid              |                                        |
+      |   email: noa@renamed.example.com       |                                        |
+      |   email_verified: true                 |                                        |
+      | method: GET                            | code: 200                              |+
+      | path: /users/<noa>                     | body:                                  |
+      | query:                                 |   data:                                |
+      |   fields:                              |     emails:                            |
+      |     - emails.address                   |     - address: noa@address.example.com |
+      |     - emails.primary                   |       primary: false                   |
+      |   deep:                                |     - address: noa@home.example.com    |
+      |     emails:                            |       primary: true                    |
+      |       _sort: address                   |     - address: noa@renamed.example.com |
+      |                                        |       primary: false                   |

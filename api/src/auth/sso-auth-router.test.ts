@@ -395,7 +395,7 @@ describe('the openid link callback', () => {
 
 		expect(getIdentity).toHaveBeenCalledWith(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state', iss: 'issuer' },
-			{ purpose: 'link', linkUserId: 'user-1' },
+			{ purpose: 'link', linkUserId: 'user-1', ip: '127.0.0.1' },
 		);
 
 		expect(res.redirect).toHaveBeenCalledWith(
@@ -551,7 +551,7 @@ describe('the openid reauthenticate flow (160 A)', () => {
 
 		expect(getIdentity).toHaveBeenCalledWith(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state', iss: 'issuer' },
-			{ purpose: 'reauthenticate', linkUserId: 'user-1' },
+			{ purpose: 'reauthenticate', linkUserId: 'user-1', ip: '127.0.0.1' },
 		);
 
 		expect(vi.mocked(recordLoginReauthentication).mock.calls)

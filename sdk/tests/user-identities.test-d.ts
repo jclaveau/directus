@@ -1,5 +1,9 @@
 import { assertType, describe, test } from 'vitest';
-import type { DirectusUser, DirectusUserPayload } from '../src/index.js';
+import type {
+	DirectusUser,
+	DirectusUserEmail,
+	DirectusUserPayload,
+} from '../src/index.js';
 
 describe('a user reads its addresses through emails', () => {
 	test('the user holds emails, each proved by identities', () => {
@@ -10,10 +14,7 @@ describe('a user reads its addresses through emails', () => {
 					user: '0bc7b36a-9ba9-4ce0-83f0-0a526f354e07',
 					address: 'ada@example.com',
 					primary: true,
-					verified: true,
 					date_created: 'datetime',
-					date_verified: null,
-					user_verified: null,
 					identities: ['4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11'],
 				},
 			],
@@ -25,6 +26,7 @@ describe('a user reads its addresses through emails', () => {
 					value: '8812',
 					date_created: 'datetime',
 					email: '7a0d2c34-5b1e-4f6a-9c8d-1e2f3a4b5c6d',
+					user_verified: null,
 					auth_data: null,
 					user_info: null,
 					scope: null,
@@ -51,5 +53,49 @@ describe('a user reads its addresses through emails', () => {
 
 		// @ts-expect-error the api refuses an email key on a users write
 		assertType<DirectusUserPayload<any>>({ email: 'ada@example.com' });
+	});
+
+	test('an admin creates an address\'s mail-link identity (246 A)', () => {
+		assertType<DirectusUserPayload<any>>({
+			identities: {
+				create: [
+					{
+						kind: 'mail-link',
+						email: '7a0d2c34-5b1e-4f6a-9c8d-1e2f3a4b5c6d',
+						user_verified: '0bc7b36a-9ba9-4ce0-83f0-0a526f354e07',
+					},
+				],
+			},
+		});
+
+		assertType<DirectusUserPayload<any>>({
+			// @ts-expect-error an identity verifies an address, no key of it does
+			emails: [{ address: 'ada@example.com', verified: true }],
+		});
+
+		// @ts-expect-error the proof is the identity's, no address holds it
+		assertType<DirectusUserEmail<any>['verified']>(true);
+	});
+
+	test('an export is sent back, its computed fields with it (247 C)', () => {
+		assertType<DirectusUserPayload<any>>({
+			id: '0bc7b36a-9ba9-4ce0-83f0-0a526f354e07',
+			primary_email: 'ada@example.com',
+			primary_identifier: 'ada@example.com',
+			emails: [
+				{
+					id: '7a0d2c34-5b1e-4f6a-9c8d-1e2f3a4b5c6d',
+					address: 'ada@example.com',
+					identities: [
+						{
+							id: '4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11',
+							kind: 'google',
+							value: '8812',
+						},
+					],
+				},
+			],
+			identities: ['4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11'],
+		});
 	});
 });
