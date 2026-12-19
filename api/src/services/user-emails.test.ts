@@ -529,7 +529,7 @@ describe('the events of the added addresses (302 B)', () => {
 				user_created: 'user-admin',
 				ip: '203.0.113.7',
 				date: new Date('2026-12-03T10:00:00.000Z'),
-			}]]]);
+			}], { bypassEmitAction: expect.any(Function) }]]);
 
 		// The address and its event are committed together
 		expect(vi.mocked(AuthEventsService.prototype.createMany).mock.contexts[0])
@@ -553,7 +553,10 @@ describe('the events of the added addresses (302 B)', () => {
 		}).createMany([{ user: 'user-own', address: 'new@example.com' }]);
 
 		expect(vi.mocked(AuthEventsService.prototype.createMany).mock.calls)
-			.toMatchObject([[[{ user_created: 'user-own', ip: '203.0.113.7' }]]]);
+			.toMatchObject([[
+				[{ user_created: 'user-own', ip: '203.0.113.7' }],
+				{ bypassEmitAction: undefined },
+			]]);
 	});
 
 	test('an address of an account the create inserted logs none', async () => {
@@ -1064,6 +1067,7 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 				{ keys: ['email-two'], data: { primary: false } },
 			],
 			db,
+			{},
 		);
 
 		expect(tracker.history.select).toStrictEqual([]);
@@ -1081,10 +1085,11 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 		await new UserEmailsService({ knex: db, schema })['validateGroupsToUpdate'](
 			[{ keys: ['email-two'], data: { primary: true } }],
 			db,
+			{},
 		);
 
 		expect(updateMany.mock.calls).toStrictEqual([
-			[['email-one'], { primary: false }],
+			[['email-one'], { primary: false }, { bypassEmitAction: undefined }],
 		]);
 
 		expect(updateMany.mock.contexts[0]).toMatchObject({ accountability: null });
@@ -1113,6 +1118,7 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 		await new UserEmailsService({ knex: db, schema })['validateGroupsToUpdate'](
 			[{ keys: ['email-one'], data: { primary: true } }],
 			db,
+			{},
 		);
 
 		expect(updateMany).not.toHaveBeenCalled();
@@ -1133,6 +1139,7 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 		](
 			[{ keys: ['email-two', 'email-three'], data: { primary: true } }],
 			db,
+			{},
 		)).rejects.toStrictEqual(new InvalidPayloadError({
 			reason: 'An account flags only one of its addresses "primary"',
 		}));
@@ -1153,6 +1160,7 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 		})['validateGroupsToUpdate'](
 			[{ keys: ['email-one'], data: { primary: false } }],
 			db,
+			{},
 		)).rejects.toStrictEqual(new InvalidPayloadError({
 			reason: 'The address "email-one" is the account\'s primary address:'
 				+ ' flag another one primary instead',
@@ -1178,10 +1186,11 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 				{ keys: ['email-two'], data: { primary: true } },
 			],
 			db,
+			{},
 		);
 
 		expect(updateMany.mock.calls).toStrictEqual([
-			[['email-one'], { primary: false }],
+			[['email-one'], { primary: false }, { bypassEmitAction: undefined }],
 		]);
 
 		expect(tracker.history.select[0]!.bindings)
@@ -1216,6 +1225,7 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 		](
 			[{ keys: ['email-own'], data: { primary: true } }],
 			db,
+			{},
 		)).rejects.toStrictEqual(new InvalidPayloadError({
 			reason: 'The address "email-own" is not verified',
 		}));
@@ -1235,10 +1245,11 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 		await new UserEmailsService({ knex: db, schema })['validateGroupsToUpdate'](
 			[{ keys: ['email-own'], data: { primary: true } }],
 			db,
+			{},
 		);
 
 		expect(updateMany.mock.calls).toStrictEqual([
-			[['email-new'], { primary: false }],
+			[['email-new'], { primary: false }, { bypassEmitAction: undefined }],
 		]);
 	});
 });
@@ -1299,7 +1310,11 @@ describe('updateAccountEmail (point 6 C)', () => {
 		}).updateAccountEmail('user-own', 'EMAIL-TWO', { primary: true });
 
 		expect(updateOne.mock.calls).toStrictEqual([
-			['EMAIL-TWO', { primary: true }],
+			[
+				'EMAIL-TWO',
+				{ primary: true },
+				{ bypassEmitAction: expect.any(Function) },
+			],
 		]);
 
 		expect(updateOne.mock.contexts[0]).toMatchObject({ accountability: null });
@@ -1389,7 +1404,11 @@ describe('removeAccountEmail', () => {
 		await new UserEmailsService({ knex: db, schema })
 			.removeAccountEmail('user-own', 'email-two');
 
-		expect(deleteOne.mock.calls).toStrictEqual([['email-two']]);
+		expect(deleteOne.mock.calls).toStrictEqual([[
+			'email-two',
+			{ bypassEmitAction: expect.any(Function) },
+		]]);
+
 		expect(deleteOne.mock.contexts[0]).toMatchObject({ accountability: null });
 	});
 });
@@ -1536,7 +1555,7 @@ describe('the addresses a delete keeps', () => {
 					filter: { email: { _in: ['email-two'] } },
 					limit: -1,
 				},
-				{ bypassLimits: true },
+				{ bypassLimits: true, bypassEmitAction: undefined },
 			]]);
 
 		expect(createEvents.mock.calls).toStrictEqual([[[{
@@ -1547,7 +1566,7 @@ describe('the addresses a delete keeps', () => {
 			user_created: 'user-own',
 			ip: '203.0.113.7',
 			date: new Date('2026-12-03T10:00:00.000Z'),
-		}]]]);
+		}], { bypassEmitAction: undefined }]]);
 	});
 });
 

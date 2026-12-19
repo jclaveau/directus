@@ -165,7 +165,10 @@ test('writeProvenAddress writes the mail-link identity of a link', async () => {
 	)).toBe('email-1');
 
 	expect(mockedDeps.createEmail.mock.calls).toStrictEqual([
-		[{ user: 'ann', address: 'Ann@Example.com' }],
+		[
+			{ user: 'ann', address: 'Ann@Example.com' },
+			{ bypassEmitAction: undefined },
+		],
 	]);
 
 	expect(mockedDeps.createIdentity.mock.calls).toStrictEqual([[{
@@ -173,7 +176,7 @@ test('writeProvenAddress writes the mail-link identity of a link', async () => {
 		kind: 'mail-link',
 		value: 'email-1',
 		email: 'email-1',
-	}]]);
+	}, { bypassEmitAction: undefined }]]);
 });
 
 test('writeProvenAddress writes nothing on a second link (180.1 A)', async () => {
@@ -226,7 +229,10 @@ test('writeProvenAddress leaves an SSO proof to its identity', async () => {
 	)).toBe('email-1');
 
 	expect(mockedDeps.createEmail.mock.calls).toStrictEqual([
-		[{ user: 'ann', address: 'ann@example.com' }],
+		[
+			{ user: 'ann', address: 'ann@example.com' },
+			{ bypassEmitAction: undefined },
+		],
 	]);
 
 	expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
@@ -363,7 +369,10 @@ test('releaseAddress hands the primary to the next address', async () => {
 		{ knex: mockedKnex, schema: 'schema', accountability: null },
 	]]);
 
-	expect(mockedDeps.deleteItem.mock.calls).toStrictEqual([['email-1']]);
+	expect(mockedDeps.deleteItem.mock.calls).toStrictEqual([[
+		'email-1',
+		{ bypassEmitAction: undefined },
+	]]);
 
 	expect(knexTracker.history.select[0]!.sql).toBe(
 		'select "id" from "directus_user_emails" where "user" = $1'
@@ -376,7 +385,7 @@ test('releaseAddress hands the primary to the next address', async () => {
 	expect(knexTracker.history.select[0]!.bindings).toStrictEqual(['bob', 1]);
 
 	expect(mockedDeps.updateEmail.mock.calls).toStrictEqual([
-		['email-2', { primary: true }],
+		['email-2', { primary: true }, { bypassEmitAction: undefined }],
 	]);
 
 	expect(vi.mocked(NotificationsService).mock.calls).toStrictEqual([
@@ -388,7 +397,7 @@ test('releaseAddress hands the primary to the next address', async () => {
 		subject: 'ann@example.com left your account',
 		message: 'The owner of ann@example.com proved it is theirs: it moved to'
 			+ ' their account. Yours keeps everything else.',
-	}]]);
+	}, { bypassEmitAction: undefined }]]);
 });
 
 test('releaseAddress deletes the identities of the address (301 A)', async () => {
@@ -406,10 +415,13 @@ test('releaseAddress deletes the identities of the address (301 A)', async () =>
 
 	expect(mockedDeps.deleteIdentities.mock.calls).toStrictEqual([[
 		{ filter: { email: { _eq: 'email-1' } }, limit: -1 },
-		{ bypassLimits: true },
+		{ bypassLimits: true, bypassEmitAction: undefined },
 	]]);
 
-	expect(mockedDeps.deleteItem.mock.calls).toStrictEqual([['email-1']]);
+	expect(mockedDeps.deleteItem.mock.calls).toStrictEqual([[
+		'email-1',
+		{ bypassEmitAction: undefined },
+	]]);
 });
 
 test('releaseAddress leaves an account without address (175 A)', async () => {
@@ -440,7 +452,11 @@ test('releaseAddress keeps the primary of a secondary address', async () => {
 		} as any,
 	);
 
-	expect(mockedDeps.deleteItem.mock.calls).toStrictEqual([['email-1']]);
+	expect(mockedDeps.deleteItem.mock.calls).toStrictEqual([[
+		'email-1',
+		{ bypassEmitAction: undefined },
+	]]);
+
 	expect(knexTracker.history.select).toStrictEqual([]);
 	expect(mockedDeps.updateEmail).not.toHaveBeenCalled();
 	expect(mockedDeps.createNotification).toHaveBeenCalledTimes(1);
@@ -464,7 +480,7 @@ test('joinProofIdentity points a known identity at its address', async () => {
 	]);
 
 	expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([
-		['identity-1', { email: 'email-1' }],
+		['identity-1', { email: 'email-1' }, { bypassEmitAction: undefined }],
 	]);
 
 	expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
@@ -495,11 +511,11 @@ test(oneLine`
 	}]);
 
 	expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([
-		['identity-1', { email: 'email-1' }],
+		['identity-1', { email: 'email-1' }, { bypassEmitAction: undefined }],
 	]);
 
 	expect(mockedDeps.updateEmail.mock.calls).toStrictEqual([
-		['email-1', { primary: true }],
+		['email-1', { primary: true }, { bypassEmitAction: undefined }],
 	]);
 });
 
@@ -543,7 +559,7 @@ test.each([undefined, { id: 'identity-1', user: 'bob' }])(
 			kind: 'github',
 			value: 'ann-sub',
 			email: 'email-1',
-		}]]);
+		}, { bypassEmitAction: undefined }]]);
 
 		expect(mockedDeps.updateIdentity).not.toHaveBeenCalled();
 	},
@@ -815,7 +831,7 @@ test(oneLine`
 	]);
 
 	expect(mockedDeps.updateEmail.mock.calls).toStrictEqual([
-		['email-2', { primary: true }],
+		['email-2', { primary: true }, { bypassEmitAction: undefined }],
 	]);
 
 	expect(vi.mocked(NotificationsService).mock.calls).toStrictEqual([
@@ -827,7 +843,7 @@ test(oneLine`
 		subject: 'Your contact email is now ann@home.test',
 		message: 'You removed GitHub, the last login that verified'
 			+ ' ann@work.test. Your contact email now becomes ann@home.test.',
-	}]]);
+	}, { bypassEmitAction: undefined }]]);
 });
 
 test(oneLine`
@@ -862,7 +878,7 @@ test(oneLine`
 		message: 'You removed GitHub, the last login that verified'
 			+ ' ann@work.test. Your contact email gets no mail until you verify'
 			+ ' one of your addresses.',
-	}]]);
+	}, { bypassEmitAction: undefined }]]);
 });
 
 test(oneLine`
@@ -906,7 +922,7 @@ test(oneLine`
 		subject: 'Votre e-mail de contact est désormais ann@home.test',
 		message: 'Vous avez retiré GitHub, la dernière connexion qui vérifiait'
 			+ ' ann@work.test. Votre e-mail de contact devient ann@home.test.',
-	}]]);
+	}, { bypassEmitAction: undefined }]]);
 });
 
 test(oneLine`
@@ -948,7 +964,7 @@ test(oneLine`
 		message: 'Vous avez retiré GitHub, la dernière connexion qui vérifiait'
 			+ ' ann@work.test. Votre e-mail de contact ne reçoit plus de mail'
 			+ ' tant que vous ne vérifiez pas une de vos adresses.',
-	}]]);
+	}, { bypassEmitAction: undefined }]]);
 });
 
 test(oneLine`
@@ -1032,7 +1048,7 @@ test(oneLine`
 		subject: 'Your contact email is now ann@home.test',
 		message: 'An administrator removed GitHub, the last login that verified'
 			+ ' ann@work.test. Your contact email now becomes ann@home.test.',
-	}]]);
+	}, { bypassEmitAction: undefined }]]);
 });
 
 test(oneLine`
@@ -1068,7 +1084,7 @@ test(oneLine`
 		message: 'Un administrateur a retiré GitHub, la dernière connexion qui'
 			+ ' vérifiait ann@work.test. Votre e-mail de contact devient'
 			+ ' ann@home.test.',
-	}]]);
+	}, { bypassEmitAction: undefined }]]);
 });
 
 test(oneLine`
@@ -1104,7 +1120,7 @@ test(oneLine`
 		subject: 'Your contact email is now ann@home.test',
 		message: 'An administrator removed the verification of ann@work.test.'
 			+ ' Your contact email now becomes ann@home.test.',
-	}]]);
+	}, { bypassEmitAction: undefined }]]);
 });
 
 test(oneLine`
@@ -1140,5 +1156,5 @@ test(oneLine`
 		subject: 'Votre e-mail de contact est désormais ann@home.test',
 		message: 'Un administrateur a retiré la vérification de ann@work.test.'
 			+ ' Votre e-mail de contact devient ann@home.test.',
-	}]]);
+	}, { bypassEmitAction: undefined }]]);
 });

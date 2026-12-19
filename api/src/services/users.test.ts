@@ -1976,6 +1976,7 @@ describe('Integration Tests', () => {
 							user: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b0',
 							ip: '203.0.113.7',
 						},
+						bypassEmitAction: expect.any(Function),
 					},
 					'8e2b4c10-5d3a-4f6e-9a7b-0000000000b0',
 					'ann@example.com',
@@ -2388,7 +2389,7 @@ describe('Integration Tests', () => {
 					status: 'active',
 					first_name: null,
 					last_name: null,
-				}]]);
+				}, { bypassEmitAction: expect.any(Function) }]]);
 
 				expect(vi.mocked(ItemsService.prototype.createMany).mock.calls)
 					.toStrictEqual([[[{
@@ -2399,7 +2400,7 @@ describe('Integration Tests', () => {
 						user_created: 'user-id-1',
 						ip: '203.0.113.7',
 						date: new Date(1_764_460_800_000),
-					}]]]);
+					}], { bypassEmitAction: expect.any(Function) }]]);
 
 				expect(vi.mocked(ItemsService.prototype.createMany).mock.contexts[0])
 					.toMatchObject({
@@ -3192,6 +3193,7 @@ describe('Integration Tests', () => {
 						first_name: 'Ada',
 						last_name: null,
 					},
+					{ bypassEmitAction: expect.any(Function) },
 				);
 
 				expect(sendMail).toHaveBeenCalledWith({
@@ -3931,6 +3933,7 @@ describe('Integration Tests', () => {
 							user: '8e2b4c10-5d3a-4f6e-9a7b-000000000082',
 							ip: '203.0.113.7',
 						},
+						bypassEmitAction: expect.any(Function),
 					},
 					'8e2b4c10-5d3a-4f6e-9a7b-000000000082',
 					'ada@example.com',

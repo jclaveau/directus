@@ -80,7 +80,10 @@ test('hands deleteMany the last identity to refuse (rule 14 A)', async () => {
 
 	// Its validateKeysToDelete refuses the last one, in the delete's transaction
 	expect(superDeleteMany.mock.calls).toStrictEqual([
-		[['6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c'], {}],
+		[
+			['6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c'],
+			{ bypassEmitAction: expect.any(Function) },
+		],
 	]);
 
 	// No accountability: the owner's own delete writes no revision

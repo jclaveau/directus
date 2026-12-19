@@ -1,4 +1,4 @@
-import type { SchemaOverview } from '@directus/types';
+import type { MutationOptions, SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
 import { useLogger } from '../../logger/index.js';
 import {
@@ -39,6 +39,8 @@ import {
 type AddressContext = {
 	knex: Knex;
 	schema: SchemaOverview;
+	/** 305 A: holds the action hooks until the transaction of `knex` commits */
+	bypassEmitAction?: MutationOptions['bypassEmitAction'];
 };
 
 type AddressWriteContext = AddressContext & { requester: AuthEventRequester };
@@ -57,6 +59,7 @@ export async function writeProvenAddress(
 	address: string,
 	proofIdentityKind: string,
 ): Promise<string> {
+	const { bypassEmitAction } = context;
 	const addressRow = await fetchEmailByAddress(context.knex, address);
 
 	if (addressRow !== undefined && addressRow.user !== userId) {
@@ -64,7 +67,7 @@ export async function writeProvenAddress(
 	}
 
 	const addressId = addressRow?.id ?? await systemEmailsService(context)
-		.createOne({ user: userId, address }) as string;
+		.createOne({ user: userId, address }, { bypassEmitAction }) as string;
 
 	if (proofIdentityKind !== MAIL_LINK_IDENTITY_KIND) {
 		return addressId;
@@ -92,7 +95,7 @@ export async function writeProvenAddress(
 			// 244 C: the address itself would be found by a search of the identities
 			value: addressId,
 			email: addressId,
-		});
+		}, { bypassEmitAction });
 	}
 
 	return addressId;
@@ -151,10 +154,12 @@ export async function releaseAddress(
 	trxContext: AddressContext,
 	addressRow: StoredUserEmail,
 ): Promise<void> {
+	const { bypassEmitAction } = trxContext;
+
 	// 301 A: the identities pointing at the address leave with it
 	await systemIdentitiesService(trxContext).deleteByQuery(
 		{ filter: { email: { _eq: addressRow.id } }, limit: -1 },
-		{ bypassLimits: true },
+		{ bypassLimits: true, bypassEmitAction },
 	);
 
 	// Past UserEmailsService, which keeps an account's last and primary address
@@ -162,7 +167,7 @@ export async function releaseAddress(
 		knex: trxContext.knex,
 		schema: trxContext.schema,
 		accountability: null,
-	}).deleteOne(addressRow.id);
+	}).deleteOne(addressRow.id, { bypassEmitAction });
 
 	if (addressRow.primary) {
 		const nextRow: { id: string } | undefined = await trxContext.knex
@@ -178,7 +183,7 @@ export async function releaseAddress(
 
 		if (nextRow !== undefined) {
 			await systemEmailsService(trxContext)
-				.updateOne(nextRow.id, { primary: true });
+				.updateOne(nextRow.id, { primary: true }, { bypassEmitAction });
 		}
 	}
 
@@ -191,7 +196,7 @@ export async function releaseAddress(
 		subject: `${addressRow.address} left your account`,
 		message: `The owner of ${addressRow.address} proved it is theirs: it moved`
 			+ ' to their account. Yours keeps everything else.',
-	});
+	}, { bypassEmitAction });
 }
 
 /** An address a delete takes proofs from, and every identity it removes */
@@ -212,6 +217,8 @@ export async function flagProvedAddressPrimary(
 	trxContext: AddressContext,
 	removedProof: RemovedAddressProof,
 ): Promise<void> {
+	const { bypassEmitAction } = trxContext;
+
 	const leftAddressRow: Pick<StoredUserEmail, 'user' | 'address' | 'primary'>
 		| undefined = await trxContext.knex
 		.select('user', 'address', 'primary')
@@ -251,7 +258,7 @@ export async function flagProvedAddressPrimary(
 
 	if (nextRow !== undefined) {
 		await systemEmailsService(trxContext)
-			.updateOne(nextRow.id, { primary: true });
+			.updateOne(nextRow.id, { primary: true }, { bypassEmitAction });
 	}
 
 	const userRow: { language: string | null } | undefined = await trxContext
@@ -274,7 +281,7 @@ export async function flagProvedAddressPrimary(
 			leftAddressRow.address,
 			nextRow?.address,
 		),
-	});
+	}, { bypassEmitAction });
 }
 
 function describeUnprovenPrimary(
@@ -352,7 +359,11 @@ export async function flagRenamedAddressPrimary(
 	}
 
 	await systemEmailsService(context)
-		.updateOne(renamedAddressId, { primary: true });
+		.updateOne(
+			renamedAddressId,
+			{ primary: true },
+			{ bypassEmitAction: context.bypassEmitAction },
+		);
 }
 
 /**
@@ -367,6 +378,7 @@ export async function joinProofIdentity(
 	addressId: string,
 ): Promise<void> {
 	const { kind, value } = proofIdentity;
+	const { bypassEmitAction } = trxContext;
 
 	const knownIdentity = await fetchIdentityByKindValue(
 		trxContext.knex,
@@ -376,7 +388,7 @@ export async function joinProofIdentity(
 
 	if (knownIdentity?.user === userId) {
 		await systemIdentitiesService(trxContext)
-			.updateOne(knownIdentity.id, { email: addressId });
+			.updateOne(knownIdentity.id, { email: addressId }, { bypassEmitAction });
 
 		if (typeof knownIdentity.email === 'string'
 			&& knownIdentity.email !== addressId) {
@@ -392,7 +404,10 @@ export async function joinProofIdentity(
 
 	// Another account's identity is refused by the unique (kind, value)
 	await systemIdentitiesService(trxContext)
-		.createOne({ user: userId, kind, value, email: addressId });
+		.createOne(
+			{ user: userId, kind, value, email: addressId },
+			{ bypassEmitAction },
+		);
 }
 
 /**

@@ -2225,6 +2225,7 @@ implements AbstractService<Item> {
 	protected async validateGroupsToUpdate(
 		_groups: UpdateGroup<Item>[],
 		_trx: Knex,
+		_opts: MutationOptions,
 	): Promise<void> {}
 
 	/**
@@ -2872,7 +2873,12 @@ implements AbstractService<Item> {
 					this.refuseChildJoiningSeveralRows(presetGroups);
 				}
 
-				await this.validateGroupsToUpdate(presetGroups, trx);
+				await this.validateGroupsToUpdate(presetGroups, trx, {
+					...opts,
+					bypassEmitAction: (actionEvent) => {
+						nestedActionEvents.push(actionEvent);
+					},
+				});
 
 				const appliedGroups = await service.applyUpdateGroups(
 					presetGroups,
@@ -4955,7 +4961,7 @@ implements AbstractService<Item> {
 		// retryable error.
 		const deletion = await transaction(this.knex, async (trx) => {
 			const service = this.fork({ knex: trx });
-			const activityActionEvents: ActionEventParams[] = [];
+			const nestedActionEvents: ActionEventParams[] = [];
 
 			// NB: this is the sole `items.delete` filter emit and it runs BEFORE
 			// `validateAccess` (below) — deliberately, so a hook can cancel the delete
@@ -5038,7 +5044,17 @@ implements AbstractService<Item> {
 				throw opts.preMutationError;
 			}
 
-			await this.validateKeysToDelete(keys, opts, trx);
+			// 305 A: the hooks of a write nested here wait for the commit too
+			await this.validateKeysToDelete(
+				keys,
+				{
+					...opts,
+					bypassEmitAction: (actionEvent) => {
+						nestedActionEvents.push(actionEvent);
+					},
+				},
+				trx,
+			);
 
 			try {
 				await this.deleteKeyRows(keys, trx, opts.keysFromQuery === true);
@@ -5090,7 +5106,7 @@ implements AbstractService<Item> {
 					{
 						bypassLimits: true,
 						bypassEmitAction: (actionEvent) => {
-							activityActionEvents.push(actionEvent);
+							nestedActionEvents.push(actionEvent);
 						},
 					},
 				);
@@ -5100,7 +5116,7 @@ implements AbstractService<Item> {
 				onDeleteRows,
 				oldScopedCacheSnapshot,
 				onDeleteSnapshots,
-				activityActionEvents,
+				nestedActionEvents,
 			};
 		}, opts.mutationTracker.snapshot()).catch(async (error) => {
 			// The rollback leaves standing what a hook wrote through a connection of
@@ -5234,14 +5250,14 @@ implements AbstractService<Item> {
 			};
 
 			await emitActionEvents(
-				[actionEvent, ...deletion.activityActionEvents],
+				[actionEvent, ...deletion.nestedActionEvents],
 				opts,
 			);
 		}
 		else {
-			// Tooling rather than a business event: it fires until #696 lets a caller
-			// filter it.
-			await emitActionEvents(deletion.activityActionEvents, opts);
+			// Tooling and other collections' rows rather than this delete's event:
+			// they fire until #696 lets a caller filter them.
+			await emitActionEvents(deletion.nestedActionEvents, opts);
 		}
 
 		return keys;

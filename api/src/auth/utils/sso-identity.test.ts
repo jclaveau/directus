@@ -287,6 +287,7 @@ describe('resolveSsoIdentity for a login', () => {
 				knex: mockedKnex,
 				schema: { collections: {}, relations: [] },
 				requester: { user: 'known-user', ip: '203.0.113.7' },
+				bypassEmitAction: undefined,
 			},
 			'known-user',
 			'ada@example.com',
@@ -581,7 +582,7 @@ describe('resolveSsoIdentity for a login', () => {
 		]]);
 
 		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([
-			['known-user', { title: 'Engineer' }],
+			['known-user', { title: 'Engineer' }, { bypassEmitAction: undefined }],
 		]);
 	});
 
@@ -615,7 +616,7 @@ describe('resolveSsoIdentity for a login', () => {
 		);
 
 		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([
-			['known-user', { first_name: 'Ada' }],
+			['known-user', { first_name: 'Ada' }, { bypassEmitAction: undefined }],
 		]);
 
 		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([
@@ -677,10 +678,14 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 			auth_data: null,
 			user_info: null,
 			scope: null,
-		}]]);
+		}, { bypassEmitAction: expect.any(Function) }]]);
 
 		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([
-			['ada', { first_name: 'Ada' }],
+			[
+				'ada',
+				{ first_name: 'Ada' },
+				{ bypassEmitAction: expect.any(Function) },
+			],
 		]);
 
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
@@ -688,6 +693,7 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 				knex: mockedKnex,
 				schema: { collections: {}, relations: [] },
 				requester: { user: 'ada', ip: '203.0.113.7' },
+				bypassEmitAction: expect.any(Function),
 			},
 			[{
 				event: 'identity_link',
@@ -795,6 +801,7 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 				knex: mockedKnex,
 				schema: { collections: {}, relations: [] },
 				requester: { user: null, ip: '203.0.113.7' },
+				bypassEmitAction: undefined,
 			},
 			{
 				id: 'email-1',
@@ -857,6 +864,7 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 				knex: mockedKnex,
 				schema: { collections: {}, relations: [] },
 				requester: { user: null, ip: '203.0.113.7' },
+				bypassEmitAction: undefined,
 			},
 			{
 				id: 'email-1',
@@ -1303,6 +1311,7 @@ describe('resolveSsoIdentity for a link', () => {
 				knex: mockedKnex,
 				schema: { collections: {}, relations: [] },
 				requester: { user: 'session-user', ip: '203.0.113.7' },
+				bypassEmitAction: undefined,
 			},
 			{
 				id: 'email-1',
@@ -1374,6 +1383,7 @@ describe('resolveSsoIdentity for a link', () => {
 				knex: mockedKnex,
 				schema: { collections: {}, relations: [] },
 				requester: { user: 'session-user', ip: '203.0.113.7' },
+				bypassEmitAction: expect.any(Function),
 			},
 			'session-user',
 			'ada@example.com',
@@ -1388,10 +1398,14 @@ describe('resolveSsoIdentity for a link', () => {
 			auth_data: '{"refreshToken":"first"}',
 			user_info: { sub: 'ada-sub' },
 			scope: 'read:user',
-		}]]);
+		}, { bypassEmitAction: expect.any(Function) }]]);
 
 		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([
-			['session-user', { first_name: 'Ada' }],
+			[
+				'session-user',
+				{ first_name: 'Ada' },
+				{ bypassEmitAction: expect.any(Function) },
+			],
 		]);
 
 		expect(vi.mocked(fetchIdentityById).mock.calls).toStrictEqual([
@@ -1437,7 +1451,7 @@ describe('resolveSsoIdentity for a link', () => {
 			auth_data: null,
 			user_info: { sub: 'eve-sub' },
 			scope: 'read:user',
-		}]]);
+		}, { bypassEmitAction: expect.any(Function) }]]);
 	});
 
 	test('syncs an identity the session account already holds', async () => {
@@ -1782,13 +1796,14 @@ describe('resolveSsoIdentity for a register', () => {
 				user_info: { sub: 'ada-sub' },
 				scope: 'read:user',
 			}],
-		}]]);
+		}, { bypassEmitAction: expect.any(Function) }]]);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
 			{
 				knex: mockedKnex,
 				schema: { collections: {}, relations: [] },
 				requester: { user: 'new-user', ip: '203.0.113.7' },
+				bypassEmitAction: expect.any(Function),
 			},
 			'new-user',
 			'ada@example.com',
@@ -1796,7 +1811,11 @@ describe('resolveSsoIdentity for a register', () => {
 		]]);
 
 		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([
-			['identity-1', { email: 'email-1' }],
+			[
+				'identity-1',
+				{ email: 'email-1' },
+				{ bypassEmitAction: expect.any(Function) },
+			],
 		]);
 
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
@@ -1804,6 +1823,7 @@ describe('resolveSsoIdentity for a register', () => {
 				knex: mockedKnex,
 				schema: { collections: {}, relations: [] },
 				requester: { user: 'new-user', ip: '203.0.113.7' },
+				bypassEmitAction: expect.any(Function),
 			},
 			[{
 				event: 'address_register',
@@ -1855,7 +1875,7 @@ describe('resolveSsoIdentity for a register', () => {
 				user_info: null,
 				scope: null,
 			}],
-		}]]);
+		}, { bypassEmitAction: expect.any(Function) }]]);
 
 		expect(mockedDeps.updateIdentity).not.toHaveBeenCalled();
 		expect(recordAuthEvents).not.toHaveBeenCalled();
@@ -1988,7 +2008,7 @@ describe('resolveSsoIdentity for a register', () => {
 				user_info: null,
 				scope: null,
 			}],
-		}]]);
+		}, { bypassEmitAction: expect.any(Function) }]]);
 	});
 
 	test('rethrows any other create failure', async () => {

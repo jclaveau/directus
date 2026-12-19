@@ -534,6 +534,7 @@ describe('verifyAddress (185 A)', () => {
 					knex: expect.any(Function),
 					schema,
 					requester: { user: 'user-ada', ip: '203.0.113.7' },
+					bypassEmitAction: expect.any(Function),
 				},
 				'user-ada',
 				'ada@example.com',
@@ -606,6 +607,7 @@ describe('verifyAddress (185 A)', () => {
 					knex: expect.any(Function),
 					schema,
 					requester: { user: 'user-ada', ip: null },
+					bypassEmitAction: expect.any(Function),
 				},
 				'user-ada',
 				'ada@example.org',
@@ -614,7 +616,11 @@ describe('verifyAddress (185 A)', () => {
 		]);
 
 		expect(updateUser.mock.calls)
-			.toStrictEqual([['user-ada', { status: 'active' }]]);
+			.toStrictEqual([[
+				'user-ada',
+				{ status: 'active' },
+				{ bypassEmitAction: expect.any(Function) },
+			]]);
 
 		expect(updateUser.mock.contexts[0]).toMatchObject({ accountability: null });
 	});
@@ -649,6 +655,7 @@ describe('verifyAddress (185 A)', () => {
 					knex: expect.any(Function),
 					schema,
 					requester: { user: 'user-ada', ip: null },
+					bypassEmitAction: expect.any(Function),
 				},
 				'user-ada',
 				'ada@example.org',
@@ -950,6 +957,7 @@ describe('verifyAddress (185 A)', () => {
 				knex: expect.any(Function),
 				schema,
 				requester: { user: 'user-ada', ip: null },
+				bypassEmitAction: expect.any(Function),
 			},
 			{
 				id: 'email-bob',
@@ -963,6 +971,7 @@ describe('verifyAddress (185 A)', () => {
 				knex: expect.any(Function),
 				schema,
 				requester: { user: 'user-ada', ip: null },
+				bypassEmitAction: expect.any(Function),
 			},
 			[{
 				event: 'address_take_back',
@@ -978,6 +987,7 @@ describe('verifyAddress (185 A)', () => {
 					knex: expect.any(Function),
 					schema,
 					requester: { user: 'user-ada', ip: null },
+					bypassEmitAction: expect.any(Function),
 				},
 				'user-ada',
 				'bob@example.com',
@@ -1023,6 +1033,7 @@ describe('verifyProvenAddress (173.1 A)', () => {
 					knex: expect.any(Function),
 					schema,
 					requester: { user: 'user-bob', ip: null },
+					bypassEmitAction: expect.any(Function),
 				},
 				'user-bob',
 				'bob@example.com',
@@ -1035,6 +1046,7 @@ describe('verifyProvenAddress (173.1 A)', () => {
 				knex: expect.any(Function),
 				schema,
 				requester: { user: 'user-bob', ip: null },
+				bypassEmitAction: expect.any(Function),
 			},
 			'user-bob',
 			{ kind: 'google', value: 'g-bob' },
@@ -1046,6 +1058,7 @@ describe('verifyProvenAddress (173.1 A)', () => {
 				knex: expect.any(Function),
 				schema,
 				requester: { user: 'user-bob', ip: null },
+				bypassEmitAction: expect.any(Function),
 			},
 			[{
 				event: 'identity_link',
@@ -1088,6 +1101,7 @@ describe('verifyProvenAddress (173.1 A)', () => {
 					knex: expect.any(Function),
 					schema,
 					requester: { user: 'user-bob', ip: null },
+					bypassEmitAction: expect.any(Function),
 				},
 				'user-bob',
 				'bob@example.com',
@@ -1096,7 +1110,11 @@ describe('verifyProvenAddress (173.1 A)', () => {
 		]);
 
 		expect(updateUser.mock.calls)
-			.toStrictEqual([['user-bob', { status: 'active' }]]);
+			.toStrictEqual([[
+				'user-bob',
+				{ status: 'active' },
+				{ bypassEmitAction: expect.any(Function) },
+			]]);
 
 		expect(vi.mocked(joinProofIdentity).mock.calls).toStrictEqual([]);
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([]);
@@ -1222,7 +1240,11 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 		);
 
 		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([[
-			{ knex: expect.any(Function), schema },
+			{
+				knex: expect.any(Function),
+				schema,
+				bypassEmitAction: expect.any(Function),
+			},
 			{
 				id: 'email-bob',
 				user: 'user-bob',
@@ -1236,7 +1258,7 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 			status: 'active',
 			first_name: 'Ada',
 			emails: [{ address: 'ada@example.com', primary: true }],
-		}]]);
+		}, { bypassEmitAction: expect.any(Function) }]]);
 
 		expect(createUser.mock.contexts[0]).toMatchObject({ accountability: null });
 
@@ -1246,6 +1268,7 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 					knex: expect.any(Function),
 					schema,
 					requester: { user: 'user-new', ip: '203.0.113.7' },
+					bypassEmitAction: expect.any(Function),
 				},
 				'user-new',
 				'ada@example.com',
@@ -1254,7 +1277,11 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 		]);
 
 		expect(vi.mocked(joinProofIdentity).mock.calls).toStrictEqual([[
-			{ knex: expect.any(Function), schema },
+			{
+				knex: expect.any(Function),
+				schema,
+				bypassEmitAction: expect.any(Function),
+			},
 			'user-new',
 			{
 				kind: 'google',
@@ -1269,6 +1296,7 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 				knex: expect.any(Function),
 				schema,
 				requester: { user: 'user-new', ip: '203.0.113.7' },
+				bypassEmitAction: expect.any(Function),
 			},
 			[
 				{
@@ -1312,7 +1340,7 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 			status: 'active',
 			password: 'pw-ada',
 			emails: [{ address: 'ada@example.com', primary: true }],
-		}]]);
+		}, { bypassEmitAction: expect.any(Function) }]]);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
 			[
@@ -1320,6 +1348,7 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 					knex: expect.any(Function),
 					schema,
 					requester: { user: 'user-new', ip: null },
+					bypassEmitAction: expect.any(Function),
 				},
 				'user-new',
 				'ada@example.com',
@@ -1335,6 +1364,7 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 				knex: expect.any(Function),
 				schema,
 				requester: { user: 'user-new', ip: null },
+				bypassEmitAction: expect.any(Function),
 			},
 			[{
 				event: 'address_register',
@@ -1463,6 +1493,7 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 				knex: expect.any(Function),
 				schema,
 				requester: { user: 'user-ada', ip: null },
+				bypassEmitAction: expect.any(Function),
 			},
 			{
 				id: 'email-bob',
@@ -1476,6 +1507,7 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 				knex: expect.any(Function),
 				schema,
 				requester: { user: 'user-ada', ip: null },
+				bypassEmitAction: expect.any(Function),
 			},
 			[{
 				event: 'address_take_back',
@@ -1491,6 +1523,7 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 					knex: expect.any(Function),
 					schema,
 					requester: { user: 'user-ada', ip: null },
+					bypassEmitAction: expect.any(Function),
 				},
 				'user-ada',
 				'ada@example.com',
@@ -1503,6 +1536,7 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 				knex: expect.any(Function),
 				schema,
 				requester: { user: 'user-ada', ip: null },
+				bypassEmitAction: expect.any(Function),
 			},
 			'user-ada',
 			{ kind: 'google', value: 'g-ada' },
@@ -1532,6 +1566,7 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 					knex: expect.any(Function),
 					schema,
 					requester: { user: 'user-ada', ip: null },
+					bypassEmitAction: expect.any(Function),
 				},
 				'user-ada',
 				'ada@example.com',

@@ -1,4 +1,8 @@
-import type { AbstractServiceOptions, SchemaOverview } from '@directus/types';
+import type {
+	AbstractServiceOptions,
+	MutationOptions,
+	SchemaOverview,
+} from '@directus/types';
 import type { Knex } from 'knex';
 import { isIP } from 'node:net';
 import { ItemsService } from './items.js';
@@ -66,6 +70,7 @@ export async function recordAuthEvents(
 		knex: Knex;
 		schema: SchemaOverview;
 		requester: AuthEventRequester;
+		bypassEmitAction?: MutationOptions['bypassEmitAction'];
 	},
 	authEvents: {
 		event: AuthEventName;
@@ -94,5 +99,5 @@ export async function recordAuthEvents(
 				ip: toStoredIp(context.requester.ip),
 				date: eventDate as unknown as string,
 			};
-		}));
+		}), { bypassEmitAction: context.bypassEmitAction });
 }

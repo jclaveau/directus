@@ -8,6 +8,8 @@ import {
 import type {
 	AbstractServiceOptions,
 	Accountability,
+	ActionEventParams,
+	MutationOptions,
 	SchemaOverview,
 } from '@directus/types';
 import type { Knex } from 'knex';
@@ -37,7 +39,7 @@ import {
 import { MAIL_LINK_IDENTITY_KIND } from '../auth/utils/user-identities.js';
 import getDatabase from '../database/index.js';
 import { useLogger } from '../logger/index.js';
-import { transaction } from '../utils/transaction.js';
+import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
 import { Url } from '../utils/url.js';
 import {
 	isUrlAllowedOrUserPage,
@@ -49,6 +51,7 @@ import {
 	recordAuthEvents,
 } from './auth-events.js';
 import { AuthenticationService } from './authentication.js';
+import { emitActionEvents } from './items.js';
 import { MailService } from './mail/index.js';
 import { readMailLanguage, readTemplateLanguage } from './mail/language.js';
 import {
@@ -212,12 +215,17 @@ export class AddressProofsService {
 			}
 		}
 
+		const heldActionEvents: ActionEventParams[] = [];
+
 		// 180.1 A: a second click finds the mail-link identity the first wrote
-		await transaction(this.knex, async (trx) => {
+		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
 			const trxContext = {
 				knex: trx,
 				schema: this.schema,
 				requester: this.toRequester(user),
+				bypassEmitAction: (actionEvent: ActionEventParams) => {
+					heldActionEvents.push(actionEvent);
+				},
 			};
 
 			await writeProvenAddress(
@@ -229,6 +237,8 @@ export class AddressProofsService {
 
 			await activateRegisteredUser(trxContext, user);
 		});
+
+		await emitActionEvents(heldActionEvents, {});
 	}
 
 	/**
@@ -258,11 +268,16 @@ export class AddressProofsService {
 			);
 		}
 
-		await transaction(this.knex, async (trx) => {
+		const heldActionEvents: ActionEventParams[] = [];
+
+		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
 			const trxContext = {
 				knex: trx,
 				schema: this.schema,
 				requester: this.toRequester(addressRow.user),
+				bypassEmitAction: (actionEvent: ActionEventParams) => {
+					heldActionEvents.push(actionEvent);
+				},
 			};
 
 			const addressId = await writeProvenAddress(
@@ -291,6 +306,8 @@ export class AddressProofsService {
 				to_user: addressRow.user,
 			}]);
 		});
+
+		await emitActionEvents(heldActionEvents, {});
 	}
 
 	/**
@@ -326,8 +343,17 @@ export class AddressProofsService {
 			});
 		}
 
-		return await transaction(this.knex, async (trx) => {
-			const trxContext = { knex: trx, schema: this.schema };
+		const heldActionEvents: ActionEventParams[] = [];
+
+		const registerAccount = async (trx: Knex) => {
+			const trxContext = {
+				knex: trx,
+				schema: this.schema,
+				bypassEmitAction: (actionEvent: ActionEventParams) => {
+					heldActionEvents.push(actionEvent);
+				},
+			};
+
 			const addressRow = await lockEmailByAddress(trx, address);
 
 			if (addressRow !== undefined
@@ -345,7 +371,7 @@ export class AddressProofsService {
 				...identity?.account,
 				...password !== null && { password },
 				emails: [{ address, primary: true }],
-			}) as string;
+			}, { bypassEmitAction: trxContext.bypassEmitAction }) as string;
 
 			const writeContext = {
 				...trxContext,
@@ -376,7 +402,17 @@ export class AddressProofsService {
 			]);
 
 			return createdId;
-		});
+		};
+
+		const registeredId = await transactionHoldingActions(
+			this.knex,
+			heldActionEvents,
+			registerAccount,
+		);
+
+		await emitActionEvents(heldActionEvents, {});
+
+		return registeredId;
 	}
 
 	/**
@@ -410,11 +446,16 @@ export class AddressProofsService {
 		address: string,
 		identity?: AddressProof['identity'],
 	): Promise<void> {
-		await transaction(this.knex, async (trx) => {
+		const heldActionEvents: ActionEventParams[] = [];
+
+		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
 			const trxContext = {
 				knex: trx,
 				schema: this.schema,
 				requester: this.toRequester(takeBackTo),
+				bypassEmitAction: (actionEvent: ActionEventParams) => {
+					heldActionEvents.push(actionEvent);
+				},
 			};
 
 			const addressRow = await lockEmailByAddress(trx, address);
@@ -448,6 +489,8 @@ export class AddressProofsService {
 				await joinProofIdentity(trxContext, takeBackTo, identity, addressId);
 			}
 		});
+
+		await emitActionEvents(heldActionEvents, {});
 	}
 
 	/** 302 B: the account the request proved, from the request's address */
@@ -531,7 +574,11 @@ function refuseUnlistedVerificationUrl(verificationUrl: string | null): void {
 
 /** `public_registration_verify_email`: the account waited for its link */
 async function activateRegisteredUser(
-	trxContext: { knex: Knex; schema: SchemaOverview },
+	trxContext: {
+		knex: Knex;
+		schema: SchemaOverview;
+		bypassEmitAction: MutationOptions['bypassEmitAction'];
+	},
 	userId: string,
 ): Promise<void> {
 	const unverifiedUser = await trxContext.knex
@@ -541,6 +588,10 @@ async function activateRegisteredUser(
 		.first();
 
 	if (unverifiedUser !== undefined) {
-		await new UsersService(trxContext).updateOne(userId, { status: 'active' });
+		await new UsersService(trxContext).updateOne(
+			userId,
+			{ status: 'active' },
+			{ bypassEmitAction: trxContext.bypassEmitAction },
+		);
 	}
 }

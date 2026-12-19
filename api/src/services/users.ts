@@ -51,7 +51,7 @@ import {
 	toUserPageUrl,
 } from '../utils/user-page-url.js';
 import { settleAccountRows } from './account-rows-import.js';
-import { ItemsService } from './items.js';
+import { emitActionEvents, ItemsService } from './items.js';
 import { spendAddressMail } from '../auth/utils/address-mail-limiter.js';
 import { AddressOnOtherAccountError } from '../auth/utils/address-errors.js';
 import {
@@ -76,7 +76,6 @@ import {
 	MAIL_LINK_IDENTITY_KIND,
 } from '../auth/utils/user-identities.js';
 import { PRIMARY_IDENTITY_FIELDS } from '../utils/primary-identity-fields.js';
-import { transaction } from '../utils/transaction.js';
 import { MailService } from './mail/index.js';
 import {
 	pickMailLanguage,
@@ -898,15 +897,25 @@ export class UsersService extends ItemsService {
 			throw new InvalidPayloadError({ reason: `Email address ${email} hasn't been invited` });
 		}
 
+		const heldActionEvents: ActionEventParams[] = [];
+
+		const bypassEmitAction = (actionEvent: ActionEventParams) => {
+			heldActionEvents.push(actionEvent);
+		};
+
 		// One transaction: the mailed token proved the invited address
-		await transaction(this.knex, async (trx) => {
+		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
 			// Allow unauthenticated update
 			const service = new UsersService({
 				knex: trx,
 				schema: this.schema,
 			});
 
-			await service.updateOne(user.id, { password, status: 'active' });
+			await service.updateOne(
+				user.id,
+				{ password, status: 'active' },
+				{ bypassEmitAction },
+			);
 
 			await writeProvenAddress(
 				{
@@ -916,12 +925,15 @@ export class UsersService extends ItemsService {
 						user: user.id,
 						ip: this.accountability?.ip ?? null,
 					},
+					bypassEmitAction,
 				},
 				user.id,
 				user.email,
 				MAIL_LINK_IDENTITY_KIND,
 			);
 		});
+
+		await emitActionEvents(heldActionEvents, {});
 	}
 
 	async registerUser(input: RegisterUserInput, requesterIp: string | null = null) {
@@ -996,17 +1008,24 @@ export class UsersService extends ItemsService {
 		let registeredUserId = user?.id;
 
 		if (user === undefined) {
-			registeredUserId = await transaction(this.knex, async (trx) => {
+			const heldActionEvents: ActionEventParams[] = [];
+
+			const bypassEmitAction = (actionEvent: ActionEventParams) => {
+				heldActionEvents.push(actionEvent);
+			};
+
+			const createUser = async (trx: Knex) => {
 				const createdId = await new UsersService({
 					knex: trx,
 					schema: this.schema,
 					accountability: this.accountability,
-				}).createOne(partialUser) as string;
+				}).createOne(partialUser, { bypassEmitAction }) as string;
 
 				await recordAuthEvents({
 					knex: trx,
 					schema: this.schema,
 					requester: { user: createdId, ip: requesterIp },
+					bypassEmitAction,
 				}, [{
 					event: 'address_register',
 					address: input.email,
@@ -1014,7 +1033,15 @@ export class UsersService extends ItemsService {
 				}]);
 
 				return createdId;
-			});
+			};
+
+			registeredUserId = await transactionHoldingActions(
+				this.knex,
+				heldActionEvents,
+				createUser,
+			);
+
+			await emitActionEvents(heldActionEvents, {});
 		}
 		// We want to be able to re-send the verification email
 		else if (user.status !== ('unverified' satisfies User['status'])) {
@@ -1373,8 +1400,14 @@ export class UsersService extends ItemsService {
 			});
 		}
 
+		const heldActionEvents: ActionEventParams[] = [];
+
+		const bypassEmitAction = (actionEvent: ActionEventParams) => {
+			heldActionEvents.push(actionEvent);
+		};
+
 		// One transaction: the mailed token proved the address it reset
-		await transaction(this.knex, async (trx) => {
+		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
 			// Allow unauthenticated update
 			const service = new UsersService({
 				knex: trx,
@@ -1385,7 +1418,11 @@ export class UsersService extends ItemsService {
 				},
 			});
 
-			await service.updateOne(user.id, { password, status: 'active' }, opts);
+			await service.updateOne(
+				user.id,
+				{ password, status: 'active' },
+				{ ...opts, bypassEmitAction },
+			);
 
 			await writeProvenAddress(
 				{
@@ -1395,12 +1432,15 @@ export class UsersService extends ItemsService {
 						user: user.id,
 						ip: this.accountability?.ip ?? null,
 					},
+					bypassEmitAction,
 				},
 				user.id,
 				user.email,
 				MAIL_LINK_IDENTITY_KIND,
 			);
 		});
+
+		await emitActionEvents(heldActionEvents, {});
 	}
 
 	private async clearCaches(opts?: MutationOptions) {

@@ -7,6 +7,7 @@ import {
 } from '@directus/errors';
 import type {
 	AbstractServiceOptions,
+	ActionEventParams,
 	Item,
 	MutationOptions,
 	PrimaryKey,
@@ -43,9 +44,9 @@ import {
 	readChangedValues,
 	readSentRows,
 } from '../utils/nested-row-changes.js';
-import { transaction } from '../utils/transaction.js';
+import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
 import { type AuthEventRequester, recordAuthEvents } from './auth-events.js';
-import { ItemsService } from './items.js';
+import { emitActionEvents, ItemsService } from './items.js';
 import { systemIdentitiesService } from './user-identities.js';
 
 type HeldEmailErrorExtensions = {
@@ -392,7 +393,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		await this.recordAddedAddresses(
 			flaggedData,
 			writtenKeys,
-			opts.createdParentKeys ?? [],
+			opts,
 		);
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the addresses untagged
@@ -408,18 +409,23 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	private async recordAddedAddresses(
 		createdRows: Partial<StoredUserEmail>[],
 		writtenKeys: PrimaryKey[],
-		createdAccountKeys: PrimaryKey[],
+		{ createdParentKeys = [], bypassEmitAction }: MutationOptions,
 	): Promise<void> {
 		const addedRows = createdRows.filter((createdRow, rowIndex) => {
 			// A row a filter cancelled holds a null key
 			return !isMissingPrimaryKey(writtenKeys[rowIndex])
-				&& !createdAccountKeys.some((accountKey) => {
+				&& !createdParentKeys.some((accountKey) => {
 					return isSameKey(accountKey, readWrittenUserId(createdRow.user));
 				});
 		});
 
 		await recordAuthEvents(
-			{ knex: this.knex, schema: this.schema, requester: this.requester },
+			{
+				knex: this.knex,
+				schema: this.schema,
+				requester: this.requester,
+				bypassEmitAction,
+			},
 			addedRows.map((addedRow) => {
 				return {
 					event: 'address_add',
@@ -643,6 +649,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	protected override async validateGroupsToUpdate(
 		groups: UpdateGroup<StoredUserEmail>[],
 		trx: Knex,
+		{ bypassEmitAction }: MutationOptions,
 	): Promise<void> {
 		const flaggedKeys = groups
 			.filter(({ data }) => data.primary === true)
@@ -734,7 +741,11 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			knex: trx,
 			schema: this.schema,
 			accountability: null,
-		}).updateMany(otherPrimaryRows.map(({ id }) => id), { primary: false });
+		}).updateMany(
+			otherPrimaryRows.map(({ id }) => id),
+			{ primary: false },
+			{ bypassEmitAction },
+		);
 	}
 
 	override async deleteMany(
@@ -764,7 +775,9 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	): Promise<void> {
 		refuseUnpatchableEmailKeys([data]);
 
-		await transaction(this.knex, async (trx) => {
+		const heldActionEvents: ActionEventParams[] = [];
+
+		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
 			const accountRows = await this.lockAccountEmail(trx, userId, emailId);
 
 			if (data.primary === undefined) {
@@ -775,8 +788,14 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 
 			// Rule 17 A: the service unflags the account's other addresses
 			await systemEmailsService({ knex: trx, schema: this.schema })
-				.updateOne(emailId, { primary: data.primary });
+				.updateOne(emailId, { primary: data.primary }, {
+					bypassEmitAction: (actionEvent: ActionEventParams) => {
+						heldActionEvents.push(actionEvent);
+					},
+				});
 		});
+
+		await emitActionEvents(heldActionEvents, {});
 	}
 
 	/**
@@ -787,15 +806,23 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	async removeAccountEmail(userId: string, emailId: string): Promise<void> {
 		await refuseStaleReauthentication(this.knex, this.accountability, [userId]);
 
-		await transaction(this.knex, async (trx) => {
+		const heldActionEvents: ActionEventParams[] = [];
+
+		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
 			await this.lockAccountEmail(trx, userId, emailId);
 
 			await systemEmailsService({
 				knex: trx,
 				schema: this.schema,
 				requester: this.requester,
-			}).deleteOne(emailId);
+			}).deleteOne(emailId, {
+				bypassEmitAction: (actionEvent: ActionEventParams) => {
+					heldActionEvents.push(actionEvent);
+				},
+			});
 		});
+
+		await emitActionEvents(heldActionEvents, {});
 	}
 
 	/**
@@ -841,7 +868,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	 */
 	protected override async validateKeysToDelete(
 		keys: PrimaryKey[],
-		_opts: MutationOptions,
+		{ bypassEmitAction }: MutationOptions,
 		trx: Knex,
 	): Promise<void> {
 		// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent deletes of one
@@ -909,12 +936,17 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 					limit: -1,
 				},
 				// The caller sent the addresses alone
-				{ bypassLimits: true },
+				{ bypassLimits: true, bypassEmitAction },
 			);
 
 		// 180.2 A: a link mailed before the removal tells it
 		await recordAuthEvents(
-			{ knex: trx, schema: this.schema, requester: this.requester },
+			{
+				knex: trx,
+				schema: this.schema,
+				requester: this.requester,
+				bypassEmitAction,
+			},
 			accountRows
 				.filter((accountRow) => deletedIds.includes(accountRow.id))
 				.map((accountRow) => {

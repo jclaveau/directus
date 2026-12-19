@@ -87,7 +87,7 @@ test('the events of one write share date and requester (174 B, 302 B)', async ()
 			ip: '203.0.113.7',
 			date: new Date('2026-12-03T10:00:00.000Z'),
 		},
-	]]]);
+	], { bypassEmitAction: undefined }]]);
 
 	expect(createMany.mock.contexts[0]).toMatchObject({
 		collection: 'directus_auth_events',

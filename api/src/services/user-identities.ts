@@ -6,6 +6,7 @@ import {
 import type {
 	AbstractServiceOptions,
 	Accountability,
+	ActionEventParams,
 	MutationOptions,
 	PrimaryKey,
 	UpdateGroup,
@@ -38,8 +39,8 @@ import { isValidUuid } from '../utils/is-valid-uuid.js';
 import { isNil, sortBy } from '../utils/lodash-es-used.js';
 import { refuseMaskedSecrets } from '../utils/masked-secrets.js';
 import { readChangedValues } from '../utils/nested-row-changes.js';
-import { transaction } from '../utils/transaction.js';
-import { ItemsService } from './items.js';
+import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
+import { emitActionEvents, ItemsService } from './items.js';
 
 /**
  * Rule 15 B: the keys a write changes the account's identities by; the SSO
@@ -367,7 +368,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	 */
 	protected override async validateKeysToDelete(
 		keys: PrimaryKey[],
-		_opts: MutationOptions,
+		{ bypassEmitAction }: MutationOptions,
 		trx: Knex,
 	): Promise<void> {
 		// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent deletes of one
@@ -447,7 +448,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			this.removingOwnerId ?? this.accountability?.user ?? null,
 		)) {
 			await flagProvedAddressPrimary(
-				{ knex: trx, schema: this.schema },
+				{ knex: trx, schema: this.schema, bypassEmitAction },
 				removedProof,
 			);
 		}
@@ -466,7 +467,9 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	): Promise<void> {
 		await refuseStaleReauthentication(this.knex, this.accountability, [userId]);
 
-		await transaction(this.knex, async (trx) => {
+		const heldActionEvents: ActionEventParams[] = [];
+
+		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
 			const accountIdentity: { id: string; kind: string } | undefined = await trx
 				.select('id', 'kind')
 				.from(IDENTITIES_COLLECTION)
@@ -492,8 +495,14 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			identitiesService.removingOwnerId = userId;
 
 			// Point 2 A: the service refuses the account's last way to log in
-			await identitiesService.deleteOne(identityId);
+			await identitiesService.deleteOne(identityId, {
+				bypassEmitAction: (actionEvent: ActionEventParams) => {
+					heldActionEvents.push(actionEvent);
+				},
+			});
 		});
+
+		await emitActionEvents(heldActionEvents, {});
 	}
 }
 

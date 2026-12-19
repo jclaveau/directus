@@ -238,7 +238,7 @@ test(oneLine`
 		.resolves.toBe(undefined);
 
 	expect(vi.mocked(flagProvedAddressPrimary).mock.calls).toStrictEqual([[
-		{ knex: db, schema },
+		{ knex: db, schema, bypassEmitAction: undefined },
 		{
 			identityIds: ['identity-google'],
 			addressId: 'a-1',
@@ -266,7 +266,7 @@ test(oneLine`
 		.resolves.toBe(undefined);
 
 	expect(vi.mocked(flagProvedAddressPrimary).mock.calls).toStrictEqual([[
-		{ knex: db, schema },
+		{ knex: db, schema, bypassEmitAction: undefined },
 		{
 			identityIds: ['identity-google', 'identity-github'],
 			addressId: 'a-1',
@@ -294,7 +294,7 @@ test(oneLine`
 		.resolves.toBe(undefined);
 
 	expect(vi.mocked(flagProvedAddressPrimary).mock.calls).toStrictEqual([[
-		{ knex: db, schema },
+		{ knex: db, schema, bypassEmitAction: undefined },
 		{
 			identityIds: ['identity-mail', 'identity-google'],
 			addressId: 'a-1',
@@ -323,7 +323,7 @@ test(oneLine`
 
 	expect(vi.mocked(flagProvedAddressPrimary).mock.calls).toStrictEqual([
 		[
-			{ knex: db, schema },
+			{ knex: db, schema, bypassEmitAction: undefined },
 			{
 				identityIds: ['identity-google', 'identity-github'],
 				addressId: 'a-1',
@@ -332,7 +332,7 @@ test(oneLine`
 			},
 		],
 		[
-			{ knex: db, schema },
+			{ knex: db, schema, bypassEmitAction: undefined },
 			{
 				identityIds: ['identity-google', 'identity-github'],
 				addressId: 'a-2',
@@ -393,7 +393,7 @@ test(oneLine`
 		.resolves.toBe(undefined);
 
 	expect(vi.mocked(flagProvedAddressPrimary).mock.calls).toStrictEqual([[
-		{ knex: db, schema },
+		{ knex: db, schema, bypassEmitAction: undefined },
 		{
 			identityIds: ['identity-mail'],
 			addressId: 'a-1',
