@@ -32,7 +32,7 @@ export class RevisionsService extends ItemsService {
 
 		if (!revision['data']) throw new InvalidPayloadError({ reason: `Revision doesn't contain data to revert to` });
 
-		// 247 C: a revision holds the mask of the secrets it changed
+		// 247 C: a revision holds the mask of every secret the account has
 		if (revision['collection'] === 'directus_users') {
 			refuseMaskedSecrets([revision['data']], USER_SECRET_FIELDS);
 		}

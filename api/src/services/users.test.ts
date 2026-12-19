@@ -511,7 +511,7 @@ describe('Integration Tests', () => {
 				);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'A new address takes "address" and "primary" only',
+					reason: 'A new account can\'t name the address "email-id-4" by its id',
 				}));
 			});
 
@@ -529,9 +529,23 @@ describe('Integration Tests', () => {
 				);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'A new identity takes "kind" and "value" only, a "mail-link" one'
-						+ ' "email", "user_verified" and "date_created" too',
+					reason: 'A new account can\'t name the identity "identity-id-4" by its'
+						+ ' id',
 				}));
+			});
+
+			it('creates a nested row whose id is null', async () => {
+				const opts: MutationOptions = {};
+
+				await service.createMany(
+					[{
+						emails: [{ id: null, address: 'ada@example.com' }],
+						identities: [{ id: null, kind: 'github', value: '12345' }],
+					}],
+					opts,
+				);
+
+				expect(opts.preMutationError).toBe(undefined);
 			});
 
 			it.each([

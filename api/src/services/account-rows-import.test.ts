@@ -420,6 +420,17 @@ describe('an admin sends an account it exported (247 C)', () => {
 			}] } },
 		],
 		[
+			'The "user" of a nested address is the account holding it, not'
+			+ ' {"id":"ada00000-0000-4000-8000-000000000000","first_name":"Eve"}',
+			{ emails: { create: [{
+				address: 'work@x.io',
+				user: {
+					id: 'ada00000-0000-4000-8000-000000000000',
+					first_name: 'Eve',
+				},
+			}] } },
+		],
+		[
 			'A new address takes no "scope"',
 			{ emails: { create: [{ address: 'work@x.io', scope: 'openid' }] } },
 		],

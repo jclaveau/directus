@@ -189,6 +189,7 @@ async function settleSentRows(
 	sentRows: SentRow[],
 	account: WrittenAccount,
 ): Promise<SettledRows> {
+	const { fields } = schema.collections[collection]!;
 	const storedRows = await readStoredRows(knex, collection, sentRows, account);
 
 	const ownRows = storedRows.filter((storedRow) => {
@@ -225,8 +226,7 @@ async function settleSentRows(
 		const { user, ...createdRow } = row;
 
 		if (!isNil(user)
-			&& (account.key === undefined
-				|| !isSameKey(readWrittenUserId(user), account.key))) {
+			&& !isSameValue(fields['user'], account.key, user)) {
 			throw new InvalidPayloadError({
 				reason: `The "user" of a nested ${rowName} is the account holding it,`
 					+ ` not ${JSON.stringify(user)}`,

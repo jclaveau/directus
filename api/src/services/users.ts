@@ -41,7 +41,7 @@ import {
 } from '../utils/get-auth-providers.js';
 import { getSecret } from '../utils/get-secret.js';
 import { verifyJWT } from '../utils/jwt.js';
-import { chunk, isEmpty } from '../utils/lodash-es-used.js';
+import { chunk, isEmpty, isNil } from '../utils/lodash-es-used.js';
 import { refuseMaskedSecrets, USER_SECRET_FIELDS } from '../utils/masked-secrets.js';
 import { stall } from '../utils/stall.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
@@ -119,14 +119,11 @@ const NESTED_ALIASES = {
 	emails: {
 		collection: EMAILS_COLLECTION,
 		rowName: 'address',
-		uncreatableReason: 'A new address takes "address" and "primary" only',
 		writeFlowsReason: EMAIL_WRITE_FLOWS_REASON,
 	},
 	identities: {
 		collection: IDENTITIES_COLLECTION,
 		rowName: 'identity',
-		uncreatableReason: 'A new identity takes "kind" and "value" only, a'
-			+ ' "mail-link" one "email", "user_verified" and "date_created" too',
 		writeFlowsReason: IDENTITY_WRITE_FLOWS_REASON,
 	},
 } as const;
@@ -155,14 +152,14 @@ function toNestedRows(data: Partial<Item>, nestedAlias: NestedAlias): NestedRows
 			return nestedRow !== null && typeof nestedRow === 'object';
 		});
 
-		const updatedRows = nestedRows.filter((nestedRow) => 'id' in nestedRow);
+		const updatedRows = nestedRows.filter(({ id }) => !isNil(id));
 
 		const keptIds = nestedPayload.filter((nestedRow) => {
 			return typeof nestedRow === 'string' || typeof nestedRow === 'number';
 		});
 
 		return {
-			created: nestedRows.filter((nestedRow) => !('id' in nestedRow)),
+			created: nestedRows.filter(({ id }) => isNil(id)),
 			updated: updatedRows,
 			namedIds: [...keptIds, ...updatedRows.map((nestedRow) => nestedRow.id)],
 		};
@@ -456,12 +453,14 @@ export class UsersService extends ItemsService {
 				this.refuseIdentityKeys(payload);
 
 				for (const nestedAlias of NESTED_ALIAS_NAMES) {
+					const { rowName } = NESTED_ALIASES[nestedAlias];
 					const nestedRows = toNestedRows(payload, nestedAlias);
 
 					// A row named by id is linked to the new user, whoever holds it
 					if (nestedRows.namedIds.length > 0) {
 						throw new InvalidPayloadError({
-							reason: NESTED_ALIASES[nestedAlias].uncreatableReason,
+							reason: `A new account can't name the ${rowName}`
+								+ ` ${JSON.stringify(nestedRows.namedIds[0])} by its id`,
 						});
 					}
 
