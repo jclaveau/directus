@@ -421,7 +421,7 @@ test('a mail-link identity is no way to log in (6 A)', async () => {
 
 test('a remove of the account\'s mail-link identity is refused', async () => {
 	tracker.on.select('"directus_user_identities"').response({
-		id: 'identity-mail',
+		id: '8e2b6d14-9c73-4a05-b1f8-2f6a0c9d3e57',
 		kind: 'mail-link',
 	});
 
@@ -429,17 +429,20 @@ test('a remove of the account\'s mail-link identity is refused', async () => {
 		knex: db,
 		schema,
 		accountability: null,
-	}).removeAccountIdentity('user-ada', 'identity-mail'))
+	}).removeAccountIdentity(
+		'user-ada',
+		'8e2b6d14-9c73-4a05-b1f8-2f6a0c9d3e57',
+	))
 		.rejects.toStrictEqual(new InvalidPayloadError({
-			reason: 'The identity "identity-mail" proves an address: remove the'
-				+ ' address instead',
+			reason: 'The identity "8e2b6d14-9c73-4a05-b1f8-2f6a0c9d3e57" proves an'
+				+ ' address: remove the address instead',
 		}));
 
 	expect(tracker.history.select).toMatchObject([
 		{
 			sql: 'select "id", "kind" from "directus_user_identities"'
 				+ ' where "id" = $1 and "user" = $2 limit $3',
-			bindings: ['identity-mail', 'user-ada', 1],
+			bindings: ['8e2b6d14-9c73-4a05-b1f8-2f6a0c9d3e57', 'user-ada', 1],
 		},
 	]);
 

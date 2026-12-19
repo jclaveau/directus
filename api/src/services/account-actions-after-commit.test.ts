@@ -225,7 +225,10 @@ const accountFlows: [string, (database: Knex) => Promise<unknown>, string[]][] =
 		'UserIdentitiesService.removeAccountIdentity',
 		(database) => {
 			return new UserIdentitiesService({ knex: database, schema })
-				.removeAccountIdentity('ada', 'identity-ada-github');
+				.removeAccountIdentity(
+					'ada',
+					'3b5f8a21-7d4c-4e96-a0b2-6c1d9f8e2a73',
+				);
 		},
 		[
 			'user_identities.delete',
@@ -529,7 +532,7 @@ describe('the action hooks of the account writes (305 A)', () => {
 
 		await database('directus_user_identities').insert([
 			{
-				id: 'identity-ada-github',
+				id: '3b5f8a21-7d4c-4e96-a0b2-6c1d9f8e2a73',
 				user: 'ada',
 				kind: 'github',
 				value: 'ada-github',

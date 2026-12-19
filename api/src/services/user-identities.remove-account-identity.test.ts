@@ -49,16 +49,29 @@ afterEach(() => {
 test('refuses an identity of another account', async () => {
 	tracker.on.select('directus_user_identities').response(undefined);
 
-	await expect(service.removeAccountIdentity('user-id-1', 'identity-other'))
+	await expect(service.removeAccountIdentity(
+		'user-id-1',
+		'1c7d3f52-6a08-4b9e-8f21-5d3e9a7c4b60',
+	))
 		.rejects.toStrictEqual(new ForbiddenError({
-			reason: `The identity "identity-other" isn't one of the account's`,
+			reason: 'The identity "1c7d3f52-6a08-4b9e-8f21-5d3e9a7c4b60"'
+				+ ' isn\'t one of the account\'s',
 		}));
 
 	expect(tracker.history.select).toMatchObject([{
 		sql: 'select "id", "kind" from "directus_user_identities"'
 			+ ' where "id" = $1 and "user" = $2 limit $3',
-		bindings: ['identity-other', 'user-id-1', 1],
+		bindings: ['1c7d3f52-6a08-4b9e-8f21-5d3e9a7c4b60', 'user-id-1', 1],
 	}]);
+});
+
+test('refuses an id that is no uuid without reading it', async () => {
+	await expect(service.removeAccountIdentity('user-id-1', 'foo'))
+		.rejects.toStrictEqual(new ForbiddenError({
+			reason: 'The identity "foo" isn\'t one of the account\'s',
+		}));
+
+	expect(tracker.history.select).toStrictEqual([]);
 });
 
 test('hands deleteMany the last identity to refuse (rule 14 A)', async () => {

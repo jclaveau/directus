@@ -471,11 +471,15 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		const heldActionEvents: ActionEventParams[] = [];
 
 		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
-			const accountIdentity: { id: string; kind: string } | undefined = await trx
-				.select('id', 'kind')
-				.from(IDENTITIES_COLLECTION)
-				.where({ id: identityId, user: userId })
-				.first();
+			// Postgres fails on an id that is no uuid
+			const accountIdentity: { id: string; kind: string } | undefined
+				= isValidUuid(identityId)
+					? await trx
+						.select('id', 'kind')
+						.from(IDENTITIES_COLLECTION)
+						.where({ id: identityId, user: userId })
+						.first()
+					: undefined;
 
 			if (accountIdentity === undefined) {
 				throw new ForbiddenError({
