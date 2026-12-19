@@ -5,7 +5,7 @@ metadata:
   type: reference
 ---
 
-`UPDATE directus_permissions SET fields=… WHERE id=4939` (psql, Planner review DB, 2026-12-16)
+`UPDATE directus_permissions SET fields=… WHERE id=<id>` (psql, a local review DB, 2026-12-16)
 → API kept refusing the new field across 3 restarts. Three tiers hold the old answer:
 
 ```

@@ -8,7 +8,7 @@ metadata:
 
 `GET /users/me?fields=…,identities.user_info` where any requested field (even a nonexistent `emails.foo_nonexistent`) is refused → **200 `{data:{id}}`**, everything else dropped. Upstream quirk (`api/src/controllers/users.ts` ~129, ForbiddenError on `/users/me` caught), not fork-made.
 
-**Why:** 2026-12-16 Planner f7bb839b added `user_info` to the profile query; local DB lacked the schema-sync permission row → front got an empty user → `MissingStudentProfileError` → POST `/enrolling/student-profile` → 400 (exists). Looked like a wiped user/student profile; DB was intact.
+**Why:** 2026-12-16 a consumer front added `user_info` to its profile query; its local DB lacked the permission row → the front got an empty user and tried to create the profile again → 400 (exists). Looked like a wiped profile; DB was intact.
 
 **Decision (2026-12-16, jean "follow your reco"):** fork fixes it — option A: keep the `{id}` 200 fallback only when every asked field is `id` or `*` (absent = `*`), so a user with no read on directus_users still learns their id; any other refusal rethrows the 403 naming the field (same as `/users/:id`). Shipped in PR #772: test commit 65ec9e6162 (`users.test.ts` GET /me + `tests/blackbox/tests/db/routes/users/me-refused-field.feature`), fix in the next commit. On the fork, /me now refuses; upstream Directus still swallows.
 

@@ -31,8 +31,7 @@ rejected with *"the remote contains work that you do not have"*. Rare on release
 recompute a PR's merge ref, so #402's workflow set predated the new trigger; toggling the
 label off/on did not help either. Only a **head push** refreshes it.
 
-**Testing a consumer against a PR's dist** (jean 2026-12-01: "add the dist-release label
-to 772 and attack locally the planner's branch using it"): fresh consumer worktree and
+**Testing a consumer against a PR's dist** (jean 2026-12-01: add the label to the PR, then try the consumer's branch against its dist locally): fresh consumer worktree and
 branch; pin the dist by COMMIT sha so later pushes do not move the tested code; throwaway
 instance on a spare port with its own DB copy (a PR's migrations must never reach the
 shared local DB); run old-dist as the control arm for failures; push nothing there.

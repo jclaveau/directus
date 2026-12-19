@@ -1,16 +1,16 @@
 ---
 name: project_directus_mail_language_decision
-description: Mail language settled (PR #772, 2026-12-16) — Accept-Language header, then directus_users.language, then en; fork ships en+fr of its 9 templates and subjects; Planner sets the header from profileStore.language
+description: Mail language settled (PR #772, 2026-12-16) — Accept-Language header, then directus_users.language, then en; fork ships en+fr of its 9 templates and subjects; a consumer sets the header from its own saved language
 metadata:
   author: Jean Claveau
   type: project
 ---
 
-Settled by jean 2026-12-16 ("1A 2A 3A"): do NOT re-offer the payload-key or Planner-`.liquid` options.
+Settled by jean 2026-12-16 ("1A 2A 3A"): do NOT re-offer the payload-key or consumer-side `.liquid` options.
 
 - Language order: request `Accept-Language` > `directus_users.language` > `en`. `fr-FR` and `fr` both pick fr; a language with no text (`de-DE`) falls back to en.
-- The fork ships `en` + `fr` of the 9 `api/src/services/mail/templates/*.liquid` and every subject literal (`users.ts:981`, `:1081`, `address-proofs.ts:125`). Planner overrides none.
-- Planner (#864): one `Accept-Language` set on the SDK client from `profileStore.language` (`apps/quasar/src/modules/profile/profile.store.ts:124`: picked language, else `getLocale()`). SSO redirects send no SDK call, so they carry the browser's own header.
+- The fork ships `en` + `fr` of the 9 `api/src/services/mail/templates/*.liquid` and every subject literal (`users.ts:981`, `:1081`, `address-proofs.ts:125`). A consumer needs to override none.
+- A consumer front sets one `Accept-Language` on its SDK client: the picked language, else the browser's. SSO redirects send no SDK call, so they carry the browser's own header.
 - Mails with no triggering request (admin invitation) use the saved language.
 - Notification/export/share/comment mails stay English until asked.
 - 3 A (2026-12-16): a custom `EMAIL_TEMPLATES_PATH` template with no French copy

@@ -10,4 +10,4 @@ metadata:
 
 **Why:** caught only because the unit test "offers the linking providers hosting the address's mail" ran in CI; looked like a test mistake first.
 
-**How to apply:** any app guard comparing a stored ref to an object from props/lists compares ids, never `===`. Also: Planner's profile page (`apps/quasar/.../AccountIdentities.vue`) is its own Quasar UI and its API is a pinned `@directus/api`; a fork admin-app change does not show there.
+**How to apply:** any app guard comparing a stored ref to an object from props/lists compares ids, never `===`. Also: a consumer's profile page is its own UI and its API a pinned `@directus/api`; a fork admin-app change does not show there.

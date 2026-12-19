@@ -22,7 +22,7 @@ extension, never the admin app.
 
 **Why:** jean (2026-12-16, "no redirection to /admin at all"): the
 deployments split the API (`SERVE_APP=false`, `/admin` is a 404 there) from the
-back office; a student must never land on the admin. Found when every mail
+back office; an end user must never land on the admin. Found when every mail
 link and the SSO / rate-limit redirects defaulted to `/admin/...` — upstream's
 defaults, plus `fc1c143dab` moving the register verify link from the API GET to
 `admin/verify-email`.

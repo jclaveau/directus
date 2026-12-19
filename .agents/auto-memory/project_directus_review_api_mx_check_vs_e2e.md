@@ -6,7 +6,7 @@ metadata:
   type: project
 ---
 
-A local review API answers 400 `"example.com" receives no mail` on register; CI sets `AUTH_EMAIL_CHECK_DOMAIN=false`. Consumer e2e specs that register through the sign-up form (sso-register, onboarding fixtures) therefore fail locally, not from the change under test.
+A local review API answers 400 `"example.com" receives no mail` on register; CI sets `AUTH_EMAIL_CHECK_DOMAIN=false`. Consumer e2e specs that register through the sign-up form therefore fail locally, not from the change under test.
 
 **Why:** cost 3 diagnosis rounds. A probe with a real domain (gmail.com) returned 204 and created an account; mail went to the local catcher, but delete such probe users.
 

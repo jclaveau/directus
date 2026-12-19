@@ -1701,9 +1701,8 @@ says the guard: only an address still unverified on the other account can be
 taken back; one verified since gets the 409 ADDRESS_ON_OTHER_ACCOUNT. One
 radical down to stored data: `moveAddress` → `takeBackUnverifiedAddress`, token
 field `moveTo` → `takeBackTo` (it names the destination, not the guard), auth
-event `address_move` → `address_take_back`, Planner `movePendingAddress` →
-`takeBackUnverifiedAddress`, i18n `front.pending_address.move.*` →
-`.take_back.*`. Rejected: `move` (says where the row goes, not which address
+event `address_move` → `address_take_back`, and a consumer's
+functions and texts follow. Rejected: `move` (says where the row goes, not which address
 may), `take-back` (silent on the guard), `reclaim` (blurs with
 `/users/emails/claim` and `address_claim`), `recover` (reads as password
 recovery). Rename held until jean's go.
@@ -1729,9 +1728,9 @@ proof is older than REAUTHENTICATION_TTL → 302
 refusals do; the directive's "append with &" was not followed for that reason).
 The redirect is checked FIRST: a refused one keeps its 400, no redirect keeps the
 403 JSON. Built in `sso-auth-router.ts` (#772 `7e48c30033`); bb step `logIn`
-treats a start 302 not aimed at the provider's issuer as the answer. Consumer:
-the Planner's link popup reopens the proof dialog with the expired banner (164 A)
-on that reason, `AccountIdentities.vue` `linkIdentityAfterProof`.
+treats a start 302 not aimed at the provider's issuer as the answer. A consumer's
+link popup reopens its proof dialog with the expired banner (164 A) on that
+reason.
 
 ## 198 A (jean 2026-12-14): a `mode: json` token never proves nor writes its credentials
 
@@ -1792,22 +1791,17 @@ Every recommended name taken:
 - 227 A: `/users/me/email-providers` lists the hosting provider first, then every
   provider vouching the address it sends (Discord can prove a gmail address); the
   dialog carries the address through the redirect and shows a notice if still
-  unverified on return. Planner dialog providers use `<SsoProviderButtons tile>`.
-- 228 A / 229 A (Planner): the address to verify rides sessionStorage
-  (`storeAddressToVerify`/`retrieveAddressToVerify`), never a `?verify_address=` URL
-  param; storage helpers are named store/retrieve.
+  unverified on return.
+- 228 A / 229 A (consumer front): the address to verify rides sessionStorage, never
+  a URL param.
 - 230 A: `GET /auth/reauthenticate` → `{ data: { expires: <ms left> | null } }` from
   the session's `last_reauthentication` + REAUTHENTICATION_TTL (ms left: no clock
-  skew); 401 without a user. Planner's account section shows a lock until then, a
+  skew); 401 without a user. A consumer's account section can show a lock until then, a
   countdown while unlocked, its three credential controls disabled while locked.
-- 231 A (Planner, supersedes the "disabled while locked" part of 230 A): the lock +
+- 231 A (consumer front, supersedes the "disabled while locked" part of 230 A): the lock +
   countdown are an INDICATOR only. Credential buttons stay enabled while locked; a
   click asks for the proof first (one click, as before 230); unlocked, linking a
   provider opens its popup with no dialog. Jean's "all need a re-auth to be
-  enabled" never meant disabling. Local commit f77fbf87, not gated/pushed.
-- Proof dialog/profile, 2026-12-16 (Planner): cancelling the confirm dialog is silent
-  (`ProofCancelledError` swallowed by Identities, Password, ClaimAddressPage). Countdown
-  uses the inbox libs (VueUse `useTimestamp` + luxon `m:ss`, ceil), ruling "1 A".
-  Planner unlock TTL is 3m (`REAUTHENTICATION_TTL` in tracked `apps/directus/env/.env`);
-  fork default stays 5m. No autofocus on the dialog's password field; "ou via"
-  separator between password and SSO tiles (login page gets the same).
+  enabled" never meant disabling.
+- `REAUTHENTICATION_TTL` (2026-12-16): the fork default stays 5m, a consumer may set
+  its own.
