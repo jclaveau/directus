@@ -253,16 +253,7 @@ Feature: A visitor registers and verifies the email address
       | 2       | directus_users       | 2      | 0      | 0      | 0      |
 
   Scenario: an ip that is no address refuses no registration (303 A)
-    Given the rows of directus_users:
-      | id    | status |
-      | <own> | active |
-    And the rows of directus_user_emails:
-      | id     | user  | address                | primary |
-      | <held> | <own> | held-<run>@example.com | true    |
-    And the rows of directus_user_identities:
-      | id      | user  | kind      | value  | email  |
-      | <proof> | <own> | mail-link | <held> | <held> |
-    And these requests are sent:
+    Given these requests are sent:
       | request                                  | response  |
       | method: PATCH                            | code: 200 |+
       | path: /settings                          |           |
@@ -271,6 +262,15 @@ Feature: A visitor registers and verifies the email address
       |   public_registration_verify_email: true |           |
       |   public_registration_role: null         |           |
       |   public_registration_email_filter: null |           |
+    And the rows of directus_users:
+      | id    | status |
+      | <own> | active |
+    And the rows of directus_user_emails:
+      | id     | user  | address                | primary |
+      | <held> | <own> | held-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id      | user  | kind      | value  | email  |
+      | <proof> | <own> | mail-link | <held> | <held> |
     Then these requests get these responses:
       | request                            | response                      |
       | method: POST                       | code: 204                     |+

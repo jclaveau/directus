@@ -744,11 +744,13 @@ Feature: A mailed link proves its address by a mail-link identity
       | path: /users/<own>     | body:                                    |
       | query:                 |   data:                                  |
       |   fields:              |     emails:                              |
-      |     - emails.id        |       - id: <work>                       |
-      |     - identities.id    |       - id: <gmail>                      |
-      |                        |     identities:                          |
-      |                        |       - id: <work-proof>                 |
-      |                        |       - id: <google>                     |
+      |     - emails.id        |       - id: <gmail>                      |
+      |     - identities.id    |       - id: <work>                       |
+      |   deep:                |     identities:                          |
+      |     emails:            |       - id: <google>                     |
+      |       _sort: address   |       - id: <work-proof>                 |
+      |     identities:        |                                          |
+      |       _sort: kind      |                                          |
 
   Scenario: an added address is logged with who added it, and the ip (302 B)
     Given the rows of directus_users:
