@@ -14,6 +14,7 @@ import type {
 	MutationOptions,
 	PrimaryKey,
 	RegisterUserInput,
+	SchemaOverview,
 	UpdateGroup,
 	User,
 } from '@directus/types';
@@ -41,6 +42,7 @@ import {
 import { getSecret } from '../utils/get-secret.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { chunk, isEmpty } from '../utils/lodash-es-used.js';
+import { refuseMaskedSecrets, USER_SECRET_FIELDS } from '../utils/masked-secrets.js';
 import { stall } from '../utils/stall.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
 import { Url } from '../utils/url.js';
@@ -48,6 +50,7 @@ import {
 	isUrlAllowedOrUserPage,
 	toUserPageUrl,
 } from '../utils/user-page-url.js';
+import { settleAccountRows } from './account-rows-import.js';
 import { ItemsService } from './items.js';
 import { spendAddressMail } from '../auth/utils/address-mail-limiter.js';
 import { AddressOnOtherAccountError } from '../auth/utils/address-errors.js';
@@ -112,22 +115,16 @@ const IDENTITY_PAYLOAD_KEYS = [
 	'auth_data',
 ] as const;
 
-/** Point 28 A: the keys a users payload may send for a row it creates */
 const NESTED_ALIASES = {
 	emails: {
 		collection: EMAILS_COLLECTION,
 		rowName: 'address',
-		creatableKeys: ['address', 'primary'],
-		mailLinkKeys: [],
 		uncreatableReason: 'A new address takes "address" and "primary" only',
 		writeFlowsReason: EMAIL_WRITE_FLOWS_REASON,
 	},
 	identities: {
 		collection: IDENTITIES_COLLECTION,
 		rowName: 'identity',
-		creatableKeys: ['kind', 'value'],
-		// 246 A: an import states the address a mailed link verified
-		mailLinkKeys: ['email', 'user_verified', 'date_created'],
 		uncreatableReason: 'A new identity takes "kind" and "value" only, a'
 			+ ' "mail-link" one "email", "user_verified" and "date_created" too',
 		writeFlowsReason: IDENTITY_WRITE_FLOWS_REASON,
@@ -205,10 +202,11 @@ function isCredentialWrite(data: Partial<Item>): boolean {
 }
 
 /**
- * Point 28 A: a nested create takes the keys a new row starts with; an `id`
- * would turn it into an update moving that row to the new user.
+ * 247 C: a nested create takes the columns of its row, the account aside, which
+ * holds it.
  */
 function refuseUncreatableKeys(
+	schema: SchemaOverview,
 	nestedAlias: NestedAlias,
 	createdRows: Partial<Item>[],
 ): void {
@@ -216,20 +214,17 @@ function refuseUncreatableKeys(
 		refuseVerificationKeys(createdRows);
 	}
 
-	const { creatableKeys, mailLinkKeys, uncreatableReason }
-		= NESTED_ALIASES[nestedAlias];
+	const { collection, rowName } = NESTED_ALIASES[nestedAlias];
+	const { fields } = schema.collections[collection]!;
 
-	const refusesRow = createdRows.some((createdRow) => {
-		const rowKeys: readonly string[]
-			= createdRow['kind'] === MAIL_LINK_IDENTITY_KIND
-				? [...creatableKeys, ...mailLinkKeys]
-				: creatableKeys;
-
-		return Object.keys(createdRow).some((rowKey) => !rowKeys.includes(rowKey));
+	const refusedKey = createdRows.flatMap(Object.keys).find((rowKey) => {
+		return rowKey === 'user' || (fields[rowKey]?.alias ?? true);
 	});
 
-	if (refusesRow) {
-		throw new InvalidPayloadError({ reason: uncreatableReason });
+	if (refusedKey !== undefined) {
+		throw new InvalidPayloadError({
+			reason: `A new ${rowName} takes no ${JSON.stringify(refusedKey)}`,
+		});
 	}
 }
 
@@ -443,8 +438,21 @@ export class UsersService extends ItemsService {
 
 		const someActive = data.some((payload) => !('status' in payload) || payload['status'] === 'active');
 
+		const settledRows = [...data];
+
 		try {
-			for (const payload of data) {
+			for (const [payloadIndex, sentPayload] of data.entries()) {
+				refuseMaskedSecrets([sentPayload], USER_SECRET_FIELDS);
+
+				const payload = this.accountability?.admin === true
+					? await settleAccountRows(this, sentPayload, {
+						key: sentPayload['id'] ?? undefined,
+						isNew: true,
+					})
+					: sentPayload;
+
+				settledRows[payloadIndex] = payload;
+
 				this.refuseIdentityKeys(payload);
 
 				for (const nestedAlias of NESTED_ALIAS_NAMES) {
@@ -462,7 +470,11 @@ export class UsersService extends ItemsService {
 					// The api's own logic writes with no accountability and stores the
 					// SSO fields of a registered identity
 					if (this.accountability !== null) {
-						refuseUncreatableKeys(nestedAlias, nestedRows.created);
+						refuseUncreatableKeys(
+							this.schema,
+							nestedAlias,
+							nestedRows.created,
+						);
 					}
 				}
 
@@ -514,7 +526,7 @@ export class UsersService extends ItemsService {
 			schema: this.schema,
 			accountability: this.accountability,
 			knex: this.knex,
-		}).createMany(data, opts);
+		}).createMany(settledRows, opts);
 	}
 
 	/**
@@ -525,8 +537,22 @@ export class UsersService extends ItemsService {
 		groups: UpdateGroup<Item>[],
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
-		for (const { data, keys } of groups) {
+		const settledGroups = [...groups];
+
+		for (const [groupIndex, { data: sentData, keys }] of groups.entries()) {
 			try {
+				refuseMaskedSecrets([sentData], USER_SECRET_FIELDS);
+
+				// One row named for several users is refused below
+				const data = this.accountability?.admin === true && keys.length === 1
+					? await settleAccountRows(this, sentData, {
+						key: keys[0]!,
+						isNew: false,
+					})
+					: sentData;
+
+				settledGroups[groupIndex] = { keys, data };
+
 				this.refuseIdentityKeys(data);
 
 				const nestedEmails = toNestedRows(data, 'emails');
@@ -546,7 +572,11 @@ export class UsersService extends ItemsService {
 					this.refuseNonAdminRowCreate(nestedAlias, nestedRows.created);
 
 					if (this.accountability !== null) {
-						refuseUncreatableKeys(nestedAlias, nestedRows.created);
+						refuseUncreatableKeys(
+							this.schema,
+							nestedAlias,
+							nestedRows.created,
+						);
 					}
 
 					// Rule 16 A: the nested services refuse a non-boolean primary, an
@@ -592,7 +622,7 @@ export class UsersService extends ItemsService {
 			}
 		}
 
-		return await super.updateGroups(groups, opts);
+		return await super.updateGroups(settledGroups, opts);
 	}
 
 	/** 88 A': a non-admin's rows come from the register, login, invite */

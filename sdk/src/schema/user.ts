@@ -19,6 +19,8 @@ export type DirectusUser<Schema = any> = MergeCoreCollection<
 		identities: DirectusUserIdentity<Schema>[] | string[];
 		/** The address of the primary email row, computed */
 		primary_email: string | null;
+		/** The address or login name the user is known by, computed */
+		primary_identifier: string | null;
 		password: string | null; // will just be *s
 		location: string | null;
 		title: string | null;
@@ -45,19 +47,27 @@ export type DirectusUser<Schema = any> = MergeCoreCollection<
 
 /**
  * A directus_users create or update body: the api refuses an `email` key, a
- * user's addresses are written as nested emails
+ * user's addresses are written as nested emails. An admin sends an export back
+ * as it is: its ids and computed fields are taken when they change nothing
  */
 export type DirectusUserPayload<Schema = any> = Partial<
-	Omit<DirectusUser<Schema>, 'emails' | 'identities' | 'primary_email'>
+	Omit<DirectusUser<Schema>, 'emails' | 'identities'>
 > & {
 	emails?:
-		| Partial<DirectusUserEmail<Schema>>[]
+		| DirectusUserEmailPayload<Schema>[]
 		| string[]
 		| DirectusUserNestedChanges<DirectusUserEmail<Schema>>;
 	identities?:
 		| Partial<DirectusUserIdentity<Schema>>[]
 		| string[]
 		| DirectusUserNestedChanges<DirectusUserIdentity<Schema>>;
+};
+
+/** An address with the identities proving it, as an export nests them */
+export type DirectusUserEmailPayload<Schema = any> = Partial<
+	Omit<DirectusUserEmail<Schema>, 'identities'>
+> & {
+	identities?: Partial<DirectusUserIdentity<Schema>>[] | string[];
 };
 
 /**

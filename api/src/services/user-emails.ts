@@ -7,6 +7,7 @@ import {
 } from '@directus/errors';
 import type {
 	AbstractServiceOptions,
+	Item,
 	MutationOptions,
 	PrimaryKey,
 	UpdateGroup,
@@ -24,10 +25,26 @@ import {
 	selectAddressProofs,
 	type StoredUserEmail,
 } from '../auth/utils/user-emails.js';
-import { MAIL_LINK_IDENTITY_KIND } from '../auth/utils/user-identities.js';
+import {
+	IDENTITIES_COLLECTION,
+	MAIL_LINK_IDENTITY_KIND,
+} from '../auth/utils/user-identities.js';
 import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
+import {
+	createInTransaction,
+	isDatedRow,
+	writeCreationDates,
+} from '../utils/dated-creates.js';
+import { isValidUuid } from '../utils/is-valid-uuid.js';
+import { isEmpty, omit } from '../utils/lodash-es-used.js';
+import {
+	isSameKey,
+	pickChangedValues,
+	readChangedValues,
+	readSentRows,
+} from '../utils/nested-row-changes.js';
 import { transaction } from '../utils/transaction.js';
 import { recordAuthEvents } from './auth-events.js';
 import { ItemsService } from './items.js';
@@ -292,6 +309,21 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		data: Partial<StoredUserEmail>[],
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
+		// Stamped by any other writer: only an import knows an earlier date
+		const keepsDate = (addressRow: Partial<StoredUserEmail>) => {
+			return isDatedRow(addressRow) && this.accountability?.admin === true;
+		};
+
+		if (!this.knex.isTransaction && data.some(keepsDate)) {
+			return await createInTransaction(this.knex, opts, (trx, trxOpts) => {
+				return new UserEmailsService({
+					knex: trx,
+					schema: this.schema,
+					accountability: this.accountability,
+				}).createMany(data, trxOpts);
+			});
+		}
+
 		let firstEmailRows: Partial<StoredUserEmail>[] = [];
 
 		try {
@@ -338,6 +370,14 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		});
 
 		const writtenKeys = await super.createMany(flaggedData, opts);
+
+		await writeCreationDates(
+			this.knex,
+			EMAILS_COLLECTION,
+			flaggedData,
+			writtenKeys,
+			keepsDate,
+		);
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the addresses untagged
 		await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
@@ -443,12 +483,75 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			});
 	}
 
+	/**
+	 * 247 C: what an admin's update changes. An export lists the address's
+	 * identities too, left out when they are the stored ones.
+	 */
+	private async readChangedData(
+		keys: PrimaryKey[],
+		data: Partial<StoredUserEmail>,
+	): Promise<Partial<StoredUserEmail>> {
+		if (this.accountability?.admin !== true
+			|| Object.keys(data).every((addressKey) => {
+				return addressKey === 'id' || PATCHABLE_EMAIL_KEYS.includes(addressKey);
+			})) {
+			return data;
+		}
+
+		const changedData: Partial<Item> = await readChangedValues(
+			this,
+			EMAILS_COLLECTION,
+			keys,
+			data,
+		);
+
+		const sentIdentities = Array.isArray(changedData['identities'])
+			? readSentRows(changedData['identities'])
+			: null;
+
+		// Postgres fails on an id that is no uuid
+		if (sentIdentities === null
+			|| keys.length > 1
+			|| !isValidUuid(String(keys[0]))) {
+			return changedData;
+		}
+
+		const storedIdentities: Partial<Item>[] = await this.knex
+			.select('*')
+			.from(IDENTITIES_COLLECTION)
+			.where('email', keys[0]!);
+
+		const isUnchanged = sentIdentities.length === storedIdentities.length
+			&& storedIdentities.every((storedRow) => {
+				return sentIdentities.some(({ row }) => {
+					return isSameKey(row['id'], storedRow['id']) && isEmpty(
+						pickChangedValues(
+							this.schema,
+							IDENTITIES_COLLECTION,
+							storedRow,
+							row,
+						),
+					);
+				});
+			});
+
+		return isUnchanged
+			? omit(changedData, 'identities')
+			: changedData;
+	}
+
 	override async updateGroups(
 		groups: UpdateGroup<StoredUserEmail>[],
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
-		for (const { data, keys } of groups) {
+		const changedGroups = [...groups];
+
+		for (const [groupIndex, { data: sentData, keys }] of groups.entries()) {
 			try {
+				const data = await this.readChangedData(keys, sentData);
+
+				changedGroups[groupIndex] = { keys, data };
+
 				// The api's own writes, with no accountability, move an address
 				if (this.accountability !== null) {
 					refuseUnpatchableEmailKeys([data]);
@@ -472,10 +575,10 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			}
 		}
 
-		const writtenKeys = await super.updateGroups(groups, opts);
+		const writtenKeys = await super.updateGroups(changedGroups, opts);
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the addresses untagged
-		if (groups.some(({ data }) => {
+		if (changedGroups.some(({ data }) => {
 			return Object.keys(data).some((addressKey) => {
 				return FLUSHING_EMAIL_KEYS.includes(addressKey);
 			});

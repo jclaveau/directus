@@ -6,7 +6,6 @@ import {
 import type {
 	AbstractServiceOptions,
 	Accountability,
-	ActionEventParams,
 	MutationOptions,
 	PrimaryKey,
 	UpdateGroup,
@@ -31,11 +30,14 @@ import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
 import {
-	fireNestedActionEvents,
-} from '../utils/clear-caches-then-fire-actions.js';
-import { isMissingPrimaryKey } from '../utils/is-primary-key.js';
+	createInTransaction,
+	isDatedRow,
+	writeCreationDates,
+} from '../utils/dated-creates.js';
 import { isValidUuid } from '../utils/is-valid-uuid.js';
 import { sortBy } from '../utils/lodash-es-used.js';
+import { refuseMaskedSecrets } from '../utils/masked-secrets.js';
+import { readChangedValues } from '../utils/nested-row-changes.js';
 import { transaction } from '../utils/transaction.js';
 import { ItemsService } from './items.js';
 
@@ -73,12 +75,6 @@ export function refuseIdentityWrite(identityRows: Partial<UserIdentity>[]): void
 
 function isMailLink({ kind }: Partial<UserIdentity>): boolean {
 	return kind === MAIL_LINK_IDENTITY_KIND;
-}
-
-function isDatedMailLink(identityRow: Partial<UserIdentity>): boolean {
-	return isMailLink(identityRow)
-		&& identityRow.date_created !== undefined
-		&& identityRow.date_created !== null;
 }
 
 type IdentityLockRow = {
@@ -141,8 +137,20 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		data: Partial<UserIdentity>[],
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
-		if (!this.knex.isTransaction && data.some(isDatedMailLink)) {
-			return await this.createWithDates(data, opts);
+		// Stamped by any other writer: only an import knows an earlier date
+		const keepsDate = (identityRow: Partial<UserIdentity>) => {
+			return isDatedRow(identityRow)
+				&& (isMailLink(identityRow) || this.accountability?.admin === true);
+		};
+
+		if (!this.knex.isTransaction && data.some(keepsDate)) {
+			return await createInTransaction(this.knex, opts, (trx, trxOpts) => {
+				return new UserIdentitiesService({
+					knex: trx,
+					schema: this.schema,
+					accountability: this.accountability,
+				}).createMany(data, trxOpts);
+			});
 		}
 
 		let identityRows = data;
@@ -155,6 +163,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		}
 		else {
 			try {
+				refuseMaskedSecrets(data, ['auth_data']);
+
 				// 189 A: `/items` adds an own identity as `/users/me` would
 				await refuseStaleReauthentication(
 					this.knex,
@@ -164,7 +174,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 				// The api's own flows, with no accountability, fill the row themselves
 				if (this.accountability !== null) {
-					identityRows = await this.fillMailLinks(data, this.accountability);
+					identityRows = await this.linkProvedAddresses(data, this.accountability);
 				}
 			}
 			catch (error: any) {
@@ -179,18 +189,13 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 		const writtenKeys = await super.createMany(identityRows, opts);
 
-		// `date_created` is stamped on create, an import keeps its own date
-		for (const [rowIndex, identityRow] of identityRows.entries()) {
-			const identityId = writtenKeys[rowIndex];
-
-			// A row a filter cancelled holds a null key
-			if (isDatedMailLink(identityRow) && !isMissingPrimaryKey(identityId)) {
-				await this.knex
-					.update({ date_created: identityRow.date_created })
-					.from(IDENTITIES_COLLECTION)
-					.where('id', identityId);
-			}
-		}
+		await writeCreationDates(
+			this.knex,
+			IDENTITIES_COLLECTION,
+			identityRows,
+			writtenKeys,
+			keepsDate,
+		);
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
 		await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
@@ -198,58 +203,32 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		return writtenKeys;
 	}
 
-	/** A top-level create commits its identities with the dates they keep */
-	private async createWithDates(
-		data: Partial<UserIdentity>[],
-		opts: MutationOptions,
-	): Promise<PrimaryKey[]> {
-		const heldActionEvents: ActionEventParams[] = [];
-
-		const writtenKeys = await transaction(
-			this.knex,
-			(trx) => {
-				return new UserIdentitiesService({
-					knex: trx,
-					schema: this.schema,
-					accountability: this.accountability,
-				}).createMany(data, {
-					...opts,
-					bypassEmitAction: opts.bypassEmitAction
-						?? ((actionEvent) => heldActionEvents.push(actionEvent)),
-				});
-			},
-			() => {
-				heldActionEvents.length = 0;
-			},
-		);
-
-		// Under `emitEvents: false` only the activity rows' actions are held
-		await fireNestedActionEvents(heldActionEvents);
-
-		return writtenKeys;
-	}
-
 	/**
 	 * 246 A: an admin's mail-link identity names the address it proves; its
 	 * `value` is that address's id, and the admin verified it unless it says who.
+	 * 247 C: the address a login identity proves is its account's too.
 	 *
 	 * @throws InvalidPayloadError on no address, one of another account, or a
 	 * `value` other than its id
 	 */
-	private async fillMailLinks(
+	private async linkProvedAddresses(
 		identityRows: Partial<UserIdentity>[],
 		adminAccountability: Accountability,
 	): Promise<Partial<UserIdentity>[]> {
-		const addressIds = identityRows.filter(isMailLink).map(({ email }) => {
-			const addressId = readWrittenUserId(email);
+		const addressIds = identityRows.flatMap((identityRow) => {
+			const addressId = readWrittenUserId(identityRow.email);
 
 			if (addressId === undefined) {
-				throw new InvalidPayloadError({
-					reason: 'A mail-link identity needs the "email" it proves',
-				});
+				if (isMailLink(identityRow)) {
+					throw new InvalidPayloadError({
+						reason: 'A mail-link identity needs the "email" it proves',
+					});
+				}
+
+				return [];
 			}
 
-			return addressId;
+			return [addressId];
 		});
 
 		if (addressIds.length === 0) {
@@ -263,12 +242,12 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			.whereIn('id', addressIds.filter(isValidUuid));
 
 		return identityRows.map((identityRow) => {
-			if (!isMailLink(identityRow)) {
+			const { email, user, value, user_verified } = identityRow;
+			const addressId = readWrittenUserId(email);
+
+			if (addressId === undefined) {
 				return identityRow;
 			}
-
-			const { email, user, value, user_verified } = identityRow;
-			const addressId = readWrittenUserId(email)!;
 
 			const provedRow = addressRows.find((addressRow) => {
 				return addressRow.id === addressId.toLowerCase()
@@ -280,6 +259,10 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 					reason: `The address ${JSON.stringify(addressId)} isn't one of the`
 						+ ' account\'s',
 				});
+			}
+
+			if (!isMailLink(identityRow)) {
+				return identityRow;
 			}
 
 			if (value !== undefined
@@ -304,11 +287,28 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		groups: UpdateGroup<UserIdentity>[],
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
-		for (const { data, keys } of groups) {
+		const changedGroups = [...groups];
+
+		for (const [groupIndex, { data, keys }] of groups.entries()) {
 			try {
+				refuseMaskedSecrets([data], ['auth_data']);
+
+				if (this.accountability?.admin === true
+					&& Object.keys(data).some((identityKey) => identityKey !== 'id')) {
+					changedGroups[groupIndex] = {
+						keys,
+						data: await readChangedValues(
+							this,
+							IDENTITIES_COLLECTION,
+							keys,
+							data,
+						),
+					};
+				}
+
 				// The api's own writes, with no accountability, set the SSO fields
 				if (this.accountability !== null) {
-					refuseIdentityWrite([data]);
+					refuseIdentityWrite([changedGroups[groupIndex]!.data]);
 				}
 			}
 			catch (error: any) {
@@ -322,10 +322,10 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			}
 		}
 
-		const writtenKeys = await super.updateGroups(groups, opts);
+		const writtenKeys = await super.updateGroups(changedGroups, opts);
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
-		if (groups.some(({ data }) => {
+		if (changedGroups.some(({ data }) => {
 			return Object.keys(data).some((identityKey) => {
 				return FLUSHING_IDENTITY_KEYS.includes(identityKey);
 			});
