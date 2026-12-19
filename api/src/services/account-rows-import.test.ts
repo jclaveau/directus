@@ -124,6 +124,41 @@ function storeAdaRows(): void {
 	]);
 }
 
+/** Ada's mail-link identity proves her first address, Google her second one */
+function storeAdaAddresses(): void {
+	tracker.on.select('"directus_user_emails"').response([
+		{
+			id: 'e0000000-0000-4000-8000-000000000001',
+			user: 'ada00000-0000-4000-8000-000000000000',
+			address: 'ada@x.io',
+			primary: true,
+		},
+		{
+			id: 'e0000000-0000-4000-8000-000000000002',
+			user: 'ada00000-0000-4000-8000-000000000000',
+			address: 'ada@gmail.com',
+			primary: false,
+		},
+	]);
+
+	tracker.on.select('"directus_user_identities"').response([
+		{
+			id: '1d000000-0000-4000-8000-000000000001',
+			user: 'ada00000-0000-4000-8000-000000000000',
+			kind: 'mail-link',
+			value: 'e0000000-0000-4000-8000-000000000001',
+			email: 'e0000000-0000-4000-8000-000000000001',
+		},
+		{
+			id: '1d000000-0000-4000-8000-000000000002',
+			user: 'ada00000-0000-4000-8000-000000000000',
+			kind: 'google',
+			value: 'g-1',
+			email: 'e0000000-0000-4000-8000-000000000002',
+		},
+	]);
+}
+
 describe('an admin sends an account it exported (247 C)', () => {
 	test('every row stored as sent is left unwritten', async () => {
 		storeAdaRows();
@@ -487,6 +522,112 @@ describe('an admin sends an account it exported (247 C)', () => {
 				data: {
 					identities: { delete: ['1d000000-0000-4000-8000-000000000002'] },
 				},
+			}]);
+	});
+
+	test.each([
+		[
+			'1d000000-0000-4000-8000-000000000002',
+			{
+				emails: ['e0000000-0000-4000-8000-000000000001'],
+				identities: [
+					'1d000000-0000-4000-8000-000000000001',
+					{
+						id: '1d000000-0000-4000-8000-000000000002',
+						email: 'e0000000-0000-4000-8000-000000000002',
+					},
+				],
+			},
+		],
+		[
+			'1d000000-0000-4000-8000-000000000002',
+			{
+				emails: { delete: ['E0000000-0000-4000-8000-000000000002'] },
+				identities: { update: [{
+					id: '1d000000-0000-4000-8000-000000000002',
+					scope: 'openid',
+				}] },
+			},
+		],
+		[
+			'1d000000-0000-4000-8000-000000000002',
+			{
+				emails: { delete: ['e0000000-0000-4000-8000-000000000002'] },
+				identities: [
+					'1d000000-0000-4000-8000-000000000001',
+					'1d000000-0000-4000-8000-000000000002',
+				],
+			},
+		],
+		[
+			'h-1',
+			{
+				emails: { delete: ['e0000000-0000-4000-8000-000000000002'] },
+				identities: { create: [{
+					kind: 'github',
+					value: 'h-1',
+					email: 'e0000000-0000-4000-8000-000000000002',
+				}] },
+			},
+		],
+	])(oneLine`
+		the identity %s is refused when it stays on an address the payload
+		removes (304 A): %j
+	`, async (identityName, userPayload) => {
+		storeAdaAddresses();
+
+		const opts: MutationOptions = {};
+
+		await adminService.updateMany(
+			['ada00000-0000-4000-8000-000000000000'],
+			userPayload,
+			opts,
+		);
+
+		expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
+			'ada00000-0000-4000-8000-000000000000',
+			new InvalidPayloadError({
+				reason: `The identity "${identityName}" points at the address`
+					+ ' "e0000000-0000-4000-8000-000000000002", which the payload'
+					+ ' removes',
+			}),
+		]]));
+	});
+
+	test.each([
+		[
+			{
+				emails: ['e0000000-0000-4000-8000-000000000001'],
+				identities: ['1d000000-0000-4000-8000-000000000001'],
+			},
+			{
+				emails: { delete: ['e0000000-0000-4000-8000-000000000002'] },
+				identities: { delete: ['1d000000-0000-4000-8000-000000000002'] },
+			},
+		],
+		[
+			{ emails: ['e0000000-0000-4000-8000-000000000001'] },
+			{ emails: { delete: ['e0000000-0000-4000-8000-000000000002'] } },
+		],
+	])(oneLine`
+		an address leaves with its identities, removed or unnamed (304 A): %j
+	`, async (userPayload, writtenPayload) => {
+		storeAdaAddresses();
+
+		const opts: MutationOptions = {};
+
+		await adminService.updateMany(
+			['ada00000-0000-4000-8000-000000000000'],
+			userPayload,
+			opts,
+		);
+
+		expect(opts.preMutationErrorsByKey).toBe(undefined);
+
+		expect(vi.mocked(ItemsService.prototype.updateGroups).mock.calls[0]![0])
+			.toStrictEqual([{
+				keys: ['ada00000-0000-4000-8000-000000000000'],
+				data: writtenPayload,
 			}]);
 	});
 

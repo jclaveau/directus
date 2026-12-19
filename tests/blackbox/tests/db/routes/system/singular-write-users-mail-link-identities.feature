@@ -12,7 +12,8 @@ Feature: A mailed link proves its address by a mail-link identity
   - A `mail-link` identity logs in to nothing: its owner removes the address,
     never the proof alone.
   - A removed address takes every identity pointing at it: a login it proved
-    opens the account no more (301 A).
+    opens the account no more (301 A). A payload that keeps one of them while
+    it removes the address is refused, and writes nothing (304 A).
   - `/auth-events` keeps who added an address to an account, and from which ip,
     after the address is gone (302 B).
   - Removing the last login that proves the primary address flags the oldest
@@ -716,6 +717,38 @@ Feature: A mailed link proves its address by a mail-link identity
       | payload:                        |   errors:                         |
       |   refresh_token: google-<run>   |     - message: >-                 |
       |   mode: json                    |         Invalid user credentials. |
+
+  Scenario: an admin keeps no identity of an address it removes (304 A)
+    Given the rows of directus_users:
+      | id    |
+      | <own> |
+    And the rows of directus_user_emails:
+      | id      | user  | address                | primary |
+      | <work>  | <own> | work-<run>@example.com | true    |
+      | <gmail> | <own> | own-<run>@gmail.com    | false   |
+    And the rows of directus_user_identities:
+      | id           | user  | kind      | value   | email   |
+      | <work-proof> | <own> | mail-link | <work>  | <work>  |
+      | <google>     | <own> | google    | g-<run> | <gmail> |
+    Then these requests get these responses:
+      | request                | response                                 |
+      | method: PATCH          | code: 400                                |+
+      | path: /users/<own>     | body:                                    |
+      | payload:               |   errors:                                |
+      |   emails:              |     - message: >-                        |
+      |     - id: <work>       |         Invalid payload. The identity    |
+      |   identities:          |         "<google>" points at the address |
+      |     - id: <work-proof> |         "<gmail>", which the payload     |
+      |     - id: <google>     |         removes.                         |
+      | method: GET            | code: 200                                |+
+      | path: /users/<own>     | body:                                    |
+      | query:                 |   data:                                  |
+      |   fields:              |     emails:                              |
+      |     - emails.id        |       - id: <work>                       |
+      |     - identities.id    |       - id: <gmail>                      |
+      |                        |     identities:                          |
+      |                        |       - id: <work-proof>                 |
+      |                        |       - id: <google>                     |
 
   Scenario: an added address is logged with who added it, and the ip (302 B)
     Given the rows of directus_users:

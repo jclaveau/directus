@@ -272,6 +272,30 @@ function refuseUnlinkedIdentities(
 	}
 }
 
+/** 304 A: an address takes its identities with it, the payload keeps none */
+function refuseIdentitiesOfRemovedAddresses(
+	identityRows: SentRow[],
+	storedIdentities: Partial<Item>[],
+	removedAddressIds: PrimaryKey[],
+): void {
+	for (const { row } of identityRows) {
+		const storedIdentity = storedIdentities.find((storedRow) => {
+			return isSameKey(storedRow['id'], row['id']);
+		});
+
+		const addressId = readWrittenUserId(row['email'] ?? storedIdentity?.['email']);
+
+		if (removedAddressIds.some((removedId) => isSameKey(removedId, addressId))) {
+			const identityName = row['id'] ?? row['value'] ?? row['kind'];
+
+			throw new InvalidPayloadError({
+				reason: `The identity ${JSON.stringify(identityName)} points at the`
+					+ ` address ${JSON.stringify(addressId)}, which the payload removes`,
+			});
+		}
+	}
+}
+
 function toAlterations(
 	nestedPayload: unknown,
 	{ created, updated, removedIds }: SettledRows,
@@ -373,7 +397,8 @@ export async function settleAccountRows(
 		.filter((fieldName) => fieldName in data);
 
 	const namesStoredRow = [...sentEmails, ...sentIdentities].some(({ row }) => {
-		return ['id', 'user', 'identities'].some((fieldName) => fieldName in row);
+		return ['id', 'user', 'email', 'identities']
+			.some((fieldName) => fieldName in row);
 	});
 
 	if (!namesStoredRow && computedFields.length === 0) {
@@ -412,6 +437,12 @@ export async function settleAccountRows(
 	);
 
 	refuseUnlinkedIdentities(listedIdentities, settledIdentities);
+
+	refuseIdentitiesOfRemovedAddresses(
+		identityRows,
+		settledIdentities.ownRows,
+		settledEmails.removedIds,
+	);
 
 	for (const [nestedAlias, settledRows] of [
 		['emails', settledEmails],
