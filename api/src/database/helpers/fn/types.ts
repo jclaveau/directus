@@ -64,7 +64,26 @@ export abstract class FnHelper extends DatabaseHelper {
 			.from({ [alias]: relation.collection })
 			.where(this.knex.raw(`??.??`, [alias, relation.field]), '=', this.knex.raw(`??.??`, [table, currentPrimary]));
 
-		if (options?.relationalCountOptions?.query.filter) {
+		const {
+			query,
+			cases = [],
+			permissions = [],
+		} = options?.relationalCountOptions ?? {};
+
+		const countFilters = [
+			{ filter: query?.filter, filterCases: [], joinsReadableRows: true },
+			{
+				filter: cases.length > 0 && { _or: cases },
+				filterCases: cases,
+				joinsReadableRows: false,
+			},
+		];
+
+		for (const { filter, filterCases, joinsReadableRows } of countFilters) {
+			if (!filter) {
+				continue;
+			}
+
 			// set the newly aliased collection in the alias map as the default parent collection, indicated by '', for any nested filters
 			const aliasMap: AliasMap = {
 				'': {
@@ -77,12 +96,13 @@ export abstract class FnHelper extends DatabaseHelper {
 				this.knex,
 				this.schema,
 				countQuery,
-				options.relationalCountOptions.query.filter,
+				filter,
 				relation.collection,
 				aliasMap,
-				options.relationalCountOptions.cases,
-				options.relationalCountOptions.permissions,
+				filterCases,
+				permissions,
 				options.generateAlias,
+				joinsReadableRows,
 			).query;
 		}
 

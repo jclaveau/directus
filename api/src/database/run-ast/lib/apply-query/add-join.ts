@@ -1,11 +1,15 @@
 import { InvalidQueryError } from '@directus/errors';
-import type { SchemaOverview } from '@directus/types';
+import type { Permission, SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
+import {
+	getReadRule,
+} from '../../../../permissions/modules/process-ast/lib/get-read-rule.js';
 import type { AliasMap } from '../../../../utils/get-column-path.js';
 import { getRelationInfo } from '../../../../utils/get-relation-info.js';
 import { clone } from '../../../../utils/lodash-es-used.js';
 import { getHelpers } from '../../../helpers/index.js';
 import type { AliasGenerator } from './create-alias-generator.js';
+import applyQuery from './index.js';
 
 /**
  * Apply a given filter object to the Knex QueryBuilder instance.
@@ -54,6 +58,11 @@ type AddJoinProps = {
 	schema: SchemaOverview;
 	knex: Knex;
 	generateAlias: AliasGenerator;
+	/**
+	 * Given for what a user asks: a to-many join then holds only the rows these let
+	 * read. Left out for a permission rule, which reads every row
+	 */
+	readPermissions?: Permission[] | undefined;
 };
 
 export function addJoin({
@@ -64,6 +73,7 @@ export function addJoin({
 	schema,
 	knex,
 	generateAlias,
+	readPermissions = [],
 }: AddJoinProps) {
 	let hasMultiRelational = false;
 	let isJoinAdded = false;
@@ -72,6 +82,42 @@ export function addJoin({
 	followRelation(path);
 
 	return { hasMultiRelational, isJoinAdded };
+
+	function joinReadableRows(
+		joinClause: Knex.JoinClause,
+		alias: string,
+		relatedCollection: string,
+	) {
+		const readRule = getReadRule(relatedCollection, readPermissions);
+
+		if (readRule === null) {
+			return;
+		}
+
+		if (readRule.length === 0) {
+			joinClause.andOn(knex.raw('1 = 0'));
+			return;
+		}
+
+		const primaryKey = schema.collections[relatedCollection]!.primary;
+
+		const readableKeys = knex
+			.select(`${relatedCollection}.${primaryKey}`)
+			.from(relatedCollection);
+
+		applyQuery(
+			knex,
+			relatedCollection,
+			readableKeys,
+			{},
+			schema,
+			readRule,
+			readPermissions,
+			generateAlias,
+		);
+
+		joinClause.andOn(knex.raw('?? in ?', [`${alias}.${primaryKey}`, readableKeys]));
+	}
 
 	function followRelation(pathParts: string[], parentCollection: string = collection, parentFields?: string) {
 		/**
@@ -143,6 +189,8 @@ export function addJoin({
 								`${aliasedParentCollection}.${schema.collections[parentCollection]!.primary}`,
 							),
 						);
+
+					joinReadableRows(joinClause, alias, relation.collection);
 				});
 
 				aliasMap[aliasKey]!.collection = relation.collection;
@@ -150,11 +198,16 @@ export function addJoin({
 				hasMultiRelational = true;
 				isJoinAdded = true;
 			} else if (relationType === 'o2m') {
-				rootQuery.leftJoin(
-					{ [alias]: relation.collection },
-					`${aliasedParentCollection}.${schema.collections[relation.related_collection!]!.primary}`,
-					`${alias}.${relation.field}`,
-				);
+				const { primary } = schema.collections[relation.related_collection!]!;
+
+				rootQuery.leftJoin({ [alias]: relation.collection }, (joinClause) => {
+					joinClause.on(
+						`${aliasedParentCollection}.${primary}`,
+						`${alias}.${relation.field}`,
+					);
+
+					joinReadableRows(joinClause, alias, relation.collection);
+				});
 
 				aliasMap[aliasKey]!.collection = relation.collection;
 

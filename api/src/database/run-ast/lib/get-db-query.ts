@@ -33,6 +33,7 @@ export function getDBQuery(
 	{ knex, schema }: Context,
 ): Knex.QueryBuilder {
 	const aliasMap: AliasMap = Object.create(null);
+	const queryAliasMap: AliasMap = Object.create(null);
 	const generateAlias = createAliasGenerator();
 	const env = useEnv();
 
@@ -130,6 +131,7 @@ export function getDBQuery(
 			generateAlias,
 			{
 				aliasMap,
+				queryAliasMap,
 				groupWhenCases,
 				groupColumnPositions,
 				filteredInSubquery: filtersThroughChildren,
@@ -164,9 +166,10 @@ export function getDBQuery(
 			queryCopy.sort,
 			queryCopy.aggregate,
 			table,
-			aliasMap,
+			queryAliasMap,
 			generateAlias,
 			true,
+			permissions,
 		);
 
 		if (sortResult) {
@@ -186,6 +189,7 @@ export function getDBQuery(
 		generateAlias,
 		{
 			aliasMap,
+			queryAliasMap,
 			isInnerQuery: true,
 			hasMultiRelationalSort,
 		},
@@ -243,7 +247,11 @@ export function getDBQuery(
 
 				if (sortRecord.column.includes('.')) {
 					const [alias, field] = sortRecord.column.split('.');
-					const originalCollectionName = getCollectionFromAlias(alias!, aliasMap);
+
+					const originalCollectionName = getCollectionFromAlias(
+						alias!,
+						queryAliasMap,
+					);
 
 					dbQuery.select(getColumn(knex, alias!, field!, sortAlias, schema, {
 						originalCollectionName,
@@ -302,7 +310,7 @@ export function getDBQuery(
 					const [alias, field] = sortRecord.column.split('.');
 
 					sortRecord.column = getColumn(knex, alias!, field!, false, schema, {
-						originalCollectionName: getCollectionFromAlias(alias!, aliasMap),
+						originalCollectionName: getCollectionFromAlias(alias!, queryAliasMap),
 						generateAlias,
 					}) as any;
 				} else {

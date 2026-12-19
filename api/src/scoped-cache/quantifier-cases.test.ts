@@ -176,6 +176,40 @@ describe('scopedCacheAstWithQuantifierCases', () => {
 		});
 	});
 
+	test('adds the rule a filter and a sort through an o2m join with', () => {
+		expect(scopedCacheAstWithQuantifierCases(schema, {
+			type: 'root',
+			name: 'article',
+			query: { filter: { links: { id: { _eq: 7 } } }, sort: ['-links.id'] },
+			cases: [{ links: { id: { _eq: 8 } } }],
+			children: [],
+		} as unknown as AST, permissions)).toEqual({
+			type: 'root',
+			name: 'article',
+			query: {
+				filter: {
+					_and: [
+						{
+							_and: [
+								{ links: { id: { _eq: 7 } } },
+								{ links: { _some: { _or: [{ status: { _eq: 'open' } }] } } },
+							],
+						},
+						{
+							_and: [
+								{ links: { id: { _nnull: true } } },
+								{ links: { _some: { _or: [{ status: { _eq: 'open' } }] } } },
+							],
+						},
+					],
+				},
+				sort: ['-links.id'],
+			},
+			cases: [{ links: { _some: { id: { _eq: 8 } } } }],
+			children: [],
+		});
+	});
+
 	test('leaves the AST it was handed as it was', () => {
 		const ast = {
 			type: 'root',
