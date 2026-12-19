@@ -204,7 +204,8 @@ export function refuseInvalidEmails(emailAddresses: string[]): void {
 
 /**
  * Point 2 A: the address rules hold for every writer of
- * `directus_user_emails`, the users endpoints, an extension or a flow.
+ * `directus_user_emails` through this service. A flow's item operations write
+ * through a plain `ItemsService` and skip them (#651).
  */
 export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	/** 302 B: who the auth events of this service's writes name */
@@ -688,10 +689,13 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 				{ column: 'id', order: 'asc' },
 			]);
 
-		const flaggedIds = flaggedKeys.map(String);
+		// Postgres reads a uuid key whatever its case
+		const flaggedIds = flaggedKeys.map((flaggedKey) => {
+			return String(flaggedKey).toLowerCase();
+		});
 
 		const flaggedAccounts = accountRows
-			.filter((accountRow) => flaggedIds.includes(String(accountRow.id)))
+			.filter((accountRow) => flaggedIds.includes(accountRow.id.toLowerCase()))
 			.map(({ user }) => user);
 
 		if (new Set(flaggedAccounts).size < flaggedAccounts.length) {
@@ -708,7 +712,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		}));
 
 		for (const flaggedRow of accountRows) {
-			if (!flaggedIds.includes(String(flaggedRow.id)) || flaggedRow.proven) {
+			if (!flaggedIds.includes(flaggedRow.id.toLowerCase()) || flaggedRow.proven) {
 				continue;
 			}
 
@@ -728,7 +732,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		const otherPrimaryRows = accountRows.filter((accountRow) => {
 			return accountRow.primary
 				&& flaggedAccounts.includes(accountRow.user)
-				&& !flaggedIds.includes(String(accountRow.id));
+				&& !flaggedIds.includes(accountRow.id.toLowerCase());
 		});
 
 		if (otherPrimaryRows.length === 0) {

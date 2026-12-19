@@ -1049,6 +1049,30 @@ describe('Integration Tests', () => {
 				]]));
 			});
 
+			it('unflags the primary address another one replaces (102 B)', async () => {
+				tracker.on.select('"directus_user_emails"').response([
+					{ id: 'email-id-7', user: 'user-id-59', primary: true },
+					{ id: 'email-id-8', user: 'user-id-59', primary: false },
+				]);
+
+				const opts: MutationOptions = {};
+
+				await service.updateMany(
+					['user-id-59'],
+					{
+						emails: {
+							update: [
+								{ id: 'email-id-7', primary: false },
+								{ id: 'email-id-8', primary: true },
+							],
+						},
+					},
+					opts,
+				);
+
+				expect(opts.preMutationErrorsByKey).toBe(undefined);
+			});
+
 			it('refuses unflagging the primary named upper-cased (101 A)', async () => {
 				tracker.on.select('"directus_user_emails"').response([
 					{
@@ -2450,6 +2474,36 @@ describe('Integration Tests', () => {
 				}));
 
 				expect(superCreateOneSpy).not.toHaveBeenCalled();
+				expect(MailService.prototype.send).not.toHaveBeenCalled();
+				expect(vi.mocked(stall).mock.calls.length).toBe(1);
+			});
+
+			it('refuses a weak password, the address unread (184.1 A)', async () => {
+				checkPasswordPolicySpy.mockImplementationOnce(usersCheckPasswordPolicy);
+
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta({
+						public_registration: true,
+						public_registration_verify_email: true,
+					}, { scopedCacheFingerprints: [] }))
+					.mockResolvedValueOnce(withMeta(
+						{ auth_password_policy: '/^.{12,}$/' },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				await expect(service.registerUser({
+					email: 'held@example.com',
+					password: 'short',
+				})).rejects.toStrictEqual(new FailedValidationError(
+					joiValidationErrorItemToErrorExtensions({
+						message: `Provided password doesn't match password policy`,
+						path: ['password'],
+						type: 'custom.pattern.base',
+						context: { value: 'short' },
+					}),
+				));
+
+				expect(tracker.history.select).toStrictEqual([]);
 				expect(MailService.prototype.send).not.toHaveBeenCalled();
 				expect(vi.mocked(stall).mock.calls.length).toBe(1);
 			});

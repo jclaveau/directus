@@ -396,7 +396,11 @@ export class UsersService extends ItemsService {
 			});
 		}
 
-		if (nestedAlias === 'emails') {
+		const flagsAnother = [...nestedRows.created, ...nestedRows.updated]
+			.some((nestedRow) => nestedRow['primary'] === true);
+
+		// 102 B: the address the payload flags takes the flag over
+		if (nestedAlias === 'emails' && !flagsAnother) {
 			// Read unlocked before the users' transaction: an address flagged primary
 			// meanwhile is unflagged by this write, leaving the account none
 			refusePrimaryUnflag(
@@ -997,6 +1001,9 @@ export class UsersService extends ItemsService {
 		}
 
 		try {
+			// 184.1 A: before the address is read, so a refused password tells
+			// nothing of who holds it
+			await this.checkPasswordPolicy([input.password]);
 			await refuseUnmailableDomain(input.email);
 		}
 		catch (error) {

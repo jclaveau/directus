@@ -1167,6 +1167,43 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 		}));
 	});
 
+	test('an address named upper-cased is flagged (82 A\')', async () => {
+		tracker.on.select('directus_user_emails').response([
+			{ id: 'email-one', user: 'user-own', primary: true, proven: true },
+			{ id: 'email-two', user: 'user-own', primary: false, proven: true },
+		]);
+
+		const updateMany = vi.spyOn(UserEmailsService.prototype, 'updateMany')
+			.mockResolvedValue(['email-one']);
+
+		await new UserEmailsService({ knex: db, schema })['validateGroupsToUpdate'](
+			[{ keys: ['EMAIL-TWO'], data: { primary: true } }],
+			db,
+			{},
+		);
+
+		expect(updateMany.mock.calls).toStrictEqual([
+			[['email-one'], { primary: false }, { bypassEmitAction: undefined }],
+		]);
+	});
+
+	test('an unverified address named upper-cased is refused (82 A\')', async () => {
+		tracker.on.select('directus_user_emails').response([
+			{ id: 'email-one', user: 'user-own', primary: true, proven: true },
+			{ id: 'email-two', user: 'user-own', primary: false, proven: false },
+		]);
+
+		await expect(new UserEmailsService({ knex: db, schema })[
+			'validateGroupsToUpdate'
+		](
+			[{ keys: ['EMAIL-TWO'], data: { primary: true } }],
+			db,
+			{},
+		)).rejects.toStrictEqual(new InvalidPayloadError({
+			reason: 'The address "email-two" is not verified',
+		}));
+	});
+
 	test('an admin hands the flag over in one write', async () => {
 		tracker.on.select('directus_user_emails').response([
 			{ id: 'email-one', user: 'user-own', primary: true, proven: true },

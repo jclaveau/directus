@@ -731,7 +731,12 @@ describe('users controller GET /me/email-providers (225 B)', () => {
 			['ada@school.fr'],
 		]);
 
-		expect(response.locals).toStrictEqual({ payload: { data: ['google'] } });
+		// The cache key holds no address: a stored answer would serve them all
+		expect(response.locals).toStrictEqual({
+			cache: false,
+			payload: { data: ['google'] },
+		});
+
 		expect(next.mock.calls).toStrictEqual([[]]);
 	});
 

@@ -9,7 +9,7 @@ import { ItemsService } from '../../services/items.js';
 import { MailService } from '../../services/mail/index.js';
 import {
 	type MailLanguage,
-	pickNotificationLanguage,
+	readNotificationLanguage,
 	readSavedMailLanguage,
 	readTemplateLanguage,
 } from '../../services/mail/language.js';
@@ -187,16 +187,39 @@ export async function releaseAddress(
 		}
 	}
 
+	const notificationLanguage = await readNotificationLanguage(
+		trxContext.knex,
+		addressRow.user,
+	);
+
 	await new NotificationsService({
 		knex: trxContext.knex,
 		schema: trxContext.schema,
 		accountability: null,
 	}).createOne({
 		recipient: addressRow.user,
-		subject: `${addressRow.address} left your account`,
-		message: `The owner of ${addressRow.address} proved it is theirs: it moved`
-			+ ' to their account. Yours keeps everything else.',
+		...describeReleasedAddress(notificationLanguage, addressRow.address),
 	}, { bypassEmitAction });
+}
+
+function describeReleasedAddress(
+	notificationLanguage: MailLanguage,
+	releasedAddress: string,
+): { subject: string; message: string } {
+	if (notificationLanguage === 'fr') {
+		return {
+			subject: `${releasedAddress} a quitté votre compte`,
+			message: `Le propriétaire de ${releasedAddress} a prouvé que cette`
+				+ ' adresse est la sienne : elle est passée sur son compte. Le vôtre'
+				+ ' garde tout le reste.',
+		};
+	}
+
+	return {
+		subject: `${releasedAddress} left your account`,
+		message: `The owner of ${releasedAddress} proved it is theirs: it moved`
+			+ ' to their account. Yours keeps everything else.',
+	};
 }
 
 /** An address a delete takes proofs from, and every identity it removes */
@@ -261,12 +284,10 @@ export async function flagProvedAddressPrimary(
 			.updateOne(nextRow.id, { primary: true }, { bypassEmitAction });
 	}
 
-	const userRow: { language: string | null } | undefined = await trxContext
-		.knex
-		.select('language')
-		.from('directus_users')
-		.where('id', leftAddressRow.user)
-		.first();
+	const notificationLanguage = await readNotificationLanguage(
+		trxContext.knex,
+		leftAddressRow.user,
+	);
 
 	await new NotificationsService({
 		knex: trxContext.knex,
@@ -275,7 +296,7 @@ export async function flagProvedAddressPrimary(
 	}).createOne({
 		recipient: leftAddressRow.user,
 		...describeUnprovenPrimary(
-			pickNotificationLanguage(userRow?.language),
+			notificationLanguage,
 			removedProof.kind,
 			removedProof.isRemovedByOwner,
 			leftAddressRow.address,

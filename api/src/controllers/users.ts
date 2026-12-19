@@ -381,6 +381,8 @@ router.get(
 			{ address: req.query['address'] },
 		);
 
+		// `address` is in no cache key
+		res.locals['cache'] = false;
 		res.locals['payload'] = { data: await listAddressProvingProviders(address) };
 		return next();
 	}),

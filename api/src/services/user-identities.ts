@@ -124,7 +124,8 @@ function groupRemovedProofs(
 
 /**
  * Point 2 A: the identity rules hold for every writer of
- * `directus_user_identities`, the users endpoints, an extension or a flow.
+ * `directus_user_identities` through this service. A flow's item operations
+ * write through a plain `ItemsService` and skip them (#651).
  */
 export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	/** 238.1 A: the owner whose own endpoint deletes with no accountability */

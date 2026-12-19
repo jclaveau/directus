@@ -353,6 +353,7 @@ test(oneLine`
 
 test('releaseAddress hands the primary to the next address', async () => {
 	knexTracker.on.select('directus_user_emails').response({ id: 'email-2' });
+	knexTracker.on.select('directus_users').response({ language: null });
 
 	await releaseAddress(
 		{ knex: mockedKnex, schema: 'schema' } as any,
@@ -400,8 +401,32 @@ test('releaseAddress hands the primary to the next address', async () => {
 	}, { bypassEmitAction: undefined }]]);
 });
 
+test('releaseAddress tells the account in its own language (238.1 A)', async () => {
+	knexTracker.on.select('directus_user_emails').response(undefined);
+	knexTracker.on.select('directus_users').response({ language: 'fr-FR' });
+
+	await releaseAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			id: 'email-1',
+			user: 'bob',
+			address: 'ann@example.com',
+			primary: true,
+		} as any,
+	);
+
+	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
+		recipient: 'bob',
+		subject: 'ann@example.com a quitté votre compte',
+		message: 'Le propriétaire de ann@example.com a prouvé que cette adresse est'
+			+ ' la sienne : elle est passée sur son compte. Le vôtre garde tout le'
+			+ ' reste.',
+	}, { bypassEmitAction: undefined }]]);
+});
+
 test('releaseAddress deletes the identities of the address (301 A)', async () => {
 	knexTracker.on.select('directus_user_emails').response(undefined);
+	knexTracker.on.select('directus_users').response({ language: null });
 
 	await releaseAddress(
 		{ knex: mockedKnex, schema: 'schema' } as any,
@@ -426,6 +451,7 @@ test('releaseAddress deletes the identities of the address (301 A)', async () =>
 
 test('releaseAddress leaves an account without address (175 A)', async () => {
 	knexTracker.on.select('directus_user_emails').response(undefined);
+	knexTracker.on.select('directus_users').response({ language: null });
 
 	await releaseAddress(
 		{ knex: mockedKnex, schema: 'schema' } as any,
@@ -442,6 +468,8 @@ test('releaseAddress leaves an account without address (175 A)', async () => {
 });
 
 test('releaseAddress keeps the primary of a secondary address', async () => {
+	knexTracker.on.select('directus_users').response({ language: null });
+
 	await releaseAddress(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		{
@@ -457,7 +485,10 @@ test('releaseAddress keeps the primary of a secondary address', async () => {
 		{ bypassEmitAction: undefined },
 	]]);
 
-	expect(knexTracker.history.select).toStrictEqual([]);
+	expect(knexTracker.history.select.map(({ sql }) => sql)).toStrictEqual([
+		'select "language" from "directus_users" where "id" = $1 limit $2',
+	]);
+
 	expect(mockedDeps.updateEmail).not.toHaveBeenCalled();
 	expect(mockedDeps.createNotification).toHaveBeenCalledTimes(1);
 });
