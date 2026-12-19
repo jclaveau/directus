@@ -65,8 +65,6 @@ export async function writeProvenAddress(
 		return addressId;
 	}
 
-	const mailLinkValue = address.toLowerCase();
-
 	// 180.1 A: a second click at once reads the identity the first one wrote.
 	// TODO(#610): SQLite ignores FOR UPDATE, the second click then fails
 	if (addressRow !== undefined) {
@@ -79,14 +77,15 @@ export async function writeProvenAddress(
 
 	const knownMailLinkIdentity = addressRow === undefined
 		? undefined
-		: await fetchIdentityByKindValue(context.knex, proofIdentityKind, mailLinkValue);
+		: await fetchIdentityByKindValue(context.knex, proofIdentityKind, addressId);
 
 	// A proof of another row is refused by the unique (kind, value)
 	if (knownMailLinkIdentity?.email !== addressId) {
 		await systemIdentitiesService(context).createOne({
 			user: userId,
 			kind: MAIL_LINK_IDENTITY_KIND,
-			value: mailLinkValue,
+			// 244 C: the address itself would be found by a search of the identities
+			value: addressId,
 			email: addressId,
 		});
 	}

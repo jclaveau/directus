@@ -616,7 +616,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			const mailLinkIdentityId = await identitiesService.createOne({
 				user: addressRow.user,
 				kind: MAIL_LINK_IDENTITY_KIND,
-				value: addressRow.address.toLowerCase(),
+				value: addressRow.id,
 				email: addressRow.id,
 				user_verified: sentRow.user_verified === undefined
 					? this.accountability?.user ?? null
@@ -904,7 +904,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 					email: { _in: deletedIds },
 					kind: { _eq: MAIL_LINK_IDENTITY_KIND },
 				},
-				// A left one would hold its address's unique (kind, value)
+				// A left one would prove no address
 				limit: -1,
 			});
 
