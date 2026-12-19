@@ -24,7 +24,7 @@ if (env['RATE_LIMITER_REGISTRATION_ENABLED'] === true) {
  */
 export async function spendRegistrationBudget(
 	req: Request,
-	res: Response,
+	res?: Response,
 ): Promise<void> {
 	if (env['RATE_LIMITER_REGISTRATION_ENABLED'] !== true) {
 		return;
@@ -46,7 +46,7 @@ export async function spendRegistrationBudget(
 			throw rateLimiterRes;
 		}
 
-		res.set(
+		res?.set(
 			'Retry-After',
 			String(Math.round(rateLimiterRes.msBeforeNext / 1000)),
 		);

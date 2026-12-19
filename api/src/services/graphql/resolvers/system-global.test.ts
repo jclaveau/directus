@@ -61,19 +61,20 @@ vi.mock('../../address-proofs.js', () => {
 });
 
 const registerUser = vi.fn();
+const resetPassword = vi.fn();
 
 vi.mock('../../users.js', () => {
 	return {
 		UsersService: vi.fn(function () {
-			return { registerUser };
+			return { registerUser, resetPassword };
 		}),
 	};
 });
 
-const consumeBudget = vi.fn();
+const spendRegistrationBudget = vi.fn();
 
 vi.mock('../../../middleware/rate-limiter-registration.js', () => {
-	return { rateLimiter: { consume: consumeBudget } };
+	return { spendRegistrationBudget };
 });
 
 const spendAuthBudget = vi.fn();
@@ -83,7 +84,11 @@ vi.mock('../../../middleware/rate-limiter-auth.js', () => {
 });
 
 vi.mock('../../../utils/get-ip-from-req.js', () => {
-	return { getIPFromReq: vi.fn((request) => request.ip ?? null) };
+	return {
+		getIPFromReq: vi.fn((request) => {
+			return request.headers?.['x-real-ip'] ?? request.ip ?? null;
+		}),
+	};
 });
 
 vi.mock('../../../middleware/respond.js', () => ({ respond: vi.fn() }));
@@ -96,6 +101,7 @@ const {
 } = await import('../../../constants.js');
 
 const { AddressProofsService } = await import('../../address-proofs.js');
+const { UsersService } = await import('../../users.js');
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -165,6 +171,73 @@ test('auth_logout in session mode ends the session of its cookie', async () => {
 	]);
 });
 
+// IP_CUSTOM_HEADER, as REST's POST /auth/password/reset: the address goes into
+// directus_auth_events
+test('auth_password_reset takes the ip the instance trusts', async () => {
+	const schemaComposer = new SchemaComposer();
+
+	// as any: the stubs carry only what the resolvers read
+	globalResolvers({ schema: {} } as any, schemaComposer as any);
+
+	// as any: the resolve info is not read
+	const resolved = await schemaComposer.Mutation.getFieldConfig(
+		'auth_password_reset',
+	).resolve!(
+		undefined,
+		{ token: 'reset-token', password: 'pass-1' },
+		{
+			req: {
+				ip: '10.0.0.1',
+				headers: { 'x-real-ip': '203.0.113.7' },
+				get: () => undefined,
+			},
+		},
+		{} as any,
+	);
+
+	expect(resolved).toBe(true);
+	expect(resetPassword.mock.calls).toStrictEqual([['reset-token', 'pass-1']]);
+
+	expect(vi.mocked(UsersService).mock.calls).toStrictEqual([[{
+		accountability: {
+			user: null,
+			role: null,
+			roles: [],
+			admin: false,
+			app: false,
+			ip: '203.0.113.7',
+		},
+		schema: {},
+	}]]);
+});
+
+test('users_register registers nothing past its budget', async () => {
+	const schemaComposer = new SchemaComposer();
+	const request = { ip: '203.0.113.7' };
+	const response = { set: vi.fn() };
+
+	const budgetError = new HitRateLimitError({
+		limit: 5,
+		reset: new Date('2026-01-01T00:00:00Z'),
+	});
+
+	spendRegistrationBudget.mockRejectedValueOnce(budgetError);
+
+	// as any: the stubs carry only what the resolvers read
+	globalResolvers({ schema: {} } as any, schemaComposer as any);
+
+	// as any: the resolve info is not read
+	await expect(schemaComposer.Mutation.getFieldConfig('users_register').resolve!(
+		undefined,
+		{ email: 'ada@example.com', password: 'pass-1' },
+		{ req: request, res: response },
+		{} as any,
+	)).rejects.toBe(budgetError);
+
+	expect(spendRegistrationBudget.mock.calls).toStrictEqual([[request, response]]);
+	expect(registerUser).not.toHaveBeenCalled();
+});
+
 test('users_register registers with the ip of the request (302 B)', async () => {
 	const schemaComposer = new SchemaComposer();
 
@@ -224,7 +297,7 @@ test('users_register_verify takes the password (185 A)', async () => {
 		[{ ip: '10.0.0.7' }, undefined],
 	]);
 
-	expect(consumeBudget.mock.calls).toStrictEqual([]);
+	expect(spendRegistrationBudget.mock.calls).toStrictEqual([]);
 
 	expect(vi.mocked(AddressProofsService).mock.calls).toStrictEqual([
 		[{
@@ -257,7 +330,7 @@ test('users_register_verify takes the session (185 A)', async () => {
 
 	expect(resolved).toBe(true);
 	expect(spendAuthBudget.mock.calls).toStrictEqual([[{}, undefined]]);
-	expect(consumeBudget.mock.calls).toStrictEqual([]);
+	expect(spendRegistrationBudget.mock.calls).toStrictEqual([]);
 
 	expect(vi.mocked(AddressProofsService).mock.calls).toStrictEqual([
 		[{
@@ -290,7 +363,7 @@ test('users_register_verify spends no budget without a request', async () => {
 
 	expect(resolved).toBe(true);
 	expect(spendAuthBudget.mock.calls).toStrictEqual([]);
-	expect(consumeBudget.mock.calls).toStrictEqual([]);
+	expect(spendRegistrationBudget.mock.calls).toStrictEqual([]);
 
 	expect(vi.mocked(AddressProofsService).mock.calls).toStrictEqual([
 		[{

@@ -20,7 +20,9 @@ import {
 	SESSION_COOKIE_OPTIONS,
 } from '../../../constants.js';
 import { spendAuthBudget } from '../../../middleware/rate-limiter-auth.js';
-import { rateLimiter } from '../../../middleware/rate-limiter-registration.js';
+import {
+	spendRegistrationBudget,
+} from '../../../middleware/rate-limiter-registration.js';
 import { createDefaultAccountability } from '../../../permissions/utils/create-default-accountability.js';
 import type { AuthenticationMode } from '../../../types/index.js';
 import {
@@ -304,9 +306,11 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 				password: new GraphQLNonNull(GraphQLString),
 			},
 			resolve: async (_, args, { req }) => {
-				const accountability: Accountability = createDefaultAccountability();
-
-				if (req?.ip) accountability.ip = req.ip;
+				const accountability: Accountability = createDefaultAccountability({
+					ip: req
+						? getIPFromReq(req)
+						: null,
+				});
 
 				const userAgent = req?.get('user-agent');
 				if (userAgent) accountability.userAgent = userAgent;
@@ -522,13 +526,13 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 				first_name: GraphQLString,
 				last_name: GraphQLString,
 			},
-			resolve: async (_, args, { req }) => {
+			resolve: async (_, args, { req, res }) => {
 				const service = new UsersService({ accountability: null, schema: gql.schema });
 
 				const ip = req ? getIPFromReq(req) : null;
 
-				if (ip) {
-					await rateLimiter.consume(ip);
+				if (req) {
+					await spendRegistrationBudget(req, res);
 				}
 
 				await service.registerUser({
