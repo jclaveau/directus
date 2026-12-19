@@ -723,6 +723,30 @@ test.each([
 	expect(superCreateMany).not.toHaveBeenCalled();
 });
 
+test('an admin\'s identity writing its address nested is refused', async () => {
+	vi.spyOn(ItemsService.prototype, 'createMany').mockResolvedValue([]);
+
+	const opts: MutationOptions = {};
+
+	await new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-admin', admin: true } as any,
+	}).createMany([
+		{
+			user: 'user-ada',
+			kind: 'google',
+			value: 'g-1',
+			email: { address: 'ada@example.com', user: 'user-bob' },
+		},
+	] as any, opts);
+
+	expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
+		reason: 'The "email" of an identity is the id of an address, not'
+			+ ' {"address":"ada@example.com","user":"user-bob"}',
+	}));
+});
+
 test(oneLine`
 	an admin's own mail-link identity from a session that proved nothing lately
 	asks to reauthenticate, not for its missing value (246 A)

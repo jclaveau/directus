@@ -35,7 +35,7 @@ import {
 	writeCreationDates,
 } from '../utils/dated-creates.js';
 import { isValidUuid } from '../utils/is-valid-uuid.js';
-import { sortBy } from '../utils/lodash-es-used.js';
+import { isNil, sortBy } from '../utils/lodash-es-used.js';
 import { refuseMaskedSecrets } from '../utils/masked-secrets.js';
 import { readChangedValues } from '../utils/nested-row-changes.js';
 import { transaction } from '../utils/transaction.js';
@@ -222,6 +222,14 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 				if (isMailLink(identityRow)) {
 					throw new InvalidPayloadError({
 						reason: 'A mail-link identity needs the "email" it proves',
+					});
+				}
+
+				// An address written by its identity would name its account freely
+				if (!isNil(identityRow.email)) {
+					throw new InvalidPayloadError({
+						reason: 'The "email" of an identity is the id of an address, not'
+							+ ` ${JSON.stringify(identityRow.email)}`,
 					});
 				}
 
