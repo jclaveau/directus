@@ -66,6 +66,9 @@ Feature: A batch update of a system collection is checked as a single update is
       |   fields: emails.address           |     emails:                     |
       |                                    |       - address: >-             |
       |                                    |           bob-<run>@example.com |
+    And on postgres the requests ran these statements:
+      | request | table          | select | insert | update | delete |
+      | 1       | directus_users | 2      | 0      | 0      | 0      |
 
   Scenario: a batch naming a user its sender may not update is forbidden
     Given the rows of /users:
@@ -74,23 +77,28 @@ Feature: A batch update of a system collection is checked as a single update is
       | other | other      | [{"address": "other-<run>@example.com"}] |
     And a user who may update only their own row, as self
     Then these requests get these responses:
-      | request                            | response                        |
-      | as: self                           | code: 403                       |+
-      | method: PATCH                      | body:                           |
-      | path: /users                       |   errors:                       |
-      | payload:                           |     - extensions:               |
-      |   - id: <self>                     |         code: FORBIDDEN         |
-      |     first_name: renamed            |                                 |
-      |   - id: <other>                    |                                 |
-      |     first_name: renamed            |                                 |
-      | method: GET                        | code: 200                       |+
-      | path: /users/<self>                | body:                           |
-      | query:                             |   data:                         |
-      |   fields: first_name               |     first_name: self            |
-      | method: GET                        | code: 200                       |+
-      | path: /users/<other>               | body:                           |
-      | query:                             |   data:                         |
-      |   fields: first_name               |     first_name: other           |
+      | request                             | response                          |
+      | as: self                            | code: 403                         |+
+      | method: PATCH                       | body:                             |
+      | path: /users                        |   errors:                         |
+      | payload:                            |     - extensions:                 |
+      |   - id: <self>                      |         code: FORBIDDEN           |
+      |     first_name: renamed             |                                   |
+      |   - id: <other>                     |                                   |
+      |     emails:                         |                                   |
+      |       create:                       |                                   |
+      |         - address: >-               |                                   |
+      |             owner-<run>@example.com |                                   |
+      | method: GET                         | code: 200                         |+
+      | path: /users/<self>                 | body:                             |
+      | query:                              |   data:                           |
+      |   fields: first_name                |     first_name: self              |
+      | method: GET                         | code: 200                         |+
+      | path: /users/<other>                | body:                             |
+      | query:                              |   data:                           |
+      |   fields: emails.address            |     emails:                       |
+      |                                     |       - address: >-               |
+      |                                     |           other-<run>@example.com |
     And on postgres the requests ran these statements:
       | request | table                | select | insert | update | delete |
       | 1       | directus_access      | 3      | 0      | 0      | 0      |
@@ -350,6 +358,44 @@ Feature: A batch update of a system collection is checked as a single update is
       | request | table             | select | insert | update | delete |
       | 1       | directus_users    | 1      | 0      | 0      | 0      |
       | 1       | directus_versions | 3      | 0      | 0      | 0      |
+
+  Scenario: a batch moving an address to a user while freeing it is applied
+    Given the rows of /users:
+      | as  | first_name | emails                                                   |
+      | ann | ann        | [{"address": "ann-<run>@example.com", "primary": true},  |+
+      |     |            |  {"address": "spare-<run>@example.com", "id": "<run>"}]  |
+      | bob | bob        | [{"address": "bob-<run>@example.com"}]                   |+
+    Then these requests get these responses:
+      | request                             | response                          |
+      | method: PATCH                       | code: 200                         |+
+      | path: /users                        |                                   |
+      | payload:                            |                                   |
+      |   - id: <ann>                       |                                   |
+      |     emails:                         |                                   |
+      |       delete:                       |                                   |
+      |         - <run>                     |                                   |
+      |   - id: <bob>                       |                                   |
+      |     emails:                         |                                   |
+      |       create:                       |                                   |
+      |         - address: >-               |                                   |
+      |             spare-<run>@example.com |                                   |
+      | method: GET                         | code: 200                         |+
+      | path: /users/<ann>                  | body:                             |
+      | query:                              |   data:                           |
+      |   fields: emails.address            |     emails:                       |
+      |                                     |       - address: >-               |
+      |                                     |           ann-<run>@example.com   |
+      | method: GET                         | code: 200                         |+
+      | path: /users/<bob>                  | body:                             |
+      | query:                              |   data:                           |
+      |   fields: emails.address            |     emails:                       |
+      |   deep:                             |       - address: >-               |
+      |     emails:                         |           bob-<run>@example.com   |
+      |       _sort: address                |       - address: >-               |
+      |                                     |           spare-<run>@example.com |
+    And on postgres the requests ran these statements:
+      | request | table          | select | insert | update | delete |
+      | 1       | directus_users | 5      | 0      | 0      | 0      |
 
   Scenario: a batch moving a translation key to a row while freeing it is applied
     Given the rows of /translations:
