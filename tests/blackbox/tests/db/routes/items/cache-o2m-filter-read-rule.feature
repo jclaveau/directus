@@ -280,10 +280,10 @@ Feature: A filter, a sort and a count through an o2m read only its readable rows
       | <policy> | reader-<run> | false      | false        |
     And the rows of directus_permissions:
       | policy   | collection             | action | fields | permissions              |
-      | <policy> | test_join_rule_article | read   | *      | {}                       |
+      | <policy> | test_join_rule_article | read   | *      | {}                       |+
       | <policy> | test_join_rule_link    | read   | *      | {"notes":                |+
       |          |                        |        |        |   {"text":{"_eq":"ok"}}} |
-      | <policy> | test_join_rule_note    | read   | *      | {}                       |
+      | <policy> | test_join_rule_note    | read   | *      | {}                       |+
     And the rows of directus_users:
       | id       | email                    | token        |
       | <reader> | reader-<run>@example.com | reader-<run> |
