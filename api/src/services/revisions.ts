@@ -6,7 +6,6 @@ import type {
 	PrimaryKey,
 	UpdateGroup,
 } from '@directus/types';
-import { refuseMaskedSecrets, USER_SECRET_FIELDS } from '../utils/masked-secrets.js';
 import { ItemsService } from './items.js';
 
 export class RevisionsService extends ItemsService {
@@ -32,9 +31,11 @@ export class RevisionsService extends ItemsService {
 
 		if (!revision['data']) throw new InvalidPayloadError({ reason: `Revision doesn't contain data to revert to` });
 
-		// 247 C: a revision holds the mask of every secret the account has
+		// 249: it holds the mask of every secret the account has
 		if (revision['collection'] === 'directus_users') {
-			refuseMaskedSecrets([revision['data']], USER_SECRET_FIELDS);
+			throw new InvalidPayloadError({
+				reason: `A user revision can't be reverted`,
+			});
 		}
 
 		const service = new ItemsService(revision['collection'], {

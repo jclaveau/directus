@@ -95,23 +95,30 @@ describe('Services / Revisions', () => {
 			expect(updateOne).not.toHaveBeenCalled();
 		});
 
-		it('refuses a user revision holding a masked secret (247 C)', async () => {
+		it('refuses a user revision, admin included (249)', async () => {
 			vi.spyOn(ItemsService.prototype, 'readOne').mockResolvedValue({
 				id: 1,
 				collection: 'directus_users',
 				item: 'user-ada',
-				data: { first_name: 'Ada', password: '**********' },
+				data: { first_name: 'Ada' },
 			});
 
 			const updateOne = vi.spyOn(ItemsService.prototype, 'updateOne')
 				.mockResolvedValue('user-ada');
 
 			await expect(new RevisionsService({
+				accountability: {
+					admin: true,
+					app: true,
+					ip: null,
+					role: 'admin',
+					roles: ['admin'],
+					user: 'user-admin',
+				},
 				knex: knex.default({ client: MockClient }),
 				schema,
 			}).revert(1)).rejects.toStrictEqual(new InvalidPayloadError({
-				reason: '"password" holds the mask of a secret, not its value:'
-					+ ' leave it out',
+				reason: 'A user revision can\'t be reverted',
 			}));
 
 			expect(updateOne).not.toHaveBeenCalled();

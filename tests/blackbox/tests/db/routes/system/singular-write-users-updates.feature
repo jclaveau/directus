@@ -1075,7 +1075,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     delete_user_identities_item(         |                                  |
       |     id: "<sso>") { id } }                |                                  |
 
-  Scenario: a revision of an address or an identity is never reverted (80 C)
+  Scenario: a revision of a user, an address or an identity is never reverted (80 C, 249)
     Given these requests are sent:
       | request                                             | response  |
       | method: POST                                        | code: 200 |+
@@ -1101,6 +1101,13 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   filter[collection][_eq]: directus_user_identities |           |
       |   filter[parent][item][_eq]: <user>                 |           |
       | remember: identity-revision                         |           |
+      | method: GET                                         | code: 200 |+
+      | path: /revisions                                    |           |
+      | query:                                              |           |
+      |   fields: id                                        |           |
+      |   filter[collection][_eq]: directus_users           |           |
+      |   filter[item][_eq]: <user>                         |           |
+      | remember: user-revision                             |           |
     Then these requests get these responses:
       | request                                 | response                             |
       | method: POST                            | code: 400                            |+
@@ -1115,6 +1122,24 @@ Feature: Users are updated by query, by themselves and in their sessions
       |                                         |     - message: >-                    |
       |                                         |         Invalid payload. An identity |
       |                                         |         revision can't be reverted.  |
+      | method: POST                            | code: 400                            |+
+      | path: /utils/revert/<user-revision>     | body:                                |
+      |                                         |   errors:                            |
+      |                                         |     - message: >-                    |
+      |                                         |         Invalid payload. A user      |
+      |                                         |         revision can't be reverted.  |
+
+  Scenario: the user page lists an identity by its address (252 B)
+    Then these requests get these responses:
+      | request                                 | response                    |
+      | method: GET                             | code: 200                   |+
+      | path: /fields/directus_users/identities | body:                       |
+      |                                         |   data:                     |
+      |                                         |     meta:                   |
+      |                                         |       options:              |
+      |                                         |         template: >-        |
+      |                                         |           {{kind}}:         |
+      |                                         |           {{email.address}} |
 
   Scenario: an address takes neither who verified it nor when (246 A)
     Given the rows of directus_users:

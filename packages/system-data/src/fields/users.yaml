@@ -237,7 +237,7 @@ fields:
       - o2m
     interface: list-o2m
     options:
-      template: '{{kind}}: {{value}}'
+      template: '{{kind}}: {{email.address}}'
     width: full
 
   # 103 A: no column, computed at read time from the emails and identities
