@@ -1,5 +1,6 @@
 import type { AbstractServiceOptions, SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
+import { isIP } from 'node:net';
 import { ItemsService } from './items.js';
 
 export const AUTH_EVENTS_COLLECTION = 'directus_auth_events';
@@ -49,6 +50,16 @@ export class AuthEventsService extends ItemsService<AuthEvent> {
 	}
 }
 
+/**
+ * 303 A: a proxy hands on the ip its client sent. One that is no address is
+ * left out, as is a zone id, of any length: neither refuses the write.
+ */
+function toStoredIp(ip: string | null): string | null {
+	return ip !== null && isIP(ip) !== 0 && !ip.includes('%')
+		? ip
+		: null;
+}
+
 /** Through the service, with no accountability: a cached read is purged */
 export async function recordAuthEvents(
 	context: {
@@ -80,7 +91,7 @@ export async function recordAuthEvents(
 				to_user: null,
 				...authEvent,
 				user_created: context.requester.user,
-				ip: context.requester.ip,
+				ip: toStoredIp(context.requester.ip),
 				date: eventDate as unknown as string,
 			};
 		}));

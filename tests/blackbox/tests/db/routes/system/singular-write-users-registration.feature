@@ -10,6 +10,8 @@ Feature: A visitor registers and verifies the email address
   - An address a verified account holds is mailed to its holder when a
     registration waits for a link (rule 184.1 A), and refused when it does not
     (rule 184.2 A).
+  - A registration event keeps a valid ip, else none: an invalid one would
+    refuse a free address and not a held one (303 A).
   - A request authenticates as the admin. `<run>` stands for a value unique to
     the scenario. A response cell states the keys it checks.
 
@@ -249,6 +251,59 @@ Feature: A visitor registers and verifies the email address
       | 1       | directus_user_emails | 3      | 1      | 0      | 0      |
       | 1       | directus_users       | 1      | 1      | 0      | 0      |
       | 2       | directus_users       | 2      | 0      | 0      | 0      |
+
+  Scenario: an ip that is no address refuses no registration (303 A)
+    Given the rows of directus_users:
+      | id    | status |
+      | <own> | active |
+    And the rows of directus_user_emails:
+      | id     | user  | address                | primary |
+      | <held> | <own> | held-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id      | user  | kind      | value  | email  |
+      | <proof> | <own> | mail-link | <held> | <held> |
+    And these requests are sent:
+      | request                                  | response  |
+      | method: PATCH                            | code: 200 |+
+      | path: /settings                          |           |
+      | payload:                                 |           |
+      |   public_registration: true              |           |
+      |   public_registration_verify_email: true |           |
+      |   public_registration_role: null         |           |
+      |   public_registration_email_filter: null |           |
+    Then these requests get these responses:
+      | request                            | response                      |
+      | method: POST                       | code: 204                     |+
+      | path: /users/register/email        |                               |
+      | headers:                           |                               |
+      |   X-Forwarded-For: >-              |                               |
+      |     a-sixty-character-value-which  |                               |
+      |     is-no-valid-ip-of-any-client-x |                               |
+      | payload:                           |                               |
+      |   email: free-<run>@example.com    |                               |
+      |   password: registered-password    |                               |
+      | method: POST                       | code: 204                     |+
+      | path: /users/register/email        |                               |
+      | headers:                           |                               |
+      |   X-Forwarded-For: >-              |                               |
+      |     a-sixty-character-value-which  |                               |
+      |     is-no-valid-ip-of-any-client-x |                               |
+      | payload:                           |                               |
+      |   email: held-<run>@example.com    |                               |
+      |   password: registered-password    |                               |
+      | method: POST                       | code: 204                     |+
+      | path: /users/register/email        |                               |
+      | headers:                           |                               |
+      |   X-Forwarded-For: foo             |                               |
+      | payload:                           |                               |
+      |   email: text-<run>@example.com    |                               |
+      |   password: registered-password    |                               |
+      | method: GET                        | code: 200                     |+
+      | path: /auth-events                 | body:                         |
+      | query:                             |   data:                       |
+      |   fields: event,ip                 |     - event: address_register |
+      |   filter[address][_eq]: >-         |       ip: null                |
+      |     text-<run>@example.com         |                               |
 
   Scenario: the providers name the registration the setting opens (point 12 A)
     Given these requests are sent:

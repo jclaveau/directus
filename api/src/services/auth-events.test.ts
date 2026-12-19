@@ -95,6 +95,40 @@ test('the events of one write share date and requester (174 B, 302 B)', async ()
 	});
 });
 
+test.each([
+	['203.0.113.7', '203.0.113.7'],
+	['2001:db8::1', '2001:db8::1'],
+	['foo', null],
+	['203.0.113.7:5678', null],
+	['a'.repeat(60), null],
+	// A zone id is up to the sender: it would overflow the column
+	[`fe80::1%${'a'.repeat(60)}`, null],
+	[null, null],
+])('an event sent from the ip %j keeps %j (303 A)', async (sentIp, keptIp) => {
+	const createMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue([1]);
+
+	await recordAuthEvents({
+		knex: db,
+		schema,
+		requester: { user: null, ip: sentIp },
+	}, [{
+		event: 'address_claim',
+		address: 'ada@example.com',
+		from_user: 'user-bob',
+	}]);
+
+	expect(createMany.mock.calls[0]![0]).toStrictEqual([{
+		event: 'address_claim',
+		address: 'ada@example.com',
+		from_user: 'user-bob',
+		to_user: null,
+		user_created: null,
+		ip: keptIp,
+		date: expect.any(Date),
+	}]);
+});
+
 test('no event writes nothing', async () => {
 	const createMany = vi.spyOn(ItemsService.prototype, 'createMany')
 		.mockResolvedValue([]);
