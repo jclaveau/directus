@@ -42,7 +42,11 @@ import {
 	isUrlAllowedOrUserPage,
 	toUserPageUrl,
 } from '../utils/user-page-url.js';
-import { AUTH_EVENTS_COLLECTION, recordAuthEvents } from './auth-events.js';
+import {
+	AUTH_EVENTS_COLLECTION,
+	type AuthEventRequester,
+	recordAuthEvents,
+} from './auth-events.js';
 import { AuthenticationService } from './authentication.js';
 import { MailService } from './mail/index.js';
 import { readMailLanguage, readTemplateLanguage } from './mail/language.js';
@@ -188,10 +192,15 @@ export class AddressProofsService {
 				return;
 			}
 
-			throw await recordClaimAndCreateHeldAddressError(this, addressRow, {
-				takeBackTo: user,
-				canRegister: false,
-			});
+			throw await recordClaimAndCreateHeldAddressError(
+				{
+					knex: this.knex,
+					schema: this.schema,
+					requester: this.toRequester(user),
+				},
+				addressRow,
+				{ takeBackTo: user, canRegister: false },
+			);
 		}
 
 		if (addressRow === undefined) {
@@ -204,7 +213,11 @@ export class AddressProofsService {
 
 		// 180.1 A: a second click finds the mail-link identity the first wrote
 		await transaction(this.knex, async (trx) => {
-			const trxContext = { knex: trx, schema: this.schema };
+			const trxContext = {
+				knex: trx,
+				schema: this.schema,
+				requester: this.toRequester(user),
+			};
 
 			await writeProvenAddress(
 				trxContext,
@@ -245,7 +258,11 @@ export class AddressProofsService {
 		}
 
 		await transaction(this.knex, async (trx) => {
-			const trxContext = { knex: trx, schema: this.schema };
+			const trxContext = {
+				knex: trx,
+				schema: this.schema,
+				requester: this.toRequester(addressRow.user),
+			};
 
 			const addressId = await writeProvenAddress(
 				trxContext,
@@ -286,6 +303,7 @@ export class AddressProofsService {
 	async registerProvenAddress(
 		proof: string,
 		password: string | null,
+		requesterIp: string | null = null,
 	): Promise<string> {
 		const { address, identity, canRegister } = readAddressProof(proof);
 
@@ -328,8 +346,13 @@ export class AddressProofsService {
 				emails: [{ address, primary: true }],
 			}) as string;
 
+			const writeContext = {
+				...trxContext,
+				requester: { user: createdId, ip: requesterIp },
+			};
+
 			const addressId = await writeProvenAddress(
-				trxContext,
+				writeContext,
 				createdId,
 				address,
 				identity?.kind ?? MAIL_LINK_IDENTITY_KIND,
@@ -339,7 +362,7 @@ export class AddressProofsService {
 				await joinProofIdentity(trxContext, createdId, identity, addressId);
 			}
 
-			await recordAuthEvents(trxContext, [
+			await recordAuthEvents(writeContext, [
 				{ event: 'address_register', address, to_user: createdId },
 				...addressRow === undefined
 					? []
@@ -387,7 +410,12 @@ export class AddressProofsService {
 		identity?: AddressProof['identity'],
 	): Promise<void> {
 		await transaction(this.knex, async (trx) => {
-			const trxContext = { knex: trx, schema: this.schema };
+			const trxContext = {
+				knex: trx,
+				schema: this.schema,
+				requester: this.toRequester(takeBackTo),
+			};
+
 			const addressRow = await fetchEmailByAddress(trx, address);
 
 			const isHeldElsewhere = addressRow !== undefined
@@ -419,6 +447,11 @@ export class AddressProofsService {
 				await joinProofIdentity(trxContext, takeBackTo, identity, addressId);
 			}
 		});
+	}
+
+	/** 302 B: the account the request proved, from the request's address */
+	private toRequester(userId: string): AuthEventRequester {
+		return { user: userId, ip: this.accountability?.ip ?? null };
 	}
 
 	/**

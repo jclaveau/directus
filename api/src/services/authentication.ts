@@ -116,7 +116,11 @@ export class AuthenticationService {
 		try {
 			const loginAccount = await provider.getLoginAccount(
 				cloneDeep(payload),
-				{ purpose: options?.purpose ?? 'login', linkUserId: null },
+				{
+					purpose: options?.purpose ?? 'login',
+					linkUserId: null,
+					ip: this.accountability?.ip ?? null,
+				},
 			);
 
 			loginUserId = loginAccount.userId;

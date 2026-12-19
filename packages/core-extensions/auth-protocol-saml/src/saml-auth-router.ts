@@ -292,6 +292,7 @@ export function createSamlAuthRouter(
 						{
 							purpose: 'link',
 							linkUserId: flowCookiePayload?.linkUserId ?? null,
+							ip: (req as ServiceRequest).accountability?.ip ?? null,
 						},
 					);
 

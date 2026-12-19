@@ -391,7 +391,7 @@ test('releaseAddress hands the primary to the next address', async () => {
 	}]]);
 });
 
-test('releaseAddress deletes the mail-link identity of the address', async () => {
+test('releaseAddress deletes the identities of the address (301 A)', async () => {
 	knexTracker.on.select('directus_user_emails').response(undefined);
 
 	await releaseAddress(
@@ -405,10 +405,7 @@ test('releaseAddress deletes the mail-link identity of the address', async () =>
 	);
 
 	expect(mockedDeps.deleteIdentities.mock.calls).toStrictEqual([[{
-		filter: {
-			email: { _eq: 'email-1' },
-			kind: { _eq: 'mail-link' },
-		},
+		filter: { email: { _eq: 'email-1' } },
 	}]]);
 
 	expect(mockedDeps.deleteItem.mock.calls).toStrictEqual([['email-1']]);

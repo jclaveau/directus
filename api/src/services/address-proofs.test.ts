@@ -519,7 +519,7 @@ describe('verifyAddress (185 A)', () => {
 		await new AddressProofsService({
 			knex: db,
 			schema,
-			accountability: { user: 'user-ada' } as any,
+			accountability: { user: 'user-ada', ip: '203.0.113.7' } as any,
 		}).verifyAddress(jwt.sign({
 			user: 'user-ada',
 			address: 'ada@example.com',
@@ -530,7 +530,11 @@ describe('verifyAddress (185 A)', () => {
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
 			[
-				{ knex: expect.any(Function), schema },
+				{
+					knex: expect.any(Function),
+					schema,
+					requester: { user: 'user-ada', ip: '203.0.113.7' },
+				},
 				'user-ada',
 				'ada@example.com',
 				'mail-link',
@@ -598,7 +602,11 @@ describe('verifyAddress (185 A)', () => {
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
 			[
-				{ knex: expect.any(Function), schema },
+				{
+					knex: expect.any(Function),
+					schema,
+					requester: { user: 'user-ada', ip: null },
+				},
 				'user-ada',
 				'ada@example.org',
 				'mail-link',
@@ -637,7 +645,11 @@ describe('verifyAddress (185 A)', () => {
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
 			[
-				{ knex: expect.any(Function), schema },
+				{
+					knex: expect.any(Function),
+					schema,
+					requester: { user: 'user-ada', ip: null },
+				},
 				'user-ada',
 				'ada@example.org',
 				'mail-link',
@@ -934,7 +946,11 @@ describe('verifyAddress (185 A)', () => {
 		expect(verifyPassword.mock.calls).toStrictEqual([['user-ada', 'pw-ada']]);
 
 		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([[
-			{ knex: expect.any(Function), schema },
+			{
+				knex: expect.any(Function),
+				schema,
+				requester: { user: 'user-ada', ip: null },
+			},
 			{
 				id: 'email-bob',
 				user: 'user-bob',
@@ -943,7 +959,11 @@ describe('verifyAddress (185 A)', () => {
 		]]);
 
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
-			{ knex: expect.any(Function), schema },
+			{
+				knex: expect.any(Function),
+				schema,
+				requester: { user: 'user-ada', ip: null },
+			},
 			[{
 				event: 'address_take_back',
 				address: 'bob@example.com',
@@ -954,7 +974,11 @@ describe('verifyAddress (185 A)', () => {
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
 			[
-				{ knex: expect.any(Function), schema },
+				{
+					knex: expect.any(Function),
+					schema,
+					requester: { user: 'user-ada', ip: null },
+				},
 				'user-ada',
 				'bob@example.com',
 				'mail-link',
@@ -995,7 +1019,11 @@ describe('verifyProvenAddress (173.1 A)', () => {
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
 			[
-				{ knex: expect.any(Function), schema },
+				{
+					knex: expect.any(Function),
+					schema,
+					requester: { user: 'user-bob', ip: null },
+				},
 				'user-bob',
 				'bob@example.com',
 				'google',
@@ -1003,14 +1031,22 @@ describe('verifyProvenAddress (173.1 A)', () => {
 		]);
 
 		expect(vi.mocked(joinProofIdentity).mock.calls).toStrictEqual([[
-			{ knex: expect.any(Function), schema },
+			{
+				knex: expect.any(Function),
+				schema,
+				requester: { user: 'user-bob', ip: null },
+			},
 			'user-bob',
 			{ kind: 'google', value: 'g-bob' },
 			'email-bob',
 		]]);
 
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
-			{ knex: expect.any(Function), schema },
+			{
+				knex: expect.any(Function),
+				schema,
+				requester: { user: 'user-bob', ip: null },
+			},
 			[{
 				event: 'identity_link',
 				address: 'bob@example.com',
@@ -1048,7 +1084,11 @@ describe('verifyProvenAddress (173.1 A)', () => {
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
 			[
-				{ knex: expect.any(Function), schema },
+				{
+					knex: expect.any(Function),
+					schema,
+					requester: { user: 'user-bob', ip: null },
+				},
 				'user-bob',
 				'bob@example.com',
 				'mail-link',
@@ -1170,7 +1210,9 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 					account: { first_name: 'Ada', role: 'role-hook' },
 				},
 				scope: 'address-proof',
-			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), null))
+			}, 'test-secret-of-32-characters-long', {
+				issuer: 'directus',
+			}), null, '203.0.113.7'))
 			.resolves.toBe('user-new');
 
 		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([[
@@ -1194,7 +1236,11 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
 			[
-				{ knex: expect.any(Function), schema },
+				{
+					knex: expect.any(Function),
+					schema,
+					requester: { user: 'user-new', ip: '203.0.113.7' },
+				},
 				'user-new',
 				'ada@example.com',
 				'google',
@@ -1213,7 +1259,11 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 		]]);
 
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
-			{ knex: expect.any(Function), schema },
+			{
+				knex: expect.any(Function),
+				schema,
+				requester: { user: 'user-new', ip: '203.0.113.7' },
+			},
 			[
 				{
 					event: 'address_register',
@@ -1260,7 +1310,11 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
 			[
-				{ knex: expect.any(Function), schema },
+				{
+					knex: expect.any(Function),
+					schema,
+					requester: { user: 'user-new', ip: null },
+				},
 				'user-new',
 				'ada@example.com',
 				'mail-link',
@@ -1271,7 +1325,11 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 		expect(vi.mocked(joinProofIdentity).mock.calls).toStrictEqual([]);
 
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
-			{ knex: expect.any(Function), schema },
+			{
+				knex: expect.any(Function),
+				schema,
+				requester: { user: 'user-new', ip: null },
+			},
 			[{
 				event: 'address_register',
 				address: 'ada@example.com',
@@ -1389,7 +1447,11 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }));
 
 		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([[
-			{ knex: expect.any(Function), schema },
+			{
+				knex: expect.any(Function),
+				schema,
+				requester: { user: 'user-ada', ip: null },
+			},
 			{
 				id: 'email-bob',
 				user: 'user-bob',
@@ -1398,7 +1460,11 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 		]]);
 
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
-			{ knex: expect.any(Function), schema },
+			{
+				knex: expect.any(Function),
+				schema,
+				requester: { user: 'user-ada', ip: null },
+			},
 			[{
 				event: 'address_take_back',
 				address: 'ada@example.com',
@@ -1409,7 +1475,11 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
 			[
-				{ knex: expect.any(Function), schema },
+				{
+					knex: expect.any(Function),
+					schema,
+					requester: { user: 'user-ada', ip: null },
+				},
 				'user-ada',
 				'ada@example.com',
 				'google',
@@ -1417,7 +1487,11 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 		]);
 
 		expect(vi.mocked(joinProofIdentity).mock.calls).toStrictEqual([[
-			{ knex: expect.any(Function), schema },
+			{
+				knex: expect.any(Function),
+				schema,
+				requester: { user: 'user-ada', ip: null },
+			},
 			'user-ada',
 			{ kind: 'google', value: 'g-ada' },
 			'email-new',
@@ -1442,7 +1516,11 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
 			[
-				{ knex: expect.any(Function), schema },
+				{
+					knex: expect.any(Function),
+					schema,
+					requester: { user: 'user-ada', ip: null },
+				},
 				'user-ada',
 				'ada@example.com',
 				'mail-link',

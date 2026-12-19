@@ -8,6 +8,7 @@ export const AUTH_EVENTS_COLLECTION = 'directus_auth_events';
  * 174 B: what happened to the addresses and identities of the accounts
  *
  * - `address_register`: the account `to_user` signed up with the address
+ * - `address_add`: the address was added to the existing account `to_user`
  * - `address_claim`: someone proved an unverified address of `from_user`
  * - `address_take_back`: the address left `from_user` for `to_user`
  * - `address_remove`: the address was removed from `from_user`
@@ -15,6 +16,7 @@ export const AUTH_EVENTS_COLLECTION = 'directus_auth_events';
  */
 export type AuthEventName =
 	| 'address_register'
+	| 'address_add'
 	| 'address_claim'
 	| 'address_take_back'
 	| 'address_remove'
@@ -26,7 +28,18 @@ export type AuthEvent = {
 	address: string;
 	from_user: string | null;
 	to_user: string | null;
+	user_created: string | null;
+	ip: string | null;
 	date: string;
+};
+
+/**
+ * 302 B: who made the request an event comes from, the account's owner or an
+ * admin; a null user when the request proved none
+ */
+export type AuthEventRequester = {
+	user: string | null;
+	ip: string | null;
 };
 
 /** Read-only over REST: `recordAuthEvents` writes, the retention skips it */
@@ -38,7 +51,11 @@ export class AuthEventsService extends ItemsService<AuthEvent> {
 
 /** Through the service, with no accountability: a cached read is purged */
 export async function recordAuthEvents(
-	context: { knex: Knex; schema: SchemaOverview },
+	context: {
+		knex: Knex;
+		schema: SchemaOverview;
+		requester: AuthEventRequester;
+	},
 	authEvents: {
 		event: AuthEventName;
 		address: string;
@@ -52,12 +69,18 @@ export async function recordAuthEvents(
 
 	const eventDate = new Date();
 
-	await new AuthEventsService({ ...context, accountability: null })
+	await new AuthEventsService({
+		knex: context.knex,
+		schema: context.schema,
+		accountability: null,
+	})
 		.createMany(authEvents.map((authEvent) => {
 			return {
 				from_user: null,
 				to_user: null,
 				...authEvent,
+				user_created: context.requester.user,
+				ip: context.requester.ip,
 				date: eventDate as unknown as string,
 			};
 		}));

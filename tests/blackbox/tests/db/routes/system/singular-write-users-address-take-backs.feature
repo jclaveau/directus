@@ -256,6 +256,8 @@ Feature: An address goes to the one who proves its mailbox
       |   sort: id                              |     - event: address_take_back       |
       |   filter[address][_eq]: >-              |       from_user: >-                  |
       |     held-<run>@example.com              |         <old>                        |
+      |                                         |     - event: address_add             |
+      |                                         |       from_user: null                |
       | method: GET                             | code: 200                            |+
       | path: /notifications                    | body:                                |
       | query:                                  |   data:                              |
@@ -316,6 +318,6 @@ Feature: An address goes to the one who proves its mailbox
       |     - event                             |       from_user: >-                  |
       |     - from_user                         |         <old>                        |
       |     - to_user                           |       to_user: <own>                 |
-      |   sort: id                              |                                      |
-      |   filter[address][_eq]: >-              |                                      |
-      |     held-<run>@example.com              |                                      |
+      |   sort: id                              |     - event: address_add             |
+      |   filter[address][_eq]: >-              |       from_user: null                |
+      |     held-<run>@example.com              |       to_user: <own>                 |

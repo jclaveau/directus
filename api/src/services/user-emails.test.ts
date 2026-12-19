@@ -10,7 +10,15 @@ import { oneLine } from '@directus/utils';
 import { FailedValidationError } from '@directus/validation';
 import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
-import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	onTestFinished,
+	test,
+	vi,
+} from 'vitest';
 import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
@@ -75,6 +83,13 @@ const schema = new SchemaBuilder()
 const db = knex.default({ client: MockClient, dialect: 'pg' });
 const tracker = createTracker(db);
 
+// The transaction a create runs in
+const trx = Object.create(db, { isTransaction: { value: true } });
+
+beforeEach(() => {
+	vi.spyOn(AuthEventsService.prototype, 'createMany').mockResolvedValue([1]);
+});
+
 afterEach(() => {
 	tracker.reset();
 	vi.restoreAllMocks();
@@ -138,7 +153,7 @@ describe('an address belongs to one account', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue(['email-new']);
 
-		await new UserEmailsService({ knex: db, schema }).createMany([
+		await new UserEmailsService({ knex: trx, schema }).createMany([
 			{ user: 'user-other', address: 'Own@Example.com' },
 		]);
 
@@ -169,7 +184,7 @@ describe('an address belongs to one account', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue(['email-new']);
 
-		await new UserEmailsService({ knex: db, schema }).createMany([
+		await new UserEmailsService({ knex: trx, schema }).createMany([
 			{ user: 'user-own', address: 'other@example.com' },
 			{ user: 'user-own', address: 'Own@Example.com' },
 		]);
@@ -203,7 +218,7 @@ describe('an address belongs to one account', () => {
 		const nestedUser = Object.assign(Object.create(null), { id: 'user-own' });
 		const opts: MutationOptions = {};
 
-		await new UserEmailsService({ knex: db, schema }).createMany(
+		await new UserEmailsService({ knex: trx, schema }).createMany(
 			[{ user: nestedUser, address: 'own@example.com' }],
 			opts,
 		);
@@ -257,7 +272,7 @@ describe('an address belongs to one account', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue([]);
 
-		await new UserEmailsService({ knex: db, schema }).createMany([
+		await new UserEmailsService({ knex: trx, schema }).createMany([
 			{ user: 'user-own', address: 'new@example.com' },
 			{ user: 'user-other', address: 'NEW@example.com' },
 		]);
@@ -286,7 +301,7 @@ describe('an address belongs to one account', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue([]);
 
-		await new UserEmailsService({ knex: db, schema }).createMany([sentRow]);
+		await new UserEmailsService({ knex: trx, schema }).createMany([sentRow]);
 
 		expect(superCreateMany.mock.calls).toStrictEqual([[
 			[sentRow],
@@ -309,7 +324,7 @@ describe('who creates an address', () => {
 			.mockResolvedValue(['email-new']);
 
 		await new UserEmailsService({
-			knex: db,
+			knex: trx,
 			schema,
 			accountability: { user: 'user-eve', role: 'staff', admin: false } as any,
 		}).createMany([{ user: 'user-admin', address: 'eve@example.com' }]);
@@ -336,7 +351,7 @@ describe('who creates an address', () => {
 			.mockResolvedValue([]);
 
 		await new UserEmailsService({
-			knex: db,
+			knex: trx,
 			schema,
 			accountability: {
 				user: 'user-admin',
@@ -361,7 +376,7 @@ describe('who creates an address', () => {
 			.mockResolvedValue([]);
 
 		await new UserEmailsService({
-			knex: db,
+			knex: trx,
 			schema,
 			accountability: {
 				user: 'user-admin',
@@ -385,7 +400,7 @@ describe('who creates an address', () => {
 			.mockResolvedValue([]);
 
 		await new UserEmailsService({
-			knex: db,
+			knex: trx,
 			schema,
 			accountability: { user: 'user-eve', role: 'staff', admin: false } as any,
 		}).createMany(
@@ -409,7 +424,7 @@ describe('who creates an address', () => {
 			.mockResolvedValue(['email-new']);
 
 		await expect(new UserEmailsService({
-			knex: db,
+			knex: trx,
 			schema,
 			accountability: { user: 'user-admin', role: 'admin', admin: true } as any,
 		}).createMany([{ user: 'user-ada', address: 'ada@example.com' }]))
@@ -425,7 +440,7 @@ describe('who creates an address', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue([]);
 
-		await new UserEmailsService({ knex: db, schema }).createMany([]);
+		await new UserEmailsService({ knex: trx, schema }).createMany([]);
 
 		expect(superCreateMany.mock.calls).toStrictEqual([[[], {}]]);
 		expect(tracker.history.select).toStrictEqual([]);
@@ -435,7 +450,7 @@ describe('who creates an address', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue([]);
 
-		await new UserEmailsService({ knex: db, schema }).createMany([
+		await new UserEmailsService({ knex: trx, schema }).createMany([
 			{ user: 'user-own', address: 'own@x.test', primary: 'false' as any },
 		]);
 
@@ -459,7 +474,7 @@ test.each([
 	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 		.mockResolvedValue([]);
 
-	await new UserEmailsService({ knex: db, schema }).createMany([
+	await new UserEmailsService({ knex: trx, schema }).createMany([
 		{ user: 'user-own', address: 'own@x.test', ...verificationKeys },
 	]);
 
@@ -476,6 +491,102 @@ test.each([
 	expect(tracker.history.select).toStrictEqual([]);
 });
 
+describe('the events of the added addresses (302 B)', () => {
+	test('an address an admin adds names the admin and its ip', async () => {
+		vi.useFakeTimers({
+			now: new Date('2026-12-03T10:00:00.000Z'),
+			toFake: ['Date'],
+		});
+
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+
+		tracker.on.select('LOWER').response([]);
+
+		tracker.on.select('directus_user_emails')
+			.response([{ user: 'user-own' }]);
+
+		vi.spyOn(ItemsService.prototype, 'createMany')
+			.mockResolvedValue(['email-new']);
+
+		await new UserEmailsService({
+			knex: db,
+			schema,
+			accountability: {
+				user: 'user-admin',
+				admin: true,
+				ip: '203.0.113.7',
+			} as any,
+		}).createMany([{ user: 'user-own', address: 'new@example.com' }]);
+
+		expect(vi.mocked(AuthEventsService.prototype.createMany).mock.calls)
+			.toStrictEqual([[[{
+				event: 'address_add',
+				address: 'new@example.com',
+				from_user: null,
+				to_user: 'user-own',
+				user_created: 'user-admin',
+				ip: '203.0.113.7',
+				date: new Date('2026-12-03T10:00:00.000Z'),
+			}]]]);
+
+		// The address and its event are committed together
+		expect(vi.mocked(AuthEventsService.prototype.createMany).mock.contexts[0])
+			.toHaveProperty('knex.isTransaction', true);
+	});
+
+	test('an address its account adds names the account', async () => {
+		tracker.on.select('LOWER').response([]);
+
+		tracker.on.select('directus_user_emails')
+			.response([{ user: 'user-own' }]);
+
+		vi.spyOn(ItemsService.prototype, 'createMany')
+			.mockResolvedValue(['email-new']);
+
+		await new UserEmailsService({
+			knex: trx,
+			schema,
+			accountability: null,
+			requester: { user: 'user-own', ip: '203.0.113.7' },
+		}).createMany([{ user: 'user-own', address: 'new@example.com' }]);
+
+		expect(vi.mocked(AuthEventsService.prototype.createMany).mock.calls)
+			.toMatchObject([[[{ user_created: 'user-own', ip: '203.0.113.7' }]]]);
+	});
+
+	test('an address of an account the create inserted logs none', async () => {
+		tracker.on.select('LOWER').response([]);
+
+		vi.spyOn(ItemsService.prototype, 'createMany')
+			.mockResolvedValue(['email-new']);
+
+		await new UserEmailsService({ knex: trx, schema }).createMany(
+			[{ user: 'user-new', address: 'new@example.com', primary: true }],
+			{ createdParentKeys: ['user-new'] },
+		);
+
+		expect(AuthEventsService.prototype.createMany).not.toHaveBeenCalled();
+	});
+
+	test('an address a filter cancelled logs none', async () => {
+		tracker.on.select('LOWER').response([]);
+
+		tracker.on.select('directus_user_emails')
+			.response([{ user: 'user-own' }]);
+
+		vi.spyOn(ItemsService.prototype, 'createMany')
+			.mockResolvedValue([null as any]);
+
+		await new UserEmailsService({ knex: trx, schema }).createMany([
+			{ user: 'user-own', address: 'new@example.com' },
+		]);
+
+		expect(AuthEventsService.prototype.createMany).not.toHaveBeenCalled();
+	});
+});
+
 describe('the primary address of a create (102 B)', () => {
 	test('an account\'s first address is flagged primary', async () => {
 		tracker.on.select('LOWER').response([]);
@@ -484,7 +595,7 @@ describe('the primary address of a create (102 B)', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue(['email-new']);
 
-		await new UserEmailsService({ knex: db, schema }).createMany([
+		await new UserEmailsService({ knex: trx, schema }).createMany([
 			{ user: 'user-new', address: 'new@example.com', primary: false },
 		]);
 
@@ -519,7 +630,7 @@ describe('the primary address of a create (102 B)', () => {
 
 		const nestedUser = Object.assign(Object.create(null), { id: 'user-new' });
 
-		await new UserEmailsService({ knex: db, schema }).createMany([
+		await new UserEmailsService({ knex: trx, schema }).createMany([
 			{ user: nestedUser, address: 'new@example.com', primary: false },
 		]);
 
@@ -544,7 +655,7 @@ describe('the primary address of a create (102 B)', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue(['email-new']);
 
-		await new UserEmailsService({ knex: db, schema }).createMany([
+		await new UserEmailsService({ knex: trx, schema }).createMany([
 			{ user: 'USER-OWN', address: 'new@example.com' },
 		]);
 
@@ -560,7 +671,7 @@ describe('the primary address of a create (102 B)', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue(['email-new']);
 
-		await new UserEmailsService({ knex: db, schema }).createMany([
+		await new UserEmailsService({ knex: trx, schema }).createMany([
 			{ address: 'one@example.com' },
 			{ user: null as any, address: 'two@example.com' },
 		]);
@@ -583,7 +694,7 @@ describe('the primary address of a create (102 B)', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue([]);
 
-		await new UserEmailsService({ knex: db, schema }).createMany([
+		await new UserEmailsService({ knex: trx, schema }).createMany([
 			{ user: 'user-new', address: 'one@example.com' },
 			{ user: 'user-new', address: 'two@example.com' },
 		]);
@@ -608,7 +719,7 @@ describe('the primary address of a create (102 B)', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue([]);
 
-		await new UserEmailsService({ knex: db, schema }).createMany([
+		await new UserEmailsService({ knex: trx, schema }).createMany([
 			{ user: 'user-own', address: 'one@example.com', primary: true },
 			{ user: 'user-own', address: 'two@example.com', primary: true },
 		]);
@@ -640,7 +751,7 @@ describe('the primary address of a create (102 B)', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue([]);
 
-		await new UserEmailsService({ knex: db, schema }).createMany([
+		await new UserEmailsService({ knex: trx, schema }).createMany([
 			{ user: 'user-own', address: 'new@example.com', primary: true },
 		]);
 
@@ -670,7 +781,7 @@ describe('the primary address of a create (102 B)', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue(['email-new']);
 
-		await new UserEmailsService({ knex: db, schema }).createMany([
+		await new UserEmailsService({ knex: trx, schema }).createMany([
 			{ user: 'user-new', address: 'one@example.com', primary: true },
 			{ user: 'user-new', address: 'two@example.com' },
 		]);
@@ -695,7 +806,7 @@ describe('the primary address of a create (102 B)', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue(['email-new']);
 
-		await new UserEmailsService({ knex: db, schema }).createMany(
+		await new UserEmailsService({ knex: trx, schema }).createMany(
 			[{ user: 'USER-NEW', address: 'new@example.com', primary: true }],
 			{ createdParentKeys: ['user-new'] },
 		);
@@ -717,7 +828,7 @@ describe('the primary address of a create (102 B)', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue(['email-new']);
 
-		await new UserEmailsService({ knex: db, schema }).createMany(
+		await new UserEmailsService({ knex: trx, schema }).createMany(
 			[{ user: 'user-new', address: 'new@example.com' }],
 			{ createdParentKeys: ['user-new'] },
 		);
@@ -742,7 +853,7 @@ describe('the primary address of a create (102 B)', () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue([]);
 
-		await new UserEmailsService({ knex: db, schema }).createMany(
+		await new UserEmailsService({ knex: trx, schema }).createMany(
 			[
 				{ user: 'user-new', address: 'new@example.com', primary: true },
 				{ user: 'user-own', address: 'own@example.com', primary: true },
@@ -890,14 +1001,14 @@ describe('the flushes of the response cache (point 3 A)', () => {
 		vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue(['email-new']);
 
-		const service = new UserEmailsService({ knex: db, schema });
+		const service = new UserEmailsService({ knex: trx, schema });
 
 		await service.createMany([
 			{ user: 'user-own', address: 'new@example.com' },
 		]);
 
 		expect(vi.mocked(flushResponseCacheAfterCommit).mock.calls)
-			.toStrictEqual([[db, service.cache, {}]]);
+			.toStrictEqual([[trx, service.cache, {}]]);
 	});
 
 	test.each([
@@ -1408,19 +1519,20 @@ describe('the addresses a delete keeps', () => {
 		vi.spyOn(UserIdentitiesService.prototype, 'deleteByQuery')
 			.mockResolvedValue(['proof-two']);
 
-		await new UserEmailsService({ knex: db, schema })['validateKeysToDelete'](
+		await new UserEmailsService({
+			knex: db,
+			schema,
+			requester: { user: 'user-own', ip: '203.0.113.7' },
+		})['validateKeysToDelete'](
 			['email-two'],
 			{},
 			db,
 		);
 
-		// The mail-link identity proving it goes with it, an SSO one stays
+		// 301 A: the identities it proves go with it, an SSO one too
 		expect(vi.mocked(UserIdentitiesService.prototype.deleteByQuery).mock.calls)
 			.toStrictEqual([[{
-				filter: {
-					email: { _in: ['email-two'] },
-					kind: { _eq: 'mail-link' },
-				},
+				filter: { email: { _in: ['email-two'] } },
 				limit: -1,
 			}]]);
 
@@ -1429,6 +1541,8 @@ describe('the addresses a delete keeps', () => {
 			address: 'two@example.com',
 			from_user: 'user-own',
 			to_user: null,
+			user_created: 'user-own',
+			ip: '203.0.113.7',
 			date: new Date('2026-12-03T10:00:00.000Z'),
 		}]]]);
 	});

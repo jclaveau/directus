@@ -255,6 +255,7 @@ export function createSsoAuthRouter(
 						.getIdentity(callbackPayload, {
 							purpose: 'link',
 							linkUserId: linkUserId ?? null,
+							ip: accountability.ip,
 						});
 
 					if (redirect) {
@@ -275,6 +276,7 @@ export function createSsoAuthRouter(
 					await getAuthProvider(providerName).getIdentity(callbackPayload, {
 						purpose: 'reauthenticate',
 						linkUserId,
+						ip: accountability.ip,
 					});
 
 					await recordLoginReauthentication(

@@ -909,7 +909,14 @@ export class UsersService extends ItemsService {
 			await service.updateOne(user.id, { password, status: 'active' });
 
 			await writeProvenAddress(
-				{ knex: trx, schema: this.schema },
+				{
+					knex: trx,
+					schema: this.schema,
+					requester: {
+						user: user.id,
+						ip: this.accountability?.ip ?? null,
+					},
+				},
 				user.id,
 				user.email,
 				MAIL_LINK_IDENTITY_KIND,
@@ -917,7 +924,7 @@ export class UsersService extends ItemsService {
 		});
 	}
 
-	async registerUser(input: RegisterUserInput) {
+	async registerUser(input: RegisterUserInput, requesterIp: string | null = null) {
 		if (
 			input.verification_url &&
 			isUrlAllowedOrUserPage(
@@ -996,7 +1003,11 @@ export class UsersService extends ItemsService {
 					accountability: this.accountability,
 				}).createOne(partialUser) as string;
 
-				await recordAuthEvents({ knex: trx, schema: this.schema }, [{
+				await recordAuthEvents({
+					knex: trx,
+					schema: this.schema,
+					requester: { user: createdId, ip: requesterIp },
+				}, [{
 					event: 'address_register',
 					address: input.email,
 					to_user: createdId,
@@ -1377,7 +1388,14 @@ export class UsersService extends ItemsService {
 			await service.updateOne(user.id, { password, status: 'active' }, opts);
 
 			await writeProvenAddress(
-				{ knex: trx, schema: this.schema },
+				{
+					knex: trx,
+					schema: this.schema,
+					requester: {
+						user: user.id,
+						ip: this.accountability?.ip ?? null,
+					},
+				},
 				user.id,
 				user.email,
 				MAIL_LINK_IDENTITY_KIND,

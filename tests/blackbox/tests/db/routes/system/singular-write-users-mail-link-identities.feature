@@ -11,6 +11,10 @@ Feature: A mailed link proves its address by a mail-link identity
     unwritten. An export masks a secret, and a mask is refused (247 C).
   - A `mail-link` identity logs in to nothing: its owner removes the address,
     never the proof alone.
+  - A removed address takes every identity pointing at it: a login it proved
+    opens the account no more (301 A).
+  - `/auth-events` keeps who added an address to an account, and from which ip,
+    after the address is gone (302 B).
   - Removing the last login that proves the primary address flags the oldest
     other proved address primary, if any, and a notification tells the
     account: in its saved `language`, else its request's, else en, naming
@@ -668,6 +672,74 @@ Feature: A mailed link proves its address by a mail-link identity
       | query:                                 |   data:                        |
       |   fields:                              |     identities:                |
       |     - identities.id                    |       - id: <own-proof>        |
+
+  Scenario: a removed address takes the login proving it (301 A)
+    Given the rows of directus_users:
+      | id    | password                                                              |
+      | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id      | user  | address                | primary |
+      | <work>  | <own> | work-<run>@example.com | true    |
+      | <gmail> | <own> | own-<run>@gmail.com    | false   |
+    And the rows of directus_user_identities:
+      | id           | user  | kind      | value   | email   |
+      | <work-proof> | <own> | mail-link | <work>  | <work>  |
+      | <google>     | <own> | google    | g-<run> | <gmail> |
+    Then these requests get these responses:
+      | request                         | response                |
+      | method: POST                    | code: 200               |+
+      | path: /auth/login/email         |                         |
+      | payload:                        |                         |
+      |   email: work-<run>@example.com |                         |
+      |   password: first-password      |                         |
+      |   mode: session                 |                         |
+      | remember_session: own-session   |                         |
+      | as: <own-session>               | code: 204               |+
+      | method: POST                    |                         |
+      | path: /auth/reauthenticate      |                         |
+      | payload:                        |                         |
+      |   password: first-password      |                         |
+      | as: <own-session>               | code: 204               |+
+      | method: DELETE                  |                         |
+      | path: /users/me/emails/<gmail>  |                         |
+      | method: GET                     | code: 200               |+
+      | path: /users/<own>              | body:                   |
+      | query:                          |   data:                 |
+      |   fields:                       |     identities:         |
+      |     - identities.kind           |       - kind: mail-link |
+      |     - identities.email          |         email: <work>   |
+
+  Scenario: an added address is logged with who added it, and the ip (302 B)
+    Given the rows of directus_users:
+      | id    | password                                                              |
+      | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id     | user  | address                | primary |
+      | <work> | <own> | work-<run>@example.com | true    |
+    Then these requests get these responses:
+      | request                            | response                             |
+      | as: public                         | code: 204                            |+
+      | method: POST                       |                                      |
+      | path: /users/emails/verify         |                                      |
+      | headers:                           |                                      |
+      |   X-Forwarded-For: 198.51.100.71   |                                      |
+      | payload:                           |                                      |
+      |   token: !jwt                      |                                      |
+      |     user: <own>                    |                                      |
+      |     address: new-<run>@example.com |                                      |
+      |     flow: add                      |                                      |
+      |     scope: email-verification      |                                      |
+      |     iat: 4102444800                |                                      |
+      |   password: first-password         |                                      |
+      | method: GET                        | code: 200                            |+
+      | path: /auth-events                 | body:                                |
+      | query:                             |   data:                              |
+      |   fields:                          |     - event: address_add             |
+      |     - event                        |       address: new-<run>@example.com |
+      |     - address                      |       user_created: <own>            |
+      |     - user_created                 |       ip: 198.51.100.71              |
+      |     - ip                           |                                      |
+      |   filter[to_user][_eq]: <own>      |                                      |
 
   Scenario: removing the SSO identity proving an address unverifies it (82 A')
     Given the rows of directus_users:

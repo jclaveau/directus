@@ -1965,7 +1965,14 @@ describe('Integration Tests', () => {
 				await service.acceptInvite('invite-token', 'new-password');
 
 				expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
-					{ knex: expect.any(Function), schema },
+					{
+						knex: expect.any(Function),
+						schema,
+						requester: {
+							user: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b0',
+							ip: null,
+						},
+					},
 					'8e2b4c10-5d3a-4f6e-9a7b-0000000000b0',
 					'ann@example.com',
 					'mail-link',
@@ -2365,7 +2372,7 @@ describe('Integration Tests', () => {
 				await service.registerUser({
 					email: 'ada@example.com',
 					password: 'new-password',
-				});
+				}, '203.0.113.7');
 
 				expect(superCreateOneSpy.mock.calls).toStrictEqual([[{
 					emails: [{
@@ -2385,6 +2392,8 @@ describe('Integration Tests', () => {
 						to_user: 'user-id-1',
 						event: 'address_register',
 						address: 'ada@example.com',
+						user_created: 'user-id-1',
+						ip: '203.0.113.7',
 						date: new Date(1_764_460_800_000),
 					}]]]);
 
@@ -3907,7 +3916,14 @@ describe('Integration Tests', () => {
 				await service.resetPassword('reset-token', 'new-password');
 
 				expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
-					{ knex: expect.any(Function), schema },
+					{
+						knex: expect.any(Function),
+						schema,
+						requester: {
+							user: '8e2b4c10-5d3a-4f6e-9a7b-000000000082',
+							ip: null,
+						},
+					},
 					'8e2b4c10-5d3a-4f6e-9a7b-000000000082',
 					'ada@example.com',
 					'mail-link',

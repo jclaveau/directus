@@ -272,7 +272,7 @@ describe('resolveSsoIdentity for a login', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', linkUserId: null, ip: '203.0.113.7' },
 		)).resolves.toStrictEqual({
 			id: 'identity-1',
 			user: 'known-user',
@@ -283,7 +283,11 @@ describe('resolveSsoIdentity for a login', () => {
 		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([]);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: 'known-user', ip: '203.0.113.7' },
+			},
 			'known-user',
 			'ada@example.com',
 			'github',
@@ -658,7 +662,7 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', linkUserId: null, ip: '203.0.113.7' },
 		)).resolves.toStrictEqual({
 			id: 'identity-2',
 			user: 'ada',
@@ -680,7 +684,11 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 		]);
 
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: 'ada', ip: '203.0.113.7' },
+			},
 			[{
 				event: 'identity_link',
 				address: 'ada@example.com',
@@ -689,7 +697,11 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 		]]);
 
 		expect(vi.mocked(mailLinkedIdentity).mock.calls).toStrictEqual([[
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				ip: '203.0.113.7',
+			},
 			'ada',
 			{ provider: 'github', address: 'ada@example.com' },
 		]]);
@@ -774,12 +786,16 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', linkUserId: null, ip: '203.0.113.7' },
 		)).rejects.toStrictEqual(new Error('claimed'));
 
 		expect(vi.mocked(recordClaimAndCreateHeldAddressError).mock.calls)
 			.toStrictEqual([[
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: null, ip: '203.0.113.7' },
+			},
 			{
 				id: 'email-1',
 				user: 'squatter',
@@ -832,12 +848,16 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 				hookMeta: {},
 				allowPublicRegistration: false,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', linkUserId: null, ip: '203.0.113.7' },
 		)).rejects.toStrictEqual(new Error('claimed'));
 
 		expect(vi.mocked(recordClaimAndCreateHeldAddressError).mock.calls)
 			.toStrictEqual([[
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: null, ip: '203.0.113.7' },
+			},
 			{
 				id: 'email-1',
 				user: 'squatter',
@@ -1226,7 +1246,11 @@ describe('resolveSsoIdentity for a link', () => {
 		)).rejects.toStrictEqual(new Error('held'));
 
 		expect(vi.mocked(createHeldAddressError).mock.calls).toStrictEqual([[
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				ip: null,
+			},
 			{
 				id: 'email-1',
 				user: 'other-user',
@@ -1270,12 +1294,16 @@ describe('resolveSsoIdentity for a link', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'link', linkUserId: 'session-user' },
+			{ purpose: 'link', linkUserId: 'session-user', ip: '203.0.113.7' },
 		)).rejects.toStrictEqual(new Error('claimed'));
 
 		expect(vi.mocked(recordClaimAndCreateHeldAddressError).mock.calls)
 			.toStrictEqual([[
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: 'session-user', ip: '203.0.113.7' },
+			},
 			{
 				id: 'email-1',
 				user: 'squatter',
@@ -1333,7 +1361,7 @@ describe('resolveSsoIdentity for a link', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'link', linkUserId: 'session-user' },
+			{ purpose: 'link', linkUserId: 'session-user', ip: '203.0.113.7' },
 		)).resolves.toStrictEqual({
 			id: 'identity-2',
 			user: 'session-user',
@@ -1342,7 +1370,11 @@ describe('resolveSsoIdentity for a link', () => {
 		});
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: 'session-user', ip: '203.0.113.7' },
+			},
 			'session-user',
 			'ada@example.com',
 			'github',
@@ -1480,7 +1512,11 @@ describe('resolveSsoIdentity for a register', () => {
 		);
 
 		expect(vi.mocked(readPublicRegistrationOrRefuse).mock.calls).toStrictEqual([[
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				ip: null,
+			},
 			false,
 		]]);
 
@@ -1725,7 +1761,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: undefined,
 			},
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', linkUserId: null, ip: '203.0.113.7' },
 		)).resolves.toStrictEqual({
 			id: 'identity-1',
 			user: 'new-user',
@@ -1749,7 +1785,11 @@ describe('resolveSsoIdentity for a register', () => {
 		}]]);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: 'new-user', ip: '203.0.113.7' },
+			},
 			'new-user',
 			'ada@example.com',
 			'github',
@@ -1760,7 +1800,11 @@ describe('resolveSsoIdentity for a register', () => {
 		]);
 
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
-			{ knex: mockedKnex, schema: { collections: {}, relations: [] } },
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: 'new-user', ip: '203.0.113.7' },
+			},
 			[{
 				event: 'address_register',
 				address: 'ada@example.com',

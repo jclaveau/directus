@@ -1,7 +1,10 @@
 import type { SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
 import { useLogger } from '../../logger/index.js';
-import { recordAuthEvents } from '../../services/auth-events.js';
+import {
+	type AuthEventRequester,
+	recordAuthEvents,
+} from '../../services/auth-events.js';
 import { ItemsService } from '../../services/items.js';
 import { MailService } from '../../services/mail/index.js';
 import {
@@ -38,6 +41,8 @@ type AddressContext = {
 	schema: SchemaOverview;
 };
 
+type AddressWriteContext = AddressContext & { requester: AuthEventRequester };
+
 /**
  * An address its provider or its mailbox proved, added to the account. A
  * mailed link writes the mail-link identity proving it, once (180.1 A); an
@@ -47,7 +52,7 @@ type AddressContext = {
  * @throws AddressOnOtherAccountError when another account holds it
  */
 export async function writeProvenAddress(
-	context: AddressContext,
+	context: AddressWriteContext,
 	userId: string,
 	address: string,
 	proofIdentityKind: string,
@@ -109,7 +114,7 @@ export async function createHeldAddressError(
  * the claim, then offers to log in to that account, or to take the address.
  */
 export async function recordClaimAndCreateHeldAddressError(
-	context: AddressContext,
+	context: AddressWriteContext,
 	addressRow: StoredUserEmail,
 	proofOptions: Omit<AddressProof, 'address' | 'providers'>,
 ): Promise<Error> {
@@ -146,12 +151,9 @@ export async function releaseAddress(
 	trxContext: AddressContext,
 	addressRow: StoredUserEmail,
 ): Promise<void> {
-	// e: the proof of the address leaves with it; an SSO identity stays a login
+	// 301 A: the identities pointing at the address leave with it
 	await systemIdentitiesService(trxContext).deleteByQuery({
-		filter: {
-			email: { _eq: addressRow.id },
-			kind: { _eq: MAIL_LINK_IDENTITY_KIND },
-		},
+		filter: { email: { _eq: addressRow.id } },
 	});
 
 	// Past UserEmailsService, which keeps an account's last and primary address

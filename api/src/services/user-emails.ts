@@ -25,10 +25,7 @@ import {
 	selectAddressProofs,
 	type StoredUserEmail,
 } from '../auth/utils/user-emails.js';
-import {
-	IDENTITIES_COLLECTION,
-	MAIL_LINK_IDENTITY_KIND,
-} from '../auth/utils/user-identities.js';
+import { IDENTITIES_COLLECTION } from '../auth/utils/user-identities.js';
 import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
@@ -37,6 +34,7 @@ import {
 	isDatedRow,
 	writeCreationDates,
 } from '../utils/dated-creates.js';
+import { isMissingPrimaryKey } from '../utils/is-primary-key.js';
 import { isValidUuid } from '../utils/is-valid-uuid.js';
 import { isEmpty, omit } from '../utils/lodash-es-used.js';
 import {
@@ -46,7 +44,7 @@ import {
 	readSentRows,
 } from '../utils/nested-row-changes.js';
 import { transaction } from '../utils/transaction.js';
-import { recordAuthEvents } from './auth-events.js';
+import { type AuthEventRequester, recordAuthEvents } from './auth-events.js';
 import { ItemsService } from './items.js';
 import { systemIdentitiesService } from './user-identities.js';
 
@@ -208,8 +206,18 @@ export function refuseInvalidEmails(emailAddresses: string[]): void {
  * `directus_user_emails`, the users endpoints, an extension or a flow.
  */
 export class UserEmailsService extends ItemsService<StoredUserEmail> {
-	constructor(options: AbstractServiceOptions) {
+	/** 302 B: who the auth events of this service's writes name */
+	private readonly requester: AuthEventRequester;
+
+	constructor(
+		options: AbstractServiceOptions & { requester?: AuthEventRequester },
+	) {
 		super(EMAILS_COLLECTION, options);
+
+		this.requester = options.requester ?? {
+			user: this.accountability?.user ?? null,
+			ip: this.accountability?.ip ?? null,
+		};
 	}
 
 	/** Point 8 A: the address an account is shown by, verified or not */
@@ -314,12 +322,14 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			return isDatedRow(addressRow) && this.accountability?.admin === true;
 		};
 
-		if (!this.knex.isTransaction && data.some(keepsDate)) {
+		// An address and the event telling it are written together, or neither is
+		if (!this.knex.isTransaction) {
 			return await createInTransaction(this.knex, opts, (trx, trxOpts) => {
 				return new UserEmailsService({
 					knex: trx,
 					schema: this.schema,
 					accountability: this.accountability,
+					requester: this.requester,
 				}).createMany(data, trxOpts);
 			});
 		}
@@ -379,10 +389,45 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			keepsDate,
 		);
 
+		await this.recordAddedAddresses(
+			flaggedData,
+			writtenKeys,
+			opts.createdParentKeys ?? [],
+		);
+
 		// Point 3 A: `$CURRENT_USER` filter contexts read the addresses untagged
 		await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
 
 		return writtenKeys;
+	}
+
+	/**
+	 * 302 B: the addresses added to an account that exists already. The creation
+	 * of an account tells its first ones.
+	 */
+	private async recordAddedAddresses(
+		createdRows: Partial<StoredUserEmail>[],
+		writtenKeys: PrimaryKey[],
+		createdAccountKeys: PrimaryKey[],
+	): Promise<void> {
+		const addedRows = createdRows.filter((createdRow, rowIndex) => {
+			// A row a filter cancelled holds a null key
+			return !isMissingPrimaryKey(writtenKeys[rowIndex])
+				&& !createdAccountKeys.some((accountKey) => {
+					return isSameKey(accountKey, readWrittenUserId(createdRow.user));
+				});
+		});
+
+		await recordAuthEvents(
+			{ knex: this.knex, schema: this.schema, requester: this.requester },
+			addedRows.map((addedRow) => {
+				return {
+					event: 'address_add',
+					address: addedRow.address!,
+					to_user: readWrittenUserId(addedRow.user) ?? null,
+				};
+			}),
+		);
 	}
 
 	/**
@@ -745,8 +790,11 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		await transaction(this.knex, async (trx) => {
 			await this.lockAccountEmail(trx, userId, emailId);
 
-			await systemEmailsService({ knex: trx, schema: this.schema })
-				.deleteOne(emailId);
+			await systemEmailsService({
+				knex: trx,
+				schema: this.schema,
+				requester: this.requester,
+			}).deleteOne(emailId);
 		});
 	}
 
@@ -852,20 +900,17 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			});
 		}
 
-		// The proof of an address leaves with it; an SSO identity stays a login
+		// 301 A: the logins it proved leave with it, and the sessions they opened
 		await systemIdentitiesService({ knex: trx, schema: this.schema })
 			.deleteByQuery({
-				filter: {
-					email: { _in: deletedIds },
-					kind: { _eq: MAIL_LINK_IDENTITY_KIND },
-				},
-				// A left one would prove no address
+				filter: { email: { _in: deletedIds } },
+				// One left would go with the address row, its cached reads kept
 				limit: -1,
 			});
 
 		// 180.2 A: a link mailed before the removal tells it
 		await recordAuthEvents(
-			{ knex: trx, schema: this.schema },
+			{ knex: trx, schema: this.schema, requester: this.requester },
 			accountRows
 				.filter((accountRow) => deletedIds.includes(accountRow.id))
 				.map((accountRow) => {
@@ -881,15 +926,18 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 
 /**
  * Null accountability: an address write the account's owner asked through its
- * own endpoints, checked there, writes no revision.
+ * own endpoints, checked there, writes no revision. `requester` is who asked,
+ * for the auth events.
  */
 export function systemEmailsService(context: {
 	knex: Knex;
 	schema: AbstractServiceOptions['schema'];
+	requester?: AuthEventRequester;
 }): UserEmailsService {
 	return new UserEmailsService({
 		knex: context.knex,
 		schema: context.schema,
 		accountability: null,
+		...context.requester !== undefined && { requester: context.requester },
 	});
 }

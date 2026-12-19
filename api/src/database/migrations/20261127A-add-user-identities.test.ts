@@ -521,6 +521,19 @@ describe('up', () => {
 		);
 	});
 
+	it('deletes the identities an address proves with it (301 A)', async () => {
+		tracker.on.select('directus_users').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.all.map((query) => query.sql)).toContain(
+			'alter table "directus_user_identities" add constraint'
+			+ ' "directus_user_identities_email_foreign" foreign key ("email")'
+			+ ' references "directus_user_emails" ("id") on delete CASCADE',
+		);
+	});
+
 	it('gives a password user its address, and no identity (168 A)', async () => {
 		vi.spyOn(Date, 'now').mockReturnValue(1_764_460_800_000);
 

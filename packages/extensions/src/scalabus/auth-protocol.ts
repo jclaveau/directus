@@ -59,6 +59,8 @@ export interface IdentityLookupOptions {
 	 * the session it started in
 	 */
 	linkUserId: string | null;
+	/** Where the request comes from, kept with the auth events it writes */
+	ip?: string | null;
 }
 
 /** What core's `AuthProtocol` gives the protocols extending it */

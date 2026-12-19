@@ -214,7 +214,7 @@ async function createAccountTables(knex: Knex): Promise<void> {
 		table.uuid('email')
 			.references('id')
 			.inTable(EMAILS_TABLE)
-			.onDelete('SET NULL')
+			.onDelete('CASCADE')
 			.index();
 
 		table.timestamp('date_created', { useTz: true })
@@ -247,6 +247,10 @@ async function createAccountTables(knex: Knex): Promise<void> {
 
 		table.uuid('from_user').index();
 		table.uuid('to_user').index();
+
+		// 302 B: who made the request, the owner or an admin, and from where
+		table.uuid('user_created');
+		table.string('ip', 50);
 
 		table.timestamp('date', { useTz: true })
 			.notNullable()

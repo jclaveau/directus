@@ -100,17 +100,29 @@ export type SsoProfile = {
 type SsoContext = {
 	knex: Knex;
 	schema: SchemaOverview;
+	ip?: string | null;
 };
+
+/** 302 B: who the auth events of a login name, no user before it found one */
+function toEventContext(context: SsoContext, userId: string | null) {
+	return {
+		knex: context.knex,
+		schema: context.schema,
+		requester: { user: userId, ip: context.ip ?? null },
+	};
+}
 
 /**
  * The identity a provider sent, found, linked or registered as the flow's
  * purpose asks.
  */
 export async function resolveSsoIdentity(
-	context: SsoContext,
+	protocolContext: SsoContext,
 	ssoProfile: SsoProfile,
 	options: IdentityLookupOptions,
 ): Promise<UserIdentity> {
+	const context = { ...protocolContext, ip: options.ip ?? null };
+
 	if (options.purpose === 'register') {
 		return await registerSsoAccount(context, ssoProfile);
 	}
@@ -306,11 +318,15 @@ export async function linkSsoIdentity(
 			throw await createHeldAddressError(context, addressRow);
 		}
 
-		throw await recordClaimAndCreateHeldAddressError(context, addressRow, {
-			takeBackTo: linkUserId,
-			canRegister: false,
-			identity: { kind: ssoProfile.provider, value: ssoProfile.identifier },
-		});
+		throw await recordClaimAndCreateHeldAddressError(
+			toEventContext(context, linkUserId),
+			addressRow,
+			{
+				takeBackTo: linkUserId,
+				canRegister: false,
+				identity: { kind: ssoProfile.provider, value: ssoProfile.identifier },
+			},
+		);
 	}
 
 	if (knownIdentity) {
@@ -324,7 +340,7 @@ export async function linkSsoIdentity(
 
 	return await transaction(context.knex, async (trx) => {
 		return await createAccountIdentity(
-			{ knex: trx, schema: context.schema },
+			{ ...context, knex: trx },
 			ssoProfile,
 			linkUserId,
 			provenAddress,
@@ -394,7 +410,7 @@ export async function registerSsoAccount(
 
 	try {
 		return await transaction(context.knex, async (trx) => {
-			const trxContext = { knex: trx, schema: context.schema };
+			const trxContext = { ...context, knex: trx };
 
 			const userId = await new UsersService(trxContext).createOne({
 				...omit(createdPayload, IDENTITY_PAYLOAD_KEYS),
@@ -429,14 +445,14 @@ export async function registerSsoAccount(
 
 			await systemIdentitiesService(trxContext).updateOne(createdIdentity.id, {
 				email: await writeProvenAddress(
-					trxContext,
+					toEventContext(trxContext, userId),
 					userId,
 					accountAddress,
 					ssoProfile.provider,
 				),
 			});
 
-			await recordAuthEvents(trxContext, [{
+			await recordAuthEvents(toEventContext(trxContext, userId), [{
 				event: 'address_register',
 				address: accountAddress,
 				to_user: userId,
@@ -529,20 +545,24 @@ async function joinAccountByAddress(
 			provenAddress,
 		);
 
-		throw await recordClaimAndCreateHeldAddressError(context, addressRow, {
-			canRegister: account !== null,
-			identity: {
-				kind: ssoProfile.provider,
-				value: ssoProfile.identifier,
-				...account !== null && { account },
+		throw await recordClaimAndCreateHeldAddressError(
+			toEventContext(context, null),
+			addressRow,
+			{
+				canRegister: account !== null,
+				identity: {
+					kind: ssoProfile.provider,
+					value: ssoProfile.identifier,
+					...account !== null && { account },
+				},
 			},
-		});
+		);
 	}
 
 	await refuseInactiveUser(context, addressRow.user);
 
 	const joinedIdentity = await transaction(context.knex, async (trx) => {
-		const trxContext = { knex: trx, schema: context.schema };
+		const trxContext = { ...context, knex: trx };
 
 		const createdIdentity = await createAccountIdentity(
 			trxContext,
@@ -551,7 +571,7 @@ async function joinAccountByAddress(
 			provenAddress,
 		);
 
-		await recordAuthEvents(trxContext, [{
+		await recordAuthEvents(toEventContext(trxContext, addressRow.user), [{
 			event: 'identity_link',
 			address: provenAddress,
 			to_user: addressRow.user,
@@ -639,7 +659,7 @@ async function createAccountIdentity(
 		email: provenAddress === null
 			? null
 			: await writeProvenAddress(
-				trxContext,
+				toEventContext(trxContext, userId),
 				userId,
 				provenAddress,
 				ssoProfile.provider,
@@ -753,7 +773,7 @@ async function writeLoginAddress(
 	}
 
 	return await writeProvenAddress(
-		context,
+		toEventContext(context, userId),
 		userId,
 		provenAddress,
 		ssoProfile.provider,
