@@ -360,7 +360,7 @@ export function createLdapProtocol(
 
 			const updatePayload: Record<string, unknown> = {};
 
-			// Only sync roles if the AD groups are configured
+			// For the `auth.update` hook: a login never writes the role
 			if (groupDn) { // bb-out-of-scope: #753 provider roles
 				updatePayload['role'] = userRole?.id ?? defaultRoleId ?? null;
 			}

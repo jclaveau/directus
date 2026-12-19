@@ -100,7 +100,7 @@ export interface SsoAuthProtocolInstance extends AuthProtocolInstance {
 }
 
 export type SsoProfile = {
-	/** The log prefix of the protocol, `[OpenID]` */
+	/** The log prefix of the provider, `[openid:<provider>]` */
 	logPrefix: string;
 	provider: string;
 	identifier: string;

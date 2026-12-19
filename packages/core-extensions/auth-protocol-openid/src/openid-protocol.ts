@@ -45,6 +45,31 @@ const ID_TOKEN_OWN_CLAIMS = new Set([
 
 type RoleMap = Record<string, string>;
 
+/**
+ * `email_verified` speaks of the `email` beside it: an ID token's says nothing of
+ * another address the userinfo endpoint answers.
+ */
+function mergeUserinfoClaims(
+	idTokenClaims: Record<string, unknown>,
+	userinfoClaims: Record<string, unknown>,
+): Record<string, unknown> {
+	const { email_verified: emailVerified, ...otherClaims } = idTokenClaims;
+
+	const answersAnotherEmail = userinfoClaims['email'] !== undefined
+		&& String(userinfoClaims['email']).toLowerCase()
+		!== String(idTokenClaims['email']).toLowerCase();
+
+	return {
+		...otherClaims,
+		...(
+			!answersAnotherEmail
+			&& emailVerified !== undefined
+			&& { email_verified: emailVerified }
+		),
+		...userinfoClaims,
+	};
+}
+
 export function createOpenIDAuthProtocol(
 	context: AuthProtocolContext,
 ): AuthProtocolConfig {
@@ -297,6 +322,7 @@ export function createOpenIDAuthProtocol(
 			const { plainCodeChallenge } = this.config;
 
 			let tokenSet;
+			let idTokenClaims;
 			let userInfo;
 
 			try {
@@ -320,13 +346,14 @@ export function createOpenIDAuthProtocol(
 					},
 				);
 
-				userInfo = tokenSet.claims();
+				idTokenClaims = tokenSet.claims();
+				userInfo = idTokenClaims;
 
 				if (client.issuer.metadata['userinfo_endpoint']) {
-					userInfo = {
-						...userInfo,
-						...(await client.userinfo(tokenSet.access_token!)),
-					};
+					userInfo = mergeUserinfoClaims(
+						idTokenClaims,
+						await client.userinfo(tokenSet.access_token!),
+					);
 				}
 			}
 			catch (caughtError) {
@@ -413,13 +440,13 @@ export function createOpenIDAuthProtocol(
 				auth_data: userPayload.auth_data,
 			};
 
-			// A user's role follows their openid group or role mapping changes
+			// For the `auth.update` hook: a login never writes the role
 			if (this.config['roleMapping']) {
 				updatePayload['role'] = role;
 			}
 
-			// OPEN(#772): the email still syncs only with syncUserInfo, as before
-			// identities
+			// The email too reaches the `auth.update` hook only, never the account's
+			// addresses
 			if (syncUserInfo) {
 				updatePayload['first_name'] = userPayload.first_name;
 				updatePayload['last_name'] = userPayload.last_name;
@@ -435,8 +462,10 @@ export function createOpenIDAuthProtocol(
 					email,
 					requireVerifiedEmail: this.config['requireVerifiedEmail'] !== false,
 					emailVerifiedClaim: flatUserInfo['email_verified'],
-					...(typeof userInfo['auth_time'] === 'number'
-						&& { authTime: userInfo['auth_time'] }),
+					// From the signed ID token: the userinfo answer says nothing of when
+					// the login behind this code took place
+					...(typeof idTokenClaims['auth_time'] === 'number'
+						&& { authTime: idTokenClaims['auth_time'] }),
 					// 154 A: the hook below still gets every claim
 					userInfo: flatten(Object.fromEntries(
 						Object.entries(userInfo).filter(([claimName]) => {

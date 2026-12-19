@@ -20,10 +20,15 @@ import {
 } from 'vitest';
 import emitter from '../../emitter.js';
 import { recordAuthEvents } from '../../services/auth-events.js';
-import { readPublicRegistrationOrRefuse } from '../../services/users.js';
+import {
+	readPublicRegistrationOrRefuse,
+	UsersService,
+} from '../../services/users.js';
+import { transaction } from '../../utils/transaction.js';
 import {
 	recordClaimAndCreateHeldAddressError,
 	createHeldAddressError,
+	flagRenamedAddressPrimary,
 	mailLinkedIdentity,
 	writeProvenAddress,
 } from './proven-addresses.js';
@@ -179,6 +184,15 @@ describe('toStoredUserInfo', () => {
 			grants: [{ scope: 'profile' }],
 		});
 	});
+
+	test('drops a token claim of the flattened profile', () => {
+		expect(toStoredUserInfo({
+			'sub': 'ada-sub',
+			'session.access_token': 'access',
+			'session.expires': 1,
+			'grants.0.refreshToken': 'refresh',
+		})).toStrictEqual({ 'sub': 'ada-sub', 'session.expires': 1 });
+	});
 });
 
 describe('updateIdentityAuthData', () => {
@@ -287,7 +301,7 @@ describe('resolveSsoIdentity for a login', () => {
 				knex: mockedKnex,
 				schema: { collections: {}, relations: [] },
 				requester: { user: 'known-user', ip: '203.0.113.7' },
-				bypassEmitAction: undefined,
+				bypassEmitAction: expect.any(Function),
 			},
 			'known-user',
 			'ada@example.com',
@@ -302,6 +316,7 @@ describe('resolveSsoIdentity for a login', () => {
 				auth_data: '{"refreshToken":"next"}',
 				email: 'email-1',
 			},
+			{ bypassEmitAction: expect.any(Function) },
 		]]);
 
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
@@ -351,6 +366,7 @@ describe('resolveSsoIdentity for a login', () => {
 				scope: null,
 				auth_data: '{"refreshToken":"next"}',
 			},
+			{ bypassEmitAction: expect.any(Function) },
 		]]);
 	});
 
@@ -401,9 +417,11 @@ describe('resolveSsoIdentity for a login', () => {
 
 		expect(writeProvenAddress).not.toHaveBeenCalled();
 
-		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([
-			['identity-1', { user_info: null, scope: null }],
-		]);
+		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
+			'identity-1',
+			{ user_info: null, scope: null },
+			{ bypassEmitAction: expect.any(Function) },
+		]]);
 	});
 
 	test('counts an unvouched address as none when not required', async () => {
@@ -441,6 +459,7 @@ describe('resolveSsoIdentity for a login', () => {
 		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
 			'identity-1',
 			{ user_info: { sub: 'eve-sub' }, scope: 'read:user' },
+			{ bypassEmitAction: expect.any(Function) },
 		]]);
 	});
 
@@ -582,7 +601,11 @@ describe('resolveSsoIdentity for a login', () => {
 		]]);
 
 		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([
-			['known-user', { title: 'Engineer' }, { bypassEmitAction: undefined }],
+			[
+				'known-user',
+				{ title: 'Engineer' },
+				{ bypassEmitAction: expect.any(Function) },
+			],
 		]);
 	});
 
@@ -616,12 +639,68 @@ describe('resolveSsoIdentity for a login', () => {
 		);
 
 		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([
-			['known-user', { first_name: 'Ada' }, { bypassEmitAction: undefined }],
+			[
+				'known-user',
+				{ first_name: 'Ada' },
+				{ bypassEmitAction: expect.any(Function) },
+			],
 		]);
 
-		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([
-			['identity-2', { user_info: null, scope: null }],
+		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
+			'identity-2',
+			{ user_info: null, scope: null },
+			{ bypassEmitAction: expect.any(Function) },
+		]]);
+	});
+
+	test('writes the account, the address and the identity at once', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
+			id: 'identity-1',
+			user: 'known-user',
+			email: 'email-1',
+		} as any);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce(undefined);
+		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-2');
+
+		vi.mocked(transaction).mockImplementationOnce((_trxKnex, runInTransaction) => {
+			// as: the mocked writes only pass the transaction on
+			return runInTransaction('trx' as any);
+		});
+
+		await resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: 'ada@new.example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: { first_name: 'Ada' },
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'login', linkUserId: null },
+		);
+
+		expect(vi.mocked(UsersService).mock.calls).toStrictEqual([
+			[{ knex: 'trx', schema: { collections: {}, relations: [] } }],
 		]);
+
+		expect(vi.mocked(writeProvenAddress).mock.calls[0]![0].knex).toBe('trx');
+
+		expect(vi.mocked(flagRenamedAddressPrimary).mock.calls[0]![0].knex)
+			.toBe('trx');
+
+		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
+			'identity-1',
+			{ user_info: null, scope: null, email: 'email-2' },
+			{ bypassEmitAction: expect.any(Function) },
+		]]);
 	});
 });
 
@@ -1490,9 +1569,11 @@ describe('resolveSsoIdentity for a link', () => {
 			{ purpose: 'link', linkUserId: 'session-user' },
 		)).resolves.toStrictEqual({ id: 'identity-2', user: 'session-user' });
 
-		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([
-			['identity-2', { user_info: null, scope: null }],
-		]);
+		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
+			'identity-2',
+			{ user_info: null, scope: null },
+			{ bypassEmitAction: expect.any(Function) },
+		]]);
 
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 	});

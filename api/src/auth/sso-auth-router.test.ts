@@ -186,6 +186,8 @@ describe('the openid callback with a redirect', () => {
 		mockEnv['AUTH_SSO_MODE'] = mode;
 
 		vi.mocked(verifyJWT).mockReturnValue({
+			purpose: 'login',
+			provider: 'sso',
 			verifier: 'verifier',
 			redirect: 'http://localhost:8055/admin',
 			prompt: false,
@@ -246,6 +248,8 @@ test(oneLine`
 	an openid login failing unexpectedly goes back to its redirect
 `, async () => {
 	vi.mocked(verifyJWT).mockReturnValue({
+		purpose: 'login',
+		provider: 'sso',
 		verifier: 'verifier',
 		redirect: 'http://localhost:8055/admin?tab=1',
 		prompt: false,
@@ -301,6 +305,8 @@ test.each([
 	},
 ])('an address of another account $title', async ({ extensions, location }) => {
 	vi.mocked(verifyJWT).mockReturnValue({
+		purpose: 'login',
+		provider: 'sso',
 		verifier: 'verifier',
 		redirect: 'http://localhost:8055/admin?tab=1',
 		prompt: false,
@@ -331,7 +337,12 @@ test.each([
 });
 
 test('an openid login failing without a redirect passes the error on', async () => {
-	vi.mocked(verifyJWT).mockReturnValue({ verifier: 'verifier', prompt: false });
+	vi.mocked(verifyJWT).mockReturnValue({
+		purpose: 'login',
+		provider: 'sso',
+		verifier: 'verifier',
+		prompt: false,
+	});
 
 	mockLogin.mockRejectedValueOnce(new Error('database unreachable'));
 
@@ -364,6 +375,8 @@ test('an openid login failing without a redirect passes the error on', async () 
 describe('the openid link callback', () => {
 	test('adds the identity to the account and redirects', async () => {
 		vi.mocked(verifyJWT).mockReturnValue({
+			purpose: 'link',
+			provider: 'sso',
 			verifier: 'verifier',
 			redirect: 'http://localhost:8055/admin/users/me',
 			prompt: false,
@@ -405,6 +418,8 @@ describe('the openid link callback', () => {
 
 	test('without a redirect answers the identity id', async () => {
 		vi.mocked(verifyJWT).mockReturnValue({
+			purpose: 'link',
+			provider: 'sso',
 			verifier: 'verifier',
 			prompt: false,
 			linkUserId: 'user-1',
@@ -485,6 +500,8 @@ describe('the openid reauthenticate flow (160 A)', () => {
 		);
 
 		expect(jwt.decode(res.cookie.mock.calls[0]![1])).toStrictEqual({
+			purpose: 'reauthenticate',
+			provider: 'sso',
 			verifier: 'verifier',
 			prompt: false,
 			linkUserId: 'user-1',
@@ -518,6 +535,8 @@ describe('the openid reauthenticate flow (160 A)', () => {
 
 	test('writes the proof on the session and redirects', async () => {
 		vi.mocked(verifyJWT).mockReturnValue({
+			purpose: 'reauthenticate',
+			provider: 'sso',
 			verifier: 'verifier',
 			redirect: 'http://localhost:8055/admin/users/me',
 			prompt: false,
@@ -566,6 +585,8 @@ describe('the openid reauthenticate flow (160 A)', () => {
 
 	test('writes no proof when the identity proves nothing', async () => {
 		vi.mocked(verifyJWT).mockReturnValue({
+			purpose: 'reauthenticate',
+			provider: 'sso',
 			verifier: 'verifier',
 			redirect: 'http://localhost:8055/admin/users/me',
 			prompt: false,
@@ -607,6 +628,8 @@ describe('the openid reauthenticate flow (160 A)', () => {
 
 	test('refuses a cookie naming no session', async () => {
 		vi.mocked(verifyJWT).mockReturnValue({
+			purpose: 'reauthenticate',
+			provider: 'sso',
 			verifier: 'verifier',
 			prompt: false,
 			linkUserId: 'user-1',
@@ -639,6 +662,52 @@ describe('the openid reauthenticate flow (160 A)', () => {
 		expect(getIdentity).not.toHaveBeenCalled();
 		expect(recordLoginReauthentication).not.toHaveBeenCalled();
 	});
+});
+
+// A reauthenticate starts on a stale proof, a link refuses one: renaming the
+// first's cookie to the second's must not link.
+test.each([
+	{ title: 'another flow', purpose: 'reauthenticate', provider: 'sso' },
+	{ title: 'another provider', purpose: 'link', provider: 'other' },
+])('a link callback refuses the cookie of $title', async ({ purpose, provider }) => {
+	vi.mocked(verifyJWT).mockReturnValue({
+		purpose,
+		provider,
+		verifier: 'verifier',
+		redirect: 'http://localhost:8055/admin/users/me',
+		prompt: false,
+		linkUserId: 'user-1',
+		loginId: 'login-1',
+	});
+
+	const getIdentity = vi.fn(async () => ({ id: 'identity-1' }));
+
+	// as: the route reads getIdentity only
+	vi.mocked(getAuthProvider).mockReturnValue({ getIdentity } as any);
+
+	const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'openid', 'link').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/callback' && layer.route.methods.get;
+		})
+		.route.stack.at(-2).handle(
+			{
+				cookies: {},
+				ip: '127.0.0.1',
+				query: { code: 'code' },
+				get: () => undefined,
+			},
+			res,
+			vi.fn(),
+		);
+
+	expect(getIdentity).not.toHaveBeenCalled();
+
+	expect(res.redirect).toHaveBeenCalledExactlyOnceWith(
+		'https://front.example.com/login?reason=INVALID_CREDENTIALS',
+	);
 });
 
 test('an openid link started without a session is refused', async () => {
@@ -726,6 +795,8 @@ test('an openid login start sends the browser to the provider', async () => {
 
 test('an openid login on a revoked token prompts again', async () => {
 	vi.mocked(verifyJWT).mockReturnValue({
+		purpose: 'login',
+		provider: 'sso',
 		verifier: 'verifier',
 		redirect: 'http://localhost:8055/admin',
 		prompt: false,
@@ -760,6 +831,8 @@ test(oneLine`
 	an openid link on a revoked token signs its cookie again (point 26 C)
 `, async () => {
 	vi.mocked(verifyJWT).mockReturnValue({
+		purpose: 'link',
+		provider: 'sso',
 		verifier: 'verifier',
 		redirect: 'http://localhost:8055/admin/users/me',
 		prompt: false,

@@ -107,7 +107,7 @@ beforeEach(() => {
 		logger: { warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 		auth: {
 			PasswordAuthProtocol: FakeAuthProtocol,
-			FLOW_PURPOSES: ['login', 'link', 'register'],
+			FLOW_PURPOSES: ['login', 'link', 'register', 'reauthenticate'],
 			toCallbackUrl: (_provider: string, flowPurpose: string) => {
 				return callbackUrls[flowPurpose];
 			},
@@ -279,6 +279,7 @@ describe('OpenIDAuthProtocol client', () => {
 						'http://localhost:8055/auth/login/oidc/callback',
 						'http://localhost:8055/users/me/identities/oidc/callback',
 						'http://localhost:8055/users/register/oidc/callback',
+						'http://localhost:8055/auth/reauthenticate/oidc/callback',
 					],
 					response_types: ['code'],
 				},
@@ -334,6 +335,7 @@ describe('OpenIDAuthProtocol client', () => {
 						'http://localhost:8055/auth/login/oidc/callback',
 						'http://localhost:8055/users/me/identities/oidc/callback',
 						'http://localhost:8055/users/register/oidc/callback',
+						'http://localhost:8055/auth/reauthenticate/oidc/callback',
 					],
 					response_types: ['code'],
 					id_token_signed_response_alg: 'RS512',
@@ -734,6 +736,91 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 				userInfo: { sub: 'Ada' },
 			}),
 			{ purpose: 'reauthenticate', linkUserId: 'user-1' },
+		);
+	});
+
+	test('takes auth_time from the signed ID token only (156 A)', async () => {
+		fakeClient.issuer.metadata['userinfo_endpoint'] = 'https://idp/userinfo';
+
+		fakeClient.callback.mockResolvedValue({
+			access_token: 'access',
+			claims: () => ({ sub: 'Ada', auth_time: 1_765_188_000 }),
+		});
+
+		fakeClient.userinfo.mockResolvedValue({ auth_time: 1_765_190_000 });
+
+		await new OpenIDAuthProtocol(
+			{ knex: 'knex-handle', schema: 'schema-handle' },
+			{
+				provider: 'oidc',
+				issuerUrl: 'https://idp.example.com',
+				clientId: 'client-id',
+				clientSecret: 'secret',
+			},
+		).getIdentity(
+			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
+			{ purpose: 'reauthenticate', linkUserId: 'user-1' },
+		);
+
+		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
+			{ knex: 'knex-handle', schema: 'schema-handle' },
+			expect.objectContaining({ authTime: 1_765_188_000 }),
+			{ purpose: 'reauthenticate', linkUserId: 'user-1' },
+		);
+	});
+
+	test.each([
+		{
+			title: 'another email drops the ID token\'s email_verified',
+			userinfoClaims: { email: 'eve@example.com' },
+			email: 'eve@example.com',
+			emailVerifiedClaim: undefined,
+		},
+		{
+			title: 'another email comes with its own email_verified',
+			userinfoClaims: { email: 'eve@example.com', email_verified: false },
+			email: 'eve@example.com',
+			emailVerifiedClaim: false,
+		},
+		{
+			title: 'the same email in another case keeps the ID token\'s',
+			userinfoClaims: { email: 'Ada@Example.com' },
+			email: 'Ada@Example.com',
+			emailVerifiedClaim: true,
+		},
+	])('a userinfo with $title', async ({
+		userinfoClaims,
+		email,
+		emailVerifiedClaim,
+	}) => {
+		fakeClient.issuer.metadata['userinfo_endpoint'] = 'https://idp/userinfo';
+
+		fakeClient.callback.mockResolvedValue({
+			access_token: 'access',
+			claims: () => {
+				return { sub: 'Ada', email: 'ada@example.com', email_verified: true };
+			},
+		});
+
+		fakeClient.userinfo.mockResolvedValue(userinfoClaims);
+
+		await new OpenIDAuthProtocol(
+			{ knex: 'knex-handle', schema: 'schema-handle' },
+			{
+				provider: 'oidc',
+				issuerUrl: 'https://idp.example.com',
+				clientId: 'client-id',
+				clientSecret: 'secret',
+			},
+		).getIdentity(
+			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
+			{ purpose: 'login', linkUserId: null },
+		);
+
+		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
+			{ knex: 'knex-handle', schema: 'schema-handle' },
+			expect.objectContaining({ email, emailVerifiedClaim }),
+			{ purpose: 'login', linkUserId: null },
 		);
 	});
 

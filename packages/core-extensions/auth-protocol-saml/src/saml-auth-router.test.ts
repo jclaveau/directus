@@ -39,7 +39,7 @@ function createFakeContext() {
 			spendRegistrationBudgetOrRedirect: vi.fn(async () => false),
 			isLoginRedirectAllowed: vi.fn(() => true),
 			readLinkSessionUser: vi.fn(async () => 'user-1'),
-			FLOW_PURPOSES: ['login', 'link', 'register'],
+			FLOW_PURPOSES: ['login', 'link', 'register', 'reauthenticate'],
 			toFlowCookieName: (
 				protocolName: string,
 				providerName: string,

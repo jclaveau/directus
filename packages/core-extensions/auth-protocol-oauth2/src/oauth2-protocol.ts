@@ -30,6 +30,11 @@ type RoleMap = { [key: string]: string };
 
 type ProviderAddress = { email: string; primary: boolean; verified: boolean };
 
+function isAddressList(value: unknown): value is ProviderAddress[] {
+	return Array.isArray(value)
+		&& value.every((entry) => typeof entry?.email === 'string');
+}
+
 export function createOAuth2AuthProtocol(
 	context: AuthProtocolContext,
 ): AuthProtocolConfig {
@@ -233,9 +238,9 @@ export function createOAuth2AuthProtocol(
 
 			const { emailsUrl } = this.providerConfig;
 
-			const primaryAddress = emailsUrl === undefined
-				? null
-				: await this.fetchPrimaryAddress(emailsUrl, tokenSet.access_token!);
+			const primaryAddress = emailsUrl
+				? await this.fetchPrimaryAddress(emailsUrl, tokenSet.access_token!)
+				: null;
 
 			let mappedRole = this.providerConfig['defaultRoleId'];
 
@@ -288,9 +293,9 @@ export function createOAuth2AuthProtocol(
 				: undefined;
 
 			// 182 A: the profile's email says nothing of its verification there
-			const profileEmail = emailsUrl === undefined
-				? claimedEmail
-				: primaryAddress?.email;
+			const profileEmail = emailsUrl
+				? primaryAddress?.email
+				: claimedEmail;
 
 			// Falls back to the email when the identifier key finds nothing
 			const profileIdentifier = userInfo[identifierKey]
@@ -321,21 +326,21 @@ export function createOAuth2AuthProtocol(
 				? undefined
 				: userInfo[emailVerifiedKey];
 
-			const emailVerifiedClaim = emailsUrl === undefined
-				? profileVerifiedClaim
-				: primaryAddress?.verified;
+			const emailVerifiedClaim = emailsUrl
+				? primaryAddress?.verified
+				: profileVerifiedClaim;
 
 			const updatePayload: Record<string, unknown> = {
 				auth_data: userPayload.auth_data,
 			};
 
-			// A user's role follows a change of their group or of the role mapping
+			// For the `auth.update` hook: a login never writes the role
 			if (this.providerConfig['roleMapping']) {
 				updatePayload['role'] = mappedRole;
 			}
 
-			// OPEN(#772): the email still syncs only with syncUserInfo, as before
-			// identities
+			// The email too reaches the `auth.update` hook only, never the account's
+			// addresses
 			if (syncUserInfo) {
 				updatePayload['first_name'] = userPayload.first_name;
 				updatePayload['last_name'] = userPayload.last_name;
@@ -414,7 +419,21 @@ export function createOAuth2AuthProtocol(
 				});
 			}
 
-			const providerAddresses = JSON.parse(String(body)) as ProviderAddress[];
+			let providerAddresses: unknown;
+
+			try {
+				providerAddresses = JSON.parse(String(body));
+			}
+			catch {
+				providerAddresses = undefined;
+			}
+
+			if (!isAddressList(providerAddresses)) {
+				throw new ServiceUnavailableError({
+					service: 'oauth2',
+					reason: `${JSON.stringify(emailsUrl)} answered no address list`,
+				});
+			}
 
 			return providerAddresses.find(({ email, primary }) => {
 				return primary

@@ -73,7 +73,7 @@ const TOKEN_CLAIM_KEYS = [
 ];
 
 export type SsoProfile = {
-	/** The log prefix of the protocol, `[OpenID]` */
+	/** The log prefix of the provider, `[openid:<provider>]` */
 	logPrefix: string;
 	provider: string;
 	identifier: string;
@@ -756,7 +756,11 @@ function withoutTokenClaims(claimValue: unknown): unknown {
 	}
 
 	return Object.fromEntries(
-		Object.entries(omit(claimValue, TOKEN_CLAIM_KEYS))
+		Object.entries(claimValue)
+			.filter(([claimKey]) => {
+				// The protocols flatten their profile: `session.access_token`
+				return !TOKEN_CLAIM_KEYS.includes(claimKey.split('.').at(-1)!);
+			})
 			.map(([claimKey, nestedValue]) => {
 				return [claimKey, withoutTokenClaims(nestedValue)];
 			}),
@@ -771,7 +775,41 @@ async function updateSsoIdentity(
 ): Promise<UserIdentity> {
 	const updatedPayload = await emitAuthUpdate(context, ssoProfile);
 
-	await updateUserFields(context, knownIdentity.user, updatedPayload);
+	const heldActionEvents: ActionEventParams[] = [];
+
+	const bypassEmitAction = (actionEvent: ActionEventParams) => {
+		heldActionEvents.push(actionEvent);
+	};
+
+	await transactionHoldingActions(
+		context.knex,
+		heldActionEvents,
+		async (trx) => {
+			await writeKnownIdentity(
+				{ ...context, knex: trx, bypassEmitAction },
+				ssoProfile,
+				knownIdentity,
+				provenAddress,
+				updatedPayload,
+			);
+		},
+	);
+
+	await emitActionEvents(heldActionEvents, {});
+
+	return (await fetchIdentityById(context.knex, knownIdentity.id))!;
+}
+
+async function writeKnownIdentity(
+	trxContext: SsoContext,
+	ssoProfile: SsoProfile,
+	knownIdentity: UserIdentity,
+	provenAddress: string | null,
+	updatedPayload: Record<string, unknown>,
+): Promise<void> {
+	const { bypassEmitAction } = trxContext;
+
+	await updateUserFields(trxContext, knownIdentity.user, updatedPayload);
 
 	const identityFields: Partial<UserIdentity> = {
 		user_info: toStoredUserInfo(ssoProfile.userInfo),
@@ -786,7 +824,7 @@ async function updateSsoIdentity(
 	const addressId = provenAddress === null
 		? null
 		: await writeLoginAddress(
-			context,
+			trxContext,
 			ssoProfile,
 			knownIdentity.user,
 			provenAddress,
@@ -797,14 +835,17 @@ async function updateSsoIdentity(
 		identityFields.email = addressId;
 	}
 
-	await systemIdentitiesService(context).updateOne(knownIdentity.id, identityFields);
+	await systemIdentitiesService(trxContext)
+		.updateOne(knownIdentity.id, identityFields, { bypassEmitAction });
 
 	if (identityFields.email !== undefined
 		&& typeof knownIdentity.email === 'string') {
-		await flagRenamedAddressPrimary(context, knownIdentity.email, addressId!);
+		await flagRenamedAddressPrimary(
+			trxContext,
+			knownIdentity.email,
+			addressId!,
+		);
 	}
-
-	return (await fetchIdentityById(context.knex, knownIdentity.id))!;
 }
 
 /**

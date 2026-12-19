@@ -70,6 +70,8 @@ export function createSsoAuthRouter(
 		const codeVerifier = provider.generateCodeVerifier();
 
 		const token = jwt.sign({
+			purpose: flowPurpose,
+			provider: providerName,
 			verifier: codeVerifier,
 			...flowCookiePayload,
 		}, getSecret(), {
@@ -101,6 +103,13 @@ export function createSsoAuthRouter(
 			);
 		}
 	};
+
+	// Mounted under a cached path, a callback answers tokens the cache key knows
+	// nothing of: neither `code` nor the flow's cookie is in it
+	router.use((_req, res, next) => {
+		res.locals['cache'] = false;
+		next();
+	});
 
 	router.get(
 		'/',
@@ -185,12 +194,23 @@ export function createSsoAuthRouter(
 
 			try {
 				tokenData = verifyJWT(req.cookies[cookieName], getSecret()) as {
+					purpose: FlowPurpose;
+					provider: string;
 					verifier: string;
 					redirect?: string;
 					prompt: boolean;
 					linkUserId?: string | null;
 					loginId?: string;
 				};
+
+				// A reauthenticate starts on a stale proof, its cookie renamed to the
+				// link's would skip the link's own check
+				if (
+					tokenData.purpose !== flowPurpose
+					|| tokenData.provider !== providerName
+				) {
+					throw new InvalidCredentialsError();
+				}
 			}
 			catch (e: any) {
 				logger.warn(

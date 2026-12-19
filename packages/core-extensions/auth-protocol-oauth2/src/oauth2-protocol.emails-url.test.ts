@@ -42,13 +42,15 @@ const { protocolClass: OAuth2AuthProtocol } = createOAuth2AuthProtocol({
 	logger: mockedDeps.logger,
 } as unknown as AuthProtocolContext);
 
-async function loginWithGithub(): Promise<void> {
+async function loginWithGithub(
+	emailsUrl = 'https://api.github.com/user/emails',
+): Promise<void> {
 	await new OAuth2AuthProtocol({} as any, {
 		provider: 'github',
 		authorizeUrl: 'https://github.com/login/oauth/authorize',
 		accessUrl: 'https://github.com/login/oauth/access_token',
 		profileUrl: 'https://api.github.com/user',
-		emailsUrl: 'https://api.github.com/user/emails',
+		emailsUrl,
 		identifierKey: 'id',
 		clientId: 'client-id',
 		clientSecret: 'client-secret',
@@ -176,6 +178,40 @@ describe('AUTH_<P>_EMAILS_URL (182 A)', () => {
 		);
 
 		expect(mockedDeps.resolveSsoIdentity).not.toHaveBeenCalled();
+	});
+
+	test.each([
+		{ title: 'no JSON', body: '<html>' },
+		{ title: 'an object', body: '{"emails":[]}' },
+		{ title: 'null', body: 'null' },
+		{ title: 'a list of strings', body: '["ana@example.com"]' },
+		{ title: 'a primary without its address', body: '[{"primary":true}]' },
+	])('refuses the login on $title', async ({ body }) => {
+		mockedDeps.requestResource.mockResolvedValueOnce({
+			statusCode: 200,
+			body: Buffer.from(body),
+		});
+
+		await expect(loginWithGithub()).rejects.toStrictEqual(
+			new ServiceUnavailableError({
+				service: 'oauth2',
+				reason: '"https://api.github.com/user/emails" answered no address list',
+			}),
+		);
+
+		expect(mockedDeps.resolveSsoIdentity).not.toHaveBeenCalled();
+	});
+
+	test('an empty AUTH_<P>_EMAILS_URL leaves the email to the profile', async () => {
+		await loginWithGithub('');
+
+		expect(mockedDeps.requestResource).not.toHaveBeenCalled();
+
+		expect(mockedDeps.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
+			expect.anything(),
+			expect.objectContaining({ email: 'public@example.com' }),
+			{ purpose: 'login', linkUserId: null },
+		);
 	});
 
 	test('rethrows a failed request', async () => {
