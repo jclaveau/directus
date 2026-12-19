@@ -196,7 +196,7 @@ export interface CacheEntryRecord {
 	method: string;
 	path: string;
 	collection: string | null;
-	// `name` is what `userName` shows; `email` the first identity's, if a password one
+	// `name` is what `userName` shows; `email` the account's primary address
 	user: { id: string; email: string | null; name: string } | null;
 	query: string;
 	url: string;

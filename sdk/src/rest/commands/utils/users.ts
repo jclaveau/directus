@@ -194,7 +194,7 @@ export const disableTwoFactor =
 
 /**
  * Removes one of the authenticated user's identities. The api refuses to
- * remove the last one.
+ * remove a `mail-link` one, and the last one of an account with no address.
  *
  * @param identity The primary key of the identity.
  *
@@ -289,7 +289,7 @@ export const updateMyEmail = <Schema>(
 
 /**
  * Removes one of the authenticated user's addresses. The api refuses to
- * remove the last one.
+ * remove the primary one and the last one.
  *
  * @param email The primary key of the address.
  *

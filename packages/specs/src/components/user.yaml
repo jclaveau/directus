@@ -12,11 +12,32 @@ properties:
     description: Last name of the user.
     example: User
     type: string
-  email:
-    description: Unique email address for the user.
+  primary_email:
+    description: The address the account is shown by, computed from its `emails`.
     example: admin@example.com
     type: string
-    format: email
+    nullable: true
+    readOnly: true
+  primary_identifier:
+    description: >-
+      The address the account is shown by, or the `kind:value` of an identity when
+      it has none.
+    example: admin@example.com
+    type: string
+    nullable: true
+    readOnly: true
+  emails:
+    description: The keys of the account's addresses in `directus_user_emails`.
+    example: ['b2a9c7de-6f0e-4d2f-9c1f-3f6f0a4f2f11']
+    type: array
+    items:
+      type: string
+  identities:
+    description: The keys of the account's SSO identities in `directus_user_identities`.
+    example: []
+    type: array
+    items:
+      type: string
   password:
     description: Password of the user.
     type: string

@@ -4,9 +4,8 @@ Feature: A user's role, status and deletion purge the cache as today
     the role column: what a user write purges, and the statements it runs.
     A role change, or an invite into another role, sends no purged tags and
     the next read misses; a re-invite into the same role writes nothing. An
-    accepted invitation verifies its address, an address write that purges
-    its pins and flushes nothing: no address, primary or user changes
-    (rule 15 B).
+    accepted invitation verifies its address, which flushes the cache too
+    (rule 94 A).
   - The feature runs against an instance of its own with the response cache
     on, in Redis, and `CACHE_AUTO_PURGE` scoped: a write names the pins it
     purged in `x-scoped-cache-purged-tags`, and a cached read tells a flush by

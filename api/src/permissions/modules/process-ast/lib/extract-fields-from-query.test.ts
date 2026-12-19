@@ -220,12 +220,12 @@ test('Refuses a group on a field of directus_users computed after the read', () 
 	expect(() => {
 		extractFieldsFromQuery(
 			'directus_users',
-			{ group: ['primary_email'], aggregate: { count: ['primary_identifier'] } },
+			{ group: ['primary_email'] },
 			fieldMap,
 			{ relations: [] } as unknown as SchemaOverview,
 		);
 	}).toThrow(new InvalidQueryError({
-		reason: '"primary_identifier" of "directus_users" is computed after'
+		reason: '"primary_email" of "directus_users" is computed after'
 			+ ' the read, so it can\'t be filtered, sorted, grouped or aggregated',
 	}));
 });
