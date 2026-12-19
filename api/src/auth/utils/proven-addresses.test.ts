@@ -404,9 +404,10 @@ test('releaseAddress deletes the identities of the address (301 A)', async () =>
 		} as any,
 	);
 
-	expect(mockedDeps.deleteIdentities.mock.calls).toStrictEqual([[{
-		filter: { email: { _eq: 'email-1' } },
-	}]]);
+	expect(mockedDeps.deleteIdentities.mock.calls).toStrictEqual([[
+		{ filter: { email: { _eq: 'email-1' } }, limit: -1 },
+		{ bypassLimits: true },
+	]]);
 
 	expect(mockedDeps.deleteItem.mock.calls).toStrictEqual([['email-1']]);
 });

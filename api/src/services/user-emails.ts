@@ -902,11 +902,15 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 
 		// 301 A: the logins it proved leave with it, and the sessions they opened
 		await systemIdentitiesService({ knex: trx, schema: this.schema })
-			.deleteByQuery({
-				filter: { email: { _in: deletedIds } },
-				// One left would go with the address row, its cached reads kept
-				limit: -1,
-			});
+			.deleteByQuery(
+				{
+					filter: { email: { _in: deletedIds } },
+					// One left would go with the address row, past the delete hooks
+					limit: -1,
+				},
+				// The caller sent the addresses alone
+				{ bypassLimits: true },
+			);
 
 		// 180.2 A: a link mailed before the removal tells it
 		await recordAuthEvents(

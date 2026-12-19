@@ -1531,10 +1531,13 @@ describe('the addresses a delete keeps', () => {
 
 		// 301 A: the identities it proves go with it, an SSO one too
 		expect(vi.mocked(UserIdentitiesService.prototype.deleteByQuery).mock.calls)
-			.toStrictEqual([[{
-				filter: { email: { _in: ['email-two'] } },
-				limit: -1,
-			}]]);
+			.toStrictEqual([[
+				{
+					filter: { email: { _in: ['email-two'] } },
+					limit: -1,
+				},
+				{ bypassLimits: true },
+			]]);
 
 		expect(createEvents.mock.calls).toStrictEqual([[[{
 			event: 'address_remove',

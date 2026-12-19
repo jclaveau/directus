@@ -9,6 +9,15 @@ export type StoredUserEmail = Omit<UserEmail, 'user' | 'identities'> & {
 	user: string;
 };
 
+function selectEmailByAddress(knex: Knex, address: string) {
+	return knex
+		.select<StoredUserEmail>('*')
+		.from(EMAILS_COLLECTION)
+		// 83 A: the database folds both sides, as its unique-address check does
+		.whereRaw('LOWER(??) = LOWER(?)', ['address', address])
+		.first();
+}
+
 /**
  * The row of that address, case aside: the unique index on `lower(address)`
  * holds at most one.
@@ -17,12 +26,19 @@ export async function fetchEmailByAddress(
 	knex: Knex,
 	address: string,
 ): Promise<StoredUserEmail | undefined> {
-	return await knex
-		.select<StoredUserEmail>('*')
-		.from(EMAILS_COLLECTION)
-		// 83 A: the database folds both sides, as its unique-address check does
-		.whereRaw('LOWER(??) = LOWER(?)', ['address', address])
-		.first();
+	return await selectEmailByAddress(knex, address);
+}
+
+/**
+ * That row, locked until the transaction ends: an identity proving the address
+ * meanwhile waits, so what `isAddressProven` answers next stays true.
+ * TODO(#610): SQLite ignores FOR UPDATE
+ */
+export async function lockEmailByAddress(
+	trx: Knex,
+	address: string,
+): Promise<StoredUserEmail | undefined> {
+	return await selectEmailByAddress(trx, address).forUpdate();
 }
 
 /**

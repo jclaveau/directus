@@ -1215,6 +1215,12 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 			}), null, '203.0.113.7'))
 			.resolves.toBe('user-new');
 
+		// Locked: an SSO login proving it meanwhile waits, its identity is kept
+		expect(tracker.history.select.map(({ sql }) => sql)).toContain(
+			'select * from "directus_user_emails"'
+			+ ' where LOWER("address") = LOWER($1) limit $2 for update',
+		);
+
 		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([[
 			{ knex: expect.any(Function), schema },
 			{
@@ -1445,6 +1451,12 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 			identity: { kind: 'google', value: 'g-ada' },
 			scope: 'address-proof',
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }));
+
+		// Locked: an SSO login proving it meanwhile waits, its identity is kept
+		expect(tracker.history.select.map(({ sql }) => sql)).toContain(
+			'select * from "directus_user_emails"'
+			+ ' where LOWER("address") = LOWER($1) limit $2 for update',
+		);
 
 		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([[
 			{

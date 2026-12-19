@@ -152,9 +152,10 @@ export async function releaseAddress(
 	addressRow: StoredUserEmail,
 ): Promise<void> {
 	// 301 A: the identities pointing at the address leave with it
-	await systemIdentitiesService(trxContext).deleteByQuery({
-		filter: { email: { _eq: addressRow.id } },
-	});
+	await systemIdentitiesService(trxContext).deleteByQuery(
+		{ filter: { email: { _eq: addressRow.id } }, limit: -1 },
+		{ bypassLimits: true },
+	);
 
 	// Past UserEmailsService, which keeps an account's last and primary address
 	await new ItemsService(EMAILS_COLLECTION, {

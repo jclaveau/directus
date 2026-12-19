@@ -32,6 +32,7 @@ import {
 	EMAILS_COLLECTION,
 	fetchEmailByAddress,
 	isAddressProven,
+	lockEmailByAddress,
 } from '../auth/utils/user-emails.js';
 import { MAIL_LINK_IDENTITY_KIND } from '../auth/utils/user-identities.js';
 import getDatabase from '../database/index.js';
@@ -327,7 +328,7 @@ export class AddressProofsService {
 
 		return await transaction(this.knex, async (trx) => {
 			const trxContext = { knex: trx, schema: this.schema };
-			const addressRow = await fetchEmailByAddress(trx, address);
+			const addressRow = await lockEmailByAddress(trx, address);
 
 			if (addressRow !== undefined
 				&& await isAddressProven(trx, addressRow.id)) {
@@ -416,7 +417,7 @@ export class AddressProofsService {
 				requester: this.toRequester(takeBackTo),
 			};
 
-			const addressRow = await fetchEmailByAddress(trx, address);
+			const addressRow = await lockEmailByAddress(trx, address);
 
 			const isHeldElsewhere = addressRow !== undefined
 				&& addressRow.user !== takeBackTo;
