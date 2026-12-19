@@ -169,6 +169,11 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			}
 			catch (error: any) {
 				opts.preMutationError ??= error;
+
+				// Held, it would come after "Value is required": no `value` is filled
+				if (data.some(isMailLink)) {
+					throw opts.preMutationError;
+				}
 			}
 		}
 

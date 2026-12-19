@@ -707,18 +707,43 @@ test.each([
 	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 		.mockResolvedValue([]);
 
-	await new UserIdentitiesService({
+	await expect(new UserIdentitiesService({
 		knex: db,
 		schema,
 		accountability: { user: 'user-admin', admin: true } as any,
 	}).createMany([
 		{ user: 'user-ada', kind: 'mail-link', ...sentKeys },
-	] as any);
+	] as any)).rejects.toStrictEqual(
+		new InvalidPayloadError({ reason: refusedReason }),
+	);
 
-	expect(superCreateMany.mock.calls).toStrictEqual([[
-		[{ user: 'user-ada', kind: 'mail-link', ...sentKeys }],
-		{ preMutationError: new InvalidPayloadError({ reason: refusedReason }) },
-	]]);
+	expect(superCreateMany).not.toHaveBeenCalled();
+});
+
+test(oneLine`
+	an admin's own mail-link identity from a session that proved nothing lately
+	asks to reauthenticate, not for its missing value (246 A)
+`, async () => {
+	tracker.on.select('directus_sessions').response(undefined);
+
+	const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
+		.mockResolvedValue([]);
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: {
+			user: 'user-admin',
+			admin: true,
+			session: 'session-admin',
+		} as any,
+	}).createMany([{
+		user: 'user-admin',
+		kind: 'mail-link',
+		email: '7a0d2c34-5b1e-4f6a-9c8d-000000000001',
+	}] as any)).rejects.toStrictEqual(new ReauthenticationRequiredError());
+
+	expect(superCreateMany).not.toHaveBeenCalled();
 });
 
 test('the api\'s own mail-link identity is written as sent', async () => {
