@@ -570,6 +570,16 @@ describe('an admin sends an account it exported (247 C)', () => {
 				}] },
 			},
 		],
+		[
+			'mail-link',
+			{
+				emails: { delete: ['e0000000-0000-4000-8000-000000000002'] },
+				identities: { create: [{
+					kind: 'mail-link',
+					email: 'e0000000-0000-4000-8000-000000000002',
+				}] },
+			},
+		],
 	])(oneLine`
 		the identity %s is refused when it stays on an address the payload
 		removes (304 A): %j

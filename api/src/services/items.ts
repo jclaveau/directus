@@ -3056,9 +3056,8 @@ implements AbstractService<Item> {
 			);
 		}
 		else {
-			// `payload.ts` forwards `emitEvents`, so only activity and revision actions
-			// are held here: tooling rather than business events. They fire until #696
-			// lets a caller filter them.
+			// Tooling and other collections' rows rather than this update's event:
+			// they fire until #696 lets a caller filter them.
 			await emitActionEvents(nestedActionEvents, opts);
 		}
 
