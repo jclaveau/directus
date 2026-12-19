@@ -117,8 +117,8 @@ Feature: A user requests a password reset and resets the password
       | id           | user   | address                     |
       | <user-email> | <user> | resetting-<run>@example.com |
     And the rows of directus_user_identities:
-      | id           | user   | kind      | value                       | email        |
-      | <user-proof> | <user> | mail-link | resetting-<run>@example.com | <user-email> |
+      | id           | user   | kind      | value        | email        |
+      | <user-proof> | <user> | mail-link | <user-email> | <user-email> |
     Then these requests get these responses:
       | request                                | response                            |
       | method: POST                           | code: 403                           |+
@@ -183,8 +183,8 @@ Feature: A user requests a password reset and resets the password
       | id           | user   | address                      |
       | <user-email> | <user> | nopassword-<run>@example.com |
     And the rows of directus_user_identities:
-      | id           | user   | kind      | value                        | email        |
-      | <user-proof> | <user> | mail-link | nopassword-<run>@example.com | <user-email> |
+      | id           | user   | kind      | value        | email        |
+      | <user-proof> | <user> | mail-link | <user-email> | <user-email> |
     Then these requests get these responses:
       | request                                 | response                      |
       | method: POST                            | code: 204                     |+

@@ -2,8 +2,8 @@ Feature: A mailed link proves its address by a mail-link identity
 
   - An address is verified while an identity points at it: the SSO identity
     its provider proved it by, or the `mail-link` identity a mailed link
-    writes. The identity holds the address lower-cased, who verified it and
-    when.
+    writes. Its `value` is the id of the address row, so that no search of the
+    identities finds an address (244 C). It holds who verified it and when.
   - A `mail-link` identity logs in to nothing: its owner removes the address,
     never the proof alone.
   - Removing the last login that proves the primary address flags the oldest
@@ -53,10 +53,8 @@ Feature: A mailed link proves its address by a mail-link identity
       | query:                               |   data:                             |
       |   fields:                            |     identities:                     |
       |     - identities.kind                |       - kind: mail-link             |
-      |     - identities.value               |         value: >-                   |
-      |     - identities.email.address       |           added-<run>@example.com   |
-      |     - identities.user_verified       |         email:                      |
-      |                                      |           address: >-               |
+      |     - identities.email.address       |         email:                      |
+      |     - identities.user_verified       |           address: >-               |
       |                                      |             Added-<run>@Example.com |
       |                                      |         user_verified: null         |
 
@@ -71,38 +69,39 @@ Feature: A mailed link proves its address by a mail-link identity
       |   public_registration_role: null         |           |
       |   public_registration_email_filter: null |           |
     Then these requests get these responses:
-      | request                               | response                           |
-      | method: POST                          | code: 204                          |+
-      | path: /users/register/email           |                                    |
-      | headers:                              |                                    |
-      |   X-Forwarded-For: 198.51.100.61      |                                    |
-      | payload:                              |                                    |
-      |   email: signed-<run>@example.com     |                                    |
-      |   password: registered-password       |                                    |
-      | method: GET                           | code: 200                          |+
-      | path: /users                          | body:                              |
-      | query:                                |   data:                            |
-      |   fields: id,identities.kind          |     - identities: []               |
-      |   filter[emails][address][_eq]: >-    |                                    |
-      |     signed-<run>@example.com          |                                    |
-      | remember: registered-user             |                                    |
-      | method: POST                          | code: 204                          |+
-      | path: /users/emails/verify            |                                    |
-      | payload:                              |                                    |
-      |   token: !jwt                         |                                    |
-      |     user: <registered-user>           |                                    |
-      |     address: signed-<run>@example.com |                                    |
-      |     flow: sign-up                     |                                    |
-      |     scope: email-verification         |                                    |
-      |   password: registered-password       |                                    |
-      | method: GET                           | code: 200                          |+
-      | path: /users/<registered-user>        | body:                              |
-      | query:                                |   data:                            |
-      |   fields:                             |     status: active                 |
-      |     - status                          |     identities:                    |
-      |     - identities.kind                 |       - kind: mail-link            |
-      |     - identities.value                |         value: >-                  |
-      |                                       |           signed-<run>@example.com |
+      | request                               | response                             |
+      | method: POST                          | code: 204                            |+
+      | path: /users/register/email           |                                      |
+      | headers:                              |                                      |
+      |   X-Forwarded-For: 198.51.100.61      |                                      |
+      | payload:                              |                                      |
+      |   email: signed-<run>@example.com     |                                      |
+      |   password: registered-password       |                                      |
+      | method: GET                           | code: 200                            |+
+      | path: /users                          | body:                                |
+      | query:                                |   data:                              |
+      |   fields: id,identities.kind          |     - identities: []                 |
+      |   filter[emails][address][_eq]: >-    |                                      |
+      |     signed-<run>@example.com          |                                      |
+      | remember: registered-user             |                                      |
+      | method: POST                          | code: 204                            |+
+      | path: /users/emails/verify            |                                      |
+      | payload:                              |                                      |
+      |   token: !jwt                         |                                      |
+      |     user: <registered-user>           |                                      |
+      |     address: signed-<run>@example.com |                                      |
+      |     flow: sign-up                     |                                      |
+      |     scope: email-verification         |                                      |
+      |   password: registered-password       |                                      |
+      | method: GET                           | code: 200                            |+
+      | path: /users/<registered-user>        | body:                                |
+      | query:                                |   data:                              |
+      |   fields:                             |     status: active                   |
+      |     - status                          |     identities:                      |
+      |     - identities.kind                 |       - kind: mail-link              |
+      |     - identities.email.address        |         email:                       |
+      |                                       |           address: >-                |
+      |                                       |             signed-<run>@example.com |
 
   Scenario: an accepted invite writes a mail-link identity
     Given the rows of directus_roles:
@@ -153,6 +152,7 @@ Feature: A mailed link proves its address by a mail-link identity
       |   fields:                          |     identities:             |
       |     - identities.kind              |       - kind: mail-link     |
       |     - identities.email             |         email: <user-email> |
+      |     - identities.value             |         value: <user-email> |
 
   Scenario: an account registered from a reset mail holds a mail-link identity
     Given these requests are sent:
@@ -163,24 +163,24 @@ Feature: A mailed link proves its address by a mail-link identity
       |   public_registration: true              |           |
       |   public_registration_email_filter: null |           |
     Then these requests get these responses:
-      | request                              | response                           |
-      | method: POST                         | code: 200                          |+
-      | path: /users/register/proven-address |                                    |
-      | payload:                             |                                    |
-      |   proof: !jwt                        |                                    |
-      |     address: free-<run>@example.com  |                                    |
-      |     providers: [email]               |                                    |
-      |     canRegister: true                |                                    |
-      |     scope: address-proof             |                                    |
-      |   password: owner-password           |                                    |
-      | method: GET                          | code: 200                          |+
-      | path: /users                         | body:                              |
-      | query:                               |   data:                            |
-      |   fields:                            |     - identities:                  |
-      |     - identities.kind                |         - kind: mail-link          |
-      |     - identities.value               |           value: >-                |
-      |   filter[emails][address][_eq]: >-   |             free-<run>@example.com |
-      |     free-<run>@example.com           |                                    |
+      | request                              | response                             |
+      | method: POST                         | code: 200                            |+
+      | path: /users/register/proven-address |                                      |
+      | payload:                             |                                      |
+      |   proof: !jwt                        |                                      |
+      |     address: free-<run>@example.com  |                                      |
+      |     providers: [email]               |                                      |
+      |     canRegister: true                |                                      |
+      |     scope: address-proof             |                                      |
+      |   password: owner-password           |                                      |
+      | method: GET                          | code: 200                            |+
+      | path: /users                         | body:                                |
+      | query:                               |   data:                              |
+      |   fields:                            |     - identities:                    |
+      |     - identities.kind                |         - kind: mail-link            |
+      |     - identities.email.address       |           email:                     |
+      |   filter[emails][address][_eq]: >-   |             address: >-              |
+      |     free-<run>@example.com           |               free-<run>@example.com |
 
   Scenario: an admin's verified address is proven by a mail-link identity (90, 91 A')
     Given the rows of directus_users:
@@ -190,40 +190,48 @@ Feature: A mailed link proves its address by a mail-link identity
       | id      | user   | address                 | primary |
       | <first> | <user> | first-<run>@example.com | true    |
     Then these requests get these responses:
-      | request                                  | response                          |
-      | method: PATCH                            | code: 200                         |+
-      | path: /users/<user>                      |                                   |
-      | payload:                                 |                                   |
-      |   emails:                                |                                   |
-      |     create:                              |                                   |
-      |       - address: stamp-<run>@example.com |                                   |
-      |         verified: true                   |                                   |
-      |       - address: dated-<run>@example.com |                                   |
-      |         verified: true                   |                                   |
-      |         date_verified: >-                |                                   |
-      |           2026-01-01T00:00:00.000Z       |                                   |
-      | method: GET                              | code: 200                         |+
-      | path: /users/<user>                      | body:                             |
-      | query:                                   |   data:                           |
-      |   fields:                                |     identities:                   |
-      |     - identities.value                   |       - value: >-                 |
-      |     - identities.kind                    |           dated-<run>@example.com |
-      |   deep:                                  |         kind: mail-link           |
-      |     identities:                          |       - value: >-                 |
-      |       _sort: value                       |           stamp-<run>@example.com |
-      |       _filter:                           |         kind: mail-link           |
-      |         user_verified:                   |                                   |
-      |           _eq: $CURRENT_USER             |                                   |
-      | method: GET                              | code: 200                         |+
-      | path: /users/<user>                      | body:                             |
-      | query:                                   |   data:                           |
-      |   fields:                                |     identities:                   |
-      |     - identities.value                   |       - value: >-                 |
-      |   deep:                                  |           dated-<run>@example.com |
-      |     identities:                          |                                   |
-      |       _filter:                           |                                   |
-      |         date_created:                    |                                   |
-      |           _lt: 2026-01-02                |                                   |
+      | request                                  | response                            |
+      | method: PATCH                            | code: 200                           |+
+      | path: /users/<user>                      |                                     |
+      | payload:                                 |                                     |
+      |   emails:                                |                                     |
+      |     create:                              |                                     |
+      |       - address: stamp-<run>@example.com |                                     |
+      |         verified: true                   |                                     |
+      |       - address: dated-<run>@example.com |                                     |
+      |         verified: true                   |                                     |
+      |         date_verified: >-                |                                     |
+      |           2026-01-01T00:00:00.000Z       |                                     |
+      | method: GET                              | code: 200                           |+
+      | path: /users/<user>                      | body:                               |
+      | query:                                   |   data:                             |
+      |   fields:                                |     identities:                     |
+      |     - identities.email.address           |       - email:                      |
+      |     - identities.kind                    |           address: >-               |
+      |   deep:                                  |             dated-<run>@example.com |
+      |     identities:                          |         kind: mail-link             |
+      |       _sort: email.address               |       - email:                      |
+      |       _filter:                           |           address: >-               |
+      |         user_verified:                   |             stamp-<run>@example.com |
+      |           _eq: $CURRENT_USER             |         kind: mail-link             |
+      | method: GET                              | code: 200                           |+
+      | path: /users/<user>                      | body:                               |
+      | query:                                   |   data:                             |
+      |   fields:                                |     identities:                     |
+      |     - identities.email.address           |       - email:                      |
+      |   deep:                                  |           address: >-               |
+      |     identities:                          |             dated-<run>@example.com |
+      |       _filter:                           |                                     |
+      |         date_created:                    |                                     |
+      |           _lt: 2026-01-02                |                                     |
+      | method: GET                              | code: 200                           |+
+      | path: /users                             | body:                               |
+      | query:                                   |   data: []                          |
+      |   fields: id                             |                                     |
+      |   filter:                                |                                     |
+      |     identities:                          |                                     |
+      |       value:                             |                                     |
+      |         _starts_with: stamp-<run>@       |                                     |
 
   Scenario: an admin's create of a mail-link identity is refused (241 A)
     Given the rows of directus_users:
@@ -266,9 +274,9 @@ Feature: A mailed link proves its address by a mail-link identity
       | <own-address> | <own> | own-<run>@example.com   | true    |
       | <old-address> | <own> | other-<run>@example.com | false   |
     And the rows of directus_user_identities:
-      | id          | user  | kind      | value                   | email         |
-      | <own-proof> | <own> | mail-link | own-<run>@example.com   | <own-address> |
-      | <old-proof> | <own> | mail-link | other-<run>@example.com | <old-address> |
+      | id          | user  | kind      | value         | email         |
+      | <own-proof> | <own> | mail-link | <own-address> | <own-address> |
+      | <old-proof> | <own> | mail-link | <old-address> | <old-address> |
     Then these requests get these responses:
       | request                                | response                       |
       | method: POST                           | code: 200                      |+
@@ -310,9 +318,9 @@ Feature: A mailed link proves its address by a mail-link identity
       | <mailed>     | <own> | mail-<run>@example.com | true    | 2026-01-01   |
       | <sso-proven> | <own> | sso-<run>@example.com  | false   | 2026-01-02   |
     And the rows of directus_user_identities:
-      | id           | user  | kind      | value                  | email        |
-      | <mail-proof> | <own> | mail-link | mail-<run>@example.com | <mailed>     |
-      | <sso>        | <own> | saml      | subject-<run>          | <sso-proven> |
+      | id           | user  | kind      | value         | email        |
+      | <mail-proof> | <own> | mail-link | <mailed>      | <mailed>     |
+      | <sso>        | <own> | saml      | subject-<run> | <sso-proven> |
     Then these requests get these responses:
       | request                                 | response                       |
       | method: PATCH                           | code: 200                      |+
@@ -361,9 +369,9 @@ Feature: A mailed link proves its address by a mail-link identity
       | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
       | <home> | <own> | home-<run>@example.com | false   | 2026-01-02   |
     And the rows of directus_user_identities:
-      | id     | user  | kind      | value                  | email  |
-      | <sso>  | <own> | saml      | subject-<run>          | <work> |
-      | <link> | <own> | mail-link | home-<run>@example.com | <home> |
+      | id     | user  | kind      | value         | email  |
+      | <sso>  | <own> | saml      | subject-<run> | <work> |
+      | <link> | <own> | mail-link | <home>        | <home> |
     Then these requests get these responses:
       | request                          | response                                     |
       | method: POST                     | code: 200                                    |+
@@ -413,9 +421,9 @@ Feature: A mailed link proves its address by a mail-link identity
       | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
       | <home> | <own> | home-<run>@example.com | false   | 2026-01-02   |
     And the rows of directus_user_identities:
-      | id     | user  | kind      | value                  | email  |
-      | <sso>  | <own> | saml      | subject-<run>          | <work> |
-      | <link> | <own> | mail-link | home-<run>@example.com | <home> |
+      | id     | user  | kind      | value         | email  |
+      | <sso>  | <own> | saml      | subject-<run> | <work> |
+      | <link> | <own> | mail-link | <home>        | <home> |
     Then these requests get these responses:
       | request                   | response                                     |
       | method: PATCH             | code: 200                                    |+
@@ -456,9 +464,9 @@ Feature: A mailed link proves its address by a mail-link identity
       | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
       | <home> | <own> | home-<run>@example.com | false   | 2026-01-02   |
     And the rows of directus_user_identities:
-      | id     | user  | kind      | value                  | email  |
-      | <link> | <own> | mail-link | work-<run>@example.com | <work> |
-      | <sso>  | <own> | saml      | subject-<run>          | <home> |
+      | id     | user  | kind      | value         | email  |
+      | <link> | <own> | mail-link | <work>        | <work> |
+      | <sso>  | <own> | saml      | subject-<run> | <home> |
     Then these requests get these responses:
       | request              | response                                     |
       | method: PATCH        | code: 200                                    |+
@@ -490,10 +498,10 @@ Feature: A mailed link proves its address by a mail-link identity
       | <home>  | <own> | home-<run>@example.com  | false   | 2026-01-02   |
       | <third> | <own> | third-<run>@example.com | false   | 2026-01-03   |
     And the rows of directus_user_identities:
-      | id       | user  | kind      | value                   | email   |
-      | <sso>    | <own> | saml      | subject-<run>           | <work>  |
-      | <github> | <own> | github    | octocat-<run>           | <home>  |
-      | <link>   | <own> | mail-link | third-<run>@example.com | <third> |
+      | id       | user  | kind      | value         | email   |
+      | <sso>    | <own> | saml      | subject-<run> | <work>  |
+      | <github> | <own> | github    | octocat-<run> | <home>  |
+      | <link>   | <own> | mail-link | <third>       | <third> |
     Then these requests get these responses:
       | request                   | response                                     |
       | method: PATCH             | code: 200                                    |+
@@ -596,9 +604,9 @@ Feature: A mailed link proves its address by a mail-link identity
       | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
       | <home> | <own> | home-<run>@example.com | false   | 2026-01-02   |
     And the rows of directus_user_identities:
-      | id     | user  | kind      | value                  | email  |
-      | <sso>  | <own> | saml      | subject-<run>          | <work> |
-      | <link> | <own> | mail-link | home-<run>@example.com | <home> |
+      | id     | user  | kind      | value         | email  |
+      | <sso>  | <own> | saml      | subject-<run> | <work> |
+      | <link> | <own> | mail-link | <home>        | <home> |
     Then these requests get these responses:
       | request                          | response                                   |
       | method: POST                     | code: 200                                  |+

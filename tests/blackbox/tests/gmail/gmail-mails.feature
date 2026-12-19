@@ -16,8 +16,8 @@ Feature: Each kind of mail reaches a real gmail inbox
       | id      | user        | address                            |
       | <email> | <resetting> | <gmail-user>+reset-<run>@gmail.com |
     And the rows of directus_user_identities:
-      | id      | user        | kind      | value                              | email   |
-      | <proof> | <resetting> | mail-link | <gmail-user>+reset-<run>@gmail.com | <email> |
+      | id      | user        | kind      | value   | email   |
+      | <proof> | <resetting> | mail-link | <email> | <email> |
     Then these requests get these responses:
       | request                                     | response  |
       | method: POST                                | code: 204 |+
@@ -61,8 +61,8 @@ Feature: Each kind of mail reaches a real gmail inbox
       | id        | user     | address                           | primary |
       | <address> | <holder> | <gmail-user>+held-<run>@gmail.com | true    |
     And the rows of directus_user_identities:
-      | id      | user     | kind      | value                             | email     |
-      | <proof> | <holder> | mail-link | <gmail-user>+held-<run>@gmail.com | <address> |
+      | id      | user     | kind      | value     | email     |
+      | <proof> | <holder> | mail-link | <address> | <address> |
     Then these requests get these responses:
       | request                                    | response  |
       | method: PATCH                              | code: 200 |+

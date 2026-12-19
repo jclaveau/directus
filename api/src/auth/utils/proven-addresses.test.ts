@@ -171,7 +171,7 @@ test('writeProvenAddress writes the mail-link identity of a link', async () => {
 	expect(mockedDeps.createIdentity.mock.calls).toStrictEqual([[{
 		user: 'ann',
 		kind: 'mail-link',
-		value: 'ann@example.com',
+		value: 'email-1',
 		email: 'email-1',
 	}]]);
 });
@@ -187,7 +187,7 @@ test('writeProvenAddress writes nothing on a second link (180.1 A)', async () =>
 		id: 'identity-1',
 		user: 'ann',
 		kind: 'mail-link',
-		value: 'ann@example.com',
+		value: 'email-1',
 		email: 'email-1',
 	} as any);
 
@@ -206,7 +206,7 @@ test('writeProvenAddress writes nothing on a second link (180.1 A)', async () =>
 	);
 
 	expect(vi.mocked(fetchIdentityByKindValue).mock.calls).toStrictEqual([
-		[mockedKnex, 'mail-link', 'ann@example.com'],
+		[mockedKnex, 'mail-link', 'email-1'],
 	]);
 
 	expect(mockedDeps.createEmail).not.toHaveBeenCalled();

@@ -59,8 +59,8 @@ Feature: A users search matches the address of their emails
       | <ada-mail> | <ada> | ada-<run>@x.test | true    |
       | <bob-mail> | <bob> | bob-<run>@x.test | true    |
     And the rows of directus_user_identities:
-      | id          | user  | kind      | value            | email      |
-      | <ada-proof> | <ada> | mail-link | ada-<run>@x.test | <ada-mail> |
+      | id          | user  | kind      | value      | email      |
+      | <ada-proof> | <ada> | mail-link | <ada-mail> | <ada-mail> |
     And a user whose token is <reader-token> may read:
       | collection           | fields | permissions                                 |
       | directus_users       | '*'    | {}                                          |

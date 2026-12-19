@@ -825,14 +825,14 @@ describe('when and by whom an address is verified (91 A\')', () => {
 				[{
 					user: 'user-ada',
 					kind: 'mail-link',
-					value: 'one@example.com',
+					value: 'email-one',
 					email: 'email-one',
 					user_verified: 'user-admin',
 				}, { bypassEmitAction: expect.any(Function) }],
 				[{
 					user: 'user-ada',
 					kind: 'mail-link',
-					value: 'two@example.com',
+					value: 'email-two',
 					email: 'email-two',
 					user_verified: null,
 				}, { bypassEmitAction: expect.any(Function) }],
@@ -953,7 +953,7 @@ describe('when and by whom an address is verified (91 A\')', () => {
 			.toStrictEqual([{
 				user: 'user-ada',
 				kind: 'mail-link',
-				value: 'two@example.com',
+				value: 'email-two',
 				email: 'email-two',
 				user_verified: null,
 			}]);
@@ -996,7 +996,7 @@ describe('when and by whom an address is verified (91 A\')', () => {
 				{
 					user: 'user-ada',
 					kind: 'mail-link',
-					value: 'one@example.com',
+					value: 'email-one',
 					email: 'email-one',
 					user_verified: null,
 				},

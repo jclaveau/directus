@@ -168,8 +168,8 @@ Feature: An address goes to the one who proves its mailbox
       | <held>     | <old> | held-<run>@example.com | true    |
       | <own-mail> | <own> | own-<run>@example.com  | true    |
     And the rows of directus_user_identities:
-      | id          | user  | kind      | value                 | email      |
-      | <own-proof> | <own> | mail-link | own-<run>@example.com | <own-mail> |
+      | id          | user  | kind      | value      | email      |
+      | <own-proof> | <own> | mail-link | <own-mail> | <own-mail> |
     Then these requests get these responses:
       | request                                 | response                             |
       | method: POST                            | code: 200                            |+
@@ -275,8 +275,8 @@ Feature: An address goes to the one who proves its mailbox
       | <held>     | <old> | held-<run>@example.com | true    |
       | <own-mail> | <own> | own-<run>@example.com  | true    |
     And the rows of directus_user_identities:
-      | id          | user  | kind      | value                 | email      |
-      | <own-proof> | <own> | mail-link | own-<run>@example.com | <own-mail> |
+      | id          | user  | kind      | value      | email      |
+      | <own-proof> | <own> | mail-link | <own-mail> | <own-mail> |
     Then these requests get these responses:
       | request                                 | response                             |
       | as: public                              | code: 204                            |+

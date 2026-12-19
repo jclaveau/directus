@@ -99,9 +99,9 @@ Feature: An SSO login brings the address its provider verified
       |     - identities.value                 |       - kind: mockopenid               |
       |   deep:                                |     identities:                        |
       |     emails:                            |     - kind: mail-link                  |
-      |       identities:                      |       value: cam@address.example.com   |
-      |         _sort: kind                    |     - kind: mockopenid                 |
-      |     identities:                        |       value: cam-address-openid        |
+      |       identities:                      |     - kind: mockopenid                 |
+      |         _sort: kind                    |       value: cam-address-openid        |
+      |     identities:                        |                                        |
       |       _sort: kind                      |                                        |
       | method: GET                            | code: 200                              |+
       | path: /auth-events                     | body:                                  |

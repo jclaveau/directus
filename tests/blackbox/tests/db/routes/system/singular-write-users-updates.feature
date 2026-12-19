@@ -495,10 +495,10 @@ Feature: Users are updated by query, by themselves and in their sessions
       | <added>       | <own>   | added-<run>@example.com | false   |
       | <foreign>     | <other> | other-<run>@example.com | true    |
     And the rows of directus_user_identities:
-      | id              | user    | kind      | value                   | email         |
-      | <own-proof>     | <own>   | mail-link | own-<run>@example.com   | <own-address> |
-      | <added-proof>   | <own>   | mail-link | added-<run>@example.com | <added>       |
-      | <foreign-proof> | <other> | mail-link | other-<run>@example.com | <foreign>     |
+      | id              | user    | kind      | value         | email         |
+      | <own-proof>     | <own>   | mail-link | <own-address> | <own-address> |
+      | <added-proof>   | <own>   | mail-link | <added>       | <added>       |
+      | <foreign-proof> | <other> | mail-link | <foreign>     | <foreign>     |
     Then these requests get these responses:
       | request                              | response                             |
       | method: POST                         | code: 200                            |+
@@ -618,9 +618,9 @@ Feature: Users are updated by query, by themselves and in their sessions
       | <own-address> | <own> | own-<run>@example.com   | true    |
       | <added>       | <own> | added-<run>@example.com | false   |
     And the rows of directus_user_identities:
-      | id            | user  | kind      | value                   | email         |
-      | <own-proof>   | <own> | mail-link | own-<run>@example.com   | <own-address> |
-      | <added-proof> | <own> | mail-link | added-<run>@example.com | <added>       |
+      | id            | user  | kind      | value         | email         |
+      | <own-proof>   | <own> | mail-link | <own-address> | <own-address> |
+      | <added-proof> | <own> | mail-link | <added>       | <added>       |
     Then these requests get these responses:
       | request               | response                  |
       | method: PATCH         | code: 200                 |+
@@ -984,9 +984,9 @@ Feature: Users are updated by query, by themselves and in their sessions
       | id      | user  | address                 | primary |
       | <spare> | <own> | spare-<run>@example.com | false   |
     And the rows of directus_user_identities:
-      | id            | user  | kind      | value                   | email   |
-      | <sso>         | <own> | github    | octocat-<run>           |         |
-      | <spare-proof> | <own> | mail-link | spare-<run>@example.com | <spare> |
+      | id            | user  | kind      | value         | email   |
+      | <sso>         | <own> | github    | octocat-<run> |         |
+      | <spare-proof> | <own> | mail-link | <spare>       | <spare> |
     Then these requests get these responses:
       | request                                  | response                         |
       | as: <own-session>                        | code: 403                        |+
@@ -1124,8 +1124,8 @@ Feature: Users are updated by query, by themselves and in their sessions
       | id      | user   | address                 | primary |
       | <first> | <user> | first-<run>@example.com | true    |
     And the rows of directus_user_identities:
-      | id            | user   | kind      | value                   | email   |
-      | <first-proof> | <user> | mail-link | first-<run>@example.com | <first> |
+      | id            | user   | kind      | value   | email   |
+      | <first-proof> | <user> | mail-link | <first> | <first> |
     Then these requests get these responses:
       | request                                  | response                          |
       | method: PATCH                            | code: 400                         |+
@@ -1177,8 +1177,8 @@ Feature: Users are updated by query, by themselves and in their sessions
       | <old>  | <newcomer> | old-<run>@example.com  | false   | 2026-01-01   |
       | <new>  | <newcomer> | new-<run>@example.com  | true    | 2026-01-02   |
     And the rows of directus_user_identities:
-      | id           | user     | kind      | value                  | email  |
-      | <kept-proof> | <holder> | mail-link | kept-<run>@example.com | <kept> |
+      | id           | user     | kind      | value  | email  |
+      | <kept-proof> | <holder> | mail-link | <kept> | <kept> |
     Then these requests get these responses:
       | request                 | response                             |
       | method: PATCH           | code: 400                            |+
@@ -1270,8 +1270,8 @@ Feature: Users are updated by query, by themselves and in their sessions
       | id            | user  | address               | primary |
       | <own-address> | <own> | own-<run>@example.com | true    |
     And the rows of directus_user_identities:
-      | id          | user  | kind      | value                 | email         |
-      | <own-proof> | <own> | mail-link | own-<run>@example.com | <own-address> |
+      | id          | user  | kind      | value         | email         |
+      | <own-proof> | <own> | mail-link | <own-address> | <own-address> |
     Then these requests get these responses:
       | request                                        | response  |
       | method: POST                                   | code: 200 |+
@@ -1311,8 +1311,8 @@ Feature: Users are updated by query, by themselves and in their sessions
       | id            | user  | address               | primary |
       | <own-address> | <own> | own-<run>@example.com | true    |
     And the rows of directus_user_identities:
-      | id          | user  | kind      | value                 | email         |
-      | <own-proof> | <own> | mail-link | own-<run>@example.com | <own-address> |
+      | id          | user  | kind      | value         | email         |
+      | <own-proof> | <own> | mail-link | <own-address> | <own-address> |
     Then these requests get these responses:
       | request                        | response                          |
       | method: POST                   | code: 200                         |+

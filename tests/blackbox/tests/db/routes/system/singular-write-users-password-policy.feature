@@ -105,8 +105,8 @@ Feature: A single user's password is checked against the password policy
       | id           | user   | address                 |
       | <user-email> | <user> | reset-<run>@example.com |
     And the rows of directus_user_identities:
-      | id           | user   | kind      | value                   | email        |
-      | <user-proof> | <user> | mail-link | reset-<run>@example.com | <user-email> |
+      | id           | user   | kind      | value        | email        |
+      | <user-proof> | <user> | mail-link | <user-email> | <user-email> |
     Then these requests get these responses:
       | request                                    | response                         |
       | method: POST                               | code: 400                        |+
