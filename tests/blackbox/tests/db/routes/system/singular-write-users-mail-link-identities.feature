@@ -685,29 +685,37 @@ Feature: A mailed link proves its address by a mail-link identity
       | id           | user  | kind      | value   | email   |
       | <work-proof> | <own> | mail-link | <work>  | <work>  |
       | <google>     | <own> | google    | g-<run> | <gmail> |
+    And the rows of directus_sessions:
+      | token        | user  | identity | expires              |
+      | google-<run> | <own> | <google> | 2100-01-01T00:00:00Z |
     Then these requests get these responses:
-      | request                         | response                |
-      | method: POST                    | code: 200               |+
-      | path: /auth/login/email         |                         |
-      | payload:                        |                         |
-      |   email: work-<run>@example.com |                         |
-      |   password: first-password      |                         |
-      |   mode: session                 |                         |
-      | remember_session: own-session   |                         |
-      | as: <own-session>               | code: 204               |+
-      | method: POST                    |                         |
-      | path: /auth/reauthenticate      |                         |
-      | payload:                        |                         |
-      |   password: first-password      |                         |
-      | as: <own-session>               | code: 204               |+
-      | method: DELETE                  |                         |
-      | path: /users/me/emails/<gmail>  |                         |
-      | method: GET                     | code: 200               |+
-      | path: /users/<own>              | body:                   |
-      | query:                          |   data:                 |
-      |   fields:                       |     identities:         |
-      |     - identities.kind           |       - kind: mail-link |
-      |     - identities.email          |         email: <work>   |
+      | request                         | response                          |
+      | method: POST                    | code: 200                         |+
+      | path: /auth/login/email         |                                   |
+      | payload:                        |                                   |
+      |   email: work-<run>@example.com |                                   |
+      |   password: first-password      |                                   |
+      |   mode: session                 |                                   |
+      | remember_session: own-session   |                                   |
+      | as: <own-session>               | code: 204                         |+
+      | method: POST                    |                                   |
+      | path: /auth/reauthenticate      |                                   |
+      | payload:                        |                                   |
+      |   password: first-password      |                                   |
+      | as: <own-session>               | code: 204                         |+
+      | method: DELETE                  |                                   |
+      | path: /users/me/emails/<gmail>  |                                   |
+      | method: GET                     | code: 200                         |+
+      | path: /users/<own>              | body:                             |
+      | query:                          |   data:                           |
+      |   fields:                       |     identities:                   |
+      |     - identities.kind           |       - kind: mail-link           |
+      |     - identities.email          |         email: <work>             |
+      | method: POST                    | code: 401                         |+
+      | path: /auth/refresh             | body:                             |
+      | payload:                        |   errors:                         |
+      |   refresh_token: google-<run>   |     - message: >-                 |
+      |   mode: json                    |         Invalid user credentials. |
 
   Scenario: an added address is logged with who added it, and the ip (302 B)
     Given the rows of directus_users:

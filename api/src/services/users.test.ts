@@ -1962,7 +1962,11 @@ describe('Integration Tests', () => {
 					return ['8e2b4c10-5d3a-4f6e-9a7b-0000000000b0'];
 				});
 
-				await service.acceptInvite('invite-token', 'new-password');
+				await new UsersService({
+					knex: db,
+					schema,
+					accountability: { user: null, ip: '203.0.113.7' } as any,
+				}).acceptInvite('invite-token', 'new-password');
 
 				expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
 					{
@@ -1970,7 +1974,7 @@ describe('Integration Tests', () => {
 						schema,
 						requester: {
 							user: '8e2b4c10-5d3a-4f6e-9a7b-0000000000b0',
-							ip: null,
+							ip: '203.0.113.7',
 						},
 					},
 					'8e2b4c10-5d3a-4f6e-9a7b-0000000000b0',
@@ -3913,7 +3917,11 @@ describe('Integration Tests', () => {
 					return ['8e2b4c10-5d3a-4f6e-9a7b-000000000082'];
 				});
 
-				await service.resetPassword('reset-token', 'new-password');
+				await new UsersService({
+					knex: db,
+					schema,
+					accountability: { user: null, ip: '203.0.113.7' } as any,
+				}).resetPassword('reset-token', 'new-password');
 
 				expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([[
 					{
@@ -3921,7 +3929,7 @@ describe('Integration Tests', () => {
 						schema,
 						requester: {
 							user: '8e2b4c10-5d3a-4f6e-9a7b-000000000082',
-							ip: null,
+							ip: '203.0.113.7',
 						},
 					},
 					'8e2b4c10-5d3a-4f6e-9a7b-000000000082',
