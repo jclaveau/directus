@@ -29,9 +29,10 @@ Feature: A batch update of a system collection is checked as a single update is
       | path: /users/<tfa>      | body:                  |
       | query:                  |   data:                |
       |   fields: first_name    |     first_name: tfa    |
+    # The second one reads the stored secret: sent back unchanged, it is accepted
     And on postgres the requests ran these statements:
       | request | table          | select | insert | update | delete |
-      | 1       | directus_users | 1      | 0      | 0      | 0      |
+      | 1       | directus_users | 2      | 0      | 0      | 0      |
 
   Scenario: a batch giving two users one email is refused and writes nothing
     Given the rows of /users:
