@@ -27,6 +27,7 @@ export function applyFilter(
 	cases: Filter[],
 	permissions: Permission[],
 	generateAlias: AliasGenerator,
+	joinsReadableRows = false,
 ) {
 	const relations: Relation[] = schema.relations;
 	let hasJoins = false;
@@ -91,6 +92,9 @@ export function applyFilter(
 					rootQuery,
 					aliasMap,
 					generateAlias,
+					readPermissions: joinsReadableRows
+						? permissions
+						: undefined,
 				});
 
 				if (!hasJoins) {
@@ -191,6 +195,7 @@ export function applyFilter(
 									cases,
 									permissions,
 									generateAlias,
+									{ joinsReadableRows },
 								);
 							};
 

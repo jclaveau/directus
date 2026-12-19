@@ -1,7 +1,6 @@
 import type { Filter, Permission, SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
 import type { FieldNode, FunctionFieldNode, M2ONode } from '../../../types/ast.js';
-import { joinFilterWithCases } from '../lib/apply-query/join-filter-with-cases.js';
 import type { AliasMap } from '../../../utils/get-column-path.js';
 import { getColumn } from './get-column.js';
 import { parseFilterKey } from '../../../utils/parse-filter-key.js';
@@ -61,12 +60,8 @@ export function getColumnPreprocessor(
 		} else if (field?.type?.startsWith('geometry')) {
 			column = helpers.st.asText(table, field.field, rawColumnAlias);
 		} else if (fieldNode.type === 'functionField') {
-			// Include the field cases in the functionField query filter
 			column = getColumn(knex, table, fieldNode.name, rawColumnAlias, schema, {
-				query: {
-					...fieldNode.query,
-					filter: joinFilterWithCases(fieldNode.query.filter, fieldNode.cases),
-				},
+				query: fieldNode.query,
 				permissions,
 				cases: fieldNode.cases,
 				generateAlias,
