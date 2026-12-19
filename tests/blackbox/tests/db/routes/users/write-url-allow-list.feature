@@ -162,7 +162,7 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
       | request | table                | select | insert | update | delete |
       | 1       | directus_access      | 2      | 0      | 0      | 0      |
       | 1       | directus_auth_events | 0      | 1      | 0      | 0      |
-      | 1       | directus_settings    | 2      | 0      | 0      | 0      |
+      | 1       | directus_settings    | 3      | 0      | 0      | 0      |
       | 1       | directus_user_emails | 3      | 1      | 0      | 0      |
       | 1       | directus_users       | 1      | 1      | 0      | 0      |
       | 3       | directus_access      | 2      | 0      | 0      | 0      |
@@ -203,7 +203,7 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
       | request | table                | select | insert | update | delete |
       | 1       | directus_access      | 2      | 0      | 0      | 0      |
       | 1       | directus_auth_events | 0      | 1      | 0      | 0      |
-      | 1       | directus_settings    | 3      | 0      | 0      | 0      |
+      | 1       | directus_settings    | 4      | 0      | 0      | 0      |
       | 1       | directus_user_emails | 3      | 1      | 0      | 0      |
       | 1       | directus_users       | 1      | 1      | 0      | 0      |
 
