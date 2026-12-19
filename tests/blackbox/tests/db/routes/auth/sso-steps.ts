@@ -12,10 +12,12 @@ import {
 	defineStatementCountsStep,
 	warmUpAuditedInstance,
 } from '@common/query-audit-steps';
+import { bindTableRowsSteps, insertTableRows } from '@common/table-rows';
 import { USER } from '@common/variables';
 import { awaitDirectusConnection } from '@utils/await-connection';
 import { stopSpawnedInstance } from '@utils/stop-spawned-instance';
 import { spawn, type ChildProcess } from 'child_process';
+import { randomUUID } from 'crypto';
 import { freePortOfWorker } from '@utils/free-port-of-worker';
 import { load as loadYaml } from 'js-yaml';
 import { cloneDeep } from 'lodash-es';
@@ -116,8 +118,9 @@ const REGISTRATION_FIELDS = [
 
 /**
  * Binds a feature whose scenarios each hold `Then these requests get these
- * responses:`, against an instance of its own trusting the `mockoauth` (OAuth2)
- * and `mockopenid` (OpenID) providers this file starts. A row is a request to
+ * responses:`, after any `the rows of <table>:`, against an instance of its
+ * own trusting the `mockoauth` (OAuth2) and `mockopenid` (OpenID) providers
+ * this file starts. A row is a request to
  * that instance, or a `login: <provider>` walking the code flow with `profile`
  * as the provider's answer, and `code`, when given, as the code it hands back;
  * `registered_client` changes the client the provider knows for that login.
@@ -270,8 +273,16 @@ export function defineSsoFeature(
 
 		defineFeature(feature, (scenario) => {
 			for (const { title } of feature.scenarios) {
-				scenario(title, ({ then, and }) => {
+				scenario(title, ({ given, then, and }) => {
 					const receivedResponses: Response[] = [];
+
+					bindTableRowsSteps(given, feature, title, (tableName, tableRows) => {
+						return insertTableRows(
+							vendor,
+							tableName,
+							tableRows.map((tableRow) => withRowKeys(tableRow, ssoInstance)),
+						);
+					});
 
 					then(
 						'these requests get these responses:',
@@ -294,6 +305,21 @@ function withKeys(cell: string, ssoInstance: SsoInstance) {
 	return cell.replaceAll(/<([\w-]+)>/g, (_placeholder, name: string) => {
 		return ssoInstance.keysByName[name] ?? `<${name}>`;
 	});
+}
+
+// A `<name>` a Given's rows meet for the first time stands for a fresh uuid.
+function withRowKeys(
+	tableRow: Record<string, string>,
+	ssoInstance: SsoInstance,
+) {
+	return Object.fromEntries(Object.entries(tableRow).map(([column, cell]) => {
+		return [
+			column,
+			cell.replaceAll(/<([\w-]+)>/g, (_placeholder, name: string) => {
+				return ssoInstance.keysByName[name] ??= randomUUID();
+			}),
+		];
+	}));
 }
 
 function pathOf(location: string) {

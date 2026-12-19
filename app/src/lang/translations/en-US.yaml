@@ -1385,7 +1385,7 @@ directus_collection:
   directus_users: System users for the platform
   directus_user_emails: Email addresses of users
   directus_user_identities: Auth provider accounts users log in with
-  directus_auth_events: Email addresses registered, claimed or taken back between users
+  directus_auth_events: Email addresses added, claimed or removed, and by whom
   directus_webhooks: Configuration for event-based HTTP requests
   directus_translations: Custom translations
   directus_versions: Content Versions for items
@@ -1545,10 +1545,7 @@ fields:
     user: User
     address: Address
     primary: Primary
-    verified: Verified
     date_created: Date Created
-    date_verified: Date Verified
-    user_verified: Verified By
     identities: Proved By
   directus_user_identities:
     user: User
@@ -1556,12 +1553,15 @@ fields:
     value: Value
     email: Email
     date_created: Date Created
+    user_verified: Verified By
     scope: Scope
   directus_auth_events:
     event: Event
     address: Address
     from_user: From User
     to_user: To User
+    user_created: User Created
+    ip: IP Address
     date: Date
   directus_shares:
     name: Name

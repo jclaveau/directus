@@ -251,6 +251,9 @@ describe('createRouter', () => {
 		vi.mocked(fakeContext.auth.readLinkSessionUser)
 			.mockResolvedValueOnce('session-user');
 
+		vi.mocked(fakeContext.auth.createDefaultAccountability)
+			.mockReturnValueOnce({ user: null, ip: '203.0.113.7' } as any);
+
 		await ldapRouter.stack[0]!.route!.stack[1]!.handle(
 			httpRequest as any,
 			httpResponse as any,
@@ -264,7 +267,7 @@ describe('createRouter', () => {
 
 		expect(getIdentity).toHaveBeenCalledWith(
 			{ identifier: 'jdoe', password: 'pw' },
-			{ purpose: 'link', linkUserId: 'session-user' },
+			{ purpose: 'link', linkUserId: 'session-user', ip: '203.0.113.7' },
 		);
 
 		expect(httpResponse.locals).toEqual({

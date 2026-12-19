@@ -4914,6 +4914,7 @@ describe('ItemsService — system collections, uuid PKs, revisions, singletons',
 			expect(judgedGroups).toHaveBeenCalledWith(
 				[{ keys: [1], data: { name: 'preset' } }],
 				expect.anything(),
+				expect.objectContaining({ bypassEmitAction: expect.any(Function) }),
 			);
 
 			expect(processPayload).toHaveBeenCalledOnce();

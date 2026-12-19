@@ -55,7 +55,7 @@ test('refuses an identity of another account', async () => {
 		}));
 
 	expect(tracker.history.select).toMatchObject([{
-		sql: 'select "id" from "directus_user_identities"'
+		sql: 'select "id", "kind" from "directus_user_identities"'
 			+ ' where "id" = $1 and "user" = $2 limit $3',
 		bindings: ['identity-other', 'user-id-1', 1],
 	}]);
@@ -80,7 +80,10 @@ test('hands deleteMany the last identity to refuse (rule 14 A)', async () => {
 
 	// Its validateKeysToDelete refuses the last one, in the delete's transaction
 	expect(superDeleteMany.mock.calls).toStrictEqual([
-		[['6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c'], {}],
+		[
+			['6a0e2b1c-3d4f-4e5a-8b9c-0d1e2f3a4b5c'],
+			{ bypassEmitAction: expect.any(Function) },
+		],
 	]);
 
 	// No accountability: the owner's own delete writes no revision

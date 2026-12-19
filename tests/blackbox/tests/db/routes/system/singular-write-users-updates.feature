@@ -365,8 +365,8 @@ Feature: Users are updated by query, by themselves and in their sessions
       | query:                               |   data:                            |
       |   fields:                            |     emails:                        |
       |     - emails.address                 |       - address: >-                |
-      |     - emails.verified                |           own-<run>@example.com    |
-      |     - emails.primary                 |         verified: false            |
+      |     - emails.identities.kind         |           own-<run>@example.com    |
+      |     - emails.primary                 |         identities: []             |
       |                                      |         primary: true              |
       | method: POST                         | code: 401                          |+
       | path: /auth/login/email              | body:                              |
@@ -474,12 +474,14 @@ Feature: Users are updated by query, by themselves and in their sessions
       | query:                               |   data:                              |
       |   fields:                            |     emails:                          |
       |     - emails.address                 |       - address: >-                  |
-      |     - emails.verified                |           added-<run>@example.com    |
-      |     - emails.primary                 |         verified: true               |
-      |   deep:                              |         primary: false               |
-      |     emails:                          |       - address: >-                  |
-      |       _sort: address                 |           own-<run>@example.com      |
-      |                                      |         verified: true               |
+      |     - emails.identities.kind         |           added-<run>@example.com    |
+      |     - emails.primary                 |         identities:                  |
+      |   deep:                              |           - kind: mail-link          |
+      |     emails:                          |         primary: false               |
+      |       _sort: address                 |       - address: >-                  |
+      |                                      |           own-<run>@example.com      |
+      |                                      |         identities:                  |
+      |                                      |           - kind: mail-link          |
       |                                      |         primary: true                |
 
   Scenario: an address is flagged primary, then removed down to the last
@@ -488,10 +490,15 @@ Feature: Users are updated by query, by themselves and in their sessions
       | <own>   | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
       | <other> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id            | user    | address                 | primary | verified |
-      | <own-address> | <own>   | own-<run>@example.com   | true    | true     |
-      | <added>       | <own>   | added-<run>@example.com | false   | true     |
-      | <foreign>     | <other> | other-<run>@example.com | true    | true     |
+      | id            | user    | address                 | primary |
+      | <own-address> | <own>   | own-<run>@example.com   | true    |
+      | <added>       | <own>   | added-<run>@example.com | false   |
+      | <foreign>     | <other> | other-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id              | user    | kind      | value         | email         |
+      | <own-proof>     | <own>   | mail-link | <own-address> | <own-address> |
+      | <added-proof>   | <own>   | mail-link | <added>       | <added>       |
+      | <foreign-proof> | <other> | mail-link | <foreign>     | <foreign>     |
     Then these requests get these responses:
       | request                              | response                             |
       | method: POST                         | code: 200                            |+
@@ -607,9 +614,13 @@ Feature: Users are updated by query, by themselves and in their sessions
       | id    |
       | <own> |
     And the rows of directus_user_emails:
-      | id            | user  | address                 | primary | verified |
-      | <own-address> | <own> | own-<run>@example.com   | true    | true     |
-      | <added>       | <own> | added-<run>@example.com | false   | true     |
+      | id            | user  | address                 | primary |
+      | <own-address> | <own> | own-<run>@example.com   | true    |
+      | <added>       | <own> | added-<run>@example.com | false   |
+    And the rows of directus_user_identities:
+      | id            | user  | kind      | value         | email         |
+      | <own-proof>   | <own> | mail-link | <own-address> | <own-address> |
+      | <added-proof> | <own> | mail-link | <added>       | <added>       |
     Then these requests get these responses:
       | request               | response                  |
       | method: PATCH         | code: 200                 |+
@@ -923,7 +934,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     create_user_emails_item(data: {      |         flows write an address.    |
       |     user: "<member>",                    |                                    |
       |     address: "gql-<run>@example.com",    |                                    |
-      |     primary: false, verified: false })   |                                    |
+      |     primary: false })                    |                                    |
       |     { address } }                        |                                    |
       | as: <member-token>                       | code: 200                          |+
       | method: POST                             | body:                              |
@@ -970,11 +981,12 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   mode: session                      |           |
       | remember_session: own-session        |           |
     And the rows of directus_user_emails:
-      | id      | user  | address                 | primary | verified |
-      | <spare> | <own> | spare-<run>@example.com | false   | true     |
+      | id      | user  | address                 | primary |
+      | <spare> | <own> | spare-<run>@example.com | false   |
     And the rows of directus_user_identities:
-      | id    | user  | kind   | value         |
-      | <sso> | <own> | github | octocat-<run> |
+      | id            | user  | kind      | value         | email   |
+      | <sso>         | <own> | github    | octocat-<run> |         |
+      | <spare-proof> | <own> | mail-link | <spare>       | <spare> |
     Then these requests get these responses:
       | request                                  | response                         |
       | as: <own-session>                        | code: 403                        |+
@@ -992,7 +1004,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     create_user_emails_item(data: {      |                                  |
       |     user: { id: "<own>" },               |                                  |
       |     address: "added-<run>@example.com",  |                                  |
-      |     verified: true, primary: false })    |                                  |
+      |     primary: false })                    |                                  |
       |     { address } }                        |                                  |
       | as: <own-session>                        | code: 200                        |+
       | method: POST                             | body:                            |
@@ -1034,7 +1046,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     create_user_emails_item(data: {      |                                  |
       |     user: { id: "<own>" },               |                                  |
       |     address: "added-<run>@example.com",  |                                  |
-      |     verified: true, primary: false })    |                                  |
+      |     primary: false })                    |                                  |
       |     { address } }                        |                                  |
       | as: <own-session>                        | code: 200                        |+
       | method: POST                             | body:                            |
@@ -1063,7 +1075,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     delete_user_identities_item(         |                                  |
       |     id: "<sso>") { id } }                |                                  |
 
-  Scenario: a revision of an address or an identity is never reverted (80 C)
+  Scenario: a revision of a user, an address or an identity is never reverted (80 C, 249)
     Given these requests are sent:
       | request                                             | response  |
       | method: POST                                        | code: 200 |+
@@ -1089,6 +1101,13 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   filter[collection][_eq]: directus_user_identities |           |
       |   filter[parent][item][_eq]: <user>                 |           |
       | remember: identity-revision                         |           |
+      | method: GET                                         | code: 200 |+
+      | path: /revisions                                    |           |
+      | query:                                              |           |
+      |   fields: id                                        |           |
+      |   filter[collection][_eq]: directus_users           |           |
+      |   filter[item][_eq]: <user>                         |           |
+      | remember: user-revision                             |           |
     Then these requests get these responses:
       | request                                 | response                             |
       | method: POST                            | code: 400                            |+
@@ -1103,50 +1122,49 @@ Feature: Users are updated by query, by themselves and in their sessions
       |                                         |     - message: >-                    |
       |                                         |         Invalid payload. An identity |
       |                                         |         revision can't be reverted.  |
+      | method: POST                            | code: 400                            |+
+      | path: /utils/revert/<user-revision>     | body:                                |
+      |                                         |   errors:                            |
+      |                                         |     - message: >-                    |
+      |                                         |         Invalid payload. A user      |
+      |                                         |         revision can't be reverted.  |
 
-  Scenario: an unverified address holds no proof, a verified one gets stamped (92 C)
+  Scenario: the user page lists an identity by its address (252 B)
+    Then these requests get these responses:
+      | request                                 | response                    |
+      | method: GET                             | code: 200                   |+
+      | path: /fields/directus_users/identities | body:                       |
+      |                                         |   data:                     |
+      |                                         |     meta:                   |
+      |                                         |       options:              |
+      |                                         |         template: >-        |
+      |                                         |           {{kind}}:         |
+      |                                         |           {{email.address}} |
+
+  Scenario: an address takes neither who verified it nor when (246 A)
     Given the rows of directus_users:
       | id     |
       | <user> |
     And the rows of directus_user_emails:
-      | id      | user   | address                 | primary | verified |
-      | <first> | <user> | first-<run>@example.com | true    | true     |
+      | id      | user   | address                 | primary |
+      | <first> | <user> | first-<run>@example.com | true    |
     Then these requests get these responses:
-      | request                                  | response                          |
-      | method: PATCH                            | code: 400                         |+
-      | path: /users/<user>                      | body:                             |
-      | payload:                                 |   errors:                         |
-      |   emails:                                |     - message: >-                 |
-      |     create:                              |         Invalid payload. An       |
-      |       - address: dated-<run>@example.com |         unverified address holds  |
-      |         date_verified: >-                |         no "date_verified".       |
-      |           2026-01-01T00:00:00.000Z       |                                   |
-      | method: PATCH                            | code: 400                         |+
-      | path: /users/<user>                      | body:                             |
-      | payload:                                 |   errors:                         |
-      |   emails:                                |     - message: >-                 |
-      |     create:                              |         Invalid payload. An       |
-      |       - address: sign-<run>@example.com  |         unverified address holds  |
-      |         verified: false                  |         no "user_verified".       |
-      |         user_verified: <user>            |                                   |
-      | method: PATCH                            | code: 200                         |+
-      | path: /users/<user>                      |                                   |
-      | payload:                                 |                                   |
-      |   emails:                                |                                   |
-      |     create:                              |                                   |
-      |       - address: stamp-<run>@example.com |                                   |
-      |         verified: true                   |                                   |
-      | method: GET                              | code: 200                         |+
-      | path: /users/<user>                      | body:                             |
-      | query:                                   |   data:                           |
-      |   fields: emails.address                 |     emails:                       |
-      |   deep:                                  |       - address: >-               |
-      |     emails:                              |           stamp-<run>@example.com |
-      |       _filter:                           |                                   |
-      |         date_verified:                   |                                   |
-      |           _nnull: true                   |                                   |
-      |         user_verified:                   |                                   |
-      |           _eq: $CURRENT_USER             |                                   |
+      | request                                 | response                              |
+      | method: PATCH                           | code: 400                             |+
+      | path: /users/<user>                     | body:                                 |
+      | payload:                                |   errors:                             |
+      |   emails:                               |     - message: >-                     |
+      |     create:                             |         Invalid payload. An identity  |
+      |       - address: date-<run>@example.com |         verifies an address: send its |
+      |         date_verified: >-               |         "mail-link" identity instead. |
+      |           2026-01-01T00:00:00.000Z      |                                       |
+      | method: PATCH                           | code: 400                             |+
+      | path: /users/<user>                     | body:                                 |
+      | payload:                                |   errors:                             |
+      |   emails:                               |     - message: >-                     |
+      |     create:                             |         Invalid payload. An identity  |
+      |       - address: sign-<run>@example.com |         verifies an address: send its |
+      |         user_verified: <user>           |         "mail-link" identity instead. |
 
   Scenario: an unverified address is flagged primary only as the oldest of none verified
     Given the rows of directus_users:
@@ -1154,11 +1172,14 @@ Feature: Users are updated by query, by themselves and in their sessions
       | <holder>   |
       | <newcomer> |
     And the rows of directus_user_emails:
-      | id     | user       | address                | primary | verified | date_created |
-      | <kept> | <holder>   | kept-<run>@example.com | true    | true     | 2026-01-01   |
-      | <pend> | <holder>   | pend-<run>@example.com | false   | false    | 2026-01-02   |
-      | <old>  | <newcomer> | old-<run>@example.com  | false   | false    | 2026-01-01   |
-      | <new>  | <newcomer> | new-<run>@example.com  | true    | false    | 2026-01-02   |
+      | id     | user       | address                | primary | date_created |
+      | <kept> | <holder>   | kept-<run>@example.com | true    | 2026-01-01   |
+      | <pend> | <holder>   | pend-<run>@example.com | false   | 2026-01-02   |
+      | <old>  | <newcomer> | old-<run>@example.com  | false   | 2026-01-01   |
+      | <new>  | <newcomer> | new-<run>@example.com  | true    | 2026-01-02   |
+    And the rows of directus_user_identities:
+      | id           | user     | kind      | value  | email  |
+      | <kept-proof> | <holder> | mail-link | <kept> | <kept> |
     Then these requests get these responses:
       | request                 | response                             |
       | method: PATCH           | code: 400                            |+
@@ -1247,8 +1268,11 @@ Feature: Users are updated by query, by themselves and in their sessions
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id            | user  | address               | primary | verified |
-      | <own-address> | <own> | own-<run>@example.com | true    | true     |
+      | id            | user  | address               | primary |
+      | <own-address> | <own> | own-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id          | user  | kind      | value         | email         |
+      | <own-proof> | <own> | mail-link | <own-address> | <own-address> |
     Then these requests get these responses:
       | request                                        | response  |
       | method: POST                                   | code: 200 |+
@@ -1285,8 +1309,11 @@ Feature: Users are updated by query, by themselves and in their sessions
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id            | user  | address               | primary | verified |
-      | <own-address> | <own> | own-<run>@example.com | true    | true     |
+      | id            | user  | address               | primary |
+      | <own-address> | <own> | own-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id          | user  | kind      | value         | email         |
+      | <own-proof> | <own> | mail-link | <own-address> | <own-address> |
     Then these requests get these responses:
       | request                        | response                          |
       | method: POST                   | code: 200                         |+

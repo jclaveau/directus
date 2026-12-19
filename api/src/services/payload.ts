@@ -23,6 +23,7 @@ import Joi from 'joi';
 import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
 import { parse as wktToGeoJSON } from 'wellknown';
+import { IDENTITIES_COLLECTION } from '../auth/utils/user-identities.js';
 import type { Helpers } from '../database/helpers/index.js';
 import { getHelpers } from '../database/helpers/index.js';
 import getDatabase from '../database/index.js';
@@ -37,7 +38,9 @@ import {
 	isObject,
 	isPlainObject,
 	pick,
+	sortBy,
 } from '../utils/lodash-es-used.js';
+import { MASKED_SECRET } from '../utils/masked-secrets.js';
 import { primaryKeyNameOf } from '../utils/primary-key-name.js';
 import { resolveMutationBatching } from '../utils/resolve-mutation-batching.js';
 import { validateKeys } from '../utils/validate-keys.js';
@@ -136,7 +139,12 @@ export class PayloadService {
 			return value;
 		},
 		async conceal({ action, value }) {
-			if (action === 'read') return value ? '**********' : null;
+			if (action === 'read') {
+				return value
+					? MASKED_SECRET
+					: null;
+			}
+
 			return value;
 		},
 		async 'user-created'({ action, value, accountability }) {
@@ -1038,9 +1046,13 @@ export class PayloadService {
 			createdParentKeys,
 		};
 
-		const relations = this.schema.relations.filter((relation) => {
-			return relation.related_collection === this.collection;
-		});
+		// An identity names its address, which is written first (247 C)
+		const relations = sortBy(
+			this.schema.relations.filter((relation) => {
+				return relation.related_collection === this.collection;
+			}),
+			({ collection }) => collection === IDENTITIES_COLLECTION,
+		);
 
 		const nestedUpdateSchema = Joi.object({
 			create: Joi.array().items(Joi.object().unknown()),

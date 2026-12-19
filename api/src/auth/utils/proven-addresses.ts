@@ -1,10 +1,15 @@
-import type { SchemaOverview } from '@directus/types';
+import type { MutationOptions, SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
 import { useLogger } from '../../logger/index.js';
-import { recordAuthEvents } from '../../services/auth-events.js';
+import {
+	type AuthEventRequester,
+	recordAuthEvents,
+} from '../../services/auth-events.js';
 import { ItemsService } from '../../services/items.js';
 import { MailService } from '../../services/mail/index.js';
 import {
+	type MailLanguage,
+	pickNotificationLanguage,
 	readSavedMailLanguage,
 	readTemplateLanguage,
 } from '../../services/mail/language.js';
@@ -22,46 +27,78 @@ import { toProviderLabel } from './provider-labels.js';
 import {
 	EMAILS_COLLECTION,
 	fetchEmailByAddress,
+	selectAddressProofs,
 	type StoredUserEmail,
 } from './user-emails.js';
-import { fetchIdentityByKindValue } from './user-identities.js';
+import {
+	fetchIdentityByKindValue,
+	IDENTITIES_COLLECTION,
+	MAIL_LINK_IDENTITY_KIND,
+} from './user-identities.js';
 
 type AddressContext = {
 	knex: Knex;
 	schema: SchemaOverview;
+	/** 305 A: holds the action hooks until the transaction of `knex` commits */
+	bypassEmitAction?: MutationOptions['bypassEmitAction'];
 };
 
+type AddressWriteContext = AddressContext & { requester: AuthEventRequester };
+
 /**
- * An address its provider or its mailbox proved, written verified on the
- * account. Returns the id of its row.
+ * An address its provider or its mailbox proved, added to the account. A
+ * mailed link writes the mail-link identity proving it, once (180.1 A); an
+ * SSO proof leaves its identity, pointing at the address, to the caller.
+ * Returns the id of the address row.
  *
  * @throws AddressOnOtherAccountError when another account holds it
  */
 export async function writeProvenAddress(
-	context: AddressContext,
+	context: AddressWriteContext,
 	userId: string,
 	address: string,
+	proofIdentityKind: string,
 ): Promise<string> {
+	const { bypassEmitAction } = context;
 	const addressRow = await fetchEmailByAddress(context.knex, address);
 
-	if (addressRow === undefined) {
-		return await systemEmailsService(context).createOne({
-			user: userId,
-			address,
-			verified: true,
-		}) as string;
-	}
-
-	if (addressRow.user !== userId) {
+	if (addressRow !== undefined && addressRow.user !== userId) {
 		throw await createHeldAddressError(context, addressRow);
 	}
 
-	if (!addressRow.verified) {
-		await systemEmailsService(context)
-			.updateOne(addressRow.id, { verified: true });
+	const addressId = addressRow?.id ?? await systemEmailsService(context)
+		.createOne({ user: userId, address }, { bypassEmitAction }) as string;
+
+	if (proofIdentityKind !== MAIL_LINK_IDENTITY_KIND) {
+		return addressId;
 	}
 
-	return addressRow.id;
+	// 180.1 A: a second click at once reads the identity the first one wrote.
+	// TODO(#610): SQLite ignores FOR UPDATE, the second click then fails
+	if (addressRow !== undefined) {
+		await context.knex
+			.select('id')
+			.from(EMAILS_COLLECTION)
+			.where('id', addressId)
+			.forUpdate();
+	}
+
+	const knownMailLinkIdentity = addressRow === undefined
+		? undefined
+		: await fetchIdentityByKindValue(context.knex, proofIdentityKind, addressId);
+
+	// A proof of another row is refused by the unique (kind, value)
+	if (knownMailLinkIdentity?.email !== addressId) {
+		await systemIdentitiesService(context).createOne({
+			user: userId,
+			kind: MAIL_LINK_IDENTITY_KIND,
+			// 244 C: the address itself would be found by a search of the identities
+			value: addressId,
+			email: addressId,
+		}, { bypassEmitAction });
+	}
+
+	return addressId;
 }
 
 /** 180.1 A: another account proved the address first, nothing to offer */
@@ -80,7 +117,7 @@ export async function createHeldAddressError(
  * the claim, then offers to log in to that account, or to take the address.
  */
 export async function recordClaimAndCreateHeldAddressError(
-	context: AddressContext,
+	context: AddressWriteContext,
 	addressRow: StoredUserEmail,
 	proofOptions: Omit<AddressProof, 'address' | 'providers'>,
 ): Promise<Error> {
@@ -117,20 +154,28 @@ export async function releaseAddress(
 	trxContext: AddressContext,
 	addressRow: StoredUserEmail,
 ): Promise<void> {
+	const { bypassEmitAction } = trxContext;
+
+	// 301 A: the identities pointing at the address leave with it
+	await systemIdentitiesService(trxContext).deleteByQuery(
+		{ filter: { email: { _eq: addressRow.id } }, limit: -1 },
+		{ bypassLimits: true, bypassEmitAction },
+	);
+
 	// Past UserEmailsService, which keeps an account's last and primary address
 	await new ItemsService(EMAILS_COLLECTION, {
 		knex: trxContext.knex,
 		schema: trxContext.schema,
 		accountability: null,
-	}).deleteOne(addressRow.id);
+	}).deleteOne(addressRow.id, { bypassEmitAction });
 
 	if (addressRow.primary) {
 		const nextRow: { id: string } | undefined = await trxContext.knex
 			.select('id')
 			.from(EMAILS_COLLECTION)
 			.where('user', addressRow.user)
+			.orderByRaw('EXISTS ? desc', [selectAddressProofs(trxContext.knex)])
 			.orderBy([
-				{ column: 'verified', order: 'desc' },
 				{ column: 'date_created', order: 'asc' },
 				{ column: 'id', order: 'asc' },
 			])
@@ -138,7 +183,7 @@ export async function releaseAddress(
 
 		if (nextRow !== undefined) {
 			await systemEmailsService(trxContext)
-				.updateOne(nextRow.id, { primary: true });
+				.updateOne(nextRow.id, { primary: true }, { bypassEmitAction });
 		}
 	}
 
@@ -151,12 +196,180 @@ export async function releaseAddress(
 		subject: `${addressRow.address} left your account`,
 		message: `The owner of ${addressRow.address} proved it is theirs: it moved`
 			+ ' to their account. Yours keeps everything else.',
-	});
+	}, { bypassEmitAction });
+}
+
+/** An address a delete takes proofs from, and every identity it removes */
+export type RemovedAddressProof = {
+	identityIds: string[];
+	addressId: string;
+	kind: string;
+	isRemovedByOwner: boolean;
+};
+
+/**
+ * 238.1 A: a removed login takes the primary address's last proof. The oldest
+ * other proved address takes the primary, if any, and the account is told.
+ * Runs in the delete's transaction, before the rows go, so the removed logins
+ * prove nothing.
+ */
+export async function flagProvedAddressPrimary(
+	trxContext: AddressContext,
+	removedProof: RemovedAddressProof,
+): Promise<void> {
+	const { bypassEmitAction } = trxContext;
+
+	const leftAddressRow: Pick<StoredUserEmail, 'user' | 'address' | 'primary'>
+		| undefined = await trxContext.knex
+		.select('user', 'address', 'primary')
+		.from(EMAILS_COLLECTION)
+		.where('id', removedProof.addressId)
+		.first();
+
+	if (!leftAddressRow?.primary) {
+		return;
+	}
+
+	const keptProofRow: { id: string } | undefined = await trxContext.knex
+		.select('id')
+		.from(IDENTITIES_COLLECTION)
+		.where('email', removedProof.addressId)
+		.whereNotIn('id', removedProof.identityIds)
+		.first();
+
+	if (keptProofRow !== undefined) {
+		return;
+	}
+
+	const nextRow: { id: string; address: string } | undefined = await trxContext
+		.knex
+		.select('id', 'address')
+		.from(EMAILS_COLLECTION)
+		.where('user', leftAddressRow.user)
+		.whereExists(
+			selectAddressProofs(trxContext.knex)
+				.whereNotIn(`${IDENTITIES_COLLECTION}.id`, removedProof.identityIds),
+		)
+		.orderBy([
+			{ column: 'date_created', order: 'asc' },
+			{ column: 'id', order: 'asc' },
+		])
+		.first();
+
+	if (nextRow !== undefined) {
+		await systemEmailsService(trxContext)
+			.updateOne(nextRow.id, { primary: true }, { bypassEmitAction });
+	}
+
+	const userRow: { language: string | null } | undefined = await trxContext
+		.knex
+		.select('language')
+		.from('directus_users')
+		.where('id', leftAddressRow.user)
+		.first();
+
+	await new NotificationsService({
+		knex: trxContext.knex,
+		schema: trxContext.schema,
+		accountability: null,
+	}).createOne({
+		recipient: leftAddressRow.user,
+		...describeUnprovenPrimary(
+			pickNotificationLanguage(userRow?.language),
+			removedProof.kind,
+			removedProof.isRemovedByOwner,
+			leftAddressRow.address,
+			nextRow?.address,
+		),
+	}, { bypassEmitAction });
+}
+
+function describeUnprovenPrimary(
+	notificationLanguage: MailLanguage,
+	removedKind: string,
+	isRemovedByOwner: boolean,
+	leftAddress: string,
+	nextAddress: string | undefined,
+): { subject: string; message: string } {
+	if (notificationLanguage === 'fr') {
+		const removerText = isRemovedByOwner
+			? 'Vous avez retiré'
+			: 'Un administrateur a retiré';
+
+		// 242 A: a mail-link proof is a clicked link, no login
+		const removalText = removedKind === MAIL_LINK_IDENTITY_KIND
+			? `${removerText} la vérification de ${leftAddress}.`
+			: `${removerText} ${toProviderLabel(removedKind)}, la dernière`
+				+ ` connexion qui vérifiait ${leftAddress}.`;
+
+		return nextAddress === undefined
+			? {
+				subject: `${leftAddress} n'est plus vérifiée`,
+				message: `${removalText} Votre e-mail de contact ne reçoit plus de`
+					+ ' mail tant que vous ne vérifiez pas une de vos adresses.',
+			}
+			: {
+				subject: `Votre e-mail de contact est désormais ${nextAddress}`,
+				message: `${removalText} Votre e-mail de contact devient`
+					+ ` ${nextAddress}.`,
+			};
+	}
+
+	const removerText = isRemovedByOwner
+		? 'You removed'
+		: 'An administrator removed';
+
+	// 242 A: a mail-link proof is a clicked link, no login
+	const removalText = removedKind === MAIL_LINK_IDENTITY_KIND
+		? `${removerText} the verification of ${leftAddress}.`
+		: `${removerText} ${toProviderLabel(removedKind)}, the last login that`
+			+ ` verified ${leftAddress}.`;
+
+	return nextAddress === undefined
+		? {
+			subject: `${leftAddress} is no longer verified`,
+			message: `${removalText} Your contact email gets no mail until you`
+				+ ' verify one of your addresses.',
+		}
+		: {
+			subject: `Your contact email is now ${nextAddress}`,
+			message: `${removalText} Your contact email now becomes`
+				+ ` ${nextAddress}.`,
+		};
+}
+
+/**
+ * 239.1 A: the address an identity renamed takes the primary flag from the
+ * one it left, the provider vouching for the left one no more.
+ */
+export async function flagRenamedAddressPrimary(
+	context: AddressContext,
+	leftAddressId: string,
+	renamedAddressId: string,
+): Promise<void> {
+	const leftAddressRow: Pick<StoredUserEmail, 'primary'> | undefined
+		= await context.knex
+			.select('primary')
+			.from(EMAILS_COLLECTION)
+			.where('id', leftAddressId)
+			.first();
+
+	if (!leftAddressRow?.primary) {
+		return;
+	}
+
+	await systemEmailsService(context)
+		.updateOne(
+			renamedAddressId,
+			{ primary: true },
+			{ bypassEmitAction: context.bypassEmitAction },
+		);
 }
 
 /**
  * The identity an address proof carries joins the account, pointing at the
- * address it proved. One the account holds already only points at it.
+ * address it proved. One the account holds already only points at it, and
+ * hands it the primary of the address it leaves (239.1 A).
  */
 export async function joinProofIdentity(
 	trxContext: AddressContext,
@@ -165,6 +378,7 @@ export async function joinProofIdentity(
 	addressId: string,
 ): Promise<void> {
 	const { kind, value } = proofIdentity;
+	const { bypassEmitAction } = trxContext;
 
 	const knownIdentity = await fetchIdentityByKindValue(
 		trxContext.knex,
@@ -174,14 +388,26 @@ export async function joinProofIdentity(
 
 	if (knownIdentity?.user === userId) {
 		await systemIdentitiesService(trxContext)
-			.updateOne(knownIdentity.id, { email: addressId });
+			.updateOne(knownIdentity.id, { email: addressId }, { bypassEmitAction });
+
+		if (typeof knownIdentity.email === 'string'
+			&& knownIdentity.email !== addressId) {
+			await flagRenamedAddressPrimary(
+				trxContext,
+				knownIdentity.email,
+				addressId,
+			);
+		}
 
 		return;
 	}
 
 	// Another account's identity is refused by the unique (kind, value)
 	await systemIdentitiesService(trxContext)
-		.createOne({ user: userId, kind, value, email: addressId });
+		.createOne(
+			{ user: userId, kind, value, email: addressId },
+			{ bypassEmitAction },
+		);
 }
 
 /**
@@ -196,7 +422,8 @@ export async function mailLinkedIdentity(
 	const otherRows: { address: string }[] = await context.knex
 		.select('address')
 		.from(EMAILS_COLLECTION)
-		.where({ user: userId, verified: true })
+		.where('user', userId)
+		.whereExists(selectAddressProofs(context.knex))
 		.whereRaw('LOWER(??) <> LOWER(?)', ['address', linkedIdentity.address]);
 
 	if (otherRows.length === 0) {

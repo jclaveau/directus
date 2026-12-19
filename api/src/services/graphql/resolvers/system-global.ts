@@ -537,7 +537,7 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 					verification_url: args.verification_url,
 					first_name: args.first_name,
 					last_name: args.last_name,
-				});
+				}, ip);
 
 				return true;
 			},

@@ -4,7 +4,7 @@ import { findPrimaryEmail } from './find-primary-email.js';
 
 /**
  * A user's `primary_identifier`: its `primary_email`, else `<kind>:<value>` of
- * its oldest identity, else null when that identity or its value is unread
+ * its oldest login identity, else null when that one or its value is unread
  */
 export function findPrimaryIdentifier(
 	emails: (string | Partial<UserEmail> | null)[],

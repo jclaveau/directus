@@ -71,8 +71,8 @@ Feature: A user is invited, re-invited and accepts the invitation
       | id          | role           | status  |
       | <accepting> | <invitee-role> | invited |
     And the rows of directus_user_emails:
-      | id         | user        | address                     | verified |
-      | <address>  | <accepting> | accepting-<run>@example.com | false    |
+      | id        | user        | address                     |
+      | <address> | <accepting> | accepting-<run>@example.com |
     Then these requests get these responses:
       | request                                | response                     |
       | method: POST                           | code: 204                    |+
@@ -88,8 +88,8 @@ Feature: A user is invited, re-invited and accepts the invitation
       |   fields:                              |     - status: active         |
       |     - status                           |       password: '**********' |
       |     - password                         |       emails:                |
-      |     - emails.verified                  |       - verified: true       |
-      |   filter[emails][address][_eq]: >-     |                              |
+      |     - emails.identities.kind           |       - identities:          |
+      |   filter[emails][address][_eq]: >-     |         - kind: mail-link    |
       |     accepting-<run>@example.com        |                              |
       | method: POST                           | code: 200                    |+
       | path: /auth/login/email                |                              |
@@ -97,18 +97,19 @@ Feature: A user is invited, re-invited and accepts the invitation
       |   email: accepting-<run>@example.com   |                              |
       |   password: accepted-password          |                              |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_sessions    | 0      | 0      | 0      | 1      |
-      | 1       | directus_settings    | 1      | 0      | 0      | 0      |
-      | 1       | directus_user_emails | 1      | 0      | 1      | 0      |
-      | 1       | directus_users       | 2      | 0      | 1      | 0      |
-      | 3       | directus_access      | 2      | 0      | 0      | 0      |
-      | 3       | directus_activity    | 0      | 1      | 0      | 0      |
-      | 3       | directus_roles       | 1      | 0      | 0      | 0      |
-      | 3       | directus_sessions    | 0      | 1      | 0      | 1      |
-      | 3       | directus_settings    | 1      | 0      | 0      | 0      |
-      | 3       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 3       | directus_users       | 2      | 0      | 1      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_sessions        | 0      | 0      | 0      | 1      |
+      | 1       | directus_settings        | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_emails     | 3      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 2      | 1      | 0      | 0      |
+      | 1       | directus_users           | 2      | 0      | 1      | 0      |
+      | 3       | directus_access          | 2      | 0      | 0      | 0      |
+      | 3       | directus_activity        | 0      | 1      | 0      | 0      |
+      | 3       | directus_roles           | 1      | 0      | 0      | 0      |
+      | 3       | directus_sessions        | 0      | 1      | 0      | 1      |
+      | 3       | directus_settings        | 1      | 0      | 0      | 0      |
+      | 3       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 3       | directus_users           | 2      | 0      | 1      | 0      |
 
   Scenario: an invitation token is refused for another scope or a user not invited
     Given the rows of directus_users:
@@ -140,10 +141,11 @@ Feature: A user is invited, re-invited and accepts the invitation
       |   filter[emails][address][_eq]: >-  |       password: null                    |
       |     active-<run>@example.com        |                                         |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_users       | 1      | 0      | 0      | 0      |
-      | 2       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 2       | directus_users       | 2      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_users           | 1      | 0      | 0      | 0      |
+      | 2       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 2       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 2       | directus_users           | 2      | 0      | 0      | 0      |
 
   Scenario: an invitation to a URL off the allow list creates no user
     Given the rows of directus_roles:
@@ -198,11 +200,13 @@ Feature: A user is invited, re-invited and accepts the invitation
       |   invite_url: >-                  |         "https://elsewhere.test/accept" |
       |     https://elsewhere.test/accept |         can't be used to invite users.  |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 2      | 0      | 0      | 0      |
-      | 2       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 2       | directus_users       | 2      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 2      | 0      | 0      | 0      |
+      | 2       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 2       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 2       | directus_users           | 2      | 0      | 0      | 0      |
 
   Scenario: graphql invites a user into the one role it names
     Given the rows of directus_roles:
@@ -254,9 +258,10 @@ Feature: A user is invited, re-invited and accepts the invitation
       |   filter[emails][address][_eq]: >- |       role: <same-role> |
       |     same-<run>@example.com         |                         |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 2      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 2      | 0      | 0      | 0      |
 
   Scenario: a non-admin's invite is written under the inviter's name (88 A')
     Given these requests are sent:

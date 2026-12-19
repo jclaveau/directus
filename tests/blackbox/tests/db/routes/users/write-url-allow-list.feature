@@ -79,11 +79,13 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
       |   filter[emails][address][_eq]: >- |       role: <same-role> |
       |     again-<run>@example.com        |                         |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 2      | 0      | 0      | 0      |
-      | 2       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 2       | directus_users       | 2      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 2      | 0      | 0      | 0      |
+      | 2       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 2       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 2       | directus_users           | 2      | 0      | 0      | 0      |
 
   Scenario: an invitation of an active user leaves the user as they were
     Given these requests are sent:
@@ -119,9 +121,10 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
       |   filter[emails][address][_eq]: >- |       role: <kept-role> |
       |     active-<run>@example.com       |                         |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 2      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 2      | 0      | 0      | 0      |
 
   Scenario: a registration needing no verification makes an active user
     Given these requests are sent:
@@ -205,15 +208,15 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
       | 1       | directus_users       | 1      | 1      | 0      | 0      |
 
   Scenario: a reset requested to an allowed URL is accepted
-    Given these requests are sent:
-      | request                                    | response  |
-      | method: POST                               | code: 200 |+
-      | path: /users                               |           |
-      | payload:                                   |           |
-      |   password: user-password                  |           |
-      |   emails:                                  |           |
-      |     - address: resetting-<run>@example.com |           |
-      |       verified: true                       |           |
+    Given the rows of directus_users:
+      | id     | password                                                              |
+      | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id        | user   | address                     | primary |
+      | <address> | <user> | resetting-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id      | user   | kind      | value     | email     |
+      | <proof> | <user> | mail-link | <address> | <address> |
     Then these requests get these responses:
       | request                              | response  |
       | method: POST                         | code: 204 |+
@@ -223,7 +226,8 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
       |   reset_url: >-                      |           |
       |     https://allowed.test/reset       |           |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_settings    | 1      | 0      | 0      | 0      |
-      | 1       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 2      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_settings        | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 2      | 0      | 0      | 0      |

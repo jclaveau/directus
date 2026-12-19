@@ -60,6 +60,16 @@ vi.mock('../../address-proofs.js', () => {
 	};
 });
 
+const registerUser = vi.fn();
+
+vi.mock('../../users.js', () => {
+	return {
+		UsersService: vi.fn(function () {
+			return { registerUser };
+		}),
+	};
+});
+
 const consumeBudget = vi.fn();
 
 vi.mock('../../../middleware/rate-limiter-registration.js', () => {
@@ -153,6 +163,39 @@ test('auth_logout in session mode ends the session of its cookie', async () => {
 	expect(clearCookie.mock.calls).toEqual([
 		['directus_session_token', SESSION_COOKIE_OPTIONS],
 	]);
+});
+
+test('users_register registers with the ip of the request (302 B)', async () => {
+	const schemaComposer = new SchemaComposer();
+
+	// as any: the stubs carry only what the resolvers read
+	globalResolvers({
+		accountability: { user: 'u-1' },
+		schema: { collections: {}, relations: [] },
+	} as any, schemaComposer as any);
+
+	// as any: the resolve info is not read
+	const resolved = await schemaComposer.Mutation.getFieldConfig(
+		'users_register',
+	).resolve!(
+		undefined,
+		{ email: 'ada@example.com', password: 'pass-1' },
+		{ req: { ip: '203.0.113.7' } },
+		{} as any,
+	);
+
+	expect(resolved).toBe(true);
+
+	expect(registerUser.mock.calls).toStrictEqual([[
+		{
+			email: 'ada@example.com',
+			password: 'pass-1',
+			verification_url: undefined,
+			first_name: undefined,
+			last_name: undefined,
+		},
+		'203.0.113.7',
+	]]);
 });
 
 test('users_register_verify takes the password (185 A)', async () => {

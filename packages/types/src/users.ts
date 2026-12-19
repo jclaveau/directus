@@ -19,25 +19,22 @@ export type UserEmail = {
 	address: string;
 	/** The address the account is shown and mailed by; none flagged, the oldest */
 	primary: boolean;
-	verified: boolean;
 	date_created: string;
-	/** When the address was verified; null while unverified */
-	date_verified: string | null;
-	/** Who verified it; null for the api's flows or a deleted user */
-	user_verified: string | null;
-	/** The SSO identities whose provider proved the address */
+	/** The identities proving the address: verified while it holds one */
 	identities?: (string | UserIdentity)[];
 };
 
 export type UserIdentity = {
 	id: string;
 	user: string | User;
-	/** The name of the SSO provider that vouches for `value` */
+	/** The SSO provider that vouches for `value`, or `mail-link` */
 	kind: string;
 	value: string;
 	date_created: string;
-	/** The address its provider proved, null when it proved none */
+	/** The address it proved, null when it proved none */
 	email: string | UserEmail | null;
+	/** Who verified a `mail-link` an admin wrote; null for the api's flows */
+	user_verified: string | User | null;
 	auth_data: Record<string, any> | null;
 	user_info: Record<string, unknown> | null;
 	scope: string | null;

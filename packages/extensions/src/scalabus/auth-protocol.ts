@@ -26,6 +26,8 @@ export interface UserIdentity {
 	date_created: string | Date;
 	/** The `directus_user_emails` row its provider proved, null for none */
 	email: string | null;
+	/** Who verified a `mail-link` an admin wrote; null for the api's flows */
+	user_verified: string | null;
 	auth_data: string | Record<string, unknown> | null;
 	user_info: string | Record<string, unknown> | null;
 	scope: string | null;
@@ -57,6 +59,8 @@ export interface IdentityLookupOptions {
 	 * the session it started in
 	 */
 	linkUserId: string | null;
+	/** Where the request comes from, kept with the auth events it writes */
+	ip?: string | null;
 }
 
 /** What core's `AuthProtocol` gives the protocols extending it */

@@ -8,12 +8,17 @@ import {
 	RecordNotUniqueError,
 	UserSuspendedError,
 } from '@directus/errors';
-import type { SchemaOverview } from '@directus/types';
+import type {
+	ActionEventParams,
+	MutationOptions,
+	SchemaOverview,
+} from '@directus/types';
 import { validatePayload } from '@directus/utils';
 import type { Knex } from 'knex';
 import emitter from '../../emitter.js';
 import { useLogger } from '../../logger/index.js';
 import { recordAuthEvents } from '../../services/auth-events.js';
+import { emitActionEvents } from '../../services/items.js';
 import { SettingsService } from '../../services/settings.js';
 import { systemIdentitiesService } from '../../services/user-identities.js';
 import {
@@ -23,7 +28,9 @@ import {
 } from '../../services/users.js';
 import type { IdentityLookupOptions, UserIdentity } from '../../types/index.js';
 import { omit } from '../../utils/lodash-es-used.js';
-import { transaction } from '../../utils/transaction.js';
+import {
+	transactionHoldingActions,
+} from '../../utils/transaction-holding-actions.js';
 import {
 	fetchIdentityByKindValue,
 	fetchIdentityById,
@@ -36,11 +43,12 @@ import {
 import {
 	recordClaimAndCreateHeldAddressError,
 	createHeldAddressError,
+	flagRenamedAddressPrimary,
 	mailLinkedIdentity,
 	writeProvenAddress,
 } from './proven-addresses.js';
 import { readReauthenticationTtl } from './reauthentication.js';
-import { fetchEmailByAddress } from './user-emails.js';
+import { fetchEmailByAddress, isAddressProven } from './user-emails.js';
 import { isEmailVouched } from './verified-email.js';
 
 /**
@@ -99,17 +107,32 @@ export type SsoProfile = {
 type SsoContext = {
 	knex: Knex;
 	schema: SchemaOverview;
+	ip?: string | null;
+	/** 305 A: holds the action hooks until the transaction of `knex` commits */
+	bypassEmitAction?: MutationOptions['bypassEmitAction'];
 };
+
+/** 302 B: who the auth events of a login name, no user before it found one */
+function toEventContext(context: SsoContext, userId: string | null) {
+	return {
+		knex: context.knex,
+		schema: context.schema,
+		requester: { user: userId, ip: context.ip ?? null },
+		bypassEmitAction: context.bypassEmitAction,
+	};
+}
 
 /**
  * The identity a provider sent, found, linked or registered as the flow's
  * purpose asks.
  */
 export async function resolveSsoIdentity(
-	context: SsoContext,
+	protocolContext: SsoContext,
 	ssoProfile: SsoProfile,
 	options: IdentityLookupOptions,
 ): Promise<UserIdentity> {
+	const context = { ...protocolContext, ip: options.ip ?? null };
+
 	if (options.purpose === 'register') {
 		return await registerSsoAccount(context, ssoProfile);
 	}
@@ -301,15 +324,19 @@ export async function linkSsoIdentity(
 		: await fetchEmailByAddress(context.knex, provenAddress);
 
 	if (addressRow && addressRow.user !== linkUserId) {
-		if (addressRow.verified) {
+		if (await isAddressProven(context.knex, addressRow.id)) {
 			throw await createHeldAddressError(context, addressRow);
 		}
 
-		throw await recordClaimAndCreateHeldAddressError(context, addressRow, {
-			takeBackTo: linkUserId,
-			canRegister: false,
-			identity: { kind: ssoProfile.provider, value: ssoProfile.identifier },
-		});
+		throw await recordClaimAndCreateHeldAddressError(
+			toEventContext(context, linkUserId),
+			addressRow,
+			{
+				takeBackTo: linkUserId,
+				canRegister: false,
+				identity: { kind: ssoProfile.provider, value: ssoProfile.identifier },
+			},
+		);
 	}
 
 	if (knownIdentity) {
@@ -321,14 +348,30 @@ export async function linkSsoIdentity(
 		);
 	}
 
-	return await transaction(context.knex, async (trx) => {
-		return await createAccountIdentity(
-			{ knex: trx, schema: context.schema },
-			ssoProfile,
-			linkUserId,
-			provenAddress,
-		);
-	});
+	const heldActionEvents: ActionEventParams[] = [];
+
+	const linkedIdentity = await transactionHoldingActions(
+		context.knex,
+		heldActionEvents,
+		async (trx) => {
+			return await createAccountIdentity(
+				{
+					...context,
+					knex: trx,
+					bypassEmitAction: (actionEvent: ActionEventParams) => {
+						heldActionEvents.push(actionEvent);
+					},
+				},
+				ssoProfile,
+				linkUserId,
+				provenAddress,
+			);
+		},
+	);
+
+	await emitActionEvents(heldActionEvents, {});
+
+	return linkedIdentity;
 }
 
 /**
@@ -391,14 +434,20 @@ export async function registerSsoAccount(
 		? createdPayload['external_identifier']
 		: ssoProfile.identifier;
 
+	const heldActionEvents: ActionEventParams[] = [];
+
+	const bypassEmitAction = (actionEvent: ActionEventParams) => {
+		heldActionEvents.push(actionEvent);
+	};
+
 	try {
-		return await transaction(context.knex, async (trx) => {
-			const trxContext = { knex: trx, schema: context.schema };
+		const createAccount = async (trx: Knex) => {
+			const trxContext = { ...context, knex: trx, bypassEmitAction };
 
 			const userId = await new UsersService(trxContext).createOne({
 				...omit(createdPayload, IDENTITY_PAYLOAD_KEYS),
 				...accountAddress !== null && {
-					emails: [{ address: accountAddress, primary: true, verified: true }],
+					emails: [{ address: accountAddress, primary: true }],
 				},
 				identities: [{
 					kind: ssoProfile.provider,
@@ -408,7 +457,7 @@ export async function registerSsoAccount(
 					user_info: toStoredUserInfo(ssoProfile.userInfo),
 					scope: ssoProfile.scope,
 				}],
-			}) as string;
+			}, { bypassEmitAction }) as string;
 
 			const createdIdentity = await fetchIdentityByKindValue(
 				trx,
@@ -427,17 +476,32 @@ export async function registerSsoAccount(
 			}
 
 			await systemIdentitiesService(trxContext).updateOne(createdIdentity.id, {
-				email: await writeProvenAddress(trxContext, userId, accountAddress),
-			});
+				email: await writeProvenAddress(
+					toEventContext(trxContext, userId),
+					userId,
+					accountAddress,
+					ssoProfile.provider,
+				),
+			}, { bypassEmitAction });
 
-			await recordAuthEvents(trxContext, [{
+			await recordAuthEvents(toEventContext(trxContext, userId), [{
 				event: 'address_register',
 				address: accountAddress,
 				to_user: userId,
 			}]);
 
 			return (await fetchIdentityById(trx, createdIdentity.id))!;
-		});
+		};
+
+		const registeredIdentity = await transactionHoldingActions(
+			context.knex,
+			heldActionEvents,
+			createAccount,
+		);
+
+		await emitActionEvents(heldActionEvents, {});
+
+		return registeredIdentity;
 	}
 	catch (error) {
 		if (isDirectusError(error, ErrorCode.RecordNotUnique)) {
@@ -516,43 +580,61 @@ async function joinAccountByAddress(
 		return undefined;
 	}
 
-	if (!addressRow.verified) {
+	if (!await isAddressProven(context.knex, addressRow.id)) {
 		const account = await readOfferedAccount(
 			context,
 			ssoProfile,
 			provenAddress,
 		);
 
-		throw await recordClaimAndCreateHeldAddressError(context, addressRow, {
-			canRegister: account !== null,
-			identity: {
-				kind: ssoProfile.provider,
-				value: ssoProfile.identifier,
-				...account !== null && { account },
+		throw await recordClaimAndCreateHeldAddressError(
+			toEventContext(context, null),
+			addressRow,
+			{
+				canRegister: account !== null,
+				identity: {
+					kind: ssoProfile.provider,
+					value: ssoProfile.identifier,
+					...account !== null && { account },
+				},
 			},
-		});
+		);
 	}
 
 	await refuseInactiveUser(context, addressRow.user);
 
-	const joinedIdentity = await transaction(context.knex, async (trx) => {
-		const trxContext = { knex: trx, schema: context.schema };
+	const heldActionEvents: ActionEventParams[] = [];
 
-		const createdIdentity = await createAccountIdentity(
-			trxContext,
-			ssoProfile,
-			addressRow.user,
-			provenAddress,
-		);
+	const joinedIdentity = await transactionHoldingActions(
+		context.knex,
+		heldActionEvents,
+		async (trx) => {
+			const trxContext = {
+				...context,
+				knex: trx,
+				bypassEmitAction: (actionEvent: ActionEventParams) => {
+					heldActionEvents.push(actionEvent);
+				},
+			};
 
-		await recordAuthEvents(trxContext, [{
-			event: 'identity_link',
-			address: provenAddress,
-			to_user: addressRow.user,
-		}]);
+			const createdIdentity = await createAccountIdentity(
+				trxContext,
+				ssoProfile,
+				addressRow.user,
+				provenAddress,
+			);
 
-		return createdIdentity;
-	});
+			await recordAuthEvents(toEventContext(trxContext, addressRow.user), [{
+				event: 'identity_link',
+				address: provenAddress,
+				to_user: addressRow.user,
+			}]);
+
+			return createdIdentity;
+		},
+	);
+
+	await emitActionEvents(heldActionEvents, {});
 
 	await mailLinkedIdentity(context, addressRow.user, {
 		provider: ssoProfile.provider,
@@ -624,6 +706,7 @@ async function createAccountIdentity(
 	userId: string,
 	provenAddress: string | null,
 ): Promise<UserIdentity> {
+	const { bypassEmitAction } = trxContext;
 	const updatedPayload = await emitAuthUpdate(trxContext, ssoProfile);
 
 	const identityId = await systemIdentitiesService(trxContext).createOne({
@@ -632,12 +715,17 @@ async function createAccountIdentity(
 		value: ssoProfile.identifier,
 		email: provenAddress === null
 			? null
-			: await writeProvenAddress(trxContext, userId, provenAddress),
+			: await writeProvenAddress(
+				toEventContext(trxContext, userId),
+				userId,
+				provenAddress,
+				ssoProfile.provider,
+			),
 		auth_data: (updatedPayload['auth_data'] ?? null) as
 			UserIdentity['auth_data'],
 		user_info: toStoredUserInfo(ssoProfile.userInfo),
 		scope: ssoProfile.scope,
-	});
+	}, { bypassEmitAction });
 
 	await updateUserFields(trxContext, userId, updatedPayload);
 
@@ -711,6 +799,11 @@ async function updateSsoIdentity(
 
 	await systemIdentitiesService(context).updateOne(knownIdentity.id, identityFields);
 
+	if (identityFields.email !== undefined
+		&& typeof knownIdentity.email === 'string') {
+		await flagRenamedAddressPrimary(context, knownIdentity.email, addressId!);
+	}
+
 	return (await fetchIdentityById(context.knex, knownIdentity.id))!;
 }
 
@@ -736,7 +829,12 @@ async function writeLoginAddress(
 		return null;
 	}
 
-	return await writeProvenAddress(context, userId, provenAddress);
+	return await writeProvenAddress(
+		toEventContext(context, userId),
+		userId,
+		provenAddress,
+		ssoProfile.provider,
+	);
 }
 
 async function emitAuthUpdate(
@@ -764,7 +862,11 @@ async function updateUserFields(
 
 	if (Object.values(userFields).some((fieldValue) => fieldValue !== undefined)) {
 		await new UsersService({ knex: context.knex, schema: context.schema })
-			.updateOne(userId, userFields);
+			.updateOne(
+				userId,
+				userFields,
+				{ bypassEmitAction: context.bypassEmitAction },
+			);
 	}
 }
 

@@ -31,6 +31,13 @@ export class RevisionsService extends ItemsService {
 
 		if (!revision['data']) throw new InvalidPayloadError({ reason: `Revision doesn't contain data to revert to` });
 
+		// 249: it holds the mask of every secret the account has
+		if (revision['collection'] === 'directus_users') {
+			throw new InvalidPayloadError({
+				reason: `A user revision can't be reverted`,
+			});
+		}
+
 		const service = new ItemsService(revision['collection'], {
 			accountability: this.accountability,
 			knex: this.knex,

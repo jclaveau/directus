@@ -10,6 +10,8 @@ Feature: A visitor registers and verifies the email address
   - An address a verified account holds is mailed to its holder when a
     registration waits for a link (rule 184.1 A), and refused when it does not
     (rule 184.2 A).
+  - A registration event keeps a valid ip, else none: an invalid one would
+    refuse a free address and not a held one (303 A).
   - A request authenticates as the admin. `<run>` stands for a value unique to
     the scenario. A response cell states the keys it checks.
 
@@ -172,10 +174,12 @@ Feature: A visitor registers and verifies the email address
       | method: GET                                | code: 200                         |+
       | path: /users                               | body:                             |
       | query:                                     |   data:                           |
-      |   fields: >-                               |     - status: active              |
-      |     status,first_name,emails.verified      |       first_name: first-<run>     |
-      |   filter[emails][address][_eq]: >-         |       emails:                     |
-      |     new-<run>@allowed.example.com          |         - verified: true          |
+      |   fields:                                  |     - status: active              |
+      |     - status                               |       first_name: first-<run>     |
+      |     - first_name                           |       emails:                     |
+      |     - emails.identities.kind               |         - identities:             |
+      |   filter[emails][address][_eq]: >-         |             - kind: mail-link     |
+      |     new-<run>@allowed.example.com          |                                   |
     And these mails were sent:
       | to                            | mail                                 |
       | new-<run>@allowed.example.com | subject: Verify your email address   |+
@@ -183,21 +187,23 @@ Feature: A visitor registers and verifies the email address
       | new-<run>@allowed.example.com | subject: You already have an account |+
       |                               | link: /mail-link-pages/account       |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_access      | 2      | 0      | 0      | 0      |
-      | 1       | directus_settings    | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 1      | 0      | 0      | 0      |
-      | 2       | directus_access      | 2      | 0      | 0      | 0      |
-      | 2       | directus_auth_events | 0      | 1      | 0      | 0      |
-      | 2       | directus_settings    | 3      | 0      | 0      | 0      |
-      | 2       | directus_user_emails | 3      | 1      | 0      | 0      |
-      | 2       | directus_users       | 1      | 1      | 0      | 0      |
-      | 3       | directus_access      | 2      | 0      | 0      | 0      |
-      | 3       | directus_settings    | 2      | 0      | 0      | 0      |
-      | 3       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 3       | directus_users       | 2      | 0      | 0      | 0      |
-      | 12      | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 12      | directus_users       | 3      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_access          | 2      | 0      | 0      | 0      |
+      | 1       | directus_settings        | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 1      | 0      | 0      | 0      |
+      | 2       | directus_access          | 2      | 0      | 0      | 0      |
+      | 2       | directus_auth_events     | 0      | 1      | 0      | 0      |
+      | 2       | directus_settings        | 3      | 0      | 0      | 0      |
+      | 2       | directus_user_emails     | 3      | 1      | 0      | 0      |
+      | 2       | directus_users           | 1      | 1      | 0      | 0      |
+      | 3       | directus_access          | 2      | 0      | 0      | 0      |
+      | 3       | directus_settings        | 2      | 0      | 0      | 0      |
+      | 3       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 3       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 3       | directus_users           | 2      | 0      | 0      | 0      |
+      | 12      | directus_user_emails     | 3      | 0      | 0      | 0      |
+      | 12      | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 12      | directus_users           | 4      | 0      | 0      | 0      |
 
   Scenario: a registered user takes the registration role
     Given these requests are sent:
@@ -245,6 +251,59 @@ Feature: A visitor registers and verifies the email address
       | 1       | directus_user_emails | 3      | 1      | 0      | 0      |
       | 1       | directus_users       | 1      | 1      | 0      | 0      |
       | 2       | directus_users       | 2      | 0      | 0      | 0      |
+
+  Scenario: an ip that is no address refuses no registration (303 A)
+    Given these requests are sent:
+      | request                                  | response  |
+      | method: PATCH                            | code: 200 |+
+      | path: /settings                          |           |
+      | payload:                                 |           |
+      |   public_registration: true              |           |
+      |   public_registration_verify_email: true |           |
+      |   public_registration_role: null         |           |
+      |   public_registration_email_filter: null |           |
+    And the rows of directus_users:
+      | id    | status |
+      | <own> | active |
+    And the rows of directus_user_emails:
+      | id     | user  | address                | primary |
+      | <held> | <own> | held-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id      | user  | kind      | value  | email  |
+      | <proof> | <own> | mail-link | <held> | <held> |
+    Then these requests get these responses:
+      | request                            | response                      |
+      | method: POST                       | code: 204                     |+
+      | path: /users/register/email        |                               |
+      | headers:                           |                               |
+      |   X-Forwarded-For: >-              |                               |
+      |     a-sixty-character-value-which  |                               |
+      |     is-no-valid-ip-of-any-client-x |                               |
+      | payload:                           |                               |
+      |   email: free-<run>@example.com    |                               |
+      |   password: registered-password    |                               |
+      | method: POST                       | code: 204                     |+
+      | path: /users/register/email        |                               |
+      | headers:                           |                               |
+      |   X-Forwarded-For: >-              |                               |
+      |     a-sixty-character-value-which  |                               |
+      |     is-no-valid-ip-of-any-client-x |                               |
+      | payload:                           |                               |
+      |   email: held-<run>@example.com    |                               |
+      |   password: registered-password    |                               |
+      | method: POST                       | code: 204                     |+
+      | path: /users/register/email        |                               |
+      | headers:                           |                               |
+      |   X-Forwarded-For: foo             |                               |
+      | payload:                           |                               |
+      |   email: text-<run>@example.com    |                               |
+      |   password: registered-password    |                               |
+      | method: GET                        | code: 200                     |+
+      | path: /auth-events                 | body:                         |
+      | query:                             |   data:                       |
+      |   fields: event,ip                 |     - event: address_register |
+      |   filter[address][_eq]: >-         |       ip: null                |
+      |     text-<run>@example.com         |                               |
 
   Scenario: the providers name the registration the setting opens (point 12 A)
     Given these requests are sent:

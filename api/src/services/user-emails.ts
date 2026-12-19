@@ -7,6 +7,8 @@ import {
 } from '@directus/errors';
 import type {
 	AbstractServiceOptions,
+	ActionEventParams,
+	Item,
 	MutationOptions,
 	PrimaryKey,
 	UpdateGroup,
@@ -21,14 +23,31 @@ import {
 } from '../auth/utils/reauthentication.js';
 import {
 	EMAILS_COLLECTION,
+	selectAddressProofs,
 	type StoredUserEmail,
 } from '../auth/utils/user-emails.js';
+import { IDENTITIES_COLLECTION } from '../auth/utils/user-identities.js';
 import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
-import { transaction } from '../utils/transaction.js';
-import { recordAuthEvents } from './auth-events.js';
-import { ItemsService } from './items.js';
+import {
+	createInTransaction,
+	isDatedRow,
+	writeCreationDates,
+} from '../utils/dated-creates.js';
+import { isMissingPrimaryKey } from '../utils/is-primary-key.js';
+import { isValidUuid } from '../utils/is-valid-uuid.js';
+import { isEmpty, omit } from '../utils/lodash-es-used.js';
+import {
+	isSameKey,
+	pickChangedValues,
+	readChangedValues,
+	readSentRows,
+} from '../utils/nested-row-changes.js';
+import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
+import { type AuthEventRequester, recordAuthEvents } from './auth-events.js';
+import { emitActionEvents, ItemsService } from './items.js';
+import { systemIdentitiesService } from './user-identities.js';
 
 type HeldEmailErrorExtensions = {
 	collection: string;
@@ -66,11 +85,8 @@ const FIRST_EMAIL_ORDER: { column: string; order: 'asc' | 'desc' }[] = [
 /** The only key of an address its owner writes after it is added */
 const PATCHABLE_EMAIL_KEYS = ['primary'];
 
-/**
- * Rule 15 B: the keys a write changes the account's addresses by. 94 A:
- * `verified` decides `verified_address`.
- */
-const FLUSHING_EMAIL_KEYS = ['address', 'primary', 'user', 'verified'];
+/** Rule 15 B: the keys a write changes the account's addresses by */
+const FLUSHING_EMAIL_KEYS = ['address', 'primary', 'user'];
 
 /** 79 B, 88 A': the user is the aggregate of its addresses */
 export const EMAIL_WRITE_FLOWS_REASON = 'Only the register, login and'
@@ -155,23 +171,17 @@ export function refuseDoublyFlaggedPrimary(
 	}
 }
 
-const VERIFICATION_RECORD_KEYS = ['date_verified', 'user_verified'] as const;
+const VERIFICATION_KEYS = ['verified', 'date_verified', 'user_verified'];
 
-/** 92 C: an unverified address holds no record of who verified it, nor when */
-export function refuseUnverifiedVerificationRecord(
-	unverifiedRows: Partial<StoredUserEmail>[],
-): void {
-	for (const addressRow of unverifiedRows) {
-		const recordKey = VERIFICATION_RECORD_KEYS.find((verificationKey) => {
-			return addressRow[verificationKey] !== undefined
-				&& addressRow[verificationKey] !== null;
+/** 246 A: no column holds them, an import writes the mail-link identity */
+export function refuseVerificationKeys(addressRows: object[]): void {
+	if (addressRows.some((addressRow) => {
+		return VERIFICATION_KEYS.some((addressKey) => addressKey in addressRow);
+	})) {
+		throw new InvalidPayloadError({
+			reason: 'An identity verifies an address: send its "mail-link"'
+				+ ' identity instead',
 		});
-
-		if (recordKey !== undefined) {
-			throw new InvalidPayloadError({
-				reason: `An unverified address holds no ${JSON.stringify(recordKey)}`,
-			});
-		}
 	}
 }
 
@@ -197,28 +207,45 @@ export function refuseInvalidEmails(emailAddresses: string[]): void {
  * `directus_user_emails`, the users endpoints, an extension or a flow.
  */
 export class UserEmailsService extends ItemsService<StoredUserEmail> {
-	constructor(options: AbstractServiceOptions) {
+	/** 302 B: who the auth events of this service's writes name */
+	private readonly requester: AuthEventRequester;
+
+	constructor(
+		options: AbstractServiceOptions & { requester?: AuthEventRequester },
+	) {
 		super(EMAILS_COLLECTION, options);
+
+		this.requester = options.requester ?? {
+			user: this.accountability?.user ?? null,
+			ip: this.accountability?.ip ?? null,
+		};
 	}
 
 	/** Point 8 A: the address an account is shown by, verified or not */
 	async readPrimaryAddress(userId: string): Promise<string | null> {
-		return await this.readFirstAddress({ user: userId });
+		return await this.readFirstAddress(userId);
 	}
 
 	/** 171 A: a mail sent to the account waits for a verified address */
 	async readMailAddress(userId: string): Promise<string | null> {
-		return await this.readFirstAddress({ user: userId, verified: true });
+		return await this.readFirstAddress(userId, true);
 	}
 
 	private async readFirstAddress(
-		addressFilter: Partial<StoredUserEmail>,
+		userId: string,
+		isProven = false,
 	): Promise<string | null> {
+		const addressQuery = this.knex
+			.select('address')
+			.from(EMAILS_COLLECTION)
+			.where('user', userId);
+
+		if (isProven) {
+			addressQuery.whereExists(selectAddressProofs(this.knex));
+		}
+
 		const addressRow: Pick<StoredUserEmail, 'address'> | undefined
-			= await this.knex
-				.select('address')
-				.from(EMAILS_COLLECTION)
-				.where(addressFilter)
+			= await addressQuery
 				.orderBy(FIRST_EMAIL_ORDER)
 				.first();
 
@@ -291,6 +318,23 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		data: Partial<StoredUserEmail>[],
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
+		// Stamped by any other writer: only an import knows an earlier date
+		const keepsDate = (addressRow: Partial<StoredUserEmail>) => {
+			return isDatedRow(addressRow) && this.accountability?.admin === true;
+		};
+
+		// An address and the event telling it are written together, or neither is
+		if (!this.knex.isTransaction) {
+			return await createInTransaction(this.knex, opts, (trx, trxOpts) => {
+				return new UserEmailsService({
+					knex: trx,
+					schema: this.schema,
+					accountability: this.accountability,
+					requester: this.requester,
+				}).createMany(data, trxOpts);
+			});
+		}
+
 		let firstEmailRows: Partial<StoredUserEmail>[] = [];
 
 		try {
@@ -308,11 +352,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			);
 
 			refuseNonBooleanPrimary(data);
-
-			// A new row is unverified unless it says so
-			refuseUnverifiedVerificationRecord(data.filter((addressRow) => {
-				return addressRow.verified !== true;
-			}));
+			refuseVerificationKeys(data);
 
 			const emailRows = data.map((addressRow) => {
 				// A missing address is refused as an invalid one
@@ -333,24 +373,67 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			opts.preMutationError ??= error;
 		}
 
-		const stampedData = data.map((sentRow) => {
+		const flaggedData = data.map((addressRow) => {
 			// 102 B: an account's first address is its primary one
-			const addressRow = firstEmailRows.includes(sentRow)
-				? { ...sentRow, primary: true }
-				: sentRow;
-
-			// 91 A': a new row is unverified unless it says so: nothing to clear
-			return addressRow.verified === true
-				? this.stampVerification(addressRow)
+			return firstEmailRows.includes(addressRow)
+				? { ...addressRow, primary: true }
 				: addressRow;
 		});
 
-		const writtenKeys = await super.createMany(stampedData, opts);
+		const writtenKeys = await super.createMany(flaggedData, opts);
+
+		await writeCreationDates(
+			this.knex,
+			EMAILS_COLLECTION,
+			flaggedData,
+			writtenKeys,
+			keepsDate,
+		);
+
+		await this.recordAddedAddresses(
+			flaggedData,
+			writtenKeys,
+			opts,
+		);
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the addresses untagged
 		await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
 
 		return writtenKeys;
+	}
+
+	/**
+	 * 302 B: the addresses added to an account that exists already. The creation
+	 * of an account tells its first ones.
+	 */
+	private async recordAddedAddresses(
+		createdRows: Partial<StoredUserEmail>[],
+		writtenKeys: PrimaryKey[],
+		{ createdParentKeys = [], bypassEmitAction }: MutationOptions,
+	): Promise<void> {
+		const addedRows = createdRows.filter((createdRow, rowIndex) => {
+			// A row a filter cancelled holds a null key
+			return !isMissingPrimaryKey(writtenKeys[rowIndex])
+				&& !createdParentKeys.some((accountKey) => {
+					return isSameKey(accountKey, readWrittenUserId(createdRow.user));
+				});
+		});
+
+		await recordAuthEvents(
+			{
+				knex: this.knex,
+				schema: this.schema,
+				requester: this.requester,
+				bypassEmitAction,
+			},
+			addedRows.map((addedRow) => {
+				return {
+					event: 'address_add',
+					address: addedRow.address!,
+					to_user: readWrittenUserId(addedRow.user) ?? null,
+				};
+			}),
+		);
 	}
 
 	/**
@@ -451,20 +534,86 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			});
 	}
 
+	/**
+	 * 247 C: what an admin's update changes. An export lists the address's
+	 * identities too, left out when they are the stored ones.
+	 */
+	private async readChangedData(
+		keys: PrimaryKey[],
+		data: Partial<StoredUserEmail>,
+	): Promise<Partial<StoredUserEmail>> {
+		if (this.accountability?.admin !== true
+			|| Object.keys(data).every((addressKey) => {
+				return addressKey === 'id' || PATCHABLE_EMAIL_KEYS.includes(addressKey);
+			})) {
+			return data;
+		}
+
+		const changedData: Partial<Item> = await readChangedValues(
+			this,
+			EMAILS_COLLECTION,
+			keys,
+			data,
+		);
+
+		const sentIdentities = Array.isArray(changedData['identities'])
+			? readSentRows(changedData['identities'])
+			: null;
+
+		// Postgres fails on an id that is no uuid
+		if (sentIdentities === null
+			|| keys.length > 1
+			|| !isValidUuid(String(keys[0]))) {
+			return changedData;
+		}
+
+		const storedIdentities: Partial<Item>[] = await this.knex
+			.select('*')
+			.from(IDENTITIES_COLLECTION)
+			.where('email', keys[0]!);
+
+		const isUnchanged = sentIdentities.length === storedIdentities.length
+			&& storedIdentities.every((storedRow) => {
+				return sentIdentities.some(({ row }) => {
+					return isSameKey(row['id'], storedRow['id']) && isEmpty(
+						pickChangedValues(
+							this.schema,
+							IDENTITIES_COLLECTION,
+							storedRow,
+							row,
+						),
+					);
+				});
+			});
+
+		return isUnchanged
+			? omit(changedData, 'identities')
+			: changedData;
+	}
+
 	override async updateGroups(
 		groups: UpdateGroup<StoredUserEmail>[],
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
-		for (const { data, keys } of groups) {
+		const changedGroups = [...groups];
+
+		for (const [groupIndex, { data: sentData, keys }] of groups.entries()) {
 			try {
-				// The api's own writes, with no accountability, set `verified`
+				const data = await this.readChangedData(keys, sentData);
+
+				changedGroups[groupIndex] = { keys, data };
+
+				// The api's own writes, with no accountability, move an address
 				if (this.accountability !== null) {
 					refuseUnpatchableEmailKeys([data]);
 				}
 
-				if (data.verified === false) {
-					refuseUnverifiedVerificationRecord([data]);
-				}
+				// An identity verifies an address, no column does
+				refuseUnpatchableEmailKeys([Object.fromEntries(
+					Object.entries(data).filter(([addressKey]) => {
+						return VERIFICATION_KEYS.includes(addressKey);
+					}),
+				)]);
 			}
 			catch (error: any) {
 				opts.preMutationErrorsByKey ??= new Map();
@@ -477,14 +626,10 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			}
 		}
 
-		const stampedGroups = groups.map(({ keys, data }) => {
-			return { keys, data: this.stampVerification(data) };
-		});
-
-		const writtenKeys = await super.updateGroups(stampedGroups, opts);
+		const writtenKeys = await super.updateGroups(changedGroups, opts);
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the addresses untagged
-		if (groups.some(({ data }) => {
+		if (changedGroups.some(({ data }) => {
 			return Object.keys(data).some((addressKey) => {
 				return FLUSHING_EMAIL_KEYS.includes(addressKey);
 			});
@@ -496,32 +641,6 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	}
 
 	/**
-	 * 91 A': a verified write records when and by whom, unless it sends them;
-	 * an unverified one clears them.
-	 */
-	private stampVerification(
-		addressRow: Partial<StoredUserEmail>,
-	): Partial<StoredUserEmail> {
-		if (addressRow.verified === false) {
-			return { ...addressRow, date_verified: null, user_verified: null };
-		}
-
-		if (addressRow.verified !== true) {
-			return addressRow;
-		}
-
-		return {
-			...addressRow,
-			date_verified: addressRow.date_verified === undefined
-				? new Date().toISOString()
-				: addressRow.date_verified,
-			user_verified: addressRow.user_verified === undefined
-				? this.accountability?.user ?? null
-				: addressRow.user_verified,
-		};
-	}
-
-	/**
 	 * Rule 17 A: an address flagged primary unflags the account's other ones,
 	 * in the update's transaction, whoever writes it: the partial unique index
 	 * holds one primary per account. 82 A': a flagged address is verified,
@@ -530,6 +649,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	protected override async validateGroupsToUpdate(
 		groups: UpdateGroup<StoredUserEmail>[],
 		trx: Knex,
+		{ bypassEmitAction }: MutationOptions,
 	): Promise<void> {
 		const flaggedKeys = groups
 			.filter(({ data }) => data.primary === true)
@@ -546,10 +666,17 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			return;
 		}
 
-		type AccountRow = Pick<StoredUserEmail, 'id' | 'user' | 'primary' | 'verified'>;
+		type AccountRow = Pick<StoredUserEmail, 'id' | 'user' | 'primary'> & {
+			proven: boolean | number;
+		};
 
 		const accountRows: AccountRow[] = await trx
-			.select('id', 'user', 'primary', 'verified')
+			.select(
+				'id',
+				'user',
+				'primary',
+				trx.raw('EXISTS ? AS ??', [selectAddressProofs(trx), 'proven']),
+			)
 			.from(EMAILS_COLLECTION)
 			.whereIn(
 				'user',
@@ -581,7 +708,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		}));
 
 		for (const flaggedRow of accountRows) {
-			if (!flaggedIds.includes(String(flaggedRow.id)) || flaggedRow.verified) {
+			if (!flaggedIds.includes(String(flaggedRow.id)) || flaggedRow.proven) {
 				continue;
 			}
 
@@ -589,7 +716,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 				return accountRow.user === flaggedRow.user;
 			});
 
-			const holdsVerified = ownRows.some((accountRow) => accountRow.verified);
+			const holdsVerified = ownRows.some((accountRow) => accountRow.proven);
 
 			if (holdsVerified || ownRows[0] !== flaggedRow) {
 				throw new InvalidPayloadError({
@@ -614,7 +741,11 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			knex: trx,
 			schema: this.schema,
 			accountability: null,
-		}).updateMany(otherPrimaryRows.map(({ id }) => id), { primary: false });
+		}).updateMany(
+			otherPrimaryRows.map(({ id }) => id),
+			{ primary: false },
+			{ bypassEmitAction },
+		);
 	}
 
 	override async deleteMany(
@@ -644,7 +775,9 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	): Promise<void> {
 		refuseUnpatchableEmailKeys([data]);
 
-		await transaction(this.knex, async (trx) => {
+		const heldActionEvents: ActionEventParams[] = [];
+
+		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
 			const accountRows = await this.lockAccountEmail(trx, userId, emailId);
 
 			if (data.primary === undefined) {
@@ -655,8 +788,14 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 
 			// Rule 17 A: the service unflags the account's other addresses
 			await systemEmailsService({ knex: trx, schema: this.schema })
-				.updateOne(emailId, { primary: data.primary });
+				.updateOne(emailId, { primary: data.primary }, {
+					bypassEmitAction: (actionEvent: ActionEventParams) => {
+						heldActionEvents.push(actionEvent);
+					},
+				});
 		});
+
+		await emitActionEvents(heldActionEvents, {});
 	}
 
 	/**
@@ -667,12 +806,23 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	async removeAccountEmail(userId: string, emailId: string): Promise<void> {
 		await refuseStaleReauthentication(this.knex, this.accountability, [userId]);
 
-		await transaction(this.knex, async (trx) => {
+		const heldActionEvents: ActionEventParams[] = [];
+
+		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
 			await this.lockAccountEmail(trx, userId, emailId);
 
-			await systemEmailsService({ knex: trx, schema: this.schema })
-				.deleteOne(emailId);
+			await systemEmailsService({
+				knex: trx,
+				schema: this.schema,
+				requester: this.requester,
+			}).deleteOne(emailId, {
+				bypassEmitAction: (actionEvent: ActionEventParams) => {
+					heldActionEvents.push(actionEvent);
+				},
+			});
 		});
+
+		await emitActionEvents(heldActionEvents, {});
 	}
 
 	/**
@@ -718,7 +868,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	 */
 	protected override async validateKeysToDelete(
 		keys: PrimaryKey[],
-		_opts: MutationOptions,
+		{ bypassEmitAction }: MutationOptions,
 		trx: Knex,
 	): Promise<void> {
 		// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent deletes of one
@@ -777,9 +927,26 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			});
 		}
 
+		// 301 A: the logins it proved leave with it, and the sessions they opened
+		await systemIdentitiesService({ knex: trx, schema: this.schema })
+			.deleteByQuery(
+				{
+					filter: { email: { _in: deletedIds } },
+					// One left would go with the address row, past the delete hooks
+					limit: -1,
+				},
+				// The caller sent the addresses alone
+				{ bypassLimits: true, bypassEmitAction },
+			);
+
 		// 180.2 A: a link mailed before the removal tells it
 		await recordAuthEvents(
-			{ knex: trx, schema: this.schema },
+			{
+				knex: trx,
+				schema: this.schema,
+				requester: this.requester,
+				bypassEmitAction,
+			},
 			accountRows
 				.filter((accountRow) => deletedIds.includes(accountRow.id))
 				.map((accountRow) => {
@@ -795,15 +962,18 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 
 /**
  * Null accountability: an address write the account's owner asked through its
- * own endpoints, checked there, writes no revision.
+ * own endpoints, checked there, writes no revision. `requester` is who asked,
+ * for the auth events.
  */
 export function systemEmailsService(context: {
 	knex: Knex;
 	schema: AbstractServiceOptions['schema'];
+	requester?: AuthEventRequester;
 }): UserEmailsService {
 	return new UserEmailsService({
 		knex: context.knex,
 		schema: context.schema,
 		accountability: null,
+		...context.requester !== undefined && { requester: context.requester },
 	});
 }

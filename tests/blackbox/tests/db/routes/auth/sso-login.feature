@@ -116,13 +116,13 @@ Feature: An SSO register creates the user, a later login updates it
       |     - identities.value           |       value: grace-openid                  |
       |     - identities.auth_data       |       auth_data: '**********'              |
       |     - emails.address             |     emails:                                |
-      |     - emails.verified            |     - address: grace@sso.example.com       |
-      |     - first_name                 |       verified: true                       |
-      |     - last_name                  |     first_name: Grace                      |
-      |     - role                       |     last_name: Hopper                      |
-      |   filter:                        |     role: >-                               |
-      |     identities:                  |       d70c0943-5b55-4c5d-a613-f539a27a57f5 |
-      |       value:                     |                                            |
+      |     - emails.identities.kind     |     - address: grace@sso.example.com       |
+      |     - first_name                 |       identities:                          |
+      |     - last_name                  |       - kind: mockopenid                   |
+      |     - role                       |     first_name: Grace                      |
+      |   filter:                        |     last_name: Hopper                      |
+      |     identities:                  |     role: >-                               |
+      |       value:                     |       d70c0943-5b55-4c5d-a613-f539a27a57f5 |
       |         _eq: grace-openid        |                                            |
       | login: mockopenid                | code: 200                                  |+
       | profile:                         |                                            |
@@ -140,13 +140,13 @@ Feature: An SSO register creates the user, a later login updates it
       |     - identities.value           |       value: grace-openid                  |
       |     - identities.auth_data       |       auth_data: '**********'              |
       |     - emails.address             |     emails:                                |
-      |     - emails.verified            |     - address: grace@sso.example.com       |
-      |     - first_name                 |       verified: true                       |
-      |     - last_name                  |     first_name: Amazing                    |
-      |     - role                       |     last_name: Grace                       |
-      |   filter:                        |     role: >-                               |
-      |     identities:                  |       d70c0943-5b55-4c5d-a613-f539a27a57f5 |
-      |       value:                     |                                            |
+      |     - emails.identities.kind     |     - address: grace@sso.example.com       |
+      |     - first_name                 |       identities:                          |
+      |     - last_name                  |       - kind: mockopenid                   |
+      |     - role                       |     first_name: Amazing                    |
+      |   filter:                        |     last_name: Grace                       |
+      |     identities:                  |     role: >-                               |
+      |       value:                     |       d70c0943-5b55-4c5d-a613-f539a27a57f5 |
       |         _eq: grace-openid        |                                            |
       | method: POST                     | code: 200                                  |+
       | path: /auth/refresh              |                                            |

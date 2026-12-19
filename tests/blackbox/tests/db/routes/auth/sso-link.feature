@@ -56,13 +56,13 @@ Feature: A link adds an identity to a logged-in account that proved its user
       | query:                            |   data:                                     |
       |   fields:                         |   - emails:                                 |
       |     - emails.address              |     - address: fay@sso-link.example.com     |
-      |     - emails.verified             |       verified: true                        |
-      |     - identities.kind             |     identities:                             |
-      |     - identities.value            |     - kind: mockoauth                       |
-      |   filter:                         |       value: fay-oauth                      |
-      |     identities:                   |     - kind: mockopenid                      |
-      |       value:                      |       value: fay-openid                     |
-      |         _eq: fay-oauth            |                                             |
+      |     - emails.identities.kind      |       identities:                           |
+      |     - identities.kind             |       - kind: mockoauth                     |
+      |     - identities.value            |     identities:                             |
+      |   filter:                         |     - kind: mockoauth                       |
+      |     identities:                   |       value: fay-oauth                      |
+      |       value:                      |     - kind: mockopenid                      |
+      |         _eq: fay-oauth            |       value: fay-openid                     |
       |   deep:                           |                                             |
       |     identities:                   |                                             |
       |       _sort: kind                 |                                             |
@@ -191,16 +191,17 @@ Feature: A link adds an identity to a logged-in account that proved its user
       |         _eq: hal-link-openid     |                                        |
 
   Scenario: a link proving an address another account verified gets no identity
+    Given the rows of directus_users:
+      | id   | password                                                              |
+      | <jo> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id         | user | address                 | primary |
+      | <jo-email> | <jo> | jo@sso-link.example.com | true    |
+    And the rows of directus_user_identities:
+      | id         | user | kind      | value      | email      |
+      | <jo-proof> | <jo> | mail-link | <jo-email> | <jo-email> |
     Then these requests get these responses:
       | request                                | response                             |
-      | method: POST                           | code: 200                            |+
-      | path: /users                           |                                      |
-      | payload:                               |                                      |
-      |   first_name: Jo of sso-link           |                                      |
-      |   password: held-pass                  |                                      |
-      |   emails:                              |                                      |
-      |     - address: jo@sso-link.example.com |                                      |
-      |       verified: true                   |                                      |
       | register: mockopenid                   | code: 200                            |+
       | profile:                               |                                      |
       |   sub: kit-openid                      |                                      |

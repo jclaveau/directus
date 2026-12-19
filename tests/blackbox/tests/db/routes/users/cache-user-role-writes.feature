@@ -207,8 +207,8 @@ Feature: A user's role, status and deletion purge the cache as today
       | 1       | directus_roles           | 1      | 0      | 0      | 0      |
       | 1       | directus_sessions        | 1      | 0      | 0      | 1      |
       | 1       | directus_shares          | 1      | 0      | 0      | 0      |
-      | 1       | directus_user_emails     | 2      | 0      | 0      | 0      |
-      | 1       | directus_user_identities | 2      | 0      | 0      | 0      |
+      | 1       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 3      | 0      | 0      | 0      |
       | 1       | directus_users           | 3      | 0      | 0      | 1      |
       | 1       | directus_versions        | 2      | 0      | 0      | 0      |
 
@@ -245,13 +245,14 @@ Feature: A user's role, status and deletion purge the cache as today
       | query:                               |   x-cache-status: MISS             |
       |   fields: label                      |                                    |
     And on postgres the requests ran these statements:
-      | request | table                   | select | insert | update | delete |
-      | 1       | directus_sessions       | 0      | 0      | 0      | 1      |
-      | 1       | directus_settings       | 1      | 0      | 0      | 0      |
-      | 1       | directus_user_emails    | 1      | 0      | 1      | 0      |
-      | 1       | directus_users          | 2      | 0      | 1      | 0      |
-      | 2       | cache_user_accept_notes | 1      | 0      | 0      | 0      |
-      | 2       | directus_users          | 1      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_sessions        | 0      | 0      | 0      | 1      |
+      | 1       | directus_settings        | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_emails     | 3      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 2      | 1      | 0      | 0      |
+      | 1       | directus_users           | 2      | 0      | 1      | 0      |
+      | 2       | cache_user_accept_notes  | 1      | 0      | 0      | 0      |
+      | 2       | directus_users           | 1      | 0      | 0      | 0      |
 
   Scenario: a user invited again into the same role keeps the cached read
     Given the rows of directus_roles:
@@ -284,10 +285,11 @@ Feature: A user's role, status and deletion purge the cache as today
       | query:                                 |   x-cache-status: HIT              |
       |   fields: label                        |                                    |
     And on postgres the requests ran these statements:
-      | request | table                | select | insert | update | delete |
-      | 1       | directus_user_emails | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 2      | 0      | 0      | 0      |
-      | 2       | directus_users       | 1      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 2      | 0      | 0      | 0      |
+      | 2       | directus_users           | 1      | 0      | 0      | 0      |
 
   Scenario: a pending invitee invited into a second role drops the cached read
     Given the rows of directus_roles:
@@ -332,7 +334,7 @@ Feature: A user's role, status and deletion purge the cache as today
       | 1       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
       | 1       | directus_roles           | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_user_emails     | 2      | 0      | 0      | 0      | 0    |
-      | 1       | directus_user_identities | 1      | 0      | 0      | 0      | 0    |
+      | 1       | directus_user_identities | 2      | 0      | 0      | 0      | 0    |
       | 1       | directus_users           | 4      | 0      | 1      | 0      | 0    |
       | 2       | directus_access          | 4      | 0      | 0      | 0      | 0    |
       | 2       | directus_collections     | 1      | 0      | 0      | 0      | 0    |

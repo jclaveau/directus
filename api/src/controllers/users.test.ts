@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const updateOne = vi.fn();
 const readOne = vi.fn();
+const registerUser = vi.fn();
 const removeAccountIdentity = vi.fn();
 const mailAddressVerification = vi.fn();
 const takeBackUnverifiedAddress = vi.fn();
@@ -25,6 +26,7 @@ vi.mock('../services/users.js', () => {
 			return {
 				updateOne,
 				readOne,
+				registerUser,
 			};
 		}),
 	};
@@ -1386,6 +1388,37 @@ describe('users controller POST /:pk/emails (186)', () => {
 	});
 });
 
+describe('users controller POST /register/email (302 B)', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	test('registers the address with the ip of the request', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/register/email' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[1]!.handle(
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+				ip: '203.0.113.7',
+				body: { email: 'ada@example.com', password: 'pass-1' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(registerUser.mock.calls).toStrictEqual([[
+			{ email: 'ada@example.com', password: 'pass-1' },
+			'203.0.113.7',
+		]]);
+
+		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+});
+
 describe('users controller POST /register/proven-address (173.1 A, 187 A)', () => {
 	beforeEach(() => vi.clearAllMocks());
 
@@ -1411,6 +1444,7 @@ describe('users controller POST /register/proven-address (173.1 A, 187 A)', () =
 			{
 				accountability: { user: 'u-1' },
 				schema: { collections: {}, relations: [] },
+				ip: '203.0.113.7',
 				body: { proof: 'proof-token' },
 			} as any,
 			response as any,
@@ -1425,7 +1459,7 @@ describe('users controller POST /register/proven-address (173.1 A, 187 A)', () =
 		]);
 
 		expect(registerProvenAddress.mock.calls).toStrictEqual([
-			['proof-token', null],
+			['proof-token', null, '203.0.113.7'],
 		]);
 
 		expect(response.locals).toStrictEqual({
@@ -1449,6 +1483,7 @@ describe('users controller POST /register/proven-address (173.1 A, 187 A)', () =
 			{
 				accountability: null,
 				schema: { collections: {}, relations: [] },
+				ip: '203.0.113.7',
 				body: { proof: 'proof-token', password: 'pass-1' },
 			} as any,
 			response as any,
@@ -1456,7 +1491,7 @@ describe('users controller POST /register/proven-address (173.1 A, 187 A)', () =
 		);
 
 		expect(registerProvenAddress.mock.calls).toStrictEqual([
-			['proof-token', 'pass-1'],
+			['proof-token', 'pass-1', '203.0.113.7'],
 		]);
 
 		expect(response.locals).toStrictEqual({

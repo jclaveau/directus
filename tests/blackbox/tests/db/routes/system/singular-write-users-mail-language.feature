@@ -16,8 +16,11 @@ Feature: A mail is written in the language of the request that sends it
       | id     | language |
       | <user> | null     |
     And the rows of directus_user_emails:
-      | id           | user   | address                  | verified |
-      | <user-email> | <user> | french-<run>@example.com | true     |
+      | id           | user   | address                  |
+      | <user-email> | <user> | french-<run>@example.com |
+    And the rows of directus_user_identities:
+      | id           | user   | kind      | value        | email        |
+      | <user-proof> | <user> | mail-link | <user-email> | <user-email> |
     Then these requests get these responses:
       | request                           | response  |
       | method: POST                      | code: 204 |+
@@ -35,8 +38,11 @@ Feature: A mail is written in the language of the request that sends it
       | id     | language |
       | <user> | null     |
     And the rows of directus_user_emails:
-      | id           | user   | address                  | verified |
-      | <user-email> | <user> | german-<run>@example.com | true     |
+      | id           | user   | address                  |
+      | <user-email> | <user> | german-<run>@example.com |
+    And the rows of directus_user_identities:
+      | id           | user   | kind      | value        | email        |
+      | <user-proof> | <user> | mail-link | <user-email> | <user-email> |
     Then these requests get these responses:
       | request                           | response  |
       | method: POST                      | code: 204 |+
@@ -54,8 +60,11 @@ Feature: A mail is written in the language of the request that sends it
       | id     | language |
       | <user> | null     |
     And the rows of directus_user_emails:
-      | id           | user   | address                     | verified |
-      | <user-email> | <user> | malformed-<run>@example.com | true     |
+      | id           | user   | address                     |
+      | <user-email> | <user> | malformed-<run>@example.com |
+    And the rows of directus_user_identities:
+      | id           | user   | kind      | value        | email        |
+      | <user-proof> | <user> | mail-link | <user-email> | <user-email> |
     Then these requests get these responses:
       | request                              | response  |
       | method: POST                         | code: 204 |+
@@ -73,8 +82,11 @@ Feature: A mail is written in the language of the request that sends it
       | id     | language |
       | <user> | fr-FR    |
     And the rows of directus_user_emails:
-      | id           | user   | address                 | verified |
-      | <user-email> | <user> | saved-<run>@example.com | true     |
+      | id           | user   | address                 |
+      | <user-email> | <user> | saved-<run>@example.com |
+    And the rows of directus_user_identities:
+      | id           | user   | kind      | value        | email        |
+      | <user-proof> | <user> | mail-link | <user-email> | <user-email> |
     Then these requests get these responses:
       | request                          | response  |
       | method: POST                     | code: 204 |+
@@ -90,8 +102,11 @@ Feature: A mail is written in the language of the request that sends it
       | id     | language |
       | <user> | en-US    |
     And the rows of directus_user_emails:
-      | id           | user   | address                   | verified |
-      | <user-email> | <user> | browser-<run>@example.com | true     |
+      | id           | user   | address                   |
+      | <user-email> | <user> | browser-<run>@example.com |
+    And the rows of directus_user_identities:
+      | id           | user   | kind      | value        | email        |
+      | <user-proof> | <user> | mail-link | <user-email> | <user-email> |
     Then these requests get these responses:
       | request                            | response  |
       | method: POST                       | code: 204 |+

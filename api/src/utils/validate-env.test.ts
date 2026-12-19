@@ -562,6 +562,25 @@ describe('validateAuthProvidersEnv', () => {
 		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
 	});
 
+	test('refuses AUTH_PROVIDERS listing mail-link (236 A)', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['email', 'mail-link'],
+			AUTH_EMAIL_PROTOCOL: 'password',
+			AUTH_MAIL_LINK_PROTOCOL: 'openid',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_PROVIDERS" lists "mail-link", the kind of the identity a'
+					+ ' mailed link writes: name the provider otherwise.',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
 	test('refuses the AUTH_<P>_DRIVER of upstream, renamed AUTH_<P>_PROTOCOL', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['google'],

@@ -29,6 +29,7 @@ import { findAuthProtocol } from '../auth/protocol-registry.js';
 import { listAddressProvingProviders } from '../auth/utils/mail-domain.js';
 import asyncHandler from '../utils/async-handler.js';
 import { getAuthProviders } from '../utils/get-auth-providers.js';
+import { getIPFromReq } from '../utils/get-ip-from-req.js';
 import { mutationBatchingFromQuery } from '../utils/mutation-batching-from-query.js';
 import { sanitizeQuery } from '../utils/sanitize-query.js';
 
@@ -743,7 +744,7 @@ router.post(
 		if (error) throw new InvalidPayloadError({ reason: error.message });
 
 		const usersService = new UsersService({ accountability: null, schema: req.schema });
-		await usersService.registerUser(value);
+		await usersService.registerUser(value, getIPFromReq(req));
 
 		return next();
 	}),
@@ -763,7 +764,7 @@ router.post(
 		const userId = await new AddressProofsService({
 			accountability: null,
 			schema: req.schema,
-		}).registerProvenAddress(proof, password ?? null);
+		}).registerProvenAddress(proof, password ?? null, getIPFromReq(req));
 
 		res.locals['payload'] = { data: { id: userId } };
 
