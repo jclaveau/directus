@@ -89,6 +89,7 @@ import {
 	refuseNonBooleanPrimary,
 	refusePrimaryUnflag,
 	refuseUnpatchableEmailKeys,
+	refuseVerificationKeys,
 	UNFLAGGED_ACCOUNT_REASON,
 } from './user-emails.js';
 import {
@@ -116,22 +117,19 @@ const NESTED_ALIASES = {
 	emails: {
 		collection: EMAILS_COLLECTION,
 		rowName: 'address',
-		creatableKeys: [
-			'address',
-			'primary',
-			'verified',
-			'date_verified',
-			'user_verified',
-		],
-		uncreatableReason: 'A new address takes "address", "primary", "verified",'
-			+ ' "date_verified" and "user_verified" only',
+		creatableKeys: ['address', 'primary'],
+		mailLinkKeys: [],
+		uncreatableReason: 'A new address takes "address" and "primary" only',
 		writeFlowsReason: EMAIL_WRITE_FLOWS_REASON,
 	},
 	identities: {
 		collection: IDENTITIES_COLLECTION,
 		rowName: 'identity',
 		creatableKeys: ['kind', 'value'],
-		uncreatableReason: 'A new identity takes "kind" and "value" only',
+		// 246 A: an import states the address a mailed link verified
+		mailLinkKeys: ['email', 'user_verified', 'date_created'],
+		uncreatableReason: 'A new identity takes "kind" and "value" only, a'
+			+ ' "mail-link" one "email", "user_verified" and "date_created" too',
 		writeFlowsReason: IDENTITY_WRITE_FLOWS_REASON,
 	},
 } as const;
@@ -214,12 +212,20 @@ function refuseUncreatableKeys(
 	nestedAlias: NestedAlias,
 	createdRows: Partial<Item>[],
 ): void {
-	const { creatableKeys, uncreatableReason } = NESTED_ALIASES[nestedAlias];
+	if (nestedAlias === 'emails') {
+		refuseVerificationKeys(createdRows);
+	}
+
+	const { creatableKeys, mailLinkKeys, uncreatableReason }
+		= NESTED_ALIASES[nestedAlias];
 
 	const refusesRow = createdRows.some((createdRow) => {
-		return Object.keys(createdRow).some((rowKey) => {
-			return !(creatableKeys as readonly string[]).includes(rowKey);
-		});
+		const rowKeys: readonly string[]
+			= createdRow['kind'] === MAIL_LINK_IDENTITY_KIND
+				? [...creatableKeys, ...mailLinkKeys]
+				: creatableKeys;
+
+		return Object.keys(createdRow).some((rowKey) => !rowKeys.includes(rowKey));
 	});
 
 	if (refusesRow) {

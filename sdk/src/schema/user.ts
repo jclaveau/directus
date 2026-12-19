@@ -2,7 +2,7 @@ import type { MergeCoreCollection } from '../index.js';
 import type { DirectusRole } from './role.js';
 import type { DirectusFile } from './file.js';
 import type { DirectusPolicy } from './policy.js';
-import type { DirectusUserEmail, DirectusUserEmailPayload } from './user-email.js';
+import type { DirectusUserEmail } from './user-email.js';
 import type { DirectusUserIdentity } from './user-identity.js';
 
 /**
@@ -51,12 +51,9 @@ export type DirectusUserPayload<Schema = any> = Partial<
 	Omit<DirectusUser<Schema>, 'emails' | 'identities' | 'primary_email'>
 > & {
 	emails?:
-		| DirectusUserEmailPayload<Schema>[]
+		| Partial<DirectusUserEmail<Schema>>[]
 		| string[]
-		| DirectusUserNestedChanges<
-			DirectusUserEmail<Schema>,
-			DirectusUserEmailPayload<Schema>
-		>;
+		| DirectusUserNestedChanges<DirectusUserEmail<Schema>>;
 	identities?:
 		| Partial<DirectusUserIdentity<Schema>>[]
 		| string[]
@@ -67,11 +64,8 @@ export type DirectusUserPayload<Schema = any> = Partial<
  * Point 16 A: the nested changes of a user's emails or identities, as the
  * api's `{ create, update, delete }` alias payload takes them
  */
-export type DirectusUserNestedChanges<
-	NestedRow extends { id: string },
-	CreatedRow = Partial<NestedRow>,
-> = {
-	create?: CreatedRow[];
+export type DirectusUserNestedChanges<NestedRow extends { id: string }> = {
+	create?: Partial<NestedRow>[];
 	update?: (Partial<NestedRow> & Pick<NestedRow, 'id'>)[];
 	delete?: NestedRow['id'][];
 };

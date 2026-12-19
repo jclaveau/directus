@@ -7,7 +7,6 @@ import {
 } from '@directus/errors';
 import type {
 	AbstractServiceOptions,
-	ActionEventParams,
 	MutationOptions,
 	PrimaryKey,
 	UpdateGroup,
@@ -25,18 +24,10 @@ import {
 	selectAddressProofs,
 	type StoredUserEmail,
 } from '../auth/utils/user-emails.js';
-import {
-	IDENTITIES_COLLECTION,
-	MAIL_LINK_IDENTITY_KIND,
-} from '../auth/utils/user-identities.js';
+import { MAIL_LINK_IDENTITY_KIND } from '../auth/utils/user-identities.js';
 import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
-import {
-	fireNestedActionEvents,
-} from '../utils/clear-caches-then-fire-actions.js';
-import { isMissingPrimaryKey } from '../utils/is-primary-key.js';
-import { pick } from '../utils/lodash-es-used.js';
 import { transaction } from '../utils/transaction.js';
 import { recordAuthEvents } from './auth-events.js';
 import { ItemsService } from './items.js';
@@ -105,18 +96,6 @@ export function refuseUnpatchableEmailKeys(
 	refuseNonBooleanPrimary(addressRows);
 }
 
-/** Point 18 A: a string "false" sent as `verified` is truthy too */
-export function refuseNonBooleanVerified(addressRows: SentUserEmail[]): void {
-	const castedRow = addressRows.find((addressRow) => {
-		return addressRow.verified !== undefined
-			&& typeof addressRow.verified !== 'boolean';
-	});
-
-	if (castedRow !== undefined) {
-		throw new InvalidPayloadError({ reason: '"verified" must be a boolean' });
-	}
-}
-
 /** Point 18 A: Directus casts no type on write, a string "false" is truthy */
 export function refuseNonBooleanPrimary(
 	addressRows: Partial<StoredUserEmail>[],
@@ -176,36 +155,17 @@ export function refuseDoublyFlaggedPrimary(
 	}
 }
 
-const VERIFICATION_RECORD_KEYS = ['date_verified', 'user_verified'] as const;
+const VERIFICATION_KEYS = ['verified', 'date_verified', 'user_verified'];
 
-/**
- * 90, 91 A': an admin's new address sends `verified: true`, and when and by
- * whom, for the mail-link identity proving it; no column holds them.
- */
-const MAIL_LINK_INPUT_KEYS = ['verified', ...VERIFICATION_RECORD_KEYS] as const;
-
-/** An address row as an admin sends it, the proof it holds included */
-export type SentUserEmail = Partial<StoredUserEmail> & {
-	verified?: unknown;
-	date_verified?: unknown;
-	user_verified?: unknown;
-};
-
-/** 92 C: an unverified address holds no record of who verified it, nor when */
-export function refuseUnverifiedVerificationRecord(
-	unverifiedRows: SentUserEmail[],
-): void {
-	for (const addressRow of unverifiedRows) {
-		const recordKey = VERIFICATION_RECORD_KEYS.find((verificationKey) => {
-			return addressRow[verificationKey] !== undefined
-				&& addressRow[verificationKey] !== null;
+/** 246 A: no column holds them, an import writes the mail-link identity */
+export function refuseVerificationKeys(addressRows: object[]): void {
+	if (addressRows.some((addressRow) => {
+		return VERIFICATION_KEYS.some((addressKey) => addressKey in addressRow);
+	})) {
+		throw new InvalidPayloadError({
+			reason: 'An identity verifies an address: send its "mail-link"'
+				+ ' identity instead',
 		});
-
-		if (recordKey !== undefined) {
-			throw new InvalidPayloadError({
-				reason: `An unverified address holds no ${JSON.stringify(recordKey)}`,
-			});
-		}
 	}
 }
 
@@ -329,15 +289,10 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	}
 
 	override async createMany(
-		data: SentUserEmail[],
+		data: Partial<StoredUserEmail>[],
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
-		if (!this.knex.isTransaction
-			&& data.some(({ verified }) => verified === true)) {
-			return await this.createWithProofs(data, opts);
-		}
-
-		let firstEmailRows: SentUserEmail[] = [];
+		let firstEmailRows: Partial<StoredUserEmail>[] = [];
 
 		try {
 			// 79 B, 88 A': a non-admin's grant never writes an address, nested or not
@@ -354,12 +309,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			);
 
 			refuseNonBooleanPrimary(data);
-			refuseNonBooleanVerified(data);
-
-			// A new row is unverified unless it says so
-			refuseUnverifiedVerificationRecord(data.filter((addressRow) => {
-				return addressRow.verified !== true;
-			}));
+			refuseVerificationKeys(data);
 
 			const emailRows = data.map((addressRow) => {
 				// A missing address is refused as an invalid one
@@ -380,66 +330,17 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			opts.preMutationError ??= error;
 		}
 
-		const flaggedData = data.map((sentRow) => {
-			const addressRow: Partial<StoredUserEmail> = Object.fromEntries(
-				Object.entries(sentRow).filter(([addressKey]) => {
-					return !(MAIL_LINK_INPUT_KEYS as readonly string[]).includes(addressKey);
-				}),
-			);
-
+		const flaggedData = data.map((addressRow) => {
 			// 102 B: an account's first address is its primary one
-			return firstEmailRows.includes(sentRow)
+			return firstEmailRows.includes(addressRow)
 				? { ...addressRow, primary: true }
 				: addressRow;
 		});
 
 		const writtenKeys = await super.createMany(flaggedData, opts);
 
-		await this.writeMailLinkIdentities(
-			data.flatMap((sentRow, rowIndex) => {
-				const addressId = writtenKeys[rowIndex];
-
-				// A row a filter cancelled holds a null key
-				return sentRow.verified === true && !isMissingPrimaryKey(addressId)
-					? [{ sentRow, addressId: addressId! }]
-					: [];
-			}),
-			opts,
-		);
-
 		// Point 3 A: `$CURRENT_USER` filter contexts read the addresses untagged
 		await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
-
-		return writtenKeys;
-	}
-
-	/** A top-level create commits its addresses with the identities proving them */
-	private async createWithProofs(
-		data: SentUserEmail[],
-		opts: MutationOptions,
-	): Promise<PrimaryKey[]> {
-		const heldActionEvents: ActionEventParams[] = [];
-
-		const writtenKeys = await transaction(
-			this.knex,
-			(trx) => {
-				return new UserEmailsService({
-					knex: trx,
-					schema: this.schema,
-					accountability: this.accountability,
-				}).createMany(data, {
-					...opts,
-					bypassEmitAction: opts.bypassEmitAction
-						?? ((actionEvent) => heldActionEvents.push(actionEvent)),
-				});
-			},
-			() => {
-				heldActionEvents.length = 0;
-			},
-		);
-
-		// Under `emitEvents: false` only the activity rows' actions are held
-		await fireNestedActionEvents(heldActionEvents);
 
 		return writtenKeys;
 	}
@@ -556,7 +457,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 				// An identity verifies an address, no column does
 				refuseUnpatchableEmailKeys([Object.fromEntries(
 					Object.entries(data).filter(([addressKey]) => {
-						return (MAIL_LINK_INPUT_KEYS as readonly string[]).includes(addressKey);
+						return VERIFICATION_KEYS.includes(addressKey);
 					}),
 				)]);
 			}
@@ -583,55 +484,6 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		}
 
 		return writtenKeys;
-	}
-
-	/**
-	 * 90, 91 A': an address an admin sends verified gets the mail-link
-	 * identity proving it, recording when and by whom unless it sends them.
-	 */
-	private async writeMailLinkIdentities(
-		verifiedSentRows: { sentRow: SentUserEmail; addressId: PrimaryKey }[],
-		opts: MutationOptions,
-	): Promise<void> {
-		if (verifiedSentRows.length === 0) {
-			return;
-		}
-
-		const addressRows: Pick<StoredUserEmail, 'id' | 'user' | 'address'>[]
-			= await this.knex
-				.select('id', 'user', 'address')
-				.from(EMAILS_COLLECTION)
-				.whereIn('id', verifiedSentRows.map(({ addressId }) => addressId));
-
-		const identitiesService = systemIdentitiesService({
-			knex: this.knex,
-			schema: this.schema,
-		});
-
-		for (const { sentRow, addressId } of verifiedSentRows) {
-			const addressRow = addressRows.find(({ id }) => {
-				return id === String(addressId).toLowerCase();
-			})!;
-
-			const mailLinkIdentityId = await identitiesService.createOne({
-				user: addressRow.user,
-				kind: MAIL_LINK_IDENTITY_KIND,
-				value: addressRow.id,
-				email: addressRow.id,
-				user_verified: sentRow.user_verified === undefined
-					? this.accountability?.user ?? null
-					: sentRow.user_verified as string | null,
-			}, pick(opts, ['autoPurgeCache', 'bypassEmitAction', 'emitEvents']));
-
-			// `date_created` is stamped on create, an import keeps its own date
-			if (sentRow.date_verified !== undefined
-				&& sentRow.date_verified !== null) {
-				await this.knex
-					.update({ date_created: sentRow.date_verified })
-					.from(IDENTITIES_COLLECTION)
-					.where('id', mailLinkIdentityId);
-			}
-		}
 	}
 
 	/**

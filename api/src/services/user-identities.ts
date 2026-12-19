@@ -6,12 +6,14 @@ import {
 import type {
 	AbstractServiceOptions,
 	Accountability,
+	ActionEventParams,
 	MutationOptions,
 	PrimaryKey,
 	UpdateGroup,
 } from '@directus/types';
 import type { Knex } from 'knex';
 import {
+	readWrittenUserId,
 	readWrittenUserIds,
 	refuseStaleReauthentication,
 } from '../auth/utils/reauthentication.js';
@@ -28,6 +30,11 @@ import type { UserIdentity } from '../types/index.js';
 import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';
+import {
+	fireNestedActionEvents,
+} from '../utils/clear-caches-then-fire-actions.js';
+import { isMissingPrimaryKey } from '../utils/is-primary-key.js';
+import { isValidUuid } from '../utils/is-valid-uuid.js';
 import { sortBy } from '../utils/lodash-es-used.js';
 import { transaction } from '../utils/transaction.js';
 import { ItemsService } from './items.js';
@@ -62,6 +69,16 @@ export function refuseIdentityWrite(identityRows: Partial<UserIdentity>[]): void
 			});
 		}
 	}
+}
+
+function isMailLink({ kind }: Partial<UserIdentity>): boolean {
+	return kind === MAIL_LINK_IDENTITY_KIND;
+}
+
+function isDatedMailLink(identityRow: Partial<UserIdentity>): boolean {
+	return isMailLink(identityRow)
+		&& identityRow.date_created !== undefined
+		&& identityRow.date_created !== null;
 }
 
 type IdentityLockRow = {
@@ -124,6 +141,12 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		data: Partial<UserIdentity>[],
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
+		if (!this.knex.isTransaction && data.some(isDatedMailLink)) {
+			return await this.createWithDates(data, opts);
+		}
+
+		let identityRows = data;
+
 		// 79 B, 88 A': a non-admin's grant never writes an identity, nested or not
 		if (this.accountability !== null && this.accountability.admin !== true) {
 			opts.preMutationError ??= new InvalidPayloadError({
@@ -138,28 +161,138 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 					this.accountability,
 					readWrittenUserIds(data),
 				);
+
+				// The api's own flows, with no accountability, fill the row themselves
+				if (this.accountability !== null) {
+					identityRows = await this.fillMailLinks(data, this.accountability);
+				}
 			}
 			catch (error: any) {
 				opts.preMutationError ??= error;
 			}
-
-			// 241 A: the api's own flows write it, with no accountability
-			if (this.accountability !== null && data.some((identityRow) => {
-				return identityRow.kind === MAIL_LINK_IDENTITY_KIND;
-			})) {
-				opts.preMutationError ??= new InvalidPayloadError({
-					reason: 'A mail-link identity proves an address: send its "verified"'
-						+ ' instead',
-				}) as DirectusError<any>;
-			}
 		}
 
-		const writtenKeys = await super.createMany(data, opts);
+		const writtenKeys = await super.createMany(identityRows, opts);
+
+		// `date_created` is stamped on create, an import keeps its own date
+		for (const [rowIndex, identityRow] of identityRows.entries()) {
+			const identityId = writtenKeys[rowIndex];
+
+			// A row a filter cancelled holds a null key
+			if (isDatedMailLink(identityRow) && !isMissingPrimaryKey(identityId)) {
+				await this.knex
+					.update({ date_created: identityRow.date_created })
+					.from(IDENTITIES_COLLECTION)
+					.where('id', identityId);
+			}
+		}
 
 		// Point 3 A: `$CURRENT_USER` filter contexts read the identities untagged
 		await flushResponseCacheAfterCommit(this.knex, this.cache, opts);
 
 		return writtenKeys;
+	}
+
+	/** A top-level create commits its identities with the dates they keep */
+	private async createWithDates(
+		data: Partial<UserIdentity>[],
+		opts: MutationOptions,
+	): Promise<PrimaryKey[]> {
+		const heldActionEvents: ActionEventParams[] = [];
+
+		const writtenKeys = await transaction(
+			this.knex,
+			(trx) => {
+				return new UserIdentitiesService({
+					knex: trx,
+					schema: this.schema,
+					accountability: this.accountability,
+				}).createMany(data, {
+					...opts,
+					bypassEmitAction: opts.bypassEmitAction
+						?? ((actionEvent) => heldActionEvents.push(actionEvent)),
+				});
+			},
+			() => {
+				heldActionEvents.length = 0;
+			},
+		);
+
+		// Under `emitEvents: false` only the activity rows' actions are held
+		await fireNestedActionEvents(heldActionEvents);
+
+		return writtenKeys;
+	}
+
+	/**
+	 * 246 A: an admin's mail-link identity names the address it proves; its
+	 * `value` is that address's id, and the admin verified it unless it says who.
+	 *
+	 * @throws InvalidPayloadError on no address, one of another account, or a
+	 * `value` other than its id
+	 */
+	private async fillMailLinks(
+		identityRows: Partial<UserIdentity>[],
+		adminAccountability: Accountability,
+	): Promise<Partial<UserIdentity>[]> {
+		const addressIds = identityRows.filter(isMailLink).map(({ email }) => {
+			const addressId = readWrittenUserId(email);
+
+			if (addressId === undefined) {
+				throw new InvalidPayloadError({
+					reason: 'A mail-link identity needs the "email" it proves',
+				});
+			}
+
+			return addressId;
+		});
+
+		if (addressIds.length === 0) {
+			return identityRows;
+		}
+
+		const addressRows: { id: string; user: string }[] = await this.knex
+			.select('id', 'user')
+			.from(EMAILS_COLLECTION)
+			// Postgres fails on an id that is no uuid
+			.whereIn('id', addressIds.filter(isValidUuid));
+
+		return identityRows.map((identityRow) => {
+			if (!isMailLink(identityRow)) {
+				return identityRow;
+			}
+
+			const { email, user, value, user_verified } = identityRow;
+			const addressId = readWrittenUserId(email)!;
+
+			const provedRow = addressRows.find((addressRow) => {
+				return addressRow.id === addressId.toLowerCase()
+					&& addressRow.user === readWrittenUserId(user)?.toLowerCase();
+			});
+
+			if (provedRow === undefined) {
+				throw new InvalidPayloadError({
+					reason: `The address ${JSON.stringify(addressId)} isn't one of the`
+						+ ' account\'s',
+				});
+			}
+
+			if (value !== undefined
+				&& String(value).toLowerCase() !== provedRow.id) {
+				throw new InvalidPayloadError({
+					reason: 'The "value" of a mail-link identity is the id of its'
+						+ ` address, not ${JSON.stringify(value)}`,
+				});
+			}
+
+			return {
+				...identityRow,
+				value: provedRow.id,
+				user_verified: user_verified === undefined
+					? adminAccountability.user
+					: user_verified,
+			};
+		});
 	}
 
 	override async updateGroups(
