@@ -67,8 +67,14 @@ Feature: A batch update of a system collection is checked as a single update is
       |                                    |       - address: >-             |
       |                                    |           bob-<run>@example.com |
     And on postgres the requests ran these statements:
-      | request | table          | select | insert | update | delete |
-      | 1       | directus_users | 2      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_access          | 1      | 0      | 0      | 0      |
+      | 1       | directus_activity        | 0      | 2      | 0      | 0      |
+      | 1       | directus_auth_events     | 0      | 1      | 0      | 0      |
+      | 1       | directus_revisions       | 0      | 1      | 0      | 0      |
+      | 1       | directus_user_emails     | 4      | 1      | 0      | 0      |
+      | 1       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 1       | directus_users           | 2      | 0      | 0      | 0      |
 
   Scenario: a batch naming a user its sender may not update is forbidden
     Given the rows of /users:
@@ -104,7 +110,7 @@ Feature: A batch update of a system collection is checked as a single update is
       | 1       | directus_access      | 3      | 0      | 0      | 0      |
       | 1       | directus_permissions | 3      | 0      | 0      | 0      |
       | 1       | directus_policies    | 1      | 0      | 0      | 0      |
-      | 1       | directus_users       | 2      | 0      | 0      | 0      |
+      | 1       | directus_users       | 3      | 0      | 0      | 0      |
 
   Scenario: a batch making a role its own parent is refused and writes nothing
     Given the rows of /roles:
@@ -394,8 +400,14 @@ Feature: A batch update of a system collection is checked as a single update is
       |       _sort: address                |       - address: >-               |
       |                                     |           spare-<run>@example.com |
     And on postgres the requests ran these statements:
-      | request | table          | select | insert | update | delete |
-      | 1       | directus_users | 5      | 0      | 0      | 0      |
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_access          | 3      | 0      | 0      | 0      |
+      | 1       | directus_activity        | 0      | 4      | 0      | 0      |
+      | 1       | directus_auth_events     | 0      | 2      | 0      | 0      |
+      | 1       | directus_revisions       | 0      | 1      | 0      | 0      |
+      | 1       | directus_user_emails     | 7      | 1      | 0      | 1      |
+      | 1       | directus_user_identities | 4      | 0      | 0      | 0      |
+      | 1       | directus_users           | 4      | 0      | 0      | 0      |
 
   Scenario: a batch moving a translation key to a row while freeing it is applied
     Given the rows of /translations:
