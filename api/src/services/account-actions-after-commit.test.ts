@@ -11,6 +11,7 @@ import {
 import { resolveSsoIdentity } from '../auth/utils/sso-identity.js';
 import emitter from '../emitter.js';
 import { AddressProofsService } from './address-proofs.js';
+import { MailService } from './mail/index.js';
 import { SettingsService } from './settings.js';
 import { UserEmailsService } from './user-emails.js';
 import { UserIdentitiesService } from './user-identities.js';
@@ -95,6 +96,7 @@ vi.mock('@directus/env', () => {
 			REGISTER_STALL_TIME: 0,
 			SECRET: 'test-secret-of-32-characters-long',
 			USER_ACCOUNT_URL: 'https://front.example.com/account',
+			USER_VERIFY_EMAIL_URL: 'https://front.example.com/verify-email',
 		}),
 	};
 });
@@ -608,4 +610,46 @@ describe('the action hooks of the account writes (305 A)', () => {
 			expect(writeLog).toStrictEqual(['ROLLBACK']);
 		},
 	);
+
+	test('a registration is mailed when a hook throws at once (306 A)', async () => {
+		vi.mocked(SettingsService.prototype.readSingleton).mockResolvedValue({
+			public_registration: true,
+			public_registration_verify_email: true,
+			public_registration_role: null,
+			public_registration_email_filter: null,
+			auth_password_policy: null,
+		} as any);
+
+		const sendMail = vi.mocked(MailService.prototype.send);
+		sendMail.mockClear();
+
+		const throwingHook = () => {
+			throw new Error('Hook failed');
+		};
+
+		emitter.onAction('users.create', throwingHook);
+
+		try {
+			await new UsersService({ knex: database, schema })
+				.registerUser({ email: 'eve@example.com', password: 'new-password' });
+		}
+		finally {
+			emitter.offAction('users.create', throwingHook);
+		}
+
+		expect(
+			await database('directus_user_emails')
+				.where({ address: 'eve@example.com' })
+				.count({ stored: '*' }),
+		).toStrictEqual([{ stored: 1 }]);
+
+		expect(sendMail.mock.calls).toStrictEqual([
+			[
+				expect.objectContaining({
+					to: 'eve@example.com',
+					subject: 'Verify your email address',
+				}),
+			],
+		]);
+	});
 });
