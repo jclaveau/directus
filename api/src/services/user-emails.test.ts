@@ -921,7 +921,7 @@ describe('the flushes of the response cache (point 3 A)', () => {
 			.mockResolvedValue(['email-own']);
 
 		await new UserEmailsService({ knex: db, schema }).updateGroups([
-			{ keys: ['email-own'], data: { user_verified: 'user-admin' } as any },
+			{ keys: ['email-own'], data: { date_created: '2026-01-01' } },
 		]);
 
 		expect(flushResponseCacheAfterCommit).not.toHaveBeenCalled();

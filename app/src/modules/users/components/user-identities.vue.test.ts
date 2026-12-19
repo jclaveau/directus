@@ -143,7 +143,7 @@ beforeEach(() => {
 					{
 						id: 'home-proof',
 						kind: 'mail-link',
-						value: 'ada@proton.me',
+						value: 'home-email',
 						email: 'home-email',
 						date_created: '2026-02-01T00:00:00.000Z',
 					},

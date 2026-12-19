@@ -35,7 +35,7 @@ test('finds the login of an account whose mail-link identity is older', () => {
 			{
 				id: 'a',
 				kind: 'mail-link',
-				value: 'octocat@example.com',
+				value: 'email-octocat',
 				date_created: '2026-02-01T10:00:00Z',
 			},
 			{

@@ -34,7 +34,7 @@ export type UserIdentity = {
 	/** The address it proved, null when it proved none */
 	email: string | UserEmail | null;
 	/** Who verified a `mail-link` an admin wrote; null for the api's flows */
-	user_verified: string | null;
+	user_verified: string | User | null;
 	auth_data: Record<string, any> | null;
 	user_info: Record<string, unknown> | null;
 	scope: string | null;
