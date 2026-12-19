@@ -341,3 +341,18 @@ Feature: An SSO login brings the address its provider verified
       |     emails:                            |       primary: true                    |
       |       _sort: address                   |     - address: noa@renamed.example.com |
       |                                        |       primary: false                   |
+
+  Scenario: the providers able to vouch an address are offered to prove it
+    # 227 A: the password provider vouches none
+    Then these requests get these responses:
+      | request                            | response                                   |
+      | method: GET                        | code: 200                                  |+
+      | path: /users/me/email-providers    | body:                                      |
+      | query:                             |   data: [mockoauth, mockopenid]            |
+      |   address: oda@address.example.com |                                            |
+      | method: GET                        | code: 400                                  |+
+      | path: /users/me/email-providers    | body:                                      |
+      | query:                             |   errors:                                  |
+      |   address: oda                     |   - message: >-                            |
+      |                                    |       Invalid payload. "address" must be a |
+      |                                    |       valid email.                         |

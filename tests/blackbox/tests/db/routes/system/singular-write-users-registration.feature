@@ -337,3 +337,52 @@ Feature: A visitor registers and verifies the email address
       |                              |       allowPublicRegistration: false |
       |                              |     - name: saml                     |
       |                              |       allowPublicRegistration: false |
+
+  Scenario: graphql registers a user and verifies the address as REST does
+    Given these requests are sent:
+      | request                                  | response  |
+      | method: PATCH                            | code: 200 |+
+      | path: /settings                          |           |
+      | payload:                                 |           |
+      |   public_registration: true              |           |
+      |   public_registration_verify_email: true |           |
+      |   public_registration_role: null         |           |
+      |   public_registration_email_filter: null |           |
+    Then these requests get these responses:
+      | request                                  | response                        |
+      | method: POST                             | code: 200                       |+
+      | path: /graphql/system                    | body:                           |
+      | headers:                                 |   data:                         |
+      |   X-Forwarded-For: 198.51.100.44         |     users_register: true        |
+      | payload:                                 |                                 |
+      |   query: >-                              |                                 |
+      |     mutation { users_register(           |                                 |
+      |     email: "graphql-<run>@example.com",  |                                 |
+      |     password: "registered-password") }   |                                 |
+      | method: GET                              | code: 200                       |+
+      | path: /users                             | body:                           |
+      | query:                                   |   data:                         |
+      |   fields: id,status                      |     - status: unverified        |
+      |   filter[emails][address][_eq]: >-       |                                 |
+      |     graphql-<run>@example.com            |                                 |
+      | remember: graphql-user                   |                                 |
+      | method: POST                             | code: 200                       |+
+      | path: /graphql/system                    | body:                           |
+      | payload:                                 |   data:                         |
+      |   query: >-                              |     users_register_verify: true |
+      |     mutation verify($token: String!) {   |                                 |
+      |     users_register_verify(token: $token, |                                 |
+      |     password: "registered-password") }   |                                 |
+      |   variables:                             |                                 |
+      |     token: !jwt                          |                                 |
+      |       user: <graphql-user>               |                                 |
+      |       address: graphql-<run>@example.com |                                 |
+      |       flow: sign-up                      |                                 |
+      |       scope: email-verification          |                                 |
+      | method: GET                              | code: 200                       |+
+      | path: /users/<graphql-user>              | body:                           |
+      | query:                                   |   data:                         |
+      |   fields: status,emails.identities.kind  |     status: active              |
+      |                                          |     emails:                     |
+      |                                          |       - identities:             |
+      |                                          |           - kind: mail-link     |

@@ -242,3 +242,33 @@ Feature: A user requests a password reset and resets the password
       |   fields: emails.identities.kind        |     emails:              |
       |                                         |     - identities:        |
       |                                         |       - kind: mail-link  |
+
+  Scenario: graphql resets the password as REST does
+    Given the rows of directus_users:
+      | id     | password                                                              |
+      | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id        | user   | address                   |
+      | <address> | <user> | graphql-<run>@example.com |
+    And the rows of directus_user_identities:
+      | id      | user   | kind      | value     | email     |
+      | <proof> | <user> | mail-link | <address> | <address> |
+    Then these requests get these responses:
+      | request                                | response                      |
+      | method: POST                           | code: 200                     |+
+      | path: /graphql/system                  | body:                         |
+      | payload:                               |   data:                       |
+      |   query: >-                            |     auth_password_reset: true |
+      |     mutation reset($token: String!) {  |                               |
+      |     auth_password_reset(token: $token, |                               |
+      |     password: "reset-password") }      |                               |
+      |   variables:                           |                               |
+      |     token: !jwt                        |                               |
+      |       email: graphql-<run>@example.com |                               |
+      |       scope: password-reset            |                               |
+      |       hash: 570182ad                   |                               |
+      | method: POST                           | code: 200                     |+
+      | path: /auth/login/email                |                               |
+      | payload:                               |                               |
+      |   email: graphql-<run>@example.com     |                               |
+      |   password: reset-password             |                               |
