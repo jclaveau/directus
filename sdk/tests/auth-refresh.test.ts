@@ -803,7 +803,7 @@ describe('refresh', () => {
 		});
 	});
 
-	it('keeps the session a login stored on a late 401', async () => {
+	it('stores a login started before a late 401', async () => {
 		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
 		const authStorage = memoryStorage();
 
@@ -841,7 +841,10 @@ describe('refresh', () => {
 
 		const lateRefresh = directusClient.refresh();
 
-		await directusClient.login({ email: 'ada@example.com', password: 'secret' });
+		const adaLogin = directusClient.login({
+			email: 'ada@example.com',
+			password: 'secret',
+		});
 
 		resolveRefreshFetch(new Response(
 			JSON.stringify({
@@ -868,6 +871,8 @@ describe('refresh', () => {
 			message: 'Invalid user credentials.',
 			response: expect.objectContaining({ status: 401 }),
 		});
+
+		await adaLogin;
 
 		expect(await authStorage.get()).toStrictEqual({
 			access_token: 'login-access',
@@ -915,6 +920,82 @@ describe('refresh', () => {
 
 		expect(await authStorage.get()).toStrictEqual({
 			access_token: 'fresh-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1_900_000,
+		});
+	});
+});
+
+describe('login', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('stores the login over a refresh answered after it started', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+		const authStorage = memoryStorage();
+
+		let resolveRefreshFetch: (fetchResponse: Response) => void = () => {};
+
+		await authStorage.set({
+			access_token: 'ada-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+
+		const directusClient = createDirectus('https://api.example.com', {
+			globals: {
+				fetch: vi.fn()
+					.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+						resolveRefreshFetch = resolveFetch;
+					}))
+					.mockResolvedValueOnce(new Response(
+						JSON.stringify({
+							data: {
+								access_token: 'bob-access',
+								refresh_token: null,
+								expires: 900000,
+							},
+						}),
+						{
+							status: 200,
+							headers: { 'Content-Type': 'application/json' },
+						},
+					)),
+			},
+		})
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }));
+
+		const inFlightRefresh = directusClient.refresh();
+		const bobLogin = directusClient.login({
+			email: 'bob@example.com',
+			password: 'secret',
+		});
+
+		// Lets a login that does not wait for the refresh finish first
+		await new Promise((resolveTimeout) => setTimeout(resolveTimeout, 0));
+
+		resolveRefreshFetch(new Response(
+			JSON.stringify({
+				data: {
+					access_token: 'ada-fresh-access',
+					refresh_token: null,
+					expires: 900000,
+				},
+			}),
+			{
+				status: 200,
+				headers: { 'Content-Type': 'application/json' },
+			},
+		));
+
+		await inFlightRefresh;
+		await bobLogin;
+
+		expect(await authStorage.get()).toStrictEqual({
+			access_token: 'bob-access',
 			refresh_token: null,
 			expires: 900000,
 			expires_at: 1_900_000,

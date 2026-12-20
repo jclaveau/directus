@@ -191,6 +191,9 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 		function login(payload: LocalLoginPayload, options?: LoginOptions): Promise<AuthenticationData>;
 		function login(payload: LDAPLoginPayload, options?: LoginOptions): Promise<AuthenticationData>;
 		async function login(payload: LoginPayload, options: LoginOptions = {}) {
+			// A refresh in flight would store its session over this login's
+			await refreshPromise?.catch(() => {});
+
 			await resetStorage();
 
 			const authData: Record<string, string> = payload;
