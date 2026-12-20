@@ -780,6 +780,55 @@ test.each([
 	expect(superCreateMany).not.toHaveBeenCalled();
 });
 
+test.each([
+	{
+		user: '3f1c9a52-7d4e-4b86-a1c0-5e8d2b7f6a94',
+		kind: 'google',
+		value: 'g-1',
+		user_verified: 'home',
+	},
+	{
+		user: '3f1c9a52-7d4e-4b86-a1c0-5e8d2b7f6a94',
+		kind: 'mail-link',
+		email: '7a0d2c34-5b1e-4f6a-9c8d-000000000001',
+		user_verified: 'home',
+	},
+])('an identity verified by a user that is no uuid is refused: %j', async (
+	identityRow,
+) => {
+	tracker.on.select('"directus_user_emails"').response([{
+		id: '7a0d2c34-5b1e-4f6a-9c8d-000000000001',
+		user: '3f1c9a52-7d4e-4b86-a1c0-5e8d2b7f6a94',
+	}]);
+
+	tracker.on.insert('"directus_user_identities"').response([]);
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema: new SchemaBuilder()
+			.collection('directus_users', (c) => {
+				c.field('id').uuid()
+					.primary();
+			})
+			.collection('directus_user_identities', (c) => {
+				c.field('id').uuid()
+					.primary();
+
+				c.field('user').uuid();
+				c.field('kind').string();
+				c.field('value').string();
+				c.field('email').uuid();
+				c.field('user_verified').uuid();
+			})
+			.build(),
+		accountability: { user: 'user-admin', admin: true } as any,
+	}).createMany([identityRow] as any)).rejects.toStrictEqual(
+		new InvalidPayloadError({
+			reason: 'Primary key of directus_users must be a uuid instead of "home"',
+		}),
+	);
+});
+
 test('an admin\'s identity writing its address nested is refused', async () => {
 	vi.spyOn(ItemsService.prototype, 'createMany').mockResolvedValue([]);
 

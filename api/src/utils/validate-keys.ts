@@ -46,15 +46,16 @@ export function validateKeys(
 }
 
 /**
- * Validate the `user` each written row names: a key, or `{ id }` as GraphQL nests
- * it. A row naming none is left to the write.
+ * Validate the user each written row names in `userField`: a key, or `{ id }` as
+ * GraphQL nests it. A row naming none is left to the write.
  */
 export function validateUserKeys(
 	schema: SchemaOverview,
-	writtenRows: readonly { user?: unknown }[],
+	writtenRows: readonly { user?: unknown; user_verified?: unknown }[],
+	userField: 'user' | 'user_verified' = 'user',
 ): void {
 	const userKeys = writtenRows
-		.map(({ user }) => {
+		.map(({ [userField]: user }) => {
 			return isPlainObject(user)
 				? (user as Partial<Item>)['id']
 				: user;

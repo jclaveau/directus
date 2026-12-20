@@ -173,6 +173,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			try {
 				refuseMaskedSecrets(data, ['auth_data']);
 				validateUserKeys(this.schema, data);
+				validateUserKeys(this.schema, data, 'user_verified');
 
 				// 189 A: `/items` adds an own identity as `/users/me` would
 				await refuseStaleReauthentication(

@@ -1431,3 +1431,12 @@ Feature: A mailed link proves its address by a mail-link identity
       |     "kind": "mockoauth",                     |         directus_users must |
       |     "value": "away-<run>" }]                 |         be a uuid instead   |
       |                                              |         of "home".          |
+      | method: POST                                 | code: 400                   |+
+      | path: /utils/import/directus_user_identities | body:                       |
+      | file:                                        |   errors:                   |
+      |   name: identities.json                      |     - message: >-           |
+      |   content: >-                                |         Invalid payload.    |
+      |     [{ "user": "<ada>",                      |         Primary key of      |
+      |     "kind": "mockoauth",                     |         directus_users must |
+      |     "value": "away-<run>",                   |         be a uuid instead   |
+      |     "user_verified": "home" }]               |         of "home".          |

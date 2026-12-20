@@ -282,18 +282,20 @@ export class AddressProofsService {
 				return;
 			}
 
-			await joinProofIdentity(
+			const isLoginAdded = await joinProofIdentity(
 				trxContext,
 				addressRow.user,
 				identity,
 				addressId,
 			);
 
-			await recordAuthEvents(trxContext, [{
-				event: 'identity_link',
-				address,
-				to_user: addressRow.user,
-			}]);
+			if (isLoginAdded) {
+				await recordAuthEvents(trxContext, [{
+					event: 'identity_link',
+					address,
+					to_user: addressRow.user,
+				}]);
+			}
 		});
 	}
 

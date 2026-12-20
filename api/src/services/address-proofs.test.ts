@@ -1057,6 +1057,7 @@ describe('verifyProvenAddress (173.1 A)', () => {
 			.mockResolvedValue(undefined as any);
 
 		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-bob');
+		vi.mocked(joinProofIdentity).mockResolvedValueOnce(true);
 
 		await new AddressProofsService({ knex: db, schema })
 			.verifyProvenAddress(jwt.sign({
@@ -1108,6 +1109,37 @@ describe('verifyProvenAddress (173.1 A)', () => {
 				to_user: 'user-bob',
 			}],
 		]]);
+	});
+
+	test('records no login the account holds already (431 A)', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'bob@example.com',
+		});
+
+		tracker.on.select('select "status" from "directus_users"')
+			.response({ status: 'active' });
+
+		tracker.on.select('select "id" from "directus_users"').response(undefined);
+
+		vi.spyOn(AuthenticationService.prototype, 'verifyPassword')
+			.mockResolvedValue(undefined as any);
+
+		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-bob');
+		vi.mocked(joinProofIdentity).mockResolvedValueOnce(false);
+
+		await new AddressProofsService({ knex: db, schema })
+			.verifyProvenAddress(jwt.sign({
+				address: 'bob@example.com',
+				providers: ['email'],
+				canRegister: true,
+				identity: { kind: 'google', value: 'g-bob' },
+				scope: 'address-proof',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-bob');
+
+		expect(vi.mocked(joinProofIdentity)).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([]);
 	});
 
 	test('the account\'s fresh session verifies, joining no identity', async () => {
