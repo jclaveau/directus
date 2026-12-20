@@ -47,3 +47,18 @@ Feature: An instance whose mails have no page to link refuses to start
       | USER_LOGIN_URL          |
       | USER_ACCOUNT_URL        |
     Then the instance answers /server/ping
+
+  Scenario: an instance with a page that is no http(s) url refuses to start
+    Given the instance sets these variables:
+      | variable         | value                   |
+      | USER_LOGIN_URL   | front.example.com/login |
+      | USER_ACCOUNT_URL | ftp://front.example.com |
+    When an instance starts
+    Then it exits with code 1, logging these errors:
+      | errors                                                                   |
+      | - >-                                                                     |+
+      |   "USER_LOGIN_URL" Environment Variable is "front.example.com/login",    |
+      |   which is not an http(s) url.                                           |
+      | - >-                                                                     |+
+      |   "USER_ACCOUNT_URL" Environment Variable is "ftp://front.example.com",  |
+      |   which is not an http(s) url.                                           |

@@ -79,3 +79,54 @@ Feature: A users search matches the address of their emails
       | query:                     |                 |
       |   fields: id               |                 |
       |   search: bob-<run>@x.test |                 |
+
+  Scenario: a reader of every address row finds the users by its address
+    # One rule grants the address under no condition, the other under one
+    Given the rows of directus_users:
+      | id    |
+      | <ada> |
+    And the rows of directus_user_emails:
+      | id         | user  | address          | contact |
+      | <ada-mail> | <ada> | ada-<run>@x.test | true    |
+    And a user whose token is <reader-token> may read:
+      | collection           | fields    | permissions           |
+      | directus_users       | id,emails | {}                    |
+      | directus_user_emails | address   | {}                    |
+      | directus_user_emails | address   | contact: {_eq: false} |
+    Then these requests get these responses:
+      | request                    | response        |
+      | as: <reader-token>         | code: 200       |+
+      | method: GET                | body:           |
+      | path: /users               |   data:         |
+      | query:                     |     - id: <ada> |
+      |   fields: id               |                 |
+      |   search: ada-<run>@x.test |                 |
+
+  Scenario: a reader finds by its address only a user whose emails they may read
+    Given the rows of directus_users:
+      | id    | first_name |
+      | <ada> | open       |
+      | <bob> | closed     |
+    And the rows of directus_user_emails:
+      | id         | user  | address          | contact |
+      | <ada-mail> | <ada> | ada-<run>@x.test | true    |
+      | <bob-mail> | <bob> | bob-<run>@x.test | true    |
+    And a user whose token is <reader-token> may read:
+      | collection           | fields  | permissions             |
+      | directus_users       | id      | {}                      |
+      | directus_users       | emails  | first_name: {_eq: open} |
+      | directus_user_emails | address | {}                      |
+    Then these requests get these responses:
+      | request                    | response        |
+      | as: <reader-token>         | code: 200       |+
+      | method: GET                | body:           |
+      | path: /users               |   data:         |
+      | query:                     |     - id: <ada> |
+      |   fields: id               |                 |
+      |   search: ada-<run>@x.test |                 |
+      | as: <reader-token>         | code: 200       |+
+      | method: GET                | body:           |
+      | path: /users               |   data: []      |
+      | query:                     |                 |
+      |   fields: id               |                 |
+      |   search: bob-<run>@x.test |                 |

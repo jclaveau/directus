@@ -1325,3 +1325,63 @@ Feature: A mailed link proves its address by a mail-link identity
       | path: /users/<bob>                        | body:                               |
       | query:                                    |   data:                             |
       |   fields: contact_email                   |     contact_email: null             |
+
+  Scenario: an import moves the contact flag between stored addresses (319 A)
+    Given the rows of directus_users:
+      | id    |
+      | <ada> |
+    And the rows of directus_user_emails:
+      | id     | user  | address                | contact |
+      | <home> | <ada> | home-<run>@example.com | true    |
+      | <work> | <ada> | work-<run>@example.com | false   |
+    And the rows of directus_user_identities:
+      | id           | user  | kind      | value  | email  |
+      | <home-proof> | <ada> | mail-link | <home> | <home> |
+      | <work-proof> | <ada> | mail-link | <work> | <work> |
+    Then these requests get these responses:
+      | request                                  | response               |
+      | method: POST                             | code: 200              |+
+      | path: /utils/import/directus_user_emails |                        |
+      | file:                                    |                        |
+      |   name: emails.json                      |                        |
+      |   content: >-                            |                        |
+      |     [{ "id": "<home>",                   |                        |
+      |     "contact": false },                  |                        |
+      |     { "id": "<work>",                    |                        |
+      |     "contact": true }]                   |                        |
+      | method: GET                              | code: 200              |+
+      | path: /users/<ada>                       | body:                  |
+      | query:                                   |   data:                |
+      |   fields:                                |     emails:            |
+      |     - emails.id                          |       - id: <home>     |
+      |     - emails.contact                     |         contact: false |
+      |   deep:                                  |       - id: <work>     |
+      |     emails:                              |         contact: true  |
+      |       _sort: address                     |                        |
+      | method: POST                             | code: 200              |+
+      | path: /utils/import/directus_user_emails |                        |
+      | file:                                    |                        |
+      |   name: emails.csv                       |                        |
+      |   content: "id,contact\\n\               |                        |
+      |     <home>,true\\n"                      |                        |
+      | method: GET                              | code: 200              |+
+      | path: /users/<ada>                       | body:                  |
+      | query:                                   |   data:                |
+      |   fields:                                |     emails:            |
+      |     - emails.id                          |       - id: <home>     |
+      |     - emails.contact                     |         contact: true  |
+      |   deep:                                  |       - id: <work>     |
+      |     emails:                              |         contact: false |
+      |       _sort: address                     |                        |
+
+  Scenario: an import whose address key is no uuid is refused
+    Then these requests get these responses:
+      | request                                  | response                             |
+      | method: POST                             | code: 400                            |+
+      | path: /utils/import/directus_user_emails | body:                                |
+      | file:                                    |   errors:                            |
+      |   name: emails.json                      |     - message: >-                    |
+      |   content: >-                            |         Invalid payload. Primary key |
+      |     [{ "id": "home",                     |         of directus_user_emails must |
+      |     "address": "home-<run>@example.com", |         be a uuid instead of "home". |
+      |     "contact": true }]                   |                                      |

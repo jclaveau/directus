@@ -10,7 +10,7 @@ Feature: An account gets a count of attempts outside its login
     past it a reset request mails nothing and answers as ever. No step reads
     the mails of an instance of its own: the unit tests count them.
   - The feature runs against an instance of its own, with
-    ACCOUNT_ATTEMPTS_WINDOW 1h. Each scenario sets auth_login_attempts to 2, a
+    ACCOUNT_ATTEMPTS_WINDOW 1h. Each scenario sets auth_login_attempts, a
     setting every instance shares: the feature puts it back once its scenarios
     ran.
   - A Given states the database rows a scenario starts from. A request
@@ -258,3 +258,42 @@ Feature: An account gets a count of attempts outside its login
       | query:                                        |   data: [] |
       |   fields: event                               |            |
       |   filter[address][_eq]: ada-<run>@example.com |            |
+
+  Scenario: an instance with no attempts setting counts no guess
+    Given these requests are sent:
+      | request                     | response  |
+      | method: PATCH               | code: 200 |+
+      | path: /settings             |           |
+      | payload:                    |           |
+      |   auth_login_attempts: null |           |
+    And the rows of directus_users:
+      | id    | token     | password              |
+      | <ada> | ada-<run> | <first-password-hash> |
+    And the rows of directus_user_emails:
+      | id        | user  | address               | contact |
+      | <address> | <ada> | ada-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id      | user  | kind      | value     | email     |
+      | <proof> | <ada> | mail-link | <address> | <address> |
+    Then these requests get these responses:
+      | request                      | response  |
+      | as: ada-<run>                | code: 401 |+
+      | method: POST                 |           |
+      | path: /users/me/tfa/generate |           |
+      | payload:                     |           |
+      |   password: guess-1          |           |
+      | as: ada-<run>                | code: 401 |+
+      | method: POST                 |           |
+      | path: /users/me/tfa/generate |           |
+      | payload:                     |           |
+      |   password: guess-2          |           |
+      | as: ada-<run>                | code: 401 |+
+      | method: POST                 |           |
+      | path: /users/me/tfa/generate |           |
+      | payload:                     |           |
+      |   password: guess-3          |           |
+      | as: ada-<run>                | code: 200 |+
+      | method: POST                 |           |
+      | path: /users/me/tfa/generate |           |
+      | payload:                     |           |
+      |   password: first-password   |           |

@@ -468,3 +468,79 @@ Feature: The password login is the email provider, listed like any other
     Then the instance logs these warnings:
       | warnings                                            |
       | - "[openid:google] Couldn't verify the flow cookie" |
+
+  Scenario: an instance that lists the mail-link provider refuses to start
+    When an instance starts with these variables:
+      | variable       | value           |
+      | AUTH_PROVIDERS | email,mail-link |
+    Then it exits with code 1, logging these errors:
+      | errors                                                           |
+      | - >-                                                             |+
+      |   "AUTH_PROVIDERS" lists "mail-link", the kind of the identity a |
+      |   mailed link writes: name the provider otherwise.               |
+
+  Scenario: an instance whose preset gives no protocol refuses to start
+    Given a preset bundle brings the preset "corp":
+      | variable | value |
+      | LABEL    | Corp  |
+    When an instance starts with these variables:
+      | variable         | value      |
+      | AUTH_PROVIDERS   | email,corp |
+      | AUTH_CORP_PRESET | corp       |
+    Then it exits with code 1, logging these errors:
+      | errors                                                              |
+      | - >-                                                                |+
+      |   AUTH_PROVIDERS lists "corp", but neither "AUTH_CORP_PROTOCOL" nor |
+      |   its preset "corp" is set to a protocol.                           |
+
+  Scenario: an instance with no preset bundle refuses any AUTH_<P>_PRESET
+    When an instance starts with these variables:
+      | variable           | value        |
+      | AUTH_PROVIDERS     | email,google |
+      | AUTH_GOOGLE_PRESET | google       |
+    Then it exits with code 1, logging these errors:
+      | errors                                                               |
+      | - >-                                                                 |+
+      |   "AUTH_GOOGLE_PRESET" is "google", which no preset is: no extension |
+      |   brings one.                                                        |
+
+  Scenario: an instance whose oauth2 provider tells no verified email refuses to start
+    When an instance starts with these variables:
+      | variable               | value                        |
+      | AUTH_PROVIDERS         | email,hub                    |
+      | AUTH_HUB_PROTOCOL      | oauth2                       |
+      | AUTH_HUB_CLIENT_ID     | hub-client                   |
+      | AUTH_HUB_CLIENT_SECRET | hub-secret                   |
+      | AUTH_HUB_AUTHORIZE_URL | http://127.0.0.1:1/authorize |
+      | AUTH_HUB_ACCESS_URL    | http://127.0.0.1:1/token     |
+      | AUTH_HUB_PROFILE_URL   | http://127.0.0.1:1/profile   |
+    Then it exits with code 1, logging these errors:
+      | errors                                                               |
+      | - >-                                                                 |+
+      |   "AUTH_HUB_REQUIRE_VERIFIED_EMAIL" is true by default, but provider |
+      |   "hub" (oauth2) can't tell a verified email: set                    |
+      |   "AUTH_HUB_EMAIL_VERIFIED_KEY", or set                              |
+      |   "AUTH_HUB_REQUIRE_VERIFIED_EMAIL" to false                         |
+
+  Scenario: an instance takes a boolean of a preset as it is
+    Given a preset bundle brings the preset "corp":
+      | variable               | value  |
+      | PROTOCOL               | oauth2 |
+      | REQUIRE_VERIFIED_EMAIL | false  |
+    When an instance starts with these variables:
+      | variable                | value                        |
+      | AUTH_PROVIDERS          | email,corp                   |
+      | AUTH_CORP_PRESET        | corp                         |
+      | AUTH_CORP_CLIENT_ID     | corp-client                  |
+      | AUTH_CORP_CLIENT_SECRET | corp-secret                  |
+      | AUTH_CORP_AUTHORIZE_URL | http://127.0.0.1:1/authorize |
+      | AUTH_CORP_ACCESS_URL    | http://127.0.0.1:1/token     |
+      | AUTH_CORP_PROFILE_URL   | http://127.0.0.1:1/profile   |
+    Then these requests get these responses:
+      | request     | response               |
+      | method: GET | code: 200              |+
+      | path: /auth | body:                  |
+      |             |   data:                |
+      |             |     - name: email      |
+      |             |     - name: corp       |
+      |             |       protocol: oauth2 |

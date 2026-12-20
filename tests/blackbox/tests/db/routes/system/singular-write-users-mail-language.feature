@@ -118,3 +118,27 @@ Feature: A mail is written in the language of the request that sends it
     And these mails were sent:
       | to                        | mail                                                 |
       | browser-<run>@example.com | subject: Demande de réinitialisation du mot de passe |
+
+  Scenario: the language the request prefers is the one of the mail, in any order
+    Given the rows of directus_users:
+      | id     | language |
+      | <user> | null     |
+    And the rows of directus_user_emails:
+      | id           | user   | address                   | contact |
+      | <user-email> | <user> | prefers-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id           | user   | kind      | value        | email        |
+      | <user-proof> | <user> | mail-link | <user-email> | <user-email> |
+    Then these requests get these responses:
+      | request                               | response  |
+      | method: POST                          | code: 204 |+
+      | path: /auth/password/request          |           |
+      | headers:                              |           |
+      |   Accept-Language: en;q=0.5, fr;q=0.9 |           |
+      | payload:                              |           |
+      |   email: prefers-<run>@example.com    |           |
+    And these mails were sent:
+      | to                        | mail                          |
+      | prefers-<run>@example.com | subject: >-                   |+
+      |                           |   Demande de réinitialisation |
+      |                           |   du mot de passe             |

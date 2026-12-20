@@ -1585,3 +1585,207 @@ Feature: Users are updated by query, by themselves and in their sessions
       | payload:                      |   errors:                         |
       |   refresh_token: logout-<run> |     - message: >-                 |
       |   mode: json                  |         Invalid user credentials. |
+
+  Scenario: a password proves its user again, a request without one or none is refused
+    Given the rows of directus_users:
+      | id    | token       | password                                      |
+      | <own> | <own-token> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+    Then these requests get these responses:
+      | request                    | response                                 |
+      | as: public                 | code: 401                                |+
+      | method: POST               | body:                                    |
+      | path: /auth/reauthenticate |   errors:                                |
+      | payload:                   |     - message: Invalid user credentials. |
+      |   password: first-password |                                          |
+      | as: <own-token>            | code: 400                                |+
+      | method: POST               | body:                                    |
+      | path: /auth/reauthenticate |   errors:                                |
+      | payload:                   |     - message: >-                        |
+      |   password: ''             |         Invalid payload.                 |
+      |                            |         "password" is                    |
+      |                            |         required.                        |
+      | as: <own-token>            | code: 400                                |+
+      | method: POST               | body:                                    |
+      | path: /auth/reauthenticate |   errors:                                |
+      |                            |     - message: >-                        |
+      |                            |         Invalid payload.                 |
+      |                            |         "password" is                    |
+      |                            |         required.                        |
+
+  Scenario: a login in cookie mode proves its user for the session of its cookie (156 A)
+    # Its access token names no session, the refresh cookie beside it does
+    Given the rows of directus_users:
+      | id    | password                                      |
+      | <own> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+    And the rows of directus_sessions:
+      | token         | user  | login_id | expires              |
+      | refresh-<run> | <own> | <login>  | 2100-01-01T00:00:00Z |
+    Then these requests get these responses:
+      | request                                  | response                          |
+      | as: !jwt                                 | code: 204                         |+
+      |   id: <own>                              |                                   |
+      |   role: null                             |                                   |
+      |   app_access: false                      |                                   |
+      |   admin_access: false                    |                                   |
+      | method: POST                             |                                   |
+      | path: /auth/reauthenticate               |                                   |
+      | headers:                                 |                                   |
+      |   Cookie: >-                             |                                   |
+      |     directus_refresh_token=refresh-<run> |                                   |
+      | payload:                                 |                                   |
+      |   password: first-password               |                                   |
+      | as: !jwt                                 | code: 200                         |+
+      |   id: <own>                              | body:                             |
+      |   role: null                             |   data:                           |
+      |   app_access: false                      |     expires: !between [1, 300000] |
+      |   admin_access: false                    |                                   |
+      | method: GET                              |                                   |
+      | path: /auth/reauthenticate               |                                   |
+      | headers:                                 |                                   |
+      |   Cookie: >-                             |                                   |
+      |     directus_refresh_token=refresh-<run> |                                   |
+      | as: !jwt                                 | code: 200                         |+
+      |   id: <own>                              | body:                             |
+      |   role: null                             |   data:                           |
+      |   app_access: false                      |     expires: null                 |
+      |   admin_access: false                    |                                   |
+      | method: GET                              |                                   |
+      | path: /auth/reauthenticate               |                                   |
+
+  Scenario: an account without a contact address enables no TFA
+    Given the rows of directus_users:
+      | id    | token       | password                                      |
+      | <own> | <own-token> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+    Then these requests get these responses:
+      | request                      | response                 |
+      | as: <own-token>              | code: 400                |+
+      | method: POST                 | body:                    |
+      | path: /users/me/tfa/generate |   errors:                |
+      | payload:                     |     - message: >-        |
+      |   password: first-password   |         Invalid payload. |
+      |                              |         User must have a |
+      |                              |         valid email to   |
+      |                              |         enable TFA.      |
+
+  Scenario: an admin reads one auth event by its id
+    Given the rows of directus_users:
+      | id    |
+      | <own> |
+    And the rows of directus_auth_events:
+      | event       | address               | to_user | user_created |
+      | address_add | ada-<run>@example.com | <own>   | <own>        |
+    Then these requests get these responses:
+      | request                          | response                                    |
+      | method: GET                      | code: 200                                   |+
+      | path: /auth-events               | body:                                       |
+      | query:                           |   data:                                     |
+      |   fields: id,address             |     - address: ada-<run>@example.com        |
+      |   filter:                        |                                             |
+      |     to_user:                     |                                             |
+      |       _eq: <own>                 |                                             |
+      | remember: added-event            |                                             |
+      | method: GET                      | code: 200                                   |+
+      | path: /auth-events/<added-event> | body:                                       |
+      | query:                           |   data:                                     |
+      |   fields: event,address,to_user  |     event: address_add                      |
+      |                                  |     address: ada-<run>@example.com          |
+      |                                  |     to_user: <own>                          |
+      | as: public                       | code: 403                                   |+
+      | method: GET                      | body:                                       |
+      | path: /auth-events/<added-event> |   errors:                                   |
+      |                                  |     - message: >-                           |
+      |                                  |         You don't have permission to access |
+      |                                  |         collection "directus_auth_events"   |
+      |                                  |         or it does not exist. Queried in    |
+      |                                  |         root.                               |
+
+  Scenario: a password login is logged with its browser and its origin
+    Given the rows of directus_users:
+      | id    | password                                      |
+      | <own> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+    And the rows of directus_user_emails:
+      | id     | user  | address               | contact |
+      | <home> | <own> | own-<run>@example.com | true    |
+    Then these requests get these responses:
+      | request                            | response                              |
+      | as: public                         | code: 200                             |+
+      | method: POST                       |                                       |
+      | path: /auth/login/email            |                                       |
+      | headers:                           |                                       |
+      |   User-Agent: Firefox/140          |                                       |
+      |   Origin: https://app.example.com  |                                       |
+      | payload:                           |                                       |
+      |   email: own-<run>@example.com     |                                       |
+      |   password: first-password         |                                       |
+      | method: GET                        | code: 200                             |+
+      | path: /activity                    | body:                                 |
+      | query:                             |   data:                               |
+      |   fields: action,user_agent,origin |     - action: login                   |
+      |   filter:                          |       user_agent: Firefox/140         |
+      |     user:                          |       origin: https://app.example.com |
+      |       _eq: <own>                   |                                       |
+
+  Scenario: an admin exports the auth events of an account
+    Given the rows of directus_users:
+      | id    |
+      | <own> |
+    And the rows of directus_auth_events:
+      | event       | address               | to_user | user_created |
+      | address_add | own-<run>@example.com | <own>   | <own>        |
+    Then these requests get these responses:
+      | request                                  | response                           |
+      | method: POST                             | code: 204                          |+
+      | path: /utils/export/directus_auth_events |                                    |
+      | payload:                                 |                                    |
+      |   format: json                           |                                    |
+      |   query:                                 |                                    |
+      |     fields:                              |                                    |
+      |       - event                            |                                    |
+      |       - address                          |                                    |
+      |     filter:                              |                                    |
+      |       to_user:                           |                                    |
+      |         _eq: <own>                       |                                    |
+      |   file:                                  |                                    |
+      |     title: events-<run>                  |                                    |
+      | method: GET                              | code: 200                          |+
+      | path: /files                             | body:                              |
+      | query:                                   |   data:                            |
+      |   fields: id,title                       |     - title: events-<run>          |
+      |   filter[title][_eq]: events-<run>       |                                    |
+      | eventually: true                         |                                    |
+      | remember: events_file                    |                                    |
+      | method: GET                              | code: 200                          |+
+      | path: /assets/<events_file>              | body:                              |
+      |                                          |   - event: address_add             |
+      |                                          |     address: own-<run>@example.com |
+
+  Scenario: a session of a provider listed no more isn't refreshed, it logs out
+    Given the rows of directus_users:
+      | id    |
+      | <own> |
+    And the rows of directus_user_identities:
+      | id     | user  | kind    | value     |
+      | <gone> | <own> | retired | own-<run> |
+    And the rows of directus_sessions:
+      | token         | user  | identity | expires              |
+      | refresh-<run> | <own> | <gone>   | 2100-01-01T00:00:00Z |
+    Then these requests get these responses:
+      | request                        | response                                 |
+      | as: public                     | code: 503                                |+
+      | method: POST                   | body:                                    |
+      | path: /auth/refresh            |   errors:                                |
+      | payload:                       |     - message: Invalid config.           |
+      |   mode: json                   |                                          |
+      |   refresh_token: refresh-<run> |                                          |
+      | as: public                     | code: 204                                |+
+      | method: POST                   |                                          |
+      | path: /auth/logout             |                                          |
+      | payload:                       |                                          |
+      |   mode: json                   |                                          |
+      |   refresh_token: refresh-<run> |                                          |
+      | as: public                     | code: 401                                |+
+      | method: POST                   | body:                                    |
+      | path: /auth/refresh            |   errors:                                |
+      | payload:                       |     - message: Invalid user credentials. |
+      |   mode: json                   |                                          |
+      |   refresh_token: refresh-<run> |                                          |

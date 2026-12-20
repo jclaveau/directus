@@ -492,3 +492,49 @@ Feature: A user's role, status and deletion purge the cache as today
       |   fields: label,city               |   data:                 |
       |                                    |     - label: in Rome    |
       |                                    |       city: rome-<run>  |
+
+  Scenario: a cached users search is read again once an address leaves it
+    Given the rows of directus_users:
+      | id    | status |
+      | <ada> | active |
+    And the rows of directus_user_emails:
+      | id     | user  | address               | contact |
+      | <home> | <ada> | ada-<run>@example.com | true    |
+      | <work> | <ada> | eve-<run>@example.com | false   |
+    And this read is cached:
+      | request             | response              |
+      | method: GET         | code: 200             |+
+      | path: /users        | headers:              |
+      | query:              |   x-cache-status: HIT |
+      |   search: eve-<run> | body:                 |
+      |   fields: id        |   data:               |
+      |                     |     - id: <ada>       |
+      | method: GET         | code: 200             |+
+      | path: /users        | headers:              |
+      | query:              |   x-cache-status: HIT |
+      |   search: eve-<run> | body:                 |
+      |   fields: id        |   data:               |
+      |   filter:           |     - id: <ada>       |
+      |     status:         |                       |
+      |       _eq: active   |                       |
+    Then these requests get these responses:
+      | request             | response               |
+      | method: PATCH       | code: 200              |+
+      | path: /users/<ada>  |                        |
+      | payload:            |                        |
+      |   emails:           |                        |
+      |     delete:         |                        |
+      |       - <work>      |                        |
+      | method: GET         | code: 200              |+
+      | path: /users        | headers:               |
+      | query:              |   x-cache-status: MISS |
+      |   search: eve-<run> | body:                  |
+      |   fields: id        |   data: []             |
+      | method: GET         | code: 200              |+
+      | path: /users        | headers:               |
+      | query:              |   x-cache-status: MISS |
+      |   search: eve-<run> | body:                  |
+      |   fields: id        |   data: []             |
+      |   filter:           |                        |
+      |     status:         |                        |
+      |       _eq: active   |                        |

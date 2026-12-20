@@ -116,7 +116,14 @@ describe.each(vendors)('%s', (vendor) => {
 					},
 				);
 
-				when(
+				when.optional(
+					'an instance starts',
+					async () => {
+						await startInstance([]);
+					},
+				);
+
+				when.optional(
 					'an instance starts with these variables unset:',
 					async (table: UnsetVariableRow[]) => {
 						await startInstance(table);
