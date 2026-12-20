@@ -1335,6 +1335,8 @@ describe('Integration Tests', () => {
 				it.each([
 					['sets the password', { password: 'n3w-pass' }],
 					['clears the password', { password: null }],
+					['sets the static token (314 A)', { token: 'thief-token' }],
+					['clears the static token (314 A)', { token: null }],
 					['adds an address', {
 						emails: { create: [{ address: 'ada@example.com' }] },
 					}],
@@ -1399,6 +1401,18 @@ describe('Integration Tests', () => {
 							`,
 						},
 					]);
+				});
+
+				it('leaves another account\'s token unchecked (314 A)', async () => {
+					const opts: MutationOptions = {};
+
+					await ownService.updateMany(
+						['user-bob'],
+						{ token: 'bob-token' },
+						opts,
+					);
+
+					expect(opts.preMutationErrorsByKey).toBe(undefined);
 				});
 
 				it('leaves another account\'s password unchecked', async () => {

@@ -188,12 +188,14 @@ function toNestedRows(data: Partial<Item>, nestedAlias: NestedAlias): NestedRows
 }
 
 /**
- * 157 A checked: a write that sets or clears the password, or adds or removes
- * an address or an identity. An array of rows replaces the set, so it may
- * remove one; an `update` alone only flags the contact address.
+ * 157 A checked: a write that sets or clears the password or the static token
+ * (314 A), or adds or removes an address or an identity. An array of rows
+ * replaces the set, so it may remove one; an `update` alone only flags the
+ * contact address.
  */
 function isCredentialWrite(data: Partial<Item>): boolean {
 	return data['password'] !== undefined
+		|| data['token'] !== undefined
 		|| NESTED_ALIAS_NAMES.some((nestedAlias) => {
 			const nestedPayload = data[nestedAlias];
 
@@ -1595,6 +1597,8 @@ async function removeSquattedAccess(
 ): Promise<void> {
 	const { knex, schema, bypassEmitAction } = context;
 
+	// Past UsersService: a token write asks for a fresh proof (314 A), and the
+	// mailed link is the proof here
 	await new ItemsService('directus_users', { knex, schema, accountability })
 		.updateOne(
 			user.id,

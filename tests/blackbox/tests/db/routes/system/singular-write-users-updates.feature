@@ -796,6 +796,51 @@ Feature: Users are updated by query, by themselves and in their sessions
       | payload:                     |     - message: >-                 |
       |   password: any-password     |         Invalid user credentials. |
 
+  Scenario: an account's own token write asks for a fresh proof (314 A)
+    Given the rows of directus_policies:
+      | id            | name       | app_access | admin_access |
+      | <self-policy> | self-<run> | true       | true         |
+    And the rows of directus_users:
+      | id     | token        |
+      | <self> | <self-token> |
+      | <bob>  | <bob-token>  |
+    And the rows of directus_access:
+      | id            | user   | policy        |
+      | <self-access> | <self> | <self-policy> |
+    Then these requests get these responses:
+      | request                        | response                               |
+      | as: <self-token>               | code: 403                              |+
+      | method: PATCH                  | body:                                  |
+      | path: /users/me                |   errors:                              |
+      | payload:                       |     - message: >-                      |
+      |   token: thief-<run>           |         Confirm it is you again first. |
+      | as: <self-token>               | code: 403                              |+
+      | method: PATCH                  | body:                                  |
+      | path: /users/<self>            |   errors:                              |
+      | payload:                       |     - message: >-                      |
+      |   token: null                  |         Confirm it is you again first. |
+      | as: <self-token>               | code: 200                              |+
+      | method: POST                   | body:                                  |
+      | path: /graphql/system          |   errors:                              |
+      | payload:                       |     - message: >-                      |
+      |   query: >-                    |         Confirm it is you again first. |
+      |     mutation {                 |                                        |
+      |     update_users_me(data: {    |                                        |
+      |     token: "thief-<run>" })    |                                        |
+      |     { id } }                   |                                        |
+      | as: <self-token>               | code: 200                              |+
+      | method: PATCH                  | body:                                  |
+      | path: /users/<bob>             |   data:                                |
+      | query:                         |     id: <bob>                          |
+      |   fields: id                   |                                        |
+      | payload:                       |                                        |
+      |   token: bob-<run>             |                                        |
+      | as: bob-<run>                  | code: 200                              |+
+      | method: GET                    | body:                                  |
+      | path: /users/me                |   data:                                |
+      | query:                         |     id: <bob>                          |
+      |   fields: id                   |                                        |
+
   Scenario: enabling TFA takes the password or a fresh proof (313 A)
     Given the rows of directus_users:
       | id    | token       | password                                      |
