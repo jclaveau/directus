@@ -20,3 +20,9 @@ test('Reads a payload whose base64 holds several url-safe characters', () => {
 	expect(jwtPayload('e30.eyJhIjoiPz8_Pj4-Pz8_Pj4-In0.signature'))
 		.toEqual({ a: '???>>>???>>>' });
 });
+
+test('Reads a payload holding non-ASCII characters', () => {
+	// {"a":"Société"}
+	expect(jwtPayload('e30.eyJhIjoiU29jacOpdMOpIn0.signature'))
+		.toEqual({ a: 'Société' });
+});

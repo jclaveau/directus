@@ -57,6 +57,7 @@ import { spendAddressMail } from '../auth/utils/address-mail-limiter.js';
 import { AddressOnOtherAccountError } from '../auth/utils/address-errors.js';
 import {
 	listAccountProviders,
+	listOtherLogins,
 	signAddressVerification,
 	signAddressProof,
 } from '../auth/utils/address-tokens.js';
@@ -1253,7 +1254,18 @@ export class UsersService extends ItemsService {
 
 		// Point 16 A: a null password hashes too, the reset sets the first one
 		const payload = { email: user.email, scope: 'password-reset', hash: getSimpleHash('' + user.password) };
-		const token = jwt.sign(payload, getSecret(), { expiresIn: '1d', issuer: 'directus' });
+
+		// 327 B: display only. Who reads the mail of an unverified address may not
+		// own the account: no other address goes there
+		const otherLogins = user.emailVerified
+			? await listOtherLogins(this.knex, user.id)
+			: [];
+
+		const token = jwt.sign(
+			{ ...payload, ...otherLogins.length > 0 && { otherLogins } },
+			getSecret(),
+			{ expiresIn: '1d', issuer: 'directus' },
+		);
 
 		const mailTemplate = user.emailVerified
 			? {

@@ -19,6 +19,16 @@ const RESET_TOKEN = 'e30.'
 	+ 'eyJlbWFpbCI6ImV2ZUBwcm90b24ubWUiLCJzY29wZSI6InBhc3N3b3JkLXJlc2V0In0'
 	+ '.signature';
 
+// {"email":"eve@proton.me","scope":"password-reset","otherLogins":[
+//   {"address":"old@proton.me"},
+//   {"provider":"Société","address":"eve@proton.me"},{"provider":"Github"}]}
+const OTHER_LOGINS_TOKEN = 'e30.'
+	+ 'eyJlbWFpbCI6ImV2ZUBwcm90b24ubWUiLCJzY29wZSI6InBhc3N3b3JkLXJlc2V0Iiwi'
+	+ 'b3RoZXJMb2dpbnMiOlt7ImFkZHJlc3MiOiJvbGRAcHJvdG9uLm1lIn0seyJwcm92aWRl'
+	+ 'ciI6IlNvY2nDqXTDqSIsImFkZHJlc3MiOiJldmVAcHJvdG9uLm1lIn0seyJwcm92aWRl'
+	+ 'ciI6IkdpdGh1YiJ9XX0'
+	+ '.signature';
+
 // {"address":"eve@proton.me","providers":["email"],"canRegister":true}
 const PROOF_TOKEN = 'e30.'
 	+ 'eyJhZGRyZXNzIjoiZXZlQHByb3Rvbi5tZSIsInByb3ZpZGVycyI6WyJlbWFpbCJdLCJj'
@@ -84,6 +94,28 @@ test('a reset link sets the password', async () => {
 	});
 
 	expect(wrapper.find('.v-button a').attributes('href')).toBe('/login');
+});
+
+test('the other logins of the account are listed (327 B)', async () => {
+	const wrapper = await mountPage(
+		`/reset-password?token=${OTHER_LOGINS_TOKEN}`,
+	);
+
+	expect(wrapper.find('.v-notice').text()).toBe(
+		'These also open your account. Check that they are yours. If not, remove'
+		+ ' them after the reset via your profile.',
+	);
+
+	expect(wrapper.findAll('.other-logins li').map((row) => row.text()))
+		.toStrictEqual(['old@proton.me', 'Société: eve@proton.me', 'Github']);
+});
+
+test('an account with no other login gets no banner (327 B)', async () => {
+	const wrapper = await mountPage(`/reset-password?token=${RESET_TOKEN}`);
+
+	expect(wrapper.find('input[type="password"]').exists()).toBe(true);
+	expect(wrapper.find('.v-notice').exists()).toBe(false);
+	expect(wrapper.find('.other-logins').exists()).toBe(false);
 });
 
 test('a login added since the mail goes to its page (173.3 A)', async () => {

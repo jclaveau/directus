@@ -40,6 +40,11 @@ const signInLink = computed(() => `/login`);
 
 const email = computed(() => jwtPayload(props.token).email);
 
+// 327 B: in the token of a verified address only
+const otherLogins = computed<{ provider?: string; address?: string }[]>(() => {
+	return jwtPayload(props.token).otherLogins ?? [];
+});
+
 async function onSubmit() {
 	resetting.value = true;
 	error.value = null;
@@ -66,6 +71,17 @@ useHead({
 <template>
 	<form @submit.prevent="onSubmit">
 		<v-input :model-value="email" disabled />
+		<template v-if="otherLogins.length > 0">
+			<v-notice type="warning">{{ t('reset_other_logins_warning') }}</v-notice>
+			<ul class="other-logins">
+				<li
+					v-for="({ provider, address }, loginIndex) in otherLogins"
+					:key="loginIndex"
+				>
+					{{ [provider, address].filter(Boolean).join(': ') }}
+				</li>
+			</ul>
+		</template>
 		<v-input
 			v-model="password"
 			:placeholder="t('password')"
@@ -90,7 +106,8 @@ useHead({
 
 <style lang="scss" scoped>
 .v-input,
-.v-notice {
+.v-notice,
+.other-logins {
 	margin-block-end: 20px;
 }
 </style>

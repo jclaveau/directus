@@ -2213,6 +2213,9 @@ describe('Integration Tests', () => {
 			])('mails in $mailLanguage given $acceptLanguage, $savedLanguage', async (
 				{ acceptLanguage, savedLanguage, subject, mailLanguage },
 			) => {
+				tracker.on.select('select "id", "address", "primary"').response([]);
+				tracker.on.select('select "kind", "email"').response([]);
+
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({
 						id: 'user-id-req-2',
@@ -2267,6 +2270,9 @@ describe('Integration Tests', () => {
 					testEnv['EMAIL_TEMPLATES_PATH'] = './templates';
 					rmSync(customTemplatesPath, { recursive: true });
 				});
+
+				tracker.on.select('select "id", "address", "primary"').response([]);
+				tracker.on.select('select "kind", "email"').response([]);
 
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({
@@ -2380,6 +2386,9 @@ describe('Integration Tests', () => {
 			});
 
 			it('mails an account without a password (point 16 A)', async () => {
+				tracker.on.select('select "id", "address", "primary"').response([]);
+				tracker.on.select('select "kind", "email"').response([]);
+
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({
 						id: 'user-id-req-2',
@@ -3474,6 +3483,9 @@ describe('Integration Tests', () => {
 			});
 
 			it('mails a reset link to an allowed url and logs a failure', async () => {
+				tracker.on.select('select "id", "address", "primary"').response([]);
+				tracker.on.select('select "kind", "email"').response([]);
+
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({
 						id: 'user-id-47',
@@ -3524,6 +3536,9 @@ describe('Integration Tests', () => {
 				mails a reset link to
 				USER_RESET_PASSWORD_URL when no url is given
 			`, async () => {
+				tracker.on.select('select "id", "address", "primary"').response([]);
+				tracker.on.select('select "kind", "email"').response([]);
+
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({
 						id: 'user-id-48',
@@ -3558,6 +3573,9 @@ describe('Integration Tests', () => {
 				takes USER_RESET_PASSWORD_URL off the allow
 				list as a reset url
 			`, async () => {
+				tracker.on.select('select "id", "address", "primary"').response([]);
+				tracker.on.select('select "kind", "email"').response([]);
+
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({
 						id: 'user-id-49',
@@ -3745,8 +3763,114 @@ describe('Integration Tests', () => {
 			});
 		});
 
+		describe('the other logins a reset token lists (327 B)', () => {
+			it.each([
+				{
+					title: 'its other addresses, then its SSO identities',
+					addressRows: [
+						{ id: 'email-old', address: 'old@example.com', primary: false },
+						{ id: 'email-vic', address: 'vic@example.com', primary: true },
+					],
+					identityRows: [
+						{ kind: 'google', email: 'email-vic' },
+						{ kind: 'email', email: null },
+						{ kind: 'github', email: null },
+					],
+					otherLogins: {
+						otherLogins: [
+							{ address: 'old@example.com' },
+							{ provider: 'Google', address: 'vic@example.com' },
+							{ provider: 'GitHub' },
+						],
+					},
+				},
+				{
+					title: 'nothing without any',
+					addressRows: [
+						{ id: 'email-vic', address: 'vic@example.com', primary: true },
+					],
+					identityRows: [],
+					otherLogins: {},
+				},
+			])('lists $title', async ({ addressRows, identityRows, otherLogins }) => {
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-vic',
+						status: 'active',
+						password: 'hashed',
+						email: 'vic@example.com',
+						emailVerified: true,
+						emailPrimary: true,
+					});
+
+				tracker.on.select('select "id", "address", "primary"')
+					.response(addressRows);
+
+				tracker.on.select('select "kind", "email"').response(identityRows);
+
+				const signToken = vi.spyOn(jwt, 'sign')
+					.mockReturnValueOnce('reset-token' as any);
+
+				await service.requestPasswordReset('vic@example.com', null);
+
+				expect(signToken.mock.calls).toStrictEqual([[
+					{
+						email: 'vic@example.com',
+						scope: 'password-reset',
+						hash: '48fb3dd3',
+						...otherLogins,
+					},
+					'test-secret-of-32-characters-long',
+					{ expiresIn: '1d', issuer: 'directus' },
+				]]);
+			});
+
+			it('lists nothing for an unverified primary address', async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta(
+						{ public_registration: false },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-vic',
+						status: 'active',
+						password: 'hashed',
+						email: 'vic@example.com',
+						emailVerified: false,
+						emailPrimary: true,
+					});
+
+				tracker.on.select('select "id", "address", "primary"').response([
+					{ id: 'email-old', address: 'old@example.com', primary: false },
+				]);
+
+				tracker.on.select('"directus_user_identities"').response([]);
+				tracker.on.select('select "password"').response({ password: 'hashed' });
+
+				const signToken = vi.spyOn(jwt, 'sign')
+					.mockReturnValueOnce('reset-token' as any);
+
+				await service.requestPasswordReset('vic@example.com', null);
+
+				expect(signToken.mock.calls).toStrictEqual([[
+					{
+						email: 'vic@example.com',
+						scope: 'password-reset',
+						hash: '48fb3dd3',
+					},
+					'test-secret-of-32-characters-long',
+					{ expiresIn: '1d', issuer: 'directus' },
+				]]);
+			});
+		});
+
 		describe('a reset typed with a secondary address (310 A)', () => {
 			it('mails the primary address only, the typed one verified', async () => {
+				tracker.on.select('select "id", "address", "primary"').response([]);
+				tracker.on.select('select "kind", "email"').response([]);
+
 				tracker.on.select('where LOWER("address") = LOWER(?)').response({
 					id: 'email-evil',
 					user: 'user-vic',
@@ -3875,6 +3999,8 @@ describe('Integration Tests', () => {
 						emailPrimary: false,
 					});
 
+				tracker.on.select('select "id", "address", "primary"').response([]);
+
 				tracker.on.select('"directus_user_emails"').response({
 					id: 'email-vic',
 					user: 'user-vic',
@@ -3940,6 +4066,8 @@ describe('Integration Tests', () => {
 						emailVerified: false,
 						emailPrimary: false,
 					});
+
+				tracker.on.select('select "id", "address", "primary"').response([]);
 
 				tracker.on.select('"directus_user_emails"').response({
 					id: 'email-vic',
@@ -4517,6 +4645,7 @@ describe('Integration Tests', () => {
 					email: 'ada@example.com',
 					scope: 'password-reset',
 					hash: '48fb3dd3',
+					otherLogins: [{ address: 'old@example.com' }],
 				} as any);
 
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')

@@ -9,7 +9,14 @@ export function jwtPayload(token: string): any {
 		.replaceAll('-', '+')
 		.replaceAll('_', '/');
 
-	const payloadDecoded = decode(payloadBase64Clean);
+	// `decode` gives a character per byte, the payload is UTF-8
+	const payloadDecoded = new TextDecoder().decode(
+		Uint8Array.from(
+			decode(payloadBase64Clean),
+			(byteCharacter) => byteCharacter.charCodeAt(0),
+		),
+	);
+
 	const payloadObject = JSON.parse(payloadDecoded);
 
 	return payloadObject;
