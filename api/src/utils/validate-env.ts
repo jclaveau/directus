@@ -379,9 +379,9 @@ export function validateCorsOriginEnv(): void {
 /**
  * Refuse the auth variables of a deployment configured for upstream's names, at
  * boot like {@link validateDurationEnv}: `default` in `AUTH_PROVIDERS`, an
- * `AUTH_<P>_DRIVER`, a `local` protocol, and an `email` provider on another
- * protocol than `password`. `email` is spelled out: `constants.ts` reads the
- * env as it loads.
+ * `AUTH_<P>_DRIVER`, a `local` protocol, and an `email` provider naming a preset
+ * or another protocol than `password`. `email` is spelled out: `constants.ts`
+ * reads the env as it loads.
  *
  * Point 51 A: reads the env as set, so it runs before the database check; the
  * refusals a preset or a protocol extension decides wait for
@@ -426,10 +426,14 @@ export function validateAuthProvidersEnv(): void {
 			);
 		}
 
-		const emailRefusal = describeEmailProtocolRefusal(
-			providerName,
-			env[protocolEnvVarName],
-		);
+		// `email` keeps its default protocol over a preset's
+		if (providerName === 'email' && env['AUTH_EMAIL_PRESET'] !== undefined) {
+			refusalMessages.push(
+				`${JSON.stringify('AUTH_EMAIL_PRESET')} is`
+					+ ` ${JSON.stringify(env['AUTH_EMAIL_PRESET'])}: the "email" provider`
+					+ ' logs in with a password and takes no preset, unset it.',
+			);
+		}
 
 		// Upstream's `local` protocol, renamed `password`
 		if (env[protocolEnvVarName] === 'local') {
@@ -439,8 +443,17 @@ export function validateAuthProvidersEnv(): void {
 					+ ` ${JSON.stringify('password')}, rename it.`,
 			);
 		}
-		else if (emailRefusal !== null) {
-			refusalMessages.push(emailRefusal);
+		else if (
+			providerName === 'email'
+			&& env[protocolEnvVarName] !== undefined
+			&& env[protocolEnvVarName] !== 'password'
+		) {
+			refusalMessages.push(
+				`${JSON.stringify(protocolEnvVarName)}`
+					+ ` is ${JSON.stringify(env[protocolEnvVarName])},`
+					+ ' which is not "password": the "email" provider logs in with a'
+					+ ' password.',
+			);
 		}
 	}
 
@@ -499,39 +512,9 @@ export function validateAuthProtocolsEnv(): void {
 					+ ` ${quoteNames([...listAuthProtocolNames()].sort())}.`,
 			);
 		}
-		else {
-			// A preset's protocol, the env's one passed validateAuthProvidersEnv
-			const emailRefusal = describeEmailProtocolRefusal(
-				providerName,
-				protocolName,
-			);
-
-			if (emailRefusal !== null) {
-				refusalMessages.push(emailRefusal);
-			}
-		}
 	}
 
 	exitOnRefusals(refusalMessages);
-}
-
-/** The refusal of an `email` provider on another protocol than `password` */
-function describeEmailProtocolRefusal(
-	providerName: string,
-	protocolName: unknown,
-): string | null {
-	if (
-		providerName !== 'email'
-		|| protocolName === undefined
-		|| protocolName === 'password'
-	) {
-		return null;
-	}
-
-	return `${JSON.stringify('AUTH_EMAIL_PROTOCOL')}`
-		+ ` is ${JSON.stringify(protocolName)},`
-		+ ' which is not "password": the "email" provider logs in with a'
-		+ ' password.';
 }
 
 function exitOnRefusals(refusalMessages: string[]): void {

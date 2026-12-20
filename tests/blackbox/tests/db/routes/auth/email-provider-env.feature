@@ -133,6 +133,17 @@ Feature: The password login is the email provider, listed like any other
       |   "AUTH_EMAIL_PROTOCOL" is "saml", which is not "password": |
       |   the "email" provider logs in with a password.             |
 
+  Scenario: an instance whose email provider names a preset refuses to start
+    Given the presets bundle is installed
+    When an instance starts with these variables:
+      | variable          | value  |
+      | AUTH_EMAIL_PRESET | google |
+    Then it exits with code 1, logging these errors:
+      | errors                                                       |
+      | - >-                                                         |+
+      |   "AUTH_EMAIL_PRESET" is "google": the "email" provider logs |
+      |   in with a password and takes no preset, unset it.          |
+
   Scenario: an instance whose email provider keeps the local protocol refuses to start
     When an instance starts with these variables:
       | variable            | value |

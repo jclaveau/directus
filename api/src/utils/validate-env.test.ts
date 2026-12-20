@@ -693,6 +693,25 @@ describe('validateAuthProvidersEnv', () => {
 		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
 	});
 
+	test('refuses an email provider naming a preset', () => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			AUTH_PROVIDERS: ['email'],
+			AUTH_EMAIL_PROTOCOL: 'password',
+			AUTH_EMAIL_PRESET: 'google',
+		});
+
+		validateAuthProvidersEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
+			[
+				'"AUTH_EMAIL_PRESET" is "google": the "email" provider logs in with a'
+					+ ' password and takes no preset, unset it.',
+			],
+		]);
+
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
 	test('logs each refusal before one exit', () => {
 		vi.mocked(useEnv, { partial: true }).mockReturnValue({
 			AUTH_PROVIDERS: ['default', 'own'],
@@ -962,24 +981,6 @@ describe('validateAuthProtocolsEnv', () => {
 				[
 					'AUTH_PROVIDERS lists "shop", but neither "AUTH_SHOP_PROTOCOL"'
 						+ ' nor its preset "branded" is set to a protocol.',
-				],
-			]);
-
-			expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
-		});
-
-		test('refuses the email provider a preset gives another protocol', () => {
-			vi.mocked(useEnv, { partial: true }).mockReturnValue({
-				AUTH_PROVIDERS: ['email'],
-				AUTH_EMAIL_PRESET: 'google',
-			});
-
-			validateAuthProtocolsEnv();
-
-			expect(vi.mocked(mockLogger.error).mock.calls).toEqual([
-				[
-					'"AUTH_EMAIL_PROTOCOL" is "openid", which is not "password": the'
-						+ ' "email" provider logs in with a password.',
 				],
 			]);
 
