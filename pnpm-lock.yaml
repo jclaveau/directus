@@ -3431,6 +3431,9 @@ importers:
       '@directus/schema':
         specifier: workspace:*
         version: link:../../packages/schema
+      '@directus/sdk':
+        specifier: workspace:*
+        version: link:../../sdk
       '@directus/tsconfig':
         specifier: 'catalog:'
         version: 4.0.0
