@@ -7,6 +7,7 @@ import { readApiError } from '@/utils/api-error';
 import { getRootPath } from '@/utils/get-root-path';
 import { MAIL_LINK_IDENTITY_KIND } from '@/utils/mail-link-identity';
 import { needsEmail } from '@/utils/needs-email';
+import { needsVerifiedContact } from '@/utils/needs-verified-contact';
 import { notify } from '@/utils/notify';
 import { requestReauthentication } from '@/utils/reauthentication';
 import { toAddressProofPage } from '@/utils/address-proof';
@@ -199,13 +200,21 @@ onMounted(async () => {
 // The mailed link opens in another tab: coming back shows what it verified
 useEventListener(document, 'visibilitychange', async () => {
 	if (document.visibilityState === 'visible') {
-		await fetchIdentities();
-
-		if (addressMissing.value) {
-			await userStore.hydrate();
-		}
+		await refreshAccount();
 	}
 });
+
+// The router keeps the account by the store's rows: on this page only without
+// an address (175 A), open to it while TFA waits for a verified contact (333 A)
+async function refreshAccount() {
+	await fetchIdentities();
+
+	const { currentUser } = userStore;
+
+	if (currentUser && 'id' in currentUser && needsVerifiedContact(currentUser)) {
+		await userStore.hydrate();
+	}
+}
 
 function buildLinkUrl(providerName: string, redirectUrl: string): string {
 	const linkUrl = new URL(window.location.origin);
@@ -280,7 +289,7 @@ async function removeRow() {
 async function setContactEmail(emailId: string) {
 	try {
 		await api.patch(`/users/me/emails/${emailId}`, { contact: true });
-		await fetchIdentities();
+		await refreshAccount();
 	}
 	catch (error) {
 		unexpectedError(error);
@@ -344,7 +353,7 @@ async function linkLdapIdentity() {
 		});
 
 		ldapLinkProvider.value = null;
-		await fetchIdentities();
+		await refreshAccount();
 	}
 	catch (error) {
 		const proofToken = readApiError(error)?.extensions?.proof;

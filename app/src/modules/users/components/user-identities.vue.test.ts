@@ -760,6 +760,34 @@ describe('setting the contact address (point 25.3 A)', () => {
 		expect(api.get).toHaveBeenCalledTimes(2);
 	});
 
+	test('the account read again asks the TFA it waited for (333 A)', async () => {
+		vi.mocked(api.patch).mockResolvedValue({});
+
+		const { wrapper } = await mountIdentities([], {
+			id: 'eve',
+			emails: [
+				{ id: 'home-email', contact: false },
+				{ id: 'lost-email', contact: true },
+			],
+			identities: [{ id: 'home-link', email: 'home-email' }],
+		});
+
+		expect(useUserStore().hydrate).not.toHaveBeenCalled();
+
+		await wrapper.find('[data-email="home-email"] .set-contact button')
+			.trigger('click');
+
+		await flushPromises();
+
+		expect(useUserStore().hydrate).toHaveBeenCalledTimes(1);
+
+		// The contact address was verified from its mail, in another tab
+		document.dispatchEvent(new Event('visibilitychange'));
+		await flushPromises();
+
+		expect(useUserStore().hydrate).toHaveBeenCalledTimes(2);
+	});
+
 	test('a refused flag shows the api error', async () => {
 		const patchError = new Error('Network Error');
 		vi.mocked(api.patch).mockRejectedValue(patchError);

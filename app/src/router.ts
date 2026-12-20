@@ -16,6 +16,7 @@ import { useServerStore } from '@/stores/server';
 import { useUserStore } from '@/stores/user';
 import { getRootPath } from '@/utils/get-root-path';
 import { needsEmail } from '@/utils/needs-email';
+import { needsVerifiedContact } from '@/utils/needs-verified-contact';
 import { readProofHash, toAddressProofPage } from '@/utils/address-proof';
 import { useAppStore } from '@directus/stores';
 import { createRouter, createWebHistory, NavigationGuard, NavigationHookAfter, RouteRecordRaw } from 'vue-router';
@@ -187,8 +188,19 @@ export const onBeforeEach: NavigationGuard = async (to) => {
 		}
 
 		if (userStore.currentUser && !('share' in userStore.currentUser)) {
+			const accountPath = `/users/${userStore.currentUser.id}`;
+
+			// 333 A: the API sets up no TFA before the contact address is verified,
+			// and the account page is where another one is added or flagged
+			const contactFixable = to.path === accountPath
+				&& needsVerifiedContact(userStore.currentUser);
+
 			if (to.path !== '/tfa-setup') {
-				if (userStore.currentUser.enforce_tfa && userStore.currentUser.tfa_secret === null) {
+				if (
+					userStore.currentUser.enforce_tfa
+					&& userStore.currentUser.tfa_secret === null
+					&& !contactFixable
+				) {
 					if (userStore.currentUser.last_page === to.fullPath) {
 						return '/tfa-setup';
 					} else {
@@ -200,8 +212,6 @@ export const onBeforeEach: NavigationGuard = async (to) => {
 			}
 
 			if (needsEmail(userStore.currentUser)) {
-				const accountPath = `/users/${userStore.currentUser.id}`;
-
 				if (to.path !== accountPath && to.path !== '/tfa-setup') {
 					return accountPath;
 				}

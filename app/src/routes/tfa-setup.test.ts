@@ -14,6 +14,7 @@ import api from '@/api';
 import VButton from '@/components/v-button.vue';
 import VInput from '@/components/v-input.vue';
 import { i18n } from '@/lang';
+import { useUserStore } from '@/stores/user';
 import { notify } from '@/utils/notify';
 import { unexpectedError } from '@/utils/unexpected-error';
 import TfaSetupPage from './tfa-setup.vue';
@@ -21,7 +22,10 @@ import TfaSetupPage from './tfa-setup.vue';
 async function mountPage() {
 	const testRouter = createRouter({
 		history: createMemoryHistory(),
-		routes: [{ path: '/tfa-setup', component: { template: '<div />' } }],
+		routes: [
+			{ path: '/tfa-setup', component: { template: '<div />' } },
+			{ path: '/users/:id', component: { template: '<div />' } },
+		],
 	});
 
 	await testRouter.push('/tfa-setup');
@@ -60,6 +64,7 @@ test('mails the link of an unverified contact address (329 A)', async () => {
 	vi.mocked(api.get).mockResolvedValue({
 		data: {
 			data: {
+				id: 'eve',
 				emails: [
 					{ id: 'home', address: 'ada@home.test', contact: false },
 					{ id: 'work', address: 'ada@work.test', contact: true },
@@ -74,6 +79,7 @@ test('mails the link of an unverified contact address (329 A)', async () => {
 	expect(api.get).toHaveBeenCalledWith('/users/me', {
 		params: {
 			fields: [
+				'id',
 				'emails.id',
 				'emails.address',
 				'emails.contact',
@@ -86,6 +92,12 @@ test('mails the link of an unverified contact address (329 A)', async () => {
 		'Verify your contact address ada@work.test before setting up 2FA.',
 	);
 
+	// 333 A: one it can't receive mail at is changed on the account page
+	const accountLink = wrapper.get('.account-page a');
+	expect(accountLink.attributes('href')).toBe('/users/eve');
+	expect(accountLink.text()).toBe('Open your account page');
+	expect(useUserStore().hydrate).toHaveBeenCalledTimes(1);
+
 	await wrapper.get('.send-verification button').trigger('click');
 	await flushPromises();
 
@@ -96,6 +108,36 @@ test('mails the link of an unverified contact address (329 A)', async () => {
 	expect(notify).toHaveBeenCalledWith({
 		title: 'A verification mail was sent to ada@work.test',
 	});
+});
+
+test('sends an account without address to its page (333 A)', async () => {
+	vi.mocked(api.get)
+		.mockResolvedValueOnce({
+			data: { data: { id: 'eve', emails: [], identities: [{ email: null }] } },
+		})
+		.mockResolvedValueOnce({
+			data: {
+				data: {
+					id: 'eve',
+					emails: [{ id: 'home', address: 'eve@home.test', contact: true }],
+					identities: [{ email: null }, { email: 'home' }],
+				},
+			},
+		});
+
+	const wrapper = await mountPage();
+
+	expect(wrapper.get('.v-notice').text()).toContain(
+		'Add an email address to your account before setting up 2FA.',
+	);
+
+	expect(wrapper.get('.account-page a').attributes('href')).toBe('/users/eve');
+	expect(wrapper.find('.send-verification').exists()).toBe(false);
+
+	document.dispatchEvent(new Event('visibilitychange'));
+	await flushPromises();
+
+	expect(wrapper.find('.v-notice').exists()).toBe(false);
 });
 
 test('shows no notice once the contact address is verified', async () => {

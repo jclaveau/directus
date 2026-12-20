@@ -160,6 +160,7 @@ describe('actions', () => {
 						'identities.value',
 						'identities.date_created',
 						'identities.id',
+						'identities.email',
 					],
 				},
 			});

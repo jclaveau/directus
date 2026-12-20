@@ -3,10 +3,11 @@ import api from '@/api';
 import { useTFASetup } from '@/composables/use-tfa-setup';
 import { router } from '@/router';
 import { useUserStore } from '@/stores/user';
+import { needsVerifiedContact } from '@/utils/needs-verified-contact';
 import { notify } from '@/utils/notify';
 import { unexpectedError } from '@/utils/unexpected-error';
 import { useAppStore } from '@directus/stores';
-import { User } from '@directus/types';
+import { User, UserEmail, UserIdentity } from '@directus/types';
 import { useHead } from '@unhead/vue';
 import { useEventListener } from '@vueuse/core';
 import { nextTick, onMounted, ref, watch } from 'vue';
@@ -27,12 +28,15 @@ onMounted(() => {
 	fetchContactAddress();
 });
 
+const contactNeeded = ref(false);
 const unverifiedAddress = ref<string | null>(null);
+const accountPath = ref<string>();
 const sendingVerification = ref(false);
 
 type ContactResponse = {
-	emails: { id: string; address: string; contact: boolean }[];
-	identities: { email: string | null }[];
+	id: string;
+	emails: UserEmail[];
+	identities: UserIdentity[];
 };
 
 async function fetchContactAddress() {
@@ -40,6 +44,7 @@ async function fetchContactAddress() {
 		const response = await api.get('/users/me', {
 			params: {
 				fields: [
+					'id',
 					'emails.id',
 					'emails.address',
 					'emails.contact',
@@ -48,16 +53,20 @@ async function fetchContactAddress() {
 			},
 		});
 
-		const { emails, identities }: ContactResponse = response.data.data;
-		const contactEmail = emails.find(({ contact }) => contact);
+		const account: ContactResponse = response.data.data;
+		const contactEmail = account.emails.find(({ contact }) => contact);
 
-		const isVerified = identities.some(({ email }) => {
-			return email === contactEmail?.id;
-		});
+		contactNeeded.value = needsVerifiedContact(account);
+		accountPath.value = `/users/${account.id}`;
 
-		unverifiedAddress.value = isVerified
-			? null
-			: contactEmail?.address ?? null;
+		unverifiedAddress.value = contactNeeded.value
+			? contactEmail?.address ?? null
+			: null;
+
+		// 333 A: the router opens the account page by the store's rows
+		if (contactNeeded.value) {
+			await userStore.hydrate();
+		}
 	}
 	catch (fetchError) {
 		unexpectedError(fetchError);
@@ -66,7 +75,7 @@ async function fetchContactAddress() {
 
 // 329 A: the mailed link opens in another tab
 useEventListener(document, 'visibilitychange', () => {
-	if (document.visibilityState === 'visible' && unverifiedAddress.value) {
+	if (document.visibilityState === 'visible' && contactNeeded.value) {
 		fetchContactAddress();
 	}
 });
@@ -122,16 +131,23 @@ useHead({
 			<h1 class="type-title">{{ t('tfa_setup') }}</h1>
 		</div>
 
-		<v-notice v-if="unverifiedAddress" type="warning">
+		<v-notice v-if="contactNeeded" type="warning">
 			<div>
-				<p>{{ t('tfa_verify_contact_address', { address: unverifiedAddress }) }}</p>
+				<p v-if="unverifiedAddress">
+					{{ t('tfa_verify_contact_address', { address: unverifiedAddress }) }}
+				</p>
+				<p v-else>{{ t('tfa_add_contact_address') }}</p>
 				<v-button
+					v-if="unverifiedAddress"
 					class="send-verification"
 					small
 					:loading="sendingVerification"
 					@click="sendVerification"
 				>
 					{{ t('send_verification_mail') }}
+				</v-button>
+				<v-button class="account-page" small secondary :to="accountPath">
+					{{ t('open_account_page') }}
 				</v-button>
 			</div>
 		</v-notice>
@@ -188,8 +204,13 @@ h1 {
 	font-weight: 600;
 }
 
-.send-verification {
+.send-verification,
+.account-page {
 	margin-block-start: 10px;
+}
+
+.send-verification {
+	margin-inline-end: 10px;
 }
 
 .qr {

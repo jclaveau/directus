@@ -902,6 +902,8 @@ verify_address: Verify Address
 verify_address_title: 'Verify {address}'
 send_verification_mail: Send a Verification Mail
 tfa_verify_contact_address: 'Verify your contact address {address} before setting up 2FA.'
+tfa_add_contact_address: Add an email address to your account before setting up 2FA.
+open_account_page: Open your account page
 verify_with: 'Verify with {provider}'
 address_still_unverified: >-
   "{address}" is still unverified: the account you signed in with uses another
