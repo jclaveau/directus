@@ -74,6 +74,10 @@ function readAttemptLimiter(attemptKind: AttemptKind): RateLimiterAbstract {
 	const attemptLimiter = createRateLimiter('RATE_LIMITER', {
 		keyPrefix: attemptKind,
 		duration: readAttemptsWindowSeconds(),
+		// The ip limiter's own settings, which would replace the window
+		blockDuration: 0,
+		execEvenly: false,
+		inMemoryBlockOnConsumed: 0,
 	});
 
 	limiterByAttemptKind.set(attemptKind, attemptLimiter);

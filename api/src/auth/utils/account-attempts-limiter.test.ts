@@ -69,7 +69,16 @@ test('spends one attempt of the settings, in the window of the env', async () =>
 	);
 
 	expect(vi.mocked(createRateLimiter).mock.calls).toStrictEqual([
-		['RATE_LIMITER', { keyPrefix: 'password-check', duration: 3600 }],
+		[
+			'RATE_LIMITER',
+			{
+				keyPrefix: 'password-check',
+				duration: 3600,
+				blockDuration: 0,
+				execEvenly: false,
+				inMemoryBlockOnConsumed: 0,
+			},
+		],
 	]);
 
 	expect(vi.mocked(SettingsService).mock.calls.at(-1)).toStrictEqual([
