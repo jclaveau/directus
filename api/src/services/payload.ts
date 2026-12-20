@@ -1192,6 +1192,13 @@ export class PayloadService {
 					for (const item of alterations.update) {
 						const { [relatedPrimaryKeyField]: key, ...fields } = item;
 
+						validateKeys(
+							this.schema,
+							relation.collection,
+							relatedPrimaryKeyField,
+							key,
+						);
+
 						const existingRecord = await this.knex
 							.select(relatedPrimaryKeyField, relation.field)
 							.from(relation.collection)

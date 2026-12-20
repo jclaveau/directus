@@ -317,6 +317,43 @@ Feature: A parent's o2m field given as { create, update, delete } alters what it
       | id    | shelf |
       | iv-a1 | iv-a  |
 
+  Scenario: an updated child naming no key is refused, writing nothing
+    Given the rows of test_nested_o2m_shelf:
+      | id   |
+      | nk-a |
+    And their children in test_nested_o2m_book:
+      | id    | shelf | name  |
+      | nk-a1 | nk-a  | first |
+    When these requests get these responses:
+      | request                                 | response                        |
+      | method: PATCH                           | code: 400                       |+
+      | path: /items/test_nested_o2m_shelf/nk-a | body:                           |
+      | payload:                                |   errors:                       |
+      |   books:                                |     - message: >-               |
+      |     create:                             |         Invalid payload.        |
+      |       - id: nk-a2                       |         Primary key of          |
+      |     update:                             |         "test_nested_o2m_book"  |
+      |       - id: nk-a1                       |         must be a "string"      |
+      |         name: renamed                   |         instead of undefined.   |
+      |       - name: unnamed                   |       extensions:               |
+      |                                         |         code:                   |
+      |                                         |           INVALID_PAYLOAD       |
+      | method: POST                            | code: 400                       |+
+      | path: /items/test_nested_o2m_shelf      | body:                           |
+      | payload:                                |   errors:                       |
+      |   id: nk-b                              |     - message: >-               |
+      |   books:                                |         Invalid payload.        |
+      |     update:                             |         Primary key of          |
+      |       - name: unnamed                   |         "test_nested_o2m_book"  |
+      |                                         |         must be a "string"      |
+      |                                         |         instead of undefined.   |
+      |                                         |       extensions:               |
+      |                                         |         code:                   |
+      |                                         |           INVALID_PAYLOAD       |
+    Then the rows of test_nested_o2m_book whose key starts with "nk-" are:
+      | id    | shelf | name  |
+      | nk-a1 | nk-a  | first |
+
   Scenario: an update of several keys updating one child leaves it on the last key
     Given the rows of test_nested_o2m_shelf:
       | id   |

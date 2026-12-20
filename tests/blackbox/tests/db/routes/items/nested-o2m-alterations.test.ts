@@ -47,6 +47,9 @@ describe.each(vendors)('%s', (vendor) => {
 				nothing
 			`,
 			oneLine`
+				an updated child naming no key is refused, writing nothing
+			`,
+			oneLine`
 				an update of several keys updating one child leaves it on the last
 				key
 			`,
