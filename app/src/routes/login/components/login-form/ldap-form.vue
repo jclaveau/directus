@@ -4,7 +4,7 @@ import { login } from '@/auth';
 import { translateAPIError } from '@/lang';
 import { useUserStore } from '@/stores/user';
 import { describeApiError, readApiError } from '@/utils/api-error';
-import { toAddressProofPage } from '@/utils/address-proof';
+import { readAddressProofPage } from '@/utils/address-proof';
 import { computed, ref, toRefs, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -88,10 +88,10 @@ async function onSubmit() {
 		if (err.errors?.[0]?.extensions?.code === 'INVALID_OTP' && requiresTFA.value === false) {
 			requiresTFA.value = true;
 		} else {
-			const proofToken = readApiError(err)?.extensions?.proof;
+			const proofPage = readAddressProofPage(err);
 
-			if (proofToken !== undefined) {
-				router.push(toAddressProofPage(proofToken));
+			if (proofPage) {
+				router.push(proofPage);
 				return;
 			}
 

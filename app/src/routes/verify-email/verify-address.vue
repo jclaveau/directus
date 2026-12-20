@@ -2,7 +2,7 @@
 import api from '@/api';
 import AccountLogin from '@/routes/address-proof/components/account-login.vue';
 import { describeApiError, readApiError } from '@/utils/api-error';
-import { toAddressProofPage } from '@/utils/address-proof';
+import { readAddressProofPage } from '@/utils/address-proof';
 import { useAppStore } from '@directus/stores';
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -44,13 +44,14 @@ async function verifyAddress(accountPassword: string | null = null) {
 		emit('verified');
 	}
 	catch (error) {
-		const extensions = readApiError(error)?.extensions;
+		const proofPage = readAddressProofPage(error);
 
-		if (extensions?.proof !== undefined) {
-			await router.replace(toAddressProofPage(extensions.proof));
+		if (proofPage) {
+			await router.replace(proofPage);
 			return;
 		}
 
+		const extensions = readApiError(error)?.extensions;
 		const asksLogin = extensions?.code === 'ACCOUNT_LOGIN_REQUIRED';
 
 		if (asksLogin) {

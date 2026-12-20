@@ -2,8 +2,8 @@
 import api, { RequestError } from '@/api';
 import { login } from '@/auth';
 import { translateAPIError } from '@/lang';
-import { describeApiError, readApiError } from '@/utils/api-error';
-import { toAddressProofPage } from '@/utils/address-proof';
+import { describeApiError } from '@/utils/api-error';
+import { readAddressProofPage } from '@/utils/address-proof';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -46,10 +46,10 @@ async function onSubmit() {
 		router.push('/content');
 	}
 	catch (err: any) {
-		const proofToken = readApiError(err)?.extensions?.proof;
+		const proofPage = readAddressProofPage(err);
 
-		if (proofToken !== undefined) {
-			router.push(toAddressProofPage(proofToken));
+		if (proofPage) {
+			router.push(proofPage);
 			return;
 		}
 

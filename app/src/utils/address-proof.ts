@@ -1,3 +1,4 @@
+import { readApiError } from '@/utils/api-error';
 import { jwtPayload } from '@/utils/jwt-payload';
 
 /** What the signed proof of an address another account holds lets read */
@@ -17,6 +18,15 @@ const CLAIM_KEY = 'address-proof-claim';
 
 export function toAddressProofPage(proofToken: string) {
 	return { path: '/address-proof', hash: `#proof=${proofToken}` };
+}
+
+/** The page for the proof a refused request answers, null without one */
+export function readAddressProofPage(error: unknown) {
+	const proofToken = readApiError(error)?.extensions?.proof;
+
+	return proofToken === undefined
+		? null
+		: toAddressProofPage(proofToken);
 }
 
 /** The proof an external login's redirect carries: `#proof=<token>` */

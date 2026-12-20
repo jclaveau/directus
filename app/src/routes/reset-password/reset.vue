@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import api, { RequestError } from '@/api';
-import { describeApiError, readApiError } from '@/utils/api-error';
-import { toAddressProofPage } from '@/utils/address-proof';
+import { describeApiError } from '@/utils/api-error';
+import { readAddressProofPage } from '@/utils/address-proof';
 import { jwtPayload } from '@/utils/jwt-payload';
 import { useHead } from '@unhead/vue';
 import { computed, ref } from 'vue';
@@ -28,13 +28,7 @@ const errorFormatted = computed(() => {
 });
 
 // 173.3 A: the account got another login since the mail was sent
-const proofPage = computed(() => {
-	const proofToken = readApiError(error.value)?.extensions?.proof;
-
-	return proofToken === undefined
-		? null
-		: toAddressProofPage(proofToken);
-});
+const proofPage = computed(() => readAddressProofPage(error.value));
 
 const signInLink = computed(() => `/login`);
 
