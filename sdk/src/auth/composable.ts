@@ -1,6 +1,7 @@
 import { getAuthEndpoint } from '../rest/utils/get-auth-endpoint.js';
 import type { DirectusClient } from '../types/client.js';
 import { getRequestUrl } from '../utils/get-request-url.js';
+import { isFetchResponse } from '../utils/is-response.js';
 import { request } from '../utils/request.js';
 import type {
 	AuthenticationClient,
@@ -27,6 +28,24 @@ const defaultConfigValues: AuthenticationConfig = {
  * Ref #4054
  */
 const MAX_INT32 = 2 ** 31 - 1;
+
+const isSessionRefusedError = (error: unknown) => {
+	if (typeof error !== 'object' || error === null) {
+		return false;
+	}
+
+	if (!('response' in error)) {
+		return false;
+	}
+
+	const { response } = error;
+
+	if (!isFetchResponse(response)) {
+		return false;
+	}
+
+	return response.status >= 400 && response.status < 500;
+};
 
 /**
  * Creates a client to authenticate with Directus.
@@ -91,7 +110,6 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 		const refresh = async (options: Omit<RefreshOptions, 'refresh_token'> = {}) => {
 			const awaitRefresh = async () => {
 				const authData = await storage.get();
-				await resetStorage();
 
 				const fetchOptions: RequestInit = {
 					method: 'POST',
@@ -114,9 +132,24 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 
 				const requestUrl = getRequestUrl(client.url, '/auth/refresh');
 
-				return request<AuthenticationData>(requestUrl.toString(), fetchOptions, client.globals.fetch).then((data) =>
-					setCredentials(data).then(() => data),
-				);
+				try {
+					const data = await request<AuthenticationData>(
+						requestUrl.toString(),
+						fetchOptions,
+						client.globals.fetch,
+					);
+
+					await setCredentials(data);
+					return data;
+				}
+				catch (error) {
+					// A network error or a 5xx says nothing about the session: keep it
+					if (isSessionRefusedError(error)) {
+						await resetStorage();
+					}
+
+					throw error;
+				}
 			};
 
 			refreshPromise = awaitRefresh();
