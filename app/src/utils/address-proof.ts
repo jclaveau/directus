@@ -35,29 +35,29 @@ export function readProofHash(locationHash: string): string | null {
 }
 
 /** Kept for the tab: logging in to the account leaves the page */
-export function keepProofToken(proofToken: string): void {
+export function storeProofToken(proofToken: string): void {
 	sessionStorage.setItem(PROOF_KEY, proofToken);
 	sessionStorage.removeItem(CLAIM_KEY);
 }
 
-export function readProofToken(): string | null {
+export function retrieveProofToken(): string | null {
 	return sessionStorage.getItem(PROOF_KEY);
 }
 
 /** The user chose to log in to that account: the login back may claim */
-export function askProofClaim(): void {
+export function storeProofClaim(): void {
 	sessionStorage.setItem(CLAIM_KEY, 'true');
 }
 
 /** Whether that choice was made, once: a pasted link never claims by itself */
-export function takeProofClaim(): boolean {
+export function retrieveProofClaim(): boolean {
 	const claimAsked = sessionStorage.getItem(CLAIM_KEY) === 'true';
 	sessionStorage.removeItem(CLAIM_KEY);
 
 	return claimAsked;
 }
 
-export function forgetProofToken(): void {
+export function clearProofToken(): void {
 	sessionStorage.removeItem(PROOF_KEY);
 	sessionStorage.removeItem(CLAIM_KEY);
 }

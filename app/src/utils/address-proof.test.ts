@@ -1,13 +1,13 @@
 import { beforeEach, expect, test } from 'vitest';
 
 import {
-	askProofClaim,
+	clearProofToken,
 	decodeProofToken,
-	forgetProofToken,
-	keepProofToken,
 	readProofHash,
-	readProofToken,
-	takeProofClaim,
+	retrieveProofClaim,
+	retrieveProofToken,
+	storeProofClaim,
+	storeProofToken,
 	toAddressProofPage,
 } from './address-proof';
 
@@ -25,31 +25,31 @@ test('the fragment carries the proof to its page and back', () => {
 });
 
 test('a choice to log in claims once', () => {
-	keepProofToken('a.b.c');
-	expect(takeProofClaim()).toBe(false);
+	storeProofToken('a.b.c');
+	expect(retrieveProofClaim()).toBe(false);
 
-	askProofClaim();
-	expect(takeProofClaim()).toBe(true);
-	expect(takeProofClaim()).toBe(false);
-	expect(readProofToken()).toBe('a.b.c');
+	storeProofClaim();
+	expect(retrieveProofClaim()).toBe(true);
+	expect(retrieveProofClaim()).toBe(false);
+	expect(retrieveProofToken()).toBe('a.b.c');
 });
 
 test('a choice made for one proof claims no other', () => {
-	keepProofToken('a.b.c');
-	askProofClaim();
-	keepProofToken('x.y.z');
+	storeProofToken('a.b.c');
+	storeProofClaim();
+	storeProofToken('x.y.z');
 
-	expect(readProofToken()).toBe('x.y.z');
-	expect(takeProofClaim()).toBe(false);
+	expect(retrieveProofToken()).toBe('x.y.z');
+	expect(retrieveProofClaim()).toBe(false);
 });
 
 test('a used proof is forgotten', () => {
-	keepProofToken('a.b.c');
-	askProofClaim();
-	forgetProofToken();
+	storeProofToken('a.b.c');
+	storeProofClaim();
+	clearProofToken();
 
-	expect(readProofToken()).toBe(null);
-	expect(takeProofClaim()).toBe(false);
+	expect(retrieveProofToken()).toBe(null);
+	expect(retrieveProofClaim()).toBe(false);
 });
 
 test('decodes what the proof says', () => {

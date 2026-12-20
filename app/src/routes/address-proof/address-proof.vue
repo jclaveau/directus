@@ -3,14 +3,14 @@ import api from '@/api';
 import { useUserStore } from '@/stores/user';
 import { describeApiError, readApiError } from '@/utils/api-error';
 import {
-	askProofClaim,
+	clearProofToken,
 	decodeProofToken,
-	forgetProofToken,
-	keepProofToken,
-	type AddressProof,
 	readProofHash,
-	readProofToken,
-	takeProofClaim,
+	retrieveProofClaim,
+	retrieveProofToken,
+	storeProofClaim,
+	storeProofToken,
+	type AddressProof,
 } from '@/utils/address-proof';
 import { toProviderLabel } from '@/utils/provider-labels';
 import { useServerStore } from '@/stores/server';
@@ -67,11 +67,11 @@ onMounted(async () => {
 	const fragmentToken = readProofHash(route.hash);
 
 	if (fragmentToken !== null) {
-		keepProofToken(fragmentToken);
+		storeProofToken(fragmentToken);
 		await router.replace({ path: route.path });
 	}
 
-	proofToken.value = readProofToken();
+	proofToken.value = retrieveProofToken();
 
 	if (proofToken.value === null) {
 		return;
@@ -81,13 +81,13 @@ onMounted(async () => {
 		addressProof.value = decodeProofToken(proofToken.value);
 	}
 	catch {
-		forgetProofToken();
+		clearProofToken();
 		return;
 	}
 
 	// A login this page asked for confirms by itself. A link alone never does:
 	// its sender would get their own login on the reader's account.
-	if (takeProofClaim() && appStore.authenticated) {
+	if (retrieveProofClaim() && appStore.authenticated) {
 		await confirmProof();
 	}
 });
@@ -127,7 +127,7 @@ async function confirmProof(accountPassword: string | null = null) {
 async function closeProof(
 	proofOutcome: 'claimed' | 'taken_back' | 'registered',
 ) {
-	forgetProofToken();
+	clearProofToken();
 	outcome.value = proofOutcome;
 
 	// 175 A: an account waiting for an address is let in again
@@ -200,7 +200,7 @@ useHead({
 				return-path="/address-proof"
 				:sending="sending"
 				@password="confirmProof"
-				@login="askProofClaim"
+				@login="storeProofClaim"
 			/>
 
 			<v-button
