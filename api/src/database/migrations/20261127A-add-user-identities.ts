@@ -762,9 +762,12 @@ function namesDroppedColumn(
 	}
 
 	return Object.entries(ruleNode).some(([ruleKey, ruleValue]) => {
+		// `count(auth_data)` reads the column as `auth_data` does
+		const ruledField = /^\w+\((\w+)\)$/.exec(ruleKey)?.[1] ?? ruleKey;
+
 		if (
 			collection === 'directus_users'
-			&& DROPPED_USER_COLUMNS.includes(ruleKey)
+			&& DROPPED_USER_COLUMNS.includes(ruledField)
 		) {
 			return true;
 		}

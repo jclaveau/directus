@@ -621,6 +621,13 @@ describe('up', () => {
 				permissions: null,
 				validation: { contact: { _in: '$CURRENT_ROLE.users.email' } },
 			},
+			{
+				id: 52,
+				collection: 'directus_users',
+				action: 'read',
+				permissions: { 'count(auth_data)': { _gt: 0 } },
+				validation: null,
+			},
 		]);
 
 		tracker.on.select('directus_relations').response([
@@ -660,7 +667,7 @@ describe('up', () => {
 		tracker.on.any(() => true).response([]);
 
 		await expect(up(db)).rejects.toStrictEqual(new Error(oneLine`
-			The permissions [41,42,43,44,45,46,47,48,49,50,51] name a column of
+			The permissions [41,42,43,44,45,46,47,48,49,50,51,52] name a column of
 			directus_users the emails and identities replace: rewrite them, then
 			migrate.
 		`));
