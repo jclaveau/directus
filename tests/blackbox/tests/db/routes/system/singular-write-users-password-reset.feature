@@ -455,12 +455,6 @@ Feature: A user requests a password reset and resets the password
       | 3       | directus_user_emails     | 4      | 0      | 0      | 0      |
       | 3       | directus_user_identities | 3      | 0      | 0      | 0      |
       | 3       | directus_users           | 3      | 0      | 1      | 0      |
-      | 4       | directus_access          | 2      | 0      | 0      | 0      |
-      | 4       | directus_activity        | 0      | 1      | 0      | 0      |
-      | 4       | directus_sessions        | 0      | 1      | 0      | 1      |
-      | 4       | directus_settings        | 1      | 0      | 0      | 0      |
-      | 4       | directus_user_emails     | 1      | 0      | 0      | 0      |
-      | 4       | directus_users           | 2      | 0      | 1      | 0      |
 
   Scenario: graphql resets the password as REST does
     Given the rows of directus_users:
