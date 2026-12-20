@@ -50,7 +50,16 @@ const baseClient = ofetch.create({
 });
 
 export const sdk: SdkClient = createDirectus(getPublicURL(), { globals: { fetch: baseClient.native } })
-	.with(authentication('session', { credentials: 'include', msRefreshBeforeExpires: SDK_AUTH_REFRESH_BEFORE_EXPIRES }))
+	.with(
+		authentication('session', {
+			credentials: 'include',
+			msRefreshBeforeExpires: SDK_AUTH_REFRESH_BEFORE_EXPIRES,
+			// auth.ts imports this module: a static import of it would be circular
+			onSessionRefused: () => {
+				import('@/auth').then(({ logoutRefusedSession }) => logoutRefusedSession());
+			},
+		}),
+	)
 	.with(rest({ credentials: 'include' }));
 
 export default sdk;

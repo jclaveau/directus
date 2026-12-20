@@ -27,6 +27,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.useRealTimers();
+	// The vi.mock() factories' fns outlive vi.resetModules(): clear their calls
+	vi.clearAllMocks();
 	vi.restoreAllMocks();
 	// Fresh mocks and a fresh firstRefresh in auth.ts for every test
 	vi.resetModules();
@@ -83,7 +86,7 @@ describe('refresh', () => {
 		expect(router.push).not.toHaveBeenCalled();
 	});
 
-	it('logs out on a refusal of the refresh', async () => {
+	it('leaves a refused refresh to the SDK onSessionRefused', async () => {
 		const { sdk } = await import('@/sdk');
 		const { router } = await import('@/router');
 		const { refresh } = await import('./auth');
@@ -103,11 +106,68 @@ describe('refresh', () => {
 
 		await refresh();
 
+		expect(appStore.authenticated).toBe(true);
+		expect(router.push).not.toHaveBeenCalled();
+	});
+
+	it('logs out on a refusal of the session check', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+		const { sdk } = await import('@/sdk');
+		const { router } = await import('@/router');
+		const { refresh } = await import('./auth');
+		const appStore = useAppStore();
+		appStore.authenticated = true;
+		appStore.accessTokenExpiry = 1_900_000;
+
+		vi.mocked(sdk.request).mockRejectedValue({
+			errors: [
+				{
+					message: 'Invalid user credentials.',
+					extensions: { code: 'INVALID_CREDENTIALS' },
+				},
+			],
+			message: 'Invalid user credentials.',
+			response: new Response(null, { status: 401 }),
+		});
+
+		await refresh();
+
 		expect(appStore.authenticated).toBe(false);
 
 		expect(router.push).toHaveBeenCalledWith({
 			path: '/login',
 			query: { reason: 'SESSION_EXPIRED' },
 		});
+	});
+});
+
+describe('logoutRefusedSession', () => {
+	it('logs out a logged-in user to /login?reason=SESSION_EXPIRED', async () => {
+		const { router } = await import('@/router');
+		const { logoutRefusedSession } = await import('./auth');
+		const appStore = useAppStore();
+		appStore.authenticated = true;
+
+		await logoutRefusedSession();
+
+		expect(appStore.authenticated).toBe(false);
+
+		expect(router.push).toHaveBeenCalledWith({
+			path: '/login',
+			query: { reason: 'SESSION_EXPIRED' },
+		});
+	});
+
+	it('does nothing when no user is logged in', async () => {
+		const { sdk } = await import('@/sdk');
+		const { router } = await import('@/router');
+		const { logoutRefusedSession } = await import('./auth');
+		const appStore = useAppStore();
+		appStore.authenticated = false;
+
+		await logoutRefusedSession();
+
+		expect(sdk.stopRefreshing).not.toHaveBeenCalled();
+		expect(router.push).not.toHaveBeenCalled();
 	});
 });

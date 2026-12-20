@@ -172,6 +172,8 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 
 						if (isReadSessionStillStored) {
 							await resetStorage();
+							// Not awaited: its logout may getToken(), which awaits this refresh
+							authConfig.onSessionRefused?.(refreshError);
 						}
 					}
 

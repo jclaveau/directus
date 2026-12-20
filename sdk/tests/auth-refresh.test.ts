@@ -1169,3 +1169,95 @@ describe('logout', () => {
 		});
 	});
 });
+
+describe('onSessionRefused', () => {
+	it('is called once with the error of a refused getToken() refresh', async () => {
+		const authStorage = memoryStorage();
+		const sessionRefusedCallback = vi.fn();
+
+		await authStorage.set({
+			access_token: 'expired-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+
+		const directusClient = createDirectus('https://api.example.com', {
+			globals: {
+				fetch: vi.fn().mockResolvedValue(new Response(
+					JSON.stringify({
+						errors: [
+							{
+								message: 'Invalid user credentials.',
+								extensions: { code: 'INVALID_CREDENTIALS' },
+							},
+						],
+					}),
+					{
+						status: 401,
+						headers: { 'Content-Type': 'application/json' },
+					},
+				)),
+			},
+		})
+		.with(authentication('cookie', {
+			storage: authStorage,
+			autoRefresh: false,
+			onSessionRefused: sessionRefusedCallback,
+		}));
+
+		expect(await directusClient.getToken()).toBe(null);
+
+		expect(sessionRefusedCallback).toHaveBeenCalledTimes(1);
+
+		expect(sessionRefusedCallback).toHaveBeenCalledWith({
+			errors: [
+				{
+					message: 'Invalid user credentials.',
+					extensions: { code: 'INVALID_CREDENTIALS' },
+				},
+			],
+			message: 'Invalid user credentials.',
+			response: expect.objectContaining({ status: 401 }),
+		});
+	});
+
+	it('is not called on a getToken() refresh answered 503', async () => {
+		const authStorage = memoryStorage();
+		const sessionRefusedCallback = vi.fn();
+
+		await authStorage.set({
+			access_token: 'expired-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+
+		const directusClient = createDirectus('https://api.example.com', {
+			globals: {
+				fetch: vi.fn().mockResolvedValue(new Response(
+					JSON.stringify({
+						errors: [
+							{
+								message: 'Service unavailable.',
+								extensions: { code: 'SERVICE_UNAVAILABLE' },
+							},
+						],
+					}),
+					{
+						status: 503,
+						headers: { 'Content-Type': 'application/json' },
+					},
+				)),
+			},
+		})
+		.with(authentication('cookie', {
+			storage: authStorage,
+			autoRefresh: false,
+			onSessionRefused: sessionRefusedCallback,
+		}));
+
+		expect(await directusClient.getToken()).toBe('expired-access');
+		expect(sessionRefusedCallback).not.toHaveBeenCalled();
+	});
+});
