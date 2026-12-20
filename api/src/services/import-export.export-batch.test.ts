@@ -38,6 +38,8 @@ vi.mock('../utils/get-service.js', () => {
 	return { getService: vi.fn(() => ({ readByQuery })) };
 });
 
+vi.mock('./address-rows-import.js', () => ({ AddressRowsImport: vi.fn() }));
+
 vi.mock('./files.js', () => {
 	return {
 		FilesService: vi.fn(() => ({ uploadOne: vi.fn(async () => 1) })),

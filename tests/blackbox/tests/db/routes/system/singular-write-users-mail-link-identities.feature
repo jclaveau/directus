@@ -1123,3 +1123,74 @@ Feature: A mailed link proves its address by a mail-link identity
       |                                  |         work-<run>@example.com. Votre      |
       |                                  |         e-mail de contact devient          |
       |                                  |         home-<run>@example.com.            |
+
+  Scenario: an import flags the contact address, whatever the row order (319 A)
+    Given the rows of directus_users:
+      | id    |
+      | <ada> |
+      | <bob> |
+    Then these requests get these responses:
+      | request                                   | response                            |
+      | method: POST                              | code: 200                           |+
+      | path: /utils/import/directus_user_emails  |                                     |
+      | file:                                     |                                     |
+      |   name: emails.json                       |                                     |
+      |   content: >-                             |                                     |
+      |     [{ "id": "<home>",                    |                                     |
+      |     "user": "<ada>",                      |                                     |
+      |     "address": "home-<run>@example.com",  |                                     |
+      |     "contact": false },                   |                                     |
+      |     { "id": "<work>",                     |                                     |
+      |     "user": "<ada>",                      |                                     |
+      |     "address": "work-<run>@example.com",  |                                     |
+      |     "contact": true }]                    |                                     |
+      | method: GET                               | code: 200                           |+
+      | path: /users/<ada>                        | body:                               |
+      | query:                                    |   data:                             |
+      |   fields:                                 |     contact_email: >-               |
+      |     - contact_email                       |       work-<run>@example.com        |
+      |     - emails.id                           |     emails:                         |
+      |     - emails.contact                      |       - id: <home>                  |
+      |   deep:                                   |         contact: false              |
+      |     emails:                               |       - id: <work>                  |
+      |       _sort: address                      |         contact: true               |
+      | method: POST                              | code: 200                           |+
+      | path: /utils/import/directus_user_emails  |                                     |
+      | file:                                     |                                     |
+      |   name: emails.json                       |                                     |
+      |   content: >-                             |                                     |
+      |     [{ "id": "<home>",                    |                                     |
+      |     "user": "<ada>",                      |                                     |
+      |     "address": "home-<run>@example.com",  |                                     |
+      |     "contact": false },                   |                                     |
+      |     { "id": "<work>",                     |                                     |
+      |     "user": "<ada>",                      |                                     |
+      |     "address": "work-<run>@example.com",  |                                     |
+      |     "contact": true }]                    |                                     |
+      | method: GET                               | code: 200                           |+
+      | path: /users/<ada>                        | body:                               |
+      | query:                                    |   data:                             |
+      |   fields:                                 |     contact_email: >-               |
+      |     - contact_email                       |       work-<run>@example.com        |
+      |     - emails.id                           |     emails:                         |
+      |     - emails.contact                      |       - id: <home>                  |
+      |   deep:                                   |         contact: false              |
+      |     emails:                               |       - id: <work>                  |
+      |       _sort: address                      |         contact: true               |
+      | method: POST                              | code: 400                           |+
+      | path: /utils/import/directus_user_emails  | body:                               |
+      | file:                                     |   errors:                           |
+      |   name: emails.json                       |     - message: >-                   |
+      |   content: >-                             |         Invalid payload. An         |
+      |     [{ "id": "<first>",                   |         account flags only one of   |
+      |     "user": "<bob>",                      |         its addresses "contact".    |
+      |     "address": "first-<run>@example.com", |                                     |
+      |     "contact": true },                    |                                     |
+      |     { "id": "<second>",                   |                                     |
+      |     "user": "<bob>",                      |                                     |
+      |     "address": "last-<run>@example.com",  |                                     |
+      |     "contact": true }]                    |                                     |
+      | method: GET                               | code: 200                           |+
+      | path: /users/<bob>                        | body:                               |
+      | query:                                    |   data:                             |
+      |   fields: contact_email                   |     contact_email: null             |
