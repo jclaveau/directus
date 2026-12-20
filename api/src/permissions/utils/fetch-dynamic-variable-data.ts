@@ -3,6 +3,9 @@ import { getSimpleHash } from '@directus/utils';
 import { resolvedCacheTtl } from '../../cache-config.js';
 import { cacheEnabled } from '../../cache-settings.js';
 import { getCache, getCacheValue, setCacheValue } from '../../cache.js';
+import {
+	readResponseCacheClears,
+} from '../../scoped-cache/fill-guard.js';
 import type { Context } from '../types.js';
 import { getMilliseconds } from '../../utils/get-milliseconds.js';
 import { type DynamicVariableContext } from './extract-required-dynamic-variable-context.js';
@@ -160,14 +163,29 @@ async function fetchContextData(
 	}
 
 	if (!data) {
+		const clearsBeforeFetch = cache
+			? await readResponseCacheClears()
+			: undefined;
+
 		data = await fetch(fields);
 
-		if (cache) {
+		// 311 A: a clear during the fetch makes what it read stale, and this entry
+		// bears no tag a later purge would find.
+		if (
+			cache
+			&& clearsBeforeFetch !== undefined
+			&& await readResponseCacheClears() === clearsBeforeFetch
+		) {
 			// Pass the live TTL so these entries honour a cache-page override, not the
 			// response Keyv's boot-time default (the one other response-cache write that
 			// would otherwise ignore the override).
 			const ttl = getMilliseconds(resolvedCacheTtl());
 			await setCacheValue(cache, cacheKey, data, ttl);
+
+			// A clear between the compare above and the store left this entry behind.
+			if (await readResponseCacheClears() !== clearsBeforeFetch) {
+				await cache.delete(cacheKey);
+			}
 		}
 	}
 

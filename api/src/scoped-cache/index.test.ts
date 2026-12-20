@@ -1785,16 +1785,17 @@ describe('flushResponseCache', () => {
 	});
 
 	it(oneLine`
-		clears and nothing more with scoped purging off — there is no counter a read
-		snapshot and no index to drop, and the scan would still walk the whole
-		keyspace on every permission, field or collection change
+		moves the counter, clears and nothing more with scoped purging off — a filter
+		context snapshots it in every mode, and there is no index to drop: the scan
+		would still walk the whole keyspace on every permission, field or collection
+		change
 	`, async () => {
 		const { calls, cache } = recordFlush();
 		env['CACHE_AUTO_PURGE_MODE'] = 'full';
 
 		await flushResponseCache(cache);
 
-		expect(calls).toEqual(['clear']);
+		expect(calls).toEqual(['bump ns:scoped-cache-epoch:*', 'clear']);
 	});
 
 	it(oneLine`

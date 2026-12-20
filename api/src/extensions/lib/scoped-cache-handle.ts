@@ -8,6 +8,7 @@ import { getCache } from '../../cache.js';
 import getDatabase from '../../database/index.js';
 import { useLogger } from '../../logger/index.js';
 import {
+	bumpResponseCacheClears,
 	composeScopedCachePaths,
 	type FieldTypesByField,
 	ItemScopedCacheService,
@@ -50,6 +51,7 @@ export function createScopedCacheExtensionHandle(
 			// data cache. (The same fallback `purgeScopedCache` runs when scoped is
 			// off.)
 			if (!scopedCachePurgeEnabled()) {
+				await bumpResponseCacheClears();
 				await cache.clear();
 				recordScopedCachePurged(null);
 				return;
