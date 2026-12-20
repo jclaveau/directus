@@ -846,6 +846,9 @@ Feature: Users are updated by query, by themselves and in their sessions
     Given the rows of directus_policies:
       | id           | name      | app_access | admin_access |
       | <app-policy> | app-<run> | true       | false        |
+    And the rows of directus_permissions:
+      | policy       | collection     | action | fields     |
+      | <app-policy> | directus_users | update | tfa_secret |
     And the rows of directus_users:
       | id    | token       | password                                      |
       | <ada> | <ada-token> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
