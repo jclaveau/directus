@@ -18,8 +18,6 @@ const props = withDefaults(
 	},
 );
 
-const REGISTERING_SSO_PROTOCOLS = ['oauth2', 'openid', 'saml'];
-
 const { t } = useI18n();
 
 const route = useRoute();
@@ -30,12 +28,8 @@ const ssoProviders = ref<{ name: string; label: string; link: string; icon: stri
 watch(
 	providers,
 	() => {
-		const linkProtocols = props.ssoPurpose === 'register'
-			? REGISTERING_SSO_PROTOCOLS
-			: AUTH_SSO_PROTOCOLS;
-
 		ssoProviders.value = providers.value
-			.filter((provider) => linkProtocols.includes(provider.protocol))
+			.filter((provider) => AUTH_SSO_PROTOCOLS.includes(provider.protocol))
 			// Point 12 A: a provider that refuses a register gets no register button
 			.filter((provider) => {
 				return props.ssoPurpose !== 'register'

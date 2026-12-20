@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import api from '@/api';
+import { AUTH_SSO_PROTOCOLS } from '@/constants';
 import { translateAPIError } from '@/lang';
 import { useServerStore } from '@/stores/server';
 import { useUserStore } from '@/stores/user';
@@ -38,8 +39,6 @@ type PendingRemoval = {
 	path: 'emails' | 'identities';
 	confirmation: string;
 };
-
-const LINKING_SSO_PROTOCOLS = ['oauth2', 'openid', 'saml'];
 
 const { t } = useI18n();
 
@@ -139,7 +138,7 @@ const linkingProviders = computed(() => {
 	returnUrl.searchParams.delete('verify_address');
 
 	return serverStore.auth.providers
-		.filter((provider) => LINKING_SSO_PROTOCOLS.includes(provider.protocol))
+		.filter((provider) => AUTH_SSO_PROTOCOLS.includes(provider.protocol))
 		.map((provider) => {
 			return {
 				name: provider.name,
