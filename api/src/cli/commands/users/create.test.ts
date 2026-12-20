@@ -25,7 +25,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-test('users create gives the account its address, primary', async () => {
+test('users create gives the account its address, contact', async () => {
 	createOne.mockResolvedValueOnce('user-1');
 	const exitSpy = vi.spyOn(process, 'exit').mockReturnValue(undefined as never);
 	const writeSpy = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
@@ -42,7 +42,7 @@ test('users create gives the account its address, primary', async () => {
 	});
 
 	expect(createOne).toHaveBeenCalledExactlyOnceWith({
-		emails: [{ address: 'ada@example.com', primary: true }],
+		emails: [{ address: 'ada@example.com', contact: true }],
 		password: 'pass-1',
 		role: 'role-1',
 		status: 'active',

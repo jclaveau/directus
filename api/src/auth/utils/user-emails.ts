@@ -29,15 +29,15 @@ export async function fetchEmailByAddress(
 	return await selectEmailByAddress(knex, address);
 }
 
-/** The account's contact address: its one row flagged `primary` (101 A) */
-export async function fetchPrimaryEmail(
+/** The account's contact address: its one row flagged `contact` (101 A) */
+export async function fetchContactEmail(
 	knex: Knex,
 	userId: string,
 ): Promise<StoredUserEmail | undefined> {
 	return await knex
 		.select<StoredUserEmail>('*')
 		.from(EMAILS_COLLECTION)
-		.where({ user: userId, primary: true })
+		.where({ user: userId, contact: true })
 		.first();
 }
 

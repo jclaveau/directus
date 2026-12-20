@@ -1257,7 +1257,7 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 			role: 'role-hook',
 			status: 'active',
 			first_name: 'Ada',
-			emails: [{ address: 'ada@example.com', primary: true }],
+			emails: [{ address: 'ada@example.com', contact: true }],
 		}, { bypassEmitAction: expect.any(Function) }]]);
 
 		expect(createUser.mock.contexts[0]).toMatchObject({ accountability: null });
@@ -1339,7 +1339,7 @@ describe('registerProvenAddress (173.1 A, 187 A)', () => {
 			role: null,
 			status: 'active',
 			password: 'pw-ada',
-			emails: [{ address: 'ada@example.com', primary: true }],
+			emails: [{ address: 'ada@example.com', contact: true }],
 		}, { bypassEmitAction: expect.any(Function) }]]);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([

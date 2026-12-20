@@ -72,27 +72,27 @@ export const AddressVerifiedOnOtherAccountError
 	);
 
 /**
- * Point 1 B: an account's first address first, the one flagged `primary`,
- * else the oldest, the smaller id on a tie; `findPrimaryEmail` of
+ * Point 1 B: an account's first address first, the one flagged `contact`,
+ * else the oldest, the smaller id on a tie; `findContactEmail` of
  * `@directus/utils` orders addresses read in memory the same way.
  */
 const FIRST_EMAIL_ORDER: { column: string; order: 'asc' | 'desc' }[] = [
-	{ column: 'primary', order: 'desc' },
+	{ column: 'contact', order: 'desc' },
 	{ column: 'date_created', order: 'asc' },
 	{ column: 'id', order: 'asc' },
 ];
 
 /** The only key of an address its owner writes after it is added */
-const PATCHABLE_EMAIL_KEYS = ['primary'];
+const PATCHABLE_EMAIL_KEYS = ['contact'];
 
 /** Rule 15 B: the keys a write changes the account's addresses by */
-const FLUSHING_EMAIL_KEYS = ['address', 'primary', 'user'];
+const FLUSHING_EMAIL_KEYS = ['address', 'contact', 'user'];
 
 /** 79 B, 88 A': the user is the aggregate of its addresses */
 export const EMAIL_WRITE_FLOWS_REASON = 'Only the register, login and'
 	+ ' invite flows write an address';
 
-/** Point 6 C: a nested or direct address update writes `primary` only */
+/** Point 6 C: a nested or direct address update writes `contact` only */
 export function refuseUnpatchableEmailKeys(
 	addressRows: Partial<StoredUserEmail>[],
 ): void {
@@ -109,62 +109,62 @@ export function refuseUnpatchableEmailKeys(
 		}
 	}
 
-	refuseNonBooleanPrimary(addressRows);
+	refuseNonBooleanContact(addressRows);
 }
 
 /** Point 18 A: Directus casts no type on write, a string "false" is truthy */
-export function refuseNonBooleanPrimary(
+export function refuseNonBooleanContact(
 	addressRows: Partial<StoredUserEmail>[],
 ): void {
 	const castedRow = addressRows.find((addressRow) => {
-		return addressRow.primary !== undefined
-			&& typeof addressRow.primary !== 'boolean';
+		return addressRow.contact !== undefined
+			&& typeof addressRow.contact !== 'boolean';
 	});
 
 	if (castedRow !== undefined) {
-		throw new InvalidPayloadError({ reason: '"primary" must be a boolean' });
+		throw new InvalidPayloadError({ reason: '"contact" must be a boolean' });
 	}
 }
 
 /**
- * 101 A: an account holding addresses keeps one flagged primary; flagging
- * another address primary unflags it.
+ * 101 A: an account holding addresses keeps one flagged contact; flagging
+ * another address contact unflags it.
  *
- * @throws InvalidPayloadError naming the primary address a row unflags
+ * @throws InvalidPayloadError naming the contact address a row unflags
  */
-export function refusePrimaryUnflag(
-	storedRows: Pick<StoredUserEmail, 'id' | 'primary'>[],
+export function refuseContactUnflag(
+	storedRows: Pick<StoredUserEmail, 'id' | 'contact'>[],
 	updatedRows: Partial<StoredUserEmail>[],
 ): void {
 	const unflaggedRow = storedRows.find((storedRow) => {
-		return storedRow.primary && updatedRows.some((updatedRow) => {
+		return storedRow.contact && updatedRows.some((updatedRow) => {
 			return String(updatedRow.id).toLowerCase()
 				=== String(storedRow.id).toLowerCase()
-				&& updatedRow.primary === false;
+				&& updatedRow.contact === false;
 		});
 	});
 
 	if (unflaggedRow !== undefined) {
 		throw new InvalidPayloadError({
 			reason: `The address ${JSON.stringify(unflaggedRow.id)} is the account's`
-				+ ' primary address: flag another one primary instead',
+				+ ' contact address: flag another one contact instead',
 		});
 	}
 }
 
 /** 102 B: an account holding several addresses flags one of them */
 export const UNFLAGGED_ACCOUNT_REASON = 'An account with several addresses'
-	+ ' flags one of them "primary"';
+	+ ' flags one of them "contact"';
 
-/** 102 B: an account flags one address primary, never two */
+/** 102 B: an account flags one address contact, never two */
 export const DOUBLY_FLAGGED_REASON = 'An account flags only one of its'
-	+ ' addresses "primary"';
+	+ ' addresses "contact"';
 
-/** 102 B: the address rows of one account flag at most one primary */
-export function refuseDoublyFlaggedPrimary(
+/** 102 B: the address rows of one account flag at most one contact */
+export function refuseDoublyFlaggedContact(
 	accountRows: Partial<StoredUserEmail>[],
 ): void {
-	const flaggedRows = accountRows.filter(({ primary }) => primary === true);
+	const flaggedRows = accountRows.filter(({ contact }) => contact === true);
 
 	if (flaggedRows.length > 1) {
 		throw new InvalidPayloadError({ reason: DOUBLY_FLAGGED_REASON });
@@ -223,7 +223,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	}
 
 	/** Point 8 A: the address an account is shown by, verified or not */
-	async readPrimaryAddress(userId: string): Promise<string | null> {
+	async readContactAddress(userId: string): Promise<string | null> {
 		return await this.readFirstAddress(userId);
 	}
 
@@ -352,7 +352,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 				readWrittenUserIds(data),
 			);
 
-			refuseNonBooleanPrimary(data);
+			refuseNonBooleanContact(data);
 			refuseVerificationKeys(data);
 
 			const emailRows = data.map((addressRow) => {
@@ -375,9 +375,9 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		}
 
 		const flaggedData = data.map((addressRow) => {
-			// 102 B: an account's first address is its primary one
+			// 102 B: an account's first address is its contact one
 			return firstEmailRows.includes(addressRow)
-				? { ...addressRow, primary: true }
+				? { ...addressRow, contact: true }
 				: addressRow;
 		});
 
@@ -439,7 +439,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 
 	/**
 	 * 102 B: the created rows each account flags one of. An account flagging
-	 * none is read: holding no address yet, its one row is flagged primary.
+	 * none is read: holding no address yet, its one row is flagged contact.
 	 * 121 A: an account the same create inserted holds none, so is not read.
 	 *
 	 * @throws InvalidPayloadError naming an account flagging two rows, or an
@@ -474,12 +474,12 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		}
 
 		for (const accountRows of rowsByAccount.values()) {
-			refuseDoublyFlaggedPrimary(accountRows);
+			refuseDoublyFlaggedContact(accountRows);
 		}
 
 		const flaggedStoredAccounts = [...rowsByAccount.entries()]
 			.filter(([, accountRows]) => {
-				return accountRows.some(({ primary }) => primary === true);
+				return accountRows.some(({ contact }) => contact === true);
 			})
 			.map(([accountKey]) => accountKey)
 			.filter(isStoredAccount);
@@ -489,7 +489,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 				.distinct('user')
 				.from(EMAILS_COLLECTION)
 				.whereIn('user', flaggedStoredAccounts)
-				.where('primary', true);
+				.where('contact', true);
 
 			if (flaggedHolders.length > 0) {
 				throw new InvalidPayloadError({ reason: DOUBLY_FLAGGED_REASON });
@@ -498,7 +498,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 
 		const unflaggedAccounts = [...rowsByAccount.entries()]
 			.filter(([, accountRows]) => {
-				return !accountRows.some(({ primary }) => primary === true);
+				return !accountRows.some(({ contact }) => contact === true);
 			})
 			.map(([accountKey]) => accountKey);
 
@@ -642,9 +642,9 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	}
 
 	/**
-	 * Rule 17 A: an address flagged primary unflags the account's other ones,
+	 * Rule 17 A: an address flagged contact unflags the account's other ones,
 	 * in the update's transaction, whoever writes it: the partial unique index
-	 * holds one primary per account. 82 A': a flagged address is verified,
+	 * holds one contact per account. 82 A': a flagged address is verified,
 	 * unless its account holds none, then it is the account's oldest.
 	 */
 	protected override async validateGroupsToUpdate(
@@ -653,21 +653,21 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		{ bypassEmitAction }: MutationOptions,
 	): Promise<void> {
 		const flaggedKeys = groups
-			.filter(({ data }) => data.primary === true)
+			.filter(({ data }) => data.contact === true)
 			.flatMap(({ keys }) => keys);
 
 		// 101 A, 102 B: the api's own writes unflag the rows a flagged one replaces
 		const unflaggedKeys = this.accountability === null
 			? []
 			: groups
-				.filter(({ data }) => data.primary === false)
+				.filter(({ data }) => data.contact === false)
 				.flatMap(({ keys }) => keys);
 
 		if (flaggedKeys.length === 0 && unflaggedKeys.length === 0) {
 			return;
 		}
 
-		type AccountRow = Pick<StoredUserEmail, 'id' | 'user' | 'primary'> & {
+		type AccountRow = Pick<StoredUserEmail, 'id' | 'user' | 'contact'> & {
 			proven: boolean | number;
 		};
 
@@ -675,7 +675,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			.select(
 				'id',
 				'user',
-				'primary',
+				'contact',
 				trx.raw('EXISTS ? AS ??', [selectAddressProofs(trx), 'proven']),
 			)
 			.from(EMAILS_COLLECTION)
@@ -707,8 +707,8 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			return !flaggedAccounts.includes(accountRow.user);
 		});
 
-		refusePrimaryUnflag(unreplacedRows, unflaggedKeys.map((unflaggedKey) => {
-			return { id: String(unflaggedKey), primary: false };
+		refuseContactUnflag(unreplacedRows, unflaggedKeys.map((unflaggedKey) => {
+			return { id: String(unflaggedKey), contact: false };
 		}));
 
 		for (const flaggedRow of accountRows) {
@@ -729,13 +729,13 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			}
 		}
 
-		const otherPrimaryRows = accountRows.filter((accountRow) => {
-			return accountRow.primary
+		const otherContactRows = accountRows.filter((accountRow) => {
+			return accountRow.contact
 				&& flaggedAccounts.includes(accountRow.user)
 				&& !flaggedIds.includes(accountRow.id.toLowerCase());
 		});
 
-		if (otherPrimaryRows.length === 0) {
+		if (otherContactRows.length === 0) {
 			return;
 		}
 
@@ -746,8 +746,8 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			schema: this.schema,
 			accountability: null,
 		}).updateMany(
-			otherPrimaryRows.map(({ id }) => id),
-			{ primary: false },
+			otherContactRows.map(({ id }) => id),
+			{ contact: false },
 			{ bypassEmitAction },
 		);
 	}
@@ -765,12 +765,12 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	}
 
 	/**
-	 * Point 6 C: an address's `primary` is written, never the address. The
-	 * account's other one flagged `primary` loses the flag.
+	 * Point 6 C: an address's `contact` is written, never the address. The
+	 * account's other one flagged `contact` loses the flag.
 	 *
 	 * @throws ForbiddenError when the address isn't the account's
-	 * @throws InvalidPayloadError on any key but `primary`, or unflagging the
-	 * account's primary address (101 A)
+	 * @throws InvalidPayloadError on any key but `contact`, or unflagging the
+	 * account's contact address (101 A)
 	 */
 	async updateAccountEmail(
 		userId: string,
@@ -784,15 +784,15 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
 			const accountRows = await this.lockAccountEmail(trx, userId, emailId);
 
-			if (data.primary === undefined) {
+			if (data.contact === undefined) {
 				return;
 			}
 
-			refusePrimaryUnflag(accountRows, [{ ...data, id: emailId }]);
+			refuseContactUnflag(accountRows, [{ ...data, id: emailId }]);
 
 			// Rule 17 A: the service unflags the account's other addresses
 			await systemEmailsService({ knex: trx, schema: this.schema })
-				.updateOne(emailId, { primary: data.primary }, {
+				.updateOne(emailId, { contact: data.contact }, {
 					bypassEmitAction: (actionEvent: ActionEventParams) => {
 						heldActionEvents.push(actionEvent);
 					},
@@ -805,7 +805,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	/**
 	 * @throws ReauthenticationRequiredError
 	 * @throws ForbiddenError when the address isn't the account's
-	 * @throws InvalidPayloadError when it is its last or primary address
+	 * @throws InvalidPayloadError when it is its last or contact address
 	 */
 	async removeAccountEmail(userId: string, emailId: string): Promise<void> {
 		await refuseStaleReauthentication(this.knex, this.accountability, [userId]);
@@ -839,12 +839,12 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		trx: Knex,
 		userId: string,
 		emailId: string,
-	): Promise<Pick<StoredUserEmail, 'id' | 'user' | 'primary'>[]> {
+	): Promise<Pick<StoredUserEmail, 'id' | 'user' | 'contact'>[]> {
 		// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent writes of one
 		// account's addresses both read the rows before either writes
-		const accountRows: Pick<StoredUserEmail, 'id' | 'user' | 'primary'>[]
+		const accountRows: Pick<StoredUserEmail, 'id' | 'user' | 'contact'>[]
 			= await trx
-				.select('id', 'user', 'primary')
+				.select('id', 'user', 'contact')
 				.from(EMAILS_COLLECTION)
 				.where('user', userId)
 				.forUpdate();
@@ -863,12 +863,12 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	}
 
 	/**
-	 * Point 6 A: an account keeps at least one address, 101 A its primary
+	 * Point 6 A: an account keeps at least one address, 101 A its contact
 	 * one. Rule 14 A: its rows are locked in the delete's transaction, so of
 	 * two deletes of an account's last two addresses, the one committing
 	 * second is refused.
 	 *
-	 * @throws InvalidPayloadError naming the account's last or primary address
+	 * @throws InvalidPayloadError naming the account's last or contact address
 	 */
 	protected override async validateKeysToDelete(
 		keys: PrimaryKey[],
@@ -879,12 +879,12 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		// account's addresses both read the rows before either deletes
 		type AccountRow = Pick<
 			StoredUserEmail,
-			'id' | 'user' | 'primary' | 'address'
+			'id' | 'user' | 'contact' | 'address'
 		>;
 
 		const accountRows: AccountRow[]
 			= await trx
-				.select('id', 'user', 'primary', 'address')
+				.select('id', 'user', 'contact', 'address')
 				.from(EMAILS_COLLECTION)
 				.whereIn(
 					'user',
@@ -920,14 +920,14 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			});
 		}
 
-		const deletedPrimaryRow = accountRows.find((accountRow) => {
-			return accountRow.primary && deletedIds.includes(accountRow.id);
+		const deletedContactRow = accountRows.find((accountRow) => {
+			return accountRow.contact && deletedIds.includes(accountRow.id);
 		});
 
-		if (deletedPrimaryRow !== undefined) {
+		if (deletedContactRow !== undefined) {
 			throw new InvalidPayloadError({
-				reason: `The address ${JSON.stringify(deletedPrimaryRow.id)} is the`
-					+ ' account\'s primary address: flag another one primary first',
+				reason: `The address ${JSON.stringify(deletedContactRow.id)} is the`
+					+ ' account\'s contact address: flag another one contact first',
 			});
 		}
 

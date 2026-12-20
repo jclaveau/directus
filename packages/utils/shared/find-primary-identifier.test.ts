@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest';
 import { findPrimaryIdentifier } from './find-primary-identifier.js';
 
-test('finds the primary address first', () => {
+test('finds the contact address first', () => {
 	expect(
 		findPrimaryIdentifier(
-			[{ id: 'a', address: 'octocat@example.com', primary: true }],
+			[{ id: 'a', address: 'octocat@example.com', contact: true }],
 			[{ id: 'b', kind: 'github', value: 'octocat' }],
 		),
 	).toBe('octocat@example.com');

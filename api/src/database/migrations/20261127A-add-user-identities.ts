@@ -7,7 +7,7 @@ const EMAILS_TABLE = 'directus_user_emails';
 const IDENTITIES_TABLE = 'directus_user_identities';
 const AUTH_EVENTS_TABLE = 'directus_auth_events';
 const ADDRESS_INDEX_NAME = 'directus_user_emails_address_unique';
-const PRIMARY_INDEX_NAME = 'directus_user_emails_user_primary_unique';
+const CONTACT_INDEX_NAME = 'directus_user_emails_user_contact_unique';
 
 /** A migration keeps its own copy: the api's constant may change */
 const MAIL_LINK_IDENTITY_KIND = 'mail-link';
@@ -36,7 +36,7 @@ type EmailRow = {
 	id: string;
 	user: string;
 	address: string;
-	primary: boolean;
+	contact: boolean;
 	date_created: Date;
 };
 
@@ -52,7 +52,7 @@ type IdentityRow = {
 
 /**
  * 168 A: each email address of an account is a row of `directus_user_emails`,
- * the one flagged `primary` shown first, and each SSO identifier a row of
+ * the one flagged `contact` shown first, and each SSO identifier a row of
  * `directus_user_identities`, pointing at the address its provider proved. A
  * session names the identity that opened it, none for a password or a share.
  * 174 B: `directus_auth_events` logs the addresses moving between accounts.
@@ -174,7 +174,7 @@ async function createAccountTables(knex: Knex): Promise<void> {
 
 		table.string('address', 255).notNullable();
 
-		table.boolean('primary').notNullable()
+		table.boolean('contact').notNullable()
 			.defaultTo(false);
 
 		table.timestamp('date_created', { useTz: true })
@@ -193,7 +193,7 @@ async function createAccountTables(knex: Knex): Promise<void> {
 	// TODO(#610): MariaDB has no partial index
 	await knex.raw(
 		`CREATE UNIQUE INDEX ?? ON ?? (??) WHERE ??`,
-		[PRIMARY_INDEX_NAME, EMAILS_TABLE, 'user', 'primary'],
+		[CONTACT_INDEX_NAME, EMAILS_TABLE, 'user', 'contact'],
 	);
 
 	await knex.schema.createTable(IDENTITIES_TABLE, (table) => {
@@ -378,7 +378,7 @@ type ColumnMapping = {
 
 /**
  * 109 B, for a users read reading the dropped columns `readColumns`:
- * - `email`: `emails` and `primary_email`; the addresses
+ * - `email`: `emails` and `contact_email`; the addresses
  * - `external_identifier`: `identities`; an identity's kind and value
  * - `provider`: `identities`; an identity's kind
  * - `email` and `external_identifier`: `primary_identifier` too
@@ -392,11 +392,11 @@ function mapReadColumns(readColumns: string[]): ColumnMapping {
 	const grants: ColumnMapping['grants'] = [];
 
 	if (readsEmail) {
-		userFields.push('emails', 'primary_email');
+		userFields.push('emails', 'contact_email');
 
 		grants.push({
 			collection: EMAILS_TABLE,
-			fields: 'id,address,primary,date_created',
+			fields: 'id,address,contact,date_created',
 		});
 	}
 
@@ -561,7 +561,7 @@ function rewriteEmailRule(ruleNode: unknown): unknown {
 }
 
 // 103 A: no column, computed from the rows this migration creates
-const computedUserFields = ['primary_email', 'primary_identifier'];
+const computedUserFields = ['contact_email', 'primary_identifier'];
 
 async function revertPermissionFields(knex: Knex): Promise<void> {
 	// 8 A: a users read listing `identities` read `provider`, and
@@ -752,7 +752,7 @@ function toAccountRows(
 				id: randomUUID(),
 				user: legacyRow.id,
 				address: legacyRow.email,
-				primary: true,
+				contact: true,
 				date_created: migratedAt,
 			}
 			: null;

@@ -11,7 +11,7 @@ import { notify } from '@/utils/notify';
 import { requestReauthentication } from '@/utils/reauthentication';
 import { toAddressProofPage } from '@/utils/address-proof';
 import { unexpectedError } from '@/utils/unexpected-error';
-import { findPrimaryEmail } from '@directus/utils';
+import { findContactEmail } from '@directus/utils';
 import formatTitle from '@directus/format-title';
 import type { UserEmail, UserIdentity } from '@directus/types';
 import { useEventListener } from '@vueuse/core';
@@ -23,7 +23,7 @@ import UserIdentityRow from './user-identity-row.vue';
 
 type ShownEmail = Pick<
 	UserEmail,
-	'id' | 'address' | 'primary' | 'date_created'
+	'id' | 'address' | 'contact' | 'date_created'
 >;
 
 type ShownIdentity = Pick<
@@ -62,7 +62,7 @@ const addingEmail = ref(false);
 const addedEmail = ref<string | null>(null);
 const savingIdentity = ref(false);
 
-const primaryAddress = computed(() => findPrimaryEmail(userEmails.value));
+const contactAddress = computed(() => findContactEmail(userEmails.value));
 
 // f: a mail-link identity proves an address, it is no login to list or remove
 const loginIdentities = computed(() => {
@@ -222,7 +222,7 @@ async function fetchIdentities() {
 				fields: [
 					'emails.id',
 					'emails.address',
-					'emails.primary',
+					'emails.contact',
 					'emails.date_created',
 					'identities.id',
 					'identities.kind',
@@ -277,9 +277,9 @@ async function removeRow() {
 	}
 }
 
-async function setPrimaryEmail(emailId: string) {
+async function setContactEmail(emailId: string) {
 	try {
-		await api.patch(`/users/me/emails/${emailId}`, { primary: true });
+		await api.patch(`/users/me/emails/${emailId}`, { contact: true });
 		await fetchIdentities();
 	}
 	catch (error) {
@@ -414,8 +414,8 @@ async function addEmail() {
 			<div class="email">
 				<v-icon name="alternate_email" small />
 				<span class="address">{{ emailRow.address }}</span>
-				<v-chip v-if="emailRow.address === primaryAddress" class="primary" small>
-					{{ t('primary') }}
+				<v-chip v-if="emailRow.address === contactAddress" class="contact" small>
+					{{ t('contact') }}
 				</v-chip>
 				<v-chip v-if="emailRow.verified" class="verified" small>
 					{{ t('verified') }}
@@ -430,18 +430,18 @@ async function addEmail() {
 					{{ t('verify_address') }}
 				</v-button>
 				<v-button
-					v-if="emailRow.verified && emailRow.address !== primaryAddress"
+					v-if="emailRow.verified && emailRow.address !== contactAddress"
 					v-tooltip="t('set_primary_identity')"
-					class="set-primary"
+					class="set-contact"
 					icon
 					x-small
 					secondary
-					@click="setPrimaryEmail(emailRow.id)"
+					@click="setContactEmail(emailRow.id)"
 				>
 					<v-icon name="star" small />
 				</v-button>
 				<v-button
-					v-if="emailRow.address !== primaryAddress"
+					v-if="emailRow.address !== contactAddress"
 					v-tooltip="t('remove')"
 					class="remove"
 					icon

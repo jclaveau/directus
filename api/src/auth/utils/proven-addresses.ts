@@ -147,7 +147,7 @@ export async function recordClaimAndCreateHeldAddressError(
 
 /**
  * Takes an unverified address off its account, for the one that proved it:
- * the account is told, its next address turns primary (175 A: it may keep
+ * the account is told, its next address turns contact (175 A: it may keep
  * none). The proving account's row is the caller's to write.
  */
 export async function releaseAddress(
@@ -162,14 +162,14 @@ export async function releaseAddress(
 		{ bypassLimits: true, bypassEmitAction },
 	);
 
-	// Past UserEmailsService, which keeps an account's last and primary address
+	// Past UserEmailsService, which keeps an account's last and contact address
 	await new ItemsService(EMAILS_COLLECTION, {
 		knex: trxContext.knex,
 		schema: trxContext.schema,
 		accountability: null,
 	}).deleteOne(addressRow.id, { bypassEmitAction });
 
-	if (addressRow.primary) {
+	if (addressRow.contact) {
 		const nextRow: { id: string } | undefined = await trxContext.knex
 			.select('id')
 			.from(EMAILS_COLLECTION)
@@ -183,7 +183,7 @@ export async function releaseAddress(
 
 		if (nextRow !== undefined) {
 			await systemEmailsService(trxContext)
-				.updateOne(nextRow.id, { primary: true }, { bypassEmitAction });
+				.updateOne(nextRow.id, { contact: true }, { bypassEmitAction });
 		}
 	}
 
@@ -231,25 +231,25 @@ export type RemovedAddressProof = {
 };
 
 /**
- * 238.1 A: a removed login takes the primary address's last proof. The oldest
- * other proved address takes the primary, if any, and the account is told.
+ * 238.1 A: a removed login takes the contact address's last proof. The oldest
+ * other proved address takes the contact, if any, and the account is told.
  * Runs in the delete's transaction, before the rows go, so the removed logins
  * prove nothing.
  */
-export async function flagProvedAddressPrimary(
+export async function flagProvedAddressContact(
 	trxContext: AddressContext,
 	removedProof: RemovedAddressProof,
 ): Promise<void> {
 	const { bypassEmitAction } = trxContext;
 
-	const leftAddressRow: Pick<StoredUserEmail, 'user' | 'address' | 'primary'>
+	const leftAddressRow: Pick<StoredUserEmail, 'user' | 'address' | 'contact'>
 		| undefined = await trxContext.knex
-		.select('user', 'address', 'primary')
+		.select('user', 'address', 'contact')
 		.from(EMAILS_COLLECTION)
 		.where('id', removedProof.addressId)
 		.first();
 
-	if (!leftAddressRow?.primary) {
+	if (!leftAddressRow?.contact) {
 		return;
 	}
 
@@ -281,7 +281,7 @@ export async function flagProvedAddressPrimary(
 
 	if (nextRow !== undefined) {
 		await systemEmailsService(trxContext)
-			.updateOne(nextRow.id, { primary: true }, { bypassEmitAction });
+			.updateOne(nextRow.id, { contact: true }, { bypassEmitAction });
 	}
 
 	const notificationLanguage = await readNotificationLanguage(
@@ -295,7 +295,7 @@ export async function flagProvedAddressPrimary(
 		accountability: null,
 	}).createOne({
 		recipient: leftAddressRow.user,
-		...describeUnprovenPrimary(
+		...describeUnprovenContact(
 			notificationLanguage,
 			removedProof.kind,
 			removedProof.isRemovedByOwner,
@@ -305,7 +305,7 @@ export async function flagProvedAddressPrimary(
 	}, { bypassEmitAction });
 }
 
-function describeUnprovenPrimary(
+function describeUnprovenContact(
 	notificationLanguage: MailLanguage,
 	removedKind: string,
 	isRemovedByOwner: boolean,
@@ -360,29 +360,29 @@ function describeUnprovenPrimary(
 }
 
 /**
- * 239.1 A: the address an identity renamed takes the primary flag from the
+ * 239.1 A: the address an identity renamed takes the contact flag from the
  * one it left, the provider vouching for the left one no more.
  */
-export async function flagRenamedAddressPrimary(
+export async function flagRenamedAddressContact(
 	context: AddressContext,
 	leftAddressId: string,
 	renamedAddressId: string,
 ): Promise<void> {
-	const leftAddressRow: Pick<StoredUserEmail, 'primary'> | undefined
+	const leftAddressRow: Pick<StoredUserEmail, 'contact'> | undefined
 		= await context.knex
-			.select('primary')
+			.select('contact')
 			.from(EMAILS_COLLECTION)
 			.where('id', leftAddressId)
 			.first();
 
-	if (!leftAddressRow?.primary) {
+	if (!leftAddressRow?.contact) {
 		return;
 	}
 
 	await systemEmailsService(context)
 		.updateOne(
 			renamedAddressId,
-			{ primary: true },
+			{ contact: true },
 			{ bypassEmitAction: context.bypassEmitAction },
 		);
 }
@@ -390,7 +390,7 @@ export async function flagRenamedAddressPrimary(
 /**
  * The identity an address proof carries joins the account, pointing at the
  * address it proved. One the account holds already only points at it, and
- * hands it the primary of the address it leaves (239.1 A).
+ * hands it the contact of the address it leaves (239.1 A).
  */
 export async function joinProofIdentity(
 	trxContext: AddressContext,
@@ -413,7 +413,7 @@ export async function joinProofIdentity(
 
 		if (typeof knownIdentity.email === 'string'
 			&& knownIdentity.email !== addressId) {
-			await flagRenamedAddressPrimary(
+			await flagRenamedAddressContact(
 				trxContext,
 				knownIdentity.email,
 				addressId,

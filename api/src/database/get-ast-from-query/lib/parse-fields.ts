@@ -346,7 +346,7 @@ export async function parseFields(
 }
 
 /**
- * The emails and identities `primary_email` and `primary_identifier` are
+ * The emails and identities `contact_email` and `primary_identifier` are
  * computed from, each read as a nested o2m under the reader's own permissions:
  * rows it may not read are absent. 110 B: a reader who may not read the
  * relation, or a column the asked field is computed from, is refused that

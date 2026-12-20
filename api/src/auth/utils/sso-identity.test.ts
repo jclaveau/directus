@@ -28,7 +28,7 @@ import { transaction } from '../../utils/transaction.js';
 import {
 	recordClaimAndCreateHeldAddressError,
 	createHeldAddressError,
-	flagRenamedAddressPrimary,
+	flagRenamedAddressContact,
 	mailLinkedIdentity,
 	writeProvenAddress,
 } from './proven-addresses.js';
@@ -118,7 +118,7 @@ vi.mock('./proven-addresses.js', () => {
 	return {
 		recordClaimAndCreateHeldAddressError: vi.fn(),
 		createHeldAddressError: vi.fn(),
-		flagRenamedAddressPrimary: vi.fn(),
+		flagRenamedAddressContact: vi.fn(),
 		mailLinkedIdentity: vi.fn(),
 		writeProvenAddress: vi.fn(),
 	};
@@ -693,7 +693,7 @@ describe('resolveSsoIdentity for a login', () => {
 
 		expect(vi.mocked(writeProvenAddress).mock.calls[0]![0].knex).toBe('trx');
 
-		expect(vi.mocked(flagRenamedAddressPrimary).mock.calls[0]![0].knex)
+		expect(vi.mocked(flagRenamedAddressContact).mock.calls[0]![0].knex)
 			.toBe('trx');
 
 		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
@@ -1868,7 +1868,7 @@ describe('resolveSsoIdentity for a register', () => {
 			role: 'public-role',
 			emails: [{
 				address: 'ada@example.com',
-				primary: true,
+				contact: true,
 			}],
 			identities: [{
 				kind: 'github',
@@ -2080,7 +2080,7 @@ describe('resolveSsoIdentity for a register', () => {
 			status: 'draft',
 			emails: [{
 				address: 'john@corp.test',
-				primary: true,
+				contact: true,
 			}],
 			identities: [{
 				kind: 'ldap',

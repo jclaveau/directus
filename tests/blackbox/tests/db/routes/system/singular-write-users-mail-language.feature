@@ -16,7 +16,7 @@ Feature: A mail is written in the language of the request that sends it
       | id     | language |
       | <user> | null     |
     And the rows of directus_user_emails:
-      | id           | user   | address                  | primary |
+      | id           | user   | address                  | contact |
       | <user-email> | <user> | french-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id           | user   | kind      | value        | email        |
@@ -38,7 +38,7 @@ Feature: A mail is written in the language of the request that sends it
       | id     | language |
       | <user> | null     |
     And the rows of directus_user_emails:
-      | id           | user   | address                  | primary |
+      | id           | user   | address                  | contact |
       | <user-email> | <user> | german-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id           | user   | kind      | value        | email        |
@@ -60,7 +60,7 @@ Feature: A mail is written in the language of the request that sends it
       | id     | language |
       | <user> | null     |
     And the rows of directus_user_emails:
-      | id           | user   | address                     | primary |
+      | id           | user   | address                     | contact |
       | <user-email> | <user> | malformed-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id           | user   | kind      | value        | email        |
@@ -82,7 +82,7 @@ Feature: A mail is written in the language of the request that sends it
       | id     | language |
       | <user> | fr-FR    |
     And the rows of directus_user_emails:
-      | id           | user   | address                 | primary |
+      | id           | user   | address                 | contact |
       | <user-email> | <user> | saved-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id           | user   | kind      | value        | email        |
@@ -102,7 +102,7 @@ Feature: A mail is written in the language of the request that sends it
       | id     | language |
       | <user> | en-US    |
     And the rows of directus_user_emails:
-      | id           | user   | address                   | primary |
+      | id           | user   | address                   | contact |
       | <user-email> | <user> | browser-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id           | user   | kind      | value        | email        |

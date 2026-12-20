@@ -50,16 +50,16 @@ it('mailMyEmailVerification refuses an empty address', () => {
 it('updateMyEmail patches the address on the authenticated user', () => {
 	expect(updateMyEmail(
 		'4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11',
-		{ primary: true },
+		{ contact: true },
 	)()).toEqual({
 		method: 'PATCH',
 		path: '/users/me/emails/4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11',
-		body: '{"primary":true}',
+		body: '{"contact":true}',
 	});
 });
 
 it('updateMyEmail refuses an empty primary key', () => {
-	expect(() => updateMyEmail('', { primary: true })())
+	expect(() => updateMyEmail('', { contact: true })())
 		.toThrow(new Error('Email cannot be empty'));
 });
 

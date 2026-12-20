@@ -368,7 +368,7 @@ Feature: A batch update of a system collection is checked as a single update is
   Scenario: a batch moving an address to a user while freeing it is applied
     Given the rows of /users:
       | as  | first_name | emails                                                   |
-      | ann | ann        | [{"address": "ann-<run>@example.com", "primary": true},  |+
+      | ann | ann        | [{"address": "ann-<run>@example.com", "contact": true},  |+
       |     |            |  {"address": "spare-<run>@example.com", "id": "<run>"}]  |
       | bob | bob        | [{"address": "bob-<run>@example.com"}]                   |+
     Then these requests get these responses:

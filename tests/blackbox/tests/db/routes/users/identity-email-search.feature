@@ -13,7 +13,7 @@ Feature: A users search matches the address of their emails
       | <ada> |
       | <bob> |
     And the rows of directus_user_emails:
-      | id         | user  | address          | primary |
+      | id         | user  | address          | contact |
       | <ada-mail> | <ada> | ada-<run>@x.test | true    |
       | <bob-mail> | <bob> | bob-<run>@x.test | true    |
     Then these requests get these responses:
@@ -34,12 +34,12 @@ Feature: A users search matches the address of their emails
       | id    |
       | <ada> |
     And the rows of directus_user_emails:
-      | id         | user  | address          | primary |
+      | id         | user  | address          | contact |
       | <ada-mail> | <ada> | ada-<run>@x.test | true    |
     And a user whose token is <reader-token> may read:
       | collection           | fields  | permissions |
       | directus_users       | '*'     | {}          |
-      | directus_user_emails | primary | {}          |
+      | directus_user_emails | contact | {}          |
     Then these requests get these responses:
       | request                    | response    |
       | as: <reader-token>         | code: 200   |+
@@ -55,7 +55,7 @@ Feature: A users search matches the address of their emails
       | <ada> |
       | <bob> |
     And the rows of directus_user_emails:
-      | id         | user  | address          | primary |
+      | id         | user  | address          | contact |
       | <ada-mail> | <ada> | ada-<run>@x.test | true    |
       | <bob-mail> | <bob> | bob-<run>@x.test | true    |
     And the rows of directus_user_identities:

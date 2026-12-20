@@ -1,12 +1,12 @@
 import type { Item } from '@directus/types';
-import { findPrimaryEmail, findPrimaryIdentifier } from '@directus/utils';
+import { findContactEmail, findPrimaryIdentifier } from '@directus/utils';
 import {
 	createFieldsForbiddenError,
 } from '../permissions/modules/process-ast/utils/validate-path/create-error.js';
 
 /** The fields of directus_users computed from its emails and identities */
 export const PRIMARY_IDENTITY_FIELDS = [
-	'primary_email',
+	'contact_email',
 	'primary_identifier',
 ] as const;
 
@@ -25,16 +25,16 @@ export type ComputedSource = {
 	computedFields: PrimaryIdentityField[];
 };
 
-const EMAIL_ROWS_KEY = '__primary_email_rows';
+const EMAIL_ROWS_KEY = '__contact_email_rows';
 const IDENTITY_ROWS_KEY = '__primary_identity_rows';
 
 export const COMPUTED_SOURCES: ComputedSource[] = [
 	{
 		aliasField: 'emails',
 		fieldKey: EMAIL_ROWS_KEY,
-		rowFields: ['id', 'address', 'primary', 'date_created'],
-		neededFields: ['address', 'primary', 'date_created'],
-		computedFields: ['primary_email', 'primary_identifier'],
+		rowFields: ['id', 'address', 'contact', 'date_created'],
+		neededFields: ['address', 'contact', 'date_created'],
+		computedFields: ['contact_email', 'primary_identifier'],
 	},
 	{
 		aliasField: 'identities',
@@ -114,8 +114,8 @@ export function fillPrimaryIdentityFields(
 		const identityRows = item[IDENTITY_ROWS_KEY] ?? [];
 
 		for (const child of computedChildren) {
-			item[child.fieldKey] = child.name === 'primary_email'
-				? findPrimaryEmail(emailRows)
+			item[child.fieldKey] = child.name === 'contact_email'
+				? findContactEmail(emailRows)
 				: findPrimaryIdentifier(emailRows, identityRows);
 		}
 

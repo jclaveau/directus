@@ -366,7 +366,7 @@ Feature: A user's role, status and deletion purge the cache as today
       | id             | user    | policy          |
       | <squat-access> | <squat> | <reader-policy> |
     And the rows of directus_user_emails:
-      | id            | user    | address                 | primary |
+      | id            | user    | address                 | contact |
       | <squat-email> | <squat> | squat-<run>@example.com | true    |
     And the rows of cache_user_reset_notes:
       | label |

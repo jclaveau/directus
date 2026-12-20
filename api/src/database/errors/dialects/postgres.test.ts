@@ -86,23 +86,23 @@ describe('unique violation (23505)', () => {
 		});
 	});
 
-	it('names the primary field of the one-primary-per-user index', () => {
+	it('names the contact field of the one-contact-per-user index', () => {
 		const result = extractError(
 			pgError({
 				code: '23505',
 				table: 'directus_user_emails',
-				constraint: 'directus_user_emails_user_primary_unique',
+				constraint: 'directus_user_emails_user_contact_unique',
 				detail: oneLine`
 					Key ("user")=(8e2b4c10-5d3a-4f6e-9a7b-0000000000c1) already
 					exists.
 				`,
 			}),
-			{ primary: true },
+			{ contact: true },
 		);
 
 		expect((result as any).extensions).toStrictEqual({
 			collection: 'directus_user_emails',
-			field: 'primary',
+			field: 'contact',
 			value: true,
 		});
 	});

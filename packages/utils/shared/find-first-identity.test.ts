@@ -1,15 +1,15 @@
 import { expect, test } from 'vitest';
 import { findFirstIdentity, sortAccountRows } from './find-first-identity.js';
 
-test('sorts the address flagged primary first, whatever its age', () => {
+test('sorts the address flagged contact first, whatever its age', () => {
 	expect(
 		sortAccountRows([
-			{ id: 'b', primary: false, date_created: '2026-01-01T10:00:00Z' },
-			{ id: 'a', primary: true, date_created: '2026-02-01T10:00:00Z' },
+			{ id: 'b', contact: false, date_created: '2026-01-01T10:00:00Z' },
+			{ id: 'a', contact: true, date_created: '2026-02-01T10:00:00Z' },
 		]),
 	).toEqual([
-		{ id: 'a', primary: true, date_created: '2026-02-01T10:00:00Z' },
-		{ id: 'b', primary: false, date_created: '2026-01-01T10:00:00Z' },
+		{ id: 'a', contact: true, date_created: '2026-02-01T10:00:00Z' },
+		{ id: 'b', contact: false, date_created: '2026-01-01T10:00:00Z' },
 	]);
 });
 

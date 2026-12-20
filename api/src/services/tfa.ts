@@ -45,7 +45,7 @@ export class TFAService {
 		const userEmail = await new UserEmailsService({
 			knex: this.knex,
 			schema: this.schema,
-		}).readPrimaryAddress(String(key));
+		}).readContactAddress(String(key));
 
 		if (user?.tfa_secret !== null) {
 			throw new InvalidPayloadError({ reason: 'TFA Secret is already set for this user' });

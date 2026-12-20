@@ -116,19 +116,19 @@ beforeEach(() => {
 					{
 						id: 'work-email',
 						address: 'ada@example.com',
-						primary: false,
+						contact: false,
 						date_created: '2026-01-01T00:00:00.000Z',
 					},
 					{
 						id: 'home-email',
 						address: 'ada@proton.me',
-						primary: false,
+						contact: false,
 						date_created: '2026-02-01T00:00:00.000Z',
 					},
 					{
 						id: 'typed-email',
 						address: 'ada@gmail.com',
-						primary: false,
+						contact: false,
 						date_created: '2026-03-01T00:00:00.000Z',
 					},
 				],
@@ -169,7 +169,7 @@ describe('the email list', () => {
 				fields: [
 					'emails.id',
 					'emails.address',
-					'emails.primary',
+					'emails.contact',
 					'emails.date_created',
 					'identities.id',
 					'identities.kind',
@@ -188,12 +188,12 @@ describe('the email list', () => {
 		const typedEmail = wrapper.find('[data-email="typed-email"]');
 
 		expect(workEmail.find('.address').text()).toBe('ada@example.com');
-		expect(workEmail.find('.primary').exists()).toBe(true);
+		expect(workEmail.find('.contact').exists()).toBe(true);
 		expect(workEmail.find('.verified').exists()).toBe(true);
 		expect(workEmail.find('.kind').text()).toBe('GitHub');
 		expect(workEmail.find('.value.hidden').text()).toBe('Hidden');
 
-		expect(homeEmail.find('.primary').exists()).toBe(false);
+		expect(homeEmail.find('.contact').exists()).toBe(false);
 		expect(homeEmail.find('.verified').exists()).toBe(true);
 		expect(homeEmail.find('.identity').exists()).toBe(false);
 		expect(typedEmail.find('.verified').exists()).toBe(false);
@@ -208,7 +208,7 @@ describe('the email list', () => {
 		expect(noAddress.find('.value').text()).toBe('cn=ada');
 	});
 
-	test('marks the address flagged primary over the oldest', async () => {
+	test('marks the address flagged contact over the oldest', async () => {
 		vi.mocked(api.get).mockResolvedValue({
 			data: {
 				data: {
@@ -216,13 +216,13 @@ describe('the email list', () => {
 						{
 							id: 'work-email',
 							address: 'ada@example.com',
-							primary: false,
+							contact: false,
 							date_created: '2026-01-01T00:00:00.000Z',
 						},
 						{
 							id: 'home-email',
 							address: 'ada@proton.me',
-							primary: true,
+							contact: true,
 							date_created: '2026-02-01T00:00:00.000Z',
 						},
 					],
@@ -233,10 +233,10 @@ describe('the email list', () => {
 
 		const { wrapper } = await mountIdentities([]);
 
-		expect(wrapper.find('[data-email="work-email"] .primary').exists())
+		expect(wrapper.find('[data-email="work-email"] .contact').exists())
 			.toBe(false);
 
-		expect(wrapper.find('[data-email="home-email"] .primary').exists())
+		expect(wrapper.find('[data-email="home-email"] .contact').exists())
 			.toBe(true);
 	});
 
@@ -322,7 +322,7 @@ describe('removing an address or an identity', () => {
 		expect(api.get).toHaveBeenCalledTimes(1);
 	});
 
-	test('shows no remove button on the primary address', async () => {
+	test('shows no remove button on the contact address', async () => {
 		const { wrapper } = await mountIdentities([]);
 
 		expect(wrapper.find('[data-email="work-email"] .email .remove').exists())
@@ -735,25 +735,25 @@ describe('an account left without an address (175 A)', () => {
 	});
 });
 
-describe('setting the primary address (point 25.3 A)', () => {
-	test('flags a verified address primary', async () => {
+describe('setting the contact address (point 25.3 A)', () => {
+	test('flags a verified address contact', async () => {
 		vi.mocked(api.patch).mockResolvedValue({});
 		const { wrapper } = await mountIdentities([]);
 
-		expect(wrapper.find('[data-email="work-email"] .set-primary').exists())
+		expect(wrapper.find('[data-email="work-email"] .set-contact').exists())
 			.toBe(false);
 
-		expect(wrapper.find('[data-email="typed-email"] .set-primary').exists())
+		expect(wrapper.find('[data-email="typed-email"] .set-contact').exists())
 			.toBe(false);
 
-		await wrapper.find('[data-email="home-email"] .set-primary button')
+		await wrapper.find('[data-email="home-email"] .set-contact button')
 			.trigger('click');
 
 		await flushPromises();
 
 		expect(api.patch).toHaveBeenCalledWith(
 			'/users/me/emails/home-email',
-			{ primary: true },
+			{ contact: true },
 		);
 
 		expect(api.get).toHaveBeenCalledTimes(2);
@@ -764,7 +764,7 @@ describe('setting the primary address (point 25.3 A)', () => {
 		vi.mocked(api.patch).mockRejectedValue(patchError);
 		const { wrapper } = await mountIdentities([]);
 
-		await wrapper.find('[data-email="home-email"] .set-primary button')
+		await wrapper.find('[data-email="home-email"] .set-contact button')
 			.trigger('click');
 
 		await flushPromises();

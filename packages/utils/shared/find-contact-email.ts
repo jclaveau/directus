@@ -1,8 +1,8 @@
 import type { UserEmail } from '@directus/types';
 import { sortAccountRows } from './find-first-identity.js';
 
-/** A user's `primary_email`: its primary address, else its oldest, else null */
-export function findPrimaryEmail(
+/** A user's `contact_email`: its contact address, else its oldest, else null */
+export function findContactEmail(
 	emails: (string | Partial<UserEmail> | null)[],
 ): string | null {
 	const addressRow = sortAccountRows<UserEmail>(emails).find((emailRow) => {

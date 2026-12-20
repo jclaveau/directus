@@ -18,7 +18,7 @@ export type UserEmail = {
 	user: string | User;
 	address: string;
 	/** The address the account is shown and mailed by; none flagged, the oldest */
-	primary: boolean;
+	contact: boolean;
 	date_created: string;
 	/** The identities proving the address: verified while it holds one */
 	identities?: (string | UserIdentity)[];
@@ -47,9 +47,9 @@ export type User = {
 	last_name: string | null;
 	emails: (string | UserEmail)[];
 	identities: (string | UserIdentity)[];
-	/** Computed from the emails: the primary address */
-	primary_email?: string | null;
-	/** Computed: the primary address, else an identity's `kind:value` */
+	/** Computed from the emails: the contact address */
+	contact_email?: string | null;
+	/** Computed: the contact address, else an identity's `kind:value` */
 	primary_identifier?: string | null;
 	password: string | null;
 	token: string | null;

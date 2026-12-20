@@ -195,7 +195,7 @@ Feature: A link adds an identity to a logged-in account that proved its user
       | id   | password                                                              |
       | <jo> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id         | user | address                 | primary |
+      | id         | user | address                 | contact |
       | <jo-email> | <jo> | jo@sso-link.example.com | true    |
     And the rows of directus_user_identities:
       | id         | user | kind      | value      | email      |

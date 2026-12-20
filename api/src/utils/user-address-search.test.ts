@@ -23,7 +23,7 @@ describe('userAddressSearchFilter (113 A)', () => {
 			},
 			{
 				collection: 'directus_user_emails',
-				fields: ['id', 'primary'],
+				fields: ['id', 'contact'],
 				permissions: {},
 			},
 			{
@@ -65,7 +65,7 @@ describe('userAddressSearchFilter (113 A)', () => {
 			{
 				collection: 'directus_user_emails',
 				fields: ['*'],
-				permissions: { primary: { _eq: true } },
+				permissions: { contact: { _eq: true } },
 			},
 		] as any as Permission[])).toStrictEqual({
 			emails: {
@@ -75,7 +75,7 @@ describe('userAddressSearchFilter (113 A)', () => {
 						{
 							_or: [
 								{ user: { _eq: 'u-1' } },
-								{ primary: { _eq: true } },
+								{ contact: { _eq: true } },
 							],
 						},
 					],

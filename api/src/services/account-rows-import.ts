@@ -1,6 +1,6 @@
 import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
 import type { Item, PrimaryKey, SchemaOverview } from '@directus/types';
-import { findPrimaryEmail, findPrimaryIdentifier } from '@directus/utils';
+import { findContactEmail, findPrimaryIdentifier } from '@directus/utils';
 import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
 import { readWrittenUserId } from '../auth/utils/reauthentication.js';
@@ -17,7 +17,7 @@ import {
 	type SentRow,
 } from '../utils/nested-row-changes.js';
 import { PRIMARY_IDENTITY_FIELDS } from '../utils/primary-identity-fields.js';
-import { refuseDoublyFlaggedPrimary } from './user-emails.js';
+import { refuseDoublyFlaggedContact } from './user-emails.js';
 
 type SettleContext = { knex: Knex; schema: SchemaOverview };
 
@@ -315,8 +315,8 @@ function toAlterations(
 function listWrittenRows(
 	{ ownRows, created, updated, removedIds }: SettledRows,
 ): Partial<Item>[] {
-	const flagsPrimary = [...created, ...updated]
-		.some(({ primary }) => primary === true);
+	const flagsContact = [...created, ...updated]
+		.some(({ contact }) => contact === true);
 
 	const keptRows = ownRows
 		.filter((ownRow) => {
@@ -326,7 +326,7 @@ function listWrittenRows(
 			return {
 				...ownRow,
 				// A flagged address unflags the account's other ones
-				...flagsPrimary && { primary: false },
+				...flagsContact && { contact: false },
 				...updated.find(({ id }) => isSameKey(id, ownRow['id'])),
 			};
 		});
@@ -406,7 +406,7 @@ export async function settleAccountRows(
 	}
 
 	// Before the unchanged rows leave: two sent flags contradict each other
-	refuseDoublyFlaggedPrimary(sentEmails.map(({ row }) => row));
+	refuseDoublyFlaggedContact(sentEmails.map(({ row }) => row));
 
 	const { addressRows, hoistedIdentities, listedIdentities }
 		= hoistNestedIdentities(sentEmails);
@@ -461,7 +461,7 @@ export async function settleAccountRows(
 	const writtenEmails = listWrittenRows(settledEmails);
 
 	const computedValues = {
-		primary_email: findPrimaryEmail(writtenEmails),
+		contact_email: findContactEmail(writtenEmails),
 		primary_identifier: findPrimaryIdentifier(
 			writtenEmails,
 			listWrittenRows(settledIdentities),

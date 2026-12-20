@@ -8,7 +8,7 @@ import { useFieldsStore } from '@/stores/fields';
 import { useServerStore } from '@/stores/server';
 import { useUserStore } from '@/stores/user';
 import { getAssetUrl } from '@/utils/get-asset-url';
-import { toPrimaryEmail } from '@/utils/to-primary-email';
+import { toContactEmail } from '@/utils/to-contact-email';
 import { userName } from '@/utils/user-name';
 import CommentsSidebarDetail from '@/views/private/components/comments-sidebar-detail.vue';
 import RevisionsDrawerDetail from '@/views/private/components/revisions-drawer-detail.vue';
@@ -70,7 +70,7 @@ const {
 					'*',
 					'role.*',
 					'emails.address',
-					'emails.primary',
+					'emails.contact',
 					'emails.date_created',
 					'emails.id',
 					'identities.kind',
@@ -442,9 +442,9 @@ function revert(values: Record<string, any>) {
 							{{ userName(item) }}
 							<span v-if="item.title" class="title">, {{ item.title }}</span>
 						</div>
-						<div v-if="toPrimaryEmail(item)" class="email">
+						<div v-if="toContactEmail(item)" class="email">
 							<v-icon name="alternate_email" small />
-							{{ toPrimaryEmail(item) }}
+							{{ toContactEmail(item) }}
 						</div>
 						<div v-if="item.location" class="location">
 							<v-icon name="place" small />

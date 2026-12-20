@@ -73,7 +73,7 @@ test('bootstrap gives the first admin the ADMIN_EMAIL address', async () => {
 			status: 'active',
 			first_name: 'Admin',
 			last_name: 'User',
-			emails: [{ address: 'ada@example.com', primary: true }],
+			emails: [{ address: 'ada@example.com', contact: true }],
 			password: 'pass-1',
 			token: null,
 			role: 'role-1',

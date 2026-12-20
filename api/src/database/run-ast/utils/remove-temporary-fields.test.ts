@@ -397,7 +397,7 @@ test('keeps the computed fields, not the rows they read', () => {
 	const usersSchema = new SchemaBuilder()
 		.collection('directus_users', (c) => {
 			c.field('id').id();
-			c.field('primary_email').string();
+			c.field('contact_email').string();
 			c.field('emails').o2m('directus_user_emails', 'user');
 		})
 		.build();
@@ -409,15 +409,15 @@ test('keeps the computed fields, not the rows they read', () => {
 		children: [
 			{
 				type: 'field',
-				name: 'primary_email',
-				fieldKey: 'primary_email',
+				name: 'contact_email',
+				fieldKey: 'contact_email',
 				whenCase: [],
 				alias: false,
 			},
 			{
 				type: 'o2m',
 				name: 'directus_user_emails',
-				fieldKey: '__primary_email_rows',
+				fieldKey: '__contact_email_rows',
 				parentKey: 'id',
 				relatedKey: 'id',
 				relation: usersSchema.relations[0]!,
@@ -440,8 +440,8 @@ test('keeps the computed fields, not the rows they read', () => {
 
 	expect(removeTemporaryFields(
 		usersSchema,
-		[{ id: 1, primary_email: 'ada@example.com' }],
+		[{ id: 1, contact_email: 'ada@example.com' }],
 		usersAst,
 		'id',
-	)).toStrictEqual([{ primary_email: 'ada@example.com' }]);
+	)).toStrictEqual([{ contact_email: 'ada@example.com' }]);
 });

@@ -5,12 +5,12 @@ test('fills the computed fields from the nested rows, then drops the rows', () =
 	const items = [
 		{
 			id: 1,
-			__primary_email_rows: [
+			__contact_email_rows: [
 				{
 					id: 'b',
 					user: 1,
 					address: 'ada@example.com',
-					primary: true,
+					contact: true,
 					date_created: '2026-02-01T10:00:00Z',
 				},
 			],
@@ -26,7 +26,7 @@ test('fills the computed fields from the nested rows, then drops the rows', () =
 		},
 		{
 			id: 2,
-			__primary_email_rows: [],
+			__contact_email_rows: [],
 			__primary_identity_rows: [
 				{
 					id: 'c',
@@ -43,8 +43,8 @@ test('fills the computed fields from the nested rows, then drops the rows', () =
 		[
 			{
 				type: 'field',
-				name: 'primary_email',
-				fieldKey: 'primary_email',
+				name: 'contact_email',
+				fieldKey: 'contact_email',
 			},
 			{
 				type: 'field',
@@ -56,15 +56,15 @@ test('fills the computed fields from the nested rows, then drops the rows', () =
 	);
 
 	expect(items).toEqual([
-		{ id: 1, primary_email: 'ada@example.com', shown_as: 'ada@example.com' },
-		{ id: 2, primary_email: null, shown_as: 'github:hubot' },
+		{ id: 1, contact_email: 'ada@example.com', shown_as: 'ada@example.com' },
+		{ id: 2, contact_email: null, shown_as: 'github:hubot' },
 	]);
 });
 
 test('fills null for a user whose rows are unread', () => {
 	const item = {
 		id: 1,
-		__primary_email_rows: null,
+		__contact_email_rows: null,
 		__primary_identity_rows: null,
 	};
 
@@ -89,14 +89,14 @@ test('fills null for a reader whose rows were never read', () => {
 		[
 			{
 				type: 'field',
-				name: 'primary_email',
-				fieldKey: 'primary_email',
+				name: 'contact_email',
+				fieldKey: 'contact_email',
 			},
 		],
 		item,
 	);
 
-	expect(item).toEqual({ id: 1, primary_email: null });
+	expect(item).toEqual({ id: 1, contact_email: null });
 });
 
 test('fills nothing when no computed field is asked', () => {

@@ -32,7 +32,7 @@ async function fetchUser() {
 			params: {
 				fields: [
 					'emails.address',
-					'emails.primary',
+					'emails.contact',
 					'emails.date_created',
 					'emails.id',
 					'identities.kind',

@@ -1007,7 +1007,7 @@ export class UtilsService {
 			return await new UserEmailsService({
 				knex: this.knex,
 				schema: this.schema,
-			}).readPrimaryAddress(user);
+			}).readContactAddress(user);
 		}
 		catch {
 			// The key is editable by hand, and a database asked to match a uuid

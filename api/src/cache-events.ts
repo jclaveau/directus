@@ -196,7 +196,7 @@ export interface CacheEntryRecord {
 	method: string;
 	path: string;
 	collection: string | null;
-	// `name` is what `userName` shows; `email` the account's primary address
+	// `name` is what `userName` shows; `email` the account's contact address
 	user: { id: string; email: string | null; name: string } | null;
 	query: string;
 	url: string;
@@ -1840,7 +1840,7 @@ export async function listCacheEntries(
 						.select('first.id')
 						.where('first.user', db.ref('u.id'))
 						.orderBy([
-							{ column: 'first.primary', order: 'desc' },
+							{ column: 'first.contact', order: 'desc' },
 							{ column: 'first.date_created', order: 'asc' },
 							{ column: 'first.id', order: 'asc' },
 						])
@@ -3026,7 +3026,7 @@ function toCacheEntryUser(
 			last_name: (row['user_last_name'] as string | null) ?? null,
 			emails: userAddress === null
 				? []
-				: [{ address: userAddress, primary: true }] as any,
+				: [{ address: userAddress, contact: true }] as any,
 			identities: identityKind === null
 				? []
 				: [{

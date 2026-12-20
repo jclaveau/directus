@@ -175,7 +175,7 @@ test('refuses a permission filter naming a computed user field', async () => {
 			c.field('id').uuid()
 				.primary();
 
-			c.field('primary_email').string();
+			c.field('contact_email').string();
 		})
 		.build();
 
@@ -189,7 +189,7 @@ test('refuses a permission filter naming a computed user field', async () => {
 			collection: 'directus_users',
 			action: 'read',
 			fields: ['*'],
-			permissions: { primary_email: { _eq: 'ada@example.com' } },
+			permissions: { contact_email: { _eq: 'ada@example.com' } },
 			validation: null,
 			presets: null,
 		},
@@ -199,7 +199,7 @@ test('refuses a permission filter naming a computed user field', async () => {
 		{ ast, action: 'read', accountability },
 		{ schema } as Context,
 	)).rejects.toStrictEqual(new InvalidQueryError({
-		reason: '"primary_email" of "directus_users" is computed after the read,'
+		reason: '"contact_email" of "directus_users" is computed after the read,'
 			+ ' so it can\'t be filtered, sorted, grouped or aggregated',
 	}));
 });

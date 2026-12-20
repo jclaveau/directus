@@ -188,12 +188,12 @@ test('Refuses a filter on a field of directus_users computed after the read', ()
 	expect(() => {
 		extractFieldsFromQuery(
 			'directus_users',
-			{ filter: { primary_email: { _eq: 'ada@example.com' } } },
+			{ filter: { contact_email: { _eq: 'ada@example.com' } } },
 			fieldMap,
 			{ relations: [] } as unknown as SchemaOverview,
 		);
 	}).toThrow(new InvalidQueryError({
-		reason: '"primary_email" of "directus_users" is computed after the'
+		reason: '"contact_email" of "directus_users" is computed after the'
 			+ ' read, so it can\'t be filtered, sorted, grouped or aggregated',
 	}));
 });
@@ -220,12 +220,12 @@ test('Refuses a group on a field of directus_users computed after the read', () 
 	expect(() => {
 		extractFieldsFromQuery(
 			'directus_users',
-			{ group: ['primary_email'] },
+			{ group: ['contact_email'] },
 			fieldMap,
 			{ relations: [] } as unknown as SchemaOverview,
 		);
 	}).toThrow(new InvalidQueryError({
-		reason: '"primary_email" of "directus_users" is computed after'
+		reason: '"contact_email" of "directus_users" is computed after'
 			+ ' the read, so it can\'t be filtered, sorted, grouped or aggregated',
 	}));
 });
@@ -236,7 +236,7 @@ test('Refuses a filter on a computed field of directus_users via an m2o', () => 
 	expect(() => {
 		extractFieldsFromQuery(
 			'articles',
-			{ filter: { user_created: { primary_email: { _null: true } } } },
+			{ filter: { user_created: { contact_email: { _null: true } } } },
 			fieldMap,
 			{
 				relations: [
@@ -249,22 +249,22 @@ test('Refuses a filter on a computed field of directus_users via an m2o', () => 
 			} as unknown as SchemaOverview,
 		);
 	}).toThrow(new InvalidQueryError({
-		reason: '"primary_email" of "directus_users" is computed after the'
+		reason: '"contact_email" of "directus_users" is computed after the'
 			+ ' read, so it can\'t be filtered, sorted, grouped or aggregated',
 	}));
 });
 
-test('Reads a field named primary_email outside directus_users', () => {
+test('Reads a field named contact_email outside directus_users', () => {
 	const fieldMap = { read: new Map(), other: new Map() };
 
 	extractFieldsFromQuery(
 		'contacts',
-		{ filter: { primary_email: { _eq: 'ada@example.com' } } },
+		{ filter: { contact_email: { _eq: 'ada@example.com' } } },
 		fieldMap,
 		{ relations: [] } as unknown as SchemaOverview,
 	);
 
 	expect(fieldMap.read).toEqual(
-		new Map([['', { collection: 'contacts', fields: new Set(['primary_email']) }]]),
+		new Map([['', { collection: 'contacts', fields: new Set(['contact_email']) }]]),
 	);
 });

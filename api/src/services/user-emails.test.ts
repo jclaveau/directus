@@ -61,7 +61,7 @@ const schema = new SchemaBuilder()
 
 		c.field('user').uuid();
 		c.field('address').string();
-		c.field('primary').boolean();
+		c.field('contact').boolean();
 		c.field('date_created').timestamp();
 		c.field('identities').o2m('directus_user_identities', 'email');
 	})
@@ -97,25 +97,25 @@ afterEach(() => {
 });
 
 describe('the address an account is read by', () => {
-	test('readPrimaryAddress takes the flagged row, then the oldest', async () => {
+	test('readContactAddress takes the flagged row, then the oldest', async () => {
 		tracker.on.select('directus_user_emails')
 			.response({ address: 'ada@example.com' });
 
 		await expect(new UserEmailsService({ knex: db, schema })
-			.readPrimaryAddress('user-ada')).resolves.toBe('ada@example.com');
+			.readContactAddress('user-ada')).resolves.toBe('ada@example.com');
 
 		expect(tracker.history.select).toMatchObject([{
 			sql: 'select "address" from "directus_user_emails" where "user" = $1'
-				+ ' order by "primary" desc, "date_created" asc, "id" asc limit $2',
+				+ ' order by "contact" desc, "date_created" asc, "id" asc limit $2',
 			bindings: ['user-ada', 1],
 		}]);
 	});
 
-	test('readPrimaryAddress is null for an account without one', async () => {
+	test('readContactAddress is null for an account without one', async () => {
 		tracker.on.select('directus_user_emails').response(undefined);
 
 		await expect(new UserEmailsService({ knex: db, schema })
-			.readPrimaryAddress('user-ada')).resolves.toBe(null);
+			.readContactAddress('user-ada')).resolves.toBe(null);
 	});
 
 	test('readMailAddress reads the proven rows only (171 A)', async () => {
@@ -131,7 +131,7 @@ describe('the address an account is read by', () => {
 				+ ' from "directus_user_identities"'
 				+ ' where "directus_user_identities"."email"'
 				+ ' = "directus_user_emails"."id")'
-				+ ' order by "primary" desc, "date_created" asc, "id" asc limit $2',
+				+ ' order by "contact" desc, "date_created" asc, "id" asc limit $2',
 			bindings: ['user-ada', 1],
 		}]);
 	});
@@ -446,19 +446,19 @@ describe('who creates an address', () => {
 		expect(tracker.history.select).toStrictEqual([]);
 	});
 
-	test('a "primary" other than a boolean is refused (point 18 A)', async () => {
+	test('a "contact" other than a boolean is refused (point 18 A)', async () => {
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue([]);
 
 		await new UserEmailsService({ knex: trx, schema }).createMany([
-			{ user: 'user-own', address: 'own@x.test', primary: 'false' as any },
+			{ user: 'user-own', address: 'own@x.test', contact: 'false' as any },
 		]);
 
 		expect(superCreateMany.mock.calls).toStrictEqual([[
-			[{ user: 'user-own', address: 'own@x.test', primary: 'false' }],
+			[{ user: 'user-own', address: 'own@x.test', contact: 'false' }],
 			{
 				preMutationError: new InvalidPayloadError({
-					reason: '"primary" must be a boolean',
+					reason: '"contact" must be a boolean',
 				}),
 			},
 		]]);
@@ -566,7 +566,7 @@ describe('the events of the added addresses (302 B)', () => {
 			.mockResolvedValue(['email-new']);
 
 		await new UserEmailsService({ knex: trx, schema }).createMany(
-			[{ user: 'user-new', address: 'new@example.com', primary: true }],
+			[{ user: 'user-new', address: 'new@example.com', contact: true }],
 			{ createdParentKeys: ['user-new'] },
 		);
 
@@ -590,8 +590,8 @@ describe('the events of the added addresses (302 B)', () => {
 	});
 });
 
-describe('the primary address of a create (102 B)', () => {
-	test('an account\'s first address is flagged primary', async () => {
+describe('the contact address of a create (102 B)', () => {
+	test('an account\'s first address is flagged contact', async () => {
 		tracker.on.select('LOWER').response([]);
 		tracker.on.select('directus_user_emails').response([]);
 
@@ -599,11 +599,11 @@ describe('the primary address of a create (102 B)', () => {
 			.mockResolvedValue(['email-new']);
 
 		await new UserEmailsService({ knex: trx, schema }).createMany([
-			{ user: 'user-new', address: 'new@example.com', primary: false },
+			{ user: 'user-new', address: 'new@example.com', contact: false },
 		]);
 
 		expect(superCreateMany.mock.calls).toStrictEqual([[
-			[{ user: 'user-new', address: 'new@example.com', primary: true }],
+			[{ user: 'user-new', address: 'new@example.com', contact: true }],
 			{},
 		]]);
 
@@ -623,7 +623,7 @@ describe('the primary address of a create (102 B)', () => {
 
 	test(oneLine`
 		an account GraphQL nests as a null-prototype { id }
-		has its first address flagged primary (189 A)
+		has its first address flagged contact (189 A)
 	`, async () => {
 		tracker.on.select('LOWER').response([]);
 		tracker.on.select('directus_user_emails').response([]);
@@ -634,11 +634,11 @@ describe('the primary address of a create (102 B)', () => {
 		const nestedUser = Object.assign(Object.create(null), { id: 'user-new' });
 
 		await new UserEmailsService({ knex: trx, schema }).createMany([
-			{ user: nestedUser, address: 'new@example.com', primary: false },
+			{ user: nestedUser, address: 'new@example.com', contact: false },
 		]);
 
 		expect(superCreateMany.mock.calls).toStrictEqual([[
-			[{ user: nestedUser, address: 'new@example.com', primary: true }],
+			[{ user: nestedUser, address: 'new@example.com', contact: true }],
 			{},
 		]]);
 
@@ -710,31 +710,31 @@ describe('the primary address of a create (102 B)', () => {
 			{
 				preMutationError: new InvalidPayloadError({
 					reason: 'An account with several addresses flags one of them'
-						+ ' "primary"',
+						+ ' "contact"',
 				}),
 			},
 		]]);
 	});
 
-	test('two addresses of one account flagged primary are refused', async () => {
+	test('two addresses of one account flagged contact are refused', async () => {
 		tracker.on.select('LOWER').response([]);
 
 		const superCreateMany = vi.spyOn(ItemsService.prototype, 'createMany')
 			.mockResolvedValue([]);
 
 		await new UserEmailsService({ knex: trx, schema }).createMany([
-			{ user: 'user-own', address: 'one@example.com', primary: true },
-			{ user: 'user-own', address: 'two@example.com', primary: true },
+			{ user: 'user-own', address: 'one@example.com', contact: true },
+			{ user: 'user-own', address: 'two@example.com', contact: true },
 		]);
 
 		expect(superCreateMany.mock.calls).toStrictEqual([[
 			[
-				{ user: 'user-own', address: 'one@example.com', primary: true },
-				{ user: 'user-own', address: 'two@example.com', primary: true },
+				{ user: 'user-own', address: 'one@example.com', contact: true },
+				{ user: 'user-own', address: 'two@example.com', contact: true },
 			],
 			{
 				preMutationError: new InvalidPayloadError({
-					reason: 'An account flags only one of its addresses "primary"',
+					reason: 'An account flags only one of its addresses "contact"',
 				}),
 			},
 		]]);
@@ -743,7 +743,7 @@ describe('the primary address of a create (102 B)', () => {
 	});
 
 	test(oneLine`
-		a new address flagged primary on an account holding a primary one
+		a new address flagged contact on an account holding a contact one
 		is refused (114 B)
 	`, async () => {
 		tracker.on.select('LOWER').response([]);
@@ -755,27 +755,27 @@ describe('the primary address of a create (102 B)', () => {
 			.mockResolvedValue([]);
 
 		await new UserEmailsService({ knex: trx, schema }).createMany([
-			{ user: 'user-own', address: 'new@example.com', primary: true },
+			{ user: 'user-own', address: 'new@example.com', contact: true },
 		]);
 
 		expect(superCreateMany.mock.calls).toStrictEqual([[
-			[{ user: 'user-own', address: 'new@example.com', primary: true }],
+			[{ user: 'user-own', address: 'new@example.com', contact: true }],
 			{
 				preMutationError: new InvalidPayloadError({
-					reason: 'An account flags only one of its addresses "primary"',
+					reason: 'An account flags only one of its addresses "contact"',
 				}),
 			},
 		]]);
 
 		expect(tracker.history.select[1]).toMatchObject({
 			sql: 'select distinct "user" from "directus_user_emails"'
-				+ ' where "user" in ($1) and "primary" = $2',
+				+ ' where "user" in ($1) and "contact" = $2',
 			bindings: ['user-own', true],
 		});
 	});
 
 	test(oneLine`
-		a new address flagged primary on an account holding no primary one
+		a new address flagged contact on an account holding no contact one
 		goes through (114 B)
 	`, async () => {
 		tracker.on.select('LOWER').response([]);
@@ -785,13 +785,13 @@ describe('the primary address of a create (102 B)', () => {
 			.mockResolvedValue(['email-new']);
 
 		await new UserEmailsService({ knex: trx, schema }).createMany([
-			{ user: 'user-new', address: 'one@example.com', primary: true },
+			{ user: 'user-new', address: 'one@example.com', contact: true },
 			{ user: 'user-new', address: 'two@example.com' },
 		]);
 
 		expect(superCreateMany.mock.calls).toStrictEqual([[
 			[
-				{ user: 'user-new', address: 'one@example.com', primary: true },
+				{ user: 'user-new', address: 'one@example.com', contact: true },
 				{ user: 'user-new', address: 'two@example.com' },
 			],
 			{},
@@ -801,7 +801,7 @@ describe('the primary address of a create (102 B)', () => {
 	});
 
 	test(oneLine`
-		an address flagged primary of an account the same create inserted
+		an address flagged contact of an account the same create inserted
 		reads no account (121 A)
 	`, async () => {
 		tracker.on.select('LOWER').response([]);
@@ -810,12 +810,12 @@ describe('the primary address of a create (102 B)', () => {
 			.mockResolvedValue(['email-new']);
 
 		await new UserEmailsService({ knex: trx, schema }).createMany(
-			[{ user: 'USER-NEW', address: 'new@example.com', primary: true }],
+			[{ user: 'USER-NEW', address: 'new@example.com', contact: true }],
 			{ createdParentKeys: ['user-new'] },
 		);
 
 		expect(superCreateMany.mock.calls).toStrictEqual([[
-			[{ user: 'USER-NEW', address: 'new@example.com', primary: true }],
+			[{ user: 'USER-NEW', address: 'new@example.com', contact: true }],
 			{ createdParentKeys: ['user-new'] },
 		]]);
 
@@ -824,7 +824,7 @@ describe('the primary address of a create (102 B)', () => {
 
 	test(oneLine`
 		the one unflagged address of an account the same create inserted
-		is flagged primary unread (121 A)
+		is flagged contact unread (121 A)
 	`, async () => {
 		tracker.on.select('LOWER').response([]);
 
@@ -837,7 +837,7 @@ describe('the primary address of a create (102 B)', () => {
 		);
 
 		expect(superCreateMany.mock.calls).toStrictEqual([[
-			[{ user: 'user-new', address: 'new@example.com', primary: true }],
+			[{ user: 'user-new', address: 'new@example.com', contact: true }],
 			{ createdParentKeys: ['user-new'] },
 		]]);
 
@@ -845,7 +845,7 @@ describe('the primary address of a create (102 B)', () => {
 	});
 
 	test(oneLine`
-		an address flagged primary on a stored account holding a primary one
+		an address flagged contact on a stored account holding a contact one
 		is still refused next to a created account (121 A)
 	`, async () => {
 		tracker.on.select('LOWER').response([]);
@@ -858,28 +858,28 @@ describe('the primary address of a create (102 B)', () => {
 
 		await new UserEmailsService({ knex: trx, schema }).createMany(
 			[
-				{ user: 'user-new', address: 'new@example.com', primary: true },
-				{ user: 'user-own', address: 'own@example.com', primary: true },
+				{ user: 'user-new', address: 'new@example.com', contact: true },
+				{ user: 'user-own', address: 'own@example.com', contact: true },
 			],
 			{ createdParentKeys: ['user-new'] },
 		);
 
 		expect(superCreateMany.mock.calls).toStrictEqual([[
 			[
-				{ user: 'user-new', address: 'new@example.com', primary: true },
-				{ user: 'user-own', address: 'own@example.com', primary: true },
+				{ user: 'user-new', address: 'new@example.com', contact: true },
+				{ user: 'user-own', address: 'own@example.com', contact: true },
 			],
 			{
 				createdParentKeys: ['user-new'],
 				preMutationError: new InvalidPayloadError({
-					reason: 'An account flags only one of its addresses "primary"',
+					reason: 'An account flags only one of its addresses "contact"',
 				}),
 			},
 		]]);
 
 		expect(tracker.history.select[1]).toMatchObject({
 			sql: 'select distinct "user" from "directus_user_emails"'
-				+ ' where "user" in ($1) and "primary" = $2',
+				+ ' where "user" in ($1) and "contact" = $2',
 			bindings: ['user-own', true],
 		});
 	});
@@ -910,7 +910,7 @@ describe('an update writes no verification', () => {
 	});
 });
 
-describe('a user\'s update writes "primary" only (point 6 C)', () => {
+describe('a user\'s update writes "contact" only (point 6 C)', () => {
 	test('a write of the address is refused', async () => {
 		const callerError = new Error('found by the caller');
 
@@ -952,7 +952,7 @@ describe('a user\'s update writes "primary" only (point 6 C)', () => {
 		]]);
 	});
 
-	test('a "primary" sent as a string is refused (point 18 A)', async () => {
+	test('a "contact" sent as a string is refused (point 18 A)', async () => {
 		const superUpdateGroups = vi.spyOn(ItemsService.prototype, 'updateGroups')
 			.mockResolvedValue([]);
 
@@ -961,21 +961,21 @@ describe('a user\'s update writes "primary" only (point 6 C)', () => {
 			schema,
 			accountability: { user: 'user-own', role: null } as any,
 		}).updateGroups([
-			{ keys: ['email-own'], data: { primary: 'false' as any } },
+			{ keys: ['email-own'], data: { contact: 'false' as any } },
 		]);
 
 		expect(superUpdateGroups.mock.calls).toStrictEqual([[
-			[{ keys: ['email-own'], data: { primary: 'false' } }],
+			[{ keys: ['email-own'], data: { contact: 'false' } }],
 			{
 				preMutationErrorsByKey: new Map([[
 					'email-own',
-					new InvalidPayloadError({ reason: '"primary" must be a boolean' }),
+					new InvalidPayloadError({ reason: '"contact" must be a boolean' }),
 				]]),
 			},
 		]]);
 	});
 
-	test('a write of "primary" goes through', async () => {
+	test('a write of "contact" goes through', async () => {
 		const superUpdateGroups = vi.spyOn(ItemsService.prototype, 'updateGroups')
 			.mockResolvedValue(['email-own']);
 
@@ -984,11 +984,11 @@ describe('a user\'s update writes "primary" only (point 6 C)', () => {
 			schema,
 			accountability: { user: 'user-own', role: null } as any,
 		}).updateGroups([
-			{ keys: ['email-own'], data: { id: 'email-own', primary: true } },
+			{ keys: ['email-own'], data: { id: 'email-own', contact: true } },
 		]);
 
 		expect(superUpdateGroups.mock.calls).toStrictEqual([[
-			[{ keys: ['email-own'], data: { id: 'email-own', primary: true } }],
+			[{ keys: ['email-own'], data: { id: 'email-own', contact: true } }],
 			{},
 		]]);
 	});
@@ -1016,7 +1016,7 @@ describe('the flushes of the response cache (point 3 A)', () => {
 
 	test.each([
 		{ address: 'new@example.com' },
-		{ primary: true },
+		{ contact: true },
 		{ user: 'user-other' },
 	])('a write of %j flushes it (rule 15 B)', async (writtenData) => {
 		vi.spyOn(ItemsService.prototype, 'updateGroups')
@@ -1058,13 +1058,13 @@ describe('the flushes of the response cache (point 3 A)', () => {
 	});
 });
 
-describe('the primary flag an update moves (rule 17 A)', () => {
+describe('the contact flag an update moves (rule 17 A)', () => {
 	test('an update flagging nothing reads nothing', async () => {
 		await new UserEmailsService({ knex: db, schema })['validateGroupsToUpdate'](
 			[
 				{ keys: ['email-one'], data: { address: 'one@example.com' } },
 				// 101 A: the api's own unflag replaces a row, never checked
-				{ keys: ['email-two'], data: { primary: false } },
+				{ keys: ['email-two'], data: { contact: false } },
 			],
 			db,
 			{},
@@ -1073,29 +1073,29 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 		expect(tracker.history.select).toStrictEqual([]);
 	});
 
-	test('an address flagged primary unflags the account\'s others', async () => {
+	test('an address flagged contact unflags the account\'s others', async () => {
 		tracker.on.select('directus_user_emails').response([
-			{ id: 'email-one', user: 'user-own', primary: true, proven: true },
-			{ id: 'email-two', user: 'user-own', primary: false, proven: true },
+			{ id: 'email-one', user: 'user-own', contact: true, proven: true },
+			{ id: 'email-two', user: 'user-own', contact: false, proven: true },
 		]);
 
 		const updateMany = vi.spyOn(UserEmailsService.prototype, 'updateMany')
 			.mockResolvedValue(['email-one']);
 
 		await new UserEmailsService({ knex: db, schema })['validateGroupsToUpdate'](
-			[{ keys: ['email-two'], data: { primary: true } }],
+			[{ keys: ['email-two'], data: { contact: true } }],
 			db,
 			{},
 		);
 
 		expect(updateMany.mock.calls).toStrictEqual([
-			[['email-one'], { primary: false }, { bypassEmitAction: undefined }],
+			[['email-one'], { contact: false }, { bypassEmitAction: undefined }],
 		]);
 
 		expect(updateMany.mock.contexts[0]).toMatchObject({ accountability: null });
 
 		expect(tracker.history.select).toMatchObject([{
-			sql: 'select "id", "user", "primary", EXISTS (select 1'
+			sql: 'select "id", "user", "contact", EXISTS (select 1'
 				+ ' from "directus_user_identities"'
 				+ ' where "directus_user_identities"."email"'
 				+ ' = "directus_user_emails"."id") AS "proven"'
@@ -1106,17 +1106,17 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 		}]);
 	});
 
-	test('the primary address flagged again unflags none', async () => {
+	test('the contact address flagged again unflags none', async () => {
 		tracker.on.select('directus_user_emails').response([
-			{ id: 'email-one', user: 'user-own', primary: true, proven: true },
-			{ id: 'email-two', user: 'user-own', primary: false, proven: true },
+			{ id: 'email-one', user: 'user-own', contact: true, proven: true },
+			{ id: 'email-two', user: 'user-own', contact: false, proven: true },
 		]);
 
 		const updateMany = vi.spyOn(UserEmailsService.prototype, 'updateMany')
 			.mockResolvedValue([]);
 
 		await new UserEmailsService({ knex: db, schema })['validateGroupsToUpdate'](
-			[{ keys: ['email-one'], data: { primary: true } }],
+			[{ keys: ['email-one'], data: { contact: true } }],
 			db,
 			{},
 		);
@@ -1126,9 +1126,9 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 
 	test('two addresses of one account flagged at once are refused', async () => {
 		tracker.on.select('directus_user_emails').response([
-			{ id: 'email-one', user: 'user-own', primary: true, proven: true },
-			{ id: 'email-two', user: 'user-own', primary: false, proven: true },
-			{ id: 'email-three', user: 'user-own', primary: false, proven: true },
+			{ id: 'email-one', user: 'user-own', contact: true, proven: true },
+			{ id: 'email-two', user: 'user-own', contact: false, proven: true },
+			{ id: 'email-three', user: 'user-own', contact: false, proven: true },
 		]);
 
 		const updateMany = vi.spyOn(UserEmailsService.prototype, 'updateMany')
@@ -1137,20 +1137,20 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 		await expect(new UserEmailsService({ knex: db, schema })[
 			'validateGroupsToUpdate'
 		](
-			[{ keys: ['email-two', 'email-three'], data: { primary: true } }],
+			[{ keys: ['email-two', 'email-three'], data: { contact: true } }],
 			db,
 			{},
 		)).rejects.toStrictEqual(new InvalidPayloadError({
-			reason: 'An account flags only one of its addresses "primary"',
+			reason: 'An account flags only one of its addresses "contact"',
 		}));
 
 		expect(updateMany).not.toHaveBeenCalled();
 	});
 
-	test('an admin unflagging the primary address is refused (102 B)', async () => {
+	test('an admin unflagging the contact address is refused (102 B)', async () => {
 		tracker.on.select('directus_user_emails').response([
-			{ id: 'email-one', user: 'user-own', primary: true, proven: true },
-			{ id: 'email-two', user: 'user-own', primary: false, proven: true },
+			{ id: 'email-one', user: 'user-own', contact: true, proven: true },
+			{ id: 'email-two', user: 'user-own', contact: false, proven: true },
 		]);
 
 		await expect(new UserEmailsService({
@@ -1158,45 +1158,45 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 			schema,
 			accountability: { user: 'user-admin', role: 'admin', admin: true } as any,
 		})['validateGroupsToUpdate'](
-			[{ keys: ['email-one'], data: { primary: false } }],
+			[{ keys: ['email-one'], data: { contact: false } }],
 			db,
 			{},
 		)).rejects.toStrictEqual(new InvalidPayloadError({
-			reason: 'The address "email-one" is the account\'s primary address:'
-				+ ' flag another one primary instead',
+			reason: 'The address "email-one" is the account\'s contact address:'
+				+ ' flag another one contact instead',
 		}));
 	});
 
 	test('an address named upper-cased is flagged (82 A\')', async () => {
 		tracker.on.select('directus_user_emails').response([
-			{ id: 'email-one', user: 'user-own', primary: true, proven: true },
-			{ id: 'email-two', user: 'user-own', primary: false, proven: true },
+			{ id: 'email-one', user: 'user-own', contact: true, proven: true },
+			{ id: 'email-two', user: 'user-own', contact: false, proven: true },
 		]);
 
 		const updateMany = vi.spyOn(UserEmailsService.prototype, 'updateMany')
 			.mockResolvedValue(['email-one']);
 
 		await new UserEmailsService({ knex: db, schema })['validateGroupsToUpdate'](
-			[{ keys: ['EMAIL-TWO'], data: { primary: true } }],
+			[{ keys: ['EMAIL-TWO'], data: { contact: true } }],
 			db,
 			{},
 		);
 
 		expect(updateMany.mock.calls).toStrictEqual([
-			[['email-one'], { primary: false }, { bypassEmitAction: undefined }],
+			[['email-one'], { contact: false }, { bypassEmitAction: undefined }],
 		]);
 	});
 
 	test('an unverified address named upper-cased is refused (82 A\')', async () => {
 		tracker.on.select('directus_user_emails').response([
-			{ id: 'email-one', user: 'user-own', primary: true, proven: true },
-			{ id: 'email-two', user: 'user-own', primary: false, proven: false },
+			{ id: 'email-one', user: 'user-own', contact: true, proven: true },
+			{ id: 'email-two', user: 'user-own', contact: false, proven: false },
 		]);
 
 		await expect(new UserEmailsService({ knex: db, schema })[
 			'validateGroupsToUpdate'
 		](
-			[{ keys: ['EMAIL-TWO'], data: { primary: true } }],
+			[{ keys: ['EMAIL-TWO'], data: { contact: true } }],
 			db,
 			{},
 		)).rejects.toStrictEqual(new InvalidPayloadError({
@@ -1206,8 +1206,8 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 
 	test('an admin hands the flag over in one write', async () => {
 		tracker.on.select('directus_user_emails').response([
-			{ id: 'email-one', user: 'user-own', primary: true, proven: true },
-			{ id: 'email-two', user: 'user-own', primary: false, proven: true },
+			{ id: 'email-one', user: 'user-own', contact: true, proven: true },
+			{ id: 'email-two', user: 'user-own', contact: false, proven: true },
 		]);
 
 		const updateMany = vi.spyOn(UserEmailsService.prototype, 'updateMany')
@@ -1219,15 +1219,15 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 			accountability: { user: 'user-admin', role: 'admin', admin: true } as any,
 		})['validateGroupsToUpdate'](
 			[
-				{ keys: ['email-one'], data: { primary: false } },
-				{ keys: ['email-two'], data: { primary: true } },
+				{ keys: ['email-one'], data: { contact: false } },
+				{ keys: ['email-two'], data: { contact: true } },
 			],
 			db,
 			{},
 		);
 
 		expect(updateMany.mock.calls).toStrictEqual([
-			[['email-one'], { primary: false }, { bypassEmitAction: undefined }],
+			[['email-one'], { contact: false }, { bypassEmitAction: undefined }],
 		]);
 
 		expect(tracker.history.select[0]!.bindings)
@@ -1237,19 +1237,19 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 	test.each([
 		{
 			accountRows: [
-				{ id: 'email-old', user: 'user-own', primary: true, proven: false },
-				{ id: 'email-own', user: 'user-own', primary: false, proven: false },
+				{ id: 'email-old', user: 'user-own', contact: true, proven: false },
+				{ id: 'email-own', user: 'user-own', contact: false, proven: false },
 			],
 			situation: 'a later address of an account verifying none',
 		},
 		{
 			accountRows: [
-				{ id: 'email-own', user: 'user-own', primary: false, proven: false },
-				{ id: 'email-new', user: 'user-own', primary: true, proven: true },
+				{ id: 'email-own', user: 'user-own', contact: false, proven: false },
+				{ id: 'email-new', user: 'user-own', contact: true, proven: true },
 			],
 			situation: 'the oldest address of an account verifying another',
 		},
-	])('$situation is refused primary while unverified (82 A\')', async ({
+	])('$situation is refused contact while unverified (82 A\')', async ({
 		accountRows,
 	}) => {
 		tracker.on.select('directus_user_emails').response(accountRows);
@@ -1260,7 +1260,7 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 		await expect(new UserEmailsService({ knex: db, schema })[
 			'validateGroupsToUpdate'
 		](
-			[{ keys: ['email-own'], data: { primary: true } }],
+			[{ keys: ['email-own'], data: { contact: true } }],
 			db,
 			{},
 		)).rejects.toStrictEqual(new InvalidPayloadError({
@@ -1272,21 +1272,21 @@ describe('the primary flag an update moves (rule 17 A)', () => {
 
 	test('the oldest address of an account verifying none is taken', async () => {
 		tracker.on.select('directus_user_emails').response([
-			{ id: 'email-own', user: 'user-own', primary: false, proven: false },
-			{ id: 'email-new', user: 'user-own', primary: true, proven: false },
+			{ id: 'email-own', user: 'user-own', contact: false, proven: false },
+			{ id: 'email-new', user: 'user-own', contact: true, proven: false },
 		]);
 
 		const updateMany = vi.spyOn(UserEmailsService.prototype, 'updateMany')
 			.mockResolvedValue(['email-new']);
 
 		await new UserEmailsService({ knex: db, schema })['validateGroupsToUpdate'](
-			[{ keys: ['email-own'], data: { primary: true } }],
+			[{ keys: ['email-own'], data: { contact: true } }],
 			db,
 			{},
 		);
 
 		expect(updateMany.mock.calls).toStrictEqual([
-			[['email-new'], { primary: false }, { bypassEmitAction: undefined }],
+			[['email-new'], { contact: false }, { bypassEmitAction: undefined }],
 		]);
 	});
 });
@@ -1302,8 +1302,8 @@ describe('updateAccountEmail (point 6 C)', () => {
 			'You can\'t change the "verified" value manually',
 		],
 		[
-			{ primary: 'false' as any },
-			'"primary" must be a boolean',
+			{ contact: 'false' as any },
+			'"contact" must be a boolean',
 		],
 	])('refuses %j unread: %s', async (sentData, reason) => {
 		await expect(new UserEmailsService({ knex: db, schema })
@@ -1315,17 +1315,17 @@ describe('updateAccountEmail (point 6 C)', () => {
 
 	test('refuses an address of another account', async () => {
 		tracker.on.select('directus_user_emails').response([
-			{ id: 'email-one', user: 'user-own', primary: true },
+			{ id: 'email-one', user: 'user-own', contact: true },
 		]);
 
 		await expect(new UserEmailsService({ knex: db, schema })
-			.updateAccountEmail('user-own', 'email-nine', { primary: true }))
+			.updateAccountEmail('user-own', 'email-nine', { contact: true }))
 			.rejects.toStrictEqual(new ForbiddenError({
 				reason: 'The address "email-nine" isn\'t one of the account\'s',
 			}));
 
 		expect(tracker.history.select).toMatchObject([{
-			sql: 'select "id", "user", "primary" from "directus_user_emails"'
+			sql: 'select "id", "user", "contact" from "directus_user_emails"'
 				+ ' where "user" = $1 for update',
 			bindings: ['user-own'],
 		}]);
@@ -1333,8 +1333,8 @@ describe('updateAccountEmail (point 6 C)', () => {
 
 	test('flags an own address, its uuid in any case', async () => {
 		tracker.on.select('directus_user_emails').response([
-			{ id: 'email-one', user: 'user-own', primary: true },
-			{ id: 'email-two', user: 'user-own', primary: false },
+			{ id: 'email-one', user: 'user-own', contact: true },
+			{ id: 'email-two', user: 'user-own', contact: false },
 		]);
 
 		const updateOne = vi.spyOn(UserEmailsService.prototype, 'updateOne')
@@ -1344,12 +1344,12 @@ describe('updateAccountEmail (point 6 C)', () => {
 			knex: db,
 			schema,
 			accountability: { user: 'user-own', role: null } as any,
-		}).updateAccountEmail('user-own', 'EMAIL-TWO', { primary: true });
+		}).updateAccountEmail('user-own', 'EMAIL-TWO', { contact: true });
 
 		expect(updateOne.mock.calls).toStrictEqual([
 			[
 				'EMAIL-TWO',
-				{ primary: true },
+				{ contact: true },
 				{ bypassEmitAction: expect.any(Function) },
 			],
 		]);
@@ -1357,20 +1357,20 @@ describe('updateAccountEmail (point 6 C)', () => {
 		expect(updateOne.mock.contexts[0]).toMatchObject({ accountability: null });
 	});
 
-	test('refuses unflagging the primary address (101 A)', async () => {
+	test('refuses unflagging the contact address (101 A)', async () => {
 		tracker.on.select('directus_user_emails').response([
-			{ id: 'email-one', user: 'user-own', primary: false },
-			{ id: 'email-two', user: 'user-own', primary: true },
+			{ id: 'email-one', user: 'user-own', contact: false },
+			{ id: 'email-two', user: 'user-own', contact: true },
 		]);
 
 		const updateOne = vi.spyOn(UserEmailsService.prototype, 'updateOne')
 			.mockResolvedValue('email-two');
 
 		await expect(new UserEmailsService({ knex: db, schema })
-			.updateAccountEmail('user-own', 'email-two', { primary: false }))
+			.updateAccountEmail('user-own', 'email-two', { contact: false }))
 			.rejects.toStrictEqual(new InvalidPayloadError({
-				reason: 'The address "email-two" is the account\'s primary address:'
-					+ ' flag another one primary instead',
+				reason: 'The address "email-two" is the account\'s contact address:'
+					+ ' flag another one contact instead',
 			}));
 
 		expect(updateOne).not.toHaveBeenCalled();
@@ -1378,7 +1378,7 @@ describe('updateAccountEmail (point 6 C)', () => {
 
 	test('writes nothing for an empty payload on an own address', async () => {
 		tracker.on.select('directus_user_emails').response([
-			{ id: 'email-one', user: 'user-own', primary: true },
+			{ id: 'email-one', user: 'user-own', contact: true },
 		]);
 
 		const updateOne = vi.spyOn(UserEmailsService.prototype, 'updateOne')
@@ -1414,7 +1414,7 @@ describe('removeAccountEmail', () => {
 
 	test('refuses an address of another account', async () => {
 		tracker.on.select('directus_user_emails').response([
-			{ id: 'email-one', user: 'user-own', primary: true },
+			{ id: 'email-one', user: 'user-own', contact: true },
 		]);
 
 		const deleteOne = vi.spyOn(UserEmailsService.prototype, 'deleteOne')
@@ -1431,8 +1431,8 @@ describe('removeAccountEmail', () => {
 
 	test('deletes an own address, writing no revision', async () => {
 		tracker.on.select('directus_user_emails').response([
-			{ id: 'email-one', user: 'user-own', primary: true },
-			{ id: 'email-two', user: 'user-own', primary: false },
+			{ id: 'email-one', user: 'user-own', contact: true },
+			{ id: 'email-two', user: 'user-own', contact: false },
 		]);
 
 		const deleteOne = vi.spyOn(UserEmailsService.prototype, 'deleteOne')
@@ -1459,13 +1459,13 @@ describe('the addresses a delete keeps', () => {
 			{
 				id: 'email-one',
 				user: 'user-own',
-				primary: true,
+				contact: true,
 				address: 'own@example.com',
 			},
 			{
 				id: 'email-two',
 				user: 'user-own',
-				primary: false,
+				contact: false,
 				address: 'two@example.com',
 			},
 		]);
@@ -1489,13 +1489,13 @@ describe('the addresses a delete keeps', () => {
 				{
 					id: 'email-one',
 					user: 'user-own',
-					primary: true,
+					contact: true,
 					address: 'own@example.com',
 				},
 				{
 					id: 'email-other',
 					user: 'user-other',
-					primary: true,
+					contact: true,
 					address: 'other@example.com',
 				},
 			]);
@@ -1508,7 +1508,7 @@ describe('the addresses a delete keeps', () => {
 
 			// Rule 14 A: the delete committing second reads the first one's commit
 			expect(tracker.history.select).toMatchObject([{
-				sql: 'select "id", "user", "primary", "address"'
+				sql: 'select "id", "user", "contact", "address"'
 					+ ' from "directus_user_emails" where "user" in'
 					+ ' (select "user" from "directus_user_emails"'
 					+ ' where "id" in ($1)) for update',
@@ -1518,19 +1518,19 @@ describe('the addresses a delete keeps', () => {
 	);
 
 	test.each(['email-one', 'EMAIL-ONE'])(
-		'the account\'s primary address is refused (101 A): %s',
+		'the account\'s contact address is refused (101 A): %s',
 		async (deletedKey) => {
 			tracker.on.select('directus_user_emails').response([
 				{
 					id: 'email-one',
 					user: 'user-own',
-					primary: true,
+					contact: true,
 					address: 'own@example.com',
 				},
 				{
 					id: 'email-two',
 					user: 'user-own',
-					primary: false,
+					contact: false,
 					address: 'two@example.com',
 				},
 			]);
@@ -1538,8 +1538,8 @@ describe('the addresses a delete keeps', () => {
 			await expect(new UserEmailsService({ knex: db, schema })[
 				'validateKeysToDelete'
 			]([deletedKey], {}, db)).rejects.toStrictEqual(new InvalidPayloadError({
-				reason: 'The address "email-one" is the account\'s primary address:'
-					+ ' flag another one primary first',
+				reason: 'The address "email-one" is the account\'s contact address:'
+					+ ' flag another one contact first',
 			}));
 		},
 	);
@@ -1558,13 +1558,13 @@ describe('the addresses a delete keeps', () => {
 			{
 				id: 'email-one',
 				user: 'user-own',
-				primary: true,
+				contact: true,
 				address: 'own@example.com',
 			},
 			{
 				id: 'email-two',
 				user: 'user-own',
-				primary: false,
+				contact: false,
 				address: 'two@example.com',
 			},
 		]);
@@ -1622,7 +1622,7 @@ describe('an admin imports the addresses it exported (247 C)', () => {
 			id: 'e0000000-0000-4000-8000-000000000001',
 			user: 'ada00000-0000-4000-8000-000000000000',
 			address: 'ada@x.io',
-			primary: true,
+			contact: true,
 			date_created: new Date('2026-01-01T00:00:00.000Z'),
 		}]);
 
@@ -1644,7 +1644,7 @@ describe('an admin imports the addresses it exported (247 C)', () => {
 			data: {
 				user: 'ada00000-0000-4000-8000-000000000000',
 				address: 'ada@x.io',
-				primary: true,
+				contact: true,
 				date_created: '2026-01-01T00:00:00.000Z',
 				identities: ['1d000000-0000-4000-8000-000000000001'],
 			} as any,
@@ -1670,7 +1670,7 @@ describe('an admin imports the addresses it exported (247 C)', () => {
 		}).createMany([{
 			user: 'ada00000-0000-4000-8000-000000000000',
 			address: 'ada@x.io',
-			primary: true,
+			contact: true,
 			date_created: '2026-01-01T00:00:00.000Z',
 		}]);
 

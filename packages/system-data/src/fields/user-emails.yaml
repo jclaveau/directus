@@ -14,7 +14,7 @@ fields:
     width: half
     interface: input
     readonly: true
-  - field: primary
+  - field: contact
     width: half
     special:
       - cast-boolean

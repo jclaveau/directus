@@ -224,7 +224,7 @@ Feature: An IP past its login or registration budget is refused
       | <ann> | <first-password-hash> |
       | <bob> | <first-password-hash> |
     And the rows of directus_user_emails:
-      | id         | user  | address               | primary |
+      | id         | user  | address               | contact |
       | <ann-mail> | <ann> | ann-<run>@example.com | true    |
       | <bob-mail> | <bob> | bob-<run>@example.com | true    |
     And the rows of directus_user_identities:
@@ -263,7 +263,7 @@ Feature: An IP past its login or registration budget is refused
       | id    | password              |
       | <ann> | <first-password-hash> |
     And the rows of directus_user_emails:
-      | id         | user  | address               | primary |
+      | id         | user  | address               | contact |
       | <ann-mail> | <ann> | ann-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id          | user  | kind      | value      | email      |
@@ -369,7 +369,7 @@ Feature: An IP past its login or registration budget is refused
       | id    | password              |
       | <ann> | <first-password-hash> |
     And the rows of directus_user_emails:
-      | id         | user  | address               | primary |
+      | id         | user  | address               | contact |
       | <ann-mail> | <ann> | ann-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id          | user  | kind      | value      | email      |

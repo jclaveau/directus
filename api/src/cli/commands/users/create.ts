@@ -25,7 +25,7 @@ export default async function usersCreate({
 		const service = new UsersService({ schema, knex: database });
 
 		const id = await service.createOne({
-			emails: [{ address: email, primary: true }],
+			emails: [{ address: email, contact: true }],
 			password,
 			role,
 			status: 'active',

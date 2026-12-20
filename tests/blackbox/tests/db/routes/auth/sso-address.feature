@@ -78,7 +78,7 @@ Feature: An SSO login brings the address its provider verified
       | id    | first_name         |
       | <cam> | Cam of sso-address |
     And the rows of directus_user_emails:
-      | id          | user  | address                 | primary |
+      | id          | user  | address                 | contact |
       | <cam-email> | <cam> | cam@address.example.com | true    |
     And the rows of directus_user_identities:
       | id          | user  | kind      | value       | email       |
@@ -277,7 +277,7 @@ Feature: An SSO login brings the address its provider verified
       |       value:                     |                       |
       |         _eq: lea-address-oauth   |                       |
 
-  Scenario: a login renaming the primary address flags the new one primary
+  Scenario: a login renaming the contact address flags the new one contact
     # 239.1 A: the identity leaves the old address, which keeps no proof
     Then these requests get these responses:
       | request                          | response                               |
@@ -296,23 +296,23 @@ Feature: An SSO login brings the address its provider verified
       | query:                           |   data:                                |
       |   fields:                        |   - emails:                            |
       |     - emails.address             |     - address: mia@address.example.com |
-      |     - emails.primary             |       primary: false                   |
+      |     - emails.contact             |       contact: false                   |
       |     - emails.identities.kind     |       identities: []                   |
       |   deep:                          |     - address: mia@renamed.example.com |
-      |     emails:                      |       primary: true                    |
+      |     emails:                      |       contact: true                    |
       |       _sort: address             |       identities:                      |
       |   filter:                        |       - kind: mockopenid               |
       |     identities:                  |                                        |
       |       value:                     |                                        |
       |         _eq: mia-address-openid  |                                        |
 
-  Scenario: a login renaming an address the account did not flag keeps the primary
+  Scenario: a login renaming an address the account did not flag keeps the contact
     # 239.1 A: noa's flag stays on the address noa picked
     Given the rows of directus_users:
       | id    | first_name         |
       | <noa> | Noa of sso-address |
     And the rows of directus_user_emails:
-      | id          | user  | address                 | primary |
+      | id          | user  | address                 | contact |
       | <noa-home>  | <noa> | noa@home.example.com    | true    |
       | <noa-email> | <noa> | noa@address.example.com | false   |
     And the rows of directus_user_identities:
@@ -336,11 +336,11 @@ Feature: An SSO login brings the address its provider verified
       | query:                                 |   data:                                |
       |   fields:                              |     emails:                            |
       |     - emails.address                   |     - address: noa@address.example.com |
-      |     - emails.primary                   |       primary: false                   |
+      |     - emails.contact                   |       contact: false                   |
       |   deep:                                |     - address: noa@home.example.com    |
-      |     emails:                            |       primary: true                    |
+      |     emails:                            |       contact: true                    |
       |       _sort: address                   |     - address: noa@renamed.example.com |
-      |                                        |       primary: false                   |
+      |                                        |       contact: false                   |
 
   Scenario: the providers able to vouch an address are offered to prove it
     # 227 A: the password provider vouches none

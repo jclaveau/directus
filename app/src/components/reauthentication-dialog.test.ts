@@ -161,7 +161,7 @@ test('an account without a password is asked to set one first (13 A)', async () 
 			data: {
 				identities: [{ kind: 'google' }],
 				password: null,
-				primary_email: 'ada@example.com',
+				contact_email: 'ada@example.com',
 			},
 		},
 	});
@@ -171,7 +171,7 @@ test('an account without a password is asked to set one first (13 A)', async () 
 
 	expect(vi.mocked(api.get).mock.calls).toStrictEqual([[
 		'/users/me',
-		{ params: { fields: ['identities.kind', 'password', 'primary_email'] } },
+		{ params: { fields: ['identities.kind', 'password', 'contact_email'] } },
 	]]);
 
 	expect(wrapper.find('input[type="password"]').exists()).toBe(false);
@@ -199,7 +199,7 @@ test(
 				data: {
 					identities: [{ kind: 'discord' }],
 					password: null,
-					primary_email: 'ada@example.com',
+					contact_email: 'ada@example.com',
 				},
 			},
 		});

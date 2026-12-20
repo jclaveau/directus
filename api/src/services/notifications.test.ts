@@ -127,7 +127,7 @@ describe('notification emails', () => {
 				from "directus_user_identities"
 				where "directus_user_identities"."email"
 				= "directus_user_emails"."id")
-				order by "primary" desc, "date_created" asc, "id" asc limit ?
+				order by "contact" desc, "date_created" asc, "id" asc limit ?
 			`,
 			bindings: ['user-a', 1],
 		}]);

@@ -21,34 +21,34 @@ test('returns the address of an account without a name', () => {
 	})).toBe('test@example.com');
 });
 
-test('returns the primary address over an older one', () => {
+test('returns the contact address over an older one', () => {
 	expect(userName({
 		emails: [
 			{
 				address: 'old@example.com',
-				primary: false,
+				contact: false,
 				date_created: '2026-01-01T00:00:00.000Z',
 			},
 			{
 				address: 'flagged@example.com',
-				primary: true,
+				contact: true,
 				date_created: '2026-06-01T00:00:00.000Z',
 			},
 		] as any,
 	})).toBe('flagged@example.com');
 });
 
-test('returns the oldest address when none is primary', () => {
+test('returns the oldest address when none is contact', () => {
 	expect(userName({
 		emails: [
 			{
 				address: 'new@example.com',
-				primary: false,
+				contact: false,
 				date_created: '2026-06-01T00:00:00.000Z',
 			},
 			{
 				address: 'old@example.com',
-				primary: false,
+				contact: false,
 				date_created: '2026-01-01T00:00:00.000Z',
 			},
 		] as any,

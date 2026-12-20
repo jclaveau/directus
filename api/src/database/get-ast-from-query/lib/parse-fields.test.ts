@@ -529,7 +529,7 @@ const schemaIdentities = new SchemaBuilder()
 	.collection('directus_users', (c) => {
 		c.field('id').id();
 		c.field('first_name').string();
-		c.field('primary_email').string();
+		c.field('contact_email').string();
 		c.field('primary_identifier').string();
 		c.field('emails').o2m('directus_user_emails', 'user');
 		c.field('identities').o2m('directus_user_identities', 'user');
@@ -538,7 +538,7 @@ const schemaIdentities = new SchemaBuilder()
 		c.field('id').id();
 		c.field('user').integer();
 		c.field('address').string();
-		c.field('primary').boolean();
+		c.field('contact').boolean();
 		c.field('date_created').dateTime();
 	})
 	.collection('directus_user_identities', (c) => {
@@ -555,11 +555,11 @@ const schemaIdentities = new SchemaBuilder()
 	})
 	.build();
 
-test('primary_email reads the email rows it is computed from', async () => {
+test('contact_email reads the email rows it is computed from', async () => {
 	const result = await parseFields(
 		{
 			accountability,
-			fields: ['first_name', 'primary_email'],
+			fields: ['first_name', 'contact_email'],
 			parentCollection: 'directus_users',
 			query: {},
 		},
@@ -576,8 +576,8 @@ test('primary_email reads the email rows it is computed from', async () => {
 		},
 		{
 			alias: false,
-			fieldKey: 'primary_email',
-			name: 'primary_email',
+			fieldKey: 'contact_email',
+			name: 'contact_email',
 			type: 'field',
 			whenCase: [],
 		},
@@ -600,8 +600,8 @@ test('primary_email reads the email rows it is computed from', async () => {
 				},
 				{
 					alias: false,
-					fieldKey: 'primary',
-					name: 'primary',
+					fieldKey: 'contact',
+					name: 'contact',
 					type: 'field',
 					whenCase: [],
 				},
@@ -613,7 +613,7 @@ test('primary_email reads the email rows it is computed from', async () => {
 					whenCase: [],
 				},
 			],
-			fieldKey: '__primary_email_rows',
+			fieldKey: '__contact_email_rows',
 			name: 'directus_user_emails',
 			parentKey: 'id',
 			query: { sort: ['id'], limit: -1 },
@@ -629,11 +629,11 @@ test('primary_email reads the email rows it is computed from', async () => {
 	]);
 });
 
-test('primary_email and an aliased primary_identifier share a read', async () => {
+test('contact_email and an aliased primary_identifier share a read', async () => {
 	const result = await parseFields(
 		{
 			accountability,
-			fields: ['primary_email', 'shown_as'],
+			fields: ['contact_email', 'shown_as'],
 			parentCollection: 'directus_users',
 			query: { alias: { shown_as: 'primary_identifier' } },
 		},
@@ -643,8 +643,8 @@ test('primary_email and an aliased primary_identifier share a read', async () =>
 	expect(result).toEqual([
 		{
 			alias: false,
-			fieldKey: 'primary_email',
-			name: 'primary_email',
+			fieldKey: 'contact_email',
+			name: 'contact_email',
 			type: 'field',
 			whenCase: [],
 		},
@@ -674,8 +674,8 @@ test('primary_email and an aliased primary_identifier share a read', async () =>
 				},
 				{
 					alias: false,
-					fieldKey: 'primary',
-					name: 'primary',
+					fieldKey: 'contact',
+					name: 'contact',
 					type: 'field',
 					whenCase: [],
 				},
@@ -687,7 +687,7 @@ test('primary_email and an aliased primary_identifier share a read', async () =>
 					whenCase: [],
 				},
 			],
-			fieldKey: '__primary_email_rows',
+			fieldKey: '__contact_email_rows',
 			name: 'directus_user_emails',
 			parentKey: 'id',
 			query: { sort: ['id'], limit: -1 },
@@ -748,21 +748,21 @@ test('primary_email and an aliased primary_identifier share a read', async () =>
 	]);
 });
 
-test('primary_email reads only the email columns allowed', async () => {
+test('contact_email reads only the email columns allowed', async () => {
 	vi.mocked(fetchPolicies).mockResolvedValue(['reader-policy']);
 
 	fetchAllowedFieldsMock.mockImplementation(async ({ collection }) => {
 		if (collection === 'directus_users') {
-			return ['id', 'emails', 'primary_email'];
+			return ['id', 'emails', 'contact_email'];
 		}
 
-		return ['address', 'primary', 'date_created'];
+		return ['address', 'contact', 'date_created'];
 	});
 
 	const result = await parseFields(
 		{
 			accountability: { admin: false } as Accountability,
-			fields: ['primary_email'],
+			fields: ['contact_email'],
 			parentCollection: 'directus_users',
 			query: {},
 		},
@@ -774,8 +774,8 @@ test('primary_email reads only the email columns allowed', async () => {
 	expect(result).toEqual([
 		{
 			alias: false,
-			fieldKey: 'primary_email',
-			name: 'primary_email',
+			fieldKey: 'contact_email',
+			name: 'contact_email',
 			type: 'field',
 			whenCase: [],
 		},
@@ -791,8 +791,8 @@ test('primary_email reads only the email columns allowed', async () => {
 				},
 				{
 					alias: false,
-					fieldKey: 'primary',
-					name: 'primary',
+					fieldKey: 'contact',
+					name: 'contact',
 					type: 'field',
 					whenCase: [],
 				},
@@ -804,7 +804,7 @@ test('primary_email reads only the email columns allowed', async () => {
 					whenCase: [],
 				},
 			],
-			fieldKey: '__primary_email_rows',
+			fieldKey: '__contact_email_rows',
 			name: 'directus_user_emails',
 			parentKey: 'id',
 			query: { sort: ['address'], limit: -1 },
@@ -832,18 +832,18 @@ test(oneLine`
 				'id',
 				'emails',
 				'identities',
-				'primary_email',
+				'contact_email',
 				'primary_identifier',
 			];
 		}
 
-		return ['id', 'kind', 'address', 'primary', 'date_created'];
+		return ['id', 'kind', 'address', 'contact', 'date_created'];
 	});
 
 	await expect(parseFields(
 		{
 			accountability: { admin: false } as Accountability,
-			fields: ['primary_email', 'primary_identifier'],
+			fields: ['contact_email', 'primary_identifier'],
 			parentCollection: 'directus_users',
 			query: {},
 		},
@@ -863,7 +863,7 @@ test(oneLine`
 
 	fetchAllowedFieldsMock.mockImplementation(async ({ collection }) => {
 		if (collection === 'directus_users') {
-			return ['id', 'primary_email', 'primary_identifier'];
+			return ['id', 'contact_email', 'primary_identifier'];
 		}
 
 		return ['*'];
@@ -872,20 +872,20 @@ test(oneLine`
 	await expect(parseFields(
 		{
 			accountability: { admin: false } as Accountability,
-			fields: ['primary_identifier', 'primary_email'],
+			fields: ['primary_identifier', 'contact_email'],
 			parentCollection: 'directus_users',
 			query: {},
 		},
 		{ knex: db, schema: schemaIdentities },
 	)).rejects.toThrow(new ForbiddenError({
 		reason: 'You don\'t have permission to access fields "primary_identifier",'
-			+ ' "primary_email" in collection "directus_users" or they do not'
+			+ ' "contact_email" in collection "directus_users" or they do not'
 			+ ' exist. Queried in root.',
 	}));
 });
 
 test(oneLine`
-	primary_email is refused when the
+	contact_email is refused when the
 	emails' order is unreadable (110 B)
 `, async () => {
 	vi.mocked(fetchPolicies).mockResolvedValue(['reader-policy']);
@@ -895,19 +895,19 @@ test(oneLine`
 			return ['*'];
 		}
 
-		return ['id', 'address', 'primary'];
+		return ['id', 'address', 'contact'];
 	});
 
 	await expect(parseFields(
 		{
 			accountability: { admin: false } as Accountability,
-			fields: ['primary_email'],
+			fields: ['contact_email'],
 			parentCollection: 'directus_users',
 			query: {},
 		},
 		{ knex: db, schema: schemaIdentities },
 	)).rejects.toThrow(new ForbiddenError({
-		reason: 'You don\'t have permission to access field "primary_email"'
+		reason: 'You don\'t have permission to access field "contact_email"'
 			+ ' in collection "directus_users" or it does not exist. Queried in'
 			+ ' root.',
 	}));
@@ -919,7 +919,7 @@ test('a refused computed field names the path it was asked in (110 B)', async ()
 
 	fetchAllowedFieldsMock.mockImplementation(async ({ collection }) => {
 		if (collection === 'directus_users') {
-			return ['id', 'primary_email'];
+			return ['id', 'contact_email'];
 		}
 
 		return ['*'];
@@ -928,13 +928,13 @@ test('a refused computed field names the path it was asked in (110 B)', async ()
 	await expect(parseFields(
 		{
 			accountability: { admin: false } as Accountability,
-			fields: ['id', 'recipient.primary_email'],
+			fields: ['id', 'recipient.contact_email'],
 			parentCollection: 'notices',
 			query: {},
 		},
 		{ knex: db, schema: schemaIdentities },
 	)).rejects.toThrow(new ForbiddenError({
-		reason: 'You don\'t have permission to access field "primary_email"'
+		reason: 'You don\'t have permission to access field "contact_email"'
 			+ ' in collection "directus_users" or it does not exist. Queried in'
 			+ ' "recipient".',
 	}));

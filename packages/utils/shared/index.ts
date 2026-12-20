@@ -7,7 +7,7 @@ export { compress, decompress } from './compress.js';
 export * from './deep-map.js';
 export * from './defaults.js';
 export * from './find-first-identity.js';
-export * from './find-primary-email.js';
+export * from './find-contact-email.js';
 export * from './find-primary-identifier.js';
 export * from './functions.js';
 export * from './generate-joi.js';

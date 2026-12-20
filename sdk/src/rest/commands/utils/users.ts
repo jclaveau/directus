@@ -263,7 +263,7 @@ export const takeBackUnverifiedEmail = <Schema>(
 };
 
 /**
- * Updates one of the authenticated user's addresses: only `primary` is
+ * Updates one of the authenticated user's addresses: only `contact` is
  * patchable, the api refuses every other key.
  *
  * @param email The primary key of the address.
@@ -274,7 +274,7 @@ export const takeBackUnverifiedEmail = <Schema>(
  */
 export const updateMyEmail = <Schema>(
 	email: DirectusUserEmail<Schema>['id'],
-	item: Pick<Partial<DirectusUserEmail<Schema>>, 'primary'>,
+	item: Pick<Partial<DirectusUserEmail<Schema>>, 'contact'>,
 ): RestCommand<void, Schema> => {
 	return () => {
 		throwIfEmpty(email, 'Email cannot be empty');
@@ -289,7 +289,7 @@ export const updateMyEmail = <Schema>(
 
 /**
  * Removes one of the authenticated user's addresses. The api refuses to
- * remove the primary one and the last one.
+ * remove the contact one and the last one.
  *
  * @param email The primary key of the address.
  *

@@ -14,7 +14,7 @@ import { listAccountProviders, signAddressProof } from './address-tokens.js';
 import {
 	recordClaimAndCreateHeldAddressError,
 	createHeldAddressError,
-	flagProvedAddressPrimary,
+	flagProvedAddressContact,
 	joinProofIdentity,
 	mailLinkedIdentity,
 	releaseAddress,
@@ -351,7 +351,7 @@ test(oneLine`
 	});
 });
 
-test('releaseAddress hands the primary to the next address', async () => {
+test('releaseAddress hands the contact to the next address', async () => {
 	knexTracker.on.select('directus_user_emails').response({ id: 'email-2' });
 	knexTracker.on.select('directus_users').response({ language: null });
 
@@ -361,7 +361,7 @@ test('releaseAddress hands the primary to the next address', async () => {
 			id: 'email-1',
 			user: 'bob',
 			address: 'ann@example.com',
-			primary: true,
+			contact: true,
 		} as any,
 	);
 
@@ -386,7 +386,7 @@ test('releaseAddress hands the primary to the next address', async () => {
 	expect(knexTracker.history.select[0]!.bindings).toStrictEqual(['bob', 1]);
 
 	expect(mockedDeps.updateEmail.mock.calls).toStrictEqual([
-		['email-2', { primary: true }, { bypassEmitAction: undefined }],
+		['email-2', { contact: true }, { bypassEmitAction: undefined }],
 	]);
 
 	expect(vi.mocked(NotificationsService).mock.calls).toStrictEqual([
@@ -411,7 +411,7 @@ test('releaseAddress tells the account in its own language (238.1 A)', async () 
 			id: 'email-1',
 			user: 'bob',
 			address: 'ann@example.com',
-			primary: true,
+			contact: true,
 		} as any,
 	);
 
@@ -434,7 +434,7 @@ test('releaseAddress deletes the identities of the address (301 A)', async () =>
 			id: 'email-1',
 			user: 'bob',
 			address: 'ann@example.com',
-			primary: false,
+			contact: false,
 		} as any,
 	);
 
@@ -459,7 +459,7 @@ test('releaseAddress leaves an account without address (175 A)', async () => {
 			id: 'email-1',
 			user: 'bob',
 			address: 'ann@example.com',
-			primary: true,
+			contact: true,
 		} as any,
 	);
 
@@ -467,7 +467,7 @@ test('releaseAddress leaves an account without address (175 A)', async () => {
 	expect(mockedDeps.createNotification).toHaveBeenCalledTimes(1);
 });
 
-test('releaseAddress keeps the primary of a secondary address', async () => {
+test('releaseAddress keeps the contact of a secondary address', async () => {
 	knexTracker.on.select('directus_users').response({ language: null });
 
 	await releaseAddress(
@@ -476,7 +476,7 @@ test('releaseAddress keeps the primary of a secondary address', async () => {
 			id: 'email-1',
 			user: 'bob',
 			address: 'ann@example.com',
-			primary: false,
+			contact: false,
 		} as any,
 	);
 
@@ -518,7 +518,7 @@ test('joinProofIdentity points a known identity at its address', async () => {
 });
 
 test(oneLine`
-	joinProofIdentity hands the primary of the address a known identity leaves
+	joinProofIdentity hands the contact of the address a known identity leaves
 	to the one it proves (239.1 A)
 `, async () => {
 	vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
@@ -527,7 +527,7 @@ test(oneLine`
 		email: 'email-left',
 	} as any);
 
-	knexTracker.on.select('directus_user_emails').response({ primary: true });
+	knexTracker.on.select('directus_user_emails').response({ contact: true });
 
 	await joinProofIdentity(
 		{ knex: mockedKnex, schema: 'schema' } as any,
@@ -537,7 +537,7 @@ test(oneLine`
 	);
 
 	expect(knexTracker.history.select).toMatchObject([{
-		sql: 'select "primary" from "directus_user_emails" where "id" = $1 limit $2',
+		sql: 'select "contact" from "directus_user_emails" where "id" = $1 limit $2',
 		bindings: ['email-left', 1],
 	}]);
 
@@ -546,12 +546,12 @@ test(oneLine`
 	]);
 
 	expect(mockedDeps.updateEmail.mock.calls).toStrictEqual([
-		['email-1', { primary: true }, { bypassEmitAction: undefined }],
+		['email-1', { contact: true }, { bypassEmitAction: undefined }],
 	]);
 });
 
 test(oneLine`
-	joinProofIdentity keeps the primary off the address a known identity
+	joinProofIdentity keeps the contact off the address a known identity
 	leaves (239.1 A)
 `, async () => {
 	vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce({
@@ -560,7 +560,7 @@ test(oneLine`
 		email: 'email-left',
 	} as any);
 
-	knexTracker.on.select('directus_user_emails').response({ primary: false });
+	knexTracker.on.select('directus_user_emails').response({ contact: false });
 
 	await joinProofIdentity(
 		{ knex: mockedKnex, schema: 'schema' } as any,
@@ -809,7 +809,7 @@ test('mailLinkedIdentity logs a mail that fails', async () => {
 });
 
 test(oneLine`
-	flagProvedAddressPrimary hands the primary to the oldest proved address
+	flagProvedAddressContact hands the contact to the oldest proved address
 	(238.1 A)
 `, async () => {
 	knexTracker.on.select('exists').response({
@@ -820,13 +820,13 @@ test(oneLine`
 	knexTracker.on.select('directus_user_emails').response({
 		user: 'ann',
 		address: 'ann@work.test',
-		primary: true,
+		contact: true,
 	});
 
 	knexTracker.on.select('directus_user_identities').response(undefined);
 	knexTracker.on.select('directus_users').response({ language: null });
 
-	await flagProvedAddressPrimary(
+	await flagProvedAddressContact(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		{
 			identityIds: ['sso-1'],
@@ -838,7 +838,7 @@ test(oneLine`
 
 	expect(knexTracker.history.select).toMatchObject([
 		{
-			sql: 'select "user", "address", "primary" from "directus_user_emails"'
+			sql: 'select "user", "address", "contact" from "directus_user_emails"'
 				+ ' where "id" = $1 limit $2',
 		},
 		{
@@ -862,7 +862,7 @@ test(oneLine`
 	]);
 
 	expect(mockedDeps.updateEmail.mock.calls).toStrictEqual([
-		['email-2', { primary: true }, { bypassEmitAction: undefined }],
+		['email-2', { contact: true }, { bypassEmitAction: undefined }],
 	]);
 
 	expect(vi.mocked(NotificationsService).mock.calls).toStrictEqual([
@@ -878,20 +878,20 @@ test(oneLine`
 });
 
 test(oneLine`
-	flagProvedAddressPrimary keeps the primary no proved address can take
+	flagProvedAddressContact keeps the contact no proved address can take
 `, async () => {
 	knexTracker.on.select('exists').response(undefined);
 
 	knexTracker.on.select('directus_user_emails').response({
 		user: 'ann',
 		address: 'ann@work.test',
-		primary: true,
+		contact: true,
 	});
 
 	knexTracker.on.select('directus_user_identities').response(undefined);
 	knexTracker.on.select('directus_users').response({ language: null });
 
-	await flagProvedAddressPrimary(
+	await flagProvedAddressContact(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		{
 			identityIds: ['sso-1'],
@@ -913,7 +913,7 @@ test(oneLine`
 });
 
 test(oneLine`
-	flagProvedAddressPrimary tells an account saving no language in its
+	flagProvedAddressContact tells an account saving no language in its
 	request's
 `, async () => {
 	knexTracker.on.select('exists').response({
@@ -924,7 +924,7 @@ test(oneLine`
 	knexTracker.on.select('directus_user_emails').response({
 		user: 'ann',
 		address: 'ann@work.test',
-		primary: true,
+		contact: true,
 	});
 
 	knexTracker.on.select('directus_user_identities').response(undefined);
@@ -936,7 +936,7 @@ test(oneLine`
 			scopedCachePurged: { purged: [], queuedPurges: [] },
 		},
 		() => {
-			return flagProvedAddressPrimary(
+			return flagProvedAddressContact(
 				{ knex: mockedKnex, schema: 'schema' } as any,
 				{
 					identityIds: ['sso-1'],
@@ -957,7 +957,7 @@ test(oneLine`
 });
 
 test(oneLine`
-	flagProvedAddressPrimary tells the account in its saved language over
+	flagProvedAddressContact tells the account in its saved language over
 	the request's
 `, async () => {
 	knexTracker.on.select('exists').response(undefined);
@@ -965,7 +965,7 @@ test(oneLine`
 	knexTracker.on.select('directus_user_emails').response({
 		user: 'ann',
 		address: 'ann@work.test',
-		primary: true,
+		contact: true,
 	});
 
 	knexTracker.on.select('directus_user_identities').response(undefined);
@@ -977,7 +977,7 @@ test(oneLine`
 			scopedCachePurged: { purged: [], queuedPurges: [] },
 		},
 		() => {
-			return flagProvedAddressPrimary(
+			return flagProvedAddressContact(
 				{ knex: mockedKnex, schema: 'schema' } as any,
 				{
 					identityIds: ['sso-1'],
@@ -999,17 +999,17 @@ test(oneLine`
 });
 
 test(oneLine`
-	flagProvedAddressPrimary leaves a primary another login proves
+	flagProvedAddressContact leaves a contact another login proves
 `, async () => {
 	knexTracker.on.select('directus_user_emails').response({
 		user: 'ann',
 		address: 'ann@work.test',
-		primary: true,
+		contact: true,
 	});
 
 	knexTracker.on.select('directus_user_identities').response({ id: 'sso-2' });
 
-	await flagProvedAddressPrimary(
+	await flagProvedAddressContact(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		{
 			identityIds: ['sso-1'],
@@ -1024,15 +1024,15 @@ test(oneLine`
 });
 
 test(oneLine`
-	flagProvedAddressPrimary leaves an address the account did not flag
+	flagProvedAddressContact leaves an address the account did not flag
 `, async () => {
 	knexTracker.on.select('directus_user_emails').response({
 		user: 'ann',
 		address: 'ann@work.test',
-		primary: false,
+		contact: false,
 	});
 
-	await flagProvedAddressPrimary(
+	await flagProvedAddressContact(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		{
 			identityIds: ['sso-1'],
@@ -1047,7 +1047,7 @@ test(oneLine`
 });
 
 test(oneLine`
-	flagProvedAddressPrimary tells the account an administrator removed the
+	flagProvedAddressContact tells the account an administrator removed the
 	login
 `, async () => {
 	knexTracker.on.select('exists').response({
@@ -1058,13 +1058,13 @@ test(oneLine`
 	knexTracker.on.select('directus_user_emails').response({
 		user: 'ann',
 		address: 'ann@work.test',
-		primary: true,
+		contact: true,
 	});
 
 	knexTracker.on.select('directus_user_identities').response(undefined);
 	knexTracker.on.select('directus_users').response({ language: null });
 
-	await flagProvedAddressPrimary(
+	await flagProvedAddressContact(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		{
 			identityIds: ['sso-1'],
@@ -1083,7 +1083,7 @@ test(oneLine`
 });
 
 test(oneLine`
-	flagProvedAddressPrimary names an administrator in the saved language
+	flagProvedAddressContact names an administrator in the saved language
 `, async () => {
 	knexTracker.on.select('exists').response({
 		id: 'email-2',
@@ -1093,13 +1093,13 @@ test(oneLine`
 	knexTracker.on.select('directus_user_emails').response({
 		user: 'ann',
 		address: 'ann@work.test',
-		primary: true,
+		contact: true,
 	});
 
 	knexTracker.on.select('directus_user_identities').response(undefined);
 	knexTracker.on.select('directus_users').response({ language: 'fr-FR' });
 
-	await flagProvedAddressPrimary(
+	await flagProvedAddressContact(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		{
 			identityIds: ['sso-1'],
@@ -1119,7 +1119,7 @@ test(oneLine`
 });
 
 test(oneLine`
-	flagProvedAddressPrimary tells a removed mail-link proof as a verification
+	flagProvedAddressContact tells a removed mail-link proof as a verification
 	(242 A)
 `, async () => {
 	knexTracker.on.select('exists').response({
@@ -1130,13 +1130,13 @@ test(oneLine`
 	knexTracker.on.select('directus_user_emails').response({
 		user: 'ann',
 		address: 'ann@work.test',
-		primary: true,
+		contact: true,
 	});
 
 	knexTracker.on.select('directus_user_identities').response(undefined);
 	knexTracker.on.select('directus_users').response({ language: null });
 
-	await flagProvedAddressPrimary(
+	await flagProvedAddressContact(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		{
 			identityIds: ['link-1'],
@@ -1155,7 +1155,7 @@ test(oneLine`
 });
 
 test(oneLine`
-	flagProvedAddressPrimary tells a removed verification in the saved
+	flagProvedAddressContact tells a removed verification in the saved
 	language (242 A)
 `, async () => {
 	knexTracker.on.select('exists').response({
@@ -1166,13 +1166,13 @@ test(oneLine`
 	knexTracker.on.select('directus_user_emails').response({
 		user: 'ann',
 		address: 'ann@work.test',
-		primary: true,
+		contact: true,
 	});
 
 	knexTracker.on.select('directus_user_identities').response(undefined);
 	knexTracker.on.select('directus_users').response({ language: 'fr-FR' });
 
-	await flagProvedAddressPrimary(
+	await flagProvedAddressContact(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		{
 			identityIds: ['link-1'],

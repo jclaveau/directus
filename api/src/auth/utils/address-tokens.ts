@@ -149,7 +149,7 @@ export type OtherLogin = {
 };
 
 /**
- * 327 B: what opens an account besides its primary address and its password:
+ * 327 B: what opens an account besides its contact address and its password:
  * `[{ address: 'old@x.io' }, { provider: 'Google', address: 'vic@x.io' }]`.
  * Readable in the browser: no identity value.
  */
@@ -157,9 +157,9 @@ export async function listOtherLogins(
 	knex: Knex,
 	userId: string,
 ): Promise<OtherLogin[]> {
-	const addressRows: { id: string; address: string; primary: boolean }[] =
+	const addressRows: { id: string; address: string; contact: boolean }[] =
 		await knex
-			.select('id', 'address', 'primary')
+			.select('id', 'address', 'contact')
 			.from(EMAILS_COLLECTION)
 			.where('user', userId)
 			.orderBy('address');
@@ -196,7 +196,7 @@ export async function listOtherLogins(
 
 	return [
 		...addressRows
-			.filter(({ primary }) => !primary)
+			.filter(({ contact }) => !contact)
 			.map(({ address }) => ({ address })),
 		...ssoLogins,
 	];

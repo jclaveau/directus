@@ -16,8 +16,8 @@ Feature: A mailed link proves its address by a mail-link identity
     it removes the address is refused, and writes nothing (304 A).
   - `/auth-events` keeps who added an address to an account, and from which ip,
     after the address is gone (302 B).
-  - Removing the last login that proves the primary address flags the oldest
-    other proved address primary, if any, and a notification tells the
+  - Removing the last login that proves the contact address flags the oldest
+    other proved address contact, if any, and a notification tells the
     account: in its saved `language`, else its request's, else en, naming
     who removed it, the account or an administrator (238.1 A).
   - `!jwt` signs its claims with the instance's secret, as Directus signs the
@@ -34,7 +34,7 @@ Feature: A mailed link proves its address by a mail-link identity
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id            | user  | address               | primary |
+      | id            | user  | address               | contact |
       | <own-address> | <own> | own-<run>@example.com | true    |
     Then these requests get these responses:
       | request                              | response                            |
@@ -144,7 +144,7 @@ Feature: A mailed link proves its address by a mail-link identity
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id           | user   | address                 | primary |
+      | id           | user   | address                 | contact |
       | <user-email> | <user> | reset-<run>@example.com | true    |
     Then these requests get these responses:
       | request                            | response                    |
@@ -197,7 +197,7 @@ Feature: A mailed link proves its address by a mail-link identity
       | id     |
       | <user> |
     And the rows of directus_user_emails:
-      | id      | user   | address                 | primary |
+      | id      | user   | address                 | contact |
       | <stamp> | <user> | stamp-<run>@example.com | true    |
       | <dated> | <user> | dated-<run>@example.com | false   |
     Then these requests get these responses:
@@ -238,12 +238,12 @@ Feature: A mailed link proves its address by a mail-link identity
       |         date_created:              |                                     |
       |           _lt: 2026-01-02          |                                     |
 
-  Scenario: an admin proves every address of an account, the primary not the oldest
+  Scenario: an admin proves every address of an account, the contact not the oldest
     Given the rows of directus_users:
       | id     |
       | <user> |
     And the rows of directus_user_emails:
-      | id       | user   | address                  | primary | date_created |
+      | id       | user   | address                  | contact | date_created |
       | <old>    | <user> | old-<run>@example.com    | false   | 2026-01-01   |
       | <picked> | <user> | picked-<run>@example.com | true    | 2026-01-02   |
     Then these requests get these responses:
@@ -253,15 +253,15 @@ Feature: A mailed link proves its address by a mail-link identity
       | query:                             |   data:                              |
       |   fields:                          |     emails:                          |
       |     - emails.address               |       - address: a-<run>@example.com |
-      |     - emails.primary               |         primary: false               |
+      |     - emails.contact               |         contact: false               |
       |   deep:                            |       - address: b-<run>@example.com |
-      |     emails:                        |         primary: true                |
+      |     emails:                        |         contact: true                |
       |       _sort: address               |                                      |
       | payload:                           |                                      |
       |   emails:                          |                                      |
       |     - address: a-<run>@example.com |                                      |
       |     - address: b-<run>@example.com |                                      |
-      |       primary: true                |                                      |
+      |       contact: true                |                                      |
       | method: PATCH                      | code: 200                            |+
       | path: /users/<user>                |                                      |
       | payload:                           |                                      |
@@ -275,10 +275,10 @@ Feature: A mailed link proves its address by a mail-link identity
       | path: /users/<user>                | body:                                |
       | query:                             |   data:                              |
       |   fields:                          |     emails:                          |
-      |     - emails.primary               |       - primary: false               |
+      |     - emails.contact               |       - contact: false               |
       |     - emails.identities.value      |         identities:                  |
       |   deep:                            |           - value: <old>             |
-      |     emails:                        |       - primary: true                |
+      |     emails:                        |       - contact: true                |
       |       _sort: address               |         identities:                  |
       |                                    |           - value: <picked>          |
 
@@ -288,7 +288,7 @@ Feature: A mailed link proves its address by a mail-link identity
       | <own>   |
       | <other> |
     And the rows of directus_user_emails:
-      | id              | user    | address                 | primary |
+      | id              | user    | address                 | contact |
       | <own-address>   | <own>   | own-<run>@example.com   | true    |
       | <other-address> | <other> | other-<run>@example.com | true    |
     Then these requests get these responses:
@@ -344,13 +344,13 @@ Feature: A mailed link proves its address by a mail-link identity
       |     "password": null,              |                                          |
       |     "token": null,                 |                                          |
       |     "tfa_secret": null,            |                                          |
-      |     "primary_email":               |                                          |
+      |     "contact_email":               |                                          |
       |     "ada-<run>@example.com",       |                                          |
       |     "emails": [{                   |                                          |
       |     "id": "<work>",                |                                          |
       |     "address":                     |                                          |
       |     "ada-<run>@example.com",       |                                          |
-      |     "primary": true,               |                                          |
+      |     "contact": true,               |                                          |
       |     "date_created":                |                                          |
       |     "2024-03-01T10:00:00.000Z",    |                                          |
       |     "identities": [{               |                                          |
@@ -380,13 +380,13 @@ Feature: A mailed link proves its address by a mail-link identity
       |   export: json                     |     password: null                       |
       |   filter:                          |     token: null                          |
       |     id:                            |     tfa_secret: null                     |
-      |       _eq: <ada>                   |     primary_email: ada-<run>@example.com |
+      |       _eq: <ada>                   |     contact_email: ada-<run>@example.com |
       |   fields:                          |     emails:                              |
       |     - first_name                   |       - id: <work>                       |
       |     - password                     |         address: ada-<run>@example.com   |
-      |     - token                        |         primary: true                    |
+      |     - token                        |         contact: true                    |
       |     - tfa_secret                   |         date_created:                    |
-      |     - primary_email                |           "2024-03-01T10:00:00.000Z"     |
+      |     - contact_email                |           "2024-03-01T10:00:00.000Z"     |
       |     - emails.*                     |         identities:                      |
       |     - emails.identities.*          |           - id: <proof>                  |
       |     - identities                   |             kind: mail-link              |
@@ -417,13 +417,13 @@ Feature: A mailed link proves its address by a mail-link identity
       |     "password": null,              |                                          |
       |     "token": null,                 |                                          |
       |     "tfa_secret": null,            |                                          |
-      |     "primary_email":               |                                          |
+      |     "contact_email":               |                                          |
       |     "ada-<run>@example.com",       |                                          |
       |     "emails": [{                   |                                          |
       |     "id": "<work>",                |                                          |
       |     "address":                     |                                          |
       |     "ada-<run>@example.com",       |                                          |
-      |     "primary": true,               |                                          |
+      |     "contact": true,               |                                          |
       |     "date_created":                |                                          |
       |     "2024-03-01T10:00:00.000Z",    |                                          |
       |     "identities": [{               |                                          |
@@ -453,13 +453,13 @@ Feature: A mailed link proves its address by a mail-link identity
       |   export: json                     |     password: null                       |
       |   filter:                          |     token: null                          |
       |     id:                            |     tfa_secret: null                     |
-      |       _eq: <ada>                   |     primary_email: ada-<run>@example.com |
+      |       _eq: <ada>                   |     contact_email: ada-<run>@example.com |
       |   fields:                          |     emails:                              |
       |     - first_name                   |       - id: <work>                       |
       |     - password                     |         address: ada-<run>@example.com   |
-      |     - token                        |         primary: true                    |
+      |     - token                        |         contact: true                    |
       |     - tfa_secret                   |         date_created:                    |
-      |     - primary_email                |           "2024-03-01T10:00:00.000Z"     |
+      |     - contact_email                |           "2024-03-01T10:00:00.000Z"     |
       |     - emails.*                     |         identities:                      |
       |     - emails.identities.*          |           - id: <proof>                  |
       |     - identities                   |             kind: mail-link              |
@@ -507,7 +507,7 @@ Feature: A mailed link proves its address by a mail-link identity
       |   emails:                                  |                          |
       |     - id: <work>                           |                          |
       |       address: ada-<run>@example.com       |                          |
-      |       primary: true                        |                          |
+      |       contact: true                        |                          |
       |       date_created: "2024-03-01T10:00:00Z" |                          |
       |       identities:                          |                          |
       |         - id: <proof>                      |                          |
@@ -528,7 +528,7 @@ Feature: A mailed link proves its address by a mail-link identity
       |   emails:                                  |                          |
       |     - id: <work>                           |                          |
       |       address: ada-<run>@example.com       |                          |
-      |       primary: true                        |                          |
+      |       contact: true                        |                          |
       |       date_created: "2024-03-01T10:00:00Z" |                          |
       |       identities:                          |                          |
       |         - id: <proof>                      |                          |
@@ -558,7 +558,7 @@ Feature: A mailed link proves its address by a mail-link identity
       | <own>   |
       | <other> |
     And the rows of directus_user_emails:
-      | id              | user    | address                 | primary |
+      | id              | user    | address                 | contact |
       | <own-address>   | <own>   | own-<run>@example.com   | true    |
       | <other-address> | <other> | other-<run>@example.com | true    |
     And the rows of directus_user_identities:
@@ -635,7 +635,7 @@ Feature: A mailed link proves its address by a mail-link identity
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id            | user  | address                 | primary |
+      | id            | user  | address                 | contact |
       | <own-address> | <own> | own-<run>@example.com   | true    |
       | <old-address> | <own> | other-<run>@example.com | false   |
     And the rows of directus_user_identities:
@@ -679,7 +679,7 @@ Feature: A mailed link proves its address by a mail-link identity
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id      | user  | address                | primary |
+      | id      | user  | address                | contact |
       | <work>  | <own> | work-<run>@example.com | true    |
       | <gmail> | <own> | own-<run>@gmail.com    | false   |
     And the rows of directus_user_identities:
@@ -723,7 +723,7 @@ Feature: A mailed link proves its address by a mail-link identity
       | id    |
       | <own> |
     And the rows of directus_user_emails:
-      | id      | user  | address                | primary |
+      | id      | user  | address                | contact |
       | <work>  | <own> | work-<run>@example.com | true    |
       | <gmail> | <own> | own-<run>@gmail.com    | false   |
     And the rows of directus_user_identities:
@@ -757,7 +757,7 @@ Feature: A mailed link proves its address by a mail-link identity
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id     | user  | address                | primary |
+      | id     | user  | address                | contact |
       | <work> | <own> | work-<run>@example.com | true    |
     Then these requests get these responses:
       | request                            | response                             |
@@ -789,7 +789,7 @@ Feature: A mailed link proves its address by a mail-link identity
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id           | user  | address                | primary | date_created |
+      | id           | user  | address                | contact | date_created |
       | <mailed>     | <own> | mail-<run>@example.com | true    | 2026-01-01   |
       | <sso-proven> | <own> | sso-<run>@example.com  | false   | 2026-01-02   |
     And the rows of directus_user_identities:
@@ -804,14 +804,14 @@ Feature: A mailed link proves its address by a mail-link identity
       |   emails:                               |                                |
       |     update:                             |                                |
       |       - id: <sso-proven>                |                                |
-      |         primary: true                   |                                |
+      |         contact: true                   |                                |
       | method: PATCH                           | code: 200                      |+
       | path: /users/<own>                      |                                |
       | payload:                                |                                |
       |   emails:                               |                                |
       |     update:                             |                                |
       |       - id: <mailed>                    |                                |
-      |         primary: true                   |                                |
+      |         contact: true                   |                                |
       | method: POST                            | code: 200                      |+
       | path: /auth/login/email                 |                                |
       | payload:                                |                                |
@@ -833,14 +833,14 @@ Feature: A mailed link proves its address by a mail-link identity
       |   emails:                               |     - message: >-              |
       |     update:                             |         Invalid payload. The   |
       |       - id: <sso-proven>                |         address "<sso-proven>" |
-      |         primary: true                   |         is not verified.       |
+      |         contact: true                   |         is not verified.       |
 
-  Scenario: removing the last login proving the primary flags a proved one (238.1 A)
+  Scenario: removing the last login proving the contact flags a proved one (238.1 A)
     Given the rows of directus_users:
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id     | user  | address                | primary | date_created |
+      | id     | user  | address                | contact | date_created |
       | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
       | <home> | <own> | home-<run>@example.com | false   | 2026-01-02   |
     And the rows of directus_user_identities:
@@ -869,11 +869,11 @@ Feature: A mailed link proves its address by a mail-link identity
       | query:                           |   data:                                      |
       |   fields:                        |     emails:                                  |
       |     - emails.address             |       - address: >-                          |
-      |     - emails.primary             |           work-<run>@example.com             |
-      |   deep:                          |         primary: false                       |
+      |     - emails.contact             |           work-<run>@example.com             |
+      |   deep:                          |         contact: false                       |
       |     emails:                      |       - address: >-                          |
       |       _sort: date_created        |           home-<run>@example.com             |
-      |                                  |         primary: true                        |
+      |                                  |         contact: true                        |
       | method: GET                      | code: 200                                    |+
       | path: /notifications             | body:                                        |
       | query:                           |   data:                                      |
@@ -892,7 +892,7 @@ Feature: A mailed link proves its address by a mail-link identity
       | id    |
       | <own> |
     And the rows of directus_user_emails:
-      | id     | user  | address                | primary | date_created |
+      | id     | user  | address                | contact | date_created |
       | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
       | <home> | <own> | home-<run>@example.com | false   | 2026-01-02   |
     And the rows of directus_user_identities:
@@ -912,11 +912,11 @@ Feature: A mailed link proves its address by a mail-link identity
       | query:                    |   data:                                      |
       |   fields:                 |     emails:                                  |
       |     - emails.address      |       - address: >-                          |
-      |     - emails.primary      |           work-<run>@example.com             |
-      |   deep:                   |         primary: false                       |
+      |     - emails.contact      |           work-<run>@example.com             |
+      |   deep:                   |         contact: false                       |
       |     emails:               |       - address: >-                          |
       |       _sort: date_created |           home-<run>@example.com             |
-      |                           |         primary: true                        |
+      |                           |         contact: true                        |
       | method: GET               | code: 200                                    |+
       | path: /notifications      | body:                                        |
       | query:                    |   data:                                      |
@@ -935,7 +935,7 @@ Feature: A mailed link proves its address by a mail-link identity
       | id    |
       | <own> |
     And the rows of directus_user_emails:
-      | id     | user  | address                | primary | date_created |
+      | id     | user  | address                | contact | date_created |
       | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
       | <home> | <own> | home-<run>@example.com | false   | 2026-01-02   |
     And the rows of directus_user_identities:
@@ -968,7 +968,7 @@ Feature: A mailed link proves its address by a mail-link identity
       | id    |
       | <own> |
     And the rows of directus_user_emails:
-      | id      | user  | address                 | primary | date_created |
+      | id      | user  | address                 | contact | date_created |
       | <work>  | <own> | work-<run>@example.com  | true    | 2026-01-01   |
       | <home>  | <own> | home-<run>@example.com  | false   | 2026-01-02   |
       | <third> | <own> | third-<run>@example.com | false   | 2026-01-03   |
@@ -991,14 +991,14 @@ Feature: A mailed link proves its address by a mail-link identity
       | query:                    |   data:                                      |
       |   fields:                 |     emails:                                  |
       |     - emails.address      |       - address: >-                          |
-      |     - emails.primary      |           work-<run>@example.com             |
-      |   deep:                   |         primary: false                       |
+      |     - emails.contact      |           work-<run>@example.com             |
+      |   deep:                   |         contact: false                       |
       |     emails:               |       - address: >-                          |
       |       _sort: date_created |           home-<run>@example.com             |
-      |                           |         primary: false                       |
+      |                           |         contact: false                       |
       |                           |       - address: >-                          |
       |                           |           third-<run>@example.com            |
-      |                           |         primary: true                        |
+      |                           |         contact: true                        |
       | method: GET               | code: 200                                    |+
       | path: /notifications      | body:                                        |
       | query:                    |   data:                                      |
@@ -1012,12 +1012,12 @@ Feature: A mailed link proves its address by a mail-link identity
       |                           |         email now becomes                    |
       |                           |         third-<run>@example.com.             |
 
-  Scenario: with no other proved address the primary stays, told in the saved language
+  Scenario: with no other proved address the contact stays, told in the saved language
     Given the rows of directus_users:
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id     | user  | address                | primary | date_created |
+      | id     | user  | address                | contact | date_created |
       | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
       | <home> | <own> | home-<run>@example.com | false   | 2026-01-02   |
     And the rows of directus_user_identities:
@@ -1051,11 +1051,11 @@ Feature: A mailed link proves its address by a mail-link identity
       | query:                           |   data:                                     |
       |   fields:                        |     emails:                                 |
       |     - emails.address             |       - address: >-                         |
-      |     - emails.primary             |           work-<run>@example.com            |
-      |   deep:                          |         primary: true                       |
+      |     - emails.contact             |           work-<run>@example.com            |
+      |   deep:                          |         contact: true                       |
       |     emails:                      |       - address: >-                         |
       |       _sort: date_created        |           home-<run>@example.com            |
-      |                                  |         primary: false                      |
+      |                                  |         contact: false                      |
       | method: GET                      | code: 200                                   |+
       | path: /notifications             | body:                                       |
       | query:                           |   data:                                     |
@@ -1075,7 +1075,7 @@ Feature: A mailed link proves its address by a mail-link identity
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id     | user  | address                | primary | date_created |
+      | id     | user  | address                | contact | date_created |
       | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
       | <home> | <own> | home-<run>@example.com | false   | 2026-01-02   |
     And the rows of directus_user_identities:
@@ -1106,11 +1106,11 @@ Feature: A mailed link proves its address by a mail-link identity
       | query:                           |   data:                                    |
       |   fields:                        |     emails:                                |
       |     - emails.address             |       - address: >-                        |
-      |     - emails.primary             |           work-<run>@example.com           |
-      |   deep:                          |         primary: false                     |
+      |     - emails.contact             |           work-<run>@example.com           |
+      |   deep:                          |         contact: false                     |
       |     emails:                      |       - address: >-                        |
       |       _sort: date_created        |           home-<run>@example.com           |
-      |                                  |         primary: true                      |
+      |                                  |         contact: true                      |
       | method: GET                      | code: 200                                  |+
       | path: /notifications             | body:                                      |
       | query:                           |   data:                                    |

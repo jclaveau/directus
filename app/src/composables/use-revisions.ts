@@ -103,7 +103,7 @@ export function useRevisions(
 						'activity.timestamp',
 						'activity.user.id',
 						'activity.user.emails.address',
-						'activity.user.emails.primary',
+						'activity.user.emails.contact',
 						'activity.user.emails.date_created',
 						'activity.user.emails.id',
 						'activity.user.identities.kind',

@@ -167,7 +167,7 @@ const schema = new SchemaBuilder()
 
 		c.field('user').uuid();
 		c.field('address').string();
-		c.field('primary').boolean();
+		c.field('contact').boolean();
 		c.field('date_created').timestamp();
 	})
 	.collection('directus_auth_events', (c) => {
@@ -251,7 +251,7 @@ describe('Integration Tests', () => {
 
 				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
 					[{
-						emails: [{ address: 'test@example.com', primary: true }],
+						emails: [{ address: 'test@example.com', contact: true }],
 						password: 'testpassword',
 					}],
 					{ userIntegrityCheckFlags: UserIntegrityCheckFlag.UserLimits },
@@ -269,7 +269,7 @@ describe('Integration Tests', () => {
 
 				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
 					[{
-						emails: [{ address: 'ann@example.com', primary: true }],
+						emails: [{ address: 'ann@example.com', contact: true }],
 					}],
 					{ userIntegrityCheckFlags: UserIntegrityCheckFlag.UserLimits },
 				);
@@ -288,7 +288,7 @@ describe('Integration Tests', () => {
 				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
 					[{
 						emails: {
-							create: [{ address: 'ada@example.com', primary: true }],
+							create: [{ address: 'ada@example.com', contact: true }],
 						},
 						password: 'testpassword',
 					}],
@@ -367,15 +367,15 @@ describe('Integration Tests', () => {
 				}));
 			});
 
-			it('flags a single address primary, whatever it sends (102 B)', async () => {
+			it('flags a single address contact, whatever it sends (102 B)', async () => {
 				await service.createMany([{
-					emails: [{ address: 'ada@example.com', primary: false }],
+					emails: [{ address: 'ada@example.com', contact: false }],
 					identities: [{ kind: 'github', value: 'octocat' }],
 				}]);
 
 				expect(ItemsService.prototype.createMany).toHaveBeenCalledWith(
 					[{
-						emails: [{ address: 'ada@example.com', primary: true }],
+						emails: [{ address: 'ada@example.com', contact: true }],
 						identities: [{ kind: 'github', value: 'octocat' }],
 					}],
 					{ userIntegrityCheckFlags: UserIntegrityCheckFlag.UserLimits },
@@ -405,45 +405,45 @@ describe('Integration Tests', () => {
 				);
 			});
 
-			it('refuses several addresses none flagged primary (102 B)', async () => {
+			it('refuses several addresses none flagged contact (102 B)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
 					emails: [
 						{ address: 'ada@example.com' },
-						{ address: 'ada@example.org', primary: false },
+						{ address: 'ada@example.org', contact: false },
 					],
 				}], opts);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
 					reason: 'An account with several addresses flags one of them'
-						+ ' "primary"',
+						+ ' "contact"',
 				}));
 			});
 
-			it('refuses several addresses flagged primary (102 B)', async () => {
+			it('refuses several addresses flagged contact (102 B)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
 					emails: {
 						create: [
-							{ address: 'ada@example.com', primary: true },
-							{ address: 'ada@example.org', primary: true },
+							{ address: 'ada@example.com', contact: true },
+							{ address: 'ada@example.org', contact: true },
 						],
 					},
 				}], opts);
 
 				expect(opts.preMutationError).toStrictEqual(new InvalidPayloadError({
-					reason: 'An account flags only one of its addresses "primary"',
+					reason: 'An account flags only one of its addresses "contact"',
 				}));
 			});
 
-			it('passes several addresses one flagged primary (102 B)', async () => {
+			it('passes several addresses one flagged contact (102 B)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
 					emails: [
-						{ address: 'ada@example.com', primary: true },
+						{ address: 'ada@example.com', contact: true },
 						{ address: 'ada@example.org' },
 					],
 				}], opts);
@@ -451,19 +451,19 @@ describe('Integration Tests', () => {
 				expect(opts.preMutationError).toBe(undefined);
 			});
 
-			it('refuses a created address\'s string primary (point 18 A)', async () => {
+			it('refuses a created address\'s string contact (point 18 A)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.createMany([{
-					emails: [{ address: 'ada@example.com', primary: 'false' }],
+					emails: [{ address: 'ada@example.com', contact: 'false' }],
 				}], opts);
 
 				expect(opts.preMutationError).toStrictEqual(
-					new InvalidPayloadError({ reason: '"primary" must be a boolean' }),
+					new InvalidPayloadError({ reason: '"contact" must be a boolean' }),
 				);
 			});
 
-			it.each(['primary_email', 'primary_identifier'])(
+			it.each(['contact_email', 'primary_identifier'])(
 				'refuses writing the computed %s',
 				async (computedField) => {
 					const opts: MutationOptions = {};
@@ -499,7 +499,7 @@ describe('Integration Tests', () => {
 			it.each([
 				[['email-id-4']],
 				[[{ id: 'email-id-4', address: 'ada@example.com' }]],
-				[{ update: [{ id: 'email-id-4', primary: true }] }],
+				[{ update: [{ id: 'email-id-4', contact: true }] }],
 			])('refuses a nested address named by id, as %j (point 28 A)', async (
 				nestedEmails,
 			) => {
@@ -882,16 +882,16 @@ describe('Integration Tests', () => {
 				]]));
 			});
 
-			it('passes a nested address update of its primary flag', async () => {
+			it('passes a nested address update of its contact flag', async () => {
 				tracker.on.select('"directus_user_emails"').response([
-					{ id: 'email-id-2', user: 'user-id-51', primary: false },
+					{ id: 'email-id-2', user: 'user-id-51', contact: false },
 				]);
 
 				const opts: MutationOptions = {};
 
 				await service.updateMany(
 					['user-id-51'],
-					{ emails: [{ id: 'email-id-2', primary: true }] },
+					{ emails: [{ id: 'email-id-2', contact: true }] },
 					opts,
 				);
 
@@ -915,29 +915,29 @@ describe('Integration Tests', () => {
 				expect(opts.preMutationErrorsByKey).toBe(undefined);
 			});
 
-			it('refuses a nested update\'s string primary (point 18 A)', async () => {
+			it('refuses a nested update\'s string contact (point 18 A)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.updateMany(
 					['user-id-54'],
-					{ emails: [{ id: 'email-id-3', primary: 'false' }] },
+					{ emails: [{ id: 'email-id-3', contact: 'false' }] },
 					opts,
 				);
 
 				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
 					'user-id-54',
-					new InvalidPayloadError({ reason: '"primary" must be a boolean' }),
+					new InvalidPayloadError({ reason: '"contact" must be a boolean' }),
 				]]));
 			});
 
-			it('leaves a nested create\'s primary to its service (16 A)', async () => {
+			it('leaves a nested create\'s contact to its service (16 A)', async () => {
 				const opts: MutationOptions = {};
 
 				await service.updateMany(
 					['user-id-54'],
 					{
 						emails: {
-							create: [{ address: 'ada@example.com', primary: 'false' }],
+							create: [{ address: 'ada@example.com', contact: 'false' }],
 						},
 					},
 					opts,
@@ -948,13 +948,13 @@ describe('Integration Tests', () => {
 
 			it.each([
 				[['email-id-5']],
-				[[{ id: 'email-id-5', primary: true }]],
-				[{ update: [{ id: 'email-id-5', primary: true }] }],
+				[[{ id: 'email-id-5', contact: true }]],
+				[{ update: [{ id: 'email-id-5', contact: true }] }],
 			])('refuses naming an address of another user, as %j (point 28 A)', async (
 				nestedEmails,
 			) => {
 				tracker.on.select('"directus_user_emails"').response([
-					{ id: 'email-id-5', user: 'user-id-56', primary: true },
+					{ id: 'email-id-5', user: 'user-id-56', contact: true },
 				]);
 
 				const opts: MutationOptions = {};
@@ -978,7 +978,7 @@ describe('Integration Tests', () => {
 					{
 						id: '9b2e6c1a-3f4d-4e5a-8b6c-7d8e9f0a1b2c',
 						user: '4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11',
-						primary: true,
+						contact: true,
 					},
 				]);
 
@@ -990,7 +990,7 @@ describe('Integration Tests', () => {
 						emails: {
 							update: [{
 								id: '9B2E6C1A-3F4D-4E5A-8B6C-7D8E9F0A1B2C',
-								primary: true,
+								contact: true,
 							}],
 						},
 					},
@@ -1027,32 +1027,32 @@ describe('Integration Tests', () => {
 				]]));
 			});
 
-			it('refuses unflagging the account\'s primary address (101 A)', async () => {
+			it('refuses unflagging the account\'s contact address (101 A)', async () => {
 				tracker.on.select('"directus_user_emails"').response([
-					{ id: 'email-id-7', user: 'user-id-59', primary: true },
+					{ id: 'email-id-7', user: 'user-id-59', contact: true },
 				]);
 
 				const opts: MutationOptions = {};
 
 				await service.updateMany(
 					['user-id-59'],
-					{ emails: { update: [{ id: 'email-id-7', primary: false }] } },
+					{ emails: { update: [{ id: 'email-id-7', contact: false }] } },
 					opts,
 				);
 
 				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
 					'user-id-59',
 					new InvalidPayloadError({
-						reason: 'The address "email-id-7" is the account\'s primary'
-							+ ' address: flag another one primary instead',
+						reason: 'The address "email-id-7" is the account\'s contact'
+							+ ' address: flag another one contact instead',
 					}),
 				]]));
 			});
 
-			it('unflags the primary address another one replaces (102 B)', async () => {
+			it('unflags the contact address another one replaces (102 B)', async () => {
 				tracker.on.select('"directus_user_emails"').response([
-					{ id: 'email-id-7', user: 'user-id-59', primary: true },
-					{ id: 'email-id-8', user: 'user-id-59', primary: false },
+					{ id: 'email-id-7', user: 'user-id-59', contact: true },
+					{ id: 'email-id-8', user: 'user-id-59', contact: false },
 				]);
 
 				const opts: MutationOptions = {};
@@ -1062,8 +1062,8 @@ describe('Integration Tests', () => {
 					{
 						emails: {
 							update: [
-								{ id: 'email-id-7', primary: false },
-								{ id: 'email-id-8', primary: true },
+								{ id: 'email-id-7', contact: false },
+								{ id: 'email-id-8', contact: true },
 							],
 						},
 					},
@@ -1073,12 +1073,12 @@ describe('Integration Tests', () => {
 				expect(opts.preMutationErrorsByKey).toBe(undefined);
 			});
 
-			it('refuses unflagging the primary named upper-cased (101 A)', async () => {
+			it('refuses unflagging the contact named upper-cased (101 A)', async () => {
 				tracker.on.select('"directus_user_emails"').response([
 					{
 						id: '9b2e6c1a-3f4d-4e5a-8b6c-7d8e9f0a1b2c',
 						user: 'user-id-59',
-						primary: true,
+						contact: true,
 					},
 				]);
 
@@ -1090,7 +1090,7 @@ describe('Integration Tests', () => {
 						emails: {
 							update: [{
 								id: '9B2E6C1A-3F4D-4E5A-8B6C-7D8E9F0A1B2C',
-								primary: false,
+								contact: false,
 							}],
 						},
 					},
@@ -1101,12 +1101,12 @@ describe('Integration Tests', () => {
 					'user-id-59',
 					new InvalidPayloadError({
 						reason: 'The address "9b2e6c1a-3f4d-4e5a-8b6c-7d8e9f0a1b2c" is the'
-							+ ' account\'s primary address: flag another one primary instead',
+							+ ' account\'s contact address: flag another one contact instead',
 					}),
 				]]));
 			});
 
-			it('refuses two nested addresses flagged primary (102 B)', async () => {
+			it('refuses two nested addresses flagged contact (102 B)', async () => {
 				const opts: MutationOptions = {};
 
 				await new UsersService({
@@ -1117,8 +1117,8 @@ describe('Integration Tests', () => {
 					['user-id-65'],
 					{
 						emails: {
-							create: [{ address: 'ada@example.com', primary: true }],
-							update: [{ id: 'email-id-8', primary: true }],
+							create: [{ address: 'ada@example.com', contact: true }],
+							update: [{ id: 'email-id-8', contact: true }],
 						},
 					},
 					opts,
@@ -1127,12 +1127,12 @@ describe('Integration Tests', () => {
 				expect(opts.preMutationErrorsByKey).toStrictEqual(new Map([[
 					'user-id-65',
 					new InvalidPayloadError({
-						reason: 'An account flags only one of its addresses "primary"',
+						reason: 'An account flags only one of its addresses "contact"',
 					}),
 				]]));
 			});
 
-			it.each(['primary_email', 'primary_identifier'])(
+			it.each(['contact_email', 'primary_identifier'])(
 				'refuses updating the computed %s',
 				async (computedField) => {
 					const opts: MutationOptions = {};
@@ -1156,7 +1156,7 @@ describe('Integration Tests', () => {
 
 			it('refuses naming one address for several users (point 28 A)', async () => {
 				tracker.on.select('"directus_user_emails"').response([
-					{ id: 'email-id-6', user: 'user-id-57', primary: true },
+					{ id: 'email-id-6', user: 'user-id-57', contact: true },
 				]);
 
 				const opts: MutationOptions = {};
@@ -1377,16 +1377,16 @@ describe('Integration Tests', () => {
 					expect(opts.preMutationErrorsByKey).toBe(undefined);
 				});
 
-				it('leaves the primary flag unchecked', async () => {
+				it('leaves the contact flag unchecked', async () => {
 					tracker.on.select('"directus_user_emails"').response([
-						{ id: 'email-id-7', user: 'user-ada', primary: false },
+						{ id: 'email-id-7', user: 'user-ada', contact: false },
 					]);
 
 					const opts: MutationOptions = {};
 
 					await ownService.updateMany(
 						['user-ada'],
-						{ emails: { update: [{ id: 'email-id-7', primary: true }] } },
+						{ emails: { update: [{ id: 'email-id-7', contact: true }] } },
 						opts,
 					);
 
@@ -1750,7 +1750,7 @@ describe('Integration Tests', () => {
 
 				expect(superCreateOneSpy.mock.lastCall![0]).toEqual(
 					expect.objectContaining({
-						emails: [{ address: 'user@example.com', primary: true }],
+						emails: [{ address: 'user@example.com', contact: true }],
 						status: 'invited',
 						role: 'invite-role',
 					}),
@@ -1917,7 +1917,7 @@ describe('Integration Tests', () => {
 					{
 						role: 'invite-role',
 						status: 'invited',
-						emails: [{ address: 'ann@example.com', primary: true }],
+						emails: [{ address: 'ann@example.com', contact: true }],
 					},
 					{},
 				);
@@ -2069,7 +2069,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: false,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				tracker.on.select('"directus_user_identities"').response([]);
@@ -2119,7 +2119,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: true,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				await expect(service.resetPassword('reset-token', 'new-password'))
@@ -2170,7 +2170,7 @@ describe('Integration Tests', () => {
 						status: 'active',
 						password: null,
 						emailVerified: true,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				tracker.on.select('directus_users')
@@ -2213,7 +2213,7 @@ describe('Integration Tests', () => {
 			])('mails in $mailLanguage given $acceptLanguage, $savedLanguage', async (
 				{ acceptLanguage, savedLanguage, subject, mailLanguage },
 			) => {
-				tracker.on.select('select "id", "address", "primary"').response([]);
+				tracker.on.select('select "id", "address", "contact"').response([]);
 				tracker.on.select('select "kind", "email"').response([]);
 
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
@@ -2224,7 +2224,7 @@ describe('Integration Tests', () => {
 						language: savedLanguage,
 						email: 'user@example.com',
 						emailVerified: true,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				vi.spyOn(jwt, 'sign').mockReturnValueOnce('reset-token' as any);
@@ -2271,7 +2271,7 @@ describe('Integration Tests', () => {
 					rmSync(customTemplatesPath, { recursive: true });
 				});
 
-				tracker.on.select('select "id", "address", "primary"').response([]);
+				tracker.on.select('select "id", "address", "contact"').response([]);
 				tracker.on.select('select "kind", "email"').response([]);
 
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
@@ -2282,7 +2282,7 @@ describe('Integration Tests', () => {
 						language: 'fr-FR',
 						email: 'user@example.com',
 						emailVerified: true,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				vi.spyOn(jwt, 'sign').mockReturnValueOnce('reset-token' as any);
@@ -2336,7 +2336,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: false,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				tracker.on.select('"directus_user_identities"').response([]);
@@ -2376,7 +2376,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: true,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				await expect(service.requestPasswordReset('ada@example.com', null))
@@ -2386,7 +2386,7 @@ describe('Integration Tests', () => {
 			});
 
 			it('mails an account without a password (point 16 A)', async () => {
-				tracker.on.select('select "id", "address", "primary"').response([]);
+				tracker.on.select('select "id", "address", "contact"').response([]);
 				tracker.on.select('select "kind", "email"').response([]);
 
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
@@ -2396,7 +2396,7 @@ describe('Integration Tests', () => {
 						password: null,
 						email: 'user@example.com',
 						emailVerified: true,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				const signToken = vi.spyOn(jwt, 'sign')
@@ -2555,7 +2555,7 @@ describe('Integration Tests', () => {
 				expect(superCreateOneSpy.mock.calls).toStrictEqual([[{
 					emails: [{
 						address: 'ada@example.com',
-						primary: true,
+						contact: true,
 					}],
 					password: 'new-password',
 					role: null,
@@ -3388,7 +3388,7 @@ describe('Integration Tests', () => {
 					{
 						emails: [{
 							address: 'ada@example.com',
-							primary: true,
+							contact: true,
 						}],
 						password: 'new-password',
 						role: 'role-id-1',
@@ -3483,7 +3483,7 @@ describe('Integration Tests', () => {
 			});
 
 			it('mails a reset link to an allowed url and logs a failure', async () => {
-				tracker.on.select('select "id", "address", "primary"').response([]);
+				tracker.on.select('select "id", "address", "contact"').response([]);
 				tracker.on.select('select "kind", "email"').response([]);
 
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
@@ -3492,7 +3492,7 @@ describe('Integration Tests', () => {
 						status: 'active',
 						email: 'ada@example.com',
 						emailVerified: true,
-						emailPrimary: true,
+						emailContact: true,
 						password: 'hashed',
 					});
 
@@ -3536,7 +3536,7 @@ describe('Integration Tests', () => {
 				mails a reset link to
 				USER_RESET_PASSWORD_URL when no url is given
 			`, async () => {
-				tracker.on.select('select "id", "address", "primary"').response([]);
+				tracker.on.select('select "id", "address", "contact"').response([]);
 				tracker.on.select('select "kind", "email"').response([]);
 
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
@@ -3545,7 +3545,7 @@ describe('Integration Tests', () => {
 						status: 'active',
 						email: 'ada@example.com',
 						emailVerified: true,
-						emailPrimary: true,
+						emailContact: true,
 						password: 'hashed',
 					});
 
@@ -3573,7 +3573,7 @@ describe('Integration Tests', () => {
 				takes USER_RESET_PASSWORD_URL off the allow
 				list as a reset url
 			`, async () => {
-				tracker.on.select('select "id", "address", "primary"').response([]);
+				tracker.on.select('select "id", "address", "contact"').response([]);
 				tracker.on.select('select "kind", "email"').response([]);
 
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
@@ -3582,7 +3582,7 @@ describe('Integration Tests', () => {
 						status: 'active',
 						email: 'ada@example.com',
 						emailVerified: true,
-						emailPrimary: true,
+						emailContact: true,
 						password: 'hashed',
 					});
 
@@ -3698,7 +3698,7 @@ describe('Integration Tests', () => {
 						status: 'active',
 						password: 'hashed',
 						emailVerified: true,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				tracker.on.select('directus_users')
@@ -3731,7 +3731,7 @@ describe('Integration Tests', () => {
 						status: 'active',
 						password: 'hashed',
 						emailVerified: true,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				tracker.on.select('directus_users')
@@ -3768,8 +3768,8 @@ describe('Integration Tests', () => {
 				{
 					title: 'its other addresses, then its SSO identities',
 					addressRows: [
-						{ id: 'email-old', address: 'old@example.com', primary: false },
-						{ id: 'email-vic', address: 'vic@example.com', primary: true },
+						{ id: 'email-old', address: 'old@example.com', contact: false },
+						{ id: 'email-vic', address: 'vic@example.com', contact: true },
 					],
 					identityRows: [
 						{ kind: 'google', email: 'email-vic' },
@@ -3787,7 +3787,7 @@ describe('Integration Tests', () => {
 				{
 					title: 'nothing without any',
 					addressRows: [
-						{ id: 'email-vic', address: 'vic@example.com', primary: true },
+						{ id: 'email-vic', address: 'vic@example.com', contact: true },
 					],
 					identityRows: [],
 					otherLogins: {},
@@ -3800,10 +3800,10 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'vic@example.com',
 						emailVerified: true,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
-				tracker.on.select('select "id", "address", "primary"')
+				tracker.on.select('select "id", "address", "contact"')
 					.response(addressRows);
 
 				tracker.on.select('select "kind", "email"').response(identityRows);
@@ -3825,7 +3825,7 @@ describe('Integration Tests', () => {
 				]]);
 			});
 
-			it('lists nothing for an unverified primary address', async () => {
+			it('lists nothing for an unverified contact address', async () => {
 				vi.spyOn(SettingsService.prototype, 'readSingleton')
 					.mockResolvedValueOnce(withMeta(
 						{ public_registration: false },
@@ -3839,11 +3839,11 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'vic@example.com',
 						emailVerified: false,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
-				tracker.on.select('select "id", "address", "primary"').response([
-					{ id: 'email-old', address: 'old@example.com', primary: false },
+				tracker.on.select('select "id", "address", "contact"').response([
+					{ id: 'email-old', address: 'old@example.com', contact: false },
 				]);
 
 				tracker.on.select('"directus_user_identities"').response([]);
@@ -3867,22 +3867,22 @@ describe('Integration Tests', () => {
 		});
 
 		describe('a reset typed with a secondary address (310 A)', () => {
-			it('mails the primary address only, the typed one verified', async () => {
-				tracker.on.select('select "id", "address", "primary"').response([]);
+			it('mails the contact address only, the typed one verified', async () => {
+				tracker.on.select('select "id", "address", "contact"').response([]);
 				tracker.on.select('select "kind", "email"').response([]);
 
 				tracker.on.select('where LOWER("address") = LOWER(?)').response({
 					id: 'email-evil',
 					user: 'user-vic',
 					address: 'evil@example.com',
-					primary: false,
+					contact: false,
 				});
 
-				tracker.on.select('where "user" = ? and "primary" = ?').response({
+				tracker.on.select('where "user" = ? and "contact" = ?').response({
 					id: 'email-vic',
 					user: 'user-vic',
 					address: 'vic@example.com',
-					primary: true,
+					contact: true,
 				});
 
 				tracker.on.select('select "id", "role"').response({
@@ -3996,16 +3996,16 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'evil@example.com',
 						emailVerified: false,
-						emailPrimary: false,
+						emailContact: false,
 					});
 
-				tracker.on.select('select "id", "address", "primary"').response([]);
+				tracker.on.select('select "id", "address", "contact"').response([]);
 
 				tracker.on.select('"directus_user_emails"').response({
 					id: 'email-vic',
 					user: 'user-vic',
 					address: 'vic@example.com',
-					primary: true,
+					contact: true,
 				});
 
 				tracker.on.select('select "kind"').response([]);
@@ -4064,16 +4064,16 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'evil@example.com',
 						emailVerified: false,
-						emailPrimary: false,
+						emailContact: false,
 					});
 
-				tracker.on.select('select "id", "address", "primary"').response([]);
+				tracker.on.select('select "id", "address", "contact"').response([]);
 
 				tracker.on.select('"directus_user_emails"').response({
 					id: 'email-vic',
 					user: 'user-vic',
 					address: 'vic@example.com',
-					primary: true,
+					contact: true,
 				});
 
 				tracker.on.select('select "kind"').response([]);
@@ -4101,7 +4101,7 @@ describe('Integration Tests', () => {
 				});
 			});
 
-			it('refuses an account whose addresses hold no primary one', async () => {
+			it('refuses an account whose addresses hold no contact one', async () => {
 				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
 					.mockResolvedValueOnce({
 						id: 'user-vic',
@@ -4109,21 +4109,21 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'evil@example.com',
 						emailVerified: true,
-						emailPrimary: false,
+						emailContact: false,
 					});
 
 				tracker.on.select('"directus_user_emails"').response(undefined);
 
 				await expect(service.requestPasswordReset('evil@example.com', null))
 					.rejects.toStrictEqual(new ForbiddenError({
-						reason: 'The account has no primary address',
+						reason: 'The account has no contact address',
 					}));
 
 				expect(MailService.prototype.send).not.toHaveBeenCalled();
 				expect(vi.mocked(stall).mock.calls.length).toBe(1);
 			});
 
-			it('refuses a token whose address is primary no more', async () => {
+			it('refuses a token whose address is contact no more', async () => {
 				vi.mocked(verifyJWT).mockReturnValue({
 					email: 'evil@example.com',
 					scope: 'password-reset',
@@ -4137,7 +4137,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'evil@example.com',
 						emailVerified: true,
-						emailPrimary: false,
+						emailContact: false,
 					});
 
 				await expect(service.resetPassword('reset-token', 'new-password'))
@@ -4167,7 +4167,7 @@ describe('Integration Tests', () => {
 					id: 'email-ada',
 					user: 'user-ada',
 					address: 'ada@example.com',
-					primary: true,
+					contact: true,
 				});
 
 				tracker.on.select('select "id", "role"').response({
@@ -4249,7 +4249,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: false,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				tracker.on.select('"directus_user_identities"').response([]);
@@ -4297,7 +4297,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: false,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				tracker.on.select('"directus_user_identities"')
@@ -4370,7 +4370,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: false,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				tracker.on.select('"directus_user_identities"').response([]);
@@ -4417,7 +4417,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: false,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				tracker.on.select('"directus_user_identities"')
@@ -4481,7 +4481,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: true,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				superUpdateGroupsSpy.mockImplementationOnce(itemsUpdateGroups);
@@ -4512,7 +4512,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: false,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				tracker.on.select('"directus_user_identities"').response([]);
@@ -4560,7 +4560,7 @@ describe('Integration Tests', () => {
 		});
 
 		describe('the other ways in of a reset account (325 A)', () => {
-			it('removes those of an unverified primary address', async () => {
+			it('removes those of an unverified contact address', async () => {
 				vi.mocked(verifyJWT).mockReturnValue({
 					email: 'ada@example.com',
 					scope: 'password-reset',
@@ -4574,7 +4574,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: false,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				tracker.on.select('"directus_user_identities"').response([]);
@@ -4640,7 +4640,7 @@ describe('Integration Tests', () => {
 				});
 			});
 
-			it('keeps those of a verified primary address', async () => {
+			it('keeps those of a verified contact address', async () => {
 				vi.mocked(verifyJWT).mockReturnValue({
 					email: 'ada@example.com',
 					scope: 'password-reset',
@@ -4655,7 +4655,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: true,
-						emailPrimary: true,
+						emailContact: true,
 					});
 
 				const deleteAddresses = vi

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import api from '@/api';
 import { getAssetUrl } from '@/utils/get-asset-url';
-import { toPrimaryEmail } from '@/utils/to-primary-email';
+import { toContactEmail } from '@/utils/to-contact-email';
 import { userName } from '@/utils/user-name';
 import { User } from '@directus/types';
 import { computed, onUnmounted, ref, watch } from 'vue';
@@ -30,7 +30,7 @@ const avatarSrc = computed(() => {
 	return null;
 });
 
-const shownEmail = computed(() => toPrimaryEmail(data.value));
+const shownEmail = computed(() => toContactEmail(data.value));
 
 const active = ref(false);
 
@@ -61,7 +61,7 @@ async function fetchUser() {
 					'role.name',
 					'status',
 					'emails.address',
-					'emails.primary',
+					'emails.contact',
 					'emails.date_created',
 					'emails.id',
 					'identities.kind',

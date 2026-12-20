@@ -21,7 +21,7 @@ vi.mock('@/composables/use-item', () => {
 						{
 							id: 'ada-email',
 							address: 'ada@example.com',
-							primary: true,
+							contact: true,
 							date_created: '2026-01-01T00:00:00.000Z',
 						},
 					],

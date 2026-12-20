@@ -8,14 +8,14 @@ import { UserEmailsService } from './user-emails.js';
 
 vi.mock('../database/index.js', () => ({ default: vi.fn() }));
 
-const { readPrimaryAddress } = vi.hoisted(() => {
-	return { readPrimaryAddress: vi.fn() };
+const { readContactAddress } = vi.hoisted(() => {
+	return { readContactAddress: vi.fn() };
 });
 
 vi.mock('./user-emails.js', () => {
 	return {
 		UserEmailsService: vi.fn(function () {
-			return { readPrimaryAddress };
+			return { readContactAddress };
 		}),
 	};
 });
@@ -35,7 +35,7 @@ describe('generateTFA', () => {
 		tracker.on.select('directus_settings')
 			.response({ project_name: 'Scalabus' });
 
-		readPrimaryAddress.mockResolvedValue('ada@example.com');
+		readContactAddress.mockResolvedValue('ada@example.com');
 		vi.spyOn(authenticator, 'generateSecret').mockReturnValue('SECRET');
 
 		const generated = await new TFAService({ knex: db, schema: {} as any })
@@ -52,12 +52,12 @@ describe('generateTFA', () => {
 			schema: {},
 		});
 
-		expect(readPrimaryAddress).toHaveBeenCalledWith('user-id-1');
+		expect(readContactAddress).toHaveBeenCalledWith('user-id-1');
 	});
 
 	test('refuses an account without email', async () => {
 		tracker.on.select('directus_users').response({ tfa_secret: null });
-		readPrimaryAddress.mockResolvedValue(null);
+		readContactAddress.mockResolvedValue(null);
 
 		await expect(new TFAService({ knex: db, schema: {} as any })
 			.generateTFA('user-id-2'))

@@ -124,7 +124,7 @@ const loadUsers = throttle(async (name: string): Promise<any> => {
 					'first_name',
 					'last_name',
 					'emails.address',
-					'emails.primary',
+					'emails.contact',
 					'emails.date_created',
 					'emails.id',
 					'identities.kind',

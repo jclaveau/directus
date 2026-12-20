@@ -19,7 +19,7 @@ Feature: A user requests a password reset and resets the password
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id        | user   | address                      | primary |
+      | id        | user   | address                      | contact |
       | <address> | <user> | requesting-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id      | user   | kind      | value     | email     |
@@ -57,7 +57,7 @@ Feature: A user requests a password reset and resets the password
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id        | user   | address                  | primary |
+      | id        | user   | address                  | contact |
       | <address> | <user> | mailed-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id      | user   | kind      | value     | email     |
@@ -116,7 +116,7 @@ Feature: A user requests a password reset and resets the password
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id           | user   | address                     | primary |
+      | id           | user   | address                     | contact |
       | <user-email> | <user> | resetting-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id           | user   | kind      | value        | email        |
@@ -182,7 +182,7 @@ Feature: A user requests a password reset and resets the password
       | id     |
       | <user> |
     And the rows of directus_user_emails:
-      | id           | user   | address                      | primary |
+      | id           | user   | address                      | contact |
       | <user-email> | <user> | nopassword-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id           | user   | kind      | value        | email        |
@@ -223,7 +223,7 @@ Feature: A user requests a password reset and resets the password
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id           | user   | address                      | primary |
+      | id           | user   | address                      | contact |
       | <user-email> | <user> | unverified-<run>@example.com | true    |
     Then these requests get these responses:
       | request                                 | response                 |
@@ -251,7 +251,7 @@ Feature: A user requests a password reset and resets the password
       | id     | status     |
       | <user> | unverified |
     And the rows of directus_user_emails:
-      | id           | user   | address                    | primary |
+      | id           | user   | address                    | contact |
       | <user-email> | <user> | squatted-<run>@example.com | true    |
     Then these requests get these responses:
       | request                                 | response                |
@@ -285,12 +285,12 @@ Feature: A user requests a password reset and resets the password
 
   # 325 A: whoever signed up first with an address of someone else may have left
   # a token, a second factor or an address of their own
-  Scenario: a reset of an unverified primary address removes the other ways in
+  Scenario: a reset of an unverified contact address removes the other ways in
     Given the rows of directus_users:
       | id      | token         | tfa_secret       |
       | <squat> | <squat-token> | JBSWY3DPEHPK3PXP |
     And the rows of directus_user_emails:
-      | id     | user    | address                 | primary |
+      | id     | user    | address                 | contact |
       | <main> | <squat> | squat-<run>@example.com | true    |
       | <side> | <squat> | extra-<run>@example.com | false   |
     And the rows of directus_user_identities:
@@ -324,7 +324,7 @@ Feature: A user requests a password reset and resets the password
       |     - tfa_secret                   |     emails:                              |
       |     - emails.address               |     - address: squat-<run>@example.com   |
       |     - emails.identities.kind       |       identities:                        |
-      |   deep[emails][_sort]: -primary    |       - kind: mail-link                  |
+      |   deep[emails][_sort]: -contact    |       - kind: mail-link                  |
       | method: POST                       | code: 200                                |+
       | path: /auth/login/email            |                                          |
       | payload:                           |                                          |
@@ -336,12 +336,12 @@ Feature: A user requests a password reset and resets the password
       |   fields: event,address            |     - event: address_remove              |
       |   filter[from_user][_eq]: <squat>  |       address: extra-<run>@example.com   |
 
-  Scenario: a reset of a verified primary address keeps the other ways in
+  Scenario: a reset of a verified contact address keeps the other ways in
     Given the rows of directus_users:
       | id      | token         | tfa_secret       |
       | <owner> | <owner-token> | JBSWY3DPEHPK3PXP |
     And the rows of directus_user_emails:
-      | id     | user    | address                 | primary |
+      | id     | user    | address                 | contact |
       | <main> | <owner> | owner-<run>@example.com | true    |
       | <side> | <owner> | spare-<run>@example.com | false   |
     And the rows of directus_user_identities:
@@ -376,7 +376,7 @@ Feature: A user requests a password reset and resets the password
       |     - tfa_secret                   |     emails:                            |
       |     - emails.address               |     - address: owner-<run>@example.com |
       |     - emails.identities.kind       |       identities:                      |
-      |   deep[emails][_sort]: -primary    |       - kind: mail-link                |
+      |   deep[emails][_sort]: -contact    |       - kind: mail-link                |
       |                                    |     - address: spare-<run>@example.com |
       |                                    |       identities:                      |
       |                                    |       - kind: mail-link                |
@@ -394,12 +394,12 @@ Feature: A user requests a password reset and resets the password
 
   # 310 A: an address added on the side, or left by who signed up first, never
   # gets the account through its reset
-  Scenario: a reset is mailed to the primary address and opens with it alone
+  Scenario: a reset is mailed to the contact address and opens with it alone
     Given the rows of directus_users:
       | id    | password                                                              |
       | <vic> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id           | user  | address                | primary |
+      | id           | user  | address                | contact |
       | <vic-email>  | <vic> | vic-<run>@example.com  | true    |
       | <evil-email> | <vic> | evil-<run>@example.com | false   |
     And the rows of directus_user_identities:
@@ -461,7 +461,7 @@ Feature: A user requests a password reset and resets the password
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id        | user   | address                   | primary |
+      | id        | user   | address                   | contact |
       | <address> | <user> | graphql-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id      | user   | kind      | value     | email     |

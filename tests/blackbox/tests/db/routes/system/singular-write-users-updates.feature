@@ -321,7 +321,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id            | user  | address               | primary |
+      | id            | user  | address               | contact |
       | <own-address> | <own> | own-<run>@example.com | true    |
     Then these requests get these responses:
       | request                              | response                           |
@@ -366,8 +366,8 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   fields:                            |     emails:                        |
       |     - emails.address                 |       - address: >-                |
       |     - emails.identities.kind         |           own-<run>@example.com    |
-      |     - emails.primary                 |         identities: []             |
-      |                                      |         primary: true              |
+      |     - emails.contact                 |         identities: []             |
+      |                                      |         contact: true              |
       | method: POST                         | code: 401                          |+
       | path: /auth/login/email              | body:                              |
       | payload:                             |   errors:                          |
@@ -382,7 +382,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id            | user  | address               | primary |
+      | id            | user  | address               | contact |
       | <own-address> | <own> | own-<run>@example.com | true    |
     Then these requests get these responses:
       | request                              | response                             |
@@ -475,22 +475,22 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   fields:                            |     emails:                          |
       |     - emails.address                 |       - address: >-                  |
       |     - emails.identities.kind         |           added-<run>@example.com    |
-      |     - emails.primary                 |         identities:                  |
+      |     - emails.contact                 |         identities:                  |
       |   deep:                              |           - kind: mail-link          |
-      |     emails:                          |         primary: false               |
+      |     emails:                          |         contact: false               |
       |       _sort: address                 |       - address: >-                  |
       |                                      |           own-<run>@example.com      |
       |                                      |         identities:                  |
       |                                      |           - kind: mail-link          |
-      |                                      |         primary: true                |
+      |                                      |         contact: true                |
 
-  Scenario: an address is flagged primary, then removed down to the last
+  Scenario: an address is flagged contact, then removed down to the last
     Given the rows of directus_users:
       | id      | password                                                              |
       | <own>   | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
       | <other> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id            | user    | address                 | primary |
+      | id            | user    | address                 | contact |
       | <own-address> | <own>   | own-<run>@example.com   | true    |
       | <added>       | <own>   | added-<run>@example.com | false   |
       | <foreign>     | <other> | other-<run>@example.com | true    |
@@ -512,27 +512,27 @@ Feature: Users are updated by query, by themselves and in their sessions
       | method: PATCH                        | body:                                |
       | path: /users/me/emails/<added>       |   errors:                            |
       | payload:                             |     - message: >-                    |
-      |   primary: true                      |         Invalid user credentials.    |
+      |   contact: true                      |         Invalid user credentials.    |
       | as: <own-session>                    | code: 400                            |+
       | method: PATCH                        | body:                                |
       | path: /users/me/emails/<added>       |   errors:                            |
       | payload:                             |     - message: >-                    |
-      |   primary: 'true'                    |         Invalid payload. "primary"   |
+      |   contact: 'true'                    |         Invalid payload. "contact"   |
       |                                      |         must be a boolean.           |
       | as: <own-session>                    | code: 403                            |+
       | method: PATCH                        | body:                                |
       | path: /users/me/emails/<foreign>     |   errors:                            |
       | payload:                             |     - message: >-                    |
-      |   primary: true                      |         The address "<foreign>"      |
+      |   contact: true                      |         The address "<foreign>"      |
       |                                      |         isn't one of the account's   |
       | as: <own-session>                    | code: 400                            |+
       | method: PATCH                        | body:                                |
       | path: /users/me/emails/<own-address> |   errors:                            |
       | payload:                             |     - message: >-                    |
-      |   primary: false                     |         Invalid payload. The address |
+      |   contact: false                     |         Invalid payload. The address |
       |                                      |         "<own-address>" is the       |
-      |                                      |         account's primary address:   |
-      |                                      |         flag another one primary     |
+      |                                      |         account's contact address:   |
+      |                                      |         flag another one contact     |
       |                                      |         instead.                     |
       | as: <own-session>                    | code: 204                            |+
       | method: PATCH                        |                                      |
@@ -542,15 +542,15 @@ Feature: Users are updated by query, by themselves and in their sessions
       | method: PATCH                        |                                      |
       | path: /users/me/emails/<added>       |                                      |
       | payload:                             |                                      |
-      |   primary: true                      |                                      |
+      |   contact: true                      |                                      |
       | method: GET                          | code: 200                            |+
       | path: /users/<own>                   | body:                                |
       | query:                               |   data:                              |
       |   fields:                            |     emails:                          |
       |     - emails.id                      |       - id: <added>                  |
-      |     - emails.primary                 |         primary: true                |
+      |     - emails.contact                 |         contact: true                |
       |   deep:                              |       - id: <own-address>            |
-      |     emails:                          |         primary: false               |
+      |     emails:                          |         contact: false               |
       |       _sort: address                 |                                      |
       | as: public                           | code: 401                            |+
       | method: DELETE                       | body:                                |
@@ -580,8 +580,8 @@ Feature: Users are updated by query, by themselves and in their sessions
       |                                      |     - message: >-                    |
       |                                      |         Invalid payload. The address |
       |                                      |         "<added>" is the account's   |
-      |                                      |         primary address: flag        |
-      |                                      |         another one primary first.   |
+      |                                      |         contact address: flag        |
+      |                                      |         another one contact first.   |
       | as: <own-session>                    | code: 204                            |+
       | method: DELETE                       |                                      |
       | path: /users/me/emails/<own-address> |                                      |
@@ -609,12 +609,12 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     scope: email-verification        |         Add it again to get a new    |
       |     iat: 1000000000                  |         link.                        |
 
-  Scenario: an address flagged primary in a users PATCH unflags the account's other
+  Scenario: an address flagged contact in a users PATCH unflags the account's other
     Given the rows of directus_users:
       | id    |
       | <own> |
     And the rows of directus_user_emails:
-      | id            | user  | address                 | primary |
+      | id            | user  | address                 | contact |
       | <own-address> | <own> | own-<run>@example.com   | true    |
       | <added>       | <own> | added-<run>@example.com | false   |
     And the rows of directus_user_identities:
@@ -629,18 +629,18 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   emails:             |                           |
       |     update:           |                           |
       |       - id: <added>   |                           |
-      |         primary: true |                           |
+      |         contact: true |                           |
       | method: GET           | code: 200                 |+
       | path: /users/<own>    | body:                     |
       | query:                |   data:                   |
       |   fields:             |     emails:               |
       |     - emails.id       |       - id: <added>       |
-      |     - emails.primary  |         primary: true     |
+      |     - emails.contact  |         contact: true     |
       |   deep:               |       - id: <own-address> |
-      |     emails:           |         primary: false    |
+      |     emails:           |         contact: false    |
       |       _sort: address  |                           |
 
-  Scenario: an account's addresses hold exactly one flagged primary
+  Scenario: an account's addresses hold exactly one flagged contact
     Given the rows of directus_users:
       | id      |
       | <empty> |
@@ -652,27 +652,27 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   emails:                                |     - message: >-                    |
       |     - address: none-<run>@example.com    |         Invalid payload. An account  |
       |     - address: none2-<run>@example.com   |         with several addresses flags |
-      |                                          |         one of them "primary".       |
+      |                                          |         one of them "contact".       |
       | method: POST                             | code: 400                            |+
       | path: /users                             | body:                                |
       | payload:                                 |   errors:                            |
       |   emails:                                |     - message: >-                    |
       |     - address: both-<run>@example.com    |         Invalid payload. An account  |
-      |       primary: true                      |         flags only one of its        |
-      |     - address: both2-<run>@example.com   |         addresses "primary".         |
-      |       primary: true                      |                                      |
+      |       contact: true                      |         flags only one of its        |
+      |     - address: both2-<run>@example.com   |         addresses "contact".         |
+      |       contact: true                      |                                      |
       | method: POST                             | code: 200                            |+
       | path: /users                             |                                      |
       | payload:                                 |                                      |
       |   id: <single>                           |                                      |
       |   emails:                                |                                      |
       |     - address: single-<run>@example.com  |                                      |
-      |       primary: false                     |                                      |
+      |       contact: false                     |                                      |
       | method: GET                              | code: 200                            |+
       | path: /users/<single>                    | body:                                |
       | query:                                   |   data:                              |
-      |   fields: emails.primary                 |     emails:                          |
-      |                                          |       - primary: true                |
+      |   fields: emails.contact                 |     emails:                          |
+      |                                          |       - contact: true                |
       | method: PATCH                            | code: 200                            |+
       | path: /users/<empty>                     |                                      |
       | payload:                                 |                                      |
@@ -682,15 +682,15 @@ Feature: Users are updated by query, by themselves and in their sessions
       | method: GET                              | code: 200                            |+
       | path: /users/<empty>                     | body:                                |
       | query:                                   |   data:                              |
-      |   fields: emails.primary                 |     emails:                          |
-      |                                          |       - primary: true                |
+      |   fields: emails.contact                 |     emails:                          |
+      |                                          |       - contact: true                |
 
-  Scenario: a new address flagged primary beside the account's primary is refused
+  Scenario: a new address flagged contact beside the account's contact is refused
     Given the rows of directus_users:
       | id    |
       | <own> |
     And the rows of directus_user_emails:
-      | id            | user  | address               | primary |
+      | id            | user  | address               | contact |
       | <own-address> | <own> | own-<run>@example.com | true    |
     Then these requests get these responses:
       | request                                   | response                            |
@@ -700,27 +700,27 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   emails:                                 |     - message: >-                   |
       |     create:                               |         Invalid payload. An account |
       |       - address: second-<run>@example.com |         flags only one of its       |
-      |         primary: true                     |         addresses "primary".        |
+      |         contact: true                     |         addresses "contact".        |
       | method: PATCH                             | code: 400                           |+
       | path: /users/<own>                        | body:                               |
       | payload:                                  |   errors:                           |
       |   emails:                                 |     - message: >-                   |
       |     - id: <own-address>                   |         Invalid payload. An account |
       |     - address: listed-<run>@example.com   |         flags only one of its       |
-      |       primary: true                       |         addresses "primary".        |
+      |       contact: true                       |         addresses "contact".        |
       | method: GET                               | code: 200                           |+
       | path: /users/<own>                        | body:                               |
       | query:                                    |   data:                             |
       |   fields:                                 |     emails:                         |
       |     - emails.id                           |       - id: <own-address>           |
-      |     - emails.primary                      |         primary: true               |
+      |     - emails.contact                      |         contact: true               |
 
   Scenario: a users PATCH emptying the addresses is refused by the address rule
     Given the rows of directus_users:
       | id    |
       | <own> |
     And the rows of directus_user_emails:
-      | id            | user  | address               | primary |
+      | id            | user  | address               | contact |
       | <own-address> | <own> | own-<run>@example.com | true    |
     Then these requests get these responses:
       | request                              | response                               |
@@ -737,8 +737,8 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   emails:                            |     - message: >-                      |
       |     - address: new-<run>@example.com |         Invalid payload. The address   |
       |                                      |         "<own-address>" is the         |
-      |                                      |         account's primary address:     |
-      |                                      |         flag another one primary       |
+      |                                      |         account's contact address:     |
+      |                                      |         flag another one contact       |
       |                                      |         first.                         |
       | method: GET                          | code: 200                              |+
       | path: /users/<own>                   | body:                                  |
@@ -792,7 +792,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id            | user  | address               | primary |
+      | id            | user  | address               | contact |
       | <own-address> | <own> | own-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id    | user  | kind | value         |
@@ -934,7 +934,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     create_user_emails_item(data: {      |         flows write an address.    |
       |     user: "<member>",                    |                                    |
       |     address: "gql-<run>@example.com",    |                                    |
-      |     primary: false })                    |                                    |
+      |     contact: false })                    |                                    |
       |     { address } }                        |                                    |
       | as: <member-token>                       | code: 200                          |+
       | method: POST                             | body:                              |
@@ -981,7 +981,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   mode: session                      |           |
       | remember_session: own-session        |           |
     And the rows of directus_user_emails:
-      | id      | user  | address                 | primary |
+      | id      | user  | address                 | contact |
       | <spare> | <own> | spare-<run>@example.com | false   |
     And the rows of directus_user_identities:
       | id            | user  | kind      | value         | email   |
@@ -1004,7 +1004,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     create_user_emails_item(data: {      |                                  |
       |     user: { id: "<own>" },               |                                  |
       |     address: "added-<run>@example.com",  |                                  |
-      |     primary: false })                    |                                  |
+      |     contact: false })                    |                                  |
       |     { address } }                        |                                  |
       | as: <own-session>                        | code: 200                        |+
       | method: POST                             | body:                            |
@@ -1046,7 +1046,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     create_user_emails_item(data: {      |                                  |
       |     user: { id: "<own>" },               |                                  |
       |     address: "added-<run>@example.com",  |                                  |
-      |     primary: false })                    |                                  |
+      |     contact: false })                    |                                  |
       |     { address } }                        |                                  |
       | as: <own-session>                        | code: 200                        |+
       | method: POST                             | body:                            |
@@ -1146,7 +1146,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | id     |
       | <user> |
     And the rows of directus_user_emails:
-      | id      | user   | address                 | primary |
+      | id      | user   | address                 | contact |
       | <first> | <user> | first-<run>@example.com | true    |
     Then these requests get these responses:
       | request                                 | response                              |
@@ -1166,13 +1166,13 @@ Feature: Users are updated by query, by themselves and in their sessions
       |       - address: sign-<run>@example.com |         verifies an address: send its |
       |         user_verified: <user>           |         "mail-link" identity instead. |
 
-  Scenario: an unverified address is flagged primary only as the oldest of none verified
+  Scenario: an unverified address is flagged contact only as the oldest of none verified
     Given the rows of directus_users:
       | id         |
       | <holder>   |
       | <newcomer> |
     And the rows of directus_user_emails:
-      | id     | user       | address                | primary | date_created |
+      | id     | user       | address                | contact | date_created |
       | <kept> | <holder>   | kept-<run>@example.com | true    | 2026-01-01   |
       | <pend> | <holder>   | pend-<run>@example.com | false   | 2026-01-02   |
       | <old>  | <newcomer> | old-<run>@example.com  | false   | 2026-01-01   |
@@ -1188,31 +1188,31 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   emails:               |     - message: >-                    |
       |     update:             |         Invalid payload. The address |
       |       - id: <pend>      |         "<pend>" is not verified.    |
-      |         primary: true   |                                      |
+      |         contact: true   |                                      |
       | method: PATCH           | code: 200                            |+
       | path: /users/<newcomer> |                                      |
       | payload:                |                                      |
       |   emails:               |                                      |
       |     update:             |                                      |
       |       - id: <old>       |                                      |
-      |         primary: true   |                                      |
+      |         contact: true   |                                      |
       | method: PATCH           | code: 400                            |+
       | path: /users/<newcomer> | body:                                |
       | payload:                |   errors:                            |
       |   emails:               |     - message: >-                    |
       |     update:             |         Invalid payload. The address |
       |       - id: <new>       |         "<new>" is not verified.     |
-      |         primary: true   |                                      |
+      |         contact: true   |                                      |
       | method: GET             | code: 200                            |+
       | path: /users/<newcomer> | body:                                |
       | query:                  |   data:                              |
       |   fields:               |     emails:                          |
       |     - emails.address    |       - address: >-                  |
-      |     - emails.primary    |           new-<run>@example.com      |
-      |   deep:                 |         primary: false               |
+      |     - emails.contact    |           new-<run>@example.com      |
+      |   deep:                 |         contact: false               |
       |     emails:             |       - address: >-                  |
       |       _sort: address    |           old-<run>@example.com      |
-      |                         |         primary: true                |
+      |                         |         contact: true                |
 
   Scenario: a static token adds no address of its own, nor mails a link off the allow list
     Given these requests are sent:
@@ -1268,7 +1268,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id            | user  | address               | primary |
+      | id            | user  | address               | contact |
       | <own-address> | <own> | own-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id          | user  | kind      | value         | email         |
@@ -1309,7 +1309,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id            | user  | address               | primary |
+      | id            | user  | address               | contact |
       | <own-address> | <own> | own-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id          | user  | kind      | value         | email         |

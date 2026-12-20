@@ -221,7 +221,7 @@ test('a users search matches their addresses (113 A)', async () => {
 		})
 		.collection('directus_user_emails', (c) => {
 			c.field('id').id();
-			c.field('primary').boolean();
+			c.field('contact').boolean();
 			c.field('address').string();
 		})
 		.build();
@@ -265,7 +265,7 @@ test(oneLine`
 		})
 		.collection('directus_user_emails', (c) => {
 			c.field('id').id();
-			c.field('primary').boolean();
+			c.field('contact').boolean();
 			c.field('address').string();
 		})
 		.build();
@@ -281,7 +281,7 @@ test(oneLine`
 			collection: 'directus_user_emails',
 			action: 'read',
 			fields: ['address'],
-			permissions: { primary: { _eq: true } },
+			permissions: { contact: { _eq: true } },
 		},
 	] as unknown as Permission[], aliasFn);
 
@@ -293,8 +293,8 @@ test(oneLine`
 		as "user" from "directus_user_emails"
 		where "directus_user_emails"."user" is not null
 		and ((LOWER("directus_user_emails"."address") LIKE ?
-		and ("directus_user_emails"."primary" = ?))
-		and ("directus_user_emails"."primary" = ?)))))
+		and ("directus_user_emails"."contact" = ?))
+		and ("directus_user_emails"."contact" = ?)))))
 	`);
 
 	expect(rawQuery.bindings).toEqual([
@@ -320,7 +320,7 @@ test(oneLine`
 		})
 		.collection('directus_user_emails', (c) => {
 			c.field('id').id();
-			c.field('primary').boolean();
+			c.field('contact').boolean();
 			c.field('address').string();
 		})
 		.build();
@@ -335,7 +335,7 @@ test(oneLine`
 		{
 			collection: 'directus_user_emails',
 			action: 'read',
-			fields: ['primary'],
+			fields: ['contact'],
 			permissions: {},
 		},
 	] as unknown as Permission[], aliasFn);
@@ -364,7 +364,7 @@ test(oneLine`
 		})
 		.collection('directus_user_emails', (c) => {
 			c.field('id').id();
-			c.field('primary').boolean();
+			c.field('contact').boolean();
 			c.field('address').string();
 		})
 		.build();

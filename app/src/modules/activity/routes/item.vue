@@ -59,7 +59,7 @@ async function loadActivity() {
 				fields: [
 					'user.id',
 					'user.emails.address',
-					'user.emails.primary',
+					'user.emails.contact',
 					'user.emails.date_created',
 					'user.emails.id',
 					'user.identities.kind',

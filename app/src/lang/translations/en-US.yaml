@@ -896,7 +896,8 @@ reauthentication_password_request: Mail me a link to set it
 register_with: 'Register with {provider}'
 link_identity_with: 'Link {provider}'
 add_email_identity: Add an Email
-set_primary_identity: Make Primary
+set_primary_identity: Make Contact
+contact: Contact
 verify_address: Verify Address
 verify_address_title: 'Verify {address}'
 send_verification_mail: Send a Verification Mail
@@ -1546,7 +1547,7 @@ fields:
   directus_user_emails:
     user: User
     address: Address
-    primary: Primary
+    contact: Contact
     date_created: Date Created
     identities: Proved By
   directus_user_identities:

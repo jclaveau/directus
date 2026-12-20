@@ -12,7 +12,7 @@ properties:
     description: Last name of the user.
     example: User
     type: string
-  primary_email:
+  contact_email:
     description: The address the account is shown by, computed from its `emails`.
     example: admin@example.com
     type: string

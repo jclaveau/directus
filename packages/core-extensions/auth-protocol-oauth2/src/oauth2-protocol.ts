@@ -238,8 +238,8 @@ export function createOAuth2AuthProtocol(
 
 			const { emailsUrl } = this.providerConfig;
 
-			const primaryAddress = emailsUrl
-				? await this.fetchPrimaryAddress(emailsUrl, tokenSet.access_token!)
+			const contactAddress = emailsUrl
+				? await this.fetchContactAddress(emailsUrl, tokenSet.access_token!)
 				: null;
 
 			let mappedRole = this.providerConfig['defaultRoleId'];
@@ -294,7 +294,7 @@ export function createOAuth2AuthProtocol(
 
 			// 182 A: the profile's email says nothing of its verification there
 			const profileEmail = emailsUrl
-				? primaryAddress?.email
+				? contactAddress?.email
 				: claimedEmail;
 
 			// Falls back to the email when the identifier key finds nothing
@@ -327,7 +327,7 @@ export function createOAuth2AuthProtocol(
 				: userInfo[emailVerifiedKey];
 
 			const emailVerifiedClaim = emailsUrl
-				? primaryAddress?.verified
+				? contactAddress?.verified
 				: profileVerifiedClaim;
 
 			const updatePayload: Record<string, unknown> = {
@@ -381,7 +381,7 @@ export function createOAuth2AuthProtocol(
 		 * `/user/emails`. Null when the user shares none, or only GitHub's
 		 * no-reply one, which receives no mail.
 		 */
-		private async fetchPrimaryAddress(
+		private async fetchContactAddress(
 			emailsUrl: string,
 			accessToken: string,
 		): Promise<ProviderAddress | null> {

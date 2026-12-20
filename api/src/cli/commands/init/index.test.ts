@@ -30,7 +30,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-test('init gives the first admin its address, primary and unverified', async () => {
+test('init gives the first admin its address, contact and unverified', async () => {
 	const mockKnex = knex.default({ client: MockClient });
 	const dbTracker = createTracker(mockKnex);
 	dbTracker.on.insert(/.*/).response([]);
@@ -53,15 +53,15 @@ test('init gives the first admin its address, primary and unverified', async () 
 
 	expect(addressInsert.sql).toBe(
 		'insert into "directus_user_emails" '
-		+ '("address", "date_created", "id", "primary", "user") '
+		+ '("address", "contact", "date_created", "id", "user") '
 		+ 'values (?, ?, ?, ?, ?)',
 	);
 
 	expect(addressInsert.bindings).toStrictEqual([
 		'ada@example.com',
+		true,
 		new Date('2026-12-11T10:00:00Z'),
 		expect.any(String),
-		true,
 		expect.any(String),
 	]);
 

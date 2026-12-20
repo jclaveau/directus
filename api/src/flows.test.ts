@@ -1135,7 +1135,7 @@ describe('a log operation of a users create', () => {
 			[{
 				data: {
 					first_name: 'Ada',
-					emails: [{ address: 'ada@x.test', primary: true }],
+					emails: [{ address: 'ada@x.test', contact: true }],
 					identities: [{
 						kind: 'mockoauth',
 						value: 'ada-oauth',
@@ -1151,7 +1151,7 @@ describe('a log operation of a users create', () => {
 			[{
 				payload: {
 					first_name: 'Ada',
-					emails: [{ address: '--redacted--', primary: true }],
+					emails: [{ address: '--redacted--', contact: true }],
 					identities: [{
 						kind: 'mockoauth',
 						value: '--redacted--',

@@ -18,7 +18,7 @@ import {
 	refuseStaleReauthentication,
 } from '../auth/utils/reauthentication.js';
 import {
-	flagProvedAddressPrimary,
+	flagProvedAddressContact,
 	type RemovedAddressProof,
 } from '../auth/utils/proven-addresses.js';
 import { EMAILS_COLLECTION } from '../auth/utils/user-emails.js';
@@ -111,7 +111,7 @@ function groupRemovedProofs(
 		}
 
 		removedProofs.push({
-			// All of them: none proves the address the primary moves to
+			// All of them: none proves the address the contact moves to
 			identityIds: deletedIds,
 			addressId: identityRow.email,
 			kind: identityRow.kind,
@@ -448,7 +448,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			deletedIds,
 			this.removingOwnerId ?? this.accountability?.user ?? null,
 		)) {
-			await flagProvedAddressPrimary(
+			await flagProvedAddressContact(
 				{ knex: trx, schema: this.schema, bypassEmitAction },
 				removedProof,
 			);

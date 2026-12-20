@@ -280,7 +280,7 @@ const schemaUsers = new SchemaBuilder()
 	.collection('directus_users', (c) => {
 		c.field('id').id();
 		c.field('first_name').string();
-		c.field('primary_email').string();
+		c.field('contact_email').string();
 		c.field('primary_identifier').string();
 	})
 	.build();
@@ -305,7 +305,7 @@ test('* on directus_users leaves out the computed fields', async () => {
 test('* on directus_users leaves out the computed fields it may read', async () => {
 	fetchAllowedFieldsMock.mockResolvedValueOnce([
 		'id',
-		'primary_email',
+		'contact_email',
 		'primary_identifier',
 	]);
 

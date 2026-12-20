@@ -23,7 +23,7 @@ test('the app reads its own SSO identities', () => {
 	});
 });
 
-// 103 A: primary_email is computed from the user's emails
+// 103 A: contact_email is computed from the user's emails
 test('the app reads its own emails', () => {
 	expect(appAccessMinimalPermissions).toContainEqual({
 		policy: null,
@@ -37,15 +37,15 @@ test('the app reads its own emails', () => {
 			'id',
 			'user',
 			'address',
-			'primary',
+			'contact',
 			'date_created',
 			'identities',
 		],
 	});
 });
 
-// 103 A: the user reads its own computed primary_email and primary_identifier
-test('the app reads its own primary_email and primary_identifier', () => {
+// 103 A: the user reads its own computed contact_email and primary_identifier
+test('the app reads its own contact_email and primary_identifier', () => {
 	expect(appAccessMinimalPermissions).toContainEqual({
 		policy: null,
 		validation: null,
@@ -61,7 +61,7 @@ test('the app reads its own primary_email and primary_identifier', () => {
 			'last_page',
 			'emails',
 			'identities',
-			'primary_email',
+			'contact_email',
 			'primary_identifier',
 			'password',
 			'location',

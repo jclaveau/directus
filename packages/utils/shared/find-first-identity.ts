@@ -2,7 +2,7 @@ import type { UserEmail, UserIdentity } from '@directus/types';
 
 /**
  * A user's emails or identities in the order the account is shown and mailed
- * by: the one flagged `primary` first, then the oldest, the smaller id first
+ * by: the one flagged `contact` first, then the oldest, the smaller id first
  * on a tie, as the SQL reads order them. Rows read as their keys are skipped:
  * a reader reads its own only.
  */
@@ -14,8 +14,8 @@ export function sortAccountRows<AccountRow extends UserEmail | UserIdentity>(
 	}) as Partial<UserEmail>[];
 
 	return [...readRows].sort((left, right) => {
-		if (Boolean(left.primary) !== Boolean(right.primary)) {
-			return left.primary
+		if (Boolean(left.contact) !== Boolean(right.contact)) {
+			return left.contact
 				? -1
 				: 1;
 		}

@@ -12,7 +12,7 @@ export type DirectusUserEmail<Schema = any> = MergeCoreCollection<
 		id: string; // uuid
 		user: DirectusUser<Schema> | string;
 		address: string;
-		primary: boolean;
+		contact: boolean;
 		date_created: 'datetime';
 		identities: DirectusUserIdentity<Schema>[] | string[];
 	}

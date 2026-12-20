@@ -241,7 +241,7 @@ fields:
     width: full
 
   # 103 A: no column, computed at read time from the emails and identities
-  - field: primary_email
+  - field: contact_email
     special:
       - alias
     readonly: true

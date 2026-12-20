@@ -153,7 +153,7 @@ describe('actions', () => {
 						'*',
 						'role.id',
 						'emails.address',
-						'emails.primary',
+						'emails.contact',
 						'emails.date_created',
 						'emails.id',
 						'identities.kind',

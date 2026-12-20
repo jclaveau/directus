@@ -113,7 +113,7 @@
     - id
     - user
     - address
-    - primary
+    - contact
     - date_created
     - identities
 
@@ -143,7 +143,7 @@
     - last_page
     - emails
     - identities
-    - primary_email
+    - contact_email
     - primary_identifier
     - password
     - location

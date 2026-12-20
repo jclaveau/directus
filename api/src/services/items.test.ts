@@ -7717,7 +7717,7 @@ describe('Services / Items / a batched upsert', () => {
 				table.uuid('user');
 				table.string('kind');
 				table.string('value');
-				table.boolean('primary');
+				table.boolean('contact');
 			});
 
 			await database.schema.createTable('directus_roles', (table) => {
@@ -7786,7 +7786,7 @@ describe('Services / Items / a batched upsert', () => {
 						c.field('user').m2o('directus_users');
 						c.field('kind').string();
 						c.field('value').string();
-						c.field('primary').boolean();
+						c.field('contact').boolean();
 					})
 					.build(),
 			}).upsertMany([
@@ -7797,7 +7797,7 @@ describe('Services / Items / a batched upsert', () => {
 					identities: [{
 						kind: 'github',
 						value: '12345',
-						primary: true,
+						contact: true,
 					}],
 				},
 				{
@@ -7869,7 +7869,7 @@ describe('Services / Items / a batched upsert', () => {
 						c.field('user').m2o('directus_users');
 						c.field('kind').string();
 						c.field('value').string();
-						c.field('primary').boolean();
+						c.field('contact').boolean();
 					})
 					.build(),
 			}).upsertMany([
@@ -7880,7 +7880,7 @@ describe('Services / Items / a batched upsert', () => {
 					identities: [{
 						kind: 'github',
 						value: '12345',
-						primary: true,
+						contact: true,
 					}],
 				},
 				{

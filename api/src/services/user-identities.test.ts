@@ -14,13 +14,13 @@ import {
 import {
 	fireNestedActionEvents,
 } from '../utils/clear-caches-then-fire-actions.js';
-import { flagProvedAddressPrimary } from '../auth/utils/proven-addresses.js';
+import { flagProvedAddressContact } from '../auth/utils/proven-addresses.js';
 import { ItemsService } from './items.js';
 import { UserIdentitiesService } from './user-identities.js';
 
 vi.mock('../auth/utils/proven-addresses.js', () => {
 	return {
-		flagProvedAddressPrimary: vi.fn(),
+		flagProvedAddressContact: vi.fn(),
 	};
 });
 
@@ -74,7 +74,7 @@ afterEach(() => {
 	tracker.reset();
 	vi.restoreAllMocks();
 	vi.mocked(flushResponseCacheAfterCommit).mockClear();
-	vi.mocked(flagProvedAddressPrimary).mockReset();
+	vi.mocked(flagProvedAddressContact).mockReset();
 	vi.mocked(fireNestedActionEvents).mockReset();
 });
 
@@ -139,7 +139,7 @@ test('an account\'s last way to log in is refused its delete', async () => {
 		},
 	]);
 
-	expect(flagProvedAddressPrimary).not.toHaveBeenCalled();
+	expect(flagProvedAddressContact).not.toHaveBeenCalled();
 });
 
 test('a delete of both identities of an account is refused', async () => {
@@ -220,7 +220,7 @@ test('an upper-case key names the same last identity', async () => {
 });
 
 test(oneLine`
-	an owner's delete of a login proving an address checks its primary
+	an owner's delete of a login proving an address checks its contact
 	(238.1 A)
 `, async () => {
 	tracker.on.select('directus_sessions').response({ token: 'session-ada' });
@@ -237,7 +237,7 @@ test(oneLine`
 	})['validateKeysToDelete'](['identity-google'], {}, db))
 		.resolves.toBe(undefined);
 
-	expect(vi.mocked(flagProvedAddressPrimary).mock.calls).toStrictEqual([[
+	expect(vi.mocked(flagProvedAddressContact).mock.calls).toStrictEqual([[
 		{ knex: db, schema, bypassEmitAction: undefined },
 		{
 			identityIds: ['identity-google'],
@@ -265,7 +265,7 @@ test(oneLine`
 	})['validateKeysToDelete'](['identity-google', 'identity-github'], {}, db))
 		.resolves.toBe(undefined);
 
-	expect(vi.mocked(flagProvedAddressPrimary).mock.calls).toStrictEqual([[
+	expect(vi.mocked(flagProvedAddressContact).mock.calls).toStrictEqual([[
 		{ knex: db, schema, bypassEmitAction: undefined },
 		{
 			identityIds: ['identity-google', 'identity-github'],
@@ -293,7 +293,7 @@ test(oneLine`
 	})['validateKeysToDelete'](['identity-mail', 'identity-google'], {}, db))
 		.resolves.toBe(undefined);
 
-	expect(vi.mocked(flagProvedAddressPrimary).mock.calls).toStrictEqual([[
+	expect(vi.mocked(flagProvedAddressContact).mock.calls).toStrictEqual([[
 		{ knex: db, schema, bypassEmitAction: undefined },
 		{
 			identityIds: ['identity-mail', 'identity-google'],
@@ -321,7 +321,7 @@ test(oneLine`
 	})['validateKeysToDelete'](['identity-google', 'identity-github'], {}, db))
 		.resolves.toBe(undefined);
 
-	expect(vi.mocked(flagProvedAddressPrimary).mock.calls).toStrictEqual([
+	expect(vi.mocked(flagProvedAddressContact).mock.calls).toStrictEqual([
 		[
 			{ knex: db, schema, bypassEmitAction: undefined },
 			{
@@ -378,7 +378,7 @@ test('a user\'s delete of a mail-link identity is refused', async () => {
 
 test(oneLine`
 	an admin's delete of a mail-link identity goes through, checking the
-	primary it proved (233 A)
+	contact it proved (233 A)
 `, async () => {
 	tracker.on.select('"directus_user_identities"').response([
 		{ id: 'identity-mail', user: 'user-ada', kind: 'mail-link', email: 'a-1' },
@@ -392,7 +392,7 @@ test(oneLine`
 	})['validateKeysToDelete'](['identity-mail'], {}, db))
 		.resolves.toBe(undefined);
 
-	expect(vi.mocked(flagProvedAddressPrimary).mock.calls).toStrictEqual([[
+	expect(vi.mocked(flagProvedAddressContact).mock.calls).toStrictEqual([[
 		{ knex: db, schema, bypassEmitAction: undefined },
 		{
 			identityIds: ['identity-mail'],
@@ -892,7 +892,7 @@ test.each([
 	['value', 'g-2', 'You can\'t change the "value" value manually'],
 	['user', 'user-bob', 'You can\'t change the "user" value manually'],
 	['email', 'email-bob', 'You can\'t change the "email" value manually'],
-	['primary', true, 'You can\'t change the "primary" value manually'],
+	['contact', true, 'You can\'t change the "contact" value manually'],
 	['auth_data', {}, 'You can\'t change the "auth_data" value manually'],
 ])('an admin\'s write of an identity\'s %s is refused (168 A)', async (
 	fieldName,

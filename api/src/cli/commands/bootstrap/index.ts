@@ -120,7 +120,7 @@ async function createDefaultAdmin(schema: SchemaOverview) {
 
 	await usersService.createOne({
 		...defaultAdminUser,
-		emails: [{ address: adminEmail, primary: true }],
+		emails: [{ address: adminEmail, contact: true }],
 		password: adminPassword,
 		token,
 		role,

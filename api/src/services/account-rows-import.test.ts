@@ -44,7 +44,7 @@ const schema = new SchemaBuilder()
 
 		c.field('user').uuid();
 		c.field('address').string();
-		c.field('primary').boolean();
+		c.field('contact').boolean();
 		c.field('date_created').timestamp();
 		c.field('identities').o2m('directus_user_identities', 'email');
 	})
@@ -92,7 +92,7 @@ function storeAdaRows(): void {
 		id: 'e0000000-0000-4000-8000-000000000001',
 		user: 'ada00000-0000-4000-8000-000000000000',
 		address: 'ada@x.io',
-		primary: true,
+		contact: true,
 		date_created: new Date('2026-01-01T00:00:00.000Z'),
 	}]);
 
@@ -131,13 +131,13 @@ function storeAdaAddresses(): void {
 			id: 'e0000000-0000-4000-8000-000000000001',
 			user: 'ada00000-0000-4000-8000-000000000000',
 			address: 'ada@x.io',
-			primary: true,
+			contact: true,
 		},
 		{
 			id: 'e0000000-0000-4000-8000-000000000002',
 			user: 'ada00000-0000-4000-8000-000000000000',
 			address: 'ada@gmail.com',
-			primary: false,
+			contact: false,
 		},
 	]);
 
@@ -171,7 +171,7 @@ describe('an admin sends an account it exported (247 C)', () => {
 				id: 'e0000000-0000-4000-8000-000000000001',
 				user: 'ada00000-0000-4000-8000-000000000000',
 				address: 'ada@x.io',
-				primary: true,
+				contact: true,
 				date_created: '2026-01-01T00:00:00.000Z',
 				identities: [
 					{
@@ -367,7 +367,7 @@ describe('an admin sends an account it exported (247 C)', () => {
 				id: 'e0000000-0000-4000-8000-000000000002',
 				user: 'ada00000-0000-4000-8000-000000000000',
 				address: 'work@x.io',
-				primary: false,
+				contact: false,
 				date_created: '2026-02-01T00:00:00.000Z',
 				identities: [{
 					id: '1d000000-0000-4000-8000-000000000003',
@@ -394,7 +394,7 @@ describe('an admin sends an account it exported (247 C)', () => {
 					emails: { create: [{
 						id: 'e0000000-0000-4000-8000-000000000002',
 						address: 'work@x.io',
-						primary: false,
+						contact: false,
 						date_created: '2026-02-01T00:00:00.000Z',
 					}] },
 					identities: { create: [{
@@ -470,10 +470,10 @@ describe('an admin sends an account it exported (247 C)', () => {
 			{ emails: { create: [{ address: 'work@x.io', scope: 'openid' }] } },
 		],
 		[
-			'An account flags only one of its addresses "primary"',
+			'An account flags only one of its addresses "contact"',
 			{ emails: [
-				{ id: 'e0000000-0000-4000-8000-000000000001', primary: true },
-				{ address: 'work@x.io', primary: true },
+				{ id: 'e0000000-0000-4000-8000-000000000001', contact: true },
+				{ address: 'work@x.io', contact: true },
 			] },
 		],
 		// What removing the identity from the address's list would write
@@ -654,7 +654,7 @@ describe('an admin sends an account it exported (247 C)', () => {
 
 		await adminService.updateMany(['ada00000-0000-4000-8000-000000000000'], {
 			first_name: 'Ada',
-			primary_email: 'ada@x.io',
+			contact_email: 'ada@x.io',
 			primary_identifier: 'ada@x.io',
 			password: null,
 			tfa_secret: null,
@@ -671,8 +671,8 @@ describe('an admin sends an account it exported (247 C)', () => {
 
 	test.each([
 		[
-			{ primary_email: 'eve@x.io' },
-			'"primary_email" of "directus_users" is computed from the addresses and'
+			{ contact_email: 'eve@x.io' },
+			'"contact_email" of "directus_users" is computed from the addresses and'
 			+ ' the identities: write those instead',
 		],
 		[
@@ -734,13 +734,13 @@ describe('an admin creates an account it exported (247 C)', () => {
 
 		await adminService.createOne({
 			id: 'ada00000-0000-4000-8000-000000000000',
-			primary_email: 'ada@x.io',
+			contact_email: 'ada@x.io',
 			primary_identifier: 'ada@x.io',
 			emails: [{
 				id: 'e0000000-0000-4000-8000-000000000001',
 				user: 'ada00000-0000-4000-8000-000000000000',
 				address: 'ada@x.io',
-				primary: true,
+				contact: true,
 				identities: [{
 					id: '1d000000-0000-4000-8000-000000000002',
 					kind: 'google',
@@ -757,7 +757,7 @@ describe('an admin creates an account it exported (247 C)', () => {
 				emails: { create: [{
 					id: 'e0000000-0000-4000-8000-000000000001',
 					address: 'ada@x.io',
-					primary: true,
+					contact: true,
 				}] },
 				identities: { create: [{
 					id: '1d000000-0000-4000-8000-000000000002',

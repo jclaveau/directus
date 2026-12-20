@@ -125,7 +125,7 @@ const schema = new SchemaBuilder()
 
 		c.field('user').uuid();
 		c.field('address').string();
-		c.field('primary').boolean();
+		c.field('contact').boolean();
 		c.field('date_created').timestamp();
 		c.field('identities').o2m('directus_user_identities', 'email');
 	})
@@ -209,7 +209,7 @@ const accountFlows: [string, (database: Knex) => Promise<unknown>, string[]][] =
 		'UserEmailsService.updateAccountEmail',
 		(database) => {
 			return new UserEmailsService({ knex: database, schema })
-				.updateAccountEmail('ada', 'email-ada-home', { primary: true });
+				.updateAccountEmail('ada', 'email-ada-home', { contact: true });
 		},
 		['user_emails.update', 'user_emails.update'],
 	],
@@ -452,7 +452,7 @@ describe('the action hooks of the account writes (305 A)', () => {
 			table.string('id').primary();
 			table.string('user');
 			table.string('address');
-			table.boolean('primary').defaultTo(false);
+			table.boolean('contact').defaultTo(false);
 			table.timestamp('date_created').defaultTo('2026-12-01T00:00:00.000Z');
 		});
 
@@ -507,26 +507,26 @@ describe('the action hooks of the account writes (305 A)', () => {
 				id: 'email-ada',
 				user: 'ada',
 				address: 'ada@example.com',
-				primary: true,
+				contact: true,
 			},
 			{ id: 'email-ada-home', user: 'ada', address: 'home@example.com' },
 			{
 				id: 'email-bob',
 				user: 'bob',
 				address: 'bob@example.com',
-				primary: true,
+				contact: true,
 			},
 			{
 				id: 'email-carl',
 				user: 'carl',
 				address: 'carl@example.com',
-				primary: true,
+				contact: true,
 			},
 			{
 				id: 'email-dan',
 				user: 'dan',
 				address: 'dan@example.com',
-				primary: true,
+				contact: true,
 			},
 		]);
 

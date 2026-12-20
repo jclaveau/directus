@@ -91,7 +91,7 @@ describe('ExportService.exportToFile notification', () => {
 			.mockResolvedValueOnce([{ id: 1 }]);
 
 		const readUser = vi.fn(async () => {
-			return { emails: [{ address: 'ada@example.com', primary: true }] };
+			return { emails: [{ address: 'ada@example.com', contact: true }] };
 		});
 
 		const createNotification = vi.fn();
@@ -119,7 +119,7 @@ describe('ExportService.exportToFile notification', () => {
 			knex: {} as any,
 			accountability: { user: 'user-ada' } as any,
 			schema: {
-				collections: { articles: { primary: 'id' } },
+				collections: { articles: { contact: 'id' } },
 				relations: [],
 			} as unknown as SchemaOverview,
 		}).exportToFile('articles', { limit: 1 }, 'json');
@@ -129,7 +129,7 @@ describe('ExportService.exportToFile notification', () => {
 				'first_name',
 				'last_name',
 				'emails.address',
-				'emails.primary',
+				'emails.contact',
 				'emails.date_created',
 				'emails.id',
 				'identities.kind',
@@ -192,7 +192,7 @@ Your export of articles is ready.
 			knex: {} as any,
 			accountability: { user: 'user-ada' } as any,
 			schema: {
-				collections: { articles: { primary: 'id' } },
+				collections: { articles: { contact: 'id' } },
 				relations: [],
 			} as unknown as SchemaOverview,
 		}).exportToFile('articles', { limit: 1 }, 'json');

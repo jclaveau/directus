@@ -1,6 +1,6 @@
-Feature: A user's primary email and identifier are computed from their account
+Feature: A user's contact email and identifier are computed from their account
 
-  - `primary_email` is the user's primary address, else the oldest, then the one
+  - `contact_email` is the user's contact address, else the oldest, then the one
     of smaller id. `primary_identifier` is that address, else `<kind>:<value>`
     of the user's oldest identity, else null. Neither has a column: a read
     computes them from the emails and the identities its reader may read.
@@ -8,12 +8,12 @@ Feature: A user's primary email and identifier are computed from their account
     holds. `<run>` stands for a value unique to the scenario, and any other
     `<name>` for a uuid of its own. A response cell states the keys it checks.
 
-  Scenario: the primary address is the email
+  Scenario: the contact address is the email
     Given the rows of directus_users:
       | id     |
       | <user> |
     And the rows of directus_user_emails:
-      | id      | user   | address            | primary |
+      | id      | user   | address            | contact |
       | <own>   | <user> | own-<run>@x.test   | true    |
       | <added> | <user> | added-<run>@x.test | false   |
     Then these requests get these responses:
@@ -21,8 +21,8 @@ Feature: A user's primary email and identifier are computed from their account
       | method: GET              | code: 200                           |+
       | path: /users/<user>      | body:                               |
       | query:                   |   data:                             |
-      |   fields:                |     primary_email: own-<run>@x.test |
-      |     - primary_email      |     primary_identifier: >-          |
+      |   fields:                |     contact_email: own-<run>@x.test |
+      |     - contact_email      |     primary_identifier: >-          |
       |     - primary_identifier |       own-<run>@x.test              |
 
   Scenario: an account's address comes before its SSO identity
@@ -30,7 +30,7 @@ Feature: A user's primary email and identifier are computed from their account
       | id     |
       | <user> |
     And the rows of directus_user_emails:
-      | id     | user   | address              | primary |
+      | id     | user   | address              | contact |
       | <mail> | <user> | octocat-<run>@x.test | false   |
     And the rows of directus_user_identities:
       | id    | user   | kind   | value         |
@@ -40,8 +40,8 @@ Feature: A user's primary email and identifier are computed from their account
       | method: GET              | code: 200                               |+
       | path: /users/<user>      | body:                                   |
       | query:                   |   data:                                 |
-      |   fields:                |     primary_email: octocat-<run>@x.test |
-      |     - primary_email      |     primary_identifier: >-              |
+      |   fields:                |     contact_email: octocat-<run>@x.test |
+      |     - contact_email      |     primary_identifier: >-              |
       |     - primary_identifier |       octocat-<run>@x.test              |
 
   Scenario: a user with an SSO identity and no address is named by it
@@ -56,14 +56,14 @@ Feature: A user's primary email and identifier are computed from their account
       | method: GET               | code: 200                                      |+
       | path: /users/<user>       | body:                                          |
       | query:                    |   data:                                        |
-      |   fields:                 |     primary_email: null                        |
-      |     - primary_email       |     primary_identifier: github:octocat-<run>   |
+      |   fields:                 |     contact_email: null                        |
+      |     - contact_email       |     primary_identifier: github:octocat-<run>   |
       |     - primary_identifier  |                                                |
       | method: GET               | code: 200                                      |+
       | path: /users              | body:                                          |
       | query:                    |   data:                                        |
-      |   fields:                 |     - primary_email: null                      |
-      |     - primary_email       |       primary_identifier: github:octocat-<run> |
+      |   fields:                 |     - contact_email: null                      |
+      |     - contact_email       |       primary_identifier: github:octocat-<run> |
       |     - primary_identifier  |                                                |
       |   filter[id][_eq]: <user> |                                                |
 
@@ -72,7 +72,7 @@ Feature: A user's primary email and identifier are computed from their account
       | id     |
       | <user> |
     And the rows of directus_user_emails:
-      | id     | user   | address              | primary |
+      | id     | user   | address              | contact |
       | <mail> | <user> | octocat-<run>@x.test | false   |
     And the rows of directus_user_identities:
       | id    | user   | kind   | value         |
@@ -86,7 +86,7 @@ Feature: A user's primary email and identifier are computed from their account
       | path: /notifications               | body:                          |
       | query:                             |   data:                        |
       |   fields:                          |     - recipient:               |
-      |     - recipient.primary_email      |         primary_email: >-      |
+      |     - recipient.contact_email      |         contact_email: >-      |
       |     - recipient.primary_identifier |           octocat-<run>@x.test |
       |   filter[subject][_eq]: >-         |         primary_identifier: >- |
       |     notice-<run>                   |           octocat-<run>@x.test |
@@ -97,7 +97,7 @@ Feature: A user's primary email and identifier are computed from their account
       | <sso-user>  |
       | <mail-user> |
     And the rows of directus_user_emails:
-      | id     | user        | address          | primary |
+      | id     | user        | address          | contact |
       | <mail> | <mail-user> | ada-<run>@x.test | true    |
     And the rows of directus_user_identities:
       | id    | user       | kind   | value         |
@@ -112,16 +112,16 @@ Feature: A user's primary email and identifier are computed from their account
       | as: <reader-token>       | code: 200                                |+
       | method: GET              | body:                                    |
       | path: /users/<sso-user>  |   data:                                  |
-      | query:                   |     primary_email: null                  |
+      | query:                   |     contact_email: null                  |
       |   fields:                |     primary_identifier: null             |
-      |     - primary_email      |                                          |
+      |     - contact_email      |                                          |
       |     - primary_identifier |                                          |
       | as: <reader-token>       | code: 200                                |+
       | method: GET              | body:                                    |
       | path: /users/<mail-user> |   data:                                  |
-      | query:                   |     primary_email: ada-<run>@x.test      |
+      | query:                   |     contact_email: ada-<run>@x.test      |
       |   fields:                |     primary_identifier: ada-<run>@x.test |
-      |     - primary_email      |                                          |
+      |     - contact_email      |                                          |
       |     - primary_identifier |                                          |
 
   Scenario: a filter or a sort on a computed field is refused
@@ -131,8 +131,8 @@ Feature: A user's primary email and identifier are computed from their account
       | path: /users                     | body:                            |
       | query:                           |   errors:                        |
       |   fields: id                     |     - message: >-                |
-      |   filter[primary_email][_eq]: >- |         Invalid query.           |
-      |     ada-<run>@x.test             |         "primary_email" of       |
+      |   filter[contact_email][_eq]: >- |         Invalid query.           |
+      |     ada-<run>@x.test             |         "contact_email" of       |
       |                                  |         "directus_users" is      |
       |                                  |         computed after the read, |
       |                                  |         so it can't be filtered, |
@@ -144,8 +144,8 @@ Feature: A user's primary email and identifier are computed from their account
       | path: /users                     | body:                            |
       | query:                           |   errors:                        |
       |   fields: id                     |     - message: >-                |
-      |   sort: -primary_email           |         Invalid query.           |
-      |                                  |         "primary_email" of       |
+      |   sort: -contact_email           |         Invalid query.           |
+      |                                  |         "contact_email" of       |
       |                                  |         "directus_users" is      |
       |                                  |         computed after the read, |
       |                                  |         so it can't be filtered, |
@@ -159,11 +159,11 @@ Feature: A user's primary email and identifier are computed from their account
       | id     |
       | <user> |
     And the rows of directus_user_emails:
-      | id     | user   | address          | primary |
+      | id     | user   | address          | contact |
       | <mail> | <user> | ada-<run>@x.test | true    |
     And a user whose token is <reader-token> may read:
       | collection               | fields                                | permissions |
-      | directus_users           | id,primary_email,primary_identifier   | {}          |
+      | directus_users           | id,contact_email,primary_identifier   | {}          |
       | directus_user_emails     | '*'                                   | {}          |
       | directus_user_identities | '*'                                   | {}          |
     Then these requests get these responses:
@@ -173,7 +173,7 @@ Feature: A user's primary email and identifier are computed from their account
       | path: /users/<user>      |   errors:                                 |
       | query:                   |     - message: >-                         |
       |   fields:                |         You don't have permission to      |
-      |     - primary_email      |         access field "primary_email" in   |
+      |     - contact_email      |         access field "contact_email" in   |
       |                          |         collection "directus_users" or it |
       |                          |         does not exist. Queried in root.  |
       |                          |       extensions:                         |
@@ -184,21 +184,21 @@ Feature: A user's primary email and identifier are computed from their account
       | id     |
       | <user> |
     And the rows of directus_user_emails:
-      | id     | user   | address          | primary |
+      | id     | user   | address          | contact |
       | <mail> | <user> | ada-<run>@x.test | true    |
     And a user whose token is <reader-token> may read:
       | collection               | fields                       | permissions |
       | directus_users           | '*'                          | {}          |
-      | directus_user_emails     | address,primary,date_created | {}          |
+      | directus_user_emails     | address,contact,date_created | {}          |
       | directus_user_identities | kind,date_created            | {}          |
     Then these requests get these responses:
       | request                  | response                                    |
       | as: <reader-token>       | code: 200                                   |+
       | method: GET              | body:                                       |
       | path: /users/<user>      |   data:                                     |
-      | query:                   |     primary_email: ada-<run>@x.test         |
+      | query:                   |     contact_email: ada-<run>@x.test         |
       |   fields:                |                                             |
-      |     - primary_email      |                                             |
+      |     - contact_email      |                                             |
       | as: <reader-token>       | code: 403                                   |+
       | method: GET              | body:                                       |
       | path: /users/<user>      |   errors:                                   |
@@ -228,9 +228,9 @@ Feature: A user's primary email and identifier are computed from their account
       | as: <own-token>          | code: 200                  |+
       | method: GET              | body:                      |
       | path: /users/me          |   data:                    |
-      | query:                   |     primary_email: null    |
+      | query:                   |     contact_email: null    |
       |   fields:                |     primary_identifier: >- |
-      |     - primary_email      |       github:octocat-<run> |
+      |     - contact_email      |       github:octocat-<run> |
       |     - primary_identifier |                            |
 
   Scenario: a write of a computed field is refused
@@ -238,16 +238,16 @@ Feature: A user's primary email and identifier are computed from their account
       | id     |
       | <user> |
     And the rows of directus_user_emails:
-      | id     | user   | address          | primary |
+      | id     | user   | address          | contact |
       | <mail> | <user> | ada-<run>@x.test | true    |
     Then these requests get these responses:
       | request                  | response                          |
       | method: PATCH            | code: 400                         |+
       | path: /users/<user>      | body:                             |
       | payload:                 |   errors:                         |
-      |   primary_email: >-      |     - message: >-                 |
+      |   contact_email: >-      |     - message: >-                 |
       |     eve-<run>@x.test     |         Invalid payload.          |
-      |                          |         "primary_email" of        |
+      |                          |         "contact_email" of        |
       |                          |         "directus_users" is       |
       |                          |         computed from the         |
       |                          |         addresses and the         |
@@ -267,8 +267,8 @@ Feature: A user's primary email and identifier are computed from their account
       | method: GET              | code: 200                         |+
       | path: /users/<user>      | body:                             |
       | query:                   |   data:                           |
-      |   fields:                |     primary_email: >-             |
-      |     - primary_email      |       ada-<run>@x.test            |
+      |   fields:                |     contact_email: >-             |
+      |     - contact_email      |       ada-<run>@x.test            |
 
   Scenario: a permission filtering on a computed field is refused
     Given the rows of directus_users:
@@ -276,7 +276,7 @@ Feature: A user's primary email and identifier are computed from their account
       | <user> |
     And a user whose token is <reader-token> may read:
       | collection     | fields | permissions                            |
-      | directus_users | id     | primary_email: {_eq: ada-<run>@x.test} |
+      | directus_users | id     | contact_email: {_eq: ada-<run>@x.test} |
     Then these requests get these responses:
       | request            | response                         |
       | as: <reader-token> | code: 400                        |+
@@ -284,7 +284,7 @@ Feature: A user's primary email and identifier are computed from their account
       | path: /users       |   errors:                        |
       | query:             |     - message: >-                |
       |   fields: id       |         Invalid query.           |
-      |                    |         "primary_email" of       |
+      |                    |         "contact_email" of       |
       |                    |         "directus_users" is      |
       |                    |         computed after the read, |
       |                    |         so it can't be filtered, |
@@ -298,7 +298,7 @@ Feature: A user's primary email and identifier are computed from their account
       | id     |
       | <user> |
     And the rows of directus_user_emails:
-      | id     | user   | address          | primary |
+      | id     | user   | address          | contact |
       | <mail> | <user> | ada-<run>@x.test | false   |
     And the rows of directus_user_identities:
       | id    | user   | kind   | value         |
@@ -308,8 +308,8 @@ Feature: A user's primary email and identifier are computed from their account
       | method: GET              | code: 200                           |+
       | path: /users/<user>      | body:                               |
       | query:                   |   data:                             |
-      |   fields:                |     primary_email: ada-<run>@x.test |
-      |     - primary_email      |     primary_identifier: >-          |
+      |   fields:                |     contact_email: ada-<run>@x.test |
+      |     - contact_email      |     primary_identifier: >-          |
       |     - primary_identifier |       ada-<run>@x.test              |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
@@ -324,11 +324,11 @@ Feature: A user's primary email and identifier are computed from their account
       | id     |
       | <user> |
     And the rows of directus_user_emails:
-      | id     | user   | address          | primary |
+      | id     | user   | address          | contact |
       | <mail> | <user> | ada-<run>@x.test | true    |
     And a user whose token is <reader-token> may read:
       | collection               | fields                              | permissions |
-      | directus_users           | id,primary_email,primary_identifier | {}          |
+      | directus_users           | id,contact_email,primary_identifier | {}          |
       | directus_user_emails     | '*'                                 | {}          |
       | directus_user_identities | '*'                                 | {}          |
     Then these requests get these responses:
@@ -343,7 +343,7 @@ Feature: A user's primary email and identifier are computed from their account
       | path: /users/<user> |   errors:                                 |
       | query:              |     - message: >-                         |
       |   fields:           |         You don't have permission to      |
-      |     - primary_email |         access field "primary_email" in   |
+      |     - contact_email |         access field "contact_email" in   |
       |                     |         collection "directus_users" or it |
       |                     |         does not exist. Queried in root.  |
       |                     |       extensions:                         |

@@ -53,9 +53,9 @@ describe('up', () => {
 		expect(tracker.history.insert.map((query) => query.bindings)).toStrictEqual([
 			[
 				'ada@x.test',
+				true,
 				new Date(1_764_460_800_000),
 				'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
-				true,
 				'ada',
 			],
 			[
@@ -141,11 +141,11 @@ describe('up', () => {
 		await up(db);
 
 		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
-			['first_name,emails,primary_email', 1],
-			['emails,primary_email', 3],
+			['first_name,emails,contact_email', 1],
+			['emails,contact_email', 3],
 			['id,identities', 6],
 			['identities,id', 7],
-			['emails,primary_email,identities,primary_identifier,first_name', 8],
+			['emails,contact_email,identities,primary_identifier,first_name', 8],
 			['identities', 9],
 		]);
 
@@ -153,21 +153,21 @@ describe('up', () => {
 			[
 				'read',
 				'directus_user_emails',
-				'id,address,primary,date_created',
+				'id,address,contact,date_created',
 				'{"user":{"id":{"_eq":"$CURRENT_USER"}}}',
 				'editor',
 			],
 			[
 				'read',
 				'directus_user_emails',
-				'id,address,primary,date_created',
+				'id,address,contact,date_created',
 				'{"user":{"status":{"_eq":"active"}}}',
 				'editor',
 			],
 			[
 				'read',
 				'directus_user_emails',
-				'id,address,primary,date_created',
+				'id,address,contact,date_created',
 				'{}',
 				'viewer',
 				'read',
@@ -193,7 +193,7 @@ describe('up', () => {
 			[
 				'read',
 				'directus_user_emails',
-				'id,address,primary,date_created',
+				'id,address,contact,date_created',
 				'{}',
 				'mailer',
 				'read',
@@ -447,7 +447,7 @@ describe('up', () => {
 			[
 				'read',
 				'directus_user_emails',
-				'id,address,primary,date_created',
+				'id,address,contact,date_created',
 				'{"user":{"emails":{"address":{"_ends_with":"@x.test"}}}}',
 				'staff',
 				'read',
@@ -484,7 +484,7 @@ describe('up', () => {
 			[
 				'read',
 				'directus_user_emails',
-				'id,address,primary,date_created',
+				'id,address,contact,date_created',
 				'{"user":{"_and":[{"status":{"_eq":"active"}},'
 				+ '{"_or":[{"emails":{"address":{"_eq":"boss@x.test"}}}]}]}}',
 				'staff',
@@ -583,9 +583,9 @@ describe('up', () => {
 
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
 			'bob@x.test',
+			true,
 			new Date(1_764_460_800_000),
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
-			true,
 			'bob',
 		]);
 	});
@@ -619,14 +619,14 @@ describe('up', () => {
 
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
 			'own@x.test',
+			true,
 			new Date(1_764_460_800_000),
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
-			true,
 			'own',
 			'old@x.test',
+			true,
 			new Date(1_764_460_800_000),
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
-			true,
 			'old',
 		]);
 	});
@@ -652,9 +652,9 @@ describe('up', () => {
 
 		expect(tracker.history.insert[0]!.bindings).toStrictEqual([
 			'boss@x.test',
+			true,
 			new Date(1_764_460_800_000),
 			'8e2b4c10-5d3a-4f6e-9a7b-0000000000c1',
-			true,
 			'boss',
 		]);
 	});
@@ -715,7 +715,7 @@ describe('down', () => {
 			{
 				id: 1,
 				collection: 'directus_users',
-				fields: 'first_name,emails,identities,primary_email',
+				fields: 'first_name,emails,identities,contact_email',
 			},
 			{ id: 3, collection: 'directus_users', fields: '*' },
 			{ id: 4, collection: 'directus_users', fields: 'id,primary_identifier' },

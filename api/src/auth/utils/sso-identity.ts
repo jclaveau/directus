@@ -43,7 +43,7 @@ import {
 import {
 	recordClaimAndCreateHeldAddressError,
 	createHeldAddressError,
-	flagRenamedAddressPrimary,
+	flagRenamedAddressContact,
 	mailLinkedIdentity,
 	writeProvenAddress,
 } from './proven-addresses.js';
@@ -447,7 +447,7 @@ export async function registerSsoAccount(
 			const userId = await new UsersService(trxContext).createOne({
 				...omit(createdPayload, IDENTITY_PAYLOAD_KEYS),
 				...accountAddress !== null && {
-					emails: [{ address: accountAddress, primary: true }],
+					emails: [{ address: accountAddress, contact: true }],
 				},
 				identities: [{
 					kind: ssoProfile.provider,
@@ -840,7 +840,7 @@ async function writeKnownIdentity(
 
 	if (identityFields.email !== undefined
 		&& typeof knownIdentity.email === 'string') {
-		await flagRenamedAddressPrimary(
+		await flagRenamedAddressContact(
 			trxContext,
 			knownIdentity.email,
 			addressId!,

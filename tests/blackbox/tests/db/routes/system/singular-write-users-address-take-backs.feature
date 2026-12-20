@@ -25,7 +25,7 @@ Feature: An address goes to the one who proves its mailbox
       | id    | password                                                              |
       | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id     | user  | address                | primary |
+      | id     | user  | address                | contact |
       | <held> | <old> | held-<run>@example.com | true    |
     Then these requests get these responses:
       | request                              | response                               |
@@ -118,7 +118,7 @@ Feature: An address goes to the one who proves its mailbox
       | id    | password                                                              |
       | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id         | user  | address                | primary |
+      | id         | user  | address                | contact |
       | <old-mail> | <old> | old-<run>@example.com  | true    |
       | <held>     | <old> | held-<run>@example.com | false   |
     Then these requests get these responses:
@@ -146,7 +146,7 @@ Feature: An address goes to the one who proves its mailbox
       | id    | password                                                              |
       | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id     | user  | address                | primary |
+      | id     | user  | address                | contact |
       | <held> | <old> | held-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id     | user  | kind | value         |
@@ -192,7 +192,7 @@ Feature: An address goes to the one who proves its mailbox
       | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id         | user  | address                | primary |
+      | id         | user  | address                | contact |
       | <held>     | <old> | held-<run>@example.com | true    |
       | <own-mail> | <own> | own-<run>@example.com  | true    |
     And the rows of directus_user_identities:
@@ -301,7 +301,7 @@ Feature: An address goes to the one who proves its mailbox
       | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id         | user  | address                | primary |
+      | id         | user  | address                | contact |
       | <held>     | <old> | held-<run>@example.com | true    |
       | <own-mail> | <own> | own-<run>@example.com  | true    |
     And the rows of directus_user_identities:

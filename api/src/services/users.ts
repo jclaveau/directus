@@ -73,7 +73,7 @@ import {
 import {
 	EMAILS_COLLECTION,
 	fetchEmailByAddress,
-	fetchPrimaryEmail,
+	fetchContactEmail,
 	isAddressProven,
 	type StoredUserEmail,
 } from '../auth/utils/user-emails.js';
@@ -93,9 +93,9 @@ import { SettingsService } from './settings.js';
 import { recordAuthEvents } from './auth-events.js';
 import {
 	EMAIL_WRITE_FLOWS_REASON,
-	refuseDoublyFlaggedPrimary,
-	refuseNonBooleanPrimary,
-	refusePrimaryUnflag,
+	refuseDoublyFlaggedContact,
+	refuseNonBooleanContact,
+	refuseContactUnflag,
 	refuseUnpatchableEmailKeys,
 	refuseVerificationKeys,
 	systemEmailsService,
@@ -190,7 +190,7 @@ function toNestedRows(data: Partial<Item>, nestedAlias: NestedAlias): NestedRows
 /**
  * 157 A checked: a write that sets or clears the password, or adds or removes
  * an address or an identity. An array of rows replaces the set, so it may
- * remove one; an `update` alone only flags the primary address.
+ * remove one; an `update` alone only flags the contact address.
  */
 function isCredentialWrite(data: Partial<Item>): boolean {
 	return data['password'] !== undefined
@@ -306,7 +306,7 @@ export class UsersService extends ItemsService {
 		language: string | null;
 		email: string;
 		emailVerified: boolean;
-		emailPrimary: boolean;
+		emailContact: boolean;
 	} | undefined> {
 		const addressRow = await fetchEmailByAddress(this.knex, email);
 
@@ -324,7 +324,7 @@ export class UsersService extends ItemsService {
 			...user,
 			email: addressRow.address,
 			emailVerified: await isAddressProven(this.knex, addressRow.id),
-			emailPrimary: Boolean(addressRow.primary),
+			emailContact: Boolean(addressRow.contact),
 		};
 	}
 
@@ -364,11 +364,11 @@ export class UsersService extends ItemsService {
 
 	/**
 	 * Point 28 A: a row a users payload names by id is linked to that user, so
-	 * a row of another account would move to it. 101 A: the account's primary
+	 * a row of another account would move to it. 101 A: the account's contact
 	 * address stays flagged.
 	 *
 	 * @throws ForbiddenError naming the first row the users don't hold
-	 * @throws InvalidPayloadError naming the primary address the payload unflags
+	 * @throws InvalidPayloadError naming the contact address the payload unflags
 	 */
 	private async refuseForeignNestedRows(
 		keys: PrimaryKey[],
@@ -381,7 +381,7 @@ export class UsersService extends ItemsService {
 
 		const { collection, rowName } = NESTED_ALIASES[nestedAlias];
 
-		const namedRows: { id: string; user: string; primary?: boolean }[]
+		const namedRows: { id: string; user: string; contact?: boolean }[]
 			= await this.knex
 				.select('*')
 				.from(collection)
@@ -409,13 +409,13 @@ export class UsersService extends ItemsService {
 		}
 
 		const flagsAnother = [...nestedRows.created, ...nestedRows.updated]
-			.some((nestedRow) => nestedRow['primary'] === true);
+			.some((nestedRow) => nestedRow['contact'] === true);
 
 		// 102 B: the address the payload flags takes the flag over
 		if (nestedAlias === 'emails' && !flagsAnother) {
-			// Read unlocked before the users' transaction: an address flagged primary
+			// Read unlocked before the users' transaction: an address flagged contact
 			// meanwhile is unflagged by this write, leaving the account none
-			refusePrimaryUnflag(
+			refuseContactUnflag(
 				namedRows as StoredUserEmail[],
 				nestedRows.updated as Partial<StoredUserEmail>[],
 			);
@@ -496,7 +496,7 @@ export class UsersService extends ItemsService {
 
 				const createdIdentities = toNestedRows(payload, 'identities').created;
 
-				refuseNonBooleanPrimary(createdEmails);
+				refuseNonBooleanContact(createdEmails);
 
 				if (createdEmails.length === 0 && createdIdentities.length === 0) {
 					throw new InvalidPayloadError({
@@ -504,14 +504,14 @@ export class UsersService extends ItemsService {
 					});
 				}
 
-				// 102 B: a new account's addresses hold one flagged primary
-				refuseDoublyFlaggedPrimary(createdEmails);
+				// 102 B: a new account's addresses hold one flagged contact
+				refuseDoublyFlaggedContact(createdEmails);
 
 				if (createdEmails.length === 1) {
-					createdEmails[0]!['primary'] = true;
+					createdEmails[0]!['contact'] = true;
 				}
 				else if (createdEmails.length > 1
-					&& !createdEmails.some((createdEmail) => createdEmail['primary'])) {
+					&& !createdEmails.some((createdEmail) => createdEmail['contact'])) {
 					throw new InvalidPayloadError({ reason: UNFLAGGED_ACCOUNT_REASON });
 				}
 			}
@@ -575,7 +575,7 @@ export class UsersService extends ItemsService {
 				refuseIdentityWrite(toNestedRows(data, 'identities').updated);
 
 				// 102 B: the stored rows' flags are checked by the addresses' update
-				refuseDoublyFlaggedPrimary([
+				refuseDoublyFlaggedContact([
 					...nestedEmails.created,
 					...nestedEmails.updated,
 				]);
@@ -593,7 +593,7 @@ export class UsersService extends ItemsService {
 						);
 					}
 
-					// Rule 16 A: the nested services refuse a non-boolean primary, an
+					// Rule 16 A: the nested services refuse a non-boolean contact, an
 					// address held or invalid, and the last row's delete
 					await this.refuseForeignNestedRows(keys, nestedAlias, nestedRows);
 				}
@@ -865,7 +865,7 @@ export class UsersService extends ItemsService {
 		role: string,
 		opts: MutationOptions,
 	): Promise<void> {
-		const addressRows = [{ address: email, primary: true }];
+		const addressRows = [{ address: email, contact: true }];
 
 		// An admin's invite keeps its activity and revisions
 		if (this.accountability === null || this.accountability.admin === true) {
@@ -990,7 +990,7 @@ export class UsersService extends ItemsService {
 
 		const partialUser: Partial<Item> = {
 			// Required fields
-			emails: [{ address: input.email, primary: true }],
+			emails: [{ address: input.email, contact: true }],
 			password: input.password,
 			role: publicRegistrationRole,
 			status: hasEmailVerification ? 'unverified' : 'active',
@@ -1230,7 +1230,7 @@ export class UsersService extends ItemsService {
 
 		const mailLanguage = pickMailLanguage(typedUser.language);
 
-		if (!typedUser.emailPrimary && !typedUser.emailVerified) {
+		if (!typedUser.emailContact && !typedUser.emailVerified) {
 			await this.mailNewAccount(
 				mailService,
 				typedUser,
@@ -1239,16 +1239,16 @@ export class UsersService extends ItemsService {
 			);
 		}
 
-		// 310 A: the token goes to the primary address only, whichever was typed.
+		// 310 A: the token goes to the contact address only, whichever was typed.
 		// Point 1 A: an unverified one gets it too, the reset proves its inbox
-		const user = typedUser.emailPrimary
+		const user = typedUser.emailContact
 			? typedUser
-			: await this.withPrimaryEmail(typedUser);
+			: await this.withContactEmail(typedUser);
 
 		if (!user) {
 			await stall(STALL_TIME, timeStart);
 			throw new ForbiddenError({
-				reason: 'The account has no primary address',
+				reason: 'The account has no contact address',
 			});
 		}
 
@@ -1300,21 +1300,21 @@ export class UsersService extends ItemsService {
 		await stall(STALL_TIME, timeStart);
 	}
 
-	/** The account, read by its primary address instead of the typed one */
-	private async withPrimaryEmail<
+	/** The account, read by its contact address instead of the typed one */
+	private async withContactEmail<
 		T extends { id: string; email: string; emailVerified: boolean },
 	>(account: T): Promise<T | undefined> {
-		const primaryRow = await fetchPrimaryEmail(this.knex, account.id);
+		const contactRow = await fetchContactEmail(this.knex, account.id);
 
-		return primaryRow && {
+		return contactRow && {
 			...account,
-			email: primaryRow.address,
-			emailVerified: await isAddressProven(this.knex, primaryRow.id),
+			email: contactRow.address,
+			emailVerified: await isAddressProven(this.knex, contactRow.id),
 		};
 	}
 
 	/**
-	 * 310 A: the reset of a secondary address nobody proved goes to the primary
+	 * 310 A: the reset of a secondary address nobody proved goes to the contact
 	 * one, so whoever typed theirs gets the new account of 187 A alone.
 	 */
 	private async mailNewAccount(
@@ -1490,8 +1490,8 @@ export class UsersService extends ItemsService {
 			});
 		}
 
-		// 310 A: an address mailed the token may be primary no more
-		if (!user.emailPrimary || hash !== getSimpleHash(`${user.password}`)) {
+		// 310 A: an address mailed the token may be contact no more
+		if (!user.emailContact || hash !== getSimpleHash(`${user.password}`)) {
 			throw new ForbiddenError({
 				reason: 'Bad user credentials',
 			});
@@ -1583,7 +1583,7 @@ export class UsersService extends ItemsService {
 
 /**
  * 325 A: whoever opened an account nobody proved may hold other ways in. The
- * first proof of its primary address removes them: the static token, the TFA
+ * first proof of its contact address removes them: the static token, the TFA
  * secret, the other addresses and, with them, their identities (301 A).
  */
 async function removeSquattedAccess(

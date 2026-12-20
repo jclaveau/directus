@@ -266,7 +266,7 @@ Feature: A visitor registers and verifies the email address
       | id    | status |
       | <own> | active |
     And the rows of directus_user_emails:
-      | id     | user  | address                | primary |
+      | id     | user  | address                | contact |
       | <held> | <own> | held-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id      | user  | kind      | value  | email  |

@@ -71,7 +71,7 @@ describe('Services / Revisions', () => {
 				id: 1,
 				collection: 'directus_user_emails',
 				item: 'email-own',
-				data: { address: 'old@example.com', primary: true },
+				data: { address: 'old@example.com', contact: true },
 			});
 
 			const updateOne = vi.spyOn(ItemsService.prototype, 'updateOne')

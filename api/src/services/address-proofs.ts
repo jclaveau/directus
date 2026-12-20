@@ -370,7 +370,7 @@ export class AddressProofsService {
 				status: 'active',
 				...identity?.account,
 				...password !== null && { password },
-				emails: [{ address, primary: true }],
+				emails: [{ address, contact: true }],
 			}, { bypassEmitAction: trxContext.bypassEmitAction }) as string;
 
 			const writeContext = {

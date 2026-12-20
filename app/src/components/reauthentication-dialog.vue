@@ -28,7 +28,7 @@ const proofRefusal = ref<string | null>(null);
 const identityKinds = ref<string[]>([]);
 // 13 A: an account with no password proves nothing by one, a mail sets it
 const passwordMissing = ref(false);
-const primaryAddress = ref<string | null>(null);
+const contactAddress = ref<string | null>(null);
 const requestingPassword = ref(false);
 const passwordRequestSent = ref(false);
 
@@ -61,7 +61,7 @@ watch(proofAsked, async (askedNow) => {
 
 	try {
 		const response = await api.get('/users/me', {
-			params: { fields: ['identities.kind', 'password', 'primary_email'] },
+			params: { fields: ['identities.kind', 'password', 'contact_email'] },
 		});
 
 		// 14 A: a mail-link identity is no login to prove the account by
@@ -70,7 +70,7 @@ watch(proofAsked, async (askedNow) => {
 			.filter((kind: string) => kind !== MAIL_LINK_IDENTITY_KIND);
 
 		passwordMissing.value = response.data.data.password === null;
-		primaryAddress.value = response.data.data.primary_email ?? null;
+		contactAddress.value = response.data.data.contact_email ?? null;
 	}
 	catch (error) {
 		identityKinds.value = [];
@@ -131,7 +131,7 @@ async function requestPassword() {
 	proofRefusal.value = null;
 
 	try {
-		await api.post('/auth/password/request', { email: primaryAddress.value });
+		await api.post('/auth/password/request', { email: contactAddress.value });
 		passwordRequestSent.value = true;
 	}
 	catch (error) {

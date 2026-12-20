@@ -13,7 +13,7 @@ Feature: Each kind of mail reaches a real gmail inbox
       | id          |
       | <resetting> |
     And the rows of directus_user_emails:
-      | id      | user        | address                            | primary |
+      | id      | user        | address                            | contact |
       | <email> | <resetting> | <gmail-user>+reset-<run>@gmail.com | true    |
     And the rows of directus_user_identities:
       | id      | user        | kind      | value   | email   |
@@ -58,7 +58,7 @@ Feature: Each kind of mail reaches a real gmail inbox
       | id       | password                                                              |
       | <holder> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id        | user     | address                           | primary |
+      | id        | user     | address                           | contact |
       | <address> | <holder> | <gmail-user>+held-<run>@gmail.com | true    |
     And the rows of directus_user_identities:
       | id      | user     | kind      | value     | email     |

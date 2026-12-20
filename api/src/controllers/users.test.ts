@@ -885,7 +885,7 @@ describe('users controller PATCH /me/emails/:email', () => {
 				accountability: { user: 'u-1' },
 				schema: { collections: {}, relations: [] },
 				params: { email: 'email-2' },
-				body: { primary: true },
+				body: { contact: true },
 			} as any,
 			{ locals: {} } as any,
 			next,
@@ -899,7 +899,7 @@ describe('users controller PATCH /me/emails/:email', () => {
 		]);
 
 		expect(updateAccountEmail.mock.calls).toStrictEqual([
-			['u-1', 'email-2', { primary: true }],
+			['u-1', 'email-2', { contact: true }],
 		]);
 
 		expect(next.mock.calls).toStrictEqual([[]]);
@@ -943,7 +943,7 @@ describe('users controller PATCH /me/emails/:email', () => {
 				accountability: { user: null },
 				schema: { collections: {}, relations: [] },
 				params: { email: 'email-2' },
-				body: { primary: true },
+				body: { contact: true },
 			} as any,
 			{ locals: {} } as any,
 			next,

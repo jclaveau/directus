@@ -30,7 +30,7 @@ test(`Returns just first name if last name doesn't exist`, () => {
 	expect(userName({ first_name: 'Test' })).toBe('Test');
 });
 
-test(`Returns the primary email if first name doesn't exist`, () => {
+test(`Returns the contact email if first name doesn't exist`, () => {
 	expect(
 		userName({
 			emails: [
@@ -38,7 +38,7 @@ test(`Returns the primary email if first name doesn't exist`, () => {
 					id: '4f1f6f0e-9a59-4c5e-8d4b-0c2a6f0d1e11',
 					user: '12345',
 					address: 'test@example.com',
-					primary: true,
+					contact: true,
 					date_created: '2026-01-01T00:00:00.000Z',
 				},
 			],

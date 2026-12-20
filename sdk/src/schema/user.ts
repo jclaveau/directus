@@ -17,8 +17,8 @@ export type DirectusUser<Schema = any> = MergeCoreCollection<
 		last_name: string | null;
 		emails: DirectusUserEmail<Schema>[] | string[];
 		identities: DirectusUserIdentity<Schema>[] | string[];
-		/** The address of the primary email row, computed */
-		primary_email: string | null;
+		/** The address of the contact email row, computed */
+		contact_email: string | null;
 		/** The address or login name the user is known by, computed */
 		primary_identifier: string | null;
 		password: string | null; // will just be *s
