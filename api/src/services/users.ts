@@ -55,7 +55,7 @@ import {
 	isUrlAllowedOrUserPage,
 	toUserPageUrl,
 } from '../utils/user-page-url.js';
-import { settleAccountRows } from './account-rows-import.js';
+import { settleAccountRows } from './settle-account-rows.js';
 import { ItemsService } from './items.js';
 import {
 	spendAccountAttempt,
