@@ -124,6 +124,12 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 		};
 
 		const refresh = async (options: Omit<RefreshOptions, 'refresh_token'> = {}) => {
+			// One /auth/refresh at a time: a second one would rotate the session
+			// under the first, and login() would have two to wait for
+			if (refreshPromise) {
+				return refreshPromise;
+			}
+
 			const awaitRefresh = async () => {
 				const authData = await storage.get();
 
@@ -184,13 +190,15 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 			const pendingRefresh = awaitRefresh();
 			refreshPromise = pendingRefresh;
 
-			// A failed refresh left in place would be the next getToken()'s answer,
+			// A settled refresh left in place would be the next refresh()'s answer,
 			// so that call would send no refresh of its own
-			pendingRefresh.catch(() => {
+			const clearSettledRefresh = () => {
 				if (refreshPromise === pendingRefresh) {
 					refreshPromise = null;
 				}
-			});
+			};
+
+			pendingRefresh.then(clearSettledRefresh, clearSettledRefresh);
 
 			return pendingRefresh;
 		};

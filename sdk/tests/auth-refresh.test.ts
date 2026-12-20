@@ -653,13 +653,11 @@ describe('refresh', () => {
 		});
 	});
 
-	it('keeps the session a concurrent refresh stored on a late 401', async () => {
+	it('keeps a session stored meanwhile on a late 401', async () => {
 		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
 		const authStorage = memoryStorage();
 
-		let resolveFirstFetch: (fetchResponse: Response) => void = () => {};
-
-		let resolveSecondFetch: (fetchResponse: Response) => void = () => {};
+		let resolveRefreshFetch: (fetchResponse: Response) => void = () => {};
 
 		await authStorage.set({
 			access_token: 'expired-access',
@@ -670,37 +668,24 @@ describe('refresh', () => {
 
 		const directusClient = createDirectus('https://api.example.com', {
 			globals: {
-				fetch: vi.fn()
-					.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
-						resolveFirstFetch = resolveFetch;
-					}))
-					.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
-						resolveSecondFetch = resolveFetch;
-					})),
+				fetch: vi.fn().mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+					resolveRefreshFetch = resolveFetch;
+				})),
 			},
 		})
 		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }));
 
-		const firstRefresh = directusClient.refresh();
-		const secondRefresh = directusClient.refresh();
+		const lateRefresh = directusClient.refresh();
 
-		resolveFirstFetch(new Response(
-			JSON.stringify({
-				data: {
-					access_token: 'fresh-access',
-					refresh_token: null,
-					expires: 900000,
-				},
-			}),
-			{
-				status: 200,
-				headers: { 'Content-Type': 'application/json' },
-			},
-		));
+		// Another client sharing this storage stores its session meanwhile
+		await authStorage.set({
+			access_token: 'fresh-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1_900_000,
+		});
 
-		await firstRefresh;
-
-		resolveSecondFetch(new Response(
+		resolveRefreshFetch(new Response(
 			JSON.stringify({
 				errors: [
 					{
@@ -715,7 +700,7 @@ describe('refresh', () => {
 			},
 		));
 
-		await expect(secondRefresh).rejects.toStrictEqual({
+		await expect(lateRefresh).rejects.toStrictEqual({
 			errors: [
 				{
 					message: 'Invalid user credentials.',
@@ -734,44 +719,33 @@ describe('refresh', () => {
 		});
 	});
 
-	it('keeps a newer session-mode session on a late 401', async () => {
+	it('keeps a session-mode session stored meanwhile on a late 401', async () => {
 		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
 		const authStorage = memoryStorage();
+
+		let resolveRefreshFetch: (fetchResponse: Response) => void = () => {};
 
 		// Session mode stores what the server answers: no access_token
 		await authStorage.set({ expires: 900000, expires_at: 1 } as AuthenticationData);
 
-		let resolveFirstFetch: (fetchResponse: Response) => void = () => {};
-
-		let resolveSecondFetch: (fetchResponse: Response) => void = () => {};
-
 		const directusClient = createDirectus('https://api.example.com', {
 			globals: {
-				fetch: vi.fn()
-					.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
-						resolveFirstFetch = resolveFetch;
-					}))
-					.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
-						resolveSecondFetch = resolveFetch;
-					})),
+				fetch: vi.fn().mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+					resolveRefreshFetch = resolveFetch;
+				})),
 			},
 		})
 		.with(authentication('session', { storage: authStorage, autoRefresh: false }));
 
-		const firstRefresh = directusClient.refresh();
-		const secondRefresh = directusClient.refresh();
+		const lateRefresh = directusClient.refresh();
 
-		resolveFirstFetch(new Response(
-			JSON.stringify({ data: { expires: 900000 } }),
-			{
-				status: 200,
-				headers: { 'Content-Type': 'application/json' },
-			},
-		));
+		// Another client sharing this storage stores its session meanwhile
+		await authStorage.set({
+			expires: 900000,
+			expires_at: 1_900_000,
+		} as AuthenticationData);
 
-		await firstRefresh;
-
-		resolveSecondFetch(new Response(
+		resolveRefreshFetch(new Response(
 			JSON.stringify({
 				errors: [
 					{
@@ -786,7 +760,7 @@ describe('refresh', () => {
 			},
 		));
 
-		await expect(secondRefresh).rejects.toStrictEqual({
+		await expect(lateRefresh).rejects.toStrictEqual({
 			errors: [
 				{
 					message: 'Invalid user credentials.',
@@ -800,7 +774,7 @@ describe('refresh', () => {
 		expect(await authStorage.get()).toStrictEqual({
 			expires: 900000,
 			expires_at: 1_900_000,
-		});
+		} as AuthenticationData);
 	});
 
 	it('stores a login started before a late 401', async () => {
@@ -880,6 +854,120 @@ describe('refresh', () => {
 			expires: 900000,
 			expires_at: 1_900_000,
 		});
+	});
+
+	it('joins the refresh in flight: one fetch, one answer', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+		const authStorage = memoryStorage();
+
+		await authStorage.set({
+			access_token: 'expired-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+
+		const refreshFetch = vi.fn()
+			.mockResolvedValueOnce(new Response(
+				JSON.stringify({
+					data: {
+						access_token: 'fresh-access',
+						refresh_token: null,
+						expires: 900000,
+					},
+				}),
+				{
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				},
+			))
+			.mockResolvedValueOnce(new Response(
+				JSON.stringify({
+					data: {
+						access_token: 'second-access',
+						refresh_token: null,
+						expires: 900000,
+					},
+				}),
+				{
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				},
+			));
+
+		const directusClient = createDirectus('https://api.example.com', {
+			globals: { fetch: refreshFetch },
+		})
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }));
+
+		const firstRefresh = directusClient.refresh();
+		const secondRefresh = directusClient.refresh();
+
+		expect(await firstRefresh).toStrictEqual({
+			access_token: 'fresh-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1_900_000,
+		});
+
+		expect(await secondRefresh).toStrictEqual({
+			access_token: 'fresh-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1_900_000,
+		});
+
+		expect(refreshFetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('sends a new fetch for a refresh() after a settled one', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+		const authStorage = memoryStorage();
+
+		const refreshFetch = vi.fn()
+			.mockResolvedValueOnce(new Response(
+				JSON.stringify({
+					data: {
+						access_token: 'first-access',
+						refresh_token: null,
+						expires: 900000,
+					},
+				}),
+				{
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				},
+			))
+			.mockResolvedValueOnce(new Response(
+				JSON.stringify({
+					data: {
+						access_token: 'second-access',
+						refresh_token: null,
+						expires: 900000,
+					},
+				}),
+				{
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				},
+			));
+
+		const directusClient = createDirectus('https://api.example.com', {
+			globals: { fetch: refreshFetch },
+		})
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }));
+
+		await directusClient.refresh();
+		await directusClient.refresh();
+
+		expect(await authStorage.get()).toStrictEqual({
+			access_token: 'second-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1_900_000,
+		});
+
+		expect(refreshFetch).toHaveBeenCalledTimes(2);
 	});
 
 	it('stores the refreshed session', async () => {
@@ -1003,13 +1091,11 @@ describe('login', () => {
 		});
 	});
 
-	it('stores the login over the newer of two refreshes', async () => {
+	it('stores the login over two joined refreshes', async () => {
 		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
 		const authStorage = memoryStorage();
 
-		let resolveFirstRefreshFetch: (fetchResponse: Response) => void = () => {};
-
-		let resolveSecondRefreshFetch: (fetchResponse: Response) => void = () => {};
+		let resolveRefreshFetch: (fetchResponse: Response) => void = () => {};
 
 		await authStorage.set({
 			access_token: 'ada-access',
@@ -1018,29 +1104,26 @@ describe('login', () => {
 			expires_at: 1,
 		});
 
+		const authFetch = vi.fn()
+			.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+				resolveRefreshFetch = resolveFetch;
+			}))
+			.mockResolvedValueOnce(new Response(
+				JSON.stringify({
+					data: {
+						access_token: 'bob-access',
+						refresh_token: null,
+						expires: 900000,
+					},
+				}),
+				{
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				},
+			));
+
 		const directusClient = createDirectus('https://api.example.com', {
-			globals: {
-				fetch: vi.fn()
-					.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
-						resolveFirstRefreshFetch = resolveFetch;
-					}))
-					.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
-						resolveSecondRefreshFetch = resolveFetch;
-					}))
-					.mockResolvedValueOnce(new Response(
-						JSON.stringify({
-							data: {
-								access_token: 'bob-access',
-								refresh_token: null,
-								expires: 900000,
-							},
-						}),
-						{
-							status: 200,
-							headers: { 'Content-Type': 'application/json' },
-						},
-					)),
-			},
+			globals: { fetch: authFetch },
 		})
 		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }));
 
@@ -1052,35 +1135,18 @@ describe('login', () => {
 
 		const secondRefresh = directusClient.refresh();
 
-		resolveFirstRefreshFetch(new Response(
-			JSON.stringify({
-				data: {
-					access_token: 'ada-first-access',
-					refresh_token: null,
-					expires: 900000,
-				},
-			}),
-			{
-				status: 200,
-				headers: { 'Content-Type': 'application/json' },
-			},
-		));
-
-		await firstRefresh;
-		await tokenRead;
-
 		const bobLogin = directusClient.login({
 			email: 'bob@example.com',
 			password: 'secret',
 		});
 
-		// Lets a login that does not wait for the second refresh finish first
+		// Lets a login that does not wait for the refresh finish first
 		await new Promise((resolveTimeout) => setTimeout(resolveTimeout, 0));
 
-		resolveSecondRefreshFetch(new Response(
+		resolveRefreshFetch(new Response(
 			JSON.stringify({
 				data: {
-					access_token: 'ada-second-access',
+					access_token: 'ada-fresh-access',
 					refresh_token: null,
 					expires: 900000,
 				},
@@ -1091,7 +1157,21 @@ describe('login', () => {
 			},
 		));
 
-		await secondRefresh;
+		expect(await firstRefresh).toStrictEqual({
+			access_token: 'ada-fresh-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1_900_000,
+		});
+
+		expect(await secondRefresh).toStrictEqual({
+			access_token: 'ada-fresh-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1_900_000,
+		});
+
+		await tokenRead;
 		await bobLogin;
 
 		expect(await authStorage.get()).toStrictEqual({
@@ -1100,6 +1180,8 @@ describe('login', () => {
 			expires: 900000,
 			expires_at: 1_900_000,
 		});
+
+		expect(authFetch).toHaveBeenCalledTimes(2);
 	});
 });
 
