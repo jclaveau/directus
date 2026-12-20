@@ -671,15 +671,7 @@ export function validateOutOfScopeFeaturesEnv(): void {
 		);
 	}
 
-	if (refusalMessages.length === 0) {
-		return;
-	}
-
-	for (const refusalMessage of refusalMessages) {
-		useLogger().error(refusalMessage);
-	}
-
-	process.exit(1);
+	exitOnRefusals(refusalMessages);
 }
 
 /**
