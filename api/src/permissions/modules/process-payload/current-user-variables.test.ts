@@ -1,6 +1,6 @@
 import { ForbiddenError } from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
-import type { Accountability } from '@directus/types';
+import type { Accountability, Filter } from '@directus/types';
 import { oneLine } from '@directus/utils';
 import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -156,4 +156,118 @@ test('a preset reading the dropped email refuses the create (330 B)', async () =
 			reason: 'You don\'t have permission to access field "email" in collection'
 				+ ' "directus_users" or it does not exist. Queried in root.',
 		}));
+});
+
+const writeUnderValidation = async (
+	validation: Filter,
+	write: (service: ItemsService) => Promise<unknown>,
+	admin = true,
+) => {
+	vi.mocked(fetchRawPermissions).mockResolvedValue(
+		(['create', 'update'] as const).map((action) => {
+			return {
+				id: 43,
+				policy: 'staff',
+				collection: 'test_article',
+				action,
+				permissions: null,
+				validation: null,
+				presets: null,
+				fields: ['*'],
+			};
+		}),
+	);
+
+	const validatedSchema = structuredClone(schema);
+
+	validatedSchema.collections['test_article']!.fields['contact']!
+		.validation = validation;
+
+	await write(new ItemsService('test_article', {
+		knex: database,
+		schema: validatedSchema,
+		accountability: {
+			user: 'ada',
+			role: null,
+			roles: [],
+			admin,
+			app: false,
+			ip: null,
+		} as Accountability,
+	}));
+};
+
+test.each([
+	[
+		'create',
+		(service: ItemsService) => service.createOne({ title: 'hello' }),
+	],
+	[
+		'update',
+		(service: ItemsService) => service.updateOne(1, { title: 'hello' }),
+	],
+])(oneLine`
+	a field validation reading the dropped email refuses an admin's %s of any
+	field (331 A)
+`, async (_action, write) => {
+	await database('test_article').insert({ id: 1, title: 'old' });
+
+	await expect(writeUnderValidation(
+		{ contact: { _eq: '$CURRENT_USER.email' } },
+		write,
+	)).rejects.toStrictEqual(new ForbiddenError({
+		reason: 'You don\'t have permission to access field "email" in collection'
+			+ ' "directus_users" or it does not exist. Queried in root.',
+	}));
+});
+
+test.each([
+	{ holder: 'an admin', admin: true, contact: 'ada@example.com' },
+	{ holder: 'an admin', admin: true, contact: 'old@example.com' },
+	{ holder: 'a user', admin: false, contact: 'ada@example.com' },
+	{ holder: 'a user', admin: false, contact: 'old@example.com' },
+])(oneLine`
+	a field validation on the addresses accepts $contact of $holder (331 A)
+`, async ({ admin, contact }) => {
+	await writeUnderValidation(
+		{ contact: { _in: '$CURRENT_USER.emails.address' } } as unknown as Filter,
+		(service) => service.createOne({ contact }),
+		admin,
+	);
+
+	expect(await database('test_article').select('contact'))
+		.toStrictEqual([{ contact }]);
+});
+
+test.each([
+	{ holder: 'an admin', admin: true },
+	{ holder: 'a user', admin: false },
+])(oneLine`
+	a field validation on the addresses refuses a foreign one to $holder (331 A)
+`, async ({ admin }) => {
+	await expect(writeUnderValidation(
+		{ contact: { _in: '$CURRENT_USER.emails.address' } } as unknown as Filter,
+		(service) => service.createOne({ contact: 'bob@example.com' }),
+		admin,
+	)).rejects.toMatchObject([{
+		message: 'Validation failed for field "contact". Value has to be one of'
+			+ ' "old@example.com", "ada@example.com".',
+	}]);
+
+	expect(await database('test_article').select('contact')).toStrictEqual([]);
+});
+
+test(oneLine`
+	a field validation on the addresses lets an admin update another field
+	(331 A)
+`, async () => {
+	await database('test_article').insert({ id: 1, title: 'old' });
+
+	await writeUnderValidation(
+		{ contact: { _in: '$CURRENT_USER.emails.address' } } as unknown as Filter,
+		(service) => service.updateOne(1, { title: 'hello' }),
+	);
+
+	expect(await database('test_article').select('title'))
+		.toStrictEqual([{ title: 'hello' }]);
 });

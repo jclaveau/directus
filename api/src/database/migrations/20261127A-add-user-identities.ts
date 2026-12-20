@@ -112,6 +112,7 @@ export async function up(knex: Knex): Promise<void> {
 
 	await migratePermissionFields(knex, userPermissions);
 	await rewriteCurrentUserEmailRules(knex);
+	await rewriteFieldValidations(knex, rewriteEmailRule);
 
 	await knex.schema.alterTable('directus_users', (table) => {
 		table.dropColumn('email');
@@ -157,6 +158,7 @@ export async function down(knex: Knex): Promise<void> {
 	});
 
 	await revertPermissionFields(knex);
+	await rewriteFieldValidations(knex, restoreEmailRule);
 	await knex.schema.dropTable(AUTH_EVENTS_TABLE);
 	await knex.schema.dropTable(IDENTITIES_TABLE);
 	await knex.schema.dropTable(EMAILS_TABLE);
@@ -548,6 +550,37 @@ async function rewriteCurrentUserEmailRules(knex: Knex): Promise<void> {
 	}
 }
 
+type FieldRow = {
+	id: number;
+	collection: string;
+	field: string;
+	validation: string | Record<string, unknown>;
+};
+
+/**
+ * 331 A: a field validation on `$CURRENT_USER.email` is checked on every write
+ * of its collection, an admin's too: moved like a permission's.
+ */
+async function rewriteFieldValidations(
+	knex: Knex,
+	rewriteRule: (ruleNode: unknown) => unknown,
+): Promise<void> {
+	const fieldRows: Pick<FieldRow, 'id' | 'validation'>[] = await knex
+		.select('id', 'validation')
+		.from('directus_fields')
+		.whereNotNull('validation');
+
+	for (const fieldRow of fieldRows) {
+		const storedRule = parseStoredRule(fieldRow.validation);
+		const rewrittenRule = JSON.stringify(rewriteRule(storedRule));
+
+		if (rewrittenRule !== JSON.stringify(storedRule)) {
+			await knex('directus_fields').update({ validation: rewrittenRule })
+				.where('id', fieldRow.id);
+		}
+	}
+}
+
 function rewriteEmailRule(ruleNode: unknown): unknown {
 	if (Array.isArray(ruleNode)) {
 		return ruleNode.map(rewriteEmailRule);
@@ -615,6 +648,7 @@ type RelationRow = {
  * 315 A: a rule naming a dropped column after this migration moved those it
  * knows would fail every request it filters; whoever wrote it rewrites it.
  * 330 B: so does a preset writing one, or reading one but `email`.
+ * 331 A: so does a field validation, on every write of its collection.
  */
 async function refuseDroppedColumnRules(knex: Knex): Promise<void> {
 	const ruleRows: (RuleRow & Pick<PermissionRow, 'action'> & {
@@ -658,6 +692,30 @@ async function refuseDroppedColumnRules(knex: Knex): Promise<void> {
 	if (permissionIds.length > 0) {
 		throw new Error(
 			`The permissions ${JSON.stringify(permissionIds)} name a column of`
+			+ ` directus_users the emails and identities replace: rewrite them,`
+			+ ` then migrate.`,
+		);
+	}
+
+	const fieldRows: Omit<FieldRow, 'id'>[] = await knex
+		.select('collection', 'field', 'validation')
+		.from('directus_fields')
+		.whereNotNull('validation')
+		.orderBy(['collection', 'field']);
+
+	const validatedFields = fieldRows
+		.filter(({ collection, validation }) => {
+			return namesDroppedColumn(
+				rewriteEmailRule(parseStoredRule(validation)),
+				collection,
+				relationRows,
+			);
+		})
+		.map(({ collection, field }) => `${collection}.${field}`);
+
+	if (validatedFields.length > 0) {
+		throw new Error(
+			`The validations of ${JSON.stringify(validatedFields)} name a column of`
 			+ ` directus_users the emails and identities replace: rewrite them,`
 			+ ` then migrate.`,
 		);

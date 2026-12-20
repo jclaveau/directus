@@ -886,6 +886,135 @@ describe('up', () => {
 	});
 
 	it(oneLine`
+		rewrites a field validation on $CURRENT_USER.email to the user's
+		addresses (331 A)
+	`, async () => {
+		tracker.on.select('directus_fields').response([
+			{
+				id: 7,
+				collection: 'invoice',
+				field: 'email',
+				validation: { email: { _ends_with: '@x.test' } },
+			},
+			{
+				id: 8,
+				collection: 'invoice',
+				field: 'sender',
+				validation: '{"_and":[{"sender":{"_eq":"$CURRENT_USER.email"}},'
+					+ '{"sender":{"_nnull":true}}]}',
+			},
+			{
+				id: 9,
+				collection: 'test_article',
+				field: 'owner_email',
+				validation: { owner_email: { _eq: '$CURRENT_USER.email' } },
+			},
+		]);
+
+		tracker.on.update('directus_fields').response([]);
+		tracker.on.select('directus_users').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.update.map(({ sql, bindings }) => {
+			return { sql, bindings };
+		})).toStrictEqual([
+			{
+				sql: 'update "directus_fields" set "validation" = $1 where "id" = $2',
+				bindings: [
+					'{"_and":[{"sender":{"_in":"$CURRENT_USER.emails.address"}},'
+					+ '{"sender":{"_nnull":true}}]}',
+					8,
+				],
+			},
+			{
+				sql: 'update "directus_fields" set "validation" = $1 where "id" = $2',
+				bindings: [
+					'{"owner_email":{"_in":"$CURRENT_USER.emails.address"}}',
+					9,
+				],
+			},
+		]);
+
+		const fieldSelects = tracker.history.select.map((query) => query.sql);
+
+		expect(fieldSelects).toContain(
+			'select "id", "validation" from "directus_fields"'
+			+ ' where "validation" is not null',
+		);
+
+		expect(fieldSelects).toContain(
+			'select "collection", "field", "validation" from "directus_fields"'
+			+ ' where "validation" is not null'
+			+ ' order by "collection" asc, "field" asc',
+		);
+	});
+
+	it(oneLine`
+		refuses the field validations on a dropped users column, before any
+		change (331 A)
+	`, async () => {
+		tracker.on.select('directus_fields').response([
+			{
+				id: 7,
+				collection: 'directus_users',
+				field: 'nickname',
+				validation: { email: { _ends_with: '@x.test' } },
+			},
+			{
+				id: 8,
+				collection: 'test_article',
+				field: 'author',
+				validation: { author: { external_identifier: { _null: true } } },
+			},
+			{
+				id: 9,
+				collection: 'test_article',
+				field: 'owner_email',
+				validation: { owner_email: { _eq: '$CURRENT_USER.email' } },
+			},
+			{
+				id: 10,
+				collection: 'test_article',
+				field: 'sender',
+				validation: '{"sender":{"_neq":"$CURRENT_USER.email"}}',
+			},
+			{
+				id: 11,
+				collection: 'test_article',
+				field: 'source',
+				validation: { source: { _eq: '$CURRENT_USER.provider' } },
+			},
+		]);
+
+		tracker.on.select('directus_relations').response([{
+			many_collection: 'test_article',
+			many_field: 'author',
+			one_collection: 'directus_users',
+			one_field: null,
+		}]);
+
+		tracker.on.select('directus_users').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await expect(up(db)).rejects.toStrictEqual(new Error(
+			'The validations of ["directus_users.nickname","test_article.author",'
+			+ '"test_article.sender","test_article.source"] name a column of'
+			+ ' directus_users the emails and identities replace: rewrite them,'
+			+ ' then migrate.',
+		));
+
+		expect(tracker.history.all.map((query) => query.method)).toStrictEqual([
+			'select',
+			'select',
+			'select',
+			'select',
+			'select',
+		]);
+	});
+
+	it(oneLine`
 		links the admin who verified an address to its identity, unlinked on
 		their delete (91 A')
 	`, async () => {
@@ -1162,6 +1291,31 @@ describe('down', () => {
 			],
 			['{"author_email":{"_eq":"$CURRENT_USER.email"}}', 5],
 		]);
+	});
+
+	it(oneLine`
+		reverts a field validation on the user's addresses to email (331 A)
+	`, async () => {
+		tracker.on.select('directus_fields').response([
+			{
+				id: 8,
+				validation: '{"_and":[{"sender":'
+					+ '{"_in":"$CURRENT_USER.emails.address"}}]}',
+			},
+			{ id: 9, validation: { title: { _nnull: true } } },
+		]);
+
+		tracker.on.update('directus_fields').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await down(db);
+
+		expect(tracker.history.update.map(({ sql, bindings }) => {
+			return { sql, bindings };
+		})).toStrictEqual([{
+			sql: 'update "directus_fields" set "validation" = $1 where "id" = $2',
+			bindings: ['{"_and":[{"sender":{"_eq":"$CURRENT_USER.email"}}]}', 8],
+		}]);
 	});
 
 	it('reverts a preset on the contact address to email (330 B)', async () => {
