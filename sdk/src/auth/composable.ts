@@ -210,6 +210,12 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 			// A refresh fetch that never answers holds the login, as it holds logout()
 			await refreshPromise?.catch(() => {});
 
+			// A timer refresh sent during the login fetch would store its session over it
+			if (refreshTimeout) {
+				clearTimeout(refreshTimeout);
+				refreshTimeout = null;
+			}
+
 			await resetStorage();
 
 			const authData: Record<string, string> = payload;

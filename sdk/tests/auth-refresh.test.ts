@@ -1020,6 +1020,193 @@ describe('login', () => {
 		vi.useRealTimers();
 	});
 
+	it('sends no timer refresh while the login fetch is in flight', async () => {
+		vi.useFakeTimers({
+			toFake: ['Date', 'setTimeout', 'clearTimeout'],
+			now: 1_000_000,
+		});
+
+		const authStorage = memoryStorage();
+
+		let resolveLoginFetch: (fetchResponse: Response) => void = () => {};
+
+		let resolveTimerRefreshFetch: (fetchResponse: Response) => void = () => {};
+
+		const authFetch = vi.fn()
+			.mockResolvedValueOnce(new Response(
+				JSON.stringify({
+					data: {
+						access_token: 'ada-access',
+						refresh_token: null,
+						expires: 60000,
+					},
+				}),
+				{
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				},
+			))
+			.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+				resolveLoginFetch = resolveFetch;
+			}))
+			.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+				resolveTimerRefreshFetch = resolveFetch;
+			}));
+
+		const directusClient = createDirectus('https://api.example.com', {
+			globals: { fetch: authFetch },
+		})
+		.with(authentication('cookie', { storage: authStorage }));
+
+		// Arms the auto-refresh timer 30s ahead
+		await directusClient.refresh();
+
+		const bobLogin = directusClient.login({
+			email: 'bob@example.com',
+			password: 'secret',
+		});
+
+		await vi.advanceTimersByTimeAsync(30000);
+
+		resolveLoginFetch(new Response(
+				JSON.stringify({
+					data: {
+						access_token: 'bob-access',
+						refresh_token: null,
+						expires: 900000,
+					},
+				}),
+				{
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				},
+			));
+
+		await bobLogin;
+
+		resolveTimerRefreshFetch(new Response(
+				JSON.stringify({
+					data: {
+						access_token: 'ada-late-access',
+						refresh_token: null,
+						expires: 900000,
+					},
+				}),
+				{
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				},
+			));
+
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(await authStorage.get()).toStrictEqual({
+			access_token: 'bob-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1_930_000,
+		});
+
+		expect(authFetch).toHaveBeenCalledTimes(2);
+	});
+
+	it('sends no timer refresh armed by the refresh a login waited for', async () => {
+		vi.useFakeTimers({
+			toFake: ['Date', 'setTimeout', 'clearTimeout'],
+			now: 1_000_000,
+		});
+
+		const authStorage = memoryStorage();
+
+		let resolveRefreshFetch: (fetchResponse: Response) => void = () => {};
+
+		let resolveLoginFetch: (fetchResponse: Response) => void = () => {};
+
+		let resolveTimerRefreshFetch: (fetchResponse: Response) => void = () => {};
+
+		const authFetch = vi.fn()
+			.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+				resolveRefreshFetch = resolveFetch;
+			}))
+			.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+				resolveLoginFetch = resolveFetch;
+			}))
+			.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+				resolveTimerRefreshFetch = resolveFetch;
+			}));
+
+		const directusClient = createDirectus('https://api.example.com', {
+			globals: { fetch: authFetch },
+		})
+		.with(authentication('cookie', { storage: authStorage }));
+
+		const inFlightRefresh = directusClient.refresh();
+
+		const bobLogin = directusClient.login({
+			email: 'bob@example.com',
+			password: 'secret',
+		});
+
+		// Its answer arms the auto-refresh timer 30s ahead
+		resolveRefreshFetch(new Response(
+				JSON.stringify({
+					data: {
+						access_token: 'ada-access',
+						refresh_token: null,
+						expires: 60000,
+					},
+				}),
+				{
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				},
+			));
+
+		await inFlightRefresh;
+		await vi.advanceTimersByTimeAsync(30000);
+
+		resolveLoginFetch(new Response(
+				JSON.stringify({
+					data: {
+						access_token: 'bob-access',
+						refresh_token: null,
+						expires: 900000,
+					},
+				}),
+				{
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				},
+			));
+
+		await bobLogin;
+
+		resolveTimerRefreshFetch(new Response(
+				JSON.stringify({
+					data: {
+						access_token: 'ada-late-access',
+						refresh_token: null,
+						expires: 900000,
+					},
+				}),
+				{
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				},
+			));
+
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(await authStorage.get()).toStrictEqual({
+			access_token: 'bob-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1_930_000,
+		});
+
+		expect(authFetch).toHaveBeenCalledTimes(2);
+	});
+
 	it('stores the login over a refresh answered after it started', async () => {
 		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
 		const authStorage = memoryStorage();
