@@ -969,6 +969,7 @@ describe('login', () => {
 		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }));
 
 		const inFlightRefresh = directusClient.refresh();
+
 		const bobLogin = directusClient.login({
 			email: 'bob@example.com',
 			password: 'secret',
