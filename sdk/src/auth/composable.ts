@@ -174,9 +174,18 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 				}
 			};
 
-			refreshPromise = awaitRefresh();
+			const pendingRefresh = awaitRefresh();
+			refreshPromise = pendingRefresh;
 
-			return refreshPromise;
+			// A failed refresh left in place would be the next getToken()'s answer,
+			// so that call would send no refresh of its own
+			pendingRefresh.catch(() => {
+				if (refreshPromise === pendingRefresh) {
+					refreshPromise = null;
+				}
+			});
+
+			return pendingRefresh;
 		};
 
 		function login(payload: LocalLoginPayload, options?: LoginOptions): Promise<AuthenticationData>;
