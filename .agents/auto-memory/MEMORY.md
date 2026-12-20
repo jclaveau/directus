@@ -12,7 +12,7 @@ line appended below.
 
 - [Run every test in CI, loop on the run](feedback_directus_ci_only_test_runs.md) — unit, typecheck, blackbox all in CI; no local vitest/tsc gate
 - [Never run blackbox locally](feedback_directus_bb_tests_in_ci.md) — slower than CI's shards and re-seeds jean's docker stack
-- [No consumer data in fork memories](feedback_directus_no_consumer_data_in_fork_memories.md) — public repo: consumer specifics go to its private repo; a consumer prod DB is SELECT-only
+- [No reference to a consumer in the repo](feedback_directus_no_consumer_data_in_fork_memories.md) — public repo: no name or specifics in memories, comments, tests, PRs; a consumer prod DB is SELECT-only
 - [Non-PG review points go to #610](feedback_directus_non_pg_review_points_to_610.md) — sqlite/cockroach/maria finding → point in #610 + `TODO(#610):`, never fixed in the PR; a closed PR leaving a sqlite/maria gap → link in #330/#331, no ask
 - [Postgres only in the main workflow](feedback_directus_pg_only_dialect_focus.md) — no MariaDB/SQLite investment; never report their absence as a gap
 - [CI-triggering action needs its own approval](feedback_ci_trigger_needs_own_approval.md) — label/dispatch is its own ask; a likely-flake rerun is NOT (free runners) unless contended

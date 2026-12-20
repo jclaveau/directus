@@ -1,34 +1,35 @@
 ---
 name: feedback_directus_no_consumer_data_in_fork_memories
-description: this fork's repo is public, so no memory here may carry a consumer's (planner's) specific data — hosts, services, emails, tables, env values, repo paths, issue numbers; that goes to the consumer's own private repo
+description: this fork's repo is public, so nothing in it (memories, code comments, tests, fixtures, commits, PRs) refers to a consumer, not even by name; a consumer's facts go to its own private repo
 metadata:
   type: feedback
 ---
 
-jclaveau/directus is a **public** repo and `.agents/` is committed. A memory written here
-holds only what the fork itself does. Anything specific to an app that runs the fork
-(the planner today) lives in that app's private repo, `<consumer>/.agents/auto-memory/`.
+jclaveau/directus is a **public** repo and `.agents/` is committed. The whole repo holds
+only what the fork itself does: no consumer's name, host, service, table, account, env
+value, repo path or issue/PR number, in a memory, a code comment, a test, a fixture, a
+commit message or a PR. They live in the consumer's private repo,
+`<consumer>/.agents/auto-memory/`.
 
 | fact | where |
 |---|---|
 | `kill_timeout` must exceed `SERVER_SHUTDOWN_TIMEOUT` | here |
-| the planner's ecosystem sets `kill_timeout: 25000` | consumer repo |
+| the `kill_timeout` a consumer sets | consumer repo |
 | a `statement_timeout` set on the role shadows one set on the database | here |
-| prod PG service name, Railway project/env, hostnames | consumer repo |
-| `tests-admin@…` account, api-guard behaviour, table names (`student_*`) | consumer repo |
+| prod PG service name, hosting project/env, hostnames | consumer repo |
+| accounts, hooks' behaviour, table names of the consumer | consumer repo |
 | a measured prod number that explains a fork design (heap peak, 2700 events lost) | here, as "a consumer's prod", no names |
 
-A fork memory that needs the consumer's context says "a consumer" / "a prod consumer"
-and names no host, service, table, account or consumer issue/PR number.
+A test or a comment states the shape it covers ("a junction row naming its child by its
+fields"), not who has it.
 
 A consumer's prod DB stays SELECT-only from any session, this one included; the how-to
 is in the consumer repo.
 
 **Why:** jean, 2026-10-22, on the #624 review: consumer-specific data must not sit in the
-fork's memories, for security. The fork is public; the consumer is private. 21 memories
-moved to the consumer's private repo and the rest were redacted.
+fork's memories, for security. Widened 2026-12-20: "no reference to the consumers in the
+repo". The fork is public; the consumer is private.
 
-**How to apply:** before writing or editing a memory in this repo, strip consumer
-specifics or write it in the consumer's repo instead. A review of a PR that touches
-`.agents/` checks for them. Older commits on `v11.10.1-hhh-dev` still carry some of this
-data; redacting the tree does not remove it from history.
+**How to apply:** before writing here, strip the reference or write it in the consumer's
+repo. Every review checks the added lines for one. Older files and commits on
+`v11.10.1-hhh-dev` still carry some; redacting the tree does not remove it from history.

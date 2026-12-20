@@ -39,6 +39,4 @@ Build follow-ups, jean 2026-12-16 (after build 962a2f7aa0):
   line; switch off → no link.
 
 Why: [[feedback_directus_never_send_users_to_admin]] (Api runs
-`SERVE_APP=false`, `/admin` is a 404 there). Planner side: front reset-password
-page, a logged-out account page, the five vars on the Api env (jean's Railway
-call).
+`SERVE_APP=false`, `/admin` is a 404 there).
