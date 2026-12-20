@@ -1,8 +1,7 @@
-import { InvalidQueryError } from '@directus/errors';
-import type { Permission, Query, SchemaOverview } from '@directus/types';
+import type { Query, SchemaOverview } from '@directus/types';
 import { parseFilterKey } from '../../../../utils/parse-filter-key.js';
 import {
-	isComputedUserField,
+	refuseComputedUserField,
 } from '../../../../utils/computed-user-fields.js';
 import type { CollectionKey, FieldKey, FieldMap } from '../types.js';
 import { extractPathsFromQuery } from '../utils/extract-paths-from-query.js';
@@ -58,7 +57,7 @@ export function extractFieldsFromQuery(
 				} else {
 					const { fieldName } = parseFilterKey(part);
 
-					assertNotComputed(collectionContext, fieldName);
+					refuseComputedUserField(collectionContext, fieldName);
 					info.fields.add(fieldName);
 				}
 
@@ -75,61 +74,4 @@ export function extractFieldsFromQuery(
 			}
 		}
 	}
-}
-
-/**
- * A permission's filter is a SQL clause of the read too: one naming a computed
- * user field, directly or through a relation, is refused as a query's filter is.
- *
- * @throws InvalidQueryError naming the computed field
- */
-export function refuseComputedPermissionFilters(
-	permissions: Permission[],
-	schema: SchemaOverview,
-) {
-	for (const permission of permissions) {
-		if (!permission.permissions) {
-			continue;
-		}
-
-		const { readOnlyPaths } = extractPathsFromQuery({
-			filter: permission.permissions,
-		});
-
-		for (const filterPath of readOnlyPaths) {
-			let collectionContext: string | null = permission.collection;
-
-			for (const pathPart of filterPath) {
-				if (collectionContext === null) {
-					break;
-				}
-
-				assertNotComputed(collectionContext, parseFilterKey(pathPart).fieldName);
-
-				collectionContext = findRelatedCollection(
-					collectionContext,
-					pathPart,
-					schema,
-				);
-			}
-		}
-	}
-}
-
-/**
- * The fields computed from a user's identities are filled after the read, so
- * no SQL clause can name them
- */
-function assertNotComputed(collection: string, fieldName: string) {
-	if (collection !== 'directus_users' || !isComputedUserField(fieldName)) {
-		return;
-	}
-
-	const fieldLabel = JSON.stringify(fieldName);
-	const collectionLabel = JSON.stringify(collection);
-
-	throw new InvalidQueryError({
-		reason: `${fieldLabel} of ${collectionLabel} is computed after the read,`
-			+ ` so it can't be filtered, sorted, grouped or aggregated`,
-	});
 }

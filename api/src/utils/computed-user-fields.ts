@@ -1,3 +1,4 @@
+import { InvalidQueryError } from '@directus/errors';
 import type { Item } from '@directus/types';
 import { findContactEmail, findPrimaryIdentifier } from '@directus/utils';
 import {
@@ -84,6 +85,29 @@ export function isComputedUserField(
 	fieldName: string,
 ): fieldName is ComputedUserField {
 	return (COMPUTED_USER_FIELDS as readonly string[]).includes(fieldName);
+}
+
+/**
+ * The fields computed from a user's identities are filled after the read, so
+ * no SQL clause can name them
+ *
+ * @throws InvalidQueryError naming the field
+ */
+export function refuseComputedUserField(
+	collection: string,
+	fieldName: string,
+): void {
+	if (collection !== 'directus_users' || !isComputedUserField(fieldName)) {
+		return;
+	}
+
+	const fieldLabel = JSON.stringify(fieldName);
+	const collectionLabel = JSON.stringify(collection);
+
+	throw new InvalidQueryError({
+		reason: `${fieldLabel} of ${collectionLabel} is computed after the read,`
+			+ ` so it can't be filtered, sorted, grouped or aggregated`,
+	});
 }
 
 /**

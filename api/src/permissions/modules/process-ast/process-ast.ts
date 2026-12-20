@@ -3,11 +3,11 @@ import type { AST } from '../../../types/ast.js';
 import { fetchPermissions } from '../../lib/fetch-permissions.js';
 import { fetchPolicies } from '../../lib/fetch-policies.js';
 import type { Context } from '../../types.js';
-import {
-	refuseComputedPermissionFilters,
-} from './lib/extract-fields-from-query.js';
 import { fieldMapFromAst } from './lib/field-map-from-ast.js';
 import { injectCases } from './lib/inject-cases.js';
+import {
+	refuseComputedPermissionFilters,
+} from './lib/refuse-computed-permission-filters.js';
 import type { FieldMap } from './types.js';
 import { collectionsInFieldMap } from './utils/collections-in-field-map.js';
 import { validatePathPermissions } from './utils/validate-path/validate-path-permissions.js';
