@@ -47,6 +47,13 @@ describe.runIf(vendors.includes('postgres'))('postgres', () => {
 	async function copyDatabase(databaseName: string, templateName: string) {
 		await maintenance.raw('DROP DATABASE IF EXISTS ??', [databaseName]);
 
+		// A backend of a command that ended may outlive it, a template takes none
+		await maintenance.raw(
+			`SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+			WHERE datname = ?`,
+			[templateName],
+		);
+
 		await maintenance.raw(
 			'CREATE DATABASE ?? TEMPLATE ??',
 			[databaseName, templateName],
