@@ -186,7 +186,7 @@ describe('OpenIDAuthProtocol constructor', () => {
 		);
 	});
 
-	test('keeps the provider kind, the knex and the login callback url', () => {
+	test('keeps the provider kind and the knex', () => {
 		const openidProvider = new OpenIDAuthProtocol(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
 			{
@@ -199,10 +199,6 @@ describe('OpenIDAuthProtocol constructor', () => {
 
 		expect(openidProvider.identityKind).toBe('oidc');
 		expect(openidProvider.knex).toBe('knex-handle');
-
-		expect(openidProvider.redirectUrl).toBe(
-			'http://localhost:8055/auth/login/oidc/callback',
-		);
 	});
 
 	test('a failed discovery exits the process', async () => {

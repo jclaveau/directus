@@ -101,7 +101,6 @@ export function createOpenIDAuthProtocol(
 
 	class OpenIDAuthProtocol extends authKit.PasswordAuthProtocol {
 		client: null | Client;
-		redirectUrl: string;
 		config: Record<string, any>;
 		roleMap: RoleMap;
 
@@ -129,7 +128,6 @@ export function createOpenIDAuthProtocol(
 				throw new InvalidAuthProviderConfigError({ provider });
 			}
 
-			this.redirectUrl = authKit.toCallbackUrl(provider, 'login');
 			this.config = config;
 			this.roleMap = {};
 
