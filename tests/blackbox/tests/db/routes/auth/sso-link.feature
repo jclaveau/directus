@@ -273,3 +273,242 @@ Feature: A link adds an identity to a logged-in account that proved its user
       | session: <nia_refreshed>                 |           |
       | profile:                                 |           |
       |   sub: nia-oauth                         |           |
+
+  Scenario: a link of an identity another account holds is refused
+    Then these requests get these responses:
+      | request                        | response                                  |
+      | register: mockopenid           | code: 200                                 |+
+      | profile:                       |                                           |
+      |   sub: pia-openid              |                                           |
+      | register: mocksession          | code: 200                                 |+
+      | profile:                       |                                           |
+      |   sub: quin-session            |                                           |
+      | remember_session: quin_session |                                           |
+      | reauthenticate: mocksession    | code: 204                                 |+
+      | session: <quin_session>        |                                           |
+      | profile:                       |                                           |
+      |   sub: quin-session            |                                           |
+      | link: mockopenid               | code: 400                                 |+
+      | session: <quin_session>        | body:                                     |
+      | profile:                       |   errors:                                 |
+      |   sub: pia-openid              |     - message: >-                         |
+      |                                |         Value for field                   |
+      |                                |         "value" in                        |
+      |                                |         collection                        |
+      |                                |         "directus_user_identities"        |
+      |                                |         has to be                         |
+      |                                |         unique.                           |
+      | link: mockopenid               | code: 302                                 |+
+      | session: <quin_session>        | headers:                                  |
+      | redirect: /admin/users         |   location: >-                            |
+      | profile:                       |     /admin/users?reason=RECORD_NOT_UNIQUE |
+      |   sub: pia-openid              |                                           |
+      | method: GET                    | code: 200                                 |+
+      | path: /users                   | body:                                     |
+      | query:                         |   data:                                   |
+      |   fields:                      |     - identities:                         |
+      |     - identities.value         |         - value: quin-session             |
+      |   filter:                      |                                           |
+      |     identities:                |                                           |
+      |       value:                   |                                           |
+      |         _eq: quin-session      |                                           |
+
+  Scenario: an account takes back the address its link proved from another one
+    # 173.1 A: the other account holds it unverified, the link names who takes it
+    Given the rows of directus_users:
+      | id     |
+      | <held> |
+    And the rows of directus_user_emails:
+      | id           | user   | address              | contact |
+      | <held-email> | <held> | ria@link.example.com | true    |
+    Then these requests get these responses:
+      | request                                     | response                       |
+      | register: mocksession                       | code: 200                      |+
+      | profile:                                    |                                |
+      |   sub: ria-session                          |                                |
+      | remember_session: ria_session               |                                |
+      | remember_access: ria_access                 |                                |
+      | reauthenticate: mocksession                 | code: 204                      |+
+      | session: <ria_session>                      |                                |
+      | profile:                                    |                                |
+      |   sub: ria-session                          |                                |
+      | link: mockoauth                             | code: 302                      |+
+      | session: <ria_session>                      | headers:                       |
+      | redirect: /admin/users                      |   location: "/admin/users\     |
+      | profile:                                    |     ?reason=ADDRESS\           |
+      |   sub: ria-oauth                            |     _ON_OTHER_ACCOUNT\         |
+      |   email: ria@link.example.com               |     #proof=<ria_proof>"        |
+      |   email_verified: true                      |                                |
+      | remember_proof: ria_proof                   |                                |
+      | method: POST                                | code: 403                      |+
+      | path: /users/me/emails/take-back-unverified | body:                          |
+      | payload:                                    |   errors:                      |
+      |   proof: <ria_proof>                        |     - message: >-              |
+      |                                             |         Another account        |
+      |                                             |         asked to add           |
+      |                                             |         "ria@link.example.com" |
+      | method: POST                                | code: 204                      |+
+      | path: /users/me/emails/take-back-unverified |                                |
+      | as: <ria_access>                            |                                |
+      | payload:                                    |                                |
+      |   proof: <ria_proof>                        |                                |
+      | method: GET                                 | code: 200                      |+
+      | path: /users                                | body:                          |
+      | query:                                      |   data:                        |
+      |   fields:                                   |     - emails:                  |
+      |     - emails.address                        |         - address: "ria@\      |
+      |     - emails.identities.kind                |             link.example.com"  |
+      |     - identities.kind                       |           identities:          |
+      |     - identities.value                      |             - kind: mockoauth  |
+      |   filter:                                   |       identities:              |
+      |     emails:                                 |         - kind: mockoauth      |
+      |       address:                              |           value: ria-oauth     |
+      |         _eq: ria@link.example.com           |         - kind: mocksession    |
+      |   deep:                                     |           value: ria-session   |
+      |     identities:                             |                                |
+      |       _sort: kind                           |                                |
+      | method: GET                                 | code: 200                      |+
+      | path: /users/<held>                         | body:                          |
+      | query:                                      |   data:                        |
+      |   fields: emails.address                    |     emails: []                 |
+
+  Scenario: an identity linked again brings the address verified since
+    Then these requests get these responses:
+      | request                           | response                                    |
+      | register: mockopenid              | code: 200                                   |+
+      | profile:                          |                                             |
+      |   sub: sol-openid                 |                                             |
+      | remember_session: sol_session     |                                             |
+      | reauthenticate: mockopenid        | code: 302                                   |+
+      | session: <sol_session>            | headers:                                    |
+      | redirect: /admin/users            |   location: /admin/users                    |
+      | profile:                          |                                             |
+      |   sub: sol-openid                 |                                             |
+      | link: mockoauth                   | code: 302                                   |+
+      | session: <sol_session>            | headers:                                    |
+      | redirect: /admin/users            |   location: /admin/users                    |
+      | profile:                          |                                             |
+      |   sub: sol-oauth                  |                                             |
+      | link: mockoauth                   | code: 200                                   |+
+      | session: <sol_session>            |                                             |
+      | profile:                          |                                             |
+      |   sub: sol-oauth                  |                                             |
+      |   email: sol@sso-link.example.com |                                             |
+      |   email_verified: true            |                                             |
+      | method: GET                       | code: 200                                   |+
+      | path: /users                      | body:                                       |
+      | query:                            |   data:                                     |
+      |   fields:                         |     - emails:                               |
+      |     - emails.address              |         - address: sol@sso-link.example.com |
+      |     - identities.value            |       identities:                           |
+      |   filter:                         |         - value: sol-oauth                  |
+      |     identities:                   |         - value: sol-openid                 |
+      |       value:                      |                                             |
+      |         _eq: sol-oauth            |                                             |
+      |   deep:                           |                                             |
+      |     identities:                   |                                             |
+      |       _sort: kind                 |                                             |
+
+  Scenario: a provider's login older than REAUTHENTICATION_TTL proves no user
+    # 4 A: the provider dates the login, one hour ago here
+    Then these requests get these responses:
+      | request                       | response                                      |
+      | register: mockopenid          | code: 200                                     |+
+      | profile:                      |                                               |
+      |   sub: tea-openid             |                                               |
+      | remember_session: tea_session |                                               |
+      | reauthenticate: mockopenid    | code: 401                                     |+
+      | session: <tea_session>        | body:                                         |
+      | logged_in_ago: 3600           |   errors:                                     |
+      | profile:                      |     - message: Invalid user credentials.      |
+      |   sub: tea-openid             |                                               |
+      | link: mockoauth               | code: 403                                     |+
+      | session: <tea_session>        | body:                                         |
+      | profile:                      |   errors:                                     |
+      |   sub: tea-oauth              |     - message: Confirm it is you again first. |
+
+  Scenario: a session logged out during the proof is not proved
+    Then these requests get these responses:
+      | request                        | response                                      |
+      | register: mockopenid           | code: 200                                     |+
+      | profile:                       |                                               |
+      |   sub: uma-openid              |                                               |
+      | remember_session: uma_login    |                                               |
+      | reauthenticate: mockopenid     | code: 403                                     |+
+      | session: <uma_login>           | body:                                         |
+      | profile:                       |   errors:                                     |
+      |   sub: uma-openid              |     - message: Confirm it is you again first. |
+      | before_callback:               |                                               |
+      |   method: POST                 |                                               |
+      |   path: /auth/logout           |                                               |
+      |   payload:                     |                                               |
+      |     refresh_token: <uma_login> |                                               |
+      |     mode: json                 |                                               |
+      | link: mockoauth                | code: 403                                     |+
+      | session: <uma_login>           | body:                                         |
+      | profile:                       |   errors:                                     |
+      |   sub: uma-oauth               |     - message: >-                             |
+      |                                |         Linking an                            |
+      |                                |         identity                              |
+      |                                |         requires a                            |
+      |                                |         logged-in                             |
+      |                                |         session                               |
+      | reauthenticate: mockopenid     | code: 403                                     |+
+      | session: <uma_login>           | body:                                         |
+      | profile:                       |   errors:                                     |
+      |   sub: uma-openid              |     - message: >-                             |
+      |                                |         Confirming it is                      |
+      |                                |         you requires a                        |
+      |                                |         logged-in                             |
+      |                                |         session                               |
+
+  Scenario: a code the provider refuses asks it for another login, once
+    Then these requests get these responses:
+      | request                       | response                                      |
+      | register: mockopenid          | code: 200                                     |+
+      | profile:                      |                                               |
+      |   sub: val-openid             |                                               |
+      | remember_session: val_session |                                               |
+      | reauthenticate: mockopenid    | code: 302                                     |+
+      | session: <val_session>        | restart_query:                                |
+      | code: never-issued            |   prompt: login                               |
+      | profile:                      |                                               |
+      |   sub: val-openid             |                                               |
+      | reauthenticate: mockopenid    | code: 302                                     |+
+      | session: <val_session>        | headers:                                      |
+      | code: never-issued            |   location: /admin/users?reason=INVALID_TOKEN |
+      | prompt: true                  |                                               |
+      | redirect: /admin/users        |                                               |
+      | profile:                      |                                               |
+      |   sub: val-openid             |                                               |
+      | reauthenticate: mockopenid    | code: 204                                     |+
+      | session: <val_session>        |                                               |
+      | profile:                      |                                               |
+      |   sub: val-openid             |                                               |
+      | link: mockoauth               | code: 302                                     |+
+      | session: <val_session>        | restart_query:                                |
+      | code: never-issued            |   prompt: login                               |
+      | profile:                      |                                               |
+      |   sub: val-oauth              |                                               |
+
+  Scenario: the cookie of a flow opens no other flow, nor another provider's
+    Then these requests get these responses:
+      | request                          | response                         |
+      | register: mockopenid             | code: 200                        |+
+      | profile:                         |                                  |
+      |   sub: wes-openid                |                                  |
+      | remember_session: wes_session    |                                  |
+      | reauthenticate: mockopenid       | code: 204                        |+
+      | session: <wes_session>           |                                  |
+      | profile:                         |                                  |
+      |   sub: wes-openid                |                                  |
+      | remember_flow_cookie: wes_cookie |                                  |
+      | login: mockopenid                | code: 302                        |+
+      | profile:                         | headers:                         |
+      |   sub: wes-openid                |   location: "<user_login_url>\   |
+      | flow_cookie: <wes_cookie>        |     ?reason=INVALID_CREDENTIALS" |
+      | reauthenticate: mocksession      | code: 302                        |+
+      | session: <wes_session>           | headers:                         |
+      | profile:                         |   location: "<user_login_url>\   |
+      |   sub: wes-openid                |     ?reason=INVALID_CREDENTIALS" |
+      | flow_cookie: <wes_cookie>        |                                  |

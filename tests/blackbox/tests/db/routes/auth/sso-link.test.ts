@@ -22,6 +22,14 @@ const SSO_SUBJECTS = [
 	'kit-openid',
 	'max-oauth',
 	'nia-openid',
+	'pia-openid',
+	'quin-session',
+	'ria-session',
+	'sol-openid',
+	'tea-openid',
+	'uma-openid',
+	'val-openid',
+	'wes-openid',
 ];
 
 // The prompt a link and a reauthenticate ask over (22 A, 14 A)
@@ -33,7 +41,7 @@ defineSsoFeature(
 		const oauthUrl = issuerUrlByProvider['mockoauth'];
 
 		return {
-			AUTH_PROVIDERS: 'email,mockoauth,mockopenid',
+			AUTH_PROVIDERS: 'email,mockoauth,mockopenid,mocksession',
 
 			AUTH_MOCKOAUTH_PROTOCOL: 'oauth2',
 			AUTH_MOCKOAUTH_REQUIRE_VERIFIED_EMAIL: 'false',
@@ -56,9 +64,17 @@ defineSsoFeature(
 			AUTH_MOCKOPENID_ISSUER_URL: issuerUrlByProvider['mockopenid']!,
 			AUTH_MOCKOPENID_ALLOW_PUBLIC_REGISTRATION: 'true',
 			AUTH_MOCKOPENID_PARAMS: CONSENT_PARAMS,
+
+			AUTH_MOCKSESSION_PROTOCOL: 'openid',
+			AUTH_MOCKSESSION_REQUIRE_VERIFIED_EMAIL: 'false',
+			AUTH_MOCKSESSION_CLIENT_ID: SSO_CLIENT_ID,
+			AUTH_MOCKSESSION_CLIENT_SECRET: SSO_CLIENT_SECRET,
+			AUTH_MOCKSESSION_ISSUER_URL: issuerUrlByProvider['mockopenid']!,
+			AUTH_MOCKSESSION_ALLOW_PUBLIC_REGISTRATION: 'true',
 		};
 	},
 	{
+		mockNameByProvider: { mocksession: 'mockopenid' },
 		// The users the registers created, and the one a Given's rows wrote.
 		async afterFeature(vendor) {
 			const linkUsers = await request(getUrl(vendor))

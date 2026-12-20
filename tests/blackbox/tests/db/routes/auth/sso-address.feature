@@ -356,3 +356,66 @@ Feature: An SSO login brings the address its provider verified
       |   address: oda                     |   - message: >-                            |
       |                                    |       Invalid payload. "address" must be a |
       |                                    |       valid email.                         |
+
+  Scenario: a register proving a verified address joins the account holding it
+    Given the rows of directus_users:
+      | id    |
+      | <pat> |
+    And the rows of directus_user_emails:
+      | id          | user  | address                 | contact |
+      | <pat-email> | <pat> | pat@address.example.com | true    |
+    And the rows of directus_user_identities:
+      | id          | user  | kind      | value       | email       |
+      | <pat-proof> | <pat> | mail-link | <pat-email> | <pat-email> |
+    Then these requests get these responses:
+      | request                          | response                   |
+      | register: mockopenid             | code: 200                  |+
+      | profile:                         |                            |
+      |   sub: pat-address-openid        |                            |
+      |   email: pat@address.example.com |                            |
+      |   email_verified: true           |                            |
+      | method: GET                      | code: 200                  |+
+      | path: /users                     | body:                      |
+      | query:                           |   data:                    |
+      |   fields:                        |     - id: <pat>            |
+      |     - id                         |       identities:          |
+      |     - identities.kind            |         - kind: mail-link  |
+      |   filter:                        |         - kind: mockopenid |
+      |     identities:                  |                            |
+      |       value:                     |                            |
+      |         _eq: pat-address-openid  |                            |
+      |   deep:                          |                            |
+      |     identities:                  |                            |
+      |       _sort: kind                |                            |
+
+  Scenario: a login leaves the address another account verified where it is
+    Given the rows of directus_users:
+      | id    |
+      | <quy> |
+      | <rex> |
+    And the rows of directus_user_emails:
+      | id          | user  | address                 | contact |
+      | <rex-email> | <rex> | rex@address.example.com | true    |
+    And the rows of directus_user_identities:
+      | id          | user  | kind       | value              | email       |
+      | <quy-login> | <quy> | mockopenid | quy-address-openid |             |
+      | <rex-proof> | <rex> | mail-link  | <rex-email>        | <rex-email> |
+    Then these requests get these responses:
+      | request                          | response                                   |
+      | login: mockopenid                | code: 200                                  |+
+      | profile:                         |                                            |
+      |   sub: quy-address-openid        |                                            |
+      |   email: rex@address.example.com |                                            |
+      |   email_verified: true           |                                            |
+      | method: GET                      | code: 200                                  |+
+      | path: /users                     | body:                                      |
+      | query:                           |   data:                                    |
+      |   fields:                        |     - id: <rex>                            |
+      |     - id                         |       emails:                              |
+      |     - emails.address             |         - address: rex@address.example.com |
+      |     - identities.kind            |       identities:                          |
+      |   filter:                        |         - kind: mail-link                  |
+      |     id:                          |     - id: <quy>                            |
+      |       _in: [<quy>, <rex>]        |       emails: []                           |
+      |   sort: emails.address           |       identities:                          |
+      |                                  |         - kind: mockopenid                 |

@@ -16,6 +16,10 @@ const SSO_SUBJECTS = [
 	'grace-openid',
 	'kay-oauth',
 	'lin-openid',
+	'mia-session',
+	'mia-oauth',
+	'ned-openid',
+	'oli-oauth',
 ];
 
 // The roles the feature names `sso_staff` and `sso_auditors`.
@@ -28,7 +32,7 @@ defineSsoFeature(
 		const oauthUrl = issuerUrlByProvider['mockoauth'];
 
 		return {
-			AUTH_PROVIDERS: 'email,mockoauth,mockopenid,mockclosed',
+			AUTH_PROVIDERS: 'email,mockoauth,mockopenid,mockclosed,mocksession',
 
 			AUTH_MOCKOAUTH_PROTOCOL: 'oauth2',
 			AUTH_MOCKOAUTH_REQUIRE_VERIFIED_EMAIL: 'false',
@@ -59,7 +63,18 @@ defineSsoFeature(
 			AUTH_MOCKCLOSED_ACCESS_URL: `${oauthUrl}/token`,
 			AUTH_MOCKCLOSED_PROFILE_URL: `${oauthUrl}/userinfo`,
 			AUTH_MOCKCLOSED_IDENTIFIER_KEY: 'sub',
+			AUTH_MOCKCLOSED_EMAIL_VERIFIED_KEY: 'email_verified',
 			AUTH_MOCKCLOSED_ALLOW_PUBLIC_REGISTRATION: 'false',
+
+			AUTH_MOCKSESSION_PROTOCOL: 'oauth2',
+			AUTH_MOCKSESSION_REQUIRE_VERIFIED_EMAIL: 'false',
+			AUTH_MOCKSESSION_CLIENT_ID: SSO_CLIENT_ID,
+			AUTH_MOCKSESSION_CLIENT_SECRET: SSO_CLIENT_SECRET,
+			AUTH_MOCKSESSION_AUTHORIZE_URL: `${oauthUrl}/authorize`,
+			AUTH_MOCKSESSION_ACCESS_URL: `${oauthUrl}/token`,
+			AUTH_MOCKSESSION_PROFILE_URL: `${oauthUrl}/userinfo`,
+			AUTH_MOCKSESSION_IDENTIFIER_KEY: 'sub',
+			AUTH_MOCKSESSION_ALLOW_PUBLIC_REGISTRATION: 'true',
 
 			AUTH_MOCKOPENID_PROTOCOL: 'openid',
 			AUTH_MOCKOPENID_REQUIRE_VERIFIED_EMAIL: 'false',
@@ -78,7 +93,7 @@ defineSsoFeature(
 		};
 	},
 	{
-		mockNameByProvider: { mockclosed: 'mockoauth' },
+		mockNameByProvider: { mockclosed: 'mockoauth', mocksession: 'mockoauth' },
 		async beforeFeature(vendor) {
 			const created = await request(getUrl(vendor))
 				.post('/roles')

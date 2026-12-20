@@ -41,7 +41,13 @@ type LoginCell = {
 	remember_session?: string;
 	remember_proof?: string;
 	redirect?: string;
+	prompt?: boolean;
+	logged_in_ago?: number;
+	callback_method?: 'GET' | 'POST';
+	headers?: Record<string, string>;
 	flow_cookie?: string;
+	remember_flow_cookie?: string;
+	remember_access?: string;
 	before_callback?: RequestCell;
 };
 
@@ -50,6 +56,7 @@ type RequestCell = {
 	path: string;
 	query?: Record<string, string>;
 	payload?: unknown;
+	as?: string;
 	remember?: string;
 	remember_session?: string;
 };
@@ -68,7 +75,13 @@ const LOGIN_CELL_KEYS = [
 	'remember_session',
 	'remember_proof',
 	'redirect',
+	'prompt',
+	'logged_in_ago',
+	'callback_method',
+	'headers',
 	'flow_cookie',
+	'remember_flow_cookie',
+	'remember_access',
 	'before_callback',
 ] as const satisfies readonly (keyof LoginCell)[];
 
@@ -77,6 +90,7 @@ const REQUEST_CELL_KEYS = [
 	'path',
 	'query',
 	'payload',
+	'as',
 	'remember',
 	'remember_session',
 ] as const satisfies readonly (keyof RequestCell)[];
@@ -86,6 +100,8 @@ const RESPONSE_CELL_KEYS = ['code', 'headers', 'body'] as const;
 const FLOW_RESPONSE_CELL_KEYS = [
 	...RESPONSE_CELL_KEYS,
 	'authorize_query',
+	'restart_query',
+	'cookies',
 ] as const;
 
 type Row = { request: string; response: string };
@@ -103,6 +119,8 @@ type FlowAnswer = {
 	response: Response;
 	/** The query Directus sent the browser to the provider with */
 	authorizeQuery?: Record<string, string>;
+	/** The query its callback sent the browser back to the provider with */
+	restartQuery?: Record<string, string>;
 };
 
 const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
@@ -137,8 +155,16 @@ const REGISTRATION_FIELDS = [
  * A flow's `redirect` is the start's `?redirect=`, `before_callback` a request
  * as the admin sent once the provider answered, `flow_cookie` the value the
  * callback sends as the flow cookie in place of the signed one (`''` sends
- * none). A flow's response may state `authorize_query`, the query Directus
- * sent the browser to the provider with.
+ * none); `remember_flow_cookie: name` keeps the signed one. `prompt` is the
+ * start's `?prompt=`, `headers` the callback's, `callback_method: POST` a
+ * provider answering by form_post, and `logged_in_ago` the seconds since the
+ * person logged in to the provider. A flow's response may state
+ * `authorize_query`, the query Directus sent the browser to the provider with,
+ * `restart_query`, the one its callback sent it back there with, and `cookies`,
+ * the names of those it gives a value. A redirect carrying a proof keeps it
+ * under `remember_proof` before it is compared.
+ * `remember_access: name` keeps a flow's access token, a request's `as:
+ * <name>` sends it in place of the admin's.
  * `mockNameByProvider` lets a provider the feature declares beside the two
  * be served by one of them: `{ mockclosed: 'mockoauth' }`.
  * A scenario may end with the statements its requests ran on postgres.
@@ -366,6 +392,7 @@ async function logIn(
 	const knownClient = provider.registeredClient;
 
 	provider.nextProfile = loginCell.profile;
+	provider.nextLoginAge = loginCell.logged_in_ago ?? 0;
 	provider.registeredClient = { ...knownClient, ...loginCell.registered_client };
 
 	try {
@@ -380,6 +407,10 @@ async function logIn(
 
 		if (loginCell.redirect !== undefined) {
 			pendingStart.query({ redirect: loginCell.redirect });
+		}
+
+		if (loginCell.prompt !== undefined) {
+			pendingStart.query({ prompt: String(loginCell.prompt) });
 		}
 
 		if (loginCell.session !== undefined) {
@@ -409,6 +440,13 @@ async function logIn(
 			.find((cookie) => cookie.includes(cookieSuffix))
 			?.split(';')[0];
 
+		if (loginCell.remember_flow_cookie !== undefined) {
+			ssoInstance.keysByName[loginCell.remember_flow_cookie] = rememberedText(
+				loginCell.remember_flow_cookie,
+				flowCookie?.split('=')[1],
+			);
+		}
+
 		const authorizeUrl = new URL(loginStart.headers['location']!);
 
 		const authorizeAnswer = await request(provider.issuerUrl)
@@ -427,18 +465,43 @@ async function logIn(
 			await sendBeforeCallback(vendor, ssoInstance, loginCell.before_callback);
 		}
 
+		const browsedCallback = loginCell.callback_method === 'POST'
+			? await postCallback(instanceUrl, callbackUrl)
+			: callbackUrl;
+
 		const callbackResponse = await request(instanceUrl)
-			.get(pathOf(callbackUrl.href))
-			.set('Cookie', callbackCookieOf(flowCookie, loginCell.flow_cookie));
+			.get(pathOf(browsedCallback.href))
+			.set({
+				...loginCell.headers,
+				Cookie: callbackCookieOf(flowCookie, loginCell.flow_cookie),
+			});
+
+		const callbackLocation = callbackResponse.headers['location'];
 
 		return {
 			response: callbackResponse,
 			authorizeQuery: Object.fromEntries(authorizeUrl.searchParams),
+			...callbackLocation?.startsWith(provider.issuerUrl) && {
+				restartQuery: Object.fromEntries(new URL(callbackLocation).searchParams),
+			},
 		};
 	}
 	finally {
 		provider.registeredClient = knownClient;
 	}
+}
+
+// A form_post: the provider's page posts the code from its own site, the flow
+// cookie (SameSite=lax) left out, then the browser follows the 303 with it
+async function postCallback(instanceUrl: string, callbackUrl: URL) {
+	const postedCallback = await request(instanceUrl)
+		.post(callbackUrl.pathname)
+		.type('form')
+		.send(Object.fromEntries(callbackUrl.searchParams));
+
+	expect(postedCallback.statusCode).toBe(303);
+
+	return new URL(postedCallback.headers['location']!, callbackUrl);
 }
 
 // The signed flow cookie, or the one a row forges in its place
@@ -493,7 +556,7 @@ function sendRequest(
 	ssoInstance: SsoInstance,
 	requestCell: RequestCell,
 ) {
-	const { method, path, query = {}, payload } = requestCell;
+	const { method, path, query = {}, payload, as: accessToken } = requestCell;
 	const instanceUrl = getUrl(vendor, ssoInstance.vendorEnv);
 
 	const sendByMethod = {
@@ -508,7 +571,11 @@ function sendRequest(
 
 	const pendingRequest = sendByMethod();
 
-	pendingRequest.query(query).set('Authorization', AUTH);
+	pendingRequest
+		.query(query)
+		.set('Authorization', accessToken === undefined
+			? AUTH
+			: `Bearer ${accessToken}`);
 
 	return payload === undefined
 		? pendingRequest
@@ -550,11 +617,27 @@ async function sendRows(
 
 		const { response } = flowAnswer;
 
+		const rememberedProofName = isFlowCell
+			? (requestCell as LoginCell).remember_proof
+			: undefined;
+
+		if (rememberedProofName) {
+			ssoInstance.keysByName[rememberedProofName] = rememberedText(
+				rememberedProofName,
+				response.headers['location']?.split('#proof=')[1]
+					?? response.body.errors?.[0].extensions.proof,
+			);
+		}
+
 		expect({
 			code: response.statusCode,
 			headers: response.headers,
 			body: response.body,
-			...isFlowCell && { authorize_query: flowAnswer.authorizeQuery },
+			...isFlowCell && {
+				authorize_query: flowAnswer.authorizeQuery,
+				restart_query: flowAnswer.restartQuery,
+				cookies: givenCookieNames(response),
+			},
 		})
 			.toMatchObject(responseCellOf<object>(
 				loadYaml(withKeys(responseText, ssoInstance)),
@@ -584,14 +667,14 @@ async function sendRows(
 			);
 		}
 
-		const rememberedProofName = isFlowCell
-			? (requestCell as LoginCell).remember_proof
+		const rememberedAccessName = isFlowCell
+			? (requestCell as LoginCell).remember_access
 			: undefined;
 
-		if (rememberedProofName) {
-			ssoInstance.keysByName[rememberedProofName] = rememberedText(
-				rememberedProofName,
-				response.body.errors[0].extensions.proof,
+		if (rememberedAccessName) {
+			ssoInstance.keysByName[rememberedAccessName] = rememberedText(
+				rememberedAccessName,
+				response.body.data.access_token,
 			);
 		}
 
@@ -601,4 +684,13 @@ async function sendRows(
 	}
 
 	return receivedResponses;
+}
+
+// The cookies a response gives a value, the ones it clears left out
+function givenCookieNames(response: Response) {
+	return ([] as string[])
+		.concat(response.headers['set-cookie'] ?? [])
+		.map((cookie) => cookie.split(';')[0]!.split('='))
+		.filter(([, cookieValue]) => cookieValue !== '')
+		.map(([cookieName]) => cookieName);
 }

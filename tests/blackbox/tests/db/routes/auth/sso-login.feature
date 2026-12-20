@@ -406,3 +406,122 @@ Feature: An SSO register creates the user, a later login updates it
       | profile:            | headers:                                                |
       |   sub: eve-cookie   |   location: >-                                          |
       | flow_cookie: ''     |     <user_login_url>?reason=INVALID_CREDENTIALS         |
+
+  Scenario: a login is sent to no page out of its redirect allow list
+    Then these requests get these responses:
+      | request                                | response                               |
+      | login: mockoauth                       | code: 400                              |+
+      | redirect: https://other.example.com/in | body:                                  |
+      | profile:                               |   errors:                              |
+      |   sub: eve-allowlist-oauth             |     - message: >-                      |
+      |                                        |         Invalid payload.               |
+      |                                        |         URL                            |
+      |                                        |         "https://other.example.com/in" |
+      |                                        |         can't be used to               |
+      |                                        |         redirect after                 |
+      |                                        |         login.                         |
+
+  Scenario: a login opens the kind of session its provider's MODE asks
+    # `mocksession` sets no MODE: the browser's session is its cookie
+    Then these requests get these responses:
+      | request                  | response                          |
+      | register: mocksession    | code: 302                         |+
+      | redirect: /admin/content | headers:                          |
+      | profile:                 |   location: /admin/content        |
+      |   sub: mia-session       | cookies: [directus_session_token] |
+      | register: mockoauth      | code: 302                         |+
+      | redirect: /admin/content | headers:                          |
+      | profile:                 |   location: /admin/content        |
+      |   sub: mia-oauth         | cookies: [directus_refresh_token] |
+      | login: mockoauth         | code: 200                         |+
+      | profile:                 | cookies: []                       |
+      |   sub: mia-oauth         |                                   |
+
+  Scenario: a provider may post its answer, and the login keeps the browser's name
+    Then these requests get these responses:
+      | request                                | response                              |
+      | register: mockopenid                   | code: 200                             |+
+      | callback_method: POST                  |                                       |
+      | headers:                               |                                       |
+      |   User-Agent: sso-login browser        |                                       |
+      |   Origin: https://ned.example.com      |                                       |
+      | profile:                               |                                       |
+      |   sub: ned-openid                      |                                       |
+      | method: GET                            | code: 200                             |+
+      | path: /activity                        | body:                                 |
+      | query:                                 |   data:                               |
+      |   fields: [action, user_agent, origin] |     - action: login                   |
+      |   sort: -id                            |       user_agent: sso-login browser   |
+      |   limit: 1                             |       origin: https://ned.example.com |
+      |   filter:                              |                                       |
+      |     user_agent:                        |                                       |
+      |       _eq: sso-login browser           |                                       |
+
+  Scenario: a refused code restarts the login towards the page it asked
+    Then these requests get these responses:
+      | request                        | response                                   |
+      | login: mockoauth               | code: 302                                  |+
+      | code: never-issued             | headers:                                   |
+      | redirect: /admin/content       |   location: >-                             |
+      | profile:                       |     ./?redirect=/admin/content&prompt=true |
+      |   sub: eve-restart-oauth       |                                            |
+      | login: mockoauth               | code: 302                                  |+
+      | code: never-issued             | headers:                                   |
+      | prompt: true                   |   location: >-                             |
+      | redirect: /admin/content?tab=1 |     /admin/content?reason=INVALID_TOKEN    |
+      | profile:                       |                                            |
+      |   sub: eve-restart-oauth       |                                            |
+      | login: mockoauth               | code: 403                                  |+
+      | code: never-issued             | body:                                      |
+      | prompt: true                   |   errors:                                  |
+      | profile:                       |     - message: Invalid token.              |
+      |   sub: eve-restart-oauth       |                                            |
+
+  Scenario: a register of an identity an account holds opens no other one
+    Then these requests get these responses:
+      | request             | response                         |
+      | register: mockoauth | code: 200                        |+
+      | profile:            |                                  |
+      |   sub: oli-oauth    |                                  |
+      | register: mockoauth | code: 403                        |+
+      | profile:            | body:                            |
+      |   sub: oli-oauth    |   errors:                        |
+      |                     |     - message: Invalid provider. |
+      |                     |       extensions:                |
+      |                     |         code: INVALID_PROVIDER   |
+
+  Scenario: a login on a held address offers no new account once registers closed
+    # 173.1 A: the account holds it unverified, its provider opens no account
+    Given the rows of directus_users:
+      | id    |
+      | <pam> |
+    And the rows of directus_user_emails:
+      | id          | user  | address                   | contact |
+      | <pam-email> | <pam> | pam@sso-login.example.com | true    |
+    Then these requests get these responses:
+      | request                              | response                            |
+      | login: mockclosed                    | code: 409                           |+
+      | profile:                             | body:                               |
+      |   sub: pam-closed                    |   errors:                           |
+      |   email: pam@sso-login.example.com   |     - message: >-                   |
+      |   email_verified: true               |         "pam@sso-login.example.com" |
+      | remember_proof: pam_proof            |         is on another               |
+      |                                      |         account. Log in             |
+      |                                      |         to it to add                |
+      |                                      |         Mockclosed                  |
+      |                                      |         there.                      |
+      | method: POST                         | code: 403                           |+
+      | path: /users/register/proven-address | body:                               |
+      | payload:                             |   errors:                           |
+      |   proof: <pam_proof>                 |     - message: Invalid payload      |
+
+  Scenario: the app is offered the providers that open a session only
+    Then these requests get these responses:
+      | request             | response                 |
+      | method: GET         | code: 200                |+
+      | path: /auth         | body:                    |
+      | query:              |   data:                  |
+      |   sessionOnly: true |     - name: email        |
+      |                     |       protocol: password |
+      |                     |     - name: mocksession  |
+      |                     |       protocol: oauth2   |
