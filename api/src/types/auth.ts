@@ -2,6 +2,7 @@ export type {
 	AuthProtocolOptions,
 	FlowPurpose,
 	IdentityLookupOptions,
+	SsoProfile,
 	User,
 	UserIdentity,
 } from '@directus/extensions/scalabus';

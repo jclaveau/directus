@@ -26,7 +26,11 @@ import {
 	readPublicRegistrationOrRefuse,
 	UsersService,
 } from '../../services/users.js';
-import type { IdentityLookupOptions, UserIdentity } from '../../types/index.js';
+import type {
+	IdentityLookupOptions,
+	SsoProfile,
+	UserIdentity,
+} from '../../types/index.js';
 import { omit } from '../../utils/lodash-es-used.js';
 import {
 	transactionHoldingActions,
@@ -71,38 +75,6 @@ const TOKEN_CLAIM_KEYS = [
 	'idToken',
 	'refreshToken',
 ];
-
-export type SsoProfile = {
-	/** The log prefix of the provider, `[openid:<provider>]` */
-	logPrefix: string;
-	provider: string;
-	identifier: string;
-	email: string | undefined;
-	/**
-	 * `AUTH_<P>_REQUIRE_VERIFIED_EMAIL`: a login bringing no address its
-	 * provider verified is refused (181 A)
-	 */
-	requireVerifiedEmail: boolean;
-	/** The provider's raw email-verified claim, absent when it sends none */
-	emailVerifiedClaim?: unknown;
-	userInfo: Record<string, unknown> | null;
-	/**
-	 * 156 A: the ID token's `auth_time`, in seconds, when the provider logged the
-	 * person in; absent when it sends none (oauth2 has no ID token)
-	 */
-	authTime?: number;
-	scope: string | null;
-	/** Legacy `auth.update` payload, before its filter */
-	updatePayload: Record<string, unknown>;
-	/** Legacy `auth.create` payload, before its filter */
-	createPayload: Record<string, unknown>;
-	hookMeta: Record<string, unknown>;
-	/**
-	 * `AUTH_<P>_ALLOW_PUBLIC_REGISTRATION`: `false` closes registration for this
-	 * provider, any other value leaves the `public_registration` setting's call
-	 */
-	allowPublicRegistration: unknown;
-};
 
 type SsoContext = {
 	knex: Knex;
