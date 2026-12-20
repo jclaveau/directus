@@ -1,6 +1,7 @@
 import { getAuthEndpoint } from '../rest/utils/get-auth-endpoint.js';
 import type { DirectusClient } from '../types/client.js';
 import { getRequestUrl } from '../utils/get-request-url.js';
+import { isFetchResponse } from '../utils/is-response.js';
 import { request } from '../utils/request.js';
 import type {
 	AuthenticationClient,
@@ -27,6 +28,29 @@ const defaultConfigValues: AuthenticationConfig = {
  * Ref #4054
  */
 const MAX_INT32 = 2 ** 31 - 1;
+
+const isSessionRefusedError = (refreshError: unknown) => {
+	if (typeof refreshError !== 'object' || refreshError === null) {
+		return false;
+	}
+
+	if (!('response' in refreshError)) {
+		return false;
+	}
+
+	const { response: errorResponse } = refreshError;
+
+	if (!isFetchResponse(errorResponse)) {
+		return false;
+	}
+
+	// 408 and 429 mean "try later", like a 5xx: they say nothing about the session
+	if (errorResponse.status === 408 || errorResponse.status === 429) {
+		return false;
+	}
+
+	return errorResponse.status >= 400 && errorResponse.status < 500;
+};
 
 /**
  * Creates a client to authenticate with Directus.
@@ -91,7 +115,6 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 		const refresh = async (options: Omit<RefreshOptions, 'refresh_token'> = {}) => {
 			const awaitRefresh = async () => {
 				const authData = await storage.get();
-				await resetStorage();
 
 				const fetchOptions: RequestInit = {
 					method: 'POST',
@@ -114,9 +137,34 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 
 				const requestUrl = getRequestUrl(client.url, '/auth/refresh');
 
-				return request<AuthenticationData>(requestUrl.toString(), fetchOptions, client.globals.fetch).then((data) =>
-					setCredentials(data).then(() => data),
-				);
+				try {
+					const refreshedAuthData = await request<AuthenticationData>(
+						requestUrl.toString(),
+						fetchOptions,
+						client.globals.fetch,
+					);
+
+					await setCredentials(refreshedAuthData);
+					return refreshedAuthData;
+				}
+				catch (refreshError) {
+					// A network error or a 5xx says nothing about the session: keep it
+					if (isSessionRefusedError(refreshError)) {
+						const storedAuthData = await storage.get();
+
+						// A concurrent refresh or login may have stored a newer session; in
+						// session mode no access_token is stored, expires_at tells them apart
+						const isReadSessionStillStored =
+							storedAuthData?.access_token === authData?.access_token
+							&& storedAuthData?.expires_at === authData?.expires_at;
+
+						if (isReadSessionStillStored) {
+							await resetStorage();
+						}
+					}
+
+					throw refreshError;
+				}
 			};
 
 			refreshPromise = awaitRefresh();
