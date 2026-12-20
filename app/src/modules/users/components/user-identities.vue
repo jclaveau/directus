@@ -204,14 +204,19 @@ useEventListener(document, 'visibilitychange', async () => {
 	}
 });
 
-// The router keeps the account by the store's rows: on this page only without
-// an address (175 A), open to it while TFA waits for a verified contact (333 A)
+// The router lets no other page open while the store's account has no address
+// (175 A), nor while an enforced TFA waits for a verified contact (333 A)
 async function refreshAccount() {
 	await fetchIdentities();
 
 	const { currentUser } = userStore;
 
-	if (currentUser && 'id' in currentUser && needsVerifiedContact(currentUser)) {
+	const tfaWaiting = currentUser !== null
+		&& 'id' in currentUser
+		&& currentUser.enforce_tfa
+		&& needsVerifiedContact(currentUser);
+
+	if (addressMissing.value || tfaWaiting) {
 		await userStore.hydrate();
 	}
 }

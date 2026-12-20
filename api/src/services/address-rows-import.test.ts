@@ -265,6 +265,38 @@ describe('an import moves the contact flag to the row holding it (319 A)', () =>
 		expect(await readRows()).toStrictEqual([]);
 	});
 
+	test.each([
+		['flagged last is contact', false, true],
+		['unflagged last is refused', true, false],
+	])('an only address sent twice, %s (334 B)', async (_name, first, last) => {
+		const importing = importFile('application/json', JSON.stringify([
+			{
+				id: 'e0000000-0000-4000-8000-000000000001',
+				user: 'ada00000-0000-4000-8000-000000000000',
+				address: 'ada-home@example.com',
+				contact: first,
+			},
+			{ id: 'e0000000-0000-4000-8000-000000000001', contact: last },
+		]));
+
+		if (last) {
+			await importing;
+
+			expect(await readRows()).toStrictEqual([
+				{ id: 'e0000000-0000-4000-8000-000000000001', contact: 1 },
+			]);
+		}
+		else {
+			await expect(importing).rejects.toThrow(
+				'Invalid payload. The address "e0000000-0000-4000-8000-000000000001"'
+				+ ' is the account\'s contact address: flag another one contact'
+				+ ' instead.',
+			);
+
+			expect(await readRows()).toStrictEqual([]);
+		}
+	});
+
 	test('an only address saying nothing is flagged contact (102 B)', async () => {
 		await importFile('application/json', JSON.stringify([{
 			id: 'e0000000-0000-4000-8000-000000000001',

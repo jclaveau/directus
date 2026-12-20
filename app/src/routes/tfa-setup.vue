@@ -28,7 +28,7 @@ onMounted(() => {
 	fetchContactAddress();
 });
 
-const contactNeeded = ref(false);
+const verifiedContactNeeded = ref(false);
 const unverifiedAddress = ref<string | null>(null);
 const accountPath = ref<string>();
 const sendingVerification = ref(false);
@@ -56,15 +56,17 @@ async function fetchContactAddress() {
 		const account: ContactResponse = response.data.data;
 		const contactEmail = account.emails.find(({ contact }) => contact);
 
-		contactNeeded.value = needsVerifiedContact(account);
+		const neededBefore = verifiedContactNeeded.value;
+
+		verifiedContactNeeded.value = needsVerifiedContact(account);
 		accountPath.value = `/users/${account.id}`;
 
-		unverifiedAddress.value = contactNeeded.value
+		unverifiedAddress.value = verifiedContactNeeded.value
 			? contactEmail?.address ?? null
 			: null;
 
-		// 333 A: the router opens the account page by the store's rows
-		if (contactNeeded.value) {
+		// 333 A: the router opens and closes the account page by the store's rows
+		if (neededBefore || verifiedContactNeeded.value) {
 			await userStore.hydrate();
 		}
 	}
@@ -75,7 +77,7 @@ async function fetchContactAddress() {
 
 // 329 A: the mailed link opens in another tab
 useEventListener(document, 'visibilitychange', () => {
-	if (document.visibilityState === 'visible' && contactNeeded.value) {
+	if (document.visibilityState === 'visible' && verifiedContactNeeded.value) {
 		fetchContactAddress();
 	}
 });
@@ -131,7 +133,7 @@ useHead({
 			<h1 class="type-title">{{ t('tfa_setup') }}</h1>
 		</div>
 
-		<v-notice v-if="contactNeeded" type="warning">
+		<v-notice v-if="verifiedContactNeeded" type="warning">
 			<div>
 				<p v-if="unverifiedAddress">
 					{{ t('tfa_verify_contact_address', { address: unverifiedAddress }) }}

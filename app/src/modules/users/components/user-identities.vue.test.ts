@@ -765,6 +765,7 @@ describe('setting the contact address (point 25.3 A)', () => {
 
 		const { wrapper } = await mountIdentities([], {
 			id: 'eve',
+			enforce_tfa: true,
 			emails: [
 				{ id: 'home-email', contact: false },
 				{ id: 'lost-email', contact: true },

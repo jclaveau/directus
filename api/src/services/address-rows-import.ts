@@ -33,10 +33,10 @@ export class AddressRowsImport {
 	private readonly flaggedKeys = new Map<string, PrimaryKey>();
 
 	/**
-	 * The addresses the file says `contact: false` of, contact ones until another
-	 * takes the flag: stored so, or the first of an empty account (334 B)
+	 * The new and the contact addresses the file last says `contact: false` of:
+	 * none is left contact once the file is read (334 B)
 	 */
-	private readonly unflaggedIds: PrimaryKey[] = [];
+	private readonly unflaggedKeys = new Set<PrimaryKey>();
 
 	constructor(private readonly service: ItemsService) {}
 
@@ -48,16 +48,16 @@ export class AddressRowsImport {
 
 		if (addressRow['contact'] === false
 			&& (storedRow === undefined || storedRow.contact)) {
-			const unflaggedId = await this.service.upsertOne(
+			const unflaggedKey = await this.service.upsertOne(
 				storedRow
 					? omit(addressRow, 'contact')
 					: addressRow,
 				opts,
 			);
 
-			this.unflaggedIds.push(unflaggedId);
+			this.unflaggedKeys.add(unflaggedKey);
 
-			return unflaggedId;
+			return unflaggedKey;
 		}
 
 		const accountKey = (storedRow?.user ?? readWrittenUserId(addressRow['user']))
@@ -82,6 +82,7 @@ export class AddressRowsImport {
 		const writtenKey = await this.service.upsertOne(addressRow, opts);
 
 		this.flaggedKeys.set(accountKey, writtenKey);
+		this.unflaggedKeys.delete(writtenKey);
 
 		return writtenKey;
 	}
@@ -93,11 +94,13 @@ export class AddressRowsImport {
 	 * no other one (101 A, 334 B)
 	 */
 	async refuseUnreplacedContacts(): Promise<void> {
-		for (const idChunk of chunk(this.unflaggedIds, UNFLAGGED_READ_CHUNK_SIZE)) {
+		const keyChunks = chunk([...this.unflaggedKeys], UNFLAGGED_READ_CHUNK_SIZE);
+
+		for (const keyChunk of keyChunks) {
 			const storedRows: ContactRow[] = await this.service.knex
 				.select('id', 'user', 'contact')
 				.from(EMAILS_COLLECTION)
-				.whereIn('id', idChunk);
+				.whereIn('id', keyChunk);
 
 			refuseContactUnflag(storedRows, storedRows.map(({ id }) => {
 				return { id, contact: false };

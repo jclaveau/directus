@@ -133,11 +133,14 @@ test('sends an account without address to its page (333 A)', async () => {
 
 	expect(wrapper.get('.account-page a').attributes('href')).toBe('/users/eve');
 	expect(wrapper.find('.send-verification').exists()).toBe(false);
+	expect(useUserStore().hydrate).toHaveBeenCalledTimes(1);
 
 	document.dispatchEvent(new Event('visibilitychange'));
 	await flushPromises();
 
 	expect(wrapper.find('.v-notice').exists()).toBe(false);
+	// The router no longer opens the account page before TFA
+	expect(useUserStore().hydrate).toHaveBeenCalledTimes(2);
 });
 
 test('shows no notice once the contact address is verified', async () => {
