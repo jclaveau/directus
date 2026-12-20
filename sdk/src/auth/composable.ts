@@ -1,8 +1,6 @@
 import { getAuthEndpoint } from '../rest/utils/get-auth-endpoint.js';
 import type { DirectusClient } from '../types/client.js';
 import { getRequestUrl } from '../utils/get-request-url.js';
-import { isDirectusError } from '../utils/is-directus-error.js';
-import { isFetchResponse } from '../utils/is-response.js';
 import { request } from '../utils/request.js';
 import type {
 	AuthenticationClient,
@@ -16,6 +14,7 @@ import type {
 	LogoutOptions,
 	RefreshOptions,
 } from './types.js';
+import { isSessionRefusedError } from './utils/is-session-refused-error.js';
 import { memoryStorage } from './utils/memory-storage.js';
 
 const defaultConfigValues: AuthenticationConfig = {
@@ -29,34 +28,6 @@ const defaultConfigValues: AuthenticationConfig = {
  * Ref #4054
  */
 const MAX_INT32 = 2 ** 31 - 1;
-
-const isSessionRefusedError = (refreshError: unknown) => {
-	if (typeof refreshError !== 'object' || refreshError === null) {
-		return false;
-	}
-
-	if (!('response' in refreshError)) {
-		return false;
-	}
-
-	const { response: errorResponse } = refreshError;
-
-	if (!isFetchResponse(errorResponse)) {
-		return false;
-	}
-
-	// 408 and 429 mean "try later", like a 5xx: they say nothing about the session
-	if (errorResponse.status === 408 || errorResponse.status === 429) {
-		return false;
-	}
-
-	// A proxy page (404 ingress, basic-auth 401) is no Directus refusal
-	if (!isDirectusError(refreshError)) {
-		return false;
-	}
-
-	return errorResponse.status >= 400 && errorResponse.status < 500;
-};
 
 /**
  * Creates a client to authenticate with Directus.

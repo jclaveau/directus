@@ -110,6 +110,32 @@ describe('refresh', () => {
 		expect(router.push).not.toHaveBeenCalled();
 	});
 
+	it('keeps the user logged in when the error holds no fetch Response', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+		const { sdk } = await import('@/sdk');
+		const { router } = await import('@/router');
+		const { refresh } = await import('./auth');
+		const appStore = useAppStore();
+		appStore.authenticated = true;
+		appStore.accessTokenExpiry = 1_900_000;
+
+		vi.mocked(sdk.request).mockRejectedValue({
+			errors: [
+				{
+					message: 'Invalid user credentials.',
+					extensions: { code: 'INVALID_CREDENTIALS' },
+				},
+			],
+			message: 'Invalid user credentials.',
+			response: { status: 401 },
+		});
+
+		await refresh();
+
+		expect(appStore.authenticated).toBe(true);
+		expect(router.push).not.toHaveBeenCalled();
+	});
+
 	it('logs out on a refusal of the session check', async () => {
 		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
 		const { sdk } = await import('@/sdk');

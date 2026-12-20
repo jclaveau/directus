@@ -9,7 +9,7 @@ import {
 	RestCommand,
 	authenticateShare,
 	getAuthEndpoint,
-	isDirectusError,
+	isSessionRefusedError,
 	readMe,
 } from '@directus/sdk';
 import { useAppStore } from '@directus/stores';
@@ -95,27 +95,6 @@ emitter.on(Events.tabActive, () => {
 		idle = false;
 	}
 });
-
-// The SDK's rule: only a Directus 4xx refuses the session. A network error,
-// a 5xx, a 408 or a 429 keeps it, and the next request's getToken() refreshes
-// On first load no session is stored yet: a kept-session failure lands on /login
-function isSessionRefusedError(refreshError: unknown) {
-	if (!isDirectusError(refreshError)) {
-		return false;
-	}
-
-	const refreshErrorStatus = refreshError.response?.status;
-
-	if (
-		refreshErrorStatus === undefined
-		|| refreshErrorStatus === 408
-		|| refreshErrorStatus === 429
-	) {
-		return false;
-	}
-
-	return refreshErrorStatus >= 400 && refreshErrorStatus < 500;
-}
 
 export async function refresh({ navigate }: LogoutOptions = { navigate: true }): Promise<void> {
 	const appStore = useAppStore();
