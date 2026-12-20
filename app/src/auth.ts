@@ -9,6 +9,7 @@ import {
 	RestCommand,
 	authenticateShare,
 	getAuthEndpoint,
+	isDirectusError,
 	readMe,
 } from '@directus/sdk';
 import { useAppStore } from '@directus/stores';
@@ -95,6 +96,26 @@ emitter.on(Events.tabActive, () => {
 	}
 });
 
+// The SDK's rule: only a Directus 4xx refuses the session. A network error,
+// a 5xx, a 408 or a 429 keeps it, and the next request's getToken() refreshes
+function isSessionRefusal(refreshError: unknown) {
+	if (!isDirectusError(refreshError)) {
+		return false;
+	}
+
+	const refusalStatus = refreshError.response?.status;
+
+	if (
+		refusalStatus === undefined
+		|| refusalStatus === 408
+		|| refusalStatus === 429
+	) {
+		return false;
+	}
+
+	return refusalStatus >= 400 && refusalStatus < 500;
+}
+
 export async function refresh({ navigate }: LogoutOptions = { navigate: true }): Promise<void> {
 	const appStore = useAppStore();
 
@@ -113,8 +134,11 @@ export async function refresh({ navigate }: LogoutOptions = { navigate: true }):
 		appStore.accessTokenExpiry = Date.now() + (response.expires ?? 0);
 		appStore.authenticated = true;
 		firstRefresh = false;
-	} catch {
-		await logout({ navigate, reason: LogoutReason.SESSION_EXPIRED });
+	}
+	catch (refreshError) {
+		if (isSessionRefusal(refreshError)) {
+			await logout({ navigate, reason: LogoutReason.SESSION_EXPIRED });
+		}
 	} finally {
 		resumeQueue();
 	}
