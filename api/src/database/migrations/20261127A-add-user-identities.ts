@@ -582,56 +582,47 @@ async function rewriteFieldValidations(
 }
 
 function rewriteEmailRule(ruleNode: unknown): unknown {
-	if (Array.isArray(ruleNode)) {
-		return ruleNode.map(rewriteEmailRule);
-	}
-
-	if (ruleNode === null || typeof ruleNode !== 'object') {
-		return ruleNode;
-	}
-
-	if (JSON.stringify(ruleNode) === JSON.stringify(CURRENT_USER_EMAIL_RULE)) {
-		return CURRENT_USER_EMAILS_RULE;
-	}
-
-	return Object.fromEntries(
-		Object.entries(ruleNode).map(([ruleKey, ruleValue]) => {
-			return [ruleKey, rewriteEmailRule(ruleValue)];
-		}),
+	return replaceStoredValue(
+		ruleNode,
+		CURRENT_USER_EMAIL_RULE,
+		CURRENT_USER_EMAILS_RULE,
 	);
 }
 
 /** `{"contact":"$CURRENT_USER.email"}` reads `$CURRENT_USER.contact_email` */
 function rewriteEmailPreset(presetNode: unknown): unknown {
-	return replacePresetValue(
+	return replaceStoredValue(
 		presetNode,
 		CURRENT_USER_EMAIL,
 		CURRENT_USER_CONTACT_EMAIL,
 	);
 }
 
-function replacePresetValue(
-	presetNode: unknown,
-	replacedValue: string,
-	newValue: string,
+/** Each `replacedValue` of a stored rule or preset, however deep, as `newValue` */
+function replaceStoredValue(
+	storedNode: unknown,
+	replacedValue: unknown,
+	newValue: unknown,
 ): unknown {
-	if (Array.isArray(presetNode)) {
-		return presetNode.map((childNode) => {
-			return replacePresetValue(childNode, replacedValue, newValue);
+	if (JSON.stringify(storedNode) === JSON.stringify(replacedValue)) {
+		return newValue;
+	}
+
+	if (Array.isArray(storedNode)) {
+		return storedNode.map((childNode) => {
+			return replaceStoredValue(childNode, replacedValue, newValue);
 		});
 	}
 
-	if (presetNode === null || typeof presetNode !== 'object') {
-		return presetNode === replacedValue
-			? newValue
-			: presetNode;
+	if (storedNode === null || typeof storedNode !== 'object') {
+		return storedNode;
 	}
 
 	return Object.fromEntries(
-		Object.entries(presetNode).map(([presetKey, presetValue]) => {
+		Object.entries(storedNode).map(([nodeKey, childNode]) => {
 			return [
-				presetKey,
-				replacePresetValue(presetValue, replacedValue, newValue),
+				nodeKey,
+				replaceStoredValue(childNode, replacedValue, newValue),
 			];
 		}),
 	);
@@ -912,7 +903,7 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
 
 		const storedPreset = parseStoredRule(permissionRow.presets);
 
-		const revertedPreset = replacePresetValue(
+		const revertedPreset = replaceStoredValue(
 			storedPreset,
 			CURRENT_USER_CONTACT_EMAIL,
 			CURRENT_USER_EMAIL,
@@ -930,24 +921,11 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
 }
 
 /** 8 A: `$CURRENT_USER.emails.address` compares to `$CURRENT_USER.email` again */
-// eslint-disable-next-line local/no-single-caller-function -- recursive walk
 function restoreEmailRule(ruleNode: unknown): unknown {
-	if (Array.isArray(ruleNode)) {
-		return ruleNode.map(restoreEmailRule);
-	}
-
-	if (ruleNode === null || typeof ruleNode !== 'object') {
-		return ruleNode;
-	}
-
-	if (JSON.stringify(ruleNode) === JSON.stringify(CURRENT_USER_EMAILS_RULE)) {
-		return CURRENT_USER_EMAIL_RULE;
-	}
-
-	return Object.fromEntries(
-		Object.entries(ruleNode).map(([ruleKey, ruleValue]) => {
-			return [ruleKey, restoreEmailRule(ruleValue)];
-		}),
+	return replaceStoredValue(
+		ruleNode,
+		CURRENT_USER_EMAILS_RULE,
+		CURRENT_USER_EMAIL_RULE,
 	);
 }
 
