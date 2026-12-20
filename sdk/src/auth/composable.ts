@@ -197,6 +197,7 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 		function login(payload: LDAPLoginPayload, options?: LoginOptions): Promise<AuthenticationData>;
 		async function login(payload: LoginPayload, options: LoginOptions = {}) {
 			// A refresh in flight would store its session over this login's
+			// A refresh fetch that never answers holds the login, as it holds logout()
 			await refreshPromise?.catch(() => {});
 
 			await resetStorage();
