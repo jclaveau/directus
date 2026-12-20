@@ -141,6 +141,60 @@ describe('refresh', () => {
 		});
 	});
 
+	it('keeps the stored session when fetch rejects with a non-object', async () => {
+		const storage = memoryStorage();
+
+		await storage.set({
+			access_token: 'expired-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+
+		await expect(createDirectus('https://api.example.com', {
+			globals: { fetch: vi.fn().mockRejectedValue('offline') },
+		})
+		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.refresh())
+			.rejects
+			.toBe('offline');
+
+		expect(await storage.get()).toStrictEqual({
+			access_token: 'expired-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+	});
+
+	it('keeps the stored session when the error holds no fetch Response', async () => {
+		const storage = memoryStorage();
+
+		await storage.set({
+			access_token: 'expired-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+
+		await expect(createDirectus('https://api.example.com', {
+			globals: {
+				fetch: vi.fn().mockRejectedValue({ response: { status: 401 } }),
+			},
+		})
+		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.refresh())
+			.rejects
+			.toStrictEqual({ response: { status: 401 } });
+
+		expect(await storage.get()).toStrictEqual({
+			access_token: 'expired-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+	});
+
 	it('getToken() returns the kept token after a refresh network error', async () => {
 		const storage = memoryStorage();
 
