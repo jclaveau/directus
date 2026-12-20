@@ -45,6 +45,10 @@ import { verifyJWT } from '../utils/jwt.js';
 import { chunk, isEmpty, isNil } from '../utils/lodash-es-used.js';
 import { refuseMaskedSecrets, USER_SECRET_FIELDS } from '../utils/masked-secrets.js';
 import { stall } from '../utils/stall.js';
+import {
+	type EmittingHandler,
+	transactionEmittingActions,
+} from '../utils/transaction-emitting-actions.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
 import { Url } from '../utils/url.js';
 import {
@@ -52,7 +56,7 @@ import {
 	toUserPageUrl,
 } from '../utils/user-page-url.js';
 import { settleAccountRows } from './account-rows-import.js';
-import { emitActionEvents, ItemsService } from './items.js';
+import { ItemsService } from './items.js';
 import {
 	spendAccountAttempt,
 } from '../auth/utils/account-attempts-limiter.js';
@@ -919,14 +923,8 @@ export class UsersService extends ItemsService {
 			throw new InvalidPayloadError({ reason: `Email address ${email} hasn't been invited` });
 		}
 
-		const heldActionEvents: ActionEventParams[] = [];
-
-		const bypassEmitAction = (actionEvent: ActionEventParams) => {
-			heldActionEvents.push(actionEvent);
-		};
-
 		// One transaction: the mailed token proved the invited address
-		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
+		await transactionEmittingActions(this.knex, async (trx, bypassEmitAction) => {
 			// Allow unauthenticated update
 			const service = new UsersService({
 				knex: trx,
@@ -954,8 +952,6 @@ export class UsersService extends ItemsService {
 				MAIL_LINK_IDENTITY_KIND,
 			);
 		});
-
-		await emitActionEvents(heldActionEvents, {});
 	}
 
 	async registerUser(input: RegisterUserInput, requesterIp: string | null = null) {
@@ -1033,13 +1029,7 @@ export class UsersService extends ItemsService {
 		let registeredUserId = user?.id;
 
 		if (user === undefined) {
-			const heldActionEvents: ActionEventParams[] = [];
-
-			const bypassEmitAction = (actionEvent: ActionEventParams) => {
-				heldActionEvents.push(actionEvent);
-			};
-
-			const createUser = async (trx: Knex) => {
+			const createUser: EmittingHandler<string> = async (trx, bypassEmitAction) => {
 				const createdId = await new UsersService({
 					knex: trx,
 					schema: this.schema,
@@ -1060,13 +1050,10 @@ export class UsersService extends ItemsService {
 				return createdId;
 			};
 
-			registeredUserId = await transactionHoldingActions(
+			registeredUserId = await transactionEmittingActions(
 				this.knex,
-				heldActionEvents,
 				createUser,
 			);
-
-			await emitActionEvents(heldActionEvents, {});
 		}
 		// We want to be able to re-send the verification email
 		else if (user.status !== ('unverified' satisfies User['status'])) {
@@ -1542,14 +1529,8 @@ export class UsersService extends ItemsService {
 			});
 		}
 
-		const heldActionEvents: ActionEventParams[] = [];
-
-		const bypassEmitAction = (actionEvent: ActionEventParams) => {
-			heldActionEvents.push(actionEvent);
-		};
-
 		// One transaction: the mailed token proved the address it reset
-		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
+		await transactionEmittingActions(this.knex, async (trx, bypassEmitAction) => {
 			// Allow unauthenticated update
 			const service = new UsersService({
 				knex: trx,
@@ -1596,8 +1577,6 @@ export class UsersService extends ItemsService {
 				MAIL_LINK_IDENTITY_KIND,
 			);
 		});
-
-		await emitActionEvents(heldActionEvents, {});
 	}
 
 	private async clearCaches(opts?: MutationOptions) {

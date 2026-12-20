@@ -7,7 +7,6 @@ import {
 } from '@directus/errors';
 import type {
 	AbstractServiceOptions,
-	ActionEventParams,
 	Item,
 	MutationOptions,
 	PrimaryKey,
@@ -44,9 +43,11 @@ import {
 	readRelationKey,
 	readSentRows,
 } from '../utils/nested-row-changes.js';
-import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
+import {
+	transactionEmittingActions,
+} from '../utils/transaction-emitting-actions.js';
 import { type AuthEventRequester, recordAuthEvents } from './auth-events.js';
-import { emitActionEvents, ItemsService } from './items.js';
+import { ItemsService } from './items.js';
 import { systemIdentitiesService } from './user-identities.js';
 
 type HeldEmailErrorExtensions = {
@@ -795,9 +796,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	): Promise<void> {
 		refuseUnpatchableEmailKeys([data]);
 
-		const heldActionEvents: ActionEventParams[] = [];
-
-		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
+		await transactionEmittingActions(this.knex, async (trx, bypassEmitAction) => {
 			const accountRows = await this.lockAccountEmail(trx, userId, emailId);
 
 			if (data.contact === undefined) {
@@ -809,13 +808,9 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			// Rule 17 A: the service unflags the account's other addresses
 			await systemEmailsService({ knex: trx, schema: this.schema })
 				.updateOne(emailId, { contact: data.contact }, {
-					bypassEmitAction: (actionEvent: ActionEventParams) => {
-						heldActionEvents.push(actionEvent);
-					},
+					bypassEmitAction,
 				});
 		});
-
-		await emitActionEvents(heldActionEvents, {});
 	}
 
 	/**
@@ -826,9 +821,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	async removeAccountEmail(userId: string, emailId: string): Promise<void> {
 		await refuseStaleReauthentication(this.knex, this.accountability, [userId]);
 
-		const heldActionEvents: ActionEventParams[] = [];
-
-		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
+		await transactionEmittingActions(this.knex, async (trx, bypassEmitAction) => {
 			await this.lockAccountEmail(trx, userId, emailId);
 
 			await systemEmailsService({
@@ -836,13 +829,9 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 				schema: this.schema,
 				requester: this.requester,
 			}).deleteOne(emailId, {
-				bypassEmitAction: (actionEvent: ActionEventParams) => {
-					heldActionEvents.push(actionEvent);
-				},
+				bypassEmitAction,
 			});
 		});
-
-		await emitActionEvents(heldActionEvents, {});
 	}
 
 	/**

@@ -6,7 +6,6 @@ import {
 import type {
 	AbstractServiceOptions,
 	Accountability,
-	ActionEventParams,
 	MutationOptions,
 	PrimaryKey,
 	UpdateGroup,
@@ -38,8 +37,10 @@ import { isValidUuid } from '../utils/is-valid-uuid.js';
 import { isNil, sortBy } from '../utils/lodash-es-used.js';
 import { refuseMaskedSecrets } from '../utils/masked-secrets.js';
 import { readChangedValues, readRelationKey } from '../utils/nested-row-changes.js';
-import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
-import { emitActionEvents, ItemsService } from './items.js';
+import {
+	transactionEmittingActions,
+} from '../utils/transaction-emitting-actions.js';
+import { ItemsService } from './items.js';
 
 /**
  * Rule 15 B: the keys a write changes the account's identities by; the SSO
@@ -467,9 +468,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	): Promise<void> {
 		await refuseStaleReauthentication(this.knex, this.accountability, [userId]);
 
-		const heldActionEvents: ActionEventParams[] = [];
-
-		await transactionHoldingActions(this.knex, heldActionEvents, async (trx) => {
+		await transactionEmittingActions(this.knex, async (trx, bypassEmitAction) => {
 			// Postgres fails on an id that is no uuid
 			const accountIdentity: { id: string; kind: string } | undefined
 				= isValidUuid(identityId)
@@ -500,13 +499,9 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 			// Point 2 A: the service refuses the account's last way to log in
 			await identitiesService.deleteOne(identityId, {
-				bypassEmitAction: (actionEvent: ActionEventParams) => {
-					heldActionEvents.push(actionEvent);
-				},
+				bypassEmitAction,
 			});
 		});
-
-		await emitActionEvents(heldActionEvents, {});
 	}
 }
 

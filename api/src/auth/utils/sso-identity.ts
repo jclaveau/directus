@@ -9,7 +9,6 @@ import {
 	UserSuspendedError,
 } from '@directus/errors';
 import type {
-	ActionEventParams,
 	MutationOptions,
 	SchemaOverview,
 } from '@directus/types';
@@ -18,7 +17,6 @@ import type { Knex } from 'knex';
 import emitter from '../../emitter.js';
 import { useLogger } from '../../logger/index.js';
 import { recordAuthEvents } from '../../services/auth-events.js';
-import { emitActionEvents } from '../../services/items.js';
 import { SettingsService } from '../../services/settings.js';
 import { systemIdentitiesService } from '../../services/user-identities.js';
 import {
@@ -33,8 +31,9 @@ import type {
 } from '../../types/index.js';
 import { omit } from '../../utils/lodash-es-used.js';
 import {
-	transactionHoldingActions,
-} from '../../utils/transaction-holding-actions.js';
+	type EmittingHandler,
+	transactionEmittingActions,
+} from '../../utils/transaction-emitting-actions.js';
 import {
 	fetchIdentityByKindValue,
 	fetchIdentityById,
@@ -320,19 +319,14 @@ export async function linkSsoIdentity(
 		);
 	}
 
-	const heldActionEvents: ActionEventParams[] = [];
-
-	const linkedIdentity = await transactionHoldingActions(
+	const linkedIdentity = await transactionEmittingActions(
 		context.knex,
-		heldActionEvents,
-		async (trx) => {
+		async (trx, bypassEmitAction) => {
 			return await createAccountIdentity(
 				{
 					...context,
 					knex: trx,
-					bypassEmitAction: (actionEvent: ActionEventParams) => {
-						heldActionEvents.push(actionEvent);
-					},
+					bypassEmitAction,
 				},
 				ssoProfile,
 				accountUserId,
@@ -340,8 +334,6 @@ export async function linkSsoIdentity(
 			);
 		},
 	);
-
-	await emitActionEvents(heldActionEvents, {});
 
 	return linkedIdentity;
 }
@@ -406,14 +398,11 @@ export async function registerSsoAccount(
 		? createdPayload['external_identifier']
 		: ssoProfile.identifier;
 
-	const heldActionEvents: ActionEventParams[] = [];
-
-	const bypassEmitAction = (actionEvent: ActionEventParams) => {
-		heldActionEvents.push(actionEvent);
-	};
-
 	try {
-		const createAccount = async (trx: Knex) => {
+		const createAccount: EmittingHandler<UserIdentity> = async (
+			trx,
+			bypassEmitAction,
+		) => {
 			const trxContext = { ...context, knex: trx, bypassEmitAction };
 
 			const userId = await new UsersService(trxContext).createOne({
@@ -465,13 +454,10 @@ export async function registerSsoAccount(
 			return (await fetchIdentityById(trx, createdIdentity.id))!;
 		};
 
-		const registeredIdentity = await transactionHoldingActions(
+		const registeredIdentity = await transactionEmittingActions(
 			context.knex,
-			heldActionEvents,
 			createAccount,
 		);
-
-		await emitActionEvents(heldActionEvents, {});
 
 		return registeredIdentity;
 	}
@@ -575,18 +561,13 @@ async function joinAccountByAddress(
 
 	await refuseInactiveUser(context, addressRow.user);
 
-	const heldActionEvents: ActionEventParams[] = [];
-
-	const joinedIdentity = await transactionHoldingActions(
+	const joinedIdentity = await transactionEmittingActions(
 		context.knex,
-		heldActionEvents,
-		async (trx) => {
+		async (trx, bypassEmitAction) => {
 			const trxContext = {
 				...context,
 				knex: trx,
-				bypassEmitAction: (actionEvent: ActionEventParams) => {
-					heldActionEvents.push(actionEvent);
-				},
+				bypassEmitAction,
 			};
 
 			const createdIdentity = await createAccountIdentity(
@@ -605,8 +586,6 @@ async function joinAccountByAddress(
 			return createdIdentity;
 		},
 	);
-
-	await emitActionEvents(heldActionEvents, {});
 
 	await mailLinkedIdentity(context, addressRow.user, {
 		provider: ssoProfile.provider,
@@ -747,16 +726,9 @@ async function updateSsoIdentity(
 ): Promise<UserIdentity> {
 	const updatedPayload = await emitAuthUpdate(context, ssoProfile);
 
-	const heldActionEvents: ActionEventParams[] = [];
-
-	const bypassEmitAction = (actionEvent: ActionEventParams) => {
-		heldActionEvents.push(actionEvent);
-	};
-
-	await transactionHoldingActions(
+	await transactionEmittingActions(
 		context.knex,
-		heldActionEvents,
-		async (trx) => {
+		async (trx, bypassEmitAction) => {
 			await writeKnownIdentity(
 				{ ...context, knex: trx, bypassEmitAction },
 				ssoProfile,
@@ -766,8 +738,6 @@ async function updateSsoIdentity(
 			);
 		},
 	);
-
-	await emitActionEvents(heldActionEvents, {});
 
 	return (await fetchIdentityById(context.knex, knownIdentity.id))!;
 }
