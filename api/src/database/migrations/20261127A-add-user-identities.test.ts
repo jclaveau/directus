@@ -536,6 +536,206 @@ describe('up', () => {
 	});
 
 	it(oneLine`
+		refuses every rule naming a dropped users column it does not move, before
+		any change (315 A)
+	`, async () => {
+		tracker.on.select('from "directus_permissions" where').response([]);
+
+		tracker.on.select('from "directus_permissions"').response([
+			{
+				id: 41,
+				collection: 'directus_users',
+				action: 'update',
+				permissions: { email: { _ends_with: '@x.test' } },
+				validation: null,
+			},
+			{
+				id: 42,
+				collection: 'directus_users',
+				action: 'read',
+				permissions: '{"_or":[{"provider":{"_eq":"github"}}]}',
+				validation: null,
+			},
+			{
+				id: 43,
+				collection: 'directus_users',
+				action: 'update',
+				permissions: null,
+				validation: '{"_and":[{"external_identifier":{"_null":true}}]}',
+			},
+			{
+				id: 44,
+				collection: 'article',
+				action: 'read',
+				permissions: { author: { email: { _ends_with: '@x.test' } } },
+				validation: null,
+			},
+			{
+				id: 45,
+				collection: 'article',
+				action: 'read',
+				permissions: { reviewers: { _some: { person: { email: { _eq: 'a' } } } } },
+				validation: null,
+			},
+			{
+				id: 46,
+				collection: 'article',
+				action: 'read',
+				permissions: { 'owner:directus_users': { provider: { _eq: 'a' } } },
+				validation: null,
+			},
+			{
+				id: 47,
+				collection: 'directus_roles',
+				action: 'read',
+				permissions: {
+					'$FOLLOW(directus_users, role)': { _some: { email: { _eq: 'a' } } },
+				},
+				validation: null,
+			},
+			{
+				id: 48,
+				collection: 'directus_files',
+				action: 'read',
+				permissions: { uploaded_by: { email: { _eq: 'a' } } },
+				validation: null,
+			},
+			{
+				id: 49,
+				collection: 'article',
+				action: 'read',
+				permissions: { contact: { _in: ['$CURRENT_USER.email'] } },
+				validation: null,
+			},
+			{
+				id: 50,
+				collection: 'article',
+				action: 'read',
+				permissions: { contact: { _eq: '$CURRENT_USER.boss.email' } },
+				validation: null,
+			},
+			{
+				id: 51,
+				collection: 'article',
+				action: 'create',
+				permissions: null,
+				validation: { contact: { _in: '$CURRENT_ROLE.users.email' } },
+			},
+		]);
+
+		tracker.on.select('directus_relations').response([
+			{
+				many_collection: 'article',
+				many_field: 'author',
+				one_collection: 'directus_users',
+				one_field: null,
+			},
+			{
+				many_collection: 'article_reviewer',
+				many_field: 'article',
+				one_collection: 'article',
+				one_field: 'reviewers',
+			},
+			{
+				many_collection: 'article_reviewer',
+				many_field: 'person',
+				one_collection: 'directus_users',
+				one_field: null,
+			},
+			{
+				many_collection: 'article',
+				many_field: 'owner',
+				one_collection: null,
+				one_field: null,
+			},
+			{
+				many_collection: 'directus_users',
+				many_field: 'boss',
+				one_collection: 'directus_users',
+				one_field: null,
+			},
+		]);
+
+		tracker.on.select('directus_users').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await expect(up(db)).rejects.toStrictEqual(new Error(oneLine`
+			The permissions [41,42,43,44,45,46,47,48,49,50,51] name a column of
+			directus_users the emails and identities replace: rewrite them, then
+			migrate.
+		`));
+
+		expect(tracker.history.all.map((query) => query.method)).toStrictEqual([
+			'select',
+			'select',
+			'select',
+			'select',
+		]);
+	});
+
+	it(oneLine`
+		migrates with the rules it moves itself, and the rules on a column of
+		another collection named like a dropped one (315 A)
+	`, async () => {
+		tracker.on.select('from "directus_permissions" where').response([]);
+
+		tracker.on.select('from "directus_permissions"').response([
+			{
+				id: 41,
+				collection: 'directus_users',
+				action: 'read',
+				permissions: { email: { _eq: '$CURRENT_USER.email' } },
+				validation: {},
+			},
+			{
+				id: 42,
+				collection: 'invoice',
+				action: 'update',
+				permissions: { email: { _ends_with: '@x.test' } },
+				validation: { provider: { _eq: '$CURRENT_USER' } },
+			},
+			{
+				id: 43,
+				collection: 'invoice',
+				action: 'read',
+				permissions: { customer: { email: { _eq: '$CURRENT_USER.email' } } },
+				validation: null,
+			},
+			{
+				id: 44,
+				collection: 'directus_users',
+				action: 'update',
+				permissions: { customer: { email: { _eq: 'a' } } },
+				validation: null,
+			},
+		]);
+
+		tracker.on.select('directus_relations').response([
+			{
+				many_collection: 'invoice',
+				many_field: 'customer',
+				one_collection: 'customer',
+				one_field: null,
+			},
+			{
+				many_collection: 'directus_users',
+				many_field: 'customer',
+				one_collection: 'customer',
+				one_field: null,
+			},
+		]);
+
+		tracker.on.select('directus_users').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await expect(up(db)).resolves.toBeUndefined();
+
+		expect(tracker.history.all.map((query) => query.sql)).toContain(
+			'alter table "directus_users" drop column "email"',
+		);
+	});
+
+	it(oneLine`
 		links the admin who verified an address to its identity, unlinked on
 		their delete (91 A')
 	`, async () => {

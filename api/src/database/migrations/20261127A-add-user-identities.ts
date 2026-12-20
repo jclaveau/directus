@@ -1,4 +1,5 @@
 import { useEnv } from '@directus/env';
+import { systemRelationRows } from '@directus/system-data';
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { listAuthProviderNames } from '../../utils/list-auth-provider-names.js';
@@ -94,6 +95,7 @@ export async function up(knex: Knex): Promise<void> {
 		.where('collection', 'directus_users');
 
 	refuseUserCreateEmailRules(userPermissions);
+	await refuseDroppedColumnRules(knex);
 
 	await createAccountTables(knex);
 
@@ -558,6 +560,143 @@ function rewriteEmailRule(ruleNode: unknown): unknown {
 			return [ruleKey, rewriteEmailRule(ruleValue)];
 		}),
 	);
+}
+
+type RelationRow = {
+	many_collection: string;
+	many_field: string;
+	one_collection: string | null;
+	one_field: string | null;
+};
+
+/**
+ * 315 A: a rule naming a dropped column after this migration moved those it
+ * knows would fail every request it filters; whoever wrote it rewrites it.
+ */
+async function refuseDroppedColumnRules(knex: Knex): Promise<void> {
+	const ruleRows: (RuleRow & Pick<PermissionRow, 'action'> & {
+		collection: string;
+	})[] = await knex
+		.select('id', 'collection', 'action', 'permissions', 'validation')
+		.from('directus_permissions')
+		.orderBy('id');
+
+	const storedRelations: RelationRow[] = await knex
+		.select('many_collection', 'many_field', 'one_collection', 'one_field')
+		.from('directus_relations');
+
+	const relationRows = [...systemRelationRows, ...storedRelations];
+
+	const permissionIds = ruleRows
+		.filter((ruleRow) => {
+			const storedFilter = parseStoredRule(ruleRow.permissions);
+
+			const migratedRules = [
+				ruleRow.collection === 'directus_users' && ruleRow.action === 'read'
+					? moveEmailRules(storedFilter)
+					: storedFilter,
+				parseStoredRule(ruleRow.validation),
+			].map(rewriteEmailRule);
+
+			return namesDroppedColumn(migratedRules, ruleRow.collection, relationRows);
+		})
+		.map((ruleRow) => ruleRow.id);
+
+	if (permissionIds.length > 0) {
+		throw new Error(
+			`The permissions ${JSON.stringify(permissionIds)} name a column of`
+			+ ` directus_users the emails and identities replace: rewrite them,`
+			+ ` then migrate.`,
+		);
+	}
+}
+
+const DYNAMIC_VARIABLE_COLLECTIONS: Record<string, string> = {
+	$CURRENT_USER: 'directus_users',
+	$CURRENT_ROLE: 'directus_roles',
+	$CURRENT_ROLES: 'directus_roles',
+	$CURRENT_POLICIES: 'directus_policies',
+};
+
+/**
+ * Whether a rule on `collection` reads a dropped users column, through any
+ * relation: `{"author":{"email":R}}`, or `"$CURRENT_USER.email"` as a value.
+ */
+function namesDroppedColumn(
+	ruleNode: unknown,
+	collection: string | null,
+	relationRows: RelationRow[],
+): boolean {
+	if (typeof ruleNode === 'string') {
+		const [variableName, ...fieldPath] = ruleNode.split('.');
+		const variableCollection = DYNAMIC_VARIABLE_COLLECTIONS[variableName!];
+
+		return variableCollection !== undefined && namesDroppedColumn(
+			fieldPath.reduceRight<unknown>((nestedRule, fieldName) => {
+				return { [fieldName]: nestedRule };
+			}, null),
+			variableCollection,
+			relationRows,
+		);
+	}
+
+	if (Array.isArray(ruleNode)) {
+		return ruleNode.some((childRule) => {
+			return namesDroppedColumn(childRule, collection, relationRows);
+		});
+	}
+
+	if (ruleNode === null || typeof ruleNode !== 'object') {
+		return false;
+	}
+
+	return Object.entries(ruleNode).some(([ruleKey, ruleValue]) => {
+		if (
+			collection === 'directus_users'
+			&& DROPPED_USER_COLUMNS.includes(ruleKey)
+		) {
+			return true;
+		}
+
+		const ruledCollection = ruleKey.startsWith('_')
+			? collection
+			: findRelatedCollection(collection, ruleKey, relationRows);
+
+		return namesDroppedColumn(ruleValue, ruledCollection, relationRows);
+	});
+}
+
+/** The collection a rule key leads to, null for a column */
+// eslint-disable-next-line local/no-single-caller-function -- names the lookup
+function findRelatedCollection(
+	collection: string | null,
+	ruleKey: string,
+	relationRows: RelationRow[],
+): string | null {
+	// `$FOLLOW(article, author)`, or `item:article` on an any-to-one field
+	const namedCollection = /^\$FOLLOW\(\s*([^,\s]+)|:(.+)$/.exec(ruleKey);
+
+	if (namedCollection) {
+		return namedCollection[1] ?? namedCollection[2] ?? null;
+	}
+
+	for (const relationRow of relationRows) {
+		if (
+			relationRow.many_collection === collection
+			&& relationRow.many_field === ruleKey
+		) {
+			return relationRow.one_collection;
+		}
+
+		if (
+			relationRow.one_collection === collection
+			&& relationRow.one_field === ruleKey
+		) {
+			return relationRow.many_collection;
+		}
+	}
+
+	return null;
 }
 
 // 103 A: no column, computed from the rows this migration creates
