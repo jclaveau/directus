@@ -101,6 +101,10 @@ export class TFAService {
 		};
 	}
 
+	/**
+	 * Locks no address row: a delete of the contact address's last proof committing
+	 * between the check and the write leaves TFA on an unverified contact.
+	 */
 	async enableTFA(key: PrimaryKey, otp: string, secret: string): Promise<void> {
 		const user = await this.knex.select('tfa_secret').from('directus_users').where({ id: key }).first();
 
