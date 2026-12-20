@@ -11,6 +11,15 @@ export function toProviderLabel(
 	return namedProvider?.label || formatTitle(providerName);
 }
 
+/** What a button or a list entry of the provider shows */
+export function describeProvider(provider: AuthProvider) {
+	return {
+		name: provider.name,
+		label: provider.label || formatTitle(provider.name),
+		icon: provider.icon ?? 'account_circle',
+	};
+}
+
 export function listPasswordProviders(providers: AuthProvider[]): string[] {
 	return providers
 		.filter(({ protocol }) => protocol === 'password')

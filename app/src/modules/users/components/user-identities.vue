@@ -9,6 +9,7 @@ import { MAIL_LINK_IDENTITY_KIND } from '@/utils/mail-link-identity';
 import { needsEmail } from '@/utils/needs-email';
 import { needsVerifiedContact } from '@/utils/needs-verified-contact';
 import { notify } from '@/utils/notify';
+import { describeProvider } from '@/utils/provider-labels';
 import { requestReauthentication } from '@/utils/reauthentication';
 import { readAddressProofPage } from '@/utils/address-proof';
 import { unexpectedError } from '@/utils/unexpected-error';
@@ -140,9 +141,7 @@ const linkingProviders = computed(() => {
 		.filter((provider) => AUTH_SSO_PROTOCOLS.includes(provider.protocol))
 		.map((provider) => {
 			return {
-				name: provider.name,
-				label: provider.label || formatTitle(provider.name),
-				icon: provider.icon ?? 'account_circle',
+				...describeProvider(provider),
 				link: buildLinkUrl(provider.name, returnUrl.href),
 			};
 		});
@@ -171,13 +170,7 @@ const provingProviders = computed(() => {
 const ldapProviders = computed(() => {
 	return serverStore.auth.providers
 		.filter((provider) => provider.protocol === 'ldap')
-		.map((provider) => {
-			return {
-				name: provider.name,
-				label: provider.label || formatTitle(provider.name),
-				icon: provider.icon ?? 'account_circle',
-			};
-		});
+		.map(describeProvider);
 });
 
 onMounted(async () => {
