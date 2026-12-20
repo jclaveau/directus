@@ -83,7 +83,7 @@ import {
 	IDENTITIES_COLLECTION,
 	MAIL_LINK_IDENTITY_KIND,
 } from '../auth/utils/user-identities.js';
-import { PRIMARY_IDENTITY_FIELDS } from '../utils/primary-identity-fields.js';
+import { COMPUTED_USER_FIELDS } from '../utils/computed-user-fields.js';
 import { MailService } from './mail/index.js';
 import {
 	pickMailLanguage,
@@ -354,7 +354,7 @@ export class UsersService extends ItemsService {
 			});
 		}
 
-		const computedField = PRIMARY_IDENTITY_FIELDS
+		const computedField = COMPUTED_USER_FIELDS
 			.find((fieldName) => fieldName in data);
 
 		if (computedField !== undefined) {

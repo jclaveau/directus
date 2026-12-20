@@ -3,7 +3,7 @@ import { getRelation } from '@directus/utils';
 import type { Knex } from 'knex';
 import { fetchAllowedFields } from '../../../permissions/modules/fetch-allowed-fields/fetch-allowed-fields.js';
 import { cloneDeep } from '../../../utils/lodash-es-used.js';
-import { isPrimaryIdentityField } from '../../../utils/primary-identity-fields.js';
+import { isComputedUserField } from '../../../utils/computed-user-fields.js';
 import { parseFilterKey } from '../../../utils/parse-filter-key.js';
 
 export interface ConvertWildcardsOptions {
@@ -146,5 +146,5 @@ function leaveOutComputed(collection: string, fieldNames: string[]) {
 		return fieldNames;
 	}
 
-	return fieldNames.filter((fieldName) => !isPrimaryIdentityField(fieldName));
+	return fieldNames.filter((fieldName) => !isComputedUserField(fieldName));
 }

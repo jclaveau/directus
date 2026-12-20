@@ -16,7 +16,7 @@ import {
 	readSentRows,
 	type SentRow,
 } from '../utils/nested-row-changes.js';
-import { PRIMARY_IDENTITY_FIELDS } from '../utils/primary-identity-fields.js';
+import { COMPUTED_USER_FIELDS } from '../utils/computed-user-fields.js';
 import { refuseDoublyFlaggedContact } from './user-emails.js';
 
 type SettleContext = { knex: Knex; schema: SchemaOverview };
@@ -393,7 +393,7 @@ export async function settleAccountRows(
 		}
 	}
 
-	const computedFields = PRIMARY_IDENTITY_FIELDS
+	const computedFields = COMPUTED_USER_FIELDS
 		.filter((fieldName) => fieldName in data);
 
 	const namesStoredRow = [...sentEmails, ...sentIdentities].some(({ row }) => {

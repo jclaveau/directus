@@ -2,8 +2,8 @@ import { InvalidQueryError } from '@directus/errors';
 import type { Permission, Query, SchemaOverview } from '@directus/types';
 import { parseFilterKey } from '../../../../utils/parse-filter-key.js';
 import {
-	isPrimaryIdentityField,
-} from '../../../../utils/primary-identity-fields.js';
+	isComputedUserField,
+} from '../../../../utils/computed-user-fields.js';
 import type { CollectionKey, FieldKey, FieldMap } from '../types.js';
 import { extractPathsFromQuery } from '../utils/extract-paths-from-query.js';
 import { findRelatedCollection } from '../utils/find-related-collection.js';
@@ -121,7 +121,7 @@ export function refuseComputedPermissionFilters(
  * no SQL clause can name them
  */
 function assertNotComputed(collection: string, fieldName: string) {
-	if (collection !== 'directus_users' || !isPrimaryIdentityField(fieldName)) {
+	if (collection !== 'directus_users' || !isComputedUserField(fieldName)) {
 		return;
 	}
 

@@ -9,10 +9,10 @@ import { getRelationType } from '../../../utils/get-relation-type.js';
 import {
 	COMPUTED_SOURCES,
 	type ComputedSource,
-	isPrimaryIdentityField,
-	type PrimaryIdentityField,
+	isComputedUserField,
+	type ComputedUserField,
 	refuseUnreadableComputedFields,
-} from '../../../utils/primary-identity-fields.js';
+} from '../../../utils/computed-user-fields.js';
 import {
 	formatA2oKey,
 } from '../../../permissions/modules/process-ast/utils/format-a2o-key.js';
@@ -363,7 +363,7 @@ async function buildComputedSourceNodes(
 
 	const askedFields = [
 		...new Set(children.flatMap((child) => {
-			return child.type === 'field' && isPrimaryIdentityField(child.name)
+			return child.type === 'field' && isComputedUserField(child.name)
 				? [child.name]
 				: [];
 		})),
@@ -436,7 +436,7 @@ async function readSourceFields(
 	context: ParseFieldsContext,
 	source: ComputedSource,
 	sourceCollection: string,
-	askedFields: PrimaryIdentityField[],
+	askedFields: ComputedUserField[],
 ): Promise<string[]> {
 	const { accountability } = options;
 

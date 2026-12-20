@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fillPrimaryIdentityFields } from './primary-identity-fields.js';
+import { fillComputedUserFields } from './computed-user-fields.js';
 
 test('fills the computed fields from the nested rows, then drops the rows', () => {
 	const items = [
@@ -39,7 +39,7 @@ test('fills the computed fields from the nested rows, then drops the rows', () =
 		},
 	];
 
-	fillPrimaryIdentityFields(
+	fillComputedUserFields(
 		[
 			{
 				type: 'field',
@@ -68,7 +68,7 @@ test('fills null for a user whose rows are unread', () => {
 		__primary_identity_rows: null,
 	};
 
-	fillPrimaryIdentityFields(
+	fillComputedUserFields(
 		[
 			{
 				type: 'field',
@@ -85,7 +85,7 @@ test('fills null for a user whose rows are unread', () => {
 test('fills null for a reader whose rows were never read', () => {
 	const item = { id: 1 };
 
-	fillPrimaryIdentityFields(
+	fillComputedUserFields(
 		[
 			{
 				type: 'field',
@@ -102,7 +102,7 @@ test('fills null for a reader whose rows were never read', () => {
 test('fills nothing when no computed field is asked', () => {
 	const item = { id: 1, first_name: 'Ada' };
 
-	fillPrimaryIdentityFields(
+	fillComputedUserFields(
 		[
 			{
 				type: 'field',

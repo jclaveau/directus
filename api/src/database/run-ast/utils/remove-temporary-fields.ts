@@ -4,7 +4,7 @@ import type { AST, NestedCollectionNode } from '../../../types/ast.js';
 import { cloneDeep, pick } from '../../../utils/lodash-es-used.js';
 import {
 	isComputedSourceKey,
-} from '../../../utils/primary-identity-fields.js';
+} from '../../../utils/computed-user-fields.js';
 import { applyFunctionToColumnName } from './apply-function-to-column-name.js';
 
 export function removeTemporaryFields(

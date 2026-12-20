@@ -5,12 +5,12 @@ import {
 } from '../permissions/modules/process-ast/utils/validate-path/create-error.js';
 
 /** The fields of directus_users computed from its emails and identities */
-export const PRIMARY_IDENTITY_FIELDS = [
+export const COMPUTED_USER_FIELDS = [
 	'contact_email',
 	'primary_identifier',
 ] as const;
 
-export type PrimaryIdentityField = (typeof PRIMARY_IDENTITY_FIELDS)[number];
+export type ComputedUserField = (typeof COMPUTED_USER_FIELDS)[number];
 
 /** A nested read the computed fields are filled from, then dropped */
 export type ComputedSource = {
@@ -22,7 +22,7 @@ export type ComputedSource = {
 	rowFields: string[];
 	/** 110 B: the columns a reader needs to be given the computed fields */
 	neededFields: string[];
-	computedFields: PrimaryIdentityField[];
+	computedFields: ComputedUserField[];
 };
 
 const EMAIL_ROWS_KEY = '__contact_email_rows';
@@ -57,7 +57,7 @@ type ChildNode = { type: string; name?: string; fieldKey: string };
  * field the reader may not read: never a silent null.
  */
 export function refuseUnreadableComputedFields(
-	askedFields: PrimaryIdentityField[],
+	askedFields: ComputedUserField[],
 	source: ComputedSource,
 	readableRowFields: string[] | null,
 	queryPath: string[],
@@ -80,10 +80,10 @@ export function refuseUnreadableComputedFields(
 	}
 }
 
-export function isPrimaryIdentityField(
+export function isComputedUserField(
 	fieldName: string,
-): fieldName is PrimaryIdentityField {
-	return (PRIMARY_IDENTITY_FIELDS as readonly string[]).includes(fieldName);
+): fieldName is ComputedUserField {
+	return (COMPUTED_USER_FIELDS as readonly string[]).includes(fieldName);
 }
 
 /**
@@ -91,14 +91,14 @@ export function isPrimaryIdentityField(
  * `COMPUTED_SOURCES`, then drops the rows. Rows the reader may
  * not read are absent, so a user without any readable row gets null.
  */
-export function fillPrimaryIdentityFields(
+export function fillComputedUserFields(
 	children: ChildNode[],
 	items: Item | Item[] | null,
 ): void {
 	const computedChildren = children.filter((child) => {
 		return child.type === 'field'
 			&& child.name !== undefined
-			&& isPrimaryIdentityField(child.name);
+			&& isComputedUserField(child.name);
 	});
 
 	if (computedChildren.length === 0 || items === null) {
