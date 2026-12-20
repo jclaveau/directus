@@ -1,11 +1,9 @@
 import { useEnv } from '@directus/env';
-import { ErrorCode, HitRateLimitError } from '@directus/errors';
 import type { Request, RequestHandler, Response } from 'express';
 import type { RateLimiterMemory, RateLimiterRedis } from 'rate-limiter-flexible';
 import { createRateLimiter } from '../rate-limiter.js';
 import asyncHandler from '../utils/async-handler.js';
-import { getIPFromReq } from '../utils/get-ip-from-req.js';
-import { toUserPageUrl } from '../utils/user-page-url.js';
+import { redirectPastBudget, spendIpBudget } from '../utils/spend-ip-budget.js';
 import { validateEnv } from '../utils/validate-env.js';
 
 export let rateLimiter: RateLimiterRedis | RateLimiterMemory;
@@ -30,32 +28,12 @@ export async function spendRegistrationBudget(
 		return;
 	}
 
-	const requestIp = getIPFromReq(req);
-
-	if (!requestIp) {
-		return;
-	}
-
-	try {
-		await rateLimiter.consume(requestIp, 1);
-	}
-	catch (rateLimiterRes: any) {
-		// A Redis outage no longer arrives here: the limiter falls back to one
-		// that refuses nothing rather than rejecting. See `rate-limiter.ts`.
-		if (rateLimiterRes instanceof Error) { // bb-unit-only: a Redis outage limits nothing, it raises no error
-			throw rateLimiterRes;
-		}
-
-		res?.set(
-			'Retry-After',
-			String(Math.round(rateLimiterRes.msBeforeNext / 1000)),
-		);
-
-		throw new HitRateLimitError({
-			limit: env['RATE_LIMITER_REGISTRATION_POINTS'],
-			reset: new Date(Date.now() + rateLimiterRes.msBeforeNext),
-		});
-	}
+	await spendIpBudget(
+		rateLimiter,
+		env['RATE_LIMITER_REGISTRATION_POINTS'] as number,
+		req,
+		res,
+	);
 }
 
 /**
@@ -67,24 +45,7 @@ export async function spendRegistrationBudgetOrRedirect(
 	req: Request,
 	res: Response,
 ): Promise<boolean> {
-	try {
-		await spendRegistrationBudget(req, res);
-	}
-	catch (spendError) {
-		if (spendError instanceof HitRateLimitError) { // bb-unit-only: a Redis outage limits nothing, it raises no error
-			res.redirect(
-				toUserPageUrl('USER_LOGIN_URL')
-					.setQuery('reason', ErrorCode.RequestsExceeded)
-					.toString(),
-			);
-
-			return true;
-		}
-
-		throw spendError; // bb-unit-only: a Redis outage limits nothing, it raises no error
-	}
-
-	return false;
+	return redirectPastBudget(() => spendRegistrationBudget(req, res), res);
 }
 
 export const checkRegistrationCallbackLimit: RequestHandler = asyncHandler(
