@@ -4607,7 +4607,7 @@ describe('Integration Tests', () => {
 					[
 						[{
 							keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000325'],
-							data: { token: null, tfa_secret: null },
+							data: { token: null },
 						}],
 						expect.any(Object),
 					],

@@ -284,8 +284,9 @@ Feature: A user requests a password reset and resets the password
       | squatted-<run>@example.com | subject: Password Reset Request |
 
   # 325 A: whoever signed up first with an address of someone else may have left
-  # a token, a second factor or an address of their own
-  Scenario: a reset of an unverified contact address removes the other ways in
+  # a token or an address of their own. 328 A: the second factor stays, the
+  # owner of a migrated account set it
+  Scenario: a reset of an unverified contact address keeps the second factor alone
     Given the rows of directus_users:
       | id      | token         | tfa_secret       |
       | <squat> | <squat-token> | JBSWY3DPEHPK3PXP |
@@ -320,16 +321,28 @@ Feature: A user requests a password reset and resets the password
       | path: /users/<squat>               | body:                                    |
       | query:                             |   data:                                  |
       |   fields:                          |     token: null                          |
-      |     - token                        |     tfa_secret: null                     |
+      |     - token                        |     tfa_secret: '**********'             |
       |     - tfa_secret                   |     emails:                              |
       |     - emails.address               |     - address: squat-<run>@example.com   |
       |     - emails.identities.kind       |       identities:                        |
       |   deep[emails][_sort]: -contact    |       - kind: mail-link                  |
+      | method: POST                       | code: 401                                |+
+      | path: /auth/login/email            | body:                                    |
+      | payload:                           |   errors:                                |
+      |   email: squat-<run>@example.com   |     - message: Invalid user OTP.         |
+      |   password: reset-password         |                                          |
+      | method: POST                       | code: 401                                |+
+      | path: /auth/login/email            | body:                                    |
+      | payload:                           |   errors:                                |
+      |   email: extra-<run>@example.com   |     - message: Invalid user credentials. |
+      |   password: reset-password         |                                          |
+      |   otp: !totp JBSWY3DPEHPK3PXP      |                                          |
       | method: POST                       | code: 200                                |+
       | path: /auth/login/email            |                                          |
       | payload:                           |                                          |
       |   email: squat-<run>@example.com   |                                          |
       |   password: reset-password         |                                          |
+      |   otp: !totp JBSWY3DPEHPK3PXP      |                                          |
       | method: GET                        | code: 200                                |+
       | path: /auth-events                 | body:                                    |
       | query:                             |   data:                                  |

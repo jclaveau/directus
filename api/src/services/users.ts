@@ -1583,8 +1583,10 @@ export class UsersService extends ItemsService {
 
 /**
  * 325 A: whoever opened an account nobody proved may hold other ways in. The
- * first proof of its contact address removes them: the static token, the TFA
- * secret, the other addresses and, with them, their identities (301 A).
+ * first proof of its contact address removes them: the static token, the other
+ * addresses and, with them, their identities (301 A). The TFA secret stays
+ * (328 A): the owner of a migrated account set it, and the inbox alone would
+ * get past it.
  */
 async function removeSquattedAccess(
 	context: AddressWriteContext,
@@ -1593,11 +1595,10 @@ async function removeSquattedAccess(
 ): Promise<void> {
 	const { knex, schema, bypassEmitAction } = context;
 
-	// Past UsersService, which refuses any write of "tfa_secret"
 	await new ItemsService('directus_users', { knex, schema, accountability })
 		.updateOne(
 			user.id,
-			{ token: null, tfa_secret: null },
+			{ token: null },
 			{ bypassEmitAction },
 		);
 
