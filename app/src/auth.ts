@@ -99,22 +99,22 @@ emitter.on(Events.tabActive, () => {
 // The SDK's rule: only a Directus 4xx refuses the session. A network error,
 // a 5xx, a 408 or a 429 keeps it, and the next request's getToken() refreshes
 // On first load no session is stored yet: a kept-session failure lands on /login
-function isSessionRefusal(refreshError: unknown) {
+function isSessionRefusedError(refreshError: unknown) {
 	if (!isDirectusError(refreshError)) {
 		return false;
 	}
 
-	const refusalStatus = refreshError.response?.status;
+	const refreshErrorStatus = refreshError.response?.status;
 
 	if (
-		refusalStatus === undefined
-		|| refusalStatus === 408
-		|| refusalStatus === 429
+		refreshErrorStatus === undefined
+		|| refreshErrorStatus === 408
+		|| refreshErrorStatus === 429
 	) {
 		return false;
 	}
 
-	return refusalStatus >= 400 && refusalStatus < 500;
+	return refreshErrorStatus >= 400 && refreshErrorStatus < 500;
 }
 
 export async function refresh({ navigate }: LogoutOptions = { navigate: true }): Promise<void> {
@@ -137,7 +137,7 @@ export async function refresh({ navigate }: LogoutOptions = { navigate: true }):
 		firstRefresh = false;
 	}
 	catch (refreshError) {
-		if (isSessionRefusal(refreshError)) {
+		if (isSessionRefusedError(refreshError)) {
 			await logout({ navigate, reason: LogoutReason.SESSION_EXPIRED });
 		}
 	} finally {
