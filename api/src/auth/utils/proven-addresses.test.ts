@@ -39,6 +39,7 @@ const mockedDeps = vi.hoisted(() => {
 		updateIdentity: vi.fn(),
 		deleteIdentities: vi.fn(),
 		deleteItem: vi.fn(),
+		updateItem: vi.fn(),
 		sendMail: vi.fn(),
 		createNotification: vi.fn(),
 	};
@@ -61,7 +62,10 @@ vi.mock('../../services/auth-events.js', () => ({ recordAuthEvents: vi.fn() }));
 vi.mock('../../services/items.js', () => {
 	return {
 		ItemsService: vi.fn(function () {
-			return { deleteOne: mockedDeps.deleteItem };
+			return {
+				deleteOne: mockedDeps.deleteItem,
+				updateOne: mockedDeps.updateItem,
+			};
 		}),
 	};
 });
@@ -385,7 +389,7 @@ test('releaseAddress hands the contact to the next address', async () => {
 
 	expect(knexTracker.history.select[0]!.bindings).toStrictEqual(['bob', 1]);
 
-	expect(mockedDeps.updateEmail.mock.calls).toStrictEqual([
+	expect(mockedDeps.updateItem.mock.calls).toStrictEqual([
 		['email-2', { contact: true }, { bypassEmitAction: undefined }],
 	]);
 
@@ -489,7 +493,7 @@ test('releaseAddress keeps the contact of a secondary address', async () => {
 		'select "language" from "directus_users" where "id" = $1 limit $2',
 	]);
 
-	expect(mockedDeps.updateEmail).not.toHaveBeenCalled();
+	expect(mockedDeps.updateItem).not.toHaveBeenCalled();
 	expect(mockedDeps.createNotification).toHaveBeenCalledTimes(1);
 });
 

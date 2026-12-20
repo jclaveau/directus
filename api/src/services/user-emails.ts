@@ -645,7 +645,8 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	 * Rule 17 A: an address flagged contact unflags the account's other ones,
 	 * in the update's transaction, whoever writes it: the partial unique index
 	 * holds one contact per account. 82 A': a flagged address is verified,
-	 * unless its account holds none, then it is the account's oldest.
+	 * unless its account holds none, then it is the account's oldest; 332 A: an
+	 * account with a second factor has no such exception.
 	 */
 	protected override async validateGroupsToUpdate(
 		groups: UpdateGroup<StoredUserEmail>[],
@@ -725,7 +726,9 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 
 			const holdsVerified = ownRows.some((accountRow) => accountRow.proven);
 
-			if (holdsVerified || ownRows[0] !== flaggedRow) {
+			if (holdsVerified
+				|| ownRows[0] !== flaggedRow
+				|| await this.holdsSecondFactor(trx, flaggedRow.user)) {
 				throw new InvalidPayloadError({
 					reason: `The address ${JSON.stringify(flaggedRow.id)} is not verified`,
 				});
@@ -753,6 +756,16 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			{ contact: false },
 			{ bypassEmitAction },
 		);
+	}
+
+	private async holdsSecondFactor(trx: Knex, userId: string): Promise<boolean> {
+		const accountRow: { tfa_secret: string | null } | undefined = await trx
+			.select('tfa_secret')
+			.from('directus_users')
+			.where('id', userId)
+			.first();
+
+		return Boolean(accountRow?.tfa_secret);
 	}
 
 	override async deleteMany(

@@ -1289,6 +1289,8 @@ describe('the contact flag an update moves (rule 17 A)', () => {
 	});
 
 	test('the oldest address of an account verifying none is taken', async () => {
+		tracker.on.select('directus_users').response({ tfa_secret: null });
+
 		tracker.on.select('directus_user_emails').response([
 			{ id: 'email-own', user: 'user-own', contact: false, proven: false },
 			{ id: 'email-new', user: 'user-own', contact: true, proven: false },
@@ -1306,6 +1308,35 @@ describe('the contact flag an update moves (rule 17 A)', () => {
 		expect(updateMany.mock.calls).toStrictEqual([
 			[['email-new'], { contact: false }, { bypassEmitAction: undefined }],
 		]);
+	});
+
+	test('an account with a second factor flags none unverified (332 A)', async () => {
+		tracker.on.select('directus_users').response({ tfa_secret: 'secret' });
+
+		tracker.on.select('directus_user_emails').response([
+			{ id: 'email-own', user: 'user-own', contact: false, proven: false },
+			{ id: 'email-new', user: 'user-own', contact: true, proven: false },
+		]);
+
+		const updateMany = vi.spyOn(UserEmailsService.prototype, 'updateMany')
+			.mockResolvedValue([]);
+
+		await expect(
+			new UserEmailsService({ knex: db, schema })['validateGroupsToUpdate'](
+				[{ keys: ['email-own'], data: { contact: true } }],
+				db,
+				{},
+			),
+		).rejects.toThrow(new InvalidPayloadError({
+			reason: 'The address "email-own" is not verified',
+		}));
+
+		expect(tracker.history.select[1]).toMatchObject({
+			sql: 'select "tfa_secret" from "directus_users" where "id" = $1 limit $2',
+			bindings: ['user-own', 1],
+		});
+
+		expect(updateMany).not.toHaveBeenCalled();
 	});
 });
 

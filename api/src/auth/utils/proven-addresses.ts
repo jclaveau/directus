@@ -162,12 +162,15 @@ export async function releaseAddress(
 		{ bypassLimits: true, bypassEmitAction },
 	);
 
-	// Past UserEmailsService, which keeps an account's last and contact address
-	await new ItemsService(EMAILS_COLLECTION, {
+	// Past UserEmailsService, which keeps an account's last and contact address,
+	// and flags none unverified on an account with a second factor (332 A)
+	const addressesService = new ItemsService(EMAILS_COLLECTION, {
 		knex: trxContext.knex,
 		schema: trxContext.schema,
 		accountability: null,
-	}).deleteOne(addressRow.id, { bypassEmitAction });
+	});
+
+	await addressesService.deleteOne(addressRow.id, { bypassEmitAction });
 
 	if (addressRow.contact) {
 		const nextRow: { id: string } | undefined = await trxContext.knex
@@ -182,7 +185,7 @@ export async function releaseAddress(
 			.first();
 
 		if (nextRow !== undefined) {
-			await systemEmailsService(trxContext)
+			await addressesService
 				.updateOne(nextRow.id, { contact: true }, { bypassEmitAction });
 		}
 	}

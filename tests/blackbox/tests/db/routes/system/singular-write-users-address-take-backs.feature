@@ -349,3 +349,45 @@ Feature: An address goes to the one who proves its mailbox
       |   sort: id                              |     - event: address_add             |
       |   filter[address][_eq]: >-              |       from_user: null                |
       |     held-<run>@example.com              |       to_user: <own>                 |
+
+  Scenario: TFA on the account losing an address keeps no owner from it (332 A)
+    # The account left with an unverified address still has a contact one
+    Given the rows of directus_users:
+      | id    | password                                                              |
+      | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_users:
+      | id    | tfa_secret       |
+      | <old> | JBSWY3DPEHPK3PXP |
+    And the rows of directus_user_emails:
+      | id         | user  | address                | contact |
+      | <held>     | <old> | held-<run>@example.com | true    |
+      | <next>     | <old> | next-<run>@example.com | false   |
+      | <own-mail> | <own> | own-<run>@example.com  | true    |
+    And the rows of directus_user_identities:
+      | id          | user  | kind      | value      | email      |
+      | <own-proof> | <own> | mail-link | <own-mail> | <own-mail> |
+    Then these requests get these responses:
+      | request                             | response                                |
+      | as: public                          | code: 204                               |+
+      | method: POST                        |                                         |
+      | path: /users/emails/verify          |                                         |
+      | payload:                            |                                         |
+      |   token: !jwt                       |                                         |
+      |     user: <own>                     |                                         |
+      |     address: held-<run>@example.com |                                         |
+      |     flow: add                       |                                         |
+      |     scope: email-verification       |                                         |
+      |     iat: 4102444800                 |                                         |
+      |   password: first-password          |                                         |
+      | method: GET                         | code: 200                               |+
+      | path: /users/<own>                  | body:                                   |
+      | query:                              |   data:                                 |
+      |   fields: emails.address            |     emails:                             |
+      |   deep[emails][_sort]: address      |       - address: held-<run>@example.com |
+      |                                     |       - address: own-<run>@example.com  |
+      | method: GET                         | code: 200                               |+
+      | path: /users/<old>                  | body:                                   |
+      | query:                              |   data:                                 |
+      |   fields:                           |     emails:                             |
+      |     - emails.address                |       - address: next-<run>@example.com |
+      |     - emails.contact                |         contact: true                   |

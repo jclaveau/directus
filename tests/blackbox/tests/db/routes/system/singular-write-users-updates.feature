@@ -951,6 +951,62 @@ Feature: Users are updated by query, by themselves and in their sessions
       | query:                        |   data:                              |
       |   fields: tfa_secret          |     tfa_secret: null                 |
 
+  Scenario: TFA keeps an unverified address from turning contact (332 A)
+    # The account verifies none: without TFA, its oldest address takes the flag
+    Given the rows of directus_users:
+      | id    | token       | tfa_secret       |
+      | <ada> | <ada-token> | JBSWY3DPEHPK3PXP |
+    And the rows of directus_user_emails:
+      | id        | user  | address                   | contact | date_created |
+      | <second>  | <ada> | second-<run>@example.com  | false   | 2026-01-01   |
+      | <contact> | <ada> | contact-<run>@example.com | true    | 2026-01-02   |
+    Then these requests get these responses:
+      | request                              | response                             |
+      | as: <ada-token>                      | code: 400                            |+
+      | method: PATCH                        | body:                                |
+      | path: /users/me/emails/<second>      |   errors:                            |
+      | payload:                             |     - message: >-                    |
+      |   contact: true                      |         Invalid payload. The address |
+      |                                      |         "<second>" is not verified.  |
+      | method: PATCH                        | code: 400                            |+
+      | path: /users/<ada>                   | body:                                |
+      | payload:                             |   errors:                            |
+      |   emails:                            |     - message: >-                    |
+      |     update:                          |         Invalid payload. The address |
+      |       - id: <second>                 |         "<second>" is not verified.  |
+      |         contact: true                |                                      |
+      | method: POST                         | code: 200                            |+
+      | path: /graphql/system                | body:                                |
+      | payload:                             |   errors:                            |
+      |   query: >-                          |     - message: >-                    |
+      |     mutation {                       |         Invalid payload. The address |
+      |     update_users_item(               |         "<second>" is not verified.  |
+      |     id: "<ada>",                     |                                      |
+      |     data: { emails: [                |                                      |
+      |     { id: "<contact>" },             |                                      |
+      |     { id: "<second>",                |                                      |
+      |     contact: true }] })              |                                      |
+      |     { id } }                         |                                      |
+      | method: POST                         | code: 400                            |+
+      | path: >-                             | body:                                |
+      |   /utils/import/directus_user_emails |   errors:                            |
+      | file:                                |     - message: >-                    |
+      |   name: emails.json                  |         Invalid payload. The address |
+      |   content: >-                        |         "<second>" is not verified.  |
+      |     [{ "id": "<second>",             |                                      |
+      |     "user": "<ada>",                 |                                      |
+      |     "contact": true }]               |                                      |
+      | as: <ada-token>                      | code: 204                            |+
+      | method: PATCH                        |                                      |
+      | path: /users/me/emails/<contact>     |                                      |
+      | payload:                             |                                      |
+      |   contact: true                      |                                      |
+      | method: GET                          | code: 200                            |+
+      | path: /users/<ada>                   | body:                                |
+      | query:                               |   data:                              |
+      |   fields: contact_email              |     contact_email: >-                |
+      |                                      |       contact-<run>@example.com      |
+
   Scenario: removing an identity ends the sessions logged in through it
     Given the rows of directus_users:
       | id    | password                                                              |
