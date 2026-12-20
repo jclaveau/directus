@@ -44,14 +44,14 @@ export async function spendAccountAttempt(
 		await attemptLimiter.consume(countedKey);
 	}
 	catch (error) {
-		if (error instanceof RateLimiterRes) {
+		if (error instanceof RateLimiterRes) { // bb-unit-only: a Redis outage counts nothing, it raises no error
 			throw new HitRateLimitError({
 				limit: allowedAttempts,
 				reset: new Date(Date.now() + error.msBeforeNext),
 			});
 		}
 
-		throw error;
+		throw error; // bb-unit-only: a Redis outage counts nothing, it raises no error
 	}
 }
 
@@ -95,7 +95,7 @@ function readAttemptsWindowSeconds(): number {
 	const windowValue = useEnv()['ACCOUNT_ATTEMPTS_WINDOW'];
 	const windowMs = getMilliseconds(windowValue);
 
-	if (windowMs === undefined) {
+	if (windowMs === undefined) { // bb-unit-only: the boot refuses it first
 		throw new Error(
 			`ACCOUNT_ATTEMPTS_WINDOW ${JSON.stringify(windowValue)} is not a duration`,
 		);

@@ -42,7 +42,7 @@ export async function spendRegistrationBudget(
 	catch (rateLimiterRes: any) {
 		// A Redis outage no longer arrives here: the limiter falls back to one
 		// that refuses nothing rather than rejecting. See `rate-limiter.ts`.
-		if (rateLimiterRes instanceof Error) {
+		if (rateLimiterRes instanceof Error) { // bb-unit-only: a Redis outage limits nothing, it raises no error
 			throw rateLimiterRes;
 		}
 
@@ -71,7 +71,7 @@ export async function spendRegistrationBudgetOrRedirect(
 		await spendRegistrationBudget(req, res);
 	}
 	catch (spendError) {
-		if (spendError instanceof HitRateLimitError) {
+		if (spendError instanceof HitRateLimitError) { // bb-unit-only: a Redis outage limits nothing, it raises no error
 			res.redirect(
 				toUserPageUrl('USER_LOGIN_URL', ['admin', 'login'])
 					.setQuery('reason', ErrorCode.RequestsExceeded)
@@ -81,7 +81,7 @@ export async function spendRegistrationBudgetOrRedirect(
 			return true;
 		}
 
-		throw spendError;
+		throw spendError; // bb-unit-only: a Redis outage limits nothing, it raises no error
 	}
 
 	return false;

@@ -658,7 +658,7 @@ export class AuthenticationService {
 			.where('id', userID)
 			.first();
 
-		if (!userRow) {
+		if (!userRow) { // bb-unit-only: a user deleted during their own request
 			throw new InvalidCredentialsError();
 		}
 

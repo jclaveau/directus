@@ -138,7 +138,7 @@ export async function resolveSsoIdentity(
 	}
 
 	if (options.purpose === 'link') {
-		if (options.accountUserId === null) {
+		if (options.accountUserId === null) { // bb-unit-only: it starts from a logged in account
 			throw new Error('A link names the account it adds the identity to');
 		}
 
@@ -146,7 +146,7 @@ export async function resolveSsoIdentity(
 	}
 
 	if (options.purpose === 'reauthenticate') {
-		if (options.accountUserId === null) {
+		if (options.accountUserId === null) { // bb-unit-only: it starts from a logged in account
 			throw new Error('A reauthenticate names the account it proves');
 		}
 
@@ -465,7 +465,7 @@ export async function registerSsoAccount(
 				identityValue,
 			);
 
-			if (!createdIdentity) {
+			if (!createdIdentity) { // bb-unit-only: its own transaction just wrote it
 				throw new Error(
 					`The user ${JSON.stringify(userId)} was created without its identity`,
 				);
@@ -504,7 +504,7 @@ export async function registerSsoAccount(
 		return registeredIdentity;
 	}
 	catch (error) {
-		if (isDirectusError(error, ErrorCode.RecordNotUnique)) {
+		if (isDirectusError(error, ErrorCode.RecordNotUnique)) { // bb-unit-only: two registers at once
 			logger.warn(
 				error,
 				`${ssoProfile.logPrefix} Failed to register user. User not unique`,
@@ -513,7 +513,7 @@ export async function registerSsoAccount(
 			throw new InvalidProviderError();
 		}
 
-		throw error;
+		throw error; // bb-unit-only: a database failure
 	}
 }
 
@@ -665,11 +665,11 @@ async function readOfferedAccount(
 		);
 	}
 	catch (error) {
-		if (isDirectusError(error, ErrorCode.Forbidden)) {
+		if (isDirectusError(error, ErrorCode.Forbidden)) { // bb-unit-only: a database failure
 			return null;
 		}
 
-		throw error;
+		throw error; // bb-unit-only: a database failure
 	}
 }
 

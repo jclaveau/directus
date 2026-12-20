@@ -26,7 +26,7 @@ export async function authenticateConnection(
 	try {
 		if ('email' in message && 'password' in message) {
 			// No request to spend a budget from: refused rather than unlimited
-			if (upgradeRequest === undefined) {
+			if (upgradeRequest === undefined) { // bb-unit-only: every password login passes its upgrade request
 				const missingRequestMessage
 					= 'A socket login has no upgrade request to spend the auth budget of';
 

@@ -62,7 +62,7 @@ export async function writeProvenAddress(
 	const { bypassEmitAction } = context;
 	const addressRow = await fetchEmailByAddress(context.knex, address);
 
-	if (addressRow !== undefined && addressRow.user !== userId) {
+	if (addressRow !== undefined && addressRow.user !== userId) { // bb-unit-only: two proofs at once
 		throw await createHeldAddressError(context, addressRow);
 	}
 

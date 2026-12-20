@@ -23,11 +23,11 @@ export function toUserPageUrl(
 		return new Url(pageUrl);
 	}
 
-	if (env['USER_URLS_FALL_BACK_TO_ADMIN'] === true) {
+	if (env['USER_URLS_FALL_BACK_TO_ADMIN'] === true) { // bb-unit-only: the boot refuses neither set
 		return new Url(env['PUBLIC_URL'] as string).addPath(...adminPath);
 	}
 
-	throw new Error(toMissingPageUrlMessage(pageVarName));
+	throw new Error(toMissingPageUrlMessage(pageVarName)); // bb-unit-only: the boot refuses neither set
 }
 
 /** A url the allow list holds, or the page its variable names */

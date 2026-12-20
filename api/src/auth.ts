@@ -63,7 +63,7 @@ export async function registerAuthProviders(): Promise<void> {
 
 		const protocolConfig = findAuthProtocol(protocol);
 
-		if (protocolConfig === undefined) {
+		if (protocolConfig === undefined) { // bb-unit-only: the boot refuses it first
 			throw new Error(
 				`Provider ${JSON.stringify(name)} logs in with the protocol`
 					+ ` ${JSON.stringify(protocol)}, which no protocol is:`

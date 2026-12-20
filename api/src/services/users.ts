@@ -1468,11 +1468,11 @@ export class UsersService extends ItemsService {
 			return true;
 		}
 		catch (error) {
-			if (isDirectusError(error, ErrorCode.Forbidden)) {
+			if (isDirectusError(error, ErrorCode.Forbidden)) { // bb-unit-only: a database failure
 				return false;
 			}
 
-			throw error;
+			throw error; // bb-unit-only: a database failure
 		}
 	}
 

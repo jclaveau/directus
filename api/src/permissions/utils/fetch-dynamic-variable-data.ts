@@ -186,7 +186,7 @@ async function fetchContextData(
 			await setCacheValue(cache, cacheKey, data, ttl);
 
 			// A clear between the compare above and the store left this entry behind.
-			if (await readResponseCacheClears() !== clearsBeforeFetch) {
+			if (await readResponseCacheClears() !== clearsBeforeFetch) { // bb-unit-only: a clear between two awaits
 				await cache.delete(cacheKey);
 			}
 		}

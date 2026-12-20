@@ -141,7 +141,7 @@ export function readReauthenticationTtl(): number {
 	const ttlValue = useEnv()['REAUTHENTICATION_TTL'];
 	const reauthenticationTtl = getMilliseconds(ttlValue);
 
-	if (reauthenticationTtl === undefined) {
+	if (reauthenticationTtl === undefined) { // bb-unit-only: the boot refuses it first
 		throw new Error(
 			`REAUTHENTICATION_TTL ${JSON.stringify(ttlValue)} is not a duration`,
 		);

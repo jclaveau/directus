@@ -47,7 +47,7 @@ if (env['RATE_LIMITER_AUTH_ENABLED'] === true) {
 			}
 			catch (rateLimiterRes: any) {
 				// A Redis outage does not arrive here: see `rate-limiter.ts`.
-				if (rateLimiterRes instanceof Error) {
+				if (rateLimiterRes instanceof Error) { // bb-unit-only: a Redis outage limits nothing, it raises no error
 					throw rateLimiterRes;
 				}
 
@@ -74,7 +74,7 @@ if (env['RATE_LIMITER_AUTH_ENABLED'] === true) {
 			await spendAuthBudget(req, res);
 		}
 		catch (spendError) {
-			if (spendError instanceof HitRateLimitError) {
+			if (spendError instanceof HitRateLimitError) { // bb-unit-only: a Redis outage limits nothing, it raises no error
 				return res.redirect(
 					toUserPageUrl('USER_LOGIN_URL', ['admin', 'login'])
 						.setQuery('reason', ErrorCode.RequestsExceeded)
@@ -82,7 +82,7 @@ if (env['RATE_LIMITER_AUTH_ENABLED'] === true) {
 				);
 			}
 
-			throw spendError;
+			throw spendError; // bb-unit-only: a Redis outage limits nothing, it raises no error
 		}
 
 		next();
