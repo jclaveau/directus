@@ -36,6 +36,7 @@ import {
 	fetchEmailByAddress,
 	isAddressProven,
 	lockEmailByAddress,
+	type StoredUserEmail,
 } from '../auth/utils/user-emails.js';
 import { MAIL_LINK_IDENTITY_KIND } from '../auth/utils/user-identities.js';
 import getDatabase from '../database/index.js';
@@ -355,16 +356,7 @@ export class AddressProofsService {
 				bypassEmitAction,
 			};
 
-			const addressRow = await lockEmailByAddress(trx, address);
-
-			if (addressRow !== undefined
-				&& await isAddressProven(trx, addressRow.id)) {
-				throw await createHeldAddressError(trxContext, addressRow);
-			}
-
-			if (addressRow !== undefined) {
-				await releaseAddress(trxContext, addressRow);
-			}
+			const releasedRow = await releaseUnprovenAddress(trxContext, address, null);
 
 			const createdId = await new UsersService(trxContext).createOne({
 				role: settings.public_registration_role,
@@ -392,12 +384,12 @@ export class AddressProofsService {
 
 			await recordAuthEvents(writeContext, [
 				{ event: 'address_register', address, to_user: createdId },
-				...addressRow === undefined
+				...releasedRow === undefined
 					? []
 					: [{
 						event: 'address_take_back' as const,
 						address,
-						from_user: addressRow.user,
+						from_user: releasedRow.user,
 						to_user: createdId,
 					}],
 			]);
@@ -447,22 +439,17 @@ export class AddressProofsService {
 				bypassEmitAction,
 			};
 
-			const addressRow = await lockEmailByAddress(trx, address);
+			const releasedRow = await releaseUnprovenAddress(
+				trxContext,
+				address,
+				takeBackTo,
+			);
 
-			const isHeldElsewhere = addressRow !== undefined
-				&& addressRow.user !== takeBackTo;
-
-			if (isHeldElsewhere && await isAddressProven(trx, addressRow.id)) {
-				throw await createHeldAddressError(trxContext, addressRow);
-			}
-
-			if (isHeldElsewhere) {
-				await releaseAddress(trxContext, addressRow);
-
+			if (releasedRow !== undefined) {
 				await recordAuthEvents(trxContext, [{
 					event: 'address_take_back',
 					address,
-					from_user: addressRow.user,
+					from_user: releasedRow.user,
 					to_user: takeBackTo,
 				}]);
 			}
@@ -559,13 +546,42 @@ function refuseUnlistedVerificationUrl(verificationUrl: string | null): void {
 	}
 }
 
+type TransactionContext = {
+	knex: Knex;
+	schema: SchemaOverview;
+	bypassEmitAction: MutationOptions['bypassEmitAction'];
+};
+
+/**
+ * Takes the address off the account holding it unverified, unless that account
+ * is the one that proved it, null for an account not created yet. Returns the
+ * row it took.
+ *
+ * @throws AddressOnOtherAccountError when the address was verified since
+ */
+async function releaseUnprovenAddress(
+	trxContext: TransactionContext,
+	address: string,
+	provingUserId: string | null,
+): Promise<StoredUserEmail | undefined> {
+	const addressRow = await lockEmailByAddress(trxContext.knex, address);
+
+	if (addressRow === undefined || addressRow.user === provingUserId) {
+		return undefined;
+	}
+
+	if (await isAddressProven(trxContext.knex, addressRow.id)) {
+		throw await createHeldAddressError(trxContext, addressRow);
+	}
+
+	await releaseAddress(trxContext, addressRow);
+
+	return addressRow;
+}
+
 /** `public_registration_verify_email`: the account waited for its link */
 async function activateRegisteredUser(
-	trxContext: {
-		knex: Knex;
-		schema: SchemaOverview;
-		bypassEmitAction: MutationOptions['bypassEmitAction'];
-	},
+	trxContext: TransactionContext,
 	userId: string,
 ): Promise<void> {
 	const unverifiedUser = await trxContext.knex
