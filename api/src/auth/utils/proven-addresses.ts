@@ -17,12 +17,9 @@ import { NotificationsService } from '../../services/notifications.js';
 import { systemEmailsService } from '../../services/user-emails.js';
 import { systemIdentitiesService } from '../../services/user-identities.js';
 import { toUserPageUrl } from '../../utils/user-page-url.js';
+import { listAccountProviders } from './account-logins.js';
 import { AddressOnOtherAccountError } from './address-errors.js';
-import {
-	listAccountProviders,
-	signAddressProof,
-	type AddressProof,
-} from './address-tokens.js';
+import { signAddressProof, type AddressProof } from './address-tokens.js';
 import { toProviderLabel } from './provider-labels.js';
 import {
 	EMAILS_COLLECTION,

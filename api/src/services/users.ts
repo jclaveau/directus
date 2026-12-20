@@ -56,10 +56,12 @@ import { emitActionEvents, ItemsService } from './items.js';
 import {
 	spendAccountAttempt,
 } from '../auth/utils/account-attempts-limiter.js';
-import { AddressOnOtherAccountError } from '../auth/utils/address-errors.js';
 import {
 	listAccountProviders,
 	listOtherLogins,
+} from '../auth/utils/account-logins.js';
+import { AddressOnOtherAccountError } from '../auth/utils/address-errors.js';
+import {
 	signAddressVerification,
 	signAddressProof,
 } from '../auth/utils/address-tokens.js';

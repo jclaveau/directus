@@ -10,7 +10,8 @@ import { ItemsService } from '../../services/items.js';
 import { MailService } from '../../services/mail/index.js';
 import { NotificationsService } from '../../services/notifications.js';
 import { requestStore } from '../../utils/request-store.js';
-import { listAccountProviders, signAddressProof } from './address-tokens.js';
+import { listAccountProviders } from './account-logins.js';
+import { signAddressProof } from './address-tokens.js';
 import {
 	recordClaimAndCreateHeldAddressError,
 	createHeldAddressError,
@@ -109,12 +110,8 @@ vi.mock('../../services/user-identities.js', () => {
 	};
 });
 
-vi.mock('./address-tokens.js', () => {
-	return {
-		listAccountProviders: vi.fn(),
-		signAddressProof: vi.fn(),
-	};
-});
+vi.mock('./account-logins.js', () => ({ listAccountProviders: vi.fn() }));
+vi.mock('./address-tokens.js', () => ({ signAddressProof: vi.fn() }));
 
 vi.mock('./user-emails.js', async (importOriginal) => {
 	return {

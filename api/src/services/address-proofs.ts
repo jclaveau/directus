@@ -13,12 +13,12 @@ import type {
 	SchemaOverview,
 } from '@directus/types';
 import type { Knex } from 'knex';
+import { listAccountProviders } from '../auth/utils/account-logins.js';
 import { AccountLoginRequiredError } from '../auth/utils/address-errors.js';
 import {
 	spendAccountAttempt,
 } from '../auth/utils/account-attempts-limiter.js';
 import {
-	listAccountProviders,
 	type AddressProof,
 	readAddressVerification,
 	readAddressProof,
