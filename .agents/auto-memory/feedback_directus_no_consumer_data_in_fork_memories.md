@@ -32,4 +32,5 @@ repo". The fork is public; the consumer is private.
 
 **How to apply:** before writing here, strip the reference or write it in the consumer's
 repo. Every review checks the added lines for one. Older files and commits on
-`v11.10.1-hhh-dev` still carry some; redacting the tree does not remove it from history.
+`v11.10.1-hhh-dev` still carry some: out of scope for now (jean, 2026-12-20). Don't sweep
+them, don't report them as a finding, don't propose the PR again.
