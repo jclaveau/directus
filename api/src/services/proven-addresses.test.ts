@@ -1,3 +1,4 @@
+import { InvalidPayloadError } from '@directus/errors';
 import { oneLine } from '@directus/utils';
 import knex from 'knex';
 import { createTracker, MockClient } from 'knex-mock-client';
@@ -914,6 +915,77 @@ test(oneLine`
 			+ ' ann@work.test. Your contact email gets no mail until you verify'
 			+ ' one of your addresses.',
 	}, { bypassEmitAction: undefined }]]);
+});
+
+test(oneLine`
+	flagProvedAddressContact refuses to leave the contact unverified while TFA
+	is on (433 A)
+`, async () => {
+	knexTracker.on.select('exists').response(undefined);
+
+	knexTracker.on.select('directus_user_emails').response({
+		user: 'ann',
+		address: 'ann@work.test',
+		contact: true,
+	});
+
+	knexTracker.on.select('directus_user_identities').response(undefined);
+
+	knexTracker.on.select('directus_users').response({
+		language: null,
+		tfa_secret: 'secret',
+	});
+
+	await expect(flagProvedAddressContact(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			identityIds: ['link-1'],
+			addressId: 'email-1',
+			kind: 'mail-link',
+			isRemovedByOwner: true,
+		},
+	)).rejects.toStrictEqual(new InvalidPayloadError({
+		reason: 'The address "email-1" would stay the contact address unverified:'
+			+ ' disable TFA first',
+	}));
+
+	expect(mockedDeps.createNotification).not.toHaveBeenCalled();
+});
+
+test(oneLine`
+	flagProvedAddressContact hands the contact over while TFA is on (433 A)
+`, async () => {
+	knexTracker.on.select('exists').response({
+		id: 'email-2',
+		address: 'ann@home.test',
+	});
+
+	knexTracker.on.select('directus_user_emails').response({
+		user: 'ann',
+		address: 'ann@work.test',
+		contact: true,
+	});
+
+	knexTracker.on.select('directus_user_identities').response(undefined);
+
+	knexTracker.on.select('directus_users').response({
+		language: null,
+		tfa_secret: 'secret',
+	});
+
+	await flagProvedAddressContact(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			identityIds: ['link-1'],
+			addressId: 'email-1',
+			kind: 'mail-link',
+			isRemovedByOwner: true,
+		},
+	);
+
+	expect(mockedDeps.updateEmail.mock.calls).toStrictEqual([
+		['email-2', { contact: true }, { bypassEmitAction: undefined }],
+	]);
 });
 
 test(oneLine`

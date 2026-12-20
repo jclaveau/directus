@@ -374,7 +374,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	 * first, as a delete of an address does: the two never wait on each other.
 	 *
 	 * @throws ForbiddenError for a user under USER_IDENTITY_DELETE_ALLOWED false
-	 * @throws InvalidPayloadError naming the account's last identity
+	 * @throws InvalidPayloadError naming the account's last identity, or the
+	 * contact address TFA needs verified (433 A)
 	 */
 	protected override async validateKeysToDelete(
 		keys: PrimaryKey[],
@@ -460,7 +461,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	 *
 	 * @throws ForbiddenError when the identity isn't the account's, or for a user
 	 * under USER_IDENTITY_DELETE_ALLOWED false
-	 * @throws InvalidPayloadError when it is the account's last way to log in
+	 * @throws InvalidPayloadError when it is the account's last way to log in, or
+	 * proves the contact address TFA needs verified (433 A)
 	 */
 	async removeAccountIdentity(
 		userId: string,

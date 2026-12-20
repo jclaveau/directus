@@ -49,6 +49,7 @@ import {
 import { validateUserKeys } from '../utils/validate-keys.js';
 import { type AuthEventRequester, recordAuthEvents } from './auth-events.js';
 import { ItemsService } from './items.js';
+import { holdsSecondFactor } from './tfa.js';
 import { systemIdentitiesService } from './user-identities.js';
 
 type HeldEmailErrorExtensions = {
@@ -741,7 +742,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 
 			if (holdsVerified
 				|| ownRows[0] !== flaggedRow
-				|| await this.holdsSecondFactor(trx, flaggedRow.user)) {
+				|| await holdsSecondFactor(trx, flaggedRow.user)) {
 				throw new InvalidPayloadError({
 					reason: `The address ${JSON.stringify(flaggedRow.id)} is not verified`,
 				});
@@ -769,16 +770,6 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			{ contact: false },
 			{ bypassEmitAction },
 		);
-	}
-
-	private async holdsSecondFactor(trx: Knex, userId: string): Promise<boolean> {
-		const accountRow: { tfa_secret: string | null } | undefined = await trx
-			.select('tfa_secret')
-			.from('directus_users')
-			.where('id', userId)
-			.first();
-
-		return Boolean(accountRow?.tfa_secret);
 	}
 
 	override async deleteMany(

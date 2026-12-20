@@ -1,3 +1,4 @@
+import { InvalidPayloadError } from '@directus/errors';
 import type { MutationOptions, SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
 import { useLogger } from '../logger/index.js';
@@ -14,6 +15,7 @@ import {
 	translateTemplateMail,
 } from './mail/language.js';
 import { NotificationsService } from './notifications.js';
+import { holdsSecondFactor } from './tfa.js';
 import { systemEmailsService } from './user-emails.js';
 import { systemIdentitiesService } from './user-identities.js';
 import { toUserPageUrl } from '../utils/user-page-url.js';
@@ -251,6 +253,9 @@ export type RemovedAddressProof = {
  * other proved address takes the contact, if any, and the account is told.
  * Runs in the delete's transaction, before the rows go, so the removed logins
  * prove nothing.
+ *
+ * @throws InvalidPayloadError when no address can take the contact from an
+ * account with TFA on (433 A)
  */
 export async function flagProvedAddressContact(
 	trxContext: AddressContext,
@@ -294,6 +299,14 @@ export async function flagProvedAddressContact(
 			{ column: 'id', order: 'asc' },
 		])
 		.first();
+
+	if (nextRow === undefined
+		&& await holdsSecondFactor(trxContext.knex, leftAddressRow.user)) {
+		throw new InvalidPayloadError({
+			reason: `The address ${JSON.stringify(removedProof.addressId)} would stay`
+				+ ' the contact address unverified: disable TFA first',
+		});
+	}
 
 	if (nextRow !== undefined) {
 		await systemEmailsService(trxContext)

@@ -13,6 +13,19 @@ import {
 import getDatabase from '../database/index.js';
 import { ItemsService } from './items.js';
 
+export async function holdsSecondFactor(
+	knex: Knex,
+	userId: string,
+): Promise<boolean> {
+	const accountRow: { tfa_secret: string | null } | undefined = await knex
+		.select('tfa_secret')
+		.from('directus_users')
+		.where('id', userId)
+		.first();
+
+	return Boolean(accountRow?.tfa_secret);
+}
+
 export class TFAService {
 	knex: Knex;
 	schema: SchemaOverview;

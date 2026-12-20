@@ -1076,6 +1076,78 @@ Feature: A mailed link proves its address by a mail-link identity
       |                                  |         mail tant que vous ne vérifiez pas  |
       |                                  |         une de vos adresses.                |
 
+  Scenario: TFA keeps the last proof of the contact address (433 A)
+    Given the rows of directus_users:
+      | id    | tfa_secret       |
+      | <own> | JBSWY3DPEHPK3PXP |
+    And the rows of directus_user_emails:
+      | id     | user  | address                | contact | date_created |
+      | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
+    And the rows of directus_user_identities:
+      | id      | user  | kind      | value  | email  |
+      | <proof> | <own> | mail-link | <work> | <work> |
+    And the rows of directus_sessions:
+      | token     | user  | expires              | last_reauthentication |
+      | own-<run> | <own> | 2100-01-01T00:00:00Z | 2100-01-01T00:00:00Z  |
+    Then these requests get these responses:
+      | request                            | response                               |
+      | as: !jwt                           | code: 400                              |+
+      |   id: <own>                        | body:                                  |
+      |   role: null                       |   errors:                              |
+      |   app_access: true                 |     - message: >-                      |
+      |   admin_access: false              |         Invalid payload. The address   |
+      |   session: own-<run>               |         "<work>" would stay the        |
+      | method: DELETE                     |         contact address unverified:    |
+      | path: /users/me/identities/<proof> |         disable TFA first.             |
+      | method: PATCH                      | code: 400                              |+
+      | path: /users/<own>                 | body:                                  |
+      | payload:                           |   errors:                              |
+      |   identities:                      |     - message: >-                      |
+      |     delete:                        |         Invalid payload. The address   |
+      |       - <proof>                    |         "<work>" would stay the        |
+      |                                    |         contact address unverified:    |
+      |                                    |         disable TFA first.             |
+      | method: GET                        | code: 200                              |+
+      | path: /users/<own>                 | body:                                  |
+      | query:                             |   data:                                |
+      |   fields:                          |     contact_email: >-                  |
+      |     - contact_email                |       work-<run>@example.com           |
+      |     - tfa_secret                   |     tfa_secret: "**********"           |
+      |     - identities.kind              |     identities:                        |
+      |                                    |       - kind: mail-link                |
+
+  Scenario: TFA lets the proof go once another proved address is the contact (433 A)
+    Given the rows of directus_users:
+      | id    | tfa_secret       |
+      | <own> | JBSWY3DPEHPK3PXP |
+    And the rows of directus_user_emails:
+      | id     | user  | address                | contact | date_created |
+      | <work> | <own> | work-<run>@example.com | true    | 2026-01-01   |
+      | <home> | <own> | home-<run>@example.com | false   | 2026-01-02   |
+    And the rows of directus_user_identities:
+      | id      | user  | kind      | value  | email  |
+      | <proof> | <own> | mail-link | <work> | <work> |
+      | <link>  | <own> | mail-link | <home> | <home> |
+    And the rows of directus_sessions:
+      | token     | user  | expires              | last_reauthentication |
+      | own-<run> | <own> | 2100-01-01T00:00:00Z | 2100-01-01T00:00:00Z  |
+    Then these requests get these responses:
+      | request                            | response                               |
+      | as: !jwt                           | code: 204                              |+
+      |   id: <own>                        |                                        |
+      |   role: null                       |                                        |
+      |   app_access: true                 |                                        |
+      |   admin_access: false              |                                        |
+      |   session: own-<run>               |                                        |
+      | method: DELETE                     |                                        |
+      | path: /users/me/identities/<proof> |                                        |
+      | method: GET                        | code: 200                              |+
+      | path: /users/<own>                 | body:                                  |
+      | query:                             |   data:                                |
+      |   fields:                          |     contact_email: >-                  |
+      |     - contact_email                |       home-<run>@example.com           |
+      |     - tfa_secret                   |     tfa_secret: "**********"           |
+
   Scenario: an account saving no language is told in the language of its request
     Given the rows of directus_users:
       | id    | password                                                              |
