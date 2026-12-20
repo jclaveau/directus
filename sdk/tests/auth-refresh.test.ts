@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { authentication } from '../src/auth/composable.js';
+import type { AuthenticationData } from '../src/auth/types.js';
 import { memoryStorage } from '../src/auth/utils/memory-storage.js';
 import { createDirectus } from '../src/client.js';
 
@@ -9,9 +10,9 @@ describe('refresh', () => {
 	});
 
 	it('keeps the stored session on a network error', async () => {
-		const storage = memoryStorage();
+		const authStorage = memoryStorage();
 
-		await storage.set({
+		await authStorage.set({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -23,12 +24,12 @@ describe('refresh', () => {
 				fetch: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
 			},
 		})
-		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }))
 		.refresh())
 			.rejects
 			.toStrictEqual(new TypeError('Failed to fetch'));
 
-		expect(await storage.get()).toStrictEqual({
+		expect(await authStorage.get()).toStrictEqual({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -37,9 +38,9 @@ describe('refresh', () => {
 	});
 
 	it('keeps the stored session on a 502', async () => {
-		const storage = memoryStorage();
+		const authStorage = memoryStorage();
 
-		await storage.set({
+		await authStorage.set({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -54,14 +55,14 @@ describe('refresh', () => {
 				}),
 			) },
 		})
-		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }))
 		.refresh()).rejects.toStrictEqual({
 			errors: 'Application failed to respond',
 			message: '',
 			response: expect.objectContaining({ status: 502 }),
 		});
 
-		expect(await storage.get()).toStrictEqual({
+		expect(await authStorage.get()).toStrictEqual({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -70,9 +71,9 @@ describe('refresh', () => {
 	});
 
 	it('empties the stored session on a 401', async () => {
-		const storage = memoryStorage();
+		const authStorage = memoryStorage();
 
-		await storage.set({
+		await authStorage.set({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -97,7 +98,7 @@ describe('refresh', () => {
 				),
 			) },
 		})
-		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }))
 		.refresh()).rejects.toStrictEqual({
 			errors: [
 				{
@@ -109,7 +110,7 @@ describe('refresh', () => {
 			response: expect.objectContaining({ status: 401 }),
 		});
 
-		expect(await storage.get()).toStrictEqual({
+		expect(await authStorage.get()).toStrictEqual({
 			access_token: null,
 			refresh_token: null,
 			expires: null,
@@ -118,9 +119,9 @@ describe('refresh', () => {
 	});
 
 	it('keeps the stored session when the API is unreachable', async () => {
-		const storage = memoryStorage();
+		const authStorage = memoryStorage();
 
-		await storage.set({
+		await authStorage.set({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -128,12 +129,12 @@ describe('refresh', () => {
 		});
 
 		await expect(createDirectus('http://127.0.0.1:1')
-		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }))
 		.refresh())
 			.rejects
 			.toThrow(new TypeError('fetch failed'));
 
-		expect(await storage.get()).toStrictEqual({
+		expect(await authStorage.get()).toStrictEqual({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -142,9 +143,9 @@ describe('refresh', () => {
 	});
 
 	it('keeps the stored session when fetch rejects with a non-object', async () => {
-		const storage = memoryStorage();
+		const authStorage = memoryStorage();
 
-		await storage.set({
+		await authStorage.set({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -154,12 +155,38 @@ describe('refresh', () => {
 		await expect(createDirectus('https://api.example.com', {
 			globals: { fetch: vi.fn().mockRejectedValue('offline') },
 		})
-		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }))
 		.refresh())
 			.rejects
 			.toBe('offline');
 
-		expect(await storage.get()).toStrictEqual({
+		expect(await authStorage.get()).toStrictEqual({
+			access_token: 'expired-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+	});
+
+	it('keeps the stored session when fetch rejects with null', async () => {
+		const authStorage = memoryStorage();
+
+		await authStorage.set({
+			access_token: 'expired-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+
+		await expect(createDirectus('https://api.example.com', {
+			globals: { fetch: vi.fn().mockRejectedValue(null) },
+		})
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }))
+		.refresh())
+			.rejects
+			.toBe(null);
+
+		expect(await authStorage.get()).toStrictEqual({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -168,9 +195,9 @@ describe('refresh', () => {
 	});
 
 	it('keeps the stored session when the error holds no fetch Response', async () => {
-		const storage = memoryStorage();
+		const authStorage = memoryStorage();
 
-		await storage.set({
+		await authStorage.set({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -182,12 +209,12 @@ describe('refresh', () => {
 				fetch: vi.fn().mockRejectedValue({ response: { status: 401 } }),
 			},
 		})
-		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }))
 		.refresh())
 			.rejects
 			.toStrictEqual({ response: { status: 401 } });
 
-		expect(await storage.get()).toStrictEqual({
+		expect(await authStorage.get()).toStrictEqual({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -196,31 +223,41 @@ describe('refresh', () => {
 	});
 
 	it('getToken() returns the kept token after a refresh network error', async () => {
-		const storage = memoryStorage();
+		const authStorage = memoryStorage();
 
-		await storage.set({
+		await authStorage.set({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
 			expires_at: 1,
 		});
 
+		const refreshFetch = vi.fn()
+			.mockRejectedValue(new TypeError('Failed to fetch'));
+
 		expect(await createDirectus('https://api.example.com', {
-			globals: {
-				fetch: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
-			},
+			globals: { fetch: refreshFetch },
 		})
-		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }))
 		.getToken())
 			.toBe('expired-access');
+
+		expect(refreshFetch).toHaveBeenCalledWith(
+			'https://api.example.com/auth/refresh',
+			{
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: '{"mode":"cookie"}',
+			},
+		);
 	});
 
 	it.each([500, 503])('keeps the stored session on a %i', async (
 		responseStatus,
 	) => {
-		const storage = memoryStorage();
+		const authStorage = memoryStorage();
 
-		await storage.set({
+		await authStorage.set({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -245,7 +282,7 @@ describe('refresh', () => {
 				),
 			) },
 		})
-		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }))
 		.refresh()).rejects.toStrictEqual({
 			errors: [
 				{
@@ -257,7 +294,7 @@ describe('refresh', () => {
 			response: expect.objectContaining({ status: responseStatus }),
 		});
 
-		expect(await storage.get()).toStrictEqual({
+		expect(await authStorage.get()).toStrictEqual({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -268,9 +305,9 @@ describe('refresh', () => {
 	it.each([400, 403])('empties the stored session on a %i', async (
 		responseStatus,
 	) => {
-		const storage = memoryStorage();
+		const authStorage = memoryStorage();
 
-		await storage.set({
+		await authStorage.set({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -295,7 +332,7 @@ describe('refresh', () => {
 				),
 			) },
 		})
-		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }))
 		.refresh()).rejects.toStrictEqual({
 			errors: [
 				{
@@ -307,7 +344,7 @@ describe('refresh', () => {
 			response: expect.objectContaining({ status: responseStatus }),
 		});
 
-		expect(await storage.get()).toStrictEqual({
+		expect(await authStorage.get()).toStrictEqual({
 			access_token: null,
 			refresh_token: null,
 			expires: null,
@@ -316,9 +353,9 @@ describe('refresh', () => {
 	});
 
 	it('keeps the stored session on a 429', async () => {
-		const storage = memoryStorage();
+		const authStorage = memoryStorage();
 
-		await storage.set({
+		await authStorage.set({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -343,7 +380,7 @@ describe('refresh', () => {
 				),
 			) },
 		})
-		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }))
 		.refresh()).rejects.toStrictEqual({
 			errors: [
 				{
@@ -355,7 +392,7 @@ describe('refresh', () => {
 			response: expect.objectContaining({ status: 429 }),
 		});
 
-		expect(await storage.get()).toStrictEqual({
+		expect(await authStorage.get()).toStrictEqual({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -364,9 +401,9 @@ describe('refresh', () => {
 	});
 
 	it('keeps the stored session on a 408', async () => {
-		const storage = memoryStorage();
+		const authStorage = memoryStorage();
 
-		await storage.set({
+		await authStorage.set({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -381,14 +418,14 @@ describe('refresh', () => {
 				}),
 			) },
 		})
-		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }))
 		.refresh()).rejects.toStrictEqual({
 			errors: 'Request Timeout',
 			message: '',
 			response: expect.objectContaining({ status: 408 }),
 		});
 
-		expect(await storage.get()).toStrictEqual({
+		expect(await authStorage.get()).toStrictEqual({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -398,13 +435,13 @@ describe('refresh', () => {
 
 	it('keeps the session a concurrent refresh stored on a late 401', async () => {
 		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
-		const storage = memoryStorage();
+		const authStorage = memoryStorage();
 
 		let resolveFirstFetch: (fetchResponse: Response) => void = () => {};
 
 		let resolveSecondFetch: (fetchResponse: Response) => void = () => {};
 
-		await storage.set({
+		await authStorage.set({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -422,7 +459,7 @@ describe('refresh', () => {
 					})),
 			},
 		})
-		.with(authentication('cookie', { storage, autoRefresh: false }));
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }));
 
 		const firstRefresh = directusClient.refresh();
 		const secondRefresh = directusClient.refresh();
@@ -469,7 +506,7 @@ describe('refresh', () => {
 			response: expect.objectContaining({ status: 401 }),
 		});
 
-		expect(await storage.get()).toStrictEqual({
+		expect(await authStorage.get()).toStrictEqual({
 			access_token: 'fresh-access',
 			refresh_token: null,
 			expires: 900000,
@@ -479,7 +516,10 @@ describe('refresh', () => {
 
 	it('keeps a newer session-mode session on a late 401', async () => {
 		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
-		const storage = memoryStorage();
+		const authStorage = memoryStorage();
+
+		// Session mode stores what the server answers: no access_token
+		await authStorage.set({ expires: 900000, expires_at: 1 } as AuthenticationData);
 
 		let resolveFirstFetch: (fetchResponse: Response) => void = () => {};
 
@@ -496,7 +536,7 @@ describe('refresh', () => {
 					})),
 			},
 		})
-		.with(authentication('session', { storage, autoRefresh: false }));
+		.with(authentication('session', { storage: authStorage, autoRefresh: false }));
 
 		const firstRefresh = directusClient.refresh();
 		const secondRefresh = directusClient.refresh();
@@ -537,7 +577,81 @@ describe('refresh', () => {
 			response: expect.objectContaining({ status: 401 }),
 		});
 
-		expect(await storage.get()).toStrictEqual({
+		expect(await authStorage.get()).toStrictEqual({
+			expires: 900000,
+			expires_at: 1_900_000,
+		});
+	});
+
+	it('keeps the session a login stored on a late 401', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+		const authStorage = memoryStorage();
+
+		let resolveRefreshFetch: (fetchResponse: Response) => void = () => {};
+
+		await authStorage.set({
+			access_token: 'expired-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1_900_000,
+		});
+
+		const directusClient = createDirectus('https://api.example.com', {
+			globals: {
+				fetch: vi.fn()
+					.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+						resolveRefreshFetch = resolveFetch;
+					}))
+					.mockResolvedValueOnce(new Response(
+						JSON.stringify({
+							data: {
+								access_token: 'login-access',
+								refresh_token: null,
+								expires: 900000,
+							},
+						}),
+						{
+							status: 200,
+							headers: { 'Content-Type': 'application/json' },
+						},
+					)),
+			},
+		})
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }));
+
+		const lateRefresh = directusClient.refresh();
+
+		await directusClient.login({ email: 'ada@example.com', password: 'secret' });
+
+		resolveRefreshFetch(new Response(
+			JSON.stringify({
+				errors: [
+					{
+						message: 'Invalid user credentials.',
+						extensions: { code: 'INVALID_CREDENTIALS' },
+					},
+				],
+			}),
+			{
+				status: 401,
+				headers: { 'Content-Type': 'application/json' },
+			},
+		));
+
+		await expect(lateRefresh).rejects.toStrictEqual({
+			errors: [
+				{
+					message: 'Invalid user credentials.',
+					extensions: { code: 'INVALID_CREDENTIALS' },
+				},
+			],
+			message: 'Invalid user credentials.',
+			response: expect.objectContaining({ status: 401 }),
+		});
+
+		expect(await authStorage.get()).toStrictEqual({
+			access_token: 'login-access',
+			refresh_token: null,
 			expires: 900000,
 			expires_at: 1_900_000,
 		});
@@ -545,9 +659,9 @@ describe('refresh', () => {
 
 	it('stores the refreshed session', async () => {
 		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
-		const storage = memoryStorage();
+		const authStorage = memoryStorage();
 
-		await storage.set({
+		await authStorage.set({
 			access_token: 'expired-access',
 			refresh_token: null,
 			expires: 900000,
@@ -571,7 +685,7 @@ describe('refresh', () => {
 				),
 			) },
 		})
-		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }))
 		.refresh()).toStrictEqual({
 			access_token: 'fresh-access',
 			refresh_token: null,
@@ -579,7 +693,7 @@ describe('refresh', () => {
 			expires_at: 1_900_000,
 		});
 
-		expect(await storage.get()).toStrictEqual({
+		expect(await authStorage.get()).toStrictEqual({
 			access_token: 'fresh-access',
 			refresh_token: null,
 			expires: 900000,
