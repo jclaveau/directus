@@ -1,9 +1,9 @@
 import type { Item, MutationOptions, PrimaryKey } from '@directus/types';
 import { getRelation } from '@directus/utils';
-import { readWrittenUserId } from '../auth/utils/reauthentication.js';
 import { EMAILS_COLLECTION } from '../auth/utils/user-emails.js';
 import { isValidUuid } from '../utils/is-valid-uuid.js';
 import { chunk, isNil, isPlainObject } from '../utils/lodash-es-used.js';
+import { readRelationKey } from '../utils/nested-row-changes.js';
 import { AddressRowsImport, type ContactRow } from './address-rows-import.js';
 import { refuseContactUnflag } from './user-emails.js';
 
@@ -142,7 +142,7 @@ export class NestedAddressRowsImport extends AddressRowsImport {
 
 			const accountKey = listsRows
 				? itemRow['id']
-				: readWrittenUserId(nestedRows[0]?.['user']);
+				: readRelationKey(nestedRows[0]?.['user']);
 
 			return [{ accountKey, addressRows: nestedRows }, ...addressLists];
 		});

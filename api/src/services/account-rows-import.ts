@@ -3,7 +3,6 @@ import type { Item, PrimaryKey, SchemaOverview } from '@directus/types';
 import { findContactEmail, findPrimaryIdentifier } from '@directus/utils';
 import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
-import { readWrittenUserId } from '../auth/utils/reauthentication.js';
 import { EMAILS_COLLECTION } from '../auth/utils/user-emails.js';
 import { IDENTITIES_COLLECTION } from '../auth/utils/user-identities.js';
 import { isValidUuid } from '../utils/is-valid-uuid.js';
@@ -13,6 +12,7 @@ import {
 	isSameKey,
 	isSameValue,
 	pickChangedValues,
+	readRelationKey,
 	readSentRows,
 	type SentRow,
 } from '../utils/nested-row-changes.js';
@@ -64,7 +64,7 @@ function hoistNestedIdentities(sentEmails: SentRow[]) {
 		const addressId = addressRow['id'] ?? randomUUID();
 
 		for (const { row, mustExist } of nestedRows) {
-			const namedAddress = readWrittenUserId(row['email']);
+			const namedAddress = readRelationKey(row['email']);
 
 			if (!isNil(row['email']) && !isSameKey(namedAddress, addressId)) {
 				throw new InvalidPayloadError({
@@ -283,7 +283,7 @@ function refuseIdentitiesOfRemovedAddresses(
 			return isSameKey(storedRow['id'], row['id']);
 		});
 
-		const addressId = readWrittenUserId(row['email'] ?? storedIdentity?.['email']);
+		const addressId = readRelationKey(row['email'] ?? storedIdentity?.['email']);
 
 		if (removedAddressIds.some((removedId) => isSameKey(removedId, addressId))) {
 			const identityName = row['id'] ?? row['value'] ?? row['kind'];

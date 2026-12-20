@@ -17,7 +17,6 @@ import { FailedValidationError } from '@directus/validation';
 import Joi from 'joi';
 import type { Knex } from 'knex';
 import {
-	readWrittenUserId,
 	readWrittenUserIds,
 	refuseStaleReauthentication,
 } from '../auth/utils/reauthentication.js';
@@ -42,6 +41,7 @@ import {
 	isSameKey,
 	pickChangedValues,
 	readChangedValues,
+	readRelationKey,
 	readSentRows,
 } from '../utils/nested-row-changes.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
@@ -301,7 +301,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 				return emailRow.address.toLowerCase() === heldRow.address.toLowerCase();
 			});
 
-			const addingUser = readWrittenUserId(addingRow?.user);
+			const addingUser = readRelationKey(addingRow?.user);
 
 			const HeldEmailError = addingUser === heldRow.user
 				? AddressVerifiedOnThisAccountError
@@ -416,7 +416,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			// A row a filter cancelled holds a null key
 			return !isMissingPrimaryKey(writtenKeys[rowIndex])
 				&& !createdParentKeys.some((accountKey) => {
-					return isSameKey(accountKey, readWrittenUserId(createdRow.user));
+					return isSameKey(accountKey, readRelationKey(createdRow.user));
 				});
 		});
 
@@ -431,7 +431,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 				return {
 					event: 'address_add',
 					address: addedRow.address!,
-					to_user: readWrittenUserId(addedRow.user) ?? null,
+					to_user: readRelationKey(addedRow.user) ?? null,
 				};
 			}),
 		);
@@ -461,7 +461,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		const rowsByAccount = new Map<string, Partial<StoredUserEmail>[]>();
 
 		for (const createdRow of createdRows) {
-			const accountKey = readWrittenUserId(createdRow.user);
+			const accountKey = readRelationKey(createdRow.user);
 
 			if (accountKey === undefined) {
 				continue;

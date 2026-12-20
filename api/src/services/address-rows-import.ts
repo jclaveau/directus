@@ -1,13 +1,12 @@
 import { InvalidPayloadError } from '@directus/errors';
 import type { Item, MutationOptions, PrimaryKey } from '@directus/types';
-import { readWrittenUserId } from '../auth/utils/reauthentication.js';
 import {
 	EMAILS_COLLECTION,
 	type StoredUserEmail,
 } from '../auth/utils/user-emails.js';
 import { isValidUuid } from '../utils/is-valid-uuid.js';
 import { chunk, omit } from '../utils/lodash-es-used.js';
-import { isSameKey } from '../utils/nested-row-changes.js';
+import { isSameKey, readRelationKey } from '../utils/nested-row-changes.js';
 import type { ItemsService } from './items.js';
 import {
 	DOUBLY_FLAGGED_REASON,
@@ -60,7 +59,7 @@ export class AddressRowsImport {
 			return unflaggedKey;
 		}
 
-		const accountKey = (storedRow?.user ?? readWrittenUserId(addressRow['user']))
+		const accountKey = (storedRow?.user ?? readRelationKey(addressRow['user']))
 			?.toLowerCase();
 
 		if (addressRow['contact'] !== true || accountKey === undefined) {

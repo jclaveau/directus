@@ -3,6 +3,7 @@ import { ReauthenticationRequiredError } from '@directus/errors';
 import type { Accountability } from '@directus/types';
 import type { Knex } from 'knex';
 import { getMilliseconds } from '../../utils/get-milliseconds.js';
+import { readRelationKey } from '../../utils/nested-row-changes.js';
 
 /**
  * 156 A: an own account's sensitive write (157 A) needs the session it comes
@@ -90,27 +91,12 @@ export function readWrittenUserIds(
 	writtenRows: readonly { user?: unknown }[],
 ): string[] {
 	return writtenRows.flatMap(({ user }) => {
-		const writtenUser = readWrittenUserId(user);
+		const writtenUser = readRelationKey(user);
 
 		return writtenUser === undefined
 			? []
 			: [writtenUser];
 	});
-}
-
-/**
- * The user a row is written to: a key, or `{ id }` as GraphQL nests it.
- *
- * `'ada'` → `'ada'`, `{ id: 'bob' }` → `'bob'`, `null` → `undefined`
- */
-export function readWrittenUserId(user: unknown): string | undefined {
-	const writtenUser = typeof user === 'object' && user !== null
-		? (user as { id?: unknown }).id
-		: user;
-
-	return typeof writtenUser === 'string'
-		? writtenUser
-		: undefined;
 }
 
 /**

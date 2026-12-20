@@ -13,7 +13,6 @@ import type {
 } from '@directus/types';
 import type { Knex } from 'knex';
 import {
-	readWrittenUserId,
 	readWrittenUserIds,
 	refuseStaleReauthentication,
 } from '../auth/utils/reauthentication.js';
@@ -38,7 +37,7 @@ import {
 import { isValidUuid } from '../utils/is-valid-uuid.js';
 import { isNil, sortBy } from '../utils/lodash-es-used.js';
 import { refuseMaskedSecrets } from '../utils/masked-secrets.js';
-import { readChangedValues } from '../utils/nested-row-changes.js';
+import { readChangedValues, readRelationKey } from '../utils/nested-row-changes.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
 import { emitActionEvents, ItemsService } from './items.js';
 
@@ -218,7 +217,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		adminAccountability: Accountability,
 	): Promise<Partial<UserIdentity>[]> {
 		const addressIds = identityRows.flatMap((identityRow) => {
-			const addressId = readWrittenUserId(identityRow.email);
+			const addressId = readRelationKey(identityRow.email);
 
 			if (addressId === undefined) {
 				if (isMailLink(identityRow)) {
@@ -253,7 +252,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 		return identityRows.map((identityRow) => {
 			const { email, user, value, user_verified } = identityRow;
-			const addressId = readWrittenUserId(email);
+			const addressId = readRelationKey(email);
 
 			if (addressId === undefined) {
 				return identityRow;
@@ -261,7 +260,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 			const provedRow = addressRows.find((addressRow) => {
 				return addressRow.id === addressId.toLowerCase()
-					&& addressRow.user === readWrittenUserId(user)?.toLowerCase();
+					&& addressRow.user === readRelationKey(user)?.toLowerCase();
 			});
 
 			if (provedRow === undefined) {

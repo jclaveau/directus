@@ -84,6 +84,21 @@ export function readSentRows(nestedPayload: unknown): SentRow[] | null {
 		: [...createdRows, ...updatedRows];
 }
 
+/**
+ * The key an m2o field is written as: alone, or in `{ id }` as GraphQL nests it.
+ *
+ * `'ada'` → `'ada'`, `{ id: 'bob' }` → `'bob'`, `null` → `undefined`
+ */
+export function readRelationKey(relationValue: unknown): string | undefined {
+	const relatedKey = typeof relationValue === 'object' && relationValue !== null
+		? (relationValue as { id?: unknown }).id
+		: relationValue;
+
+	return typeof relatedKey === 'string'
+		? relatedKey
+		: undefined;
+}
+
 export function isSameKey(leftKey: unknown, rightKey: unknown): boolean {
 	return String(leftKey).toLowerCase() === String(rightKey).toLowerCase();
 }
