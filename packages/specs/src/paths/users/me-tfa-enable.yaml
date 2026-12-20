@@ -24,9 +24,15 @@ post:
   responses:
     '200':
       description: Successful request
+    '400':
+      description: The contact address is not verified, or the otp is wrong.
     '401':
       $ref: '../../openapi.yaml#/components/responses/UnauthorizedError'
+    '403':
+      description: No password, and no recent proof of the user in the session.
     '404':
       $ref: '../../openapi.yaml#/components/responses/NotFoundError'
+    '429':
+      description: Too many wrong passwords.
   tags:
     - Users
