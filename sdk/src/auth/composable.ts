@@ -1,6 +1,7 @@
 import { getAuthEndpoint } from '../rest/utils/get-auth-endpoint.js';
 import type { DirectusClient } from '../types/client.js';
 import { getRequestUrl } from '../utils/get-request-url.js';
+import { isDirectusError } from '../utils/is-directus-error.js';
 import { isFetchResponse } from '../utils/is-response.js';
 import { request } from '../utils/request.js';
 import type {
@@ -46,6 +47,11 @@ const isSessionRefusedError = (refreshError: unknown) => {
 
 	// 408 and 429 mean "try later", like a 5xx: they say nothing about the session
 	if (errorResponse.status === 408 || errorResponse.status === 429) {
+		return false;
+	}
+
+	// A proxy page (404 ingress, basic-auth 401) is no Directus refusal
+	if (!isDirectusError(refreshError)) {
 		return false;
 	}
 
@@ -153,7 +159,8 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 						const storedAuthData = await storage.get();
 
 						// A concurrent refresh or login may have stored a newer session; in
-						// session mode no access_token is stored, expires_at tells them apart
+						// session mode no access_token is stored, expires_at tells them apart.
+						// Not atomic: a session stored between this get and the reset is lost
 						const isReadSessionStillStored =
 							storedAuthData?.access_token === authData?.access_token
 							&& storedAuthData?.expires_at === authData?.expires_at;
@@ -206,6 +213,10 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 			refresh,
 			login,
 			async logout(options: Omit<LogoutOptions, 'refresh_token'> = {}) {
+				// A refresh in flight rotates the session: log out the rotated one.
+				// Its failure is its caller's to handle, the logout goes on.
+				await refreshPromise?.catch(() => {});
+
 				const authData = await storage.get();
 
 				const fetchOptions: RequestInit = {
