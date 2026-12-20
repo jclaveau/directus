@@ -1,8 +1,6 @@
 import {
 	InvalidAuthProviderConfigError,
 	InvalidCredentialsError,
-	InvalidProviderError,
-	InvalidTokenError,
 	ServiceUnavailableError,
 } from '@directus/errors';
 import type {
@@ -14,9 +12,16 @@ import type {
 	User,
 	UserIdentity,
 } from '@directus/extensions-sdk/scalabus';
+import {
+	readMappedRole,
+	readRoleMap,
+	refreshStoredToken,
+	toProtocolError,
+	toUpdatePayload,
+	type RoleMap,
+} from '@scalabus/auth-openid-client';
 import { flatten } from 'flat';
 import {
-	errors,
 	generators,
 	Issuer,
 	type Client,
@@ -25,8 +30,6 @@ import {
 } from 'openid-client';
 
 const DEFAULT_SCOPE = 'email';
-
-type RoleMap = { [key: string]: string };
 
 type ProviderAddress = { email: string; primary: boolean; verified: boolean };
 
@@ -38,37 +41,6 @@ function isAddressList(value: unknown): value is ProviderAddress[] {
 export function createOAuth2AuthProtocol(
 	context: AuthProtocolContext,
 ): AuthProtocolConfig {
-	const toProtocolError = (caughtError: any, providerName: string) => {
-		if (caughtError instanceof errors.OPError) {
-			if (caughtError.error === 'invalid_grant') {
-				context.logger.warn(caughtError, `[oauth2:${providerName}] Invalid grant`);
-				return new InvalidTokenError();
-			}
-
-			context.logger.warn(
-				caughtError,
-				`[oauth2:${providerName}] Unknown OP error`,
-			);
-
-			return new ServiceUnavailableError({
-				service: 'oauth2',
-				reason: 'Service returned unexpected response:'
-					+ ` ${caughtError.error_description}`,
-			});
-		}
-		else if (caughtError instanceof errors.RPError) {
-			context.logger.warn(
-				caughtError,
-				`[oauth2:${providerName}] Unknown RP error`,
-			);
-
-			return new InvalidCredentialsError();
-		}
-
-		context.logger.warn(caughtError, `[oauth2:${providerName}] Unknown error`);
-		return caughtError;
-	};
-
 	class OAuth2AuthProtocol extends context.auth.PasswordAuthProtocol {
 		client: Client;
 		providerConfig: Record<string, any>;
@@ -105,21 +77,7 @@ export function createOAuth2AuthProtocol(
 
 			this.providerConfig = additionalConfig;
 
-			const roleMapping = this.providerConfig['roleMapping'];
-
-			this.roleMap = roleMapping || {};
-
-			// An AUTH_<P>_ROLE_MAPPING declared without its 'json:' prefix reads as
-			// an array, which fails only at login; refuse it at boot instead
-			if (roleMapping instanceof Array) {
-				context.logger.error(
-					`[oauth2:${additionalConfig['provider']}] Expected a JSON-Object as`
-						+ ' role mapping, got an Array instead. Make sure you declare the'
-						+ ' variable with \'json:\' prefix.',
-				);
-
-				throw new InvalidProviderError();
-			}
+			this.roleMap = readRoleMap(this.providerConfig, 'oauth2', context.logger);
 
 			const { Client: ProviderClient } = new Issuer({
 				authorization_endpoint: authorizeUrl,
@@ -193,7 +151,12 @@ export function createOAuth2AuthProtocol(
 				});
 			}
 			catch (caughtError) {
-				throw toProtocolError(caughtError, this.providerConfig['provider']);
+				throw toProtocolError(
+					caughtError,
+					'oauth2',
+					this.providerConfig['provider'],
+					context.logger,
+				);
 			}
 		}
 
@@ -233,7 +196,12 @@ export function createOAuth2AuthProtocol(
 				profileClaims = await this.client.userinfo(tokenSet.access_token!);
 			}
 			catch (caughtError) {
-				throw toProtocolError(caughtError, this.providerConfig['provider']);
+				throw toProtocolError(
+					caughtError,
+					'oauth2',
+					this.providerConfig['provider'],
+					context.logger,
+				);
 			}
 
 			const { emailsUrl } = this.providerConfig;
@@ -242,36 +210,13 @@ export function createOAuth2AuthProtocol(
 				? await this.fetchPrimaryAddress(emailsUrl, tokenSet.access_token!)
 				: null;
 
-			let mappedRole = this.providerConfig['defaultRoleId'];
-
-			const groupClaimName: string = this.providerConfig['groupClaimName']
-				?? 'groups';
-
-			const groupClaim = profileClaims[groupClaimName];
-
-			let groupNames: unknown[] = [];
-
-			if (groupClaim) {
-				groupNames = typeof groupClaim === 'string'
-					? groupClaim.split(',')
-					: [groupClaim].flat();
-			}
-
-			if (groupNames.length > 0) {
-				for (const groupName in this.roleMap) {
-					if (groupNames.includes(groupName)) {
-						// A mapped group overrides the default role
-						mappedRole = this.roleMap[groupName];
-						break;
-					}
-				}
-			}
-			else if (Object.keys(this.roleMap).length > 0) {
-				context.logger.debug(
-					`[oauth2:${this.providerConfig['provider']}] Configured group claim`
-						+ ` with name "${groupClaimName}" does not exist or is empty.`,
-				);
-			}
+			const mappedRole = readMappedRole(
+				profileClaims,
+				this.providerConfig,
+				this.roleMap,
+				'oauth2',
+				context.logger,
+			);
 
 			// Flattened to support dot indexes
 			const userInfo = flatten(profileClaims) as Record<string, unknown>;
@@ -281,7 +226,6 @@ export function createOAuth2AuthProtocol(
 				emailKey,
 				identifierKey,
 				allowPublicRegistration,
-				syncUserInfo,
 			} = this.providerConfig;
 
 			const emailVerifiedKey: string | undefined = this.providerConfig[
@@ -330,23 +274,6 @@ export function createOAuth2AuthProtocol(
 				? primaryAddress?.verified
 				: profileVerifiedClaim;
 
-			const updatePayload: Record<string, unknown> = {
-				auth_data: userPayload.auth_data,
-			};
-
-			// For the `auth.update` hook: a login never writes the role
-			if (this.providerConfig['roleMapping']) {
-				updatePayload['role'] = mappedRole;
-			}
-
-			// The email too reaches the `auth.update` hook only, never the account's
-			// addresses
-			if (syncUserInfo) {
-				updatePayload['first_name'] = userPayload.first_name;
-				updatePayload['last_name'] = userPayload.last_name;
-				updatePayload['email'] = userPayload.email;
-			}
-
 			return await context.auth.resolveSsoIdentity(
 				{ knex: this.knex, schema: this.schema },
 				{
@@ -359,7 +286,7 @@ export function createOAuth2AuthProtocol(
 					emailVerifiedClaim,
 					userInfo,
 					scope: tokenSet.scope ?? this.providerConfig['scope'] ?? DEFAULT_SCOPE,
-					updatePayload,
+					updatePayload: toUpdatePayload(userPayload, this.providerConfig),
 					createPayload: userPayload,
 					hookMeta: {
 						identifier: profileIdentifier,
@@ -397,7 +324,12 @@ export function createOAuth2AuthProtocol(
 				);
 			}
 			catch (caughtError) {
-				throw toProtocolError(caughtError, providerName);
+				throw toProtocolError(
+					caughtError,
+					'oauth2',
+					providerName,
+					context.logger,
+				);
 			}
 
 			const { statusCode = 0, body } = emailsResponse;
@@ -446,42 +378,13 @@ export function createOAuth2AuthProtocol(
 		}
 
 		override async refresh(user: User): Promise<void> {
-			let authData = user.identity?.auth_data as Record<string, any> | null;
-
-			if (typeof authData === 'string') {
-				try {
-					// The reviver drops `__proto__` keys against prototype pollution
-					authData = JSON.parse(authData, (dataKey, dataValue) => {
-						return dataKey === '__proto__'
-							? undefined
-							: dataValue;
-					});
-				}
-				catch {
-					context.logger.warn(
-						`[oauth2:${this.providerConfig['provider']}] Session data isn't`
-							+ ` valid JSON: ${authData}`,
-					);
-				}
-			}
-
-			if (authData?.['refreshToken']) {
-				try {
-					const tokenSet = await this.client.refresh(authData['refreshToken']);
-
-					// Stores the refresh token the provider rotated, if it did
-					if (tokenSet.refresh_token && user.identity) {
-						await context.auth.updateIdentityAuthData(
-							{ knex: this.knex, schema: this.schema },
-							user.identity.id,
-							JSON.stringify({ refreshToken: tokenSet.refresh_token }),
-						);
-					}
-				}
-				catch (caughtError) {
-					throw toProtocolError(caughtError, this.providerConfig['provider']);
-				}
-			}
+			await refreshStoredToken(user, {
+				context,
+				dbOptions: { knex: this.knex, schema: this.schema },
+				protocolName: 'oauth2',
+				providerName: this.providerConfig['provider'],
+				readClient: () => this.client,
+			});
 		}
 	}
 

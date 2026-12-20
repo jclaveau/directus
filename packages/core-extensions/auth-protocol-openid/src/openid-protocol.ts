@@ -1,9 +1,6 @@
 import {
 	InvalidAuthProviderConfigError,
 	InvalidCredentialsError,
-	InvalidProviderError,
-	InvalidTokenError,
-	ServiceUnavailableError,
 } from '@directus/errors';
 import type {
 	AuthProtocolConfig,
@@ -14,10 +11,17 @@ import type {
 	User,
 	UserIdentity,
 } from '@directus/extensions-sdk/scalabus';
+import {
+	readMappedRole,
+	readRoleMap,
+	refreshStoredToken,
+	toProtocolError,
+	toUpdatePayload,
+	type RoleMap,
+} from '@scalabus/auth-openid-client';
 import { flatten } from 'flat';
 import {
 	custom,
-	errors,
 	generators,
 	Issuer,
 	type Client,
@@ -42,8 +46,6 @@ const ID_TOKEN_OWN_CLAIMS = new Set([
 	'sid',
 	'jti',
 ]);
-
-type RoleMap = Record<string, string>;
 
 /**
  * `email_verified` speaks of the `email` beside it: an ID token's says nothing of
@@ -75,30 +77,6 @@ export function createOpenIDAuthProtocol(
 ): AuthProtocolConfig {
 	const { auth: authKit, logger } = context;
 
-	const handleError = (caughtError: any, providerName: string) => {
-		if (caughtError instanceof errors.OPError) {
-			if (caughtError.error === 'invalid_grant') {
-				logger.warn(caughtError, `[openid:${providerName}] Invalid grant`);
-				return new InvalidTokenError();
-			}
-
-			logger.warn(caughtError, `[openid:${providerName}] Unknown OP error`);
-
-			return new ServiceUnavailableError({
-				service: 'openid',
-				reason: 'Service returned unexpected response: '
-					.concat(caughtError.error_description),
-			});
-		}
-		else if (caughtError instanceof errors.RPError) {
-			logger.warn(caughtError, `[openid:${providerName}] Unknown RP error`);
-			return new InvalidCredentialsError();
-		}
-
-		logger.warn(caughtError, `[openid:${providerName}] Unknown error`);
-		return caughtError;
-	};
-
 	class OpenIDAuthProtocol extends authKit.PasswordAuthProtocol {
 		client: null | Client;
 		config: Record<string, any>;
@@ -129,25 +107,7 @@ export function createOpenIDAuthProtocol(
 			}
 
 			this.config = config;
-			this.roleMap = {};
-
-			const roleMapping = this.config['roleMapping'];
-
-			if (roleMapping) {
-				this.roleMap = roleMapping;
-			}
-
-			// An array, not an object, when AUTH_<provider>_ROLE_MAPPING misses its
-			// 'json:' prefix: fail at boot rather than at each login
-			if (roleMapping instanceof Array) {
-				logger.error(
-					`[openid:${provider}] Expected a JSON-Object as role mapping, got an`
-						+ ' Array instead. Make sure you declare the variable with'
-						+ ' \'json:\' prefix.',
-				);
-
-				throw new InvalidProviderError();
-			}
+			this.roleMap = readRoleMap(config, 'openid', logger);
 
 			this.client = null;
 
@@ -300,7 +260,12 @@ export function createOpenIDAuthProtocol(
 				});
 			}
 			catch (caughtError) {
-				throw handleError(caughtError, this.config['provider']);
+				throw toProtocolError(
+					caughtError,
+					'openid',
+					this.config['provider'],
+					logger,
+				);
 			}
 		}
 
@@ -355,43 +320,21 @@ export function createOpenIDAuthProtocol(
 				}
 			}
 			catch (caughtError) {
-				throw handleError(caughtError, this.config['provider']);
-			}
-
-			let role = this.config['defaultRoleId'];
-
-			const groupClaimName: string = this.config['groupClaimName']
-				?? 'groups';
-
-			const groupClaim = userInfo[groupClaimName];
-			let userGroups: unknown[] = [];
-
-			if (Array.isArray(groupClaim)) {
-				userGroups = groupClaim;
-			}
-			else if (typeof groupClaim === 'string' && groupClaim) {
-				userGroups = groupClaim.split(',');
-			}
-			else if (groupClaim) {
-				userGroups = [groupClaim];
-			}
-
-			if (userGroups.length > 0) {
-				const mappedGroup = Object.keys(this.roleMap)
-					.find((groupName) => {
-						return userGroups.includes(groupName);
-					});
-
-				if (mappedGroup !== undefined) {
-					role = this.roleMap[mappedGroup];
-				}
-			}
-			else if (Object.keys(this.roleMap).length > 0) {
-				logger.debug(
-					`[openid:${this.config['provider']}] Configured group claim with`
-						+ ` name "${groupClaimName}" does not exist or is empty.`,
+				throw toProtocolError(
+					caughtError,
+					'openid',
+					this.config['provider'],
+					logger,
 				);
 			}
+
+			const mappedRole = readMappedRole(
+				userInfo,
+				this.config,
+				this.roleMap,
+				'openid',
+				logger,
+			);
 
 			// Flatten response to support dot indexes
 			const flatUserInfo = flatten(userInfo) as Record<string, unknown>;
@@ -400,7 +343,6 @@ export function createOpenIDAuthProtocol(
 				provider,
 				identifierKey,
 				allowPublicRegistration,
-				syncUserInfo,
 			} = this.config;
 
 			const email = flatUserInfo['email']
@@ -429,27 +371,10 @@ export function createOpenIDAuthProtocol(
 				last_name: flatUserInfo['family_name'],
 				email: email,
 				external_identifier: identifier,
-				role: role,
+				role: mappedRole,
 				auth_data: tokenSet.refresh_token
 					&& JSON.stringify({ refreshToken: tokenSet.refresh_token }),
 			};
-
-			const updatePayload: Record<string, unknown> = {
-				auth_data: userPayload.auth_data,
-			};
-
-			// For the `auth.update` hook: a login never writes the role
-			if (this.config['roleMapping']) {
-				updatePayload['role'] = role;
-			}
-
-			// The email too reaches the `auth.update` hook only, never the account's
-			// addresses
-			if (syncUserInfo) {
-				updatePayload['first_name'] = userPayload.first_name;
-				updatePayload['last_name'] = userPayload.last_name;
-				updatePayload['email'] = userPayload.email;
-			}
 
 			return await authKit.resolveSsoIdentity(
 				{ knex: this.knex, schema: this.schema },
@@ -471,7 +396,7 @@ export function createOpenIDAuthProtocol(
 						}),
 					)),
 					scope: tokenSet.scope ?? this.config['scope'] ?? DEFAULT_SCOPE,
-					updatePayload,
+					updatePayload: toUpdatePayload(userPayload, this.config),
 					createPayload: userPayload,
 					hookMeta: {
 						identifier,
@@ -493,45 +418,13 @@ export function createOpenIDAuthProtocol(
 		}
 
 		override async refresh(user: User): Promise<void> {
-			let authData = user.identity?.auth_data as Record<string, any> | null;
-
-			if (typeof authData === 'string') {
-				try {
-					// Drops `__proto__` keys, against prototype pollution
-					authData = JSON.parse(authData, (jsonKey, jsonValue) => {
-						return jsonKey === '__proto__'
-							? undefined
-							: jsonValue;
-					});
-				}
-				catch {
-					logger.warn(
-						`[openid:${this.config['provider']}] Session data isn't valid`
-							+ ` JSON: ${authData}`,
-					);
-				}
-			}
-
-			if (!authData?.['refreshToken']) {
-				return;
-			}
-
-			try {
-				const client = await this.getClient();
-				const tokenSet = await client.refresh(authData['refreshToken']);
-
-				// Update user refreshToken if provided
-				if (tokenSet.refresh_token && user.identity) {
-					await authKit.updateIdentityAuthData(
-						{ knex: this.knex, schema: this.schema },
-						user.identity.id,
-						JSON.stringify({ refreshToken: tokenSet.refresh_token }),
-					);
-				}
-			}
-			catch (caughtError) {
-				throw handleError(caughtError, this.config['provider']);
-			}
+			await refreshStoredToken(user, {
+				context,
+				dbOptions: { knex: this.knex, schema: this.schema },
+				protocolName: 'openid',
+				providerName: this.config['provider'],
+				readClient: () => this.getClient(),
+			});
 		}
 	}
 

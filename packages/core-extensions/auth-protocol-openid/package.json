@@ -33,6 +33,7 @@
 		"@directus/extensions-sdk": "workspace:*",
 		"@directus/tsconfig": "catalog:",
 		"@directus/types": "workspace:*",
+		"@scalabus/auth-openid-client": "workspace:*",
 		"@types/node": "catalog:",
 		"@vitest/coverage-v8": "catalog:",
 		"knex": "catalog:",
