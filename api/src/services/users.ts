@@ -53,7 +53,9 @@ import {
 } from '../utils/user-page-url.js';
 import { settleAccountRows } from './account-rows-import.js';
 import { emitActionEvents, ItemsService } from './items.js';
-import { spendAddressMail } from '../auth/utils/address-mail-limiter.js';
+import {
+	spendAccountAttempt,
+} from '../auth/utils/account-attempts-limiter.js';
 import { AddressOnOtherAccountError } from '../auth/utils/address-errors.js';
 import {
 	listAccountProviders,
@@ -1143,8 +1145,9 @@ export class UsersService extends ItemsService {
 		language: string | null;
 	}): Promise<void> {
 		try {
-			await spendAddressMail(
+			await spendAccountAttempt(
 				{ knex: this.knex, schema: this.schema },
+				'address-mail',
 				addressHolder.email.toLowerCase(),
 			);
 		}
@@ -1216,6 +1219,19 @@ export class UsersService extends ItemsService {
 			throw new ForbiddenError({
 				reason: 'Inactive user',
 			});
+		}
+
+		try {
+			await spendAccountAttempt(
+				{ knex: this.knex, schema: this.schema },
+				'password-reset',
+				typedUser.id,
+			);
+		}
+		catch (error) {
+			await stall(STALL_TIME, timeStart);
+
+			throw error;
 		}
 
 		const toResetPageUrl = (pageQuery: Record<string, string>) => {

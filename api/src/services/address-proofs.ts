@@ -14,7 +14,9 @@ import type {
 } from '@directus/types';
 import type { Knex } from 'knex';
 import { AccountLoginRequiredError } from '../auth/utils/address-errors.js';
-import { spendAddressMail } from '../auth/utils/address-mail-limiter.js';
+import {
+	spendAccountAttempt,
+} from '../auth/utils/account-attempts-limiter.js';
 import {
 	listAccountProviders,
 	type AddressProof,
@@ -112,6 +114,13 @@ export class AddressProofsService {
 			);
 		}
 
+		// 312 A: a held address spends too, or the 400 lists who has an account
+		await spendAccountAttempt(
+			{ knex: this.knex, schema: this.schema },
+			'address-mail',
+			userId,
+		);
+
 		if (isProvenAddress) {
 			const HeldEmailError = addressRow.user === userId
 				? AddressVerifiedOnThisAccountError
@@ -123,8 +132,6 @@ export class AddressProofsService {
 				value: address,
 			});
 		}
-
-		await spendAddressMail(this, userId);
 
 		const token = signAddressVerification({ user: userId, address, flow: 'add' });
 

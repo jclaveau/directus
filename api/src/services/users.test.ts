@@ -36,6 +36,9 @@ import { requestStore } from '../utils/request-store.js';
 import { transaction } from '../utils/transaction.js';
 import { withMeta } from '../utils/read-meta.js';
 import { stall } from '../utils/stall.js';
+import {
+	spendAccountAttempt,
+} from '../auth/utils/account-attempts-limiter.js';
 import { AddressOnOtherAccountError } from '../auth/utils/address-errors.js';
 import { writeProvenAddress } from '../auth/utils/proven-addresses.js';
 import {
@@ -91,6 +94,7 @@ vi.mock('@directus/env', () => ({
 		USER_LOGIN_URL: 'https://front.example.com/login',
 		USER_ACCOUNT_URL: 'https://front.example.com/account',
 		REAUTHENTICATION_TTL: '5m',
+		ACCOUNT_ATTEMPTS_WINDOW: '1h',
 		SECRET: 'test-secret-of-32-characters-long',
 	}),
 }));
@@ -100,6 +104,26 @@ vi.mock('../permissions/modules/validate-remaining-admin/validate-remaining-admi
 vi.mock('../permissions/modules/validate-access/validate-access.js');
 
 vi.mock('../auth/utils/proven-addresses.js');
+
+// The resets read no settings here but where a test says so
+vi.mock(
+	'../auth/utils/account-attempts-limiter.js',
+	async (importOriginal) => {
+		const limiterModule = await importOriginal<
+			typeof import('../auth/utils/account-attempts-limiter.js')
+		>();
+
+		return {
+			spendAccountAttempt: vi.fn(async (
+				...spendArgs: Parameters<typeof limiterModule.spendAccountAttempt>
+			) => {
+				if (spendArgs[1] !== 'password-reset') {
+					await limiterModule.spendAccountAttempt(...spendArgs);
+				}
+			}),
+		};
+	},
+);
 
 vi.mock('../cache.js', async (importOriginal) => {
 	return {
@@ -2990,7 +3014,7 @@ describe('Integration Tests', () => {
 				expect(logWarning.mock.calls).toStrictEqual([[
 					new HitRateLimitError({
 						limit: 1,
-						reset: new Date(1_764_460_801_000),
+						reset: new Date(1_764_464_400_000),
 					}),
 					'Account mail of a registered address not sent',
 				]]);
@@ -3235,6 +3259,55 @@ describe('Integration Tests', () => {
 
 				expect(emitActionSpy)
 					.toHaveBeenCalledWith('committed attempt', undefined, undefined);
+			});
+		});
+
+		describe('requestPasswordReset attempts (312 A)', () => {
+			it('spends a count of its own for the account', async () => {
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-ada',
+						status: 'active',
+						email: 'ada@example.com',
+						emailContact: true,
+						emailVerified: true,
+					});
+
+				tracker.on.select('"directus_user_emails"').response([]);
+				tracker.on.select('"directus_user_identities"').response([]);
+
+				await service.requestPasswordReset('ada@example.com', null);
+
+				expect(vi.mocked(spendAccountAttempt).mock.calls).toStrictEqual([
+					[{ knex: db, schema }, 'password-reset', 'user-ada'],
+				]);
+
+				expect(vi.mocked(MailService.prototype.send)).toHaveBeenCalledOnce();
+			});
+
+			it('mails nothing past the count, as late as an unknown address', async () => {
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-ada',
+						status: 'active',
+						email: 'ada@example.com',
+						emailContact: true,
+						emailVerified: true,
+					});
+
+				const spentAttempts = new HitRateLimitError({
+					limit: 1,
+					reset: new Date(1_764_464_400_000),
+				});
+
+				vi.mocked(spendAccountAttempt).mockRejectedValueOnce(spentAttempts);
+
+				await expect(service.requestPasswordReset('ada@example.com', null))
+					.rejects.toBe(spentAttempts);
+
+				expect(vi.mocked(stall)).toHaveBeenCalledOnce();
+
+				expect(vi.mocked(MailService.prototype.send)).not.toHaveBeenCalled();
 			});
 		});
 

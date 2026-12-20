@@ -64,6 +64,7 @@ vi.mock('@directus/env', () => {
 			EMAIL_VERIFICATION_TOKEN_TTL: '7d',
 			PUBLIC_URL: 'http://localhost:8055',
 			REAUTHENTICATION_TTL: '5m',
+			ACCOUNT_ATTEMPTS_WINDOW: '1h',
 			SECRET: 'test-secret-of-32-characters-long',
 			USER_IDENTITY_VERIFY_URL_ALLOW_LIST: [
 				'https://app.example.com/verify-email',
@@ -412,6 +413,9 @@ describe('mailAddressVerification (179.1 A)', () => {
 	});
 
 	test('an address the account verified is refused (153 A)', async () => {
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValue({ auth_login_attempts: null } as any);
+
 		tracker.on.select('"directus_user_emails"').response({
 			id: 'email-work',
 			user: 'user-ada',
@@ -433,6 +437,9 @@ describe('mailAddressVerification (179.1 A)', () => {
 	});
 
 	test('an address another account verified is refused (153 A)', async () => {
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValue({ auth_login_attempts: null } as any);
+
 		tracker.on.select('"directus_user_emails"').response({
 			id: 'email-bob',
 			user: 'user-bob',
@@ -474,10 +481,45 @@ describe('mailAddressVerification (179.1 A)', () => {
 			.mailAddressVerification('user-limited', 'ada@example.org', null))
 			.rejects.toStrictEqual(new HitRateLimitError({
 				limit: 1,
-				reset: new Date(1_764_460_801_000),
+				reset: new Date(1_764_464_400_000),
 			}));
 
 		expect(vi.mocked(MailService.prototype.send).mock.calls.length).toBe(1);
+	});
+
+	test('asking for a held address spends an ask too (312 A)', async () => {
+		vi.useFakeTimers({ now: 1_764_460_800_000, toFake: ['Date'] });
+
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'bob@example.com',
+		});
+
+		tracker.on.select('select "id" from "directus_user_identities"')
+			.response({ id: 'proof-mail' });
+
+		vi.spyOn(SettingsService.prototype, 'readSingleton')
+			.mockResolvedValue({ auth_login_attempts: 1 } as any);
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.mailAddressVerification('user-guessing', 'bob@example.com', null))
+			.rejects.toStrictEqual(new AddressVerifiedOnOtherAccountError({
+				collection: 'directus_user_emails',
+				field: 'address',
+				value: 'bob@example.com',
+			}));
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.mailAddressVerification('user-guessing', 'bob@example.com', null))
+			.rejects.toStrictEqual(new HitRateLimitError({
+				limit: 1,
+				reset: new Date(1_764_464_400_000),
+			}));
 	});
 
 	test('a mail that fails answers 503 and is logged (151 A)', async () => {

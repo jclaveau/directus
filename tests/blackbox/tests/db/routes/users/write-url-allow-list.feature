@@ -227,7 +227,7 @@ Feature: An invitation, a registration and a reset carry a URL on the allow list
       |     https://allowed.test/reset       |           |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
-      | 1       | directus_settings        | 1      | 0      | 0      | 0      |
+      | 1       | directus_settings        | 2      | 0      | 0      | 0      |
       | 1       | directus_user_emails     | 2      | 0      | 0      | 0      |
       | 1       | directus_user_identities | 2      | 0      | 0      | 0      |
       | 1       | directus_users           | 2      | 0      | 0      | 0      |

@@ -11,7 +11,7 @@ import { SettingsService } from '../../services/settings.js';
 import { getMilliseconds } from '../../utils/get-milliseconds.js';
 
 /** Each kind has a count of its own, the login's apart from them all */
-type AttemptKind = 'password-check';
+type AttemptKind = 'address-mail' | 'password-check' | 'password-reset';
 
 const limiterByAttemptKind = new Map<AttemptKind, RateLimiterAbstract>();
 
