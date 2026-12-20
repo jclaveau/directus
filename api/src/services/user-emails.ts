@@ -72,6 +72,23 @@ export const AddressVerifiedOnOtherAccountError
 		400,
 	);
 
+/** 153 A: which refusal `userId`, adding the address of `heldRow`, gets */
+export function createAddressVerifiedError(
+	heldRow: Pick<StoredUserEmail, 'user'>,
+	userId: string | undefined,
+	address: string,
+): Error {
+	const HeldEmailError = heldRow.user === userId
+		? AddressVerifiedOnThisAccountError
+		: AddressVerifiedOnOtherAccountError;
+
+	return new HeldEmailError({
+		collection: EMAILS_COLLECTION,
+		field: 'address',
+		value: address,
+	});
+}
+
 /**
  * Point 1 B: an account's first address first, the one flagged `contact`,
  * else the oldest, the smaller id on a tie; `findContactEmail` of
@@ -304,15 +321,7 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 
 			const addingUser = readRelationKey(addingRow?.user);
 
-			const HeldEmailError = addingUser === heldRow.user
-				? AddressVerifiedOnThisAccountError
-				: AddressVerifiedOnOtherAccountError;
-
-			throw new HeldEmailError({
-				collection: EMAILS_COLLECTION,
-				field: 'address',
-				value: heldRow.address,
-			});
+			throw createAddressVerifiedError(heldRow, addingUser, heldRow.address);
 		}
 	}
 

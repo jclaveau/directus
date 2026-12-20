@@ -32,7 +32,6 @@ import {
 } from '../auth/utils/proven-addresses.js';
 import { refuseStaleReauthentication } from '../auth/utils/reauthentication.js';
 import {
-	EMAILS_COLLECTION,
 	fetchEmailByAddress,
 	isAddressProven,
 	lockEmailByAddress,
@@ -59,8 +58,7 @@ import { AuthenticationService } from './authentication.js';
 import { MailService } from './mail/index.js';
 import { readMailLanguage, readTemplateLanguage } from './mail/language.js';
 import {
-	AddressVerifiedOnThisAccountError,
-	AddressVerifiedOnOtherAccountError,
+	createAddressVerifiedError,
 	refuseInvalidEmails,
 } from './user-emails.js';
 import { readAddressRegistrationOrRefuse, UsersService } from './users.js';
@@ -124,15 +122,7 @@ export class AddressProofsService {
 		);
 
 		if (isProvenAddress) {
-			const HeldEmailError = addressRow.user === userId
-				? AddressVerifiedOnThisAccountError
-				: AddressVerifiedOnOtherAccountError;
-
-			throw new HeldEmailError({
-				collection: EMAILS_COLLECTION,
-				field: 'address',
-				value: address,
-			});
+			throw createAddressVerifiedError(addressRow, userId, address);
 		}
 
 		const token = signAddressVerification({ user: userId, address, flow: 'add' });
