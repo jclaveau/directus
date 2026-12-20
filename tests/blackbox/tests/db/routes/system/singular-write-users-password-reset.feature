@@ -433,6 +433,10 @@ Feature: A user requests a password reset and resets the password
       | payload:                          |                                     |
       |   email: vic-<run>@example.com    |                                     |
       |   password: vic-password          |                                     |
+    And these mails were sent:
+      | to                    | mail                                  |
+      | vic-<run>@example.com | subject: Password Reset Request       |+
+      |                       | link: /mail-link-pages/reset-password |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
       | 1       | directus_settings        | 1      | 0      | 0      | 0      |
@@ -457,10 +461,6 @@ Feature: A user requests a password reset and resets the password
       | 4       | directus_settings        | 1      | 0      | 0      | 0      |
       | 4       | directus_user_emails     | 1      | 0      | 0      | 0      |
       | 4       | directus_users           | 2      | 0      | 1      | 0      |
-    And these mails were sent:
-      | to                    | mail                                  |
-      | vic-<run>@example.com | subject: Password Reset Request       |+
-      |                       | link: /mail-link-pages/reset-password |
 
   Scenario: graphql resets the password as REST does
     Given the rows of directus_users:
