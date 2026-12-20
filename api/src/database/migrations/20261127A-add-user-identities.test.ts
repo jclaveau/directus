@@ -736,6 +736,156 @@ describe('up', () => {
 	});
 
 	it(oneLine`
+		rewrites a preset on $CURRENT_USER.email to the contact address, on any
+		collection (330 B)
+	`, async () => {
+		tracker.on.select('from "directus_permissions" where').response([]);
+
+		tracker.on.select('from "directus_permissions"').response([
+			{
+				id: 43,
+				collection: 'test_article',
+				action: 'create',
+				presets: { contact: '$CURRENT_USER.email' },
+			},
+			{
+				id: 44,
+				collection: 'invoice',
+				action: 'update',
+				presets: '{"email":"$CURRENT_USER.email","lines":[{"by":'
+					+ '"$CURRENT_USER.email"}],"owner":"$CURRENT_USER"}',
+			},
+			{
+				id: 45,
+				collection: 'test_article',
+				action: 'create',
+				presets: { title: 'email', author: '$CURRENT_USER.id' },
+			},
+		]);
+
+		tracker.on.update('directus_permissions').response([]);
+		tracker.on.select('directus_users').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.update.map((query) => query.bindings)).toStrictEqual([
+			['{"contact":"$CURRENT_USER.contact_email"}', 43],
+			[
+				'{"email":"$CURRENT_USER.contact_email","lines":[{"by":'
+				+ '"$CURRENT_USER.contact_email"}],"owner":"$CURRENT_USER"}',
+				44,
+			],
+		]);
+
+		const permissionSelects = tracker.history.select.map((query) => query.sql);
+
+		expect(permissionSelects).toContain(
+			'select "id", "permissions", "validation", "presets"'
+			+ ' from "directus_permissions"',
+		);
+
+		expect(permissionSelects).toContain(
+			'select "id", "collection", "action", "permissions", "validation",'
+			+ ' "presets" from "directus_permissions" order by "id" asc',
+		);
+	});
+
+	it(oneLine`
+		refuses the presets on a dropped users column with the rules on one,
+		before any change (330 B)
+	`, async () => {
+		tracker.on.select('from "directus_permissions" where').response([]);
+
+		tracker.on.select('from "directus_permissions"').response([
+			{
+				id: 41,
+				collection: 'directus_users',
+				action: 'create',
+				presets: { email: 'x@x.test' },
+			},
+			{
+				id: 42,
+				collection: 'directus_users',
+				action: 'update',
+				presets: '{"provider":"github"}',
+			},
+			{
+				id: 43,
+				collection: 'directus_users',
+				action: 'create',
+				presets: { external_identifier: null },
+			},
+			{
+				id: 44,
+				collection: 'directus_users',
+				action: 'create',
+				presets: { auth_data: {} },
+			},
+			{
+				id: 45,
+				collection: 'test_article',
+				action: 'create',
+				presets: { source: '$CURRENT_USER.provider' },
+			},
+			{
+				id: 46,
+				collection: 'test_article',
+				action: 'create',
+				presets: { source: '$CURRENT_USER.external_identifier' },
+			},
+			{
+				id: 47,
+				collection: 'test_article',
+				action: 'create',
+				presets: { source: '$CURRENT_USER.auth_data' },
+			},
+			{
+				id: 48,
+				collection: 'test_article',
+				action: 'create',
+				presets: { author: { email: '$CURRENT_USER.email' } },
+			},
+			{
+				id: 49,
+				collection: 'test_article',
+				action: 'create',
+				presets: { email: 'x@x.test', contact: '$CURRENT_USER.email' },
+			},
+			{
+				id: 50,
+				collection: 'directus_users',
+				action: 'update',
+				permissions: { email: { _ends_with: '@x.test' } },
+				presets: null,
+			},
+		]);
+
+		tracker.on.select('directus_relations').response([{
+			many_collection: 'test_article',
+			many_field: 'author',
+			one_collection: 'directus_users',
+			one_field: null,
+		}]);
+
+		tracker.on.select('directus_users').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await expect(up(db)).rejects.toStrictEqual(new Error(oneLine`
+			The permissions [41,42,43,44,45,46,47,48,50] name a column of
+			directus_users the emails and identities replace: rewrite them, then
+			migrate.
+		`));
+
+		expect(tracker.history.all.map((query) => query.method)).toStrictEqual([
+			'select',
+			'select',
+			'select',
+			'select',
+		]);
+	});
+
+	it(oneLine`
 		links the admin who verified an address to its identity, unlinked on
 		their delete (91 A')
 	`, async () => {
@@ -1012,6 +1162,51 @@ describe('down', () => {
 			],
 			['{"author_email":{"_eq":"$CURRENT_USER.email"}}', 5],
 		]);
+	});
+
+	it('reverts a preset on the contact address to email (330 B)', async () => {
+		tracker.on.select('directus_user_emails').response([]);
+		tracker.on.select('directus_user_identities').response([]);
+
+		tracker.on.select((query) => {
+			return query.bindings.includes('directus_user_identities');
+		}).response([]);
+
+		tracker.on.select('directus_permissions').response([
+			{
+				id: 43,
+				collection: 'test_article',
+				action: 'create',
+				fields: '*',
+				presets: { contact: '$CURRENT_USER.contact_email' },
+			},
+			{
+				id: 44,
+				collection: 'test_article',
+				action: 'update',
+				fields: '*',
+				presets: '{"author":"$CURRENT_USER"}',
+			},
+		]);
+
+		tracker.on.update('directus_permissions').response([]);
+		tracker.on.delete('directus_permissions').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await down(db);
+
+		expect(tracker.history.update.map((query) => {
+			return [query.sql, query.bindings];
+		})).toStrictEqual([[
+			'update "directus_permissions" set "presets" = $1 where "id" = $2',
+			['{"contact":"$CURRENT_USER.email"}', 43],
+		]]);
+
+		const permissionSelects = tracker.history.select.map((query) => query.sql);
+
+		expect(permissionSelects).toContainEqual(
+			expect.stringContaining('"validation", "presets" from'),
+		);
 	});
 
 	it(oneLine`

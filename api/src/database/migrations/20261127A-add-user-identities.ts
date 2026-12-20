@@ -506,29 +506,35 @@ function refuseUserCreateEmailRules(userPermissions: PermissionRow[]): void {
 
 const CURRENT_USER_EMAIL_RULE = { _eq: '$CURRENT_USER.email' };
 const CURRENT_USER_EMAILS_RULE = { _in: '$CURRENT_USER.emails.address' };
+const CURRENT_USER_EMAIL = '$CURRENT_USER.email';
+const CURRENT_USER_CONTACT_EMAIL = '$CURRENT_USER.contact_email';
 
 type RuleRow = {
 	id: number;
 	permissions: string | Record<string, unknown> | null;
 	validation: string | Record<string, unknown> | null;
+	presets: string | Record<string, unknown> | null;
 };
 
 /**
  * 78 D: `$CURRENT_USER.email` reads a dropped column; a rule comparing to it
- * compares to the user's addresses instead.
+ * compares to the user's addresses instead. 330 B: a preset writing it writes
+ * the contact address.
  */
 async function rewriteCurrentUserEmailRules(knex: Knex): Promise<void> {
 	const ruleRows: RuleRow[] = await knex
-		.select('id', 'permissions', 'validation')
+		.select('id', 'permissions', 'validation', 'presets')
 		.from('directus_permissions');
 
 	for (const ruleRow of ruleRows) {
 		const rewrittenRules: Partial<Record<keyof RuleRow, string>> = {};
 
-		for (const ruleColumn of ['permissions', 'validation'] as const) {
+		for (const ruleColumn of ['permissions', 'validation', 'presets'] as const) {
 			const parsedRule = parseStoredRule(ruleRow[ruleColumn]);
 
-			const rewrittenRule = JSON.stringify(rewriteEmailRule(parsedRule));
+			const rewrittenRule = JSON.stringify(ruleColumn === 'presets'
+				? rewriteEmailPreset(parsedRule)
+				: rewriteEmailRule(parsedRule));
 
 			if (rewrittenRule !== JSON.stringify(parsedRule)) {
 				rewrittenRules[ruleColumn] = rewrittenRule;
@@ -562,6 +568,42 @@ function rewriteEmailRule(ruleNode: unknown): unknown {
 	);
 }
 
+/** `{"contact":"$CURRENT_USER.email"}` reads `$CURRENT_USER.contact_email` */
+function rewriteEmailPreset(presetNode: unknown): unknown {
+	return replacePresetValue(
+		presetNode,
+		CURRENT_USER_EMAIL,
+		CURRENT_USER_CONTACT_EMAIL,
+	);
+}
+
+function replacePresetValue(
+	presetNode: unknown,
+	replacedValue: string,
+	newValue: string,
+): unknown {
+	if (Array.isArray(presetNode)) {
+		return presetNode.map((childNode) => {
+			return replacePresetValue(childNode, replacedValue, newValue);
+		});
+	}
+
+	if (presetNode === null || typeof presetNode !== 'object') {
+		return presetNode === replacedValue
+			? newValue
+			: presetNode;
+	}
+
+	return Object.fromEntries(
+		Object.entries(presetNode).map(([presetKey, presetValue]) => {
+			return [
+				presetKey,
+				replacePresetValue(presetValue, replacedValue, newValue),
+			];
+		}),
+	);
+}
+
 type RelationRow = {
 	many_collection: string;
 	many_field: string;
@@ -572,12 +614,20 @@ type RelationRow = {
 /**
  * 315 A: a rule naming a dropped column after this migration moved those it
  * knows would fail every request it filters; whoever wrote it rewrites it.
+ * 330 B: so does a preset writing one, or reading one but `email`.
  */
 async function refuseDroppedColumnRules(knex: Knex): Promise<void> {
 	const ruleRows: (RuleRow & Pick<PermissionRow, 'action'> & {
 		collection: string;
 	})[] = await knex
-		.select('id', 'collection', 'action', 'permissions', 'validation')
+		.select(
+			'id',
+			'collection',
+			'action',
+			'permissions',
+			'validation',
+			'presets',
+		)
 		.from('directus_permissions')
 		.orderBy('id');
 
@@ -592,11 +642,14 @@ async function refuseDroppedColumnRules(knex: Knex): Promise<void> {
 			const storedFilter = parseStoredRule(ruleRow.permissions);
 
 			const migratedRules = [
-				ruleRow.collection === 'directus_users' && ruleRow.action === 'read'
-					? moveEmailRules(storedFilter)
-					: storedFilter,
-				parseStoredRule(ruleRow.validation),
-			].map(rewriteEmailRule);
+				rewriteEmailRule(
+					ruleRow.collection === 'directus_users' && ruleRow.action === 'read'
+						? moveEmailRules(storedFilter)
+						: storedFilter,
+				),
+				rewriteEmailRule(parseStoredRule(ruleRow.validation)),
+				rewriteEmailPreset(parseStoredRule(ruleRow.presets)),
+			];
 
 			return namesDroppedColumn(migratedRules, ruleRow.collection, relationRows);
 		})
@@ -724,7 +777,9 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
 	await knex('directus_permissions').delete()
 		.whereIn('collection', [EMAILS_TABLE, IDENTITIES_TABLE]);
 
-	const permissionRows: (PermissionRow & { collection: string })[] = await knex
+	const permissionRows: (PermissionRow & Pick<RuleRow, 'presets'> & {
+		collection: string;
+	})[] = await knex
 		.select(
 			'id',
 			'policy',
@@ -733,6 +788,7 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
 			'fields',
 			'permissions',
 			'validation',
+			'presets',
 		)
 		.from('directus_permissions');
 
@@ -791,6 +847,18 @@ async function revertPermissionFields(knex: Knex): Promise<void> {
 			if (JSON.stringify(revertedRule) !== JSON.stringify(storedRule)) {
 				revertedColumns[ruleColumn] = JSON.stringify(revertedRule);
 			}
+		}
+
+		const storedPreset = parseStoredRule(permissionRow.presets);
+
+		const revertedPreset = replacePresetValue(
+			storedPreset,
+			CURRENT_USER_CONTACT_EMAIL,
+			CURRENT_USER_EMAIL,
+		);
+
+		if (JSON.stringify(revertedPreset) !== JSON.stringify(storedPreset)) {
+			revertedColumns['presets'] = JSON.stringify(revertedPreset);
 		}
 
 		if (Object.keys(revertedColumns).length > 0) {
