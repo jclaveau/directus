@@ -1087,8 +1087,8 @@ Feature: A mailed link proves its address by a mail-link identity
       | id      | user  | kind      | value  | email  |
       | <proof> | <own> | mail-link | <work> | <work> |
     And the rows of directus_sessions:
-      | token     | user  | expires              | last_reauthentication |
-      | own-<run> | <own> | 2100-01-01T00:00:00Z | 2100-01-01T00:00:00Z  |
+      | token     | user  | login_id | expires              | last_reauthentication |
+      | own-<run> | <own> | <login>  | 2100-01-01T00:00:00Z | 2100-01-01T00:00:00Z  |
     Then these requests get these responses:
       | request                            | response                               |
       | as: !jwt                           | code: 400                              |+
@@ -1129,8 +1129,8 @@ Feature: A mailed link proves its address by a mail-link identity
       | <proof> | <own> | mail-link | <work> | <work> |
       | <link>  | <own> | mail-link | <home> | <home> |
     And the rows of directus_sessions:
-      | token     | user  | expires              | last_reauthentication |
-      | own-<run> | <own> | 2100-01-01T00:00:00Z | 2100-01-01T00:00:00Z  |
+      | token     | user  | login_id | expires              | last_reauthentication |
+      | own-<run> | <own> | <login>  | 2100-01-01T00:00:00Z | 2100-01-01T00:00:00Z  |
     Then these requests get these responses:
       | request                            | response                               |
       | as: !jwt                           | code: 204                              |+
