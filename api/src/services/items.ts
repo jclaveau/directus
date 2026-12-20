@@ -83,6 +83,7 @@ import {
 	clone,
 	cloneDeep,
 	isEqual,
+	isNil,
 	isPlainObject,
 	omit,
 	pick,
@@ -2053,8 +2054,12 @@ implements AbstractService<Item> {
 				return false;
 			}
 
-			// None of create / update / delete carries an item.
-			return ALTERATIONS_KEYS.every((operation) => !alterations[operation]?.length);
+			// None of create / update / delete carries an item. What is no list is
+			// left to processO2M, which refuses it.
+			return ALTERATIONS_KEYS.every((operation) => {
+				return isNil(alterations[operation])
+					|| isEqual(alterations[operation], []);
+			});
 		};
 
 		const changesNothing = (field: string): boolean => {
