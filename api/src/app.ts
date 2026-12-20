@@ -74,6 +74,7 @@ import {
 	validateHeaderNameEnv,
 	validateUnreadEnv,
 	validateAuthProtocolsEnv,
+	validateAttemptsWindowEnv,
 	validateAuthProvidersEnv,
 	validateAutoMigrateEnv,
 	validateMarketplaceEnabledEnv,
@@ -147,6 +148,7 @@ export default async function createApp(): Promise<express.Application> {
 		'REAUTHENTICATION_TTL',
 	]);
 
+	validateAttemptsWindowEnv();
 	validateCountEnv(['CACHE_SCOPED_MAX_ON_DELETE_ROWS']);
 	validateChoiceEnv('DEFAULT_MUTATION_BATCHING', MutationBatchingModes);
 	validateCacheSettingsEnv();

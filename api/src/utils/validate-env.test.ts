@@ -15,6 +15,7 @@ import { registerAuthProviderPreset } from '../auth/provider-presets.js';
 import { useLogger } from '../logger/index.js';
 import {
 	validateAuthProtocolsEnv,
+	validateAttemptsWindowEnv,
 	validateAuthProvidersEnv,
 	validateAutoMigrateEnv,
 	validateBytesEnv,
@@ -104,6 +105,47 @@ test.each([
 
 	expect(mockLogger.error).toHaveBeenCalledExactlyOnceWith(message);
 	expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+});
+
+test.each([
+	{
+		value: '0',
+		message: '"ACCOUNT_ATTEMPTS_WINDOW" Environment Variable is "0", which is '
+			+ 'not a duration from 1s to 24d.',
+	},
+	{
+		value: '999ms',
+		message: '"ACCOUNT_ATTEMPTS_WINDOW" Environment Variable is "999ms", which '
+			+ 'is not a duration from 1s to 24d.',
+	},
+	{
+		value: '25d',
+		message: '"ACCOUNT_ATTEMPTS_WINDOW" Environment Variable is "25d", which is '
+			+ 'not a duration from 1s to 24d.',
+	},
+	{
+		value: 'an hour',
+		message: '"ACCOUNT_ATTEMPTS_WINDOW" Environment Variable is "an hour", which '
+			+ 'is not a duration from 1s to 24d.',
+	},
+])('refuses the attempts window $value', ({ value, message }) => {
+	vi.mocked(useEnv, { partial: true })
+		.mockReturnValueOnce({ ACCOUNT_ATTEMPTS_WINDOW: value });
+
+	validateAttemptsWindowEnv();
+
+	expect(mockLogger.error).toHaveBeenCalledExactlyOnceWith(message);
+	expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+});
+
+test.each(['1s', '1h', '24d'])('takes the attempts window %j', (value) => {
+	vi.mocked(useEnv, { partial: true })
+		.mockReturnValueOnce({ ACCOUNT_ATTEMPTS_WINDOW: value });
+
+	validateAttemptsWindowEnv();
+
+	expect(mockLogger.error).not.toHaveBeenCalled();
+	expect(process.exit).not.toHaveBeenCalled();
 });
 
 test.each(['0', '5m', '4.1m'])('takes the duration %j', (value) => {

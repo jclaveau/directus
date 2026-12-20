@@ -262,6 +262,7 @@ export const ENV_VAR_DECLARATIONS = {
 	EMAIL_TEMPLATES_PATH: { type: 'string', default: './templates' },
 
 	REAUTHENTICATION_TTL: { type: 'string', default: '5m' },
+	ACCOUNT_ATTEMPTS_WINDOW: { type: 'string', default: '1h' },
 
 	REFRESH_TOKEN_TTL: { type: 'string', default: '7d' },
 	REFRESH_TOKEN_COOKIE_NAME: { type: 'string', default: 'directus_refresh_token' },

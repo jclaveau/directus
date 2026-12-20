@@ -116,6 +116,9 @@ export const sequentialTestsList: Record<
 			// whose foreign key to `directus_users` has an `ON DELETE` rule: one a
 			// sibling creates meanwhile adds a select (`test_nested_m2o_task`).
 			'/tests/db/routes/users/cache-user-role-writes.test.ts',
+			// Writes `auth_login_attempts` 2 into the settings singleton: a sibling
+			// that fails its logins meanwhile would suspend its user early.
+			'/tests/db/routes/users/account-attempts.test.ts',
 			'/tests/db/websocket/auth-public-connects.test.ts',
 			'/tests/db/websocket/auth-public-pings.test.ts',
 			'/tests/db/websocket/auth-handshake-connects.test.ts',

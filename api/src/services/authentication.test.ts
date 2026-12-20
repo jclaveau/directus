@@ -3,6 +3,7 @@ import { oneLine } from '@directus/utils';
 import knex from 'knex';
 import {
 	ErrorCode,
+	HitRateLimitError,
 	InvalidCredentialsError,
 	createError,
 } from '@directus/errors';
@@ -30,6 +31,8 @@ const state = vi.hoisted(() => {
 		providerNameByKind: { email: 'email' } as Record<string, string>,
 		foundProviders: {} as Record<string, object>,
 		passwordMatches: false,
+		spendAttempt: vi.fn(async (..._spendArgs: unknown[]): Promise<void> => {}),
+		resetAttempts: vi.fn(async (..._resetArgs: unknown[]): Promise<void> => {}),
 	};
 });
 
@@ -98,6 +101,13 @@ vi.mock('../rate-limiter.js', () => {
 			};
 		},
 		RateLimiterRes,
+	};
+});
+
+vi.mock('../auth/utils/account-attempts-limiter.js', () => {
+	return {
+		spendAccountAttempt: state.spendAttempt,
+		resetAccountAttempts: state.resetAttempts,
 	};
 });
 
@@ -816,6 +826,8 @@ describe('a password check of an account', () => {
 		tracker = createTracker(db);
 		state.passwordMatches = false;
 		state.foundProviders = {};
+		state.spendAttempt.mockClear();
+		state.resetAttempts.mockClear();
 	});
 
 	afterEach(() => {
@@ -844,6 +856,82 @@ describe('a password check of an account', () => {
 			.resolves.toBeUndefined();
 
 		expect(tracker.history.select).toHaveLength(1);
+	});
+
+	it('spends an attempt first, a right password resets them (323 A)', async () => {
+		state.passwordMatches = true;
+
+		tracker.on.select('directus_users').response({
+			id: 'u-1',
+			password: 'hashed-password',
+		});
+
+		await new AuthenticationService({ knex: db, schema })
+			.verifyPassword('u-1', 'secret');
+
+		expect(state.spendAttempt.mock.calls).toStrictEqual([
+			[{ knex: db, schema }, 'password-check', 'u-1'],
+		]);
+
+		expect(state.resetAttempts.mock.calls).toStrictEqual([
+			['password-check', 'u-1'],
+		]);
+	});
+
+	it('keeps the attempt a wrong password spent (323 A)', async () => {
+		tracker.on.select('directus_users').response({
+			id: 'u-1',
+			password: 'hashed-password',
+		});
+
+		await expect(new AuthenticationService({ knex: db, schema })
+			.verifyPassword('u-1', 'wrong'))
+			.rejects.toStrictEqual(new InvalidCredentialsError());
+
+		expect(state.spendAttempt.mock.calls).toStrictEqual([
+			[{ knex: db, schema }, 'password-check', 'u-1'],
+		]);
+
+		expect(state.resetAttempts.mock.calls).toStrictEqual([]);
+	});
+
+	it('refuses the right password past the attempts (323 A)', async () => {
+		state.passwordMatches = true;
+
+		const spentAttempts = new HitRateLimitError({
+			limit: 2,
+			reset: new Date(1_764_460_860_000),
+		});
+
+		state.spendAttempt.mockRejectedValueOnce(spentAttempts);
+
+		tracker.on.select('directus_users').response({
+			id: 'u-1',
+			password: 'hashed-password',
+		});
+
+		await expect(new AuthenticationService({ knex: db, schema })
+			.verifyPassword('u-1', 'secret'))
+			.rejects.toBe(spentAttempts);
+
+		expect(state.resetAttempts.mock.calls).toStrictEqual([]);
+	});
+
+	it('resets the attempts once a provider passes the password (323 A)', async () => {
+		state.foundProviders = { ldap: { verify: async () => undefined } };
+
+		tracker.on.select('directus_users').response({ id: 'u-1', password: null });
+
+		tracker.on.select('directus_user_identities').response([
+			{ id: 'identity-2', user: 'u-1', kind: 'ldap', value: 'cn=ada' },
+		]);
+
+		await new AuthenticationService({ knex: db, schema })
+			.verifyPassword('u-1', 'secret');
+
+		expect(state.resetAttempts.mock.calls).toStrictEqual([
+			['password-check', 'u-1'],
+		]);
 	});
 
 	it('refuses a password the account does not hold', async () => {

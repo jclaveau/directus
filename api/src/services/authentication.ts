@@ -21,6 +21,10 @@ import {
 	getAuthProvider,
 } from '../auth.js';
 import {
+	resetAccountAttempts,
+	spendAccountAttempt,
+} from '../auth/utils/account-attempts-limiter.js';
+import {
 	EMAIL_IDENTITY_KIND,
 	fetchIdentityById,
 	MAIL_LINK_IDENTITY_KIND,
@@ -634,6 +638,11 @@ export class AuthenticationService {
 	/**
 	 * A password set on the account is checked against it; an account without
 	 * one is checked by each of its SSO identities' providers, LDAP binding.
+	 *
+	 * 323 A: each check spends an attempt, a right password gives them back.
+	 *
+	 * @throws InvalidCredentialsError on a wrong password
+	 * @throws HitRateLimitError past `auth_login_attempts`
 	 */
 	async verifyPassword(userID: string, password: string): Promise<void> {
 		const userRow = await this.knex
@@ -653,10 +662,18 @@ export class AuthenticationService {
 			throw new InvalidCredentialsError();
 		}
 
+		await spendAccountAttempt(
+			{ knex: this.knex, schema: this.schema },
+			'password-check',
+			userID,
+		);
+
 		if (userRow.password) {
 			if (!(await argon2.verify(userRow.password, password))) {
 				throw new InvalidCredentialsError();
 			}
+
+			await resetAccountAttempts('password-check', userID);
 
 			return;
 		}
@@ -679,8 +696,6 @@ export class AuthenticationService {
 					clone({ ...userRow, identity: ssoIdentity }),
 					password,
 				);
-
-				return;
 			}
 			catch (error) {
 				// A protocol bundle builds in its own copy of @directus/errors: its
@@ -688,7 +703,13 @@ export class AuthenticationService {
 				if (!isDirectusError(error, ErrorCode.InvalidCredentials)) {
 					throw error;
 				}
+
+				continue;
 			}
+
+			await resetAccountAttempts('password-check', userID);
+
+			return;
 		}
 
 		throw new InvalidCredentialsError();
