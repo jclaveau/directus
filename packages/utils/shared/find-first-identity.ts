@@ -1,54 +1,16 @@
-import type { UserEmail, UserIdentity } from '@directus/types';
+import type { UserIdentity } from '@directus/types';
+import { sortAccountRows } from './sort-account-rows.js';
 
 /**
- * A user's emails or identities in the order the account is shown and mailed
- * by: the one flagged `contact` first, then the oldest, the smaller id first
- * on a tie, as the SQL reads order them. Rows read as their keys are skipped:
- * a reader reads its own only.
+ * The identity a mailed link writes: it proves its address, and logs in to
+ * nothing, so no login list shows it nor offers to remove it.
  */
-export function sortAccountRows<AccountRow extends UserEmail | UserIdentity>(
-	accountRows: (string | Partial<AccountRow> | null)[],
-): Partial<AccountRow>[] {
-	const readRows = accountRows.filter((accountRow) => {
-		return typeof accountRow === 'object' && accountRow !== null;
-	}) as Partial<UserEmail>[];
-
-	return [...readRows].sort((left, right) => {
-		if (Boolean(left.contact) !== Boolean(right.contact)) {
-			return left.contact
-				? -1
-				: 1;
-		}
-
-		const leftCreated = readSortableDate(left.date_created);
-		const rightCreated = readSortableDate(right.date_created);
-
-		if (leftCreated !== rightCreated) {
-			return leftCreated < rightCreated
-				? -1
-				: 1;
-		}
-
-		return String(left.id ?? '') < String(right.id ?? '')
-			? -1
-			: 1;
-	}) as Partial<AccountRow>[];
-}
-
-/**
- * node-pg reads a timestamp as a Date, whose String() starts with the weekday:
- * its ISO form orders by time, as the string the other drivers read does
- */
-function readSortableDate(createdDate: unknown): string {
-	return createdDate instanceof Date
-		? createdDate.toISOString()
-		: String(createdDate ?? '');
-}
+export const MAIL_LINK_IDENTITY_KIND = 'mail-link';
 
 /** A user's oldest identity it logs in by: a mail-link one proves an address */
 export function findFirstIdentity(
 	identities: (string | Partial<UserIdentity> | null)[],
 ): Partial<UserIdentity> | undefined {
 	return sortAccountRows<UserIdentity>(identities)
-		.find(({ kind }) => kind !== 'mail-link');
+		.find(({ kind }) => kind !== MAIL_LINK_IDENTITY_KIND);
 }

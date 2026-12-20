@@ -1,5 +1,5 @@
 import type { UserEmail } from '@directus/types';
-import { sortAccountRows } from './find-first-identity.js';
+import { sortAccountRows } from './sort-account-rows.js';
 
 /** A user's `contact_email`: its contact address, else its oldest, else null */
 export function findContactEmail(

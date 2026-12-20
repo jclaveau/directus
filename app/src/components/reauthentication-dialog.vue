@@ -4,13 +4,13 @@ import { translateAPIError } from '@/lang';
 import { useServerStore } from '@/stores/server';
 import { describeApiError } from '@/utils/api-error';
 import { getRootPath } from '@/utils/get-root-path';
-import { MAIL_LINK_IDENTITY_KIND } from '@/utils/mail-link-identity';
 import { describeProvider } from '@/utils/provider-labels';
 import {
 	REAUTHENTICATION_CHANNEL,
 	pendingProof,
 	settleReauthentication,
 } from '@/utils/reauthentication';
+import { MAIL_LINK_IDENTITY_KIND } from '@directus/utils';
 import { useEventListener } from '@vueuse/core';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
