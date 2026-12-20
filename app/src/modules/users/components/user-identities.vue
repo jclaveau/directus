@@ -90,9 +90,10 @@ const addresslessIdentities = computed(() => {
 	return loginIdentities.value.filter(({ email }) => email === null);
 });
 
-// An account keeps one way to log in, and the api may let no user delete one
+// An account keeps one way to log in, and the api may let administrators alone
+// delete one (432 A)
 const hasRemovableIdentity = computed(() => {
-	return serverStore.info.userIdentityDeleteAllowed !== false
+	return (serverStore.info.userIdentityDeleteAllowed !== false || userStore.isAdmin)
 		&& (loginIdentities.value.length > 1 || userEmails.value.length > 0);
 });
 

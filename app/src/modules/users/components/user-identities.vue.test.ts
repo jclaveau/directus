@@ -340,6 +340,15 @@ describe('removing an address or an identity', () => {
 			.toBe(true);
 	});
 
+	test('shows one to an administrator the api lets delete (432 A)', async () => {
+		const { wrapper } = await mountIdentities([], { admin_access: true }, '/', {
+			userIdentityDeleteAllowed: false,
+		});
+
+		expect(wrapper.find('[data-identity="github-identity"] .remove').exists())
+			.toBe(true);
+	});
+
 	test('shows one when the server info holds no flag (46 B)', async () => {
 		const { wrapper } = await mountIdentities([], null, '/', {});
 
