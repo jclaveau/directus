@@ -16,9 +16,7 @@ import { respond } from '../middleware/respond.js';
 import useCollection from '../middleware/use-collection.js';
 import { validateBatch } from '../middleware/validate-batch.js';
 import { scopedCachePurgeEnabled } from '../scoped-cache/index.js';
-import { AuthenticationService } from '../services/authentication.js';
-import { refuseStaleReauthentication } from '../auth/utils/reauthentication.js';
-import getDatabase from '../database/index.js';
+import { proveAccountUser } from '../auth/utils/prove-account-user.js';
 import { AddressProofsService } from '../services/address-proofs.js';
 import { MetaService } from '../services/meta.js';
 import { TFAService } from '../services/tfa.js';
@@ -626,20 +624,12 @@ router.post(
 			schema: req.schema,
 		});
 
-		// 157 A: the password still passes, a fresh proof passes an SSO account
-		if (req.body.password) {
-			await new AuthenticationService({
-				accountability: req.accountability,
-				schema: req.schema,
-			}).verifyPassword(req.accountability.user, req.body.password);
-		}
-		else {
-			await refuseStaleReauthentication(
-				getDatabase(),
-				req.accountability,
-				[req.accountability.user],
-			);
-		}
+		await proveAccountUser(
+			req.accountability,
+			req.accountability.user,
+			req.schema,
+			req.body.password,
+		);
 
 		const { url, secret } = await service.generateTFA(req.accountability.user);
 
@@ -649,8 +639,10 @@ router.post(
 	respond,
 );
 
+// 313 A: each password guess spends the login budget
 router.post(
 	'/me/tfa/enable/',
+	checkAuthRateLimit,
 	asyncHandler(async (req, _res, next) => {
 		if (!req.accountability?.user) {
 			throw new InvalidCredentialsError();
@@ -668,6 +660,14 @@ router.post(
 			accountability: req.accountability,
 			schema: req.schema,
 		});
+
+		// 313 A: a stolen session would lock the owner out with a TFA of its own
+		await proveAccountUser(
+			req.accountability,
+			req.accountability.user,
+			req.schema,
+			req.body.password,
+		);
 
 		await service.enableTFA(req.accountability.user, req.body.otp, req.body.secret);
 

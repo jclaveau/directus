@@ -94,12 +94,13 @@ vi.mock('../services/user-emails.js', () => {
 vi.mock('../services/authentication.js', () => ({ AuthenticationService: vi.fn() }));
 vi.mock('../services/meta.js', () => ({ MetaService: vi.fn() }));
 const generateTFA = vi.fn();
+const enableTFA = vi.fn();
 const verifyPassword = vi.fn();
 
 vi.mock('../services/tfa.js', () => {
 	return {
 		TFAService: vi.fn(function () {
-			return { generateTFA };
+			return { generateTFA, enableTFA };
 		}),
 	};
 });
@@ -1009,6 +1010,101 @@ describe('users controller DELETE /me/emails/:email', () => {
 
 		expect(next.mock.calls).toStrictEqual([[new InvalidCredentialsError()]]);
 		expect(removeAccountEmail).not.toHaveBeenCalled();
+	});
+});
+
+describe('users controller POST /me/tfa/enable (313 A)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+
+		vi.mocked(AuthenticationService).mockImplementation(function () {
+			return { verifyPassword } as any;
+		});
+	});
+
+	test('spends the login budget first', () => {
+		expect(router.stack.find((l: any) => {
+			return l.route?.path === '/me/tfa/enable/' && l.route.methods.post;
+		})!.route!.stack[0]!.handle).toBe(checkAuthRateLimit);
+	});
+
+	test('enables nothing without a password nor a fresh proof', async () => {
+		vi.mocked(refuseStaleReauthentication)
+			.mockRejectedValueOnce(new ReauthenticationRequiredError());
+
+		const next = vi.fn();
+
+		// as any: request and response stubs carry only what the handler reads
+		await router.stack.find((l: any) => {
+			return l.route?.path === '/me/tfa/enable/' && l.route.methods.post;
+		})!.route!.stack.at(-2)!.handle(
+			{
+				accountability: { user: 'u-1', session: 'session-1' },
+				body: { secret: 'S3CR3T', otp: '123456' },
+				schema: {},
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([
+			[new ReauthenticationRequiredError()],
+		]);
+
+		expect(vi.mocked(refuseStaleReauthentication).mock.calls).toStrictEqual([
+			['database', { user: 'u-1', session: 'session-1' }, ['u-1']],
+		]);
+
+		expect(enableTFA).not.toHaveBeenCalled();
+	});
+
+	test('enables nothing on a wrong password', async () => {
+		verifyPassword.mockRejectedValueOnce(new InvalidCredentialsError());
+
+		const next = vi.fn();
+
+		// as any: request and response stubs carry only what the handler reads
+		await router.stack.find((l: any) => {
+			return l.route?.path === '/me/tfa/enable/' && l.route.methods.post;
+		})!.route!.stack.at(-2)!.handle(
+			{
+				accountability: { user: 'u-1', session: 'session-1' },
+				body: { secret: 'S3CR3T', otp: '123456', password: 'guess' },
+				schema: {},
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidCredentialsError()]]);
+		expect(verifyPassword.mock.calls).toStrictEqual([['u-1', 'guess']]);
+		expect(enableTFA).not.toHaveBeenCalled();
+	});
+
+	test('enables the second factor on the password', async () => {
+		const next = vi.fn();
+
+		// as any: request and response stubs carry only what the handler reads
+		await router.stack.find((l: any) => {
+			return l.route?.path === '/me/tfa/enable/' && l.route.methods.post;
+		})!.route!.stack.at(-2)!.handle(
+			{
+				accountability: { user: 'u-1', session: 'session-1' },
+				body: { secret: 'S3CR3T', otp: '123456', password: '0ld-pass' },
+				schema: {},
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(verifyPassword.mock.calls).toStrictEqual([['u-1', '0ld-pass']]);
+		expect(refuseStaleReauthentication).not.toHaveBeenCalled();
+
+		expect(enableTFA.mock.calls).toStrictEqual([
+			['u-1', '123456', 'S3CR3T'],
+		]);
+
+		expect(next.mock.calls).toStrictEqual([[]]);
 	});
 });
 

@@ -1,4 +1,8 @@
-import { HitRateLimitError, InvalidCredentialsError } from '@directus/errors';
+import {
+	HitRateLimitError,
+	InvalidCredentialsError,
+	ReauthenticationRequiredError,
+} from '@directus/errors';
 import { SchemaComposer } from 'graphql-compose';
 import { beforeEach, expect, test, vi } from 'vitest';
 
@@ -41,13 +45,18 @@ vi.mock('../../../utils/get-secret.js', () => {
 });
 
 const verifyOTP = vi.fn();
+const enableTFA = vi.fn();
 
 vi.mock('../../tfa.js', () => {
 	return {
 		TFAService: vi.fn(function () {
-			return { verifyOTP };
+			return { verifyOTP, enableTFA };
 		}),
 	};
+});
+
+vi.mock('../../../database/index.js', () => {
+	return { default: vi.fn(() => 'database') };
 });
 
 const verifyAddress = vi.fn();
@@ -497,6 +506,87 @@ test('users_me_tfa_generate spends no budget without a request', async () => {
 
 	expect(resolvedPayload).toBe(null);
 	expect(spendAuthBudget.mock.calls).toStrictEqual([]);
+});
+
+test('users_me_tfa_enable checks no password past the budget (313 A)', async () => {
+	spendAuthBudget.mockRejectedValueOnce(new HitRateLimitError({
+		limit: 1,
+		reset: new Date(0),
+	}));
+
+	const schemaComposer = new SchemaComposer();
+
+	// as any: the stubs carry only what the resolvers read
+	globalResolvers({
+		accountability: { user: 'u-1' },
+		schema: {},
+	} as any, schemaComposer as any);
+
+	// as any: the resolve info is not read
+	await expect(schemaComposer.Mutation.getFieldConfig(
+		'users_me_tfa_enable',
+	).resolve!(
+		undefined,
+		{ secret: 'S3CR3T', otp: '123456', password: 'guess-1' },
+		{ req: { ip: '10.0.0.7' } },
+		{} as any,
+	)).rejects.toStrictEqual(new HitRateLimitError({
+		limit: 1,
+		reset: new Date(0),
+	}));
+
+	expect(spendAuthBudget.mock.calls).toStrictEqual([
+		[{ ip: '10.0.0.7' }, undefined],
+	]);
+
+	expect(verifyPassword).not.toHaveBeenCalled();
+	expect(enableTFA).not.toHaveBeenCalled();
+});
+
+test('users_me_tfa_enable needs a password or a fresh proof (313 A)', async () => {
+	const schemaComposer = new SchemaComposer();
+
+	// as any: the stubs carry only what the resolvers read
+	globalResolvers({
+		accountability: { user: 'u-1' },
+		schema: {},
+	} as any, schemaComposer as any);
+
+	// as any: the resolve info is not read
+	await expect(schemaComposer.Mutation.getFieldConfig(
+		'users_me_tfa_enable',
+	).resolve!(
+		undefined,
+		{ secret: 'S3CR3T', otp: '123456' },
+		{},
+		{} as any,
+	)).rejects.toStrictEqual(new ReauthenticationRequiredError());
+
+	expect(enableTFA).not.toHaveBeenCalled();
+});
+
+test('users_me_tfa_enable takes the password (313 A)', async () => {
+	const schemaComposer = new SchemaComposer();
+
+	// as any: the stubs carry only what the resolvers read
+	globalResolvers({
+		accountability: { user: 'u-1' },
+		schema: {},
+	} as any, schemaComposer as any);
+
+	// as any: the resolve info is not read
+	const resolvedPayload = await schemaComposer.Mutation.getFieldConfig(
+		'users_me_tfa_enable',
+	).resolve!(
+		undefined,
+		{ secret: 'S3CR3T', otp: '123456', password: '0ld-pass' },
+		{},
+		{} as any,
+	);
+
+	expect(resolvedPayload).toBe(true);
+	expect(verifyPassword.mock.calls).toStrictEqual([['u-1', '0ld-pass']]);
+	expect(enableTFA.mock.calls).toStrictEqual([['u-1', '123456', 'S3CR3T']]);
 });
 
 test('users_me_tfa_disable checks no OTP past the login budget (6 A)', async () => {

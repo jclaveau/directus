@@ -1,0 +1,28 @@
+import type { Accountability, SchemaOverview } from '@directus/types';
+import getDatabase from '../../database/index.js';
+import { AuthenticationService } from '../../services/authentication.js';
+import { refuseStaleReauthentication } from './reauthentication.js';
+
+/**
+ * 157 A, 313 A: a write of the account's TFA takes its password; without one,
+ * the session must hold a fresh proof, which an account without a password can
+ * give through its provider.
+ *
+ * @throws InvalidCredentialsError on a wrong password
+ * @throws ReauthenticationRequiredError without a password nor a fresh proof
+ */
+export async function proveAccountUser(
+	accountability: Accountability,
+	userId: string,
+	schema: SchemaOverview,
+	password: string | undefined,
+): Promise<void> {
+	if (password) {
+		await new AuthenticationService({ accountability, schema })
+			.verifyPassword(userId, password);
+
+		return;
+	}
+
+	await refuseStaleReauthentication(getDatabase(), accountability, [userId]);
+}

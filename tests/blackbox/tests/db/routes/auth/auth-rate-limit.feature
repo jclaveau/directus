@@ -329,6 +329,70 @@ Feature: An IP past its login or registration budget is refused
       |                             |         code: REQUESTS_EXCEEDED   |
       |                             |         limit: 1                  |
 
+  Scenario: a password of tfa/enable past the auth budget is refused (313 A)
+    Given the rows of directus_users:
+      | id              | token               | password              |
+      | <session-owner> | session-owner-<run> | <first-password-hash> |
+    When an instance starts with these variables:
+      | variable                         | value |
+      | RATE_LIMITER_AUTH_ENABLED        | true  |
+      | RATE_LIMITER_AUTH_POINTS         | 1     |
+      | RATE_LIMITER_AUTH_BLOCK_DURATION | 45    |
+    Then these requests get these responses:
+      | request                    | response                          |
+      | as: session-owner-<run>    | code: 401                         |+
+      | method: POST               | body:                             |
+      | path: /users/me/tfa/enable |   errors:                         |
+      | payload:                   |     - message: >-                 |
+      |   secret: JBSWY3DPEHPK3PXP |         Invalid user credentials. |
+      |   otp: '000000'            |                                   |
+      |   password: guess-1        |                                   |
+      | as: session-owner-<run>    | code: 429                         |+
+      | method: POST               | headers:                          |
+      | path: /users/me/tfa/enable |   retry-after: '45'               |
+      | payload:                   | body:                             |
+      |   secret: JBSWY3DPEHPK3PXP |   errors:                         |
+      |   otp: '000000'            |     - message: >-                 |
+      |   password: guess-2        |         Too many requests,        |
+      |                            |         retry after 45s.          |
+      |                            |       extensions:                 |
+      |                            |         code: REQUESTS_EXCEEDED   |
+      |                            |         limit: 1                  |
+
+  Scenario: a GraphQL users_me_tfa_enable past the auth budget is refused (313 A)
+    Given the rows of directus_users:
+      | id              | token               | password              |
+      | <session-owner> | session-owner-<run> | <first-password-hash> |
+    When an instance starts with these variables:
+      | variable                         | value |
+      | RATE_LIMITER_AUTH_ENABLED        | true  |
+      | RATE_LIMITER_AUTH_POINTS         | 1     |
+      | RATE_LIMITER_AUTH_BLOCK_DURATION | 45    |
+    Then these requests get these responses:
+      | request                   | response                          |
+      | as: session-owner-<run>   | code: 200                         |+
+      | method: POST              | body:                             |
+      | path: /graphql/system     |   errors:                         |
+      | payload:                  |     - message: >-                 |
+      |   query: >-               |         Invalid user credentials. |
+      |     mutation {            |       extensions:                 |
+      |       users_me_tfa_enable |         code: INVALID_CREDENTIALS |
+      |       (secret: "x",       |                                   |
+      |       otp: "000000",      |                                   |
+      |       password: "guess-1" |                                   |
+      |       ) }                 |                                   |
+      | as: session-owner-<run>   | code: 200                         |+
+      | method: POST              | headers:                          |
+      | path: /graphql/system     |   retry-after: '45'               |
+      | payload:                  | body:                             |
+      |   query: >-               |   errors:                         |
+      |     mutation {            |     - message: >-                 |
+      |       users_me_tfa_enable |         Too many requests,        |
+      |       (secret: "x",       |         retry after 45s.          |
+      |       otp: "000000",      |       extensions:                 |
+      |       password: "guess-2" |         code: REQUESTS_EXCEEDED   |
+      |       ) }                 |         limit: 1                  |
+
   Scenario: a GraphQL users_me_tfa_disable past the auth budget is refused
     # CodeQL 23: the twin of POST /users/me/tfa/disable, a stolen session
     # guessing the OTP

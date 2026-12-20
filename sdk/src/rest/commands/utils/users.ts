@@ -163,19 +163,26 @@ export const generateTwoFactorSecret = <Schema>(
  *
  * @param secret The TFA secret from tfa/generate.
  * @param otp OTP generated with the secret, to recheck if the user has a correct TFA setup
+ * @param password The user's password; without it, the session must have
+ * proved its user recently (`reauthenticate`).
  *
  * @returns Nothing
  */
-export const enableTwoFactor =
-	<Schema>(secret: string, otp: string): RestCommand<void, Schema> =>
-	() => ({
-		path: `/users/me/tfa/enable`,
-		method: 'POST',
-		body: JSON.stringify({
-			secret,
-			otp,
-		}),
-	});
+export const enableTwoFactor = <Schema>(
+	secret: string,
+	otp: string,
+	password?: string,
+): RestCommand<void, Schema> => {
+	return () => {
+		return {
+			path: `/users/me/tfa/enable`,
+			method: 'POST',
+			body: JSON.stringify(password === undefined
+				? { secret, otp }
+				: { secret, otp, password }),
+		};
+	};
+};
 
 /**
  * Disables two-factor authentication by removing the OTP secret from the user.

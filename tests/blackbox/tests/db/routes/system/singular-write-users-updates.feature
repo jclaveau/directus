@@ -106,6 +106,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | payload:                             |                              |
       |   secret: JBSWY3DPEHPK3PXP           |                              |
       |   otp: !totp JBSWY3DPEHPK3PXP        |                              |
+      |   password: user-password            |                              |
       | method: GET                          | code: 200                    |+
       | path: /users/<self-user>             | body:                        |
       | query:                               |   data:                      |
@@ -137,7 +138,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | 2       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
       | 2       | directus_user_emails     | 2      | 0      | 0      | 0      | 0    |
       | 2       | directus_user_identities | 2      | 0      | 0      | 0      | 0    |
-      | 2       | directus_users           | 3      | 0      | 1      | 0      | 0    |
+      | 2       | directus_users           | 4      | 0      | 1      | 0      | 0    |
       | 4       | directus_access          | 1      | 0      | 0      | 0      | 0    |
       | 4       | directus_activity        | 0      | 1      | 0      | 0      | 0    |
       | 4       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
@@ -795,6 +796,52 @@ Feature: Users are updated by query, by themselves and in their sessions
       | payload:                     |     - message: >-                 |
       |   password: any-password     |         Invalid user credentials. |
 
+  Scenario: enabling TFA takes the password or a fresh proof (313 A)
+    Given the rows of directus_users:
+      | id    | token       | password                                      |
+      | <ada> | <ada-token> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+    And the rows of directus_user_emails:
+      | id        | user  | address               | contact |
+      | <address> | <ada> | ada-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id      | user  | kind      | value     | email     |
+      | <proof> | <ada> | mail-link | <address> | <address> |
+    Then these requests get these responses:
+      | request                       | response                               |
+      | as: <ada-token>               | code: 403                              |+
+      | method: POST                  | body:                                  |
+      | path: /users/me/tfa/enable    |   errors:                              |
+      | payload:                      |     - message: >-                      |
+      |   secret: JBSWY3DPEHPK3PXP    |         Confirm it is you again first. |
+      |   otp: !totp JBSWY3DPEHPK3PXP |                                        |
+      | as: <ada-token>               | code: 200                              |+
+      | method: POST                  | body:                                  |
+      | path: /graphql/system         |   errors:                              |
+      | payload:                      |     - message: >-                      |
+      |   query: >-                   |         Confirm it is you again first. |
+      |     mutation {                |                                        |
+      |     users_me_tfa_enable(      |                                        |
+      |     secret: "x",              |                                        |
+      |     otp: "000000") }          |                                        |
+      | as: <ada-token>               | code: 401                              |+
+      | method: POST                  | body:                                  |
+      | path: /users/me/tfa/enable    |   errors:                              |
+      | payload:                      |     - message: >-                      |
+      |   secret: JBSWY3DPEHPK3PXP    |         Invalid user credentials.      |
+      |   otp: !totp JBSWY3DPEHPK3PXP |                                        |
+      |   password: wrong-password    |                                        |
+      | method: GET                   | code: 200                              |+
+      | path: /users/<ada>            | body:                                  |
+      | query:                        |   data:                                |
+      |   fields: tfa_secret          |     tfa_secret: null                   |
+      | as: <ada-token>               | code: 204                              |+
+      | method: POST                  |                                        |
+      | path: /users/me/tfa/enable    |                                        |
+      | payload:                      |                                        |
+      |   secret: JBSWY3DPEHPK3PXP    |                                        |
+      |   otp: !totp JBSWY3DPEHPK3PXP |                                        |
+      |   password: first-password    |                                        |
+
   Scenario: TFA waits until the contact address is verified (329 A)
     # Another verified address of the account is not enough
     Given the rows of directus_users:
@@ -822,7 +869,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | payload:                      |     - message: >-                    |
       |   secret: JBSWY3DPEHPK3PXP    |         Invalid payload. Verify your |
       |   otp: !totp JBSWY3DPEHPK3PXP |         contact address before       |
-      |                               |         enabling TFA.                |
+      |   password: first-password    |         enabling TFA.                |
       | as: <squat-token>             | code: 200                            |+
       | method: POST                  | body:                                |
       | path: /graphql/system         |   errors:                            |
@@ -841,7 +888,9 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     mutation {                |         contact address before       |
       |     users_me_tfa_enable(      |         enabling TFA.                |
       |     secret: "x",              |                                      |
-      |     otp: "000000") }          |                                      |
+      |     otp: "000000",            |                                      |
+      |     password:                 |                                      |
+      |     "first-password") }       |                                      |
       | method: GET                   | code: 200                            |+
       | path: /users/<squat>          | body:                                |
       | query:                        |   data:                              |

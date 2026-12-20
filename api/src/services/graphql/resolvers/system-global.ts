@@ -35,10 +35,7 @@ import isDirectusJWT from '../../../utils/is-directus-jwt.js';
 import { verifyAccessJWT } from '../../../utils/jwt.js';
 import { AddressProofsService } from '../../address-proofs.js';
 import { AuthenticationService } from '../../authentication.js';
-import {
-	refuseStaleReauthentication,
-} from '../../../auth/utils/reauthentication.js';
-import getDatabase from '../../../database/index.js';
+import { proveAccountUser } from '../../../auth/utils/prove-account-user.js';
 import { RevisionsService } from '../../revisions.js';
 import { TFAService } from '../../tfa.js';
 import { UsersService } from '../../users.js';
@@ -347,20 +344,12 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 					schema: gql.schema,
 				});
 
-				// 157 A: the password still passes, a fresh proof passes an SSO account
-				if (args['password']) {
-					await new AuthenticationService({
-						accountability: gql.accountability,
-						schema: gql.schema,
-					}).verifyPassword(gql.accountability.user, args['password']);
-				}
-				else {
-					await refuseStaleReauthentication(
-						getDatabase(),
-						gql.accountability,
-						[gql.accountability.user],
-					);
-				}
+				await proveAccountUser(
+					gql.accountability,
+					gql.accountability.user,
+					gql.schema,
+					args['password'],
+				);
 
 				const { url, secret } = await service.generateTFA(gql.accountability.user);
 				return { secret, otpauth_url: url };
@@ -371,14 +360,27 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 			args: {
 				otp: new GraphQLNonNull(GraphQLString),
 				secret: new GraphQLNonNull(GraphQLString),
+				password: { type: GraphQLString },
 			},
-			resolve: async (_, args) => {
+			resolve: async (_, args, { req, res }) => {
+				// 313 A: the login budget, as REST's POST /users/me/tfa/enable
+				if (req) {
+					await spendAuthBudget(req, res);
+				}
+
 				if (!gql.accountability?.user) return null;
 
 				const service = new TFAService({
 					accountability: gql.accountability,
 					schema: gql.schema,
 				});
+
+				await proveAccountUser(
+					gql.accountability,
+					gql.accountability.user,
+					gql.schema,
+					args['password'],
+				);
 
 				await service.enableTFA(gql.accountability.user, args['otp'], args['secret']);
 				return true;
