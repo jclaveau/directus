@@ -798,7 +798,7 @@ test('an openid login on a revoked token prompts again', async () => {
 		purpose: 'login',
 		provider: 'sso',
 		verifier: 'verifier',
-		redirect: 'http://localhost:8055/admin',
+		redirect: 'http://localhost:8055/admin?tab=1&sort=-id',
 		prompt: false,
 	});
 
@@ -823,7 +823,8 @@ test('an openid login on a revoked token prompts again', async () => {
 		);
 
 	expect(res.redirect).toHaveBeenCalledWith(
-		'./?redirect=http://localhost:8055/admin&prompt=true',
+		'./?redirect=http%3A%2F%2Flocalhost%3A8055%2Fadmin%3Ftab%3D1%26sort%3D-id'
+			+ '&prompt=true',
 	);
 });
 

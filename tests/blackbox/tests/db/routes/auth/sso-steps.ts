@@ -42,6 +42,7 @@ type LoginCell = {
 	remember_proof?: string;
 	redirect?: string;
 	prompt?: boolean;
+	start_query?: string;
 	logged_in_ago?: number;
 	callback_method?: 'GET' | 'POST';
 	headers?: Record<string, string>;
@@ -76,6 +77,7 @@ const LOGIN_CELL_KEYS = [
 	'remember_proof',
 	'redirect',
 	'prompt',
+	'start_query',
 	'logged_in_ago',
 	'callback_method',
 	'headers',
@@ -156,9 +158,10 @@ const REGISTRATION_FIELDS = [
  * as the admin sent once the provider answered, `flow_cookie` the value the
  * callback sends as the flow cookie in place of the signed one (`''` sends
  * none); `remember_flow_cookie: name` keeps the signed one. `prompt` is the
- * start's `?prompt=`, `headers` the callback's, `callback_method: POST` a
- * provider answering by form_post, and `logged_in_ago` the seconds since the
- * person logged in to the provider. A flow's response may state
+ * start's `?prompt=`, `start_query` its whole query as it is sent, `headers`
+ * the callback's, `callback_method: POST` a provider answering by form_post,
+ * and `logged_in_ago` the seconds since the person logged in to the provider.
+ * A flow's response may state
  * `authorize_query`, the query Directus sent the browser to the provider with,
  * `restart_query`, the one its callback sent it back there with, and `cookies`,
  * the names of those it gives a value. A redirect carrying a proof keeps it
@@ -411,6 +414,10 @@ async function logIn(
 
 		if (loginCell.prompt !== undefined) {
 			pendingStart.query({ prompt: String(loginCell.prompt) });
+		}
+
+		if (loginCell.start_query !== undefined) {
+			pendingStart.query(loginCell.start_query);
 		}
 
 		if (loginCell.session !== undefined) {

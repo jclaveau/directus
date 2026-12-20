@@ -462,8 +462,8 @@ Feature: An SSO register creates the user, a later login updates it
       | request                        | response                                   |
       | login: mockoauth               | code: 302                                  |+
       | code: never-issued             | headers:                                   |
-      | redirect: /admin/content       |   location: >-                             |
-      | profile:                       |     ./?redirect=/admin/content&prompt=true |
+      | redirect: /admin               |   location: >-                             |
+      | profile:                       |     ./?redirect=%2Fadmin&prompt=true       |
       |   sub: eve-restart-oauth       |                                            |
       | login: mockoauth               | code: 302                                  |+
       | code: never-issued             | headers:                                   |
@@ -476,6 +476,41 @@ Feature: An SSO register creates the user, a later login updates it
       | prompt: true                   |   errors:                                  |
       | profile:                       |     - message: Invalid token.              |
       |   sub: eve-restart-oauth       |                                            |
+
+  Scenario: a refused code restarts the login towards the query of its page too
+    Then these requests get these responses:
+      | request                 | response                                           |
+      | login: mockoauth        | code: 302                                          |+
+      | code: never-issued      | headers:                                           |
+      | redirect: /app?a=1&b=2  |   location: >-                                     |
+      | profile:                |     ./?redirect=%2Fapp%3Fa%3D1%26b%3D2&prompt=true |
+      |   sub: kit-query-oauth  |                                                    |
+      | login: mockopenid       | code: 302                                          |+
+      | code: never-issued      | headers:                                           |
+      | redirect: /app?a=1&b=2  |   location: >-                                     |
+      | profile:                |     ./?redirect=%2Fapp%3Fa%3D1%26b%3D2&prompt=true |
+      |   sub: kit-query-openid |                                                    |
+
+  Scenario: a restarted login lands on its page, query included
+    # `start_query` is the one of the restart's Location, sent as it is
+    Then these requests get these responses:
+      | request                                       | response                      |
+      | register: mockoauth                           | code: 200                     |+
+      | profile:                                      |                               |
+      |   sub: kit-query-oauth                        |                               |
+      | login: mockoauth                              | code: 302                     |+
+      | start_query: >-                               | headers:                      |
+      |   redirect=%2Fapp%3Fa%3D1%26b%3D2&prompt=true |   location: /app?a=1&b=2      |
+      | profile:                                      |                               |
+      |   sub: kit-query-oauth                        |                               |
+      | login: mockoauth                              | code: 400                     |+
+      | start_query: >-                               | body:                         |
+      |   redirect=%2F%2Fevil.test%3Fa%3D1%26b%3D2    |   errors:                     |
+      | profile: {}                                   |     - message: >-             |
+      |                                               |         Invalid payload. URL  |
+      |                                               |         "//evil.test?a=1&b=2" |
+      |                                               |         can't be used to      |
+      |                                               |         redirect after login. |
 
   Scenario: a register of an identity an account holds opens no other one
     Then these requests get these responses:

@@ -333,7 +333,7 @@ export function createSsoAuthRouter(
 					}
 
 					const redirectQuery = redirect
-						? `redirect=${redirect}&`
+						? `redirect=${encodeURIComponent(redirect)}&`
 						: '';
 
 					return res.redirect(`./?${redirectQuery}prompt=true`);
