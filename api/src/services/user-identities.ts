@@ -40,6 +40,7 @@ import { readChangedValues, readRelationKey } from '../utils/nested-row-changes.
 import {
 	transactionEmittingActions,
 } from '../utils/transaction-emitting-actions.js';
+import { validateUserKeys } from '../utils/validate-keys.js';
 import { ItemsService } from './items.js';
 
 /**
@@ -166,6 +167,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		else {
 			try {
 				refuseMaskedSecrets(data, ['auth_data']);
+				validateUserKeys(this.schema, data);
 
 				// 189 A: `/items` adds an own identity as `/users/me` would
 				await refuseStaleReauthentication(

@@ -1385,3 +1385,43 @@ Feature: A mailed link proves its address by a mail-link identity
       |     [{ "id": "home",                     |         of directus_user_emails must |
       |     "address": "home-<run>@example.com", |         be a uuid instead of "home". |
       |     "contact": true }]                   |                                      |
+
+  Scenario: an import whose row names its user by no uuid is refused
+    Then these requests get these responses:
+      | request                                      | response                    |
+      | method: POST                                 | code: 400                   |+
+      | path: /utils/import/directus_user_emails     | body:                       |
+      | file:                                        |   errors:                   |
+      |   name: emails.json                          |     - message: >-           |
+      |   content: >-                                |         Invalid payload.    |
+      |     [{ "user": "home",                       |         Primary key of      |
+      |     "address": "away-<run>@example.com",     |         directus_users must |
+      |     "contact": true }]                       |         be a uuid instead   |
+      |                                              |         of "home".          |
+      | method: POST                                 | code: 400                   |+
+      | path: /utils/import/directus_user_emails     | body:                       |
+      | file:                                        |   errors:                   |
+      |   name: emails.json                          |     - message: >-           |
+      |   content: >-                                |         Invalid payload.    |
+      |     [{ "user": { "id": "home" },             |         Primary key of      |
+      |     "address": "away-<run>@example.com" }]   |         directus_users must |
+      |                                              |         be a uuid instead   |
+      |                                              |         of "home".          |
+      | method: POST                                 | code: 400                   |+
+      | path: /utils/import/directus_user_emails     | body:                       |
+      | file:                                        |   errors:                   |
+      |   name: emails.json                          |     - message: >-           |
+      |   content: >-                                |         Invalid payload.    |
+      |     [{ "user": 7,                            |         Primary key of      |
+      |     "address": "away-<run>@example.com" }]   |         directus_users must |
+      |                                              |         be a uuid instead   |
+      |                                              |         of 7.               |
+      | method: POST                                 | code: 400                   |+
+      | path: /utils/import/directus_user_identities | body:                       |
+      | file:                                        |   errors:                   |
+      |   name: identities.json                      |     - message: >-           |
+      |   content: >-                                |         Invalid payload.    |
+      |     [{ "user": "home",                       |         Primary key of      |
+      |     "kind": "mockoauth",                     |         directus_users must |
+      |     "value": "away-<run>" }]                 |         be a uuid instead   |
+      |                                              |         of "home".          |

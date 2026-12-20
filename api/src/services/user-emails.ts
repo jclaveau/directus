@@ -46,6 +46,7 @@ import {
 import {
 	transactionEmittingActions,
 } from '../utils/transaction-emitting-actions.js';
+import { validateUserKeys } from '../utils/validate-keys.js';
 import { type AuthEventRequester, recordAuthEvents } from './auth-events.js';
 import { ItemsService } from './items.js';
 import { systemIdentitiesService } from './user-identities.js';
@@ -354,6 +355,8 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 				&& this.accountability.admin !== true) {
 				throw new InvalidPayloadError({ reason: EMAIL_WRITE_FLOWS_REASON });
 			}
+
+			validateUserKeys(this.schema, data);
 
 			// 189 A: `/items` adds an own address as `/users/me` would
 			await refuseStaleReauthentication(
