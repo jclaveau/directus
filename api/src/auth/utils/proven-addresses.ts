@@ -187,9 +187,22 @@ export async function releaseAddress(
 		}
 	}
 
+	await notifyAccount(trxContext, addressRow.user, (notificationLanguage) => {
+		return describeReleasedAddress(notificationLanguage, addressRow.address);
+	});
+}
+
+/** Notifies the account `userId` in its own language */
+async function notifyAccount(
+	trxContext: AddressContext,
+	userId: string,
+	describeNotification: (
+		notificationLanguage: MailLanguage,
+	) => { subject: string; message: string },
+): Promise<void> {
 	const notificationLanguage = await readNotificationLanguage(
 		trxContext.knex,
-		addressRow.user,
+		userId,
 	);
 
 	await new NotificationsService({
@@ -197,9 +210,9 @@ export async function releaseAddress(
 		schema: trxContext.schema,
 		accountability: null,
 	}).createOne({
-		recipient: addressRow.user,
-		...describeReleasedAddress(notificationLanguage, addressRow.address),
-	}, { bypassEmitAction });
+		recipient: userId,
+		...describeNotification(notificationLanguage),
+	}, { bypassEmitAction: trxContext.bypassEmitAction });
 }
 
 function describeReleasedAddress(
@@ -284,25 +297,15 @@ export async function flagProvedAddressContact(
 			.updateOne(nextRow.id, { contact: true }, { bypassEmitAction });
 	}
 
-	const notificationLanguage = await readNotificationLanguage(
-		trxContext.knex,
-		leftAddressRow.user,
-	);
-
-	await new NotificationsService({
-		knex: trxContext.knex,
-		schema: trxContext.schema,
-		accountability: null,
-	}).createOne({
-		recipient: leftAddressRow.user,
-		...describeUnprovenContact(
+	await notifyAccount(trxContext, leftAddressRow.user, (notificationLanguage) => {
+		return describeUnprovenContact(
 			notificationLanguage,
 			removedProof.kind,
 			removedProof.isRemovedByOwner,
 			leftAddressRow.address,
 			nextRow?.address,
-		),
-	}, { bypassEmitAction });
+		);
+	});
 }
 
 function describeUnprovenContact(

@@ -72,13 +72,7 @@ export async function readNotificationLanguage(
 	knex: Knex,
 	userId: string,
 ): Promise<MailLanguage> {
-	const userRow: { language: string | null } | undefined = await knex
-		.select('language')
-		.from('directus_users')
-		.where('id', userId)
-		.first();
-
-	return pickNotificationLanguage(userRow?.language);
+	return pickNotificationLanguage(await readSavedLanguage(knex, userId));
 }
 
 /** pickSavedMailLanguage of the account `userId` */
@@ -86,13 +80,20 @@ export async function readSavedMailLanguage(
 	knex: Knex,
 	userId: string,
 ): Promise<MailLanguage> {
+	return pickSavedMailLanguage(await readSavedLanguage(knex, userId));
+}
+
+async function readSavedLanguage(
+	knex: Knex,
+	userId: string,
+): Promise<string | null | undefined> {
 	const userRow: { language: string | null } | undefined = await knex
 		.select('language')
 		.from('directus_users')
 		.where('id', userId)
 		.first();
 
-	return pickSavedMailLanguage(userRow?.language);
+	return userRow?.language;
 }
 
 /**
