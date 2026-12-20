@@ -97,7 +97,7 @@ export function createSsoAuthRouter(
 		}
 		catch {
 			return res.redirect(
-				toUserPageUrl('USER_LOGIN_URL', ['admin', 'login'])
+				toUserPageUrl('USER_LOGIN_URL')
 					.setQuery('reason', ErrorCode.ServiceUnavailable)
 					.toString(),
 			);
@@ -219,7 +219,7 @@ export function createSsoAuthRouter(
 				);
 
 				return res.redirect(
-					toUserPageUrl('USER_LOGIN_URL', ['admin', 'login'])
+					toUserPageUrl('USER_LOGIN_URL')
 						.setQuery('reason', ErrorCode.InvalidCredentials)
 						.toString(),
 				);

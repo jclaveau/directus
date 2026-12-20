@@ -14,7 +14,7 @@ test('a page var that is set is the page url', () => {
 		USER_RESET_PASSWORD_URL: 'https://front.example.com/reset-password',
 	});
 
-	expect(toUserPageUrl('USER_RESET_PASSWORD_URL', ['admin', 'reset-password'])
+	expect(toUserPageUrl('USER_RESET_PASSWORD_URL')
 		.toString()).toBe('https://front.example.com/reset-password');
 });
 
@@ -24,8 +24,18 @@ test('a page var left unset is the admin page under the switch', () => {
 		USER_URLS_FALL_BACK_TO_ADMIN: true,
 	});
 
-	expect(toUserPageUrl('USER_RESET_PASSWORD_URL', ['admin', 'reset-password'])
+	expect(toUserPageUrl('USER_RESET_PASSWORD_URL')
 		.toString()).toBe('http://localhost:8055/admin/reset-password');
+});
+
+test('a user\'s page goes on with the user\'s id under the switch', () => {
+	vi.mocked(useEnv, { partial: true }).mockReturnValue({
+		PUBLIC_URL: 'http://localhost:8055',
+		USER_URLS_FALL_BACK_TO_ADMIN: true,
+	});
+
+	expect(toUserPageUrl('USER_ACCOUNT_URL', 'ada').toString())
+		.toBe('http://localhost:8055/admin/users/ada');
 });
 
 test('a page var left unset without the switch is refused', () => {
@@ -34,7 +44,7 @@ test('a page var left unset without the switch is refused', () => {
 		USER_URLS_FALL_BACK_TO_ADMIN: false,
 	});
 
-	expect(() => toUserPageUrl('USER_LOGIN_URL', ['admin', 'login']))
+	expect(() => toUserPageUrl('USER_LOGIN_URL'))
 		.toThrow(new Error(
 			'USER_LOGIN_URL is required, or USER_URLS_FALL_BACK_TO_ADMIN: true',
 		));

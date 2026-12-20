@@ -439,7 +439,7 @@ export class UsersService extends ItemsService {
 
 		return (url
 			? new Url(url)
-			: toUserPageUrl('USER_ACCEPT_INVITE_URL', ['admin', 'accept-invite']))
+			: toUserPageUrl('USER_ACCEPT_INVITE_URL'))
 			.setQuery('token', token)
 			.toString();
 	}
@@ -1104,7 +1104,7 @@ export class UsersService extends ItemsService {
 			const verificationUrl = (
 				input.verification_url
 					? new Url(input.verification_url)
-					: toUserPageUrl('USER_VERIFY_EMAIL_URL', ['admin', 'verify-email'])
+					: toUserPageUrl('USER_VERIFY_EMAIL_URL')
 			)
 				.setQuery('token', token)
 				.toString();
@@ -1164,8 +1164,8 @@ export class UsersService extends ItemsService {
 
 		// 320 A: an account left without a login sets a password
 		const mailedPageUrl = accountProviders.length > 0
-			? toUserPageUrl('USER_LOGIN_URL', ['admin', 'login'])
-			: toUserPageUrl('USER_RESET_PASSWORD_URL', ['admin', 'reset-password']);
+			? toUserPageUrl('USER_LOGIN_URL')
+			: toUserPageUrl('USER_RESET_PASSWORD_URL');
 
 		const mailLanguage = await readTemplateLanguage(
 			'user-registration-held',
@@ -1241,7 +1241,7 @@ export class UsersService extends ItemsService {
 		const toResetPageUrl = (pageQuery: Record<string, string>) => {
 			const resetPageUrl = url
 				? new Url(url)
-				: toUserPageUrl('USER_RESET_PASSWORD_URL', ['admin', 'reset-password']);
+				: toUserPageUrl('USER_RESET_PASSWORD_URL');
 
 			for (const [queryName, queryValue] of Object.entries(pageQuery)) {
 				resetPageUrl.setQuery(queryName, queryValue);

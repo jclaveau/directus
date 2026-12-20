@@ -472,8 +472,7 @@ export async function mailLinkedIdentity(
 				name: 'identity-linked',
 				language: mailLanguage,
 				data: {
-					url: toUserPageUrl('USER_ACCOUNT_URL', ['admin', 'users', userId])
-						.toString(),
+					url: toUserPageUrl('USER_ACCOUNT_URL', userId).toString(),
 					provider: providerLabel,
 					email: linkedIdentity.address,
 				},

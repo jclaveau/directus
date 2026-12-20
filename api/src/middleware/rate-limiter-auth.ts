@@ -76,7 +76,7 @@ if (env['RATE_LIMITER_AUTH_ENABLED'] === true) {
 		catch (spendError) {
 			if (spendError instanceof HitRateLimitError) { // bb-unit-only: a Redis outage limits nothing, it raises no error
 				return res.redirect(
-					toUserPageUrl('USER_LOGIN_URL', ['admin', 'login'])
+					toUserPageUrl('USER_LOGIN_URL')
 						.setQuery('reason', ErrorCode.RequestsExceeded)
 						.toString(),
 				);

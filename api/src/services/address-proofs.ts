@@ -136,7 +136,7 @@ export class AddressProofsService {
 		const token = signAddressVerification({ user: userId, address, flow: 'add' });
 
 		const mailedUrl = verificationUrl === null
-			? toUserPageUrl('USER_VERIFY_EMAIL_URL', ['admin', 'verify-email'])
+			? toUserPageUrl('USER_VERIFY_EMAIL_URL')
 			: new Url(verificationUrl);
 
 		const mailLanguage = await readTemplateLanguage(
