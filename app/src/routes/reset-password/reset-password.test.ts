@@ -49,7 +49,7 @@ async function mountPage(pagePath: string) {
 		createSpy: vi.fn,
 		initialState: {
 			serverStore: {
-				info: { contactAddress: null },
+				info: { supportAddress: null },
 				auth: { providers: [{ name: 'email', protocol: 'password' }] },
 			},
 		},

@@ -71,7 +71,7 @@ export class ServerService {
 
 		info['project'] = projectInfo;
 		// 9 A: a variable of its own, EMAIL_FROM is a no-reply sender
-		info['contactAddress'] = env['CONTACT_ADDRESS'] ?? null;
+		info['supportAddress'] = env['SUPPORT_ADDRESS'] ?? null;
 
 		if (this.accountability?.user) {
 			if (env['RATE_LIMITER_ENABLED']) {

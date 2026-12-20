@@ -27,8 +27,8 @@ const errorText = ref<string | null>(null);
 const needsPassword = computed(() => props.addressProof.identity === undefined);
 
 const contactLink = computed(() => {
-	return serverStore.info.contactAddress
-		? `mailto:${encodeURIComponent(serverStore.info.contactAddress)}`
+	return serverStore.info.supportAddress
+		? `mailto:${encodeURIComponent(serverStore.info.supportAddress)}`
 		: null;
 });
 

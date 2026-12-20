@@ -7,7 +7,7 @@ import { computed, reactive } from 'vue';
 
 export type Info = {
 	/** The address the instance's mails come from */
-	contactAddress?: string | null;
+	supportAddress?: string | null;
 	project: null | {
 		project_name: string | null;
 		project_descriptor: string | null;
@@ -81,7 +81,7 @@ export type Auth = {
 
 export const useServerStore = defineStore('serverStore', () => {
 	const info = reactive<Info>({
-		contactAddress: undefined,
+		supportAddress: undefined,
 		project: null,
 		extensions: undefined,
 		rateLimit: undefined,
@@ -112,7 +112,7 @@ export const useServerStore = defineStore('serverStore', () => {
 			api.get('/auth?sessionOnly'),
 		]);
 
-		info.contactAddress = serverInfoResponse.data.data?.contactAddress;
+		info.supportAddress = serverInfoResponse.data.data?.supportAddress;
 		info.project = serverInfoResponse.data.data?.project;
 		info.queryLimit = serverInfoResponse.data.data?.queryLimit;
 		info.extensions = serverInfoResponse.data.data?.extensions;

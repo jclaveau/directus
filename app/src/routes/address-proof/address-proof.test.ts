@@ -43,7 +43,7 @@ async function mountPage(pagePath: string, authenticated: boolean) {
 		createSpy: vi.fn,
 		initialState: {
 			serverStore: {
-				info: { contactAddress: 'hello@example.com' },
+				info: { supportAddress: 'hello@example.com' },
 				auth: {
 					providers: [
 						{ name: 'discord', protocol: 'oauth2' },

@@ -284,7 +284,7 @@ describe('ServerService serverInfo', () => {
 	afterEach(() => {
 		delete mockEnv['MARKETPLACE_ENABLED'];
 		delete mockEnv['EMAIL_FROM'];
-		delete mockEnv['CONTACT_ADDRESS'];
+		delete mockEnv['SUPPORT_ADDRESS'];
 	});
 
 	it.each([
@@ -312,18 +312,18 @@ describe('ServerService serverInfo', () => {
 		{
 			administratorAddress: 'hello@proton.me',
 			mailSender: 'no-reply@proton.me',
-			contactAddress: 'hello@proton.me',
+			supportAddress: 'hello@proton.me',
 		},
 		{
 			administratorAddress: undefined,
 			mailSender: 'no-reply@proton.me',
-			contactAddress: null,
+			supportAddress: null,
 		},
 	])(oneLine`
-		tells a visitor to write to $contactAddress under CONTACT_ADDRESS
+		tells a visitor to write to $supportAddress under SUPPORT_ADDRESS
 		$administratorAddress
-	`, async ({ administratorAddress, mailSender, contactAddress }) => {
-		mockEnv['CONTACT_ADDRESS'] = administratorAddress;
+	`, async ({ administratorAddress, mailSender, supportAddress }) => {
+		mockEnv['SUPPORT_ADDRESS'] = administratorAddress;
 		mockEnv['EMAIL_FROM'] = mailSender;
 		vi.resetModules();
 		const { ServerService } = await import('./server.js');
@@ -333,6 +333,6 @@ describe('ServerService serverInfo', () => {
 			schema: { collections: {}, relations: [] } as any,
 		}).serverInfo();
 
-		expect(info['contactAddress']).toBe(contactAddress);
+		expect(info['supportAddress']).toBe(supportAddress);
 	});
 });

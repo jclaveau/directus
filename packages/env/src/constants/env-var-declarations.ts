@@ -254,7 +254,7 @@ export const ENV_VAR_DECLARATIONS = {
 
 	EMAIL_VERIFICATION_TOKEN_TTL: { type: 'string', default: '7d' },
 	EMAIL_FROM: { type: 'string', default: 'no-reply@example.com' },
-	CONTACT_ADDRESS: { type: 'string' },
+	SUPPORT_ADDRESS: { type: 'string' },
 	EMAIL_VERIFY_SETUP: { type: 'boolean', default: true },
 	EMAIL_TRANSPORT: { type: 'string', default: 'sendmail' },
 	EMAIL_SENDMAIL_NEW_LINE: { type: 'string', default: 'unix' },
