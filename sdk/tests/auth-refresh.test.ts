@@ -215,7 +215,9 @@ describe('refresh', () => {
 			.toBe('expired-access');
 	});
 
-	it.each([500, 503])('keeps the stored session on a %i', async (status) => {
+	it.each([500, 503])('keeps the stored session on a %i', async (
+		responseStatus,
+	) => {
 		const storage = memoryStorage();
 
 		await storage.set({
@@ -237,7 +239,7 @@ describe('refresh', () => {
 						],
 					}),
 					{
-						status,
+						status: responseStatus,
 						headers: { 'Content-Type': 'application/json' },
 					},
 				),
@@ -252,7 +254,7 @@ describe('refresh', () => {
 				},
 			],
 			message: 'An unexpected error occurred.',
-			response: expect.objectContaining({ status }),
+			response: expect.objectContaining({ status: responseStatus }),
 		});
 
 		expect(await storage.get()).toStrictEqual({
@@ -263,7 +265,9 @@ describe('refresh', () => {
 		});
 	});
 
-	it.each([400, 403])('empties the stored session on a %i', async (status) => {
+	it.each([400, 403])('empties the stored session on a %i', async (
+		responseStatus,
+	) => {
 		const storage = memoryStorage();
 
 		await storage.set({
@@ -285,7 +289,7 @@ describe('refresh', () => {
 						],
 					}),
 					{
-						status,
+						status: responseStatus,
 						headers: { 'Content-Type': 'application/json' },
 					},
 				),
@@ -300,7 +304,7 @@ describe('refresh', () => {
 				},
 			],
 			message: 'Refused.',
-			response: expect.objectContaining({ status }),
+			response: expect.objectContaining({ status: responseStatus }),
 		});
 
 		expect(await storage.get()).toStrictEqual({

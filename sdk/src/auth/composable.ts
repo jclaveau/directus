@@ -29,22 +29,22 @@ const defaultConfigValues: AuthenticationConfig = {
  */
 const MAX_INT32 = 2 ** 31 - 1;
 
-const isSessionRefusedError = (error: unknown) => {
-	if (typeof error !== 'object' || error === null) {
+const isSessionRefusedError = (refreshError: unknown) => {
+	if (typeof refreshError !== 'object' || refreshError === null) {
 		return false;
 	}
 
-	if (!('response' in error)) {
+	if (!('response' in refreshError)) {
 		return false;
 	}
 
-	const { response } = error;
+	const { response: errorResponse } = refreshError;
 
-	if (!isFetchResponse(response)) {
+	if (!isFetchResponse(errorResponse)) {
 		return false;
 	}
 
-	return response.status >= 400 && response.status < 500;
+	return errorResponse.status >= 400 && errorResponse.status < 500;
 };
 
 /**
@@ -133,22 +133,22 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 				const requestUrl = getRequestUrl(client.url, '/auth/refresh');
 
 				try {
-					const data = await request<AuthenticationData>(
+					const refreshedAuthData = await request<AuthenticationData>(
 						requestUrl.toString(),
 						fetchOptions,
 						client.globals.fetch,
 					);
 
-					await setCredentials(data);
-					return data;
+					await setCredentials(refreshedAuthData);
+					return refreshedAuthData;
 				}
-				catch (error) {
+				catch (refreshError) {
 					// A network error or a 5xx says nothing about the session: keep it
-					if (isSessionRefusedError(error)) {
+					if (isSessionRefusedError(refreshError)) {
 						await resetStorage();
 					}
 
-					throw error;
+					throw refreshError;
 				}
 			};
 
