@@ -153,7 +153,8 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 						const storedAuthData = await storage.get();
 
 						// A concurrent refresh or login may have stored a newer session; in
-						// session mode no access_token is stored, expires_at tells them apart
+						// session mode no access_token is stored, expires_at tells them apart.
+						// Not atomic: a session stored between this get and the reset is lost
 						const isReadSessionStillStored =
 							storedAuthData?.access_token === authData?.access_token
 							&& storedAuthData?.expires_at === authData?.expires_at;
