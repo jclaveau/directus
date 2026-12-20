@@ -351,6 +351,14 @@ Feature: The password login is the email provider, listed like any other
       |   "ACCOUNT_ATTEMPTS_WINDOW" Environment Variable is "0",      |
       |   which is not a duration from 1s to 24d.                     |
 
+  Scenario: an instance whose support address is no address refuses to start (322 A)
+    When an instance starts with these variables:
+      | variable        | value             |
+      | SUPPORT_ADDRESS | hello example.com |
+    Then it exits with code 1, logging these errors:
+      | errors                                                       |
+      | - 'SUPPORT_ADDRESS is no email address: "hello example.com"' |
+
   Scenario: an instance with the image's bundles alone refuses the saml protocol
     Given no protocol bundle is installed besides the image's
     When an instance starts with these variables:

@@ -5,6 +5,7 @@ import {
 	useEnv,
 } from '@directus/env';
 import { parse as parseBytesConfiguration } from 'bytes';
+import Joi from 'joi';
 import { validateHeaderName } from 'node:http';
 import { listAuthProtocolNames } from '../auth/protocol-registry.js';
 import {
@@ -709,6 +710,22 @@ export function validateUserPageUrlsEnv(): void {
 				+ `${JSON.stringify(pageUrl)}, which is not an http(s) url.`,
 		];
 	}));
+}
+
+/**
+ * 322 A: refuse a `SUPPORT_ADDRESS` no mail reaches, at boot like
+ * {@link validateDurationEnv}: the contact link of a page would open a mail to
+ * it. Unset, no page links to one. An internal domain is taken.
+ */
+export function validateSupportAddressEnv(): void {
+	const supportAddress = useEnv()['SUPPORT_ADDRESS'];
+
+	const { error } = Joi.string().email({ tlds: false })
+		.validate(supportAddress);
+
+	exitOnRefusals(error
+		? [`SUPPORT_ADDRESS is no email address: ${JSON.stringify(supportAddress)}`]
+		: []);
 }
 
 /** `"a", "b"`: the names a refusal offers */

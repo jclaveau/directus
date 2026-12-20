@@ -79,6 +79,7 @@ import {
 	validateAutoMigrateEnv,
 	validateMarketplaceEnabledEnv,
 	validateOutOfScopeFeaturesEnv,
+	validateSupportAddressEnv,
 	validateUserPageUrlsEnv,
 } from './utils/validate-env.js';
 import { initSharedSettings } from './processes/lib/shared-settings.js';
@@ -158,6 +159,7 @@ export default async function createApp(): Promise<express.Application> {
 	validateOutOfScopeFeaturesEnv();
 	validateAuthProvidersEnv();
 	validateUserPageUrlsEnv();
+	validateSupportAddressEnv();
 	validateCorsOriginEnv();
 
 	await validateDatabaseConnection();

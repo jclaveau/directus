@@ -29,6 +29,7 @@ import {
 	validateMarketplaceEnabledEnv,
 	validateOutOfScopeFeaturesEnv,
 	validateUnreadEnv,
+	validateSupportAddressEnv,
 	validateUserPageUrlsEnv,
 } from './validate-env.js';
 
@@ -1226,6 +1227,41 @@ describe('validateOutOfScopeFeaturesEnv', () => {
 
 		expect(process.exit).toHaveBeenCalledTimes(1);
 		expect(process.exit).toHaveBeenCalledWith(1);
+	});
+});
+
+describe('validateSupportAddressEnv', () => {
+	test.each([
+		{
+			supportAddress: 'hello example.com',
+			message: 'SUPPORT_ADDRESS is no email address: "hello example.com"',
+		},
+		{
+			supportAddress: '',
+			message: 'SUPPORT_ADDRESS is no email address: ""',
+		},
+	])('refuses $supportAddress (322 A)', ({ supportAddress, message }) => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue({
+			SUPPORT_ADDRESS: supportAddress,
+		});
+
+		validateSupportAddressEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([[message]]);
+		expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+
+	test.each([
+		{},
+		{ SUPPORT_ADDRESS: 'hello@example.com' },
+		{ SUPPORT_ADDRESS: 'hello@mail.internal' },
+	])('takes %j (322 A)', (supportEnv) => {
+		vi.mocked(useEnv, { partial: true }).mockReturnValue(supportEnv);
+
+		validateSupportAddressEnv();
+
+		expect(vi.mocked(mockLogger.error).mock.calls).toEqual([]);
+		expect(process.exit).not.toHaveBeenCalled();
 	});
 });
 
