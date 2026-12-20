@@ -2739,7 +2739,7 @@ describe('Integration Tests', () => {
 						name: 'user-registration-held',
 						language: 'en',
 						data: {
-							url: 'https://front.example.com/account',
+							url: 'https://front.example.com/login',
 							providers: 'Google or a password',
 						},
 					},
@@ -2747,6 +2747,61 @@ describe('Integration Tests', () => {
 
 				expect(superCreateOneSpy).not.toHaveBeenCalled();
 				expect(vi.mocked(stall).mock.calls.length).toBe(1);
+			});
+
+			it.each([
+				{
+					language: null,
+					mailLanguage: 'en',
+					subject: 'You already have an account',
+				},
+				{
+					language: 'fr-FR',
+					mailLanguage: 'fr',
+					subject: 'Vous avez déjà un compte',
+				},
+			])('links a holder without a login to the reset page, $language', async (
+				{ language, mailLanguage, subject },
+			) => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta({
+						public_registration: true,
+						public_registration_verify_email: true,
+					}, { scopedCacheFingerprints: [] }))
+					.mockResolvedValueOnce(withMeta(
+						{ auth_login_attempts: null },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-ada',
+						status: 'active',
+						email: 'ada@example.com',
+						emailVerified: true,
+						language,
+					});
+
+				tracker.on.select('"directus_user_identities"').response([]);
+				tracker.on.select('select "password"').response({ password: null });
+
+				await service.registerUser({
+					email: 'ada@example.com',
+					password: 'new-password',
+				});
+
+				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+					to: 'ada@example.com',
+					subject,
+					template: {
+						name: 'user-registration-held',
+						language: mailLanguage,
+						data: {
+							url: 'https://front.example.com/reset-password',
+							providers: '',
+						},
+					},
+				}]]);
 			});
 
 			it('logs a failing mail to the holder (184.1 A)', async () => {
@@ -2861,7 +2916,7 @@ describe('Integration Tests', () => {
 						name: 'user-registration-held',
 						language: mailLanguage,
 						data: {
-							url: 'https://front.example.com/account',
+							url: 'https://front.example.com/login',
 							providers,
 						},
 					},
@@ -2944,7 +2999,7 @@ describe('Integration Tests', () => {
 						name: 'user-registration-held',
 						language: mailLanguage,
 						data: {
-							url: 'https://front.example.com/account',
+							url: 'https://front.example.com/login',
 							providers,
 						},
 					},

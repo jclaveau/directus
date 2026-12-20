@@ -1162,6 +1162,11 @@ export class UsersService extends ItemsService {
 			addressHolder.id,
 		);
 
+		// 320 A: an account left without a login sets a password
+		const mailedPageUrl = accountProviders.length > 0
+			? toUserPageUrl('USER_LOGIN_URL', ['admin', 'login'])
+			: toUserPageUrl('USER_RESET_PASSWORD_URL', ['admin', 'reset-password']);
+
 		const mailLanguage = await readTemplateLanguage(
 			'user-registration-held',
 			pickSavedMailLanguage(addressHolder.language),
@@ -1178,8 +1183,7 @@ export class UsersService extends ItemsService {
 					name: 'user-registration-held',
 					language: mailLanguage,
 					data: {
-						url: toUserPageUrl('USER_ACCOUNT_URL', ['admin', 'login'])
-							.toString(),
+						url: mailedPageUrl.toString(),
 						providers: describeProviders(accountProviders, mailLanguage),
 					},
 				},

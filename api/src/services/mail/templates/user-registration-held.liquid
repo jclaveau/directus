@@ -4,7 +4,8 @@
 
 <p style="padding-bottom: 30px">
   Someone signed up to <i>{{ projectName }}</i> with your address. You already
-  have an account here. Log in with {{ providers }}.
+  have an account here.
+  {% if providers != blank %}Log in with {{ providers }}.{% endif %}
 </p>
 
 <a
@@ -29,7 +30,13 @@
       >&nbsp;</i
     >
   <![endif]-->
-  <span style="mso-text-raise: 15pt">Log In</span>
+  <span style="mso-text-raise: 15pt">
+    {%- if providers != blank -%}
+      Log In
+    {%- else -%}
+      Reset Your Password
+    {%- endif -%}
+  </span>
   <!--[if mso]>
     <i style="letter-spacing: 25px; mso-font-width: -100%">&nbsp;</i>
   <![endif]-->

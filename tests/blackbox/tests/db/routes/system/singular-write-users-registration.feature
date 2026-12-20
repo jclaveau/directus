@@ -185,7 +185,7 @@ Feature: A visitor registers and verifies the email address
       | new-<run>@allowed.example.com | subject: Verify your email address   |+
       |                               | link: /mail-link-pages/verify-email  |
       | new-<run>@allowed.example.com | subject: You already have an account |+
-      |                               | link: /mail-link-pages/account       |
+      |                               | link: /mail-link-pages/login         |
     And on postgres the requests ran these statements:
       | request | table                    | select | insert | update | delete |
       | 1       | directus_access          | 2      | 0      | 0      | 0      |
@@ -304,6 +304,39 @@ Feature: A visitor registers and verifies the email address
       |   fields: event,ip                 |     - event: address_register |
       |   filter[address][_eq]: >-         |       ip: null                |
       |     text-<run>@example.com         |                               |
+
+  Scenario: the holder of an account without a login resets its password (320 A)
+    Given these requests are sent:
+      | request                                  | response  |
+      | method: PATCH                            | code: 200 |+
+      | path: /settings                          |           |
+      | payload:                                 |           |
+      |   public_registration: true              |           |
+      |   public_registration_verify_email: true |           |
+      |   public_registration_role: null         |           |
+      |   public_registration_email_filter: null |           |
+    And the rows of directus_users:
+      | id    | status | password |
+      | <own> | active | null     |
+    And the rows of directus_user_emails:
+      | id     | user  | address                    | contact |
+      | <held> | <own> | no-login-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id      | user  | kind      | value  | email  |
+      | <proof> | <own> | mail-link | <held> | <held> |
+    Then these requests get these responses:
+      | request                             | response  |
+      | method: POST                        | code: 204 |+
+      | path: /users/register/email         |           |
+      | headers:                            |           |
+      |   X-Forwarded-For: 198.51.100.45    |           |
+      | payload:                            |           |
+      |   email: no-login-<run>@example.com |           |
+      |   password: registered-password     |           |
+    And these mails were sent:
+      | to                         | mail                                  |
+      | no-login-<run>@example.com | subject: You already have an account  |+
+      |                            | link: /mail-link-pages/reset-password |
 
   Scenario: the providers name the registration the setting opens (point 12 A)
     Given these requests are sent:

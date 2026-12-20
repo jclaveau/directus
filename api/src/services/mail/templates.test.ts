@@ -197,3 +197,53 @@ test.each([
 		}),
 	);
 });
+
+test.each([
+	{
+		language: 'en' as const,
+		providers: 'Google or a password',
+		sentence: 'You already have an account here. Log in with Google or a password.',
+		buttonLabel: 'Log In',
+	},
+	{
+		language: 'en' as const,
+		providers: '',
+		sentence: 'You already have an account here.',
+		buttonLabel: 'Reset Your Password',
+	},
+	{
+		language: 'fr' as const,
+		providers: 'Google ou un mot de passe',
+		sentence: 'Vous avez déjà un compte ici.'
+			+ ' Connectez-vous avec Google ou un mot de passe.',
+		buttonLabel: 'Se connecter',
+	},
+	{
+		language: 'fr' as const,
+		providers: '',
+		sentence: 'Vous avez déjà un compte ici.',
+		buttonLabel: 'Réinitialiser votre mot de passe',
+	},
+])('the $language account mail of logins "$providers" (320 A)', async (
+	{ language, providers, sentence, buttonLabel },
+) => {
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		subject: 'Rounds',
+		template: {
+			name: 'user-registration-held',
+			language,
+			data: { url: 'http://localhost/login', providers },
+		},
+	});
+
+	const { html } = vi.mocked(getMailer().sendMail).mock.lastCall![0];
+	const mailText = String(html).replace(/\s+/g, ' ');
+
+	expect(mailText).toContain(`${sentence} </p>`);
+	expect(mailText).toContain(`>${buttonLabel}</span>`);
+});
