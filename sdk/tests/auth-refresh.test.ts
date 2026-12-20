@@ -315,6 +315,168 @@ describe('refresh', () => {
 		});
 	});
 
+	it('keeps the stored session on a 429', async () => {
+		const storage = memoryStorage();
+
+		await storage.set({
+			access_token: 'expired-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+
+		await expect(createDirectus('https://api.example.com', {
+			globals: { fetch: vi.fn().mockResolvedValue(
+				new Response(
+					JSON.stringify({
+						errors: [
+							{
+								message: 'Too many requests, retry after 1s.',
+								extensions: { code: 'REQUESTS_EXCEEDED' },
+							},
+						],
+					}),
+					{
+						status: 429,
+						headers: { 'Content-Type': 'application/json' },
+					},
+				),
+			) },
+		})
+		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.refresh()).rejects.toStrictEqual({
+			errors: [
+				{
+					message: 'Too many requests, retry after 1s.',
+					extensions: { code: 'REQUESTS_EXCEEDED' },
+				},
+			],
+			message: 'Too many requests, retry after 1s.',
+			response: expect.objectContaining({ status: 429 }),
+		});
+
+		expect(await storage.get()).toStrictEqual({
+			access_token: 'expired-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+	});
+
+	it('keeps the stored session on a 408', async () => {
+		const storage = memoryStorage();
+
+		await storage.set({
+			access_token: 'expired-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+
+		await expect(createDirectus('https://api.example.com', {
+			globals: { fetch: vi.fn().mockResolvedValue(
+				new Response('Request Timeout', {
+					status: 408,
+					headers: { 'Content-Type': 'text/html' },
+				}),
+			) },
+		})
+		.with(authentication('cookie', { storage, autoRefresh: false }))
+		.refresh()).rejects.toStrictEqual({
+			errors: 'Request Timeout',
+			message: '',
+			response: expect.objectContaining({ status: 408 }),
+		});
+
+		expect(await storage.get()).toStrictEqual({
+			access_token: 'expired-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+	});
+
+	it('keeps the session a concurrent refresh stored on a late 401', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+		const storage = memoryStorage();
+
+		let resolveFirstFetch: (fetchResponse: Response) => void = () => {};
+
+		let resolveSecondFetch: (fetchResponse: Response) => void = () => {};
+
+		await storage.set({
+			access_token: 'expired-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+
+		const directusClient = createDirectus('https://api.example.com', {
+			globals: {
+				fetch: vi.fn()
+					.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+						resolveFirstFetch = resolveFetch;
+					}))
+					.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+						resolveSecondFetch = resolveFetch;
+					})),
+			},
+		})
+		.with(authentication('cookie', { storage, autoRefresh: false }));
+
+		const firstRefresh = directusClient.refresh();
+		const secondRefresh = directusClient.refresh();
+
+		resolveFirstFetch(new Response(
+			JSON.stringify({
+				data: {
+					access_token: 'fresh-access',
+					refresh_token: null,
+					expires: 900000,
+				},
+			}),
+			{
+				status: 200,
+				headers: { 'Content-Type': 'application/json' },
+			},
+		));
+
+		await firstRefresh;
+
+		resolveSecondFetch(new Response(
+			JSON.stringify({
+				errors: [
+					{
+						message: 'Invalid user credentials.',
+						extensions: { code: 'INVALID_CREDENTIALS' },
+					},
+				],
+			}),
+			{
+				status: 401,
+				headers: { 'Content-Type': 'application/json' },
+			},
+		));
+
+		await expect(secondRefresh).rejects.toStrictEqual({
+			errors: [
+				{
+					message: 'Invalid user credentials.',
+					extensions: { code: 'INVALID_CREDENTIALS' },
+				},
+			],
+			message: 'Invalid user credentials.',
+			response: expect.objectContaining({ status: 401 }),
+		});
+
+		expect(await storage.get()).toStrictEqual({
+			access_token: 'fresh-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1_900_000,
+		});
+	});
+
 	it('stores the refreshed session', async () => {
 		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
 		const storage = memoryStorage();

@@ -44,6 +44,11 @@ const isSessionRefusedError = (refreshError: unknown) => {
 		return false;
 	}
 
+	// 408 and 429 mean "try later", like a 5xx: they say nothing about the session
+	if (errorResponse.status === 408 || errorResponse.status === 429) {
+		return false;
+	}
+
 	return errorResponse.status >= 400 && errorResponse.status < 500;
 };
 
@@ -145,7 +150,16 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 				catch (refreshError) {
 					// A network error or a 5xx says nothing about the session: keep it
 					if (isSessionRefusedError(refreshError)) {
-						await resetStorage();
+						const storedAuthData = await storage.get();
+
+						// A concurrent refresh or login stored a newer session: the
+						// refusal is about the one this refresh sent, not that one
+						const isSentSessionStillStored =
+							storedAuthData?.access_token === authData?.access_token;
+
+						if (isSentSessionStillStored) {
+							await resetStorage();
+						}
 					}
 
 					throw refreshError;
