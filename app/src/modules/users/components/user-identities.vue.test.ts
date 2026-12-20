@@ -39,6 +39,7 @@ async function mountIdentities(
 	providers: Record<string, unknown>[],
 	currentUser: Record<string, unknown> | null = null,
 	pagePath = '/',
+	serverInfo: Record<string, unknown> = { userIdentityDeleteAllowed: true },
 ) {
 	const testRouter = createRouter({
 		history: createMemoryHistory(),
@@ -59,6 +60,7 @@ async function mountIdentities(
 					createSpy: vi.fn,
 					initialState: {
 						serverStore: {
+							info: serverInfo,
 							auth: { providers },
 						},
 						userStore: { currentUser },
@@ -321,6 +323,21 @@ describe('removing an address or an identity', () => {
 
 		expect(unexpectedError).toHaveBeenCalledWith(removalError);
 		expect(api.get).toHaveBeenCalledTimes(1);
+	});
+
+	test('shows none on a login the api lets no user delete (46 B)', async () => {
+		const { wrapper } = await mountIdentities([], null, '/', {
+			userIdentityDeleteAllowed: false,
+		});
+
+		expect(wrapper.find('[data-identity="github-identity"]').exists())
+			.toBe(true);
+
+		expect(wrapper.find('[data-identity="github-identity"] .remove').exists())
+			.toBe(false);
+
+		expect(wrapper.find('[data-email="home-email"] .email .remove').exists())
+			.toBe(true);
 	});
 
 	test('shows no remove button on the contact address', async () => {

@@ -59,7 +59,7 @@ test('refuses an identity of another account', async () => {
 		}));
 
 	expect(tracker.history.select).toMatchObject([{
-		sql: 'select "id", "kind" from "directus_user_identities"'
+		sql: 'select "id" from "directus_user_identities"'
 			+ ' where "id" = $1 and "user" = $2 limit $3',
 		bindings: ['1c7d3f52-6a08-4b9e-8f21-5d3e9a7c4b60', 'user-id-1', 1],
 	}]);

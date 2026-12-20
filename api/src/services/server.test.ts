@@ -285,6 +285,7 @@ describe('ServerService serverInfo', () => {
 		delete mockEnv['MARKETPLACE_ENABLED'];
 		delete mockEnv['EMAIL_FROM'];
 		delete mockEnv['SUPPORT_ADDRESS'];
+		delete mockEnv['USER_IDENTITY_DELETE_ALLOWED'];
 	});
 
 	it.each([
@@ -334,5 +335,21 @@ describe('ServerService serverInfo', () => {
 		}).serverInfo();
 
 		expect(info['supportAddress']).toBe(supportAddress);
+	});
+
+	// 46 B: a front hides the deletes the api refuses
+	it.each([true, false])(oneLine`
+		tells a visitor USER_IDENTITY_DELETE_ALLOWED %s
+	`, async (userIdentityDeleteAllowed) => {
+		mockEnv['USER_IDENTITY_DELETE_ALLOWED'] = userIdentityDeleteAllowed;
+		vi.resetModules();
+		const { ServerService } = await import('./server.js');
+
+		const info = await new ServerService({
+			accountability: null,
+			schema: { collections: {}, relations: [] } as any,
+		}).serverInfo();
+
+		expect(info['userIdentityDeleteAllowed']).toBe(userIdentityDeleteAllowed);
 	});
 });

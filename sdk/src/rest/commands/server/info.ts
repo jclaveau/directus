@@ -9,6 +9,7 @@ export type ServerInfoOutput = {
 		public_registration_verify_email: boolean;
 	};
 	supportAddress: string | null;
+	userIdentityDeleteAllowed: boolean;
 	rateLimit?:
 		| {
 				points: number;

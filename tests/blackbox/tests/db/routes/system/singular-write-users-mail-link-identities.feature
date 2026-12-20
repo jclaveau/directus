@@ -9,8 +9,8 @@ Feature: A mailed link proves its address by a mail-link identity
   - An exported account is imported, then imported again, with the same rows as
     result: an unstored id is created with it, a row stored as sent is left
     unwritten. An export masks a secret, and a mask is refused (247 C).
-  - A `mail-link` identity logs in to nothing: its owner removes the address,
-    never the proof alone.
+  - A `mail-link` identity logs in to nothing. Its owner removes it as any
+    other identity: the address stays, unverified (45 A).
   - A removed address takes every identity pointing at it: a login it proved
     opens the account no more (301 A). A payload that keeps one of them while
     it removes the address is refused, and writes nothing (304 A).
@@ -630,7 +630,7 @@ Feature: A mailed link proves its address by a mail-link identity
       |     - identities.value               |     identities:                         |
       |                                      |       - value: g-own-<run>              |
 
-  Scenario: a user removes the address a mail-link identity proves, never the proof
+  Scenario: a user removes the proof of an address, or the address with it (45 A)
     Given the rows of directus_users:
       | id    | password                                                              |
       | <own> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
@@ -656,23 +656,29 @@ Feature: A mailed link proves its address by a mail-link identity
       | path: /auth/reauthenticate             |                                |
       | payload:                               |                                |
       |   password: first-password             |                                |
-      | as: <own-session>                      | code: 400                      |+
-      | method: DELETE                         | body:                          |
-      | path: /users/me/identities/<own-proof> |   errors:                      |
-      |                                        |     - message: >-              |
-      |                                        |         Invalid payload. The   |
-      |                                        |         identity "<own-proof>" |
-      |                                        |         proves an address:     |
-      |                                        |         remove the address     |
-      |                                        |         instead.               |
+      | as: <own-session>                      | code: 204                      |+
+      | method: DELETE                         |                                |
+      | path: /users/me/identities/<old-proof> |                                |
+      | method: GET                            | code: 200                      |+
+      | path: /users/<own>                     | body:                          |
+      | query:                                 |   data:                        |
+      |   fields:                              |     emails:                    |
+      |     - emails.id                        |       - id: <own-address>      |
+      |     - emails.contact                   |         contact: true          |
+      |     - identities.id                    |       - id: <old-address>      |
+      |   deep:                                |         contact: false         |
+      |     emails:                            |     identities:                |
+      |       _sort: -contact                  |       - id: <own-proof>        |
       | as: <own-session>                      | code: 204                      |+
       | method: DELETE                         |                                |
       | path: /users/me/emails/<old-address>   |                                |
       | method: GET                            | code: 200                      |+
       | path: /users/<own>                     | body:                          |
       | query:                                 |   data:                        |
-      |   fields:                              |     identities:                |
-      |     - identities.id                    |       - id: <own-proof>        |
+      |   fields:                              |     emails:                    |
+      |     - emails.id                        |       - id: <own-address>      |
+      |     - identities.id                    |     identities:                |
+      |                                        |       - id: <own-proof>        |
 
   Scenario: a removed address takes the login proving it (301 A)
     Given the rows of directus_users:

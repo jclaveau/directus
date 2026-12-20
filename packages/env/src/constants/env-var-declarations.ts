@@ -330,6 +330,7 @@ export const ENV_VAR_DECLARATIONS = {
 	USERS_API_ACCESS_LIMIT: { type: 'number', default: Infinity },
 
 	USER_URLS_FALL_BACK_TO_ADMIN: { type: 'boolean', default: false },
+	USER_IDENTITY_DELETE_ALLOWED: { type: 'boolean', default: true },
 
 	TUS_ENABLED: { type: 'boolean', default: false },
 	TUS_CHUNK_SIZE: { type: 'string', default: String(DEFAULT_CHUNK_SIZE) }, // 8mb

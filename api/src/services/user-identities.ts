@@ -1,3 +1,4 @@
+import { useEnv } from '@directus/env';
 import {
 	type DirectusError,
 	ForbiddenError,
@@ -53,12 +54,16 @@ const FLUSHING_IDENTITY_KEYS = ['kind', 'value', 'user', 'email'];
 export const IDENTITY_WRITE_FLOWS_REASON = 'Only the register, login and'
 	+ ' invite flows write an identity';
 
-/** a: a mail-link identity proves its address, it leaves with the address */
-function createMailLinkDeleteError(identityId: string) {
-	return new InvalidPayloadError({
-		reason: `The identity ${JSON.stringify(identityId)} proves an address:`
-			+ ' remove the address instead',
-	});
+/** 46 B: the delete of an address, which takes its identities, stays allowed */
+function refuseIdentityDelete(accountability: Accountability | null): void {
+	if (useEnv()['USER_IDENTITY_DELETE_ALLOWED'] === false
+		&& accountability !== null
+		&& accountability.admin !== true) {
+		throw new ForbiddenError({
+			reason: 'Only an administrator deletes an identity:'
+				+ ' USER_IDENTITY_DELETE_ALLOWED is false',
+		});
+	}
 }
 
 /** 168 A: an identity is the proof an SSO login left, nobody rewrites it */
@@ -367,6 +372,7 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	 * identities, the one committing second is refused. Its addresses are locked
 	 * first, as a delete of an address does: the two never wait on each other.
 	 *
+	 * @throws ForbiddenError for a user under USER_IDENTITY_DELETE_ALLOWED false
 	 * @throws InvalidPayloadError naming the account's last identity
 	 */
 	protected override async validateKeysToDelete(
@@ -374,6 +380,8 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 		{ bypassEmitAction }: MutationOptions,
 		trx: Knex,
 	): Promise<void> {
+		refuseIdentityDelete(this.accountability);
+
 		// TODO(#610): SQLite ignores FOR UPDATE, so two concurrent deletes of one
 		// account's identities both read the rows before either deletes
 		const addressRows: { id: string; user: string }[] = await trx
@@ -398,18 +406,6 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 
 		// Postgres matches a uuid key in any case and returns it lower-case
 		const deletedIds = keys.map((key) => String(key).toLowerCase());
-
-		const deletedMailLinkIdentity = identityRows.find((identityRow) => {
-			return deletedIds.includes(identityRow.id)
-				&& identityRow.kind === MAIL_LINK_IDENTITY_KIND;
-		});
-
-		// An admin's delete leaves the address unverified, the owner's is refused
-		if (deletedMailLinkIdentity !== undefined
-			&& this.accountability !== null
-			&& this.accountability.admin !== true) {
-			throw createMailLinkDeleteError(deletedMailLinkIdentity.id);
-		}
 
 		// f: a mail-link identity is no way to log in
 		const accountRows = identityRows.filter(({ kind }) => {
@@ -461,21 +457,24 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 	 * Point 4: removes one of the account's identities and the sessions it
 	 * opened.
 	 *
-	 * @throws ForbiddenError when the identity isn't the account's
+	 * @throws ForbiddenError when the identity isn't the account's, or for a user
+	 * under USER_IDENTITY_DELETE_ALLOWED false
 	 * @throws InvalidPayloadError when it is the account's last way to log in
 	 */
 	async removeAccountIdentity(
 		userId: string,
 		identityId: string,
 	): Promise<void> {
+		// The inner service has no accountability to refuse by
+		refuseIdentityDelete(this.accountability);
 		await refuseStaleReauthentication(this.knex, this.accountability, [userId]);
 
 		await transactionEmittingActions(this.knex, async (trx, bypassEmitAction) => {
 			// Postgres fails on an id that is no uuid
-			const accountIdentity: { id: string; kind: string } | undefined
+			const accountIdentity: { id: string } | undefined
 				= isValidUuid(identityId)
 					? await trx
-						.select('id', 'kind')
+						.select('id')
 						.from(IDENTITIES_COLLECTION)
 						.where({ id: identityId, user: userId })
 						.first()
@@ -486,10 +485,6 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 					reason: `The identity ${JSON.stringify(identityId)} isn't one of the`
 						+ ' account\'s',
 				});
-			}
-
-			if (accountIdentity.kind === MAIL_LINK_IDENTITY_KIND) {
-				throw createMailLinkDeleteError(identityId);
 			}
 
 			const identitiesService = systemIdentitiesService({

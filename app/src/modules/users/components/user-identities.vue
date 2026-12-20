@@ -92,7 +92,8 @@ const addresslessIdentities = computed(() => {
 
 // An account keeps one way to log in
 const hasRemovableIdentity = computed(() => {
-	return loginIdentities.value.length > 1 || userEmails.value.length > 0;
+	return serverStore.info.userIdentityDeleteAllowed !== false
+		&& (loginIdentities.value.length > 1 || userEmails.value.length > 0);
 });
 
 const addressMissing = computed(() => needsEmail(userStore.currentUser));

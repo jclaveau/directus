@@ -1,4 +1,5 @@
 import {
+	ForbiddenError,
 	InvalidPayloadError,
 	ReauthenticationRequiredError,
 } from '@directus/errors';
@@ -44,12 +45,18 @@ vi.mock('../../src/database/index', () => {
 	};
 });
 
-vi.mock('@directus/env', () => {
+const { mockEnv } = vi.hoisted((): { mockEnv: Record<string, unknown> } => {
 	return {
-		useEnv: vi.fn().mockReturnValue({
+		mockEnv: {
 			EMAIL_TEMPLATES_PATH: './templates',
 			REAUTHENTICATION_TTL: '5m',
-		}),
+		},
+	};
+});
+
+vi.mock('@directus/env', () => {
+	return {
+		useEnv: vi.fn().mockReturnValue(mockEnv),
 	};
 });
 
@@ -72,6 +79,7 @@ const tracker = createTracker(db);
 
 afterEach(() => {
 	tracker.reset();
+	delete mockEnv['USER_IDENTITY_DELETE_ALLOWED'];
 	vi.restoreAllMocks();
 	vi.mocked(flushResponseCacheAfterCommit).mockClear();
 	vi.mocked(flagProvedAddressContact).mockReset();
@@ -345,10 +353,13 @@ test(oneLine`
 	]);
 });
 
-test('a user\'s delete of a mail-link identity is refused', async () => {
+test(oneLine`
+	a user's delete of a mail-link identity goes through, checking the contact
+	it proved (45 A)
+`, async () => {
 	tracker.on.select('"directus_user_identities"').response([
-		{ id: 'identity-mail', user: 'user-ada', kind: 'mail-link' },
-		{ id: 'identity-google', user: 'user-ada', kind: 'google' },
+		{ id: 'identity-mail', user: 'user-ada', kind: 'mail-link', email: 'a-1' },
+		{ id: 'identity-google', user: 'user-ada', kind: 'google', email: null },
 	]);
 
 	await expect(new UserIdentitiesService({
@@ -356,10 +367,7 @@ test('a user\'s delete of a mail-link identity is refused', async () => {
 		schema,
 		accountability: { user: 'user-bob', admin: false } as any,
 	})['validateKeysToDelete'](['identity-mail'], {}, db))
-		.rejects.toStrictEqual(new InvalidPayloadError({
-			reason: 'The identity "identity-mail" proves an address: remove the'
-				+ ' address instead',
-		}));
+		.resolves.toBe(undefined);
 
 	expect(tracker.history.select).toMatchObject([
 		{
@@ -376,6 +384,58 @@ test('a user\'s delete of a mail-link identity is refused', async () => {
 			bindings: ['identity-mail'],
 		},
 	]);
+
+	expect(vi.mocked(flagProvedAddressContact).mock.calls).toStrictEqual([[
+		{ knex: db, schema, bypassEmitAction: undefined },
+		{
+			identityIds: ['identity-mail'],
+			addressId: 'a-1',
+			kind: 'mail-link',
+			isRemovedByOwner: false,
+		},
+	]]);
+});
+
+test(oneLine`
+	a user's delete of an identity is refused, reading none, under
+	USER_IDENTITY_DELETE_ALLOWED false (46 B)
+`, async () => {
+	mockEnv['USER_IDENTITY_DELETE_ALLOWED'] = false;
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: { user: 'user-ada', admin: false } as any,
+	})['validateKeysToDelete'](['identity-google'], {}, db))
+		.rejects.toStrictEqual(new ForbiddenError({
+			reason: 'Only an administrator deletes an identity:'
+				+ ' USER_IDENTITY_DELETE_ALLOWED is false',
+		}));
+
+	expect(tracker.history.select).toStrictEqual([]);
+});
+
+test.each([
+	{ deletedBy: 'an admin', accountability: { user: 'user-bob', admin: true } },
+	// The delete of an address takes its identities so
+	{ deletedBy: 'the api itself', accountability: null },
+])(oneLine`
+	$deletedBy deletes an identity under USER_IDENTITY_DELETE_ALLOWED false
+	(46 B)
+`, async ({ accountability }) => {
+	mockEnv['USER_IDENTITY_DELETE_ALLOWED'] = false;
+
+	tracker.on.select('"directus_user_identities"').response([
+		{ id: 'identity-google', user: 'user-ada', kind: 'google', email: 'a-1' },
+		{ id: 'identity-discord', user: 'user-ada', kind: 'discord', email: null },
+	]);
+
+	await expect(new UserIdentitiesService({
+		knex: db,
+		schema,
+		accountability: accountability as any,
+	})['validateKeysToDelete'](['identity-google'], {}, db))
+		.resolves.toBe(undefined);
 });
 
 test(oneLine`
@@ -421,34 +481,26 @@ test('a mail-link identity is no way to log in (6 A)', async () => {
 	}));
 });
 
-test('a remove of the account\'s mail-link identity is refused', async () => {
-	tracker.on.select('"directus_user_identities"').response({
-		id: '8e2b6d14-9c73-4a05-b1f8-2f6a0c9d3e57',
-		kind: 'mail-link',
-	});
+test(oneLine`
+	a user's remove of an own identity is refused, reading none, under
+	USER_IDENTITY_DELETE_ALLOWED false (46 B)
+`, async () => {
+	mockEnv['USER_IDENTITY_DELETE_ALLOWED'] = false;
 
 	await expect(new UserIdentitiesService({
 		knex: db,
 		schema,
-		accountability: null,
+		accountability: { user: 'user-ada', admin: false } as any,
 	}).removeAccountIdentity(
 		'user-ada',
 		'8e2b6d14-9c73-4a05-b1f8-2f6a0c9d3e57',
 	))
-		.rejects.toStrictEqual(new InvalidPayloadError({
-			reason: 'The identity "8e2b6d14-9c73-4a05-b1f8-2f6a0c9d3e57" proves an'
-				+ ' address: remove the address instead',
+		.rejects.toStrictEqual(new ForbiddenError({
+			reason: 'Only an administrator deletes an identity:'
+				+ ' USER_IDENTITY_DELETE_ALLOWED is false',
 		}));
 
-	expect(tracker.history.select).toMatchObject([
-		{
-			sql: 'select "id", "kind" from "directus_user_identities"'
-				+ ' where "id" = $1 and "user" = $2 limit $3',
-			bindings: ['8e2b6d14-9c73-4a05-b1f8-2f6a0c9d3e57', 'user-ada', 1],
-		},
-	]);
-
-	expect(tracker.history.delete).toStrictEqual([]);
+	expect(tracker.history.all).toStrictEqual([]);
 });
 
 test('a delete reads no identity before its transaction', async () => {
