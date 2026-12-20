@@ -4,7 +4,7 @@ import {
 } from '@common/functions';
 import { defineSpawnedWriteFeature } from '../system/spawned-write-steps';
 
-const NOTES = 'cache_role_move_notes';
+const COLLECTIONS = ['cache_role_move_notes', 'cache_role_move_cities'];
 
 defineSpawnedWriteFeature(
 	'./tests/db/routes/users/cache-role-move-flush.feature',
@@ -17,10 +17,14 @@ defineSpawnedWriteFeature(
 			CACHE_NAMESPACE: 'directus-cache-role-move-flush',
 		},
 		async beforeFeature(vendor) {
-			await DeleteCollectionIfPresent(vendor, { collection: NOTES });
+			for (const collection of COLLECTIONS) {
+				await DeleteCollectionIfPresent(vendor, { collection });
+			}
 		},
 		async afterFeature(vendor) {
-			await DeleteCollection(vendor, { collection: NOTES });
+			for (const collection of COLLECTIONS) {
+				await DeleteCollection(vendor, { collection });
+			}
 		},
 	},
 );

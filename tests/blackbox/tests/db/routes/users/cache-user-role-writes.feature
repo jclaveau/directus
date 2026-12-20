@@ -394,3 +394,101 @@ Feature: A user's role, status and deletion purge the cache as today
       | path: /items/cache_user_reset_notes |   errors:                                |
       | query:                              |     - message: Invalid user credentials. |
       |   fields: label                     |                                          |
+
+  Scenario: a rule on a user's field takes its new value after a clear
+    Given these requests are sent:
+      | request                                 | response  |
+      | method: POST                            | code: 200 |+
+      | path: /collections                      |           |
+      | payload:                                |           |
+      |   collection: cache_user_city_notes     |           |
+      |   schema: {}                            |           |
+      |   meta: {}                              |           |
+      |   fields:                               |           |
+      |     - field: label                      |           |
+      |       type: string                      |           |
+      |       meta: {}                          |           |
+      |     - field: city                       |           |
+      |       type: string                      |           |
+      |       meta: {}                          |           |
+      | method: POST                            | code: 200 |+
+      | path: /items/cache_user_city_notes      |           |
+      | payload:                                |           |
+      |   - label: in Paris                     |           |
+      |     city: paris-<run>                   |           |
+      |   - label: in Rome                      |           |
+      |     city: rome-<run>                    |           |
+      | method: POST                            | code: 200 |+
+      | path: /policies                         |           |
+      | payload:                                |           |
+      |   id: <city-policy>                     |           |
+      |   name: city-<run>                      |           |
+      |   app_access: false                     |           |
+      |   admin_access: false                   |           |
+      |   permissions:                          |           |
+      |     - collection: cache_user_city_notes |           |
+      |       action: read                      |           |
+      |       fields: ['*']                     |           |
+      |       permissions:                      |           |
+      |         city:                           |           |
+      |           _eq: $CURRENT_USER.location   |           |
+      | method: POST                            | code: 200 |+
+      | path: /users                            |           |
+      | payload:                                |           |
+      |   id: <ada>                             |           |
+      |   token: ada-<run>                      |           |
+      |   emails:                               |           |
+      |     - address: ada-<run>@example.com    |           |
+      |   location: paris-<run>                 |           |
+      |   policies:                             |           |
+      |     - policy: <city-policy>             |           |
+      | method: POST                            | code: 200 |+
+      | path: /users                            |           |
+      | payload:                                |           |
+      |   id: <bob>                             |           |
+      |   token: bob-<run>                      |           |
+      |   emails:                               |           |
+      |     - address: bob-<run>@example.com    |           |
+      |   location: rome-<run>                  |           |
+      |   policies:                             |           |
+      |     - policy: <city-policy>             |           |
+    Then these requests get these responses:
+      | request                            | response                |
+      | as: ada-<run>                      | code: 200               |+
+      | method: GET                        | headers:                |
+      | path: /items/cache_user_city_notes |   x-cache-status: MISS  |
+      | query:                             | body:                   |
+      |   fields: label                    |   data:                 |
+      |                                    |     - label: in Paris   |
+      | as: bob-<run>                      | code: 200               |+
+      | method: GET                        | headers:                |
+      | path: /items/cache_user_city_notes |   x-cache-status: MISS  |
+      | query:                             | body:                   |
+      |   fields: label                    |   data:                 |
+      |                                    |     - label: in Rome    |
+      | as: ada-<run>                      | code: 200               |+
+      | method: GET                        | headers:                |
+      | path: /items/cache_user_city_notes |   x-cache-status: MISS  |
+      | query:                             | body:                   |
+      |   fields: label,city               |   data:                 |
+      |                                    |     - label: in Paris   |
+      |                                    |       city: paris-<run> |
+      | as: ada-<run>                      | code: 200               |+
+      | method: GET                        | headers:                |
+      | path: /items/cache_user_city_notes |   x-cache-status: HIT   |
+      | query:                             | body:                   |
+      |   fields: label                    |   data:                 |
+      |                                    |     - label: in Paris   |
+      | method: PATCH                      | code: 200               |+
+      | path: /users/<ada>                 |                         |
+      | payload:                           |                         |
+      |   location: rome-<run>             |                         |
+      | method: POST                       | code: 200               |+
+      | path: /utils/cache/clear           |                         |
+      | as: ada-<run>                      | code: 200               |+
+      | method: GET                        | headers:                |
+      | path: /items/cache_user_city_notes |   x-cache-status: MISS  |
+      | query:                             | body:                   |
+      |   fields: label,city               |   data:                 |
+      |                                    |     - label: in Rome    |
+      |                                    |       city: rome-<run>  |

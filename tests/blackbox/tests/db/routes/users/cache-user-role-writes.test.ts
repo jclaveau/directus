@@ -50,7 +50,7 @@ defineSpawnedWriteFeature(
 			}
 		},
 		async afterFeature(vendor) {
-			for (const collection of COLLECTIONS) {
+			for (const collection of [...COLLECTIONS, 'cache_user_city_notes']) {
 				await DeleteCollection(vendor, { collection });
 			}
 		},
