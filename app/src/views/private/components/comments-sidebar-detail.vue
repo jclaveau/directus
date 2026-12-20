@@ -4,7 +4,7 @@ import { localizedFormat } from '@/utils/localized-format';
 import { userName } from '@/utils/user-name';
 import { useGroupable } from '@directus/composables';
 import type { Comment, PrimaryKey, User } from '@directus/types';
-import { abbreviateNumber } from '@directus/utils';
+import { abbreviateNumber, PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { isThisYear, isToday, isYesterday } from 'date-fns';
 import { flatten, groupBy, orderBy } from 'lodash';
 import { Ref, computed, onMounted, ref, toRefs, watch } from 'vue';
@@ -92,14 +92,9 @@ function useComments(collection: Ref<string>, primaryKey: Ref<PrimaryKey>) {
 							'comment',
 							'date_created',
 							'user_created.id',
-							'user_created.emails.address',
-							'user_created.emails.contact',
-							'user_created.emails.date_created',
-							'user_created.emails.id',
-							'user_created.identities.kind',
-							'user_created.identities.value',
-							'user_created.identities.date_created',
-							'user_created.identities.id',
+							...PRIMARY_IDENTIFIER_FIELDS.map((fieldPath) => {
+								return `user_created.${fieldPath}`;
+							}),
 							'user_created.first_name',
 							'user_created.last_name',
 							'user_created.avatar.id',
@@ -222,14 +217,7 @@ async function loadUserPreviews(comments: Comment[], regex: RegExp) {
 				fields: [
 					'first_name',
 					'last_name',
-					'emails.address',
-					'emails.contact',
-					'emails.date_created',
-					'emails.id',
-					'identities.kind',
-					'identities.value',
-					'identities.date_created',
-					'identities.id',
+					...PRIMARY_IDENTIFIER_FIELDS,
 					'id',
 				],
 			},

@@ -8,6 +8,7 @@ import { userName } from '@/utils/user-name';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { File } from '@directus/types';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { useClipboard } from '@/composables/use-clipboard';
 
 const props = defineProps<{
@@ -98,14 +99,7 @@ function useUser() {
 				params: {
 					fields: [
 						'id',
-						'emails.address',
-						'emails.contact',
-						'emails.date_created',
-						'emails.id',
-						'identities.kind',
-						'identities.value',
-						'identities.date_created',
-						'identities.id',
+						...PRIMARY_IDENTIFIER_FIELDS,
 						'first_name',
 						'last_name',
 						'role',
@@ -126,14 +120,7 @@ function useUser() {
 					params: {
 						fields: [
 							'id',
-							'emails.address',
-							'emails.contact',
-							'emails.date_created',
-							'emails.id',
-							'identities.kind',
-							'identities.value',
-							'identities.date_created',
-							'identities.id',
+							...PRIMARY_IDENTIFIER_FIELDS,
 							'first_name',
 							'last_name',
 							'role',

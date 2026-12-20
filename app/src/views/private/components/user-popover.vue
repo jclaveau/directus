@@ -4,6 +4,7 @@ import { getAssetUrl } from '@/utils/get-asset-url';
 import { toContactEmail } from '@/utils/to-contact-email';
 import { userName } from '@/utils/user-name';
 import { User } from '@directus/types';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -60,14 +61,7 @@ async function fetchUser() {
 					'avatar.id',
 					'role.name',
 					'status',
-					'emails.address',
-					'emails.contact',
-					'emails.date_created',
-					'emails.id',
-					'identities.kind',
-					'identities.value',
-					'identities.date_created',
-					'identities.id',
+					...PRIMARY_IDENTIFIER_FIELDS,
 				],
 			},
 		});

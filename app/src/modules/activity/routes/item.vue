@@ -6,6 +6,7 @@ import { getItemRoute } from '@/utils/get-route';
 import { userName } from '@/utils/user-name';
 import { isSystemCollection } from '@directus/system-data';
 import type { UserEmail, UserIdentity } from '@directus/types';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -58,14 +59,9 @@ async function loadActivity() {
 			params: {
 				fields: [
 					'user.id',
-					'user.emails.address',
-					'user.emails.contact',
-					'user.emails.date_created',
-					'user.emails.id',
-					'user.identities.kind',
-					'user.identities.value',
-					'user.identities.date_created',
-					'user.identities.id',
+					...PRIMARY_IDENTIFIER_FIELDS.map((fieldPath) => {
+						return `user.${fieldPath}`;
+					}),
 					'user.first_name',
 					'user.last_name',
 					'action',

@@ -4,7 +4,7 @@ import { setLanguage } from '@/lang/set-language';
 import { useServerStore } from '@/stores/server';
 import { AppUser, ShareUser } from '@/types/user';
 import { userName } from '@/utils/user-name';
-import { isIn } from '@directus/utils';
+import { isIn, PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { merge } from 'lodash';
 import { defineStore } from 'pinia';
 import { computed, ref, unref, watch } from 'vue';
@@ -70,14 +70,7 @@ export const useUserStore = defineStore('userStore', () => {
 			const fields = [
 				'*',
 				'role.id',
-				'emails.address',
-				'emails.contact',
-				'emails.date_created',
-				'emails.id',
-				'identities.kind',
-				'identities.value',
-				'identities.date_created',
-				'identities.id',
+				...PRIMARY_IDENTIFIER_FIELDS,
 				'identities.email',
 			];
 

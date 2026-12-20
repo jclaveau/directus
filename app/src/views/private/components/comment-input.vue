@@ -7,6 +7,7 @@ import { notify } from '@/utils/notify';
 import { unexpectedError } from '@/utils/unexpected-error';
 import { userName } from '@/utils/user-name';
 import { Comment, User } from '@directus/types';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import axios, { CancelTokenSource } from 'axios';
 import { cloneDeep, throttle } from 'lodash';
 import { ComponentPublicInstance, computed, ref, watch } from 'vue';
@@ -123,14 +124,7 @@ const loadUsers = throttle(async (name: string): Promise<any> => {
 				fields: [
 					'first_name',
 					'last_name',
-					'emails.address',
-					'emails.contact',
-					'emails.date_created',
-					'emails.id',
-					'identities.kind',
-					'identities.value',
-					'identities.date_created',
-					'identities.id',
+					...PRIMARY_IDENTIFIER_FIELDS,
 					'id',
 					'avatar.id',
 				],

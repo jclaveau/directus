@@ -14,6 +14,7 @@ import type {
 	PrimaryKey,
 	UpdateGroup,
 } from '@directus/types';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { useLogger } from '../logger/index.js';
 import { fetchRolesTree } from '../permissions/lib/fetch-roles-tree.js';
 import { fetchGlobalAccess } from '../permissions/modules/fetch-global-access/fetch-global-access.js';
@@ -133,14 +134,7 @@ export class CommentsService extends ItemsService {
 						'id',
 						'first_name',
 						'last_name',
-						'emails.address',
-						'emails.contact',
-						'emails.date_created',
-						'emails.id',
-						'identities.kind',
-						'identities.value',
-						'identities.date_created',
-						'identities.id',
+						...PRIMARY_IDENTIFIER_FIELDS,
 						'role.id',
 					],
 				});
@@ -184,14 +178,7 @@ export class CommentsService extends ItemsService {
 							'id',
 							'first_name',
 							'last_name',
-							'emails.address',
-							'emails.contact',
-							'emails.date_created',
-							'emails.id',
-							'identities.kind',
-							'identities.value',
-							'identities.date_created',
-							'identities.id',
+							...PRIMARY_IDENTIFIER_FIELDS,
 						],
 						filter: {
 							id: {

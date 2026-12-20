@@ -1,4 +1,5 @@
 import { defineDisplay } from '@directus/extensions';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import DisplayUser from './user.vue';
 import { userName } from '@/utils/user-name';
 
@@ -59,14 +60,7 @@ export default defineDisplay({
 	fields: [
 		'id',
 		'avatar.id',
-		'emails.address',
-		'emails.contact',
-		'emails.date_created',
-		'emails.id',
-		'identities.kind',
-		'identities.value',
-		'identities.date_created',
-		'identities.id',
+		...PRIMARY_IDENTIFIER_FIELDS,
 		'first_name',
 		'last_name',
 	],

@@ -15,6 +15,7 @@ import RevisionsDrawerDetail from '@/views/private/components/revisions-drawer-d
 import SaveOptions from '@/views/private/components/save-options.vue';
 import { useCollection } from '@directus/composables';
 import type { User } from '@directus/types';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { computed, ref, toRefs } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -69,14 +70,7 @@ const {
 				fields: [
 					'*',
 					'role.*',
-					'emails.address',
-					'emails.contact',
-					'emails.date_created',
-					'emails.id',
-					'identities.kind',
-					'identities.value',
-					'identities.date_created',
-					'identities.id',
+					...PRIMARY_IDENTIFIER_FIELDS,
 				],
 			}
 		: undefined,

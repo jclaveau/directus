@@ -15,7 +15,7 @@ import type {
 	Query,
 	SchemaOverview,
 } from '@directus/types';
-import { parseJSON } from '@directus/utils';
+import { parseJSON, PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { createTmpFile } from '@directus/utils/node';
 import { queue } from 'async';
 import destroyStream from 'destroy';
@@ -490,14 +490,7 @@ export class ExportService {
 					fields: [
 						'first_name',
 						'last_name',
-						'emails.address',
-						'emails.contact',
-						'emails.date_created',
-						'emails.id',
-						'identities.kind',
-						'identities.value',
-						'identities.date_created',
-						'identities.id',
+						...PRIMARY_IDENTIFIER_FIELDS,
 					],
 				});
 

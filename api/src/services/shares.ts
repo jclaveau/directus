@@ -1,4 +1,5 @@
 import { useEnv } from '@directus/env';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import {
 	ForbiddenError,
 	InvalidCredentialsError,
@@ -287,14 +288,7 @@ export class SharesService extends ItemsService {
 			fields: [
 				'first_name',
 				'last_name',
-				'emails.address',
-				'emails.contact',
-				'emails.date_created',
-				'emails.id',
-				'identities.kind',
-				'identities.value',
-				'identities.date_created',
-				'identities.id',
+				...PRIMARY_IDENTIFIER_FIELDS,
 				'id',
 			],
 		});
