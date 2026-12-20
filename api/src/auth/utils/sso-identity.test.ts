@@ -232,7 +232,7 @@ describe('resolveSsoIdentity for a login', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([[
@@ -286,7 +286,7 @@ describe('resolveSsoIdentity for a login', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null, ip: '203.0.113.7' },
+			{ purpose: 'login', accountUserId: null, ip: '203.0.113.7' },
 		)).resolves.toStrictEqual({
 			id: 'identity-1',
 			user: 'known-user',
@@ -356,7 +356,7 @@ describe('resolveSsoIdentity for a login', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
@@ -407,7 +407,7 @@ describe('resolveSsoIdentity for a login', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).resolves.toStrictEqual({ id: 'identity-1', user: 'known-user' });
 
 		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([[
@@ -450,7 +450,7 @@ describe('resolveSsoIdentity for a login', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(fetchEmailByAddress).not.toHaveBeenCalled();
@@ -498,7 +498,7 @@ describe('resolveSsoIdentity for a login', () => {
 					hookMeta: {},
 					allowPublicRegistration: true,
 				},
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toMatchObject({
 				code: 'ADDRESS_NOT_VOUCHED',
 				status: 403,
@@ -535,7 +535,7 @@ describe('resolveSsoIdentity for a login', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toMatchObject({
 			code: 'ADDRESS_NOT_PROVIDED',
 			status: 403,
@@ -586,7 +586,7 @@ describe('resolveSsoIdentity for a login', () => {
 				hookMeta: { provider: 'ldap' },
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).resolves.toStrictEqual({ id: 'identity-1', user: 'known-user' });
 
 		expect(vi.mocked(emitter.emitFilter).mock.calls).toStrictEqual([[
@@ -635,7 +635,7 @@ describe('resolveSsoIdentity for a login', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([
@@ -684,7 +684,7 @@ describe('resolveSsoIdentity for a login', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(vi.mocked(UsersService).mock.calls).toStrictEqual([
@@ -742,7 +742,7 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null, ip: '203.0.113.7' },
+			{ purpose: 'login', accountUserId: null, ip: '203.0.113.7' },
 		)).resolves.toStrictEqual({
 			id: 'identity-2',
 			user: 'ada',
@@ -821,7 +821,7 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toStrictEqual(new UserSuspendedError());
 
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
@@ -871,7 +871,7 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null, ip: '203.0.113.7' },
+			{ purpose: 'login', accountUserId: null, ip: '203.0.113.7' },
 		)).rejects.toStrictEqual(new Error('claimed'));
 
 		expect(vi.mocked(recordClaimAndCreateHeldAddressError).mock.calls)
@@ -934,7 +934,7 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 				hookMeta: {},
 				allowPublicRegistration: false,
 			},
-			{ purpose: 'login', linkUserId: null, ip: '203.0.113.7' },
+			{ purpose: 'login', accountUserId: null, ip: '203.0.113.7' },
 		)).rejects.toStrictEqual(new Error('claimed'));
 
 		expect(vi.mocked(recordClaimAndCreateHeldAddressError).mock.calls)
@@ -987,7 +987,7 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toStrictEqual(new Error('connection lost'));
 
 		expect(recordClaimAndCreateHeldAddressError).not.toHaveBeenCalled();
@@ -1019,7 +1019,7 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'reauthenticate', linkUserId: null },
+			{ purpose: 'reauthenticate', accountUserId: null },
 		)).rejects.toStrictEqual(
 			new Error('A reauthenticate names the account it proves'),
 		);
@@ -1051,7 +1051,7 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'reauthenticate', linkUserId: 'ada' },
+			{ purpose: 'reauthenticate', accountUserId: 'ada' },
 		)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([
@@ -1081,7 +1081,7 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'reauthenticate', linkUserId: 'ada' },
+			{ purpose: 'reauthenticate', accountUserId: 'ada' },
 		)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(fetchEmailByAddress).not.toHaveBeenCalled();
@@ -1120,7 +1120,7 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'reauthenticate', linkUserId: 'ada' },
+			{ purpose: 'reauthenticate', accountUserId: 'ada' },
 		)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([
@@ -1163,7 +1163,7 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'reauthenticate', linkUserId: 'ada' },
+			{ purpose: 'reauthenticate', accountUserId: 'ada' },
 		)).resolves.toStrictEqual({ id: 'identity-1', user: 'ada' });
 
 		expect(mockedDeps.logger.warn).not.toHaveBeenCalled();
@@ -1200,7 +1200,7 @@ describe('resolveSsoIdentity for a reauthenticate (155 A)', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'reauthenticate', linkUserId: 'ada' },
+			{ purpose: 'reauthenticate', accountUserId: 'ada' },
 		)).rejects.toStrictEqual(new ReauthenticationRequiredError());
 	});
 });
@@ -1222,7 +1222,7 @@ describe('resolveSsoIdentity for a link', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'link', linkUserId: null },
+			{ purpose: 'link', accountUserId: null },
 		)).rejects.toStrictEqual(
 			new Error('A link names the account it adds the identity to'),
 		);
@@ -1252,7 +1252,7 @@ describe('resolveSsoIdentity for a link', () => {
 					hookMeta: {},
 					allowPublicRegistration: true,
 				},
-				{ purpose: 'link', linkUserId: 'session-user' },
+				{ purpose: 'link', accountUserId: 'session-user' },
 			)).rejects.toStrictEqual(new UserSuspendedError());
 
 			expect(fetchIdentityByKindValue).not.toHaveBeenCalled();
@@ -1287,7 +1287,7 @@ describe('resolveSsoIdentity for a link', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'link', linkUserId: 'session-user' },
+			{ purpose: 'link', accountUserId: 'session-user' },
 		)).rejects.toStrictEqual(new RecordNotUniqueError({
 			collection: 'directus_user_identities',
 			field: 'value',
@@ -1329,7 +1329,7 @@ describe('resolveSsoIdentity for a link', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'link', linkUserId: 'session-user' },
+			{ purpose: 'link', accountUserId: 'session-user' },
 		)).rejects.toStrictEqual(new Error('held'));
 
 		expect(vi.mocked(createHeldAddressError).mock.calls).toStrictEqual([[
@@ -1381,7 +1381,7 @@ describe('resolveSsoIdentity for a link', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'link', linkUserId: 'session-user', ip: '203.0.113.7' },
+			{ purpose: 'link', accountUserId: 'session-user', ip: '203.0.113.7' },
 		)).rejects.toStrictEqual(new Error('claimed'));
 
 		expect(vi.mocked(recordClaimAndCreateHeldAddressError).mock.calls)
@@ -1449,7 +1449,7 @@ describe('resolveSsoIdentity for a link', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'link', linkUserId: 'session-user', ip: '203.0.113.7' },
+			{ purpose: 'link', accountUserId: 'session-user', ip: '203.0.113.7' },
 		)).resolves.toStrictEqual({
 			id: 'identity-2',
 			user: 'session-user',
@@ -1516,7 +1516,7 @@ describe('resolveSsoIdentity for a link', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'link', linkUserId: 'session-user' },
+			{ purpose: 'link', accountUserId: 'session-user' },
 		);
 
 		expect(writeProvenAddress).not.toHaveBeenCalled();
@@ -1566,7 +1566,7 @@ describe('resolveSsoIdentity for a link', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'link', linkUserId: 'session-user' },
+			{ purpose: 'link', accountUserId: 'session-user' },
 		)).resolves.toStrictEqual({ id: 'identity-2', user: 'session-user' });
 
 		expect(mockedDeps.updateIdentity.mock.calls).toStrictEqual([[
@@ -1601,7 +1601,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: false,
 			},
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		)).rejects.toStrictEqual(
 			new ForbiddenError({ reason: 'Public registration is disabled' }),
 		);
@@ -1643,7 +1643,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		)).rejects.toMatchObject({
 			code: 'ADDRESS_NOT_VOUCHED',
 			status: 403,
@@ -1688,7 +1688,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		)).rejects.toStrictEqual(new InvalidProviderError());
 
 		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([
@@ -1741,7 +1741,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		)).resolves.toStrictEqual({ id: 'identity-2', user: 'ada' });
 
 		expect(mockedDeps.createUser).not.toHaveBeenCalled();
@@ -1772,7 +1772,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: undefined,
 			},
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		)).rejects.toStrictEqual(new ForbiddenError({ reason: 'Invalid payload' }));
 
 		expect(mockedDeps.createUser).not.toHaveBeenCalled();
@@ -1803,7 +1803,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: undefined,
 			},
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		)).rejects.toStrictEqual(new ForbiddenError({ reason: 'Invalid payload' }));
 
 		expect(mockedDeps.createUser).not.toHaveBeenCalled();
@@ -1856,7 +1856,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: undefined,
 			},
-			{ purpose: 'register', linkUserId: null, ip: '203.0.113.7' },
+			{ purpose: 'register', accountUserId: null, ip: '203.0.113.7' },
 		)).resolves.toStrictEqual({
 			id: 'identity-1',
 			user: 'new-user',
@@ -1944,7 +1944,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: undefined,
 			},
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		)).resolves.toStrictEqual({ id: 'identity-1', user: 'new-user' });
 
 		expect(mockedDeps.createUser.mock.calls).toStrictEqual([[{
@@ -1992,7 +1992,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		)).rejects.toStrictEqual(new InvalidProviderError());
 
 		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([
@@ -2046,7 +2046,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: { provider: 'ldap' },
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		)).resolves.toStrictEqual({
 			id: 'identity-1',
 			user: 'new-user',
@@ -2118,7 +2118,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		)).rejects.toStrictEqual(
 			new InvalidPayloadError({ reason: 'Bad email' }),
 		);
@@ -2150,7 +2150,7 @@ describe('resolveSsoIdentity for a register', () => {
 				hookMeta: {},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		)).rejects.toStrictEqual(
 			new Error('The user "new-user" was created without its identity'),
 		);

@@ -282,7 +282,7 @@ describe('a login whose account is gone', () => {
 
 		expect(state.provider.getLoginAccount.mock.calls).toStrictEqual([[
 			{ password: 'nope' },
-			{ purpose: 'login', linkUserId: null, ip: null },
+			{ purpose: 'login', accountUserId: null, ip: null },
 		]]);
 	});
 
@@ -301,7 +301,7 @@ describe('a login whose account is gone', () => {
 
 		expect(state.provider.getLoginAccount.mock.calls).toStrictEqual([[
 			{ password: 'nope' },
-			{ purpose: 'register', linkUserId: null, ip: '203.0.113.7' },
+			{ purpose: 'register', accountUserId: null, ip: '203.0.113.7' },
 		]]);
 	});
 });

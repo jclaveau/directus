@@ -122,7 +122,7 @@ export class AuthenticationService {
 				cloneDeep(payload),
 				{
 					purpose: options?.purpose ?? 'login',
-					linkUserId: null,
+					accountUserId: null,
 					ip: this.accountability?.ip ?? null,
 				},
 			);

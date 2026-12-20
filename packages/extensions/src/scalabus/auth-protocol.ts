@@ -58,7 +58,7 @@ export interface IdentityLookupOptions {
 	 * The account a link adds the identity to, or a reauthenticate proves, from
 	 * the session it started in
 	 */
-	linkUserId: string | null;
+	accountUserId: string | null;
 	/** Where the request comes from, kept with the auth events it writes */
 	ip?: string | null;
 }
@@ -165,7 +165,7 @@ export interface AuthProtocolKit {
 		identityId: string,
 		authData: string,
 	): Promise<void>;
-	readLinkSessionUser(req: Request): Promise<string>;
+	readProvenLinkUser(req: Request): Promise<string>;
 	readPublicRegistrationOrRefuse(
 		context: AuthProtocolOptions,
 		providerFlag: unknown,

@@ -38,7 +38,7 @@ function createFakeContext() {
 			checkCallbackRateLimit: vi.fn(),
 			spendRegistrationBudgetOrRedirect: vi.fn(async () => false),
 			isLoginRedirectAllowed: vi.fn(() => true),
-			readLinkSessionUser: vi.fn(async () => 'user-1'),
+			readProvenLinkUser: vi.fn(async () => 'user-1'),
 			FLOW_PURPOSES: ['login', 'link', 'register', 'reauthenticate'],
 			toFlowCookieName: (
 				protocolName: string,
@@ -137,13 +137,13 @@ describe('createSamlAuthRouter / (point 29.2 A)', () => {
 			vi.fn(),
 		);
 
-		expect(fakeContext.auth.readLinkSessionUser)
+		expect(fakeContext.auth.readProvenLinkUser)
 			.toHaveBeenCalledExactlyOnceWith(linkRequest);
 
 		expect(signFlow).toHaveBeenCalledWith(
 			{
 				purpose: 'link',
-				linkUserId: 'user-1',
+				accountUserId: 'user-1',
 				redirect: null,
 				requestId: 'request-1',
 				nonce: 'YWJj',
@@ -194,12 +194,12 @@ describe('createSamlAuthRouter / (point 29.2 A)', () => {
 		expect(fakeContext.auth.isLoginRedirectAllowed)
 			.toHaveBeenCalledExactlyOnceWith('/admin/content', 'saml');
 
-		expect(fakeContext.auth.readLinkSessionUser).not.toHaveBeenCalled();
+		expect(fakeContext.auth.readProvenLinkUser).not.toHaveBeenCalled();
 
 		expect(signFlow).toHaveBeenCalledWith(
 			{
 				purpose: 'login',
-				linkUserId: null,
+				accountUserId: null,
 				redirect: '/admin/content',
 				requestId: 'request-1',
 				nonce: 'YWJj',
@@ -368,7 +368,7 @@ describe('createSamlAuthRouter /acs registration budget (point 64 A)', () => {
 
 		fakeContext.auth.verifyJWT.mockReturnValueOnce({
 			purpose: 'register',
-			linkUserId: null,
+			accountUserId: null,
 			redirect: '/admin/login',
 			requestId: 'request-1',
 			nonce: 'YWJj',
@@ -414,7 +414,7 @@ describe('createSamlAuthRouter /acs registration budget (point 64 A)', () => {
 
 		fakeContext.auth.verifyJWT.mockReturnValueOnce({
 			purpose: 'login',
-			linkUserId: null,
+			accountUserId: null,
 			redirect: '/admin/login',
 			requestId: 'request-1',
 			nonce: 'YWJj',
@@ -460,7 +460,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 
 		fakeContext.auth.verifyJWT.mockReturnValueOnce({
 			purpose: 'link',
-			linkUserId: 'user-1',
+			accountUserId: 'user-1',
 			redirect: null,
 			requestId: 'request-1',
 			nonce: 'YWJj',
@@ -507,7 +507,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 
 		expect(getIdentity).toHaveBeenCalledWith(
 			{ uid: 'ada' },
-			{ purpose: 'link', linkUserId: 'user-1', ip: '203.0.113.7' },
+			{ purpose: 'link', accountUserId: 'user-1', ip: '203.0.113.7' },
 		);
 
 		expect(clearCookie).toHaveBeenCalledWith('saml.saml.link', {
@@ -525,7 +525,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 
 		fakeContext.auth.verifyJWT.mockReturnValueOnce({
 			purpose: 'link',
-			linkUserId: 'user-1',
+			accountUserId: 'user-1',
 			redirect: '/admin/users/me',
 			requestId: 'request-1',
 			nonce: 'YWJj',
@@ -572,7 +572,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 
 		fakeContext.auth.verifyJWT.mockReturnValueOnce({
 			purpose: 'link',
-			linkUserId: 'user-1',
+			accountUserId: 'user-1',
 			redirect: null,
 			requestId: 'request-1',
 			nonce: 'YWJj',
@@ -628,7 +628,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 
 		fakeContext.auth.verifyJWT.mockReturnValueOnce({
 			purpose: 'login',
-			linkUserId: null,
+			accountUserId: null,
 			redirect: null,
 			requestId: 'request-1',
 			nonce: 'YWJj',
@@ -725,7 +725,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 			})
 			.mockReturnValueOnce({
 				purpose: 'link',
-				linkUserId: 'user-1',
+				accountUserId: 'user-1',
 				redirect: null,
 				requestId: 'request-1',
 				nonce: 'other-nonce',
@@ -790,7 +790,7 @@ describe('createSamlAuthRouter /acs (point 29.2 A)', () => {
 
 		fakeContext.auth.verifyJWT.mockReturnValueOnce({
 			purpose: 'register',
-			linkUserId: null,
+			accountUserId: null,
 			redirect: '/admin/users/me',
 			requestId: 'request-1',
 			nonce: 'YWJj',
@@ -877,7 +877,7 @@ describe('createSamlAuthRouter /acs', () => {
 
 		fakeContext.auth.verifyJWT.mockReturnValueOnce({
 			purpose: 'login',
-			linkUserId: null,
+			accountUserId: null,
 			redirect: 'https://app.example.com/',
 			requestId: 'request-1',
 			nonce: 'YWJj',

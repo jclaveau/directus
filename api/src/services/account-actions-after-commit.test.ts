@@ -340,7 +340,7 @@ const accountFlows: [string, (database: Knex) => Promise<unknown>, string[]][] =
 					email: 'new@example.com',
 					updatePayload: { first_name: 'Ada' },
 				},
-				{ purpose: 'link', linkUserId: 'ada' },
+				{ purpose: 'link', accountUserId: 'ada' },
 			);
 		},
 		[
@@ -360,7 +360,7 @@ const accountFlows: [string, (database: Knex) => Promise<unknown>, string[]][] =
 					identifier: 'ada-google',
 					email: 'ada@example.com',
 				},
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			);
 		},
 		['user_identities.create', 'auth_events.create'],
@@ -375,7 +375,7 @@ const accountFlows: [string, (database: Knex) => Promise<unknown>, string[]][] =
 					identifier: 'eve-google',
 					email: 'eve@example.com',
 				},
-				{ purpose: 'register', linkUserId: null },
+				{ purpose: 'register', accountUserId: null },
 			);
 		},
 		[

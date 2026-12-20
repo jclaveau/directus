@@ -61,7 +61,7 @@ export const fakeContext = {
 		resolveSsoIdentity: vi.fn(),
 		readPublicRegistrationOrRefuse: vi.fn(),
 		getAuthProvider: vi.fn(),
-		readLinkSessionUser: vi.fn(),
+		readProvenLinkUser: vi.fn(),
 		asyncHandler: vi.fn((routeHandler: unknown) => routeHandler),
 		checkAuthRateLimit: vi.fn(),
 		respond: vi.fn(),

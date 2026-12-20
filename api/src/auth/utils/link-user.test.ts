@@ -8,7 +8,7 @@ import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import getDatabase from '../../database/index.js';
-import { readLinkSessionUser } from './link-user.js';
+import { readProvenLinkUser } from './link-user.js';
 
 vi.mock('../../database/index.js', () => ({ default: vi.fn() }));
 
@@ -29,7 +29,7 @@ test('returns the session user, its session proved lately (157 A)', async () => 
 
 	tracker.on.select('directus_sessions').response({ token: 'session-token' });
 
-	await expect(readLinkSessionUser({
+	await expect(readProvenLinkUser({
 		accountability: {
 			user: '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f',
 			session: 'session-token',
@@ -65,7 +65,7 @@ test(oneLine`
 `, async () => {
 	tracker.on.select('directus_sessions').response(undefined);
 
-	await expect(readLinkSessionUser({
+	await expect(readProvenLinkUser({
 		accountability: {
 			user: '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f',
 			session: 'session-token',
@@ -77,7 +77,7 @@ test(oneLine`
 });
 
 test('refuses a link asked without a logged-in session', async () => {
-	await expect(readLinkSessionUser({
+	await expect(readProvenLinkUser({
 		accountability: { user: null },
 	} as unknown as Request)).rejects.toStrictEqual(new ForbiddenError({
 		reason: 'Linking an identity requires a logged-in session',
@@ -85,7 +85,7 @@ test('refuses a link asked without a logged-in session', async () => {
 });
 
 test('refuses a link made with a query token, not the session cookie', async () => {
-	await expect(readLinkSessionUser({
+	await expect(readProvenLinkUser({
 		accountability: { user: '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f' },
 		token: 'query-token',
 		query: { access_token: 'query-token' },
@@ -110,7 +110,7 @@ test(oneLine`
 	tracker.on.select('directus_sessions')
 		.response({ user: '5b1c7e2a-3f4d-4e8a-9b0c-2d3e4f5a6b7c' });
 
-	await expect(readLinkSessionUser({
+	await expect(readProvenLinkUser({
 		accountability: { user: null },
 		cookies: { directus_refresh_token: 'refresh-token' },
 	} as unknown as Request)).resolves.toBe('5b1c7e2a-3f4d-4e8a-9b0c-2d3e4f5a6b7c');
@@ -157,7 +157,7 @@ test(oneLine`
 	tracker.on.select('directus_sessions')
 		.response({ user: '5b1c7e2a-3f4d-4e8a-9b0c-2d3e4f5a6b7c' });
 
-	await expect(readLinkSessionUser({
+	await expect(readProvenLinkUser({
 		accountability: { user: '0d2f8a3e-6d1c-4a5b-9e7f-1c2b3a4d5e6f' },
 		token: 'query-token',
 		query: { access_token: 'query-token' },
@@ -170,7 +170,7 @@ test(oneLine`
 `, async () => {
 	tracker.on.select('directus_sessions').response(undefined);
 
-	await expect(readLinkSessionUser({
+	await expect(readProvenLinkUser({
 		accountability: { user: null },
 		cookies: { directus_refresh_token: 'expired-token' },
 	} as unknown as Request)).rejects.toStrictEqual(new ForbiddenError({

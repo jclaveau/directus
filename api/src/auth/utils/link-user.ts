@@ -22,7 +22,7 @@ export type BrowserSession = {
  * @throws ForbiddenError without a logged-in session
  * @throws ReauthenticationRequiredError when the session proved nothing lately
  */
-export async function readLinkSessionUser(req: Request): Promise<string> {
+export async function readProvenLinkUser(req: Request): Promise<string> {
 	const browserSession = await readBrowserSession(
 		req,
 		'Linking an identity requires a logged-in session',

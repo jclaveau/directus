@@ -23,7 +23,7 @@ export type SamlFlowPurpose = Exclude<FlowPurpose, 'reauthenticate'>;
  */
 type SamlFlowState = {
 	purpose: SamlFlowPurpose;
-	linkUserId: string | null;
+	accountUserId: string | null;
 	redirect: string | null;
 	requestId: string;
 	nonce: string;
@@ -141,8 +141,8 @@ export function createSamlAuthRouter(
 				});
 			}
 
-			const linkUserId = flowPurpose === 'link'
-				? await authKit.readLinkSessionUser(req)
+			const accountUserId = flowPurpose === 'link'
+				? await authKit.readProvenLinkUser(req)
 				: null;
 
 			const { sp, idp } = readSamlProvider();
@@ -156,7 +156,7 @@ export function createSamlAuthRouter(
 
 			const flowCookiePayload: SamlFlowState = {
 				purpose: flowPurpose,
-				linkUserId,
+				accountUserId,
 				redirect: (redirect as string | undefined) ?? null,
 				requestId,
 				nonce,
@@ -291,7 +291,7 @@ export function createSamlAuthRouter(
 						extract.attributes,
 						{
 							purpose: 'link',
-							linkUserId: flowCookiePayload?.linkUserId ?? null,
+							accountUserId: flowCookiePayload?.accountUserId ?? null,
 							ip: (req as ServiceRequest).accountability?.ip ?? null,
 						},
 					);

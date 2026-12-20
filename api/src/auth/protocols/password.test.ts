@@ -37,7 +37,7 @@ describe('PasswordAuthProtocol', () => {
 
 		await expect(passwordProtocol.getLoginAccount(
 			{ email: 'ada@example.com' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).resolves.toStrictEqual({ userId: 'ada', identity: null });
 
 		expect(vi.mocked(fetchEmailByAddress).mock.calls).toStrictEqual([
@@ -53,7 +53,7 @@ describe('PasswordAuthProtocol', () => {
 
 		await expect(passwordProtocol.getLoginAccount({}, {
 			purpose: 'login',
-			linkUserId: null,
+			accountUserId: null,
 		})).rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(fetchEmailByAddress).not.toHaveBeenCalled();
@@ -84,7 +84,7 @@ describe('PasswordAuthProtocol', () => {
 
 		await expect(extendingProtocol.getLoginAccount(
 			{ email: 'ada@example.com' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).resolves.toStrictEqual({
 			userId: '7',
 			identity: { id: 'identity-1', user: 7, kind: 'github' },
@@ -103,7 +103,7 @@ describe('PasswordAuthProtocol', () => {
 
 		await expect(passwordProtocol.getLoginAccount(
 			{ email: 'nobody@example.com' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toStrictEqual(new InvalidCredentialsError());
 	});
 
@@ -115,7 +115,7 @@ describe('PasswordAuthProtocol', () => {
 
 		await expect(passwordProtocol.getIdentity(
 			{ email: 'ada@example.com' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toStrictEqual(new InvalidCredentialsError());
 	});
 });

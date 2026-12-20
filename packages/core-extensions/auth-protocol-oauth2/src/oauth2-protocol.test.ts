@@ -358,7 +358,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			clientSecret: 'client-secret',
 		}).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toThrow(new InvalidCredentialsError());
 
 		expect(fakeLogger.warn).toHaveBeenCalledExactlyOnceWith(
@@ -382,7 +382,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			clientSecret: 'client-secret',
 		}).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toThrow(new InvalidTokenError());
 
 		expect(fakeLogger.warn).toHaveBeenCalledExactlyOnceWith(
@@ -405,7 +405,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			clientSecret: 'client-secret',
 		}).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toThrow(new ServiceUnavailableError({
 			service: 'oauth2',
 			reason: 'Service returned unexpected response: down',
@@ -431,7 +431,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			clientSecret: 'client-secret',
 		}).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toBe(networkError);
 
 		expect(fakeLogger.warn).toHaveBeenCalledExactlyOnceWith(
@@ -453,7 +453,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			syncUserInfo: true,
 		}).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(knownIdentity).toEqual({ id: 'identity-1' });
@@ -513,7 +513,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 				},
 				allowPublicRegistration: undefined,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 	});
 
@@ -539,7 +539,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			lastNameKey: 'family',
 		}).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(fakeKit.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
@@ -558,7 +558,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 					auth_data: '{"refreshToken":"refresh"}',
 				},
 			}),
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(fakeLogger.warn).not.toHaveBeenCalled();
@@ -582,7 +582,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			emailVerifiedKey: 'verified',
 		}).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(fakeKit.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
@@ -593,7 +593,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 				requireVerifiedEmail: true,
 				emailVerifiedClaim: false,
 			}),
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 	});
 
@@ -610,7 +610,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			identifierKey: 'login',
 		}).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toThrow(new InvalidCredentialsError());
 
 		expect(fakeLogger.warn).toHaveBeenCalledExactlyOnceWith(
@@ -633,7 +633,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			requireVerifiedEmail: false,
 		}).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		);
 
 		expect(fakeKit.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
@@ -643,7 +643,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 				emailVerifiedClaim: undefined,
 				allowPublicRegistration: true,
 			}),
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		);
 	});
 
@@ -668,7 +668,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			allowPublicRegistration: true,
 		}).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		);
 
 		expect(mockedDeps.oauthCallback).toHaveBeenCalledExactlyOnceWith(
@@ -686,7 +686,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 				userInfo: { login: 'Ada', groups: [] },
 				scope: 'read:user',
 			}),
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		);
 	});
 
@@ -713,7 +713,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			roleMapping: { staff: 'role-staff' },
 		}).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(fakeKit.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
@@ -725,7 +725,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 				},
 				createPayload: expect.objectContaining({ role: mappedRole }),
 			}),
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(fakeLogger.debug).not.toHaveBeenCalled();
@@ -746,7 +746,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			roleMapping: { staff: 'role-staff' },
 		}).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(fakeLogger.debug).toHaveBeenCalledExactlyOnceWith(
@@ -759,7 +759,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			expect.objectContaining({
 				createPayload: expect.objectContaining({ role: 'role-default' }),
 			}),
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 	});
 
@@ -774,7 +774,7 @@ describe('OAuth2AuthProtocol getIdentity', () => {
 			plainCodeChallenge: true,
 		}).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'link', linkUserId: 'user-1' },
+			{ purpose: 'link', accountUserId: 'user-1' },
 		);
 
 		expect(mockedDeps.oauthCallback).toHaveBeenCalledExactlyOnceWith(

@@ -624,7 +624,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 				clientId: 'client-id',
 				clientSecret: 'secret',
 			},
-		).getIdentity(callbackPayload, { purpose: 'login', linkUserId: null }))
+		).getIdentity(callbackPayload, { purpose: 'login', accountUserId: null }))
 			.rejects.toThrow(new InvalidCredentialsError());
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
@@ -644,7 +644,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state', iss: 'idp' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(resolvedIdentity).toEqual({ id: 'identity-1' });
@@ -705,7 +705,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 				},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 	});
 
@@ -726,7 +726,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'reauthenticate', linkUserId: 'user-1' },
+			{ purpose: 'reauthenticate', accountUserId: 'user-1' },
 		);
 
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
@@ -735,7 +735,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 				authTime: 1_765_188_000,
 				userInfo: { sub: 'Ada' },
 			}),
-			{ purpose: 'reauthenticate', linkUserId: 'user-1' },
+			{ purpose: 'reauthenticate', accountUserId: 'user-1' },
 		);
 	});
 
@@ -759,13 +759,13 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'reauthenticate', linkUserId: 'user-1' },
+			{ purpose: 'reauthenticate', accountUserId: 'user-1' },
 		);
 
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
 			expect.objectContaining({ authTime: 1_765_188_000 }),
-			{ purpose: 'reauthenticate', linkUserId: 'user-1' },
+			{ purpose: 'reauthenticate', accountUserId: 'user-1' },
 		);
 	});
 
@@ -814,13 +814,13 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
 			expect.objectContaining({ email, emailVerifiedClaim }),
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 	});
 
@@ -850,7 +850,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'link', linkUserId: 'user-1' },
+			{ purpose: 'link', accountUserId: 'user-1' },
 		);
 
 		expect(fakeClient.callback).toHaveBeenCalledExactlyOnceWith(
@@ -905,7 +905,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 				},
 				allowPublicRegistration: undefined,
 			},
-			{ purpose: 'link', linkUserId: 'user-1' },
+			{ purpose: 'link', accountUserId: 'user-1' },
 		);
 	});
 
@@ -934,7 +934,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(
@@ -967,7 +967,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(fakeContext.logger.debug).toHaveBeenCalledExactlyOnceWith(
@@ -1015,7 +1015,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(fakeContext.auth.resolveSsoIdentity.mock.calls[0][1].userInfo)
@@ -1059,7 +1059,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(fakeContext.auth.resolveSsoIdentity.mock.calls[0][1].identifier)
@@ -1079,7 +1079,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toThrow(new InvalidCredentialsError());
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
@@ -1103,7 +1103,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		);
 
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
@@ -1114,7 +1114,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 				requireVerifiedEmail: false,
 				emailVerifiedClaim: undefined,
 			}),
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		);
 	});
 
@@ -1141,7 +1141,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
@@ -1152,7 +1152,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 				requireVerifiedEmail: true,
 				emailVerifiedClaim: false,
 			}),
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 	});
 
@@ -1170,7 +1170,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toThrow(new InvalidTokenError());
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
@@ -1193,7 +1193,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toThrow(new InvalidCredentialsError());
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(

@@ -56,7 +56,7 @@ async function loginWithGithub(
 		clientSecret: 'client-secret',
 	}).getIdentity(
 		{ code: 'code', codeVerifier: 'verifier', state: 'state' },
-		{ purpose: 'login', linkUserId: null },
+		{ purpose: 'login', accountUserId: null },
 	);
 }
 
@@ -95,7 +95,7 @@ describe('AUTH_<P>_EMAILS_URL (182 A)', () => {
 				emailVerifiedClaim: true,
 				requireVerifiedEmail: true,
 			}),
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 	});
 
@@ -115,7 +115,7 @@ describe('AUTH_<P>_EMAILS_URL (182 A)', () => {
 				email: 'ana@example.com',
 				emailVerifiedClaim: false,
 			}),
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 	});
 
@@ -137,7 +137,7 @@ describe('AUTH_<P>_EMAILS_URL (182 A)', () => {
 				email: undefined,
 				emailVerifiedClaim: undefined,
 			}),
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 	});
 
@@ -155,7 +155,7 @@ describe('AUTH_<P>_EMAILS_URL (182 A)', () => {
 				email: undefined,
 				emailVerifiedClaim: undefined,
 			}),
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 
 		expect(mockedDeps.logger.warn.mock.calls).toStrictEqual([[
@@ -210,7 +210,7 @@ describe('AUTH_<P>_EMAILS_URL (182 A)', () => {
 		expect(mockedDeps.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
 			expect.anything(),
 			expect.objectContaining({ email: 'public@example.com' }),
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 	});
 

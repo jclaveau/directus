@@ -138,22 +138,22 @@ export async function resolveSsoIdentity(
 	}
 
 	if (options.purpose === 'link') {
-		if (options.linkUserId === null) {
+		if (options.accountUserId === null) {
 			throw new Error('A link names the account it adds the identity to');
 		}
 
-		return await linkSsoIdentity(context, ssoProfile, options.linkUserId);
+		return await linkSsoIdentity(context, ssoProfile, options.accountUserId);
 	}
 
 	if (options.purpose === 'reauthenticate') {
-		if (options.linkUserId === null) {
+		if (options.accountUserId === null) {
 			throw new Error('A reauthenticate names the account it proves');
 		}
 
 		return await reauthenticateSsoIdentity(
 			context,
 			ssoProfile,
-			options.linkUserId,
+			options.accountUserId,
 		);
 	}
 
@@ -302,16 +302,16 @@ export async function loginSsoIdentity(
 export async function linkSsoIdentity(
 	context: SsoContext,
 	ssoProfile: SsoProfile,
-	linkUserId: string,
+	accountUserId: string,
 ): Promise<UserIdentity> {
 	// The session's access token outlives a suspension, as the link cookie does
-	await refuseInactiveUser(context, linkUserId);
+	await refuseInactiveUser(context, accountUserId);
 
 	const provenAddress = await readProvenAddress(context, ssoProfile);
 
 	const knownIdentity = await fetchSsoIdentity(context, ssoProfile);
 
-	if (knownIdentity && knownIdentity.user !== linkUserId) {
+	if (knownIdentity && knownIdentity.user !== accountUserId) {
 		throw new RecordNotUniqueError({
 			collection: IDENTITIES_COLLECTION,
 			field: 'value',
@@ -323,16 +323,16 @@ export async function linkSsoIdentity(
 		? undefined
 		: await fetchEmailByAddress(context.knex, provenAddress);
 
-	if (addressRow && addressRow.user !== linkUserId) {
+	if (addressRow && addressRow.user !== accountUserId) {
 		if (await isAddressProven(context.knex, addressRow.id)) {
 			throw await createHeldAddressError(context, addressRow);
 		}
 
 		throw await recordClaimAndCreateHeldAddressError(
-			toEventContext(context, linkUserId),
+			toEventContext(context, accountUserId),
 			addressRow,
 			{
-				takeBackTo: linkUserId,
+				takeBackTo: accountUserId,
 				canRegister: false,
 				identity: { kind: ssoProfile.provider, value: ssoProfile.identifier },
 			},
@@ -363,7 +363,7 @@ export async function linkSsoIdentity(
 					},
 				},
 				ssoProfile,
-				linkUserId,
+				accountUserId,
 				provenAddress,
 			);
 		},

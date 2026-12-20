@@ -27,7 +27,7 @@ import { getSecret } from '../utils/get-secret.js';
 import { isLoginRedirectAllowed } from '../utils/is-login-redirect-allowed.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { toUserPageUrl } from '../utils/user-page-url.js';
-import { readBrowserSession, readLinkSessionUser } from './utils/link-user.js';
+import { readBrowserSession, readProvenLinkUser } from './utils/link-user.js';
 import {
 	readLoginId,
 	recordLoginReauthentication,
@@ -58,7 +58,7 @@ export function createSsoAuthRouter(
 		flowCookiePayload: {
 			redirect: unknown;
 			prompt: boolean;
-			linkUserId: string | null;
+			accountUserId: string | null;
 			/**
 			 * 156 A: the session a reauthenticate proves, the callback writes; 5 A,
 			 * 6 A: by its login, which its refreshes keep, never its token
@@ -127,12 +127,12 @@ export function createSsoAuthRouter(
 				});
 			}
 
-			let linkUserId: string | null = null;
+			let accountUserId: string | null = null;
 			let loginId: string | undefined;
 
 			if (flowPurpose === 'link') {
 				try {
-					linkUserId = await readLinkSessionUser(req);
+					accountUserId = await readProvenLinkUser(req);
 				}
 				catch (error) {
 					// 197 A: the popup lands on the redirect, whose opener asks the proof
@@ -156,7 +156,7 @@ export function createSsoAuthRouter(
 					'Confirming it is you requires a logged-in session',
 				);
 
-				linkUserId = browserSession.user;
+				accountUserId = browserSession.user;
 
 				loginId = await readLoginId(
 					getDatabase(),
@@ -168,7 +168,7 @@ export function createSsoAuthRouter(
 			return await startFlow(res, {
 				redirect,
 				prompt: !!req.query['prompt'],
-				linkUserId,
+				accountUserId,
 				...(loginId !== undefined && { loginId }),
 			});
 		}),
@@ -199,7 +199,7 @@ export function createSsoAuthRouter(
 					verifier: string;
 					redirect?: string;
 					prompt: boolean;
-					linkUserId?: string | null;
+					accountUserId?: string | null;
 					loginId?: string;
 				};
 
@@ -229,7 +229,7 @@ export function createSsoAuthRouter(
 				verifier,
 				redirect,
 				prompt,
-				linkUserId,
+				accountUserId,
 				loginId,
 			} = tokenData;
 
@@ -274,7 +274,7 @@ export function createSsoAuthRouter(
 					const linkedIdentity = await getAuthProvider(providerName)
 						.getIdentity(callbackPayload, {
 							purpose: 'link',
-							linkUserId: linkUserId ?? null,
+							accountUserId: accountUserId ?? null,
 							ip: accountability.ip,
 						});
 
@@ -289,20 +289,20 @@ export function createSsoAuthRouter(
 
 				// 156 A: a proof writes the session it started in, and opens none
 				if (flowPurpose === 'reauthenticate') {
-					if (!linkUserId || !loginId) {
+					if (!accountUserId || !loginId) {
 						throw new InvalidCredentialsError();
 					}
 
 					await getAuthProvider(providerName).getIdentity(callbackPayload, {
 						purpose: 'reauthenticate',
-						linkUserId,
+						accountUserId,
 						ip: accountability.ip,
 					});
 
 					await recordLoginReauthentication(
 						getDatabase(),
 						loginId,
-						linkUserId,
+						accountUserId,
 					);
 
 					if (redirect) {
@@ -327,7 +327,7 @@ export function createSsoAuthRouter(
 						return await startFlow(res, {
 							redirect,
 							prompt: true,
-							linkUserId: linkUserId ?? null,
+							accountUserId: accountUserId ?? null,
 							...(loginId !== undefined && { loginId }),
 						});
 					}

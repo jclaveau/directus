@@ -380,7 +380,7 @@ describe('the openid link callback', () => {
 			verifier: 'verifier',
 			redirect: 'http://localhost:8055/admin/users/me',
 			prompt: false,
-			linkUserId: 'user-1',
+			accountUserId: 'user-1',
 		});
 
 		const getIdentity = vi.fn(async () => ({ id: 'identity-1' }));
@@ -408,7 +408,7 @@ describe('the openid link callback', () => {
 
 		expect(getIdentity).toHaveBeenCalledWith(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state', iss: 'issuer' },
-			{ purpose: 'link', linkUserId: 'user-1', ip: '127.0.0.1' },
+			{ purpose: 'link', accountUserId: 'user-1', ip: '127.0.0.1' },
 		);
 
 		expect(res.redirect).toHaveBeenCalledWith(
@@ -422,7 +422,7 @@ describe('the openid link callback', () => {
 			provider: 'sso',
 			verifier: 'verifier',
 			prompt: false,
-			linkUserId: 'user-1',
+			accountUserId: 'user-1',
 		});
 
 		// as: the route reads getIdentity only
@@ -504,7 +504,7 @@ describe('the openid reauthenticate flow (160 A)', () => {
 			provider: 'sso',
 			verifier: 'verifier',
 			prompt: false,
-			linkUserId: 'user-1',
+			accountUserId: 'user-1',
 			loginId: 'login-1',
 			iat: expect.any(Number),
 			exp: expect.any(Number),
@@ -540,7 +540,7 @@ describe('the openid reauthenticate flow (160 A)', () => {
 			verifier: 'verifier',
 			redirect: 'http://localhost:8055/admin/users/me',
 			prompt: false,
-			linkUserId: 'user-1',
+			accountUserId: 'user-1',
 			loginId: 'login-1',
 		});
 
@@ -570,7 +570,7 @@ describe('the openid reauthenticate flow (160 A)', () => {
 
 		expect(getIdentity).toHaveBeenCalledWith(
 			{ code: 'code', codeVerifier: 'verifier', state: 'state', iss: 'issuer' },
-			{ purpose: 'reauthenticate', linkUserId: 'user-1', ip: '127.0.0.1' },
+			{ purpose: 'reauthenticate', accountUserId: 'user-1', ip: '127.0.0.1' },
 		);
 
 		expect(vi.mocked(recordLoginReauthentication).mock.calls)
@@ -590,7 +590,7 @@ describe('the openid reauthenticate flow (160 A)', () => {
 			verifier: 'verifier',
 			redirect: 'http://localhost:8055/admin/users/me',
 			prompt: false,
-			linkUserId: 'user-1',
+			accountUserId: 'user-1',
 			loginId: 'login-1',
 		});
 
@@ -632,7 +632,7 @@ describe('the openid reauthenticate flow (160 A)', () => {
 			provider: 'sso',
 			verifier: 'verifier',
 			prompt: false,
-			linkUserId: 'user-1',
+			accountUserId: 'user-1',
 		});
 
 		const getIdentity = vi.fn();
@@ -676,7 +676,7 @@ test.each([
 		verifier: 'verifier',
 		redirect: 'http://localhost:8055/admin/users/me',
 		prompt: false,
-		linkUserId: 'user-1',
+		accountUserId: 'user-1',
 		loginId: 'login-1',
 	});
 
@@ -836,7 +836,7 @@ test(oneLine`
 		verifier: 'verifier',
 		redirect: 'http://localhost:8055/admin/users/me',
 		prompt: false,
-		linkUserId: 'user-1',
+		accountUserId: 'user-1',
 	});
 
 	const generateAuthUrl = vi.fn(() => 'https://idp.example.com/authorize');
@@ -878,7 +878,7 @@ test(oneLine`
 		verifier: 'verifier-2',
 		redirect: 'http://localhost:8055/admin/users/me',
 		prompt: true,
-		linkUserId: 'user-1',
+		accountUserId: 'user-1',
 	});
 
 	expect(generateAuthUrl).toHaveBeenCalledWith('verifier-2', true, 'link');

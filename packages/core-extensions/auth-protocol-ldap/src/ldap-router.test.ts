@@ -248,7 +248,7 @@ describe('createRouter', () => {
 		vi.mocked(fakeContext.auth.getAuthProvider)
 			.mockReturnValueOnce({ getIdentity } as any);
 
-		vi.mocked(fakeContext.auth.readLinkSessionUser)
+		vi.mocked(fakeContext.auth.readProvenLinkUser)
 			.mockResolvedValueOnce('session-user');
 
 		vi.mocked(fakeContext.auth.createDefaultAccountability)
@@ -262,12 +262,12 @@ describe('createRouter', () => {
 
 		expect(fakeContext.auth.getAuthProvider).toHaveBeenCalledWith('ldap');
 
-		expect(fakeContext.auth.readLinkSessionUser)
+		expect(fakeContext.auth.readProvenLinkUser)
 			.toHaveBeenCalledWith(httpRequest);
 
 		expect(getIdentity).toHaveBeenCalledWith(
 			{ identifier: 'jdoe', password: 'pw' },
-			{ purpose: 'link', linkUserId: 'session-user', ip: '203.0.113.7' },
+			{ purpose: 'link', accountUserId: 'session-user', ip: '203.0.113.7' },
 		);
 
 		expect(httpResponse.locals).toEqual({

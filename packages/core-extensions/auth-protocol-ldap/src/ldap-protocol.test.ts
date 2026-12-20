@@ -233,7 +233,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 		await expect(ldapProtocol.getIdentity(
 			{},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(mockedDeps.ldapClient.search).not.toHaveBeenCalled();
@@ -262,7 +262,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenCalledWith(
@@ -294,7 +294,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new ServiceUnavailableError({
 				service: 'ldap',
 				reason: 'Service returned unexpected error: server busy',
@@ -323,7 +323,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
 		});
 
@@ -349,7 +349,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
 		});
 
@@ -371,7 +371,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new UnexpectedResponseError());
 
 			expect(mockedDeps.logger.warn).toHaveBeenCalledExactlyOnceWith(
@@ -397,7 +397,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new UnexpectedResponseError());
 		});
 
@@ -420,7 +420,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenCalledTimes(2);
@@ -453,7 +453,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(mockedDeps.ldapClient.bind).toHaveBeenCalledWith(
@@ -489,7 +489,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(
 				new InvalidAuthProviderConfigError({ provider: 'ldap' }),
 			);
@@ -523,7 +523,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new ServiceUnavailableError({
 				service: 'ldap',
 				reason: 'Service returned unexpected error: down',
@@ -551,7 +551,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenLastCalledWith(
@@ -598,7 +598,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenLastCalledWith(
@@ -639,7 +639,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new ServiceUnavailableError({
 				service: 'ldap',
 				reason: 'Service returned unexpected error: server busy',
@@ -665,7 +665,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new ServiceUnavailableError({
 				service: 'ldap',
 				reason: 'Service returned unexpected error: size limit',
@@ -701,7 +701,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).resolves.toStrictEqual({ id: 'identity-1', user: 'user-1' });
 
 			expect(vi.mocked(fakeContext.auth.resolveSsoIdentity).mock.calls)
@@ -740,7 +740,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 						},
 						allowPublicRegistration: undefined,
 					},
-					{ purpose: 'login', linkUserId: null },
+					{ purpose: 'login', accountUserId: null },
 				]]);
 
 			expect(mockedDeps.ldapClient.bind).not.toHaveBeenCalled();
@@ -772,7 +772,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			);
 
 			expect(
@@ -804,7 +804,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			);
 
 			expect(
@@ -839,7 +839,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new InvalidProviderError());
 		});
 
@@ -875,7 +875,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			);
 
 			expect(vi.mocked(fakeContext.auth.resolveSsoIdentity).mock.calls[0]![1])
@@ -972,7 +972,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			);
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenNthCalledWith(
@@ -1043,7 +1043,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			);
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenNthCalledWith(
@@ -1087,7 +1087,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			);
 
 			expect(mockedDeps.ldapClient.search).toHaveBeenNthCalledWith(
@@ -1132,7 +1132,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			);
 
 			expect(roleQuery.select).not.toHaveBeenCalled();
@@ -1170,7 +1170,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			);
 
 			expect(
@@ -1208,7 +1208,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new ServiceUnavailableError({
 				service: 'ldap',
 				reason: 'Service returned unexpected error: server busy',
@@ -1242,7 +1242,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'login', linkUserId: null },
+				{ purpose: 'login', accountUserId: null },
 			)).rejects.toStrictEqual(new ServiceUnavailableError({
 				service: 'ldap',
 				reason: 'Service returned unexpected error: size limit',
@@ -1312,7 +1312,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ purpose: 'register', linkUserId: null },
+				{ purpose: 'register', accountUserId: null },
 			)).resolves.toStrictEqual({ id: 'identity-1', user: 'user-new' });
 
 			expect(mockedDeps.ldapClient.bind).toHaveBeenCalledWith(
@@ -1372,7 +1372,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 						},
 						allowPublicRegistration: undefined,
 					},
-					{ purpose: 'register', linkUserId: null },
+					{ purpose: 'register', accountUserId: null },
 				]]);
 		});
 
@@ -1399,7 +1399,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'register', linkUserId: null },
+				{ purpose: 'register', accountUserId: null },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(fakeContext.auth.readPublicRegistrationOrRefuse)
@@ -1440,7 +1440,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ purpose: 'register', linkUserId: null },
+				{ purpose: 'register', accountUserId: null },
 			)).rejects.toStrictEqual(
 				new ForbiddenError({ reason: 'Public registration is disabled' }),
 			);
@@ -1483,7 +1483,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ purpose: 'register', linkUserId: null },
+				{ purpose: 'register', accountUserId: null },
 			);
 
 			const ssoProfile = vi.mocked(fakeContext.auth.resolveSsoIdentity)
@@ -1537,7 +1537,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ purpose: 'link', linkUserId: 'session-user' },
+				{ purpose: 'link', accountUserId: 'session-user' },
 			)).resolves.toStrictEqual({ id: 'identity-2', user: 'session-user' });
 
 			expect(mockedDeps.readSettings).toHaveBeenCalledWith({
@@ -1559,7 +1559,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			expect(
 				vi.mocked(fakeContext.auth.resolveSsoIdentity).mock.calls[0]![2],
-			).toStrictEqual({ purpose: 'link', linkUserId: 'session-user' });
+			).toStrictEqual({ purpose: 'link', accountUserId: 'session-user' });
 
 			expect(fakeContext.auth.readPublicRegistrationOrRefuse)
 				.not
@@ -1599,7 +1599,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe', password: 'pw' },
-				{ purpose: 'link', linkUserId: 'session-user' },
+				{ purpose: 'link', accountUserId: 'session-user' },
 			)).rejects.toStrictEqual(new UserSuspendedError());
 
 			expect(mockedDeps.ldapClient.bind).toHaveBeenCalledWith(
@@ -1638,7 +1638,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await ldapProtocol.getIdentity(
 				{ identifier: 'ada', password: 'pw' },
-				{ purpose: 'link', linkUserId: 'bob' },
+				{ purpose: 'link', accountUserId: 'bob' },
 			);
 
 			expect(mockedDeps.bindLimiter.points).toBe(3);
@@ -1685,7 +1685,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'ada', password: 'guess-2' },
-				{ purpose: 'link', linkUserId: 'bob' },
+				{ purpose: 'link', accountUserId: 'bob' },
 			)).rejects.toStrictEqual(new HitRateLimitError({
 				limit: 1,
 				reset: new Date(1_764_460_801_000),
@@ -1724,7 +1724,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'ada', password: 'guess-1' },
-				{ purpose: 'link', linkUserId: 'bob' },
+				{ purpose: 'link', accountUserId: 'bob' },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(mockedDeps.bindLimiter.consume).toHaveBeenCalledOnce();
@@ -1758,7 +1758,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'ada', password: 'pw' },
-				{ purpose: 'link', linkUserId: 'bob' },
+				{ purpose: 'link', accountUserId: 'bob' },
 			)).rejects.toStrictEqual(new Error('redis down'));
 
 			expect(mockedDeps.ldapClient.bind).not.toHaveBeenCalled();
@@ -1786,7 +1786,7 @@ describe('LDAPAuthProtocol.getIdentity', () => {
 
 			await expect(ldapProtocol.getIdentity(
 				{ identifier: 'jdoe' },
-				{ purpose: 'link', linkUserId: 'session-user' },
+				{ purpose: 'link', accountUserId: 'session-user' },
 			)).rejects.toStrictEqual(new InvalidCredentialsError());
 
 			expect(mockedDeps.readSettings).not.toHaveBeenCalled();

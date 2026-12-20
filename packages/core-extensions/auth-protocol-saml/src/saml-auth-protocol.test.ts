@@ -96,7 +96,7 @@ describe('SamlAuthProtocol getIdentity', () => {
 			{ provider: 'saml', identifierKey: 'uid' },
 		).getIdentity(
 			{ mail: 'ada@example.com' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toThrow(new InvalidCredentialsError());
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
@@ -129,7 +129,7 @@ describe('SamlAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ uid: 'Ada', mail: 'ada@example.com' },
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).rejects.toThrow(new InvalidCredentialsError());
 
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledWith(
@@ -158,7 +158,7 @@ describe('SamlAuthProtocol getIdentity', () => {
 				},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 	});
 
@@ -183,7 +183,7 @@ describe('SamlAuthProtocol getIdentity', () => {
 				'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname':
 					'Lovelace',
 			},
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		)).resolves.toStrictEqual({ id: 'identity-1' });
 
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledWith(
@@ -200,7 +200,7 @@ describe('SamlAuthProtocol getIdentity', () => {
 					role: undefined,
 				},
 			}),
-			{ purpose: 'login', linkUserId: null },
+			{ purpose: 'login', accountUserId: null },
 		);
 	});
 
@@ -224,7 +224,7 @@ describe('SamlAuthProtocol getIdentity', () => {
 			},
 		).getIdentity(
 			{ uid: 'Ada', givenName: 'Ada', sn: 'Lovelace' },
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		)).resolves.toStrictEqual({ id: 'identity-1' });
 
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledWith(
@@ -253,7 +253,7 @@ describe('SamlAuthProtocol getIdentity', () => {
 				},
 				allowPublicRegistration: true,
 			},
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		);
 	});
 
@@ -269,13 +269,13 @@ describe('SamlAuthProtocol getIdentity', () => {
 			{ provider: 'saml', identifierKey: 'uid', emailKey: 'mail' },
 		).getIdentity(
 			{ uid: 'Ada', mail: 'ada@example.com' },
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		);
 
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledWith(
 			{ knex: 'knex-handle', schema: 'schema-overview' },
 			expect.objectContaining({ requireVerifiedEmail: true }),
-			{ purpose: 'register', linkUserId: null },
+			{ purpose: 'register', accountUserId: null },
 		);
 	});
 });
