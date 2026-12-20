@@ -6,7 +6,7 @@ import {
 	type StoredUserEmail,
 } from '../auth/utils/user-emails.js';
 import { isValidUuid } from '../utils/is-valid-uuid.js';
-import { omit } from '../utils/lodash-es-used.js';
+import { chunk, omit } from '../utils/lodash-es-used.js';
 import { isSameKey } from '../utils/nested-row-changes.js';
 import type { ItemsService } from './items.js';
 import {
@@ -14,6 +14,9 @@ import {
 	refuseContactUnflag,
 	systemEmailsService,
 } from './user-emails.js';
+
+// Keys per read, well under Postgres' 65535 bind parameters
+const UNFLAGGED_READ_CHUNK_SIZE = 10_000;
 
 type ContactRow = Pick<StoredUserEmail, 'id' | 'user' | 'contact'>;
 
@@ -29,8 +32,11 @@ export class AddressRowsImport {
 	/** The address the file flags for each account */
 	private readonly flaggedKeys = new Map<string, PrimaryKey>();
 
-	/** The contact addresses the file unflags, until another takes the flag */
-	private readonly unflaggedIds: string[] = [];
+	/**
+	 * The addresses the file says `contact: false` of, contact ones until another
+	 * takes the flag: stored so, or the first of an empty account (334 B)
+	 */
+	private readonly unflaggedIds: PrimaryKey[] = [];
 
 	constructor(private readonly service: ItemsService) {}
 
@@ -40,10 +46,18 @@ export class AddressRowsImport {
 	): Promise<PrimaryKey> {
 		const storedRow = await this.readStoredRow(addressRow['id']);
 
-		if (addressRow['contact'] === false && storedRow?.contact) {
-			this.unflaggedIds.push(storedRow.id);
+		if (addressRow['contact'] === false
+			&& (storedRow === undefined || storedRow.contact)) {
+			const unflaggedId = await this.service.upsertOne(
+				storedRow
+					? omit(addressRow, 'contact')
+					: addressRow,
+				opts,
+			);
 
-			return await this.service.upsertOne(omit(addressRow, 'contact'), opts);
+			this.unflaggedIds.push(unflaggedId);
+
+			return unflaggedId;
 		}
 
 		const accountKey = (storedRow?.user ?? readWrittenUserId(addressRow['user']))
@@ -76,21 +90,19 @@ export class AddressRowsImport {
 	 * Once every row is written.
 	 *
 	 * @throws InvalidPayloadError naming a contact address the file unflags for
-	 * no other one (101 A)
+	 * no other one (101 A, 334 B)
 	 */
 	async refuseUnreplacedContacts(): Promise<void> {
-		if (this.unflaggedIds.length === 0) {
-			return;
+		for (const idChunk of chunk(this.unflaggedIds, UNFLAGGED_READ_CHUNK_SIZE)) {
+			const storedRows: ContactRow[] = await this.service.knex
+				.select('id', 'user', 'contact')
+				.from(EMAILS_COLLECTION)
+				.whereIn('id', idChunk);
+
+			refuseContactUnflag(storedRows, storedRows.map(({ id }) => {
+				return { id, contact: false };
+			}));
 		}
-
-		const storedRows: ContactRow[] = await this.service.knex
-			.select('id', 'user', 'contact')
-			.from(EMAILS_COLLECTION)
-			.whereIn('id', this.unflaggedIds);
-
-		refuseContactUnflag(storedRows, this.unflaggedIds.map((unflaggedId) => {
-			return { id: unflaggedId, contact: false };
-		}));
 	}
 
 	private async readStoredRow(addressId: unknown): Promise<ContactRow | undefined> {

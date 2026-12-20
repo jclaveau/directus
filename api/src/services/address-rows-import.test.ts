@@ -219,6 +219,113 @@ describe('an import moves the contact flag to the row holding it (319 A)', () =>
 		expect(await readRows()).toStrictEqual([]);
 	});
 
+	test.each([
+		[
+			'JSON, the only address',
+			'application/json',
+			JSON.stringify([{
+				id: 'e0000000-0000-4000-8000-000000000001',
+				user: 'ada00000-0000-4000-8000-000000000000',
+				address: 'ada-home@example.com',
+				contact: false,
+			}]),
+		],
+		[
+			'CSV, the only address',
+			'text/csv',
+			'id,user,address,contact\n'
+			+ 'e0000000-0000-4000-8000-000000000001,'
+			+ 'ada00000-0000-4000-8000-000000000000,ada-home@example.com,false\n',
+		],
+		[
+			'JSON, every address',
+			'application/json',
+			JSON.stringify([
+				{
+					id: 'e0000000-0000-4000-8000-000000000001',
+					user: 'ada00000-0000-4000-8000-000000000000',
+					address: 'ada-home@example.com',
+					contact: false,
+				},
+				{
+					id: 'e0000000-0000-4000-8000-000000000002',
+					user: 'ada00000-0000-4000-8000-000000000000',
+					address: 'ada-work@example.com',
+					contact: false,
+				},
+			]),
+		],
+	])('%s unflagged is refused (334 B)', async (_name, mimetype, content) => {
+		await expect(importFile(mimetype, content)).rejects.toThrow(
+			'Invalid payload. The address "e0000000-0000-4000-8000-000000000001"'
+			+ ' is the account\'s contact address: flag another one contact'
+			+ ' instead.',
+		);
+
+		expect(await readRows()).toStrictEqual([]);
+	});
+
+	test('an only address saying nothing is flagged contact (102 B)', async () => {
+		await importFile('application/json', JSON.stringify([{
+			id: 'e0000000-0000-4000-8000-000000000001',
+			user: 'ada00000-0000-4000-8000-000000000000',
+			address: 'ada-home@example.com',
+		}]));
+
+		expect(await readRows()).toStrictEqual([
+			{ id: 'e0000000-0000-4000-8000-000000000001', contact: 1 },
+		]);
+	});
+
+	test('what an export holds imports twice, writing nothing more', async () => {
+		const exportedRows = JSON.stringify([
+			{
+				id: 'e0000000-0000-4000-8000-000000000001',
+				user: 'ada00000-0000-4000-8000-000000000000',
+				address: 'ada-home@example.com',
+				contact: false,
+				date_created: '2026-12-01T00:00:00.000Z',
+				identities: [],
+			},
+			{
+				id: 'e0000000-0000-4000-8000-000000000002',
+				user: 'b0b00000-0000-4000-8000-000000000000',
+				address: 'bob-home@example.com',
+				contact: true,
+				date_created: '2026-12-02T00:00:00.000Z',
+				identities: [],
+			},
+			{
+				id: 'e0000000-0000-4000-8000-000000000003',
+				user: 'ada00000-0000-4000-8000-000000000000',
+				address: 'ada-work@example.com',
+				contact: true,
+				date_created: '2026-12-03T00:00:00.000Z',
+				identities: [],
+			},
+		]);
+
+		await importFile('application/json', exportedRows);
+
+		const writtenSql: string[] = [];
+
+		database.on('query', ({ sql }: { sql: string }) => {
+			if (/^(insert|update|delete)/i.test(sql)) {
+				writtenSql.push(sql);
+			}
+		});
+
+		await importFile('application/json', exportedRows);
+
+		expect(writtenSql).toStrictEqual([]);
+
+		expect(await readRows()).toStrictEqual([
+			{ id: 'e0000000-0000-4000-8000-000000000001', contact: 0 },
+			{ id: 'e0000000-0000-4000-8000-000000000002', contact: 1 },
+			{ id: 'e0000000-0000-4000-8000-000000000003', contact: 1 },
+		]);
+	});
+
 	test('two accounts flag one address each', async () => {
 		await importFile('application/json', JSON.stringify([
 			{
@@ -291,6 +398,21 @@ describe('an import moves the contact flag to the row holding it (319 A)', () =>
 					.select('id')
 					.where('contact', true),
 			).toStrictEqual([{ id }]);
+		});
+
+		test('a new address comes unflagged beside it', async () => {
+			await importFile('application/json', JSON.stringify([{
+				id: 'e0000000-0000-4000-8000-000000000003',
+				user: 'ada00000-0000-4000-8000-000000000000',
+				address: 'ada-new@example.com',
+				contact: false,
+			}]));
+
+			expect(await readRows()).toStrictEqual([
+				{ id: 'e0000000-0000-4000-8000-000000000001', contact: 1 },
+				{ id: 'e0000000-0000-4000-8000-000000000002', contact: 0 },
+				{ id: 'e0000000-0000-4000-8000-000000000003', contact: 0 },
+			]);
 		});
 
 		test('a file unflagging it for no other address is refused', async () => {
