@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { useEnv } from '@directus/env';
+import { findContactEmail } from '@directus/utils';
 import { parse as parseBytes } from 'bytes';
 import type {
 	CacheConfigEvent,
 	CachePurgeMode,
 	CacheTimeseries,
 	CacheTimeseriesBucket,
+	UserIdentity,
 } from '@directus/types';
 import type { Knex } from 'knex';
 import type Keyv from 'keyv';
@@ -21,7 +23,10 @@ import { CACHE_ENTRY_VERIFIED_AT } from './utils/cache-entry-verified-at.js';
 import { getMilliseconds } from './utils/get-milliseconds.js';
 import { storedScopedCachePin } from './utils/printable-scoped-cache-pins.js';
 import { userName } from './utils/user-name.js';
-import { EMAILS_COLLECTION } from './auth/utils/stored-user-emails.js';
+import {
+	EMAILS_COLLECTION,
+	type StoredUserEmail,
+} from './auth/utils/stored-user-emails.js';
 import { IDENTITIES_COLLECTION } from './auth/utils/stored-user-identities.js';
 
 // The timeseries wire types live in @directus/types so the app chart shares them.
@@ -1832,35 +1837,6 @@ export async function listCacheEntries(
 		? []
 		: await db('directus_cache_stats_descriptors as d')
 			.leftJoin('directus_users as u', 'u.id', 'd.user_id')
-			.leftJoin(
-				'directus_user_emails as ue',
-				'ue.id',
-				db.raw('(?)', [
-					db({ first: EMAILS_COLLECTION })
-						.select('first.id')
-						.where('first.user', db.ref('u.id'))
-						.orderBy([
-							{ column: 'first.contact', order: 'desc' },
-							{ column: 'first.date_created', order: 'asc' },
-							{ column: 'first.id', order: 'asc' },
-						])
-						.limit(1),
-				]),
-			)
-			.leftJoin(
-				'directus_user_identities as ui',
-				'ui.id',
-				db.raw('(?)', [
-					db({ first: IDENTITIES_COLLECTION })
-						.select('first.id')
-						.where('first.user', db.ref('u.id'))
-						.orderBy([
-							{ column: 'first.date_created', order: 'asc' },
-							{ column: 'first.id', order: 'asc' },
-						])
-						.limit(1),
-				]),
-			)
 			.whereIn('d.cache_key', listedKeys)
 			.select(
 				'd.cache_key',
@@ -1872,9 +1848,6 @@ export async function listCacheEntries(
 				'd.user_id',
 				'u.first_name as user_first_name',
 				'u.last_name as user_last_name',
-				'ue.address as user_address',
-				'ui.kind as user_identity_kind',
-				'ui.value as user_identity_value',
 				'd.query',
 				'd.bytes',
 				'd.fill_ms',
@@ -1923,6 +1896,8 @@ export async function listCacheEntries(
 		}
 	}
 
+	const accountRows = await fetchEntryAccountRows(db, rows);
+
 	return rows.map((row: Record<string, unknown>) => {
 		const createdAt = new Date(row['last_filled'] as string).getTime();
 
@@ -1947,7 +1922,7 @@ export async function listCacheEntries(
 			collection: (row['collection'] as string | null) || null,
 			user: userId === null
 				? null
-				: toCacheEntryUser(userId, row),
+				: toCacheEntryUser(userId, row, accountRows),
 			query: (row['query'] as string) ?? '',
 			url: descriptorUrl(
 				row['path'] as string,
@@ -3008,31 +2983,58 @@ export async function truncateCacheEvents(): Promise<void> {
 	await deleteStatsKeysByPattern(redis, `${statsNamespace()}:tomb:*`);
 }
 
+/** The columns an account is named by, of every user the entries list */
+type EntryAccountRows = {
+	emails: Pick<StoredUserEmail, NamingKey | 'address' | 'contact'>[];
+	identities: Pick<UserIdentity, NamingKey | 'kind' | 'value'>[];
+};
+
+type NamingKey = 'id' | 'user' | 'date_created';
+
+async function fetchEntryAccountRows(
+	db: Knex,
+	entryRows: Record<string, unknown>[],
+): Promise<EntryAccountRows> {
+	const userIds = entryRows
+		.map((row) => row['user_id'] as string | null)
+		.filter((userId) => userId !== null && userId !== '');
+
+	if (userIds.length === 0) {
+		return { emails: [], identities: [] };
+	}
+
+	const listedUserIds = [...new Set(userIds)];
+
+	return {
+		emails: await db(EMAILS_COLLECTION)
+			.whereIn('user', listedUserIds)
+			.select('id', 'user', 'address', 'contact', 'date_created'),
+		identities: await db(IDENTITIES_COLLECTION)
+			.whereIn('user', listedUserIds)
+			.select('id', 'user', 'kind', 'value', 'date_created'),
+	};
+}
+
 /**
  * Point 30 B: a logged-in fill is labelled by `userName`, never as public.
  */
 function toCacheEntryUser(
 	userId: string,
 	row: Record<string, unknown>,
+	accountRows: EntryAccountRows,
 ): { id: string; email: string | null; name: string } {
-	const identityKind = (row['user_identity_kind'] as string | null) ?? null;
-	const userAddress = (row['user_address'] as string | null) ?? null;
+	const emails = accountRows.emails.filter(({ user }) => user === userId);
 
 	return {
 		id: userId,
-		email: userAddress,
+		email: findContactEmail(emails),
 		name: userName({
 			first_name: (row['user_first_name'] as string | null) ?? null,
 			last_name: (row['user_last_name'] as string | null) ?? null,
-			emails: userAddress === null
-				? []
-				: [{ address: userAddress, contact: true }] as any,
-			identities: identityKind === null
-				? []
-				: [{
-					kind: identityKind,
-					value: (row['user_identity_value'] as string | null) ?? '',
-				}] as any,
+			emails,
+			identities: accountRows.identities.filter(({ user }) => {
+				return user === userId;
+			}),
 		}),
 	};
 }

@@ -235,19 +235,13 @@ beforeEach(() => {
 		},
 	};
 
-	// An aliased sub-query (`db({ alias: table })`) builds inside the outer
-	// query, so the outer table keeps its staged rows.
-	mockDb = vi.fn((table: string | Record<string, string>) => {
-		if (typeof table === 'string') {
-			lastTable = table;
-		}
-
+	mockDb = vi.fn((table: string) => {
+		lastTable = table;
 		return builder;
 	});
 
 	mockDb.batchInsert = vi.fn();
 	mockDb.raw = vi.fn();
-	mockDb.ref = vi.fn();
 	mockDb.client = { config: { client: 'pg' } };
 	// persistStreamBatch wraps its inserts in a transaction; run the callback with the
 	// same mock so batchInsert/builder assertions still see the calls.
@@ -2395,9 +2389,6 @@ describe('listCacheEntries', () => {
 				user_id: 'u1',
 				user_first_name: null,
 				user_last_name: null,
-				user_address: 'alice@corp.io',
-				user_identity_kind: 'github',
-				user_identity_value: 'alice-sub',
 				query: 'limit=5',
 				bytes: '42',
 				last_filled: new Date(1000).toISOString(),
@@ -2432,6 +2423,26 @@ describe('listCacheEntries', () => {
 				hit_ms: null,
 				recommended_ttl_ms: null,
 				audited_at: null,
+			},
+		];
+
+		rowsByTable['directus_user_emails'] = [
+			{
+				id: 'e1',
+				user: 'u1',
+				address: 'alice@corp.io',
+				contact: true,
+				date_created: '2026-01-01T00:00:00.000Z',
+			},
+		];
+
+		rowsByTable['directus_user_identities'] = [
+			{
+				id: 'i1',
+				user: 'u1',
+				kind: 'github',
+				value: 'alice-sub',
+				date_created: '2026-01-01T00:00:00.000Z',
 			},
 		];
 
@@ -2501,65 +2512,176 @@ describe('listCacheEntries', () => {
 	});
 
 	it(oneLine`
-		shows no email for a user logging in by sso or holding no identity
+		names each listed user by its name, its contact address, its oldest one,
+		then its oldest login
 	`, async () => {
 		queryRows = [
 			{
 				cache_key: 'k1',
-				redis_key: '',
-				coarse: false,
-				method: 'GET',
-				path: '/items/b',
-				collection: null,
-				user_id: 'u-k1',
-				user_first_name: null,
-				user_last_name: null,
-				user_identity_kind: 'github',
-				user_identity_value: '12345',
-				query: '{}',
-				bytes: '0',
-				last_filled: new Date(500).toISOString(),
-				hits: '0',
-				misses: '0',
-				fills: '0',
-				last_hit_at: null,
-				ttl_ms: null,
-				fill_ms: null,
-				hit_ms: null,
-				recommended_ttl_ms: null,
-				audited_at: null,
+				path: '/items/a',
+				query: '',
+				user_id: 'named',
+				user_first_name: 'Ada',
+				user_last_name: 'Lovelace',
+				last_filled: '2026-01-01T00:00:00.000Z',
 			},
 			{
 				cache_key: 'k2',
-				redis_key: '',
-				coarse: false,
-				method: 'GET',
-				path: '/items/b',
-				collection: null,
-				user_id: 'u-k2',
+				path: '/items/a',
+				query: '',
+				user_id: 'contact',
 				user_first_name: null,
 				user_last_name: null,
-				user_identity_kind: null,
-				user_identity_value: null,
-				query: '{}',
-				bytes: '0',
-				last_filled: new Date(500).toISOString(),
-				hits: '0',
-				misses: '0',
-				fills: '0',
-				last_hit_at: null,
-				ttl_ms: null,
-				fill_ms: null,
-				hit_ms: null,
-				recommended_ttl_ms: null,
-				audited_at: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				cache_key: 'k3',
+				path: '/items/a',
+				query: '',
+				user_id: 'unflagged',
+				user_first_name: null,
+				user_last_name: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				cache_key: 'k4',
+				path: '/items/a',
+				query: '',
+				user_id: 'login',
+				user_first_name: null,
+				user_last_name: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				cache_key: 'k5',
+				path: '/items/a',
+				query: '',
+				user_id: 'bare',
+				user_first_name: null,
+				user_last_name: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				cache_key: 'k6',
+				path: '/items/a',
+				query: '',
+				user_id: 'deleted',
+				user_first_name: null,
+				user_last_name: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				cache_key: 'k7',
+				path: '/items/a',
+				query: '',
+				user_id: null,
+				user_first_name: null,
+				user_last_name: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				cache_key: 'k8',
+				path: '/items/a',
+				query: '',
+				user_id: 'contact',
+				user_first_name: null,
+				user_last_name: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
 			},
 		];
 
-		await expect(listCacheEntries()).resolves.toMatchObject([
-			{ user: { id: 'u-k1', email: null, name: 'github:12345' } },
-			{ user: { id: 'u-k2', email: null, name: 'Unknown User' } },
+		rowsByTable['directus_user_emails'] = [
+			{
+				id: 'e1',
+				user: 'named',
+				address: 'ada@corp.io',
+				contact: true,
+				date_created: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				id: 'e2',
+				user: 'contact',
+				address: 'old@corp.io',
+				contact: false,
+				date_created: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				id: 'e3',
+				user: 'contact',
+				address: 'contact@corp.io',
+				contact: true,
+				date_created: '2026-02-01T00:00:00.000Z',
+			},
+			{
+				id: 'e4',
+				user: 'unflagged',
+				address: 'newer@corp.io',
+				contact: false,
+				date_created: '2026-02-01T00:00:00.000Z',
+			},
+			{
+				id: 'e5',
+				user: 'unflagged',
+				address: 'oldest@corp.io',
+				contact: false,
+				date_created: '2026-01-01T00:00:00.000Z',
+			},
+		];
+
+		rowsByTable['directus_user_identities'] = [
+			{
+				id: 'i1',
+				user: 'login',
+				kind: 'google',
+				value: '1084',
+				date_created: '2026-02-01T00:00:00.000Z',
+			},
+			{
+				id: 'i2',
+				user: 'login',
+				kind: 'github',
+				value: 'octocat',
+				date_created: '2026-01-01T00:00:00.000Z',
+			},
+		];
+
+		const entries = await listCacheEntries();
+
+		expect(entries.map((entry) => entry.user)).toEqual([
+			{ id: 'named', email: 'ada@corp.io', name: 'Ada Lovelace' },
+			{ id: 'contact', email: 'contact@corp.io', name: 'contact@corp.io' },
+			{ id: 'unflagged', email: 'oldest@corp.io', name: 'oldest@corp.io' },
+			{ id: 'login', email: null, name: 'github:octocat' },
+			{ id: 'bare', email: null, name: 'Unknown User' },
+			{ id: 'deleted', email: null, name: 'Unknown User' },
+			null,
+			{ id: 'contact', email: 'contact@corp.io', name: 'contact@corp.io' },
 		]);
+
+		// One select per table, each user asked once
+		expect(builder.whereIn.mock.calls.slice(-2)).toEqual([
+			['user', ['named', 'contact', 'unflagged', 'login', 'bare', 'deleted']],
+			['user', ['named', 'contact', 'unflagged', 'login', 'bare', 'deleted']],
+		]);
+	});
+
+	it('reads no address nor identity when no entry has a user', async () => {
+		queryRows = [
+			{
+				cache_key: 'k1',
+				path: '/items/a',
+				query: '',
+				user_id: null,
+				user_first_name: null,
+				user_last_name: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+		];
+
+		await expect(listCacheEntries()).resolves.toMatchObject([{ user: null }]);
+
+		expect(mockDb).not.toHaveBeenCalledWith('directus_user_emails');
+		expect(mockDb).not.toHaveBeenCalledWith('directus_user_identities');
 	});
 
 	// The ranking is decided in SQL and the merge must not re-derive it: reading
