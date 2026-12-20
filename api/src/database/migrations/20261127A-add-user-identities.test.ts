@@ -448,14 +448,45 @@ describe('up', () => {
 				'read',
 				'directus_user_emails',
 				'id,address,primary,date_created',
-				'{"user":{"emails":{"_some":{"address":'
-				+ '{"_ends_with":"@x.test"}}}}}',
+				'{"user":{"emails":{"address":{"_ends_with":"@x.test"}}}}',
 				'staff',
 				'read',
 				'directus_user_identities',
 				'id,kind,value,date_created',
-				'{"user":{"emails":{"_some":{"address":'
-				+ '{"_ends_with":"@x.test"}}}}}',
+				'{"user":{"emails":{"address":{"_ends_with":"@x.test"}}}}',
+				'staff',
+			],
+		]);
+	});
+
+	it(oneLine`
+		filters the rows a policy reads by its moved rules under _and and _or
+		(308 A)
+	`, async () => {
+		tracker.on.select('directus_permissions').response([{
+			id: 6,
+			policy: 'staff',
+			action: 'read',
+			permissions: '{"_and":[{"status":{"_eq":"active"}},'
+				+ '{"_or":[{"email":{"_eq":"boss@x.test"}}]}]}',
+			validation: null,
+			fields: 'email',
+		}]);
+
+		tracker.on.select('directus_users').response([]);
+		tracker.on.update('directus_permissions').response([]);
+		tracker.on.insert('directus_permissions').response([]);
+		tracker.on.any(() => true).response([]);
+
+		await up(db);
+
+		expect(tracker.history.insert.map((query) => query.bindings)).toStrictEqual([
+			[
+				'read',
+				'directus_user_emails',
+				'id,address,primary,date_created',
+				'{"user":{"_and":[{"status":{"_eq":"active"}},'
+				+ '{"_or":[{"emails":{"address":{"_eq":"boss@x.test"}}}]}]}}',
 				'staff',
 			],
 		]);

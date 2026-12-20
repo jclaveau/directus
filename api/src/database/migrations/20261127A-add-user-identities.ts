@@ -328,6 +328,7 @@ async function migratePermissionFields(
 
 		const storedFilter = parseStoredRule(permissionRow.permissions);
 		const userFilter = moveEmailRules(storedFilter);
+		const grantFilter = moveEmailRules(storedFilter, toNestedAddressRule);
 
 		if (permissionRow.action === 'read'
 			&& JSON.stringify(userFilter) !== JSON.stringify(storedFilter)) {
@@ -340,8 +341,8 @@ async function migratePermissionFields(
 			.map((columnGrant) => {
 				return {
 					...columnGrant,
-					permissions: JSON.stringify(userFilter
-						? { user: userFilter }
+					permissions: JSON.stringify(grantFilter
+						? { user: grantFilter }
 						: {}),
 				};
 			})
@@ -433,10 +434,26 @@ function parseStoredRule(storedRule: PermissionRow['permissions']): unknown {
 		: storedRule;
 }
 
+type AddressRule = { _some: { address: unknown } } | { address: unknown };
+
+function toUserAddressRule(emailRule: unknown): AddressRule {
+	return { _some: { address: emailRule } };
+}
+
+/** 308 A: a filter refuses `_some` below the top level, as under `user` */
+function toNestedAddressRule(emailRule: unknown): AddressRule {
+	return { address: emailRule };
+}
+
 /** 86 C': `{"email":R}` becomes `{"emails":{"_some":{"address":R}}}` */
-function moveEmailRules(ruleNode: unknown): unknown {
+function moveEmailRules(
+	ruleNode: unknown,
+	toAddressRule: (emailRule: unknown) => AddressRule = toUserAddressRule,
+): unknown {
 	if (Array.isArray(ruleNode)) {
-		return ruleNode.map(moveEmailRules);
+		return ruleNode.map((childRule) => {
+			return moveEmailRules(childRule, toAddressRule);
+		});
 	}
 
 	if (ruleNode === null || typeof ruleNode !== 'object') {
@@ -446,11 +463,11 @@ function moveEmailRules(ruleNode: unknown): unknown {
 	return Object.fromEntries(
 		Object.entries(ruleNode).map(([ruleKey, ruleValue]) => {
 			if (ruleKey === 'email') {
-				return ['emails', { _some: { address: ruleValue } }];
+				return ['emails', toAddressRule(ruleValue)];
 			}
 
 			return [ruleKey, ruleKey === '_and' || ruleKey === '_or'
-				? moveEmailRules(ruleValue)
+				? moveEmailRules(ruleValue, toAddressRule)
 				: ruleValue];
 		}),
 	);
