@@ -253,6 +253,7 @@ export class AddressProofsService {
 	 * address turns verified, the SSO identity that proved it joins.
 	 *
 	 * @throws AccountLoginRequiredError without the account's session or password
+	 * @throws InvalidCredentialsError on a wrong password, its session open or not
 	 * @throws InvalidPayloadError when no account holds the address any more
 	 */
 	async verifyProvenAddress(proof: string, password: string | null): Promise<void> {
@@ -273,6 +274,11 @@ export class AddressProofsService {
 				this.accountability,
 				[addressRow.user],
 			);
+		}
+		// A session of the account got past `refuseForeignAccount` without it
+		else if (this.accountability?.user === addressRow.user) {
+			await new AuthenticationService({ knex: this.knex, schema: this.schema })
+				.verifyPassword(addressRow.user, password);
 		}
 
 		const heldActionEvents: ActionEventParams[] = [];

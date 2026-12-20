@@ -1162,6 +1162,33 @@ describe('verifyProvenAddress (173.1 A)', () => {
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([]);
 	});
 
+	test('a wrong password is refused in the account\'s own session', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'bob@example.com',
+		});
+
+		const verifyPassword = vi
+			.spyOn(AuthenticationService.prototype, 'verifyPassword')
+			.mockRejectedValue(new InvalidCredentialsError());
+
+		await expect(new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-bob', session: 'session-bob' } as any,
+		}).verifyProvenAddress(jwt.sign({
+			address: 'bob@example.com',
+			providers: ['email'],
+			canRegister: false,
+			scope: 'address-proof',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-wrong'))
+			.rejects.toStrictEqual(new InvalidCredentialsError());
+
+		expect(verifyPassword.mock.calls).toStrictEqual([['user-bob', 'pw-wrong']]);
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([]);
+	});
+
 	test('the account\'s stale session is refused (157 A)', async () => {
 		tracker.on.select('"directus_user_emails"').response({
 			id: 'email-bob',
