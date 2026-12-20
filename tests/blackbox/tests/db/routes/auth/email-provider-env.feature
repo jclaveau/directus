@@ -344,7 +344,7 @@ Feature: The password login is the email provider, listed like any other
   Scenario: an instance whose attempts window never ends refuses to start (323 A)
     When an instance starts with these variables:
       | variable                | value |
-      | ACCOUNT_ATTEMPTS_WINDOW | '0'   |
+      | ACCOUNT_ATTEMPTS_WINDOW | 0     |
     Then it exits with code 1, logging these errors:
       | errors                                                        |
       | - >-                                                          |+

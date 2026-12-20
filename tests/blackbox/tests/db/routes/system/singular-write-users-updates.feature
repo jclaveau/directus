@@ -843,9 +843,15 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   fields: id                   |                                        |
 
   Scenario: enabling TFA takes the password or a fresh proof (313 A)
-    Given the rows of directus_users:
+    Given the rows of directus_policies:
+      | id           | name      | app_access | admin_access |
+      | <app-policy> | app-<run> | true       | false        |
+    And the rows of directus_users:
       | id    | token       | password                                      |
       | <ada> | <ada-token> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+    And the rows of directus_access:
+      | id           | user  | policy       |
+      | <ada-access> | <ada> | <app-policy> |
     And the rows of directus_user_emails:
       | id        | user  | address               | contact |
       | <address> | <ada> | ada-<run>@example.com | true    |
