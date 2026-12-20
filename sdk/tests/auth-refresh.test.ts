@@ -1001,6 +1001,105 @@ describe('login', () => {
 			expires_at: 1_900_000,
 		});
 	});
+
+	it('stores the login over the newer of two refreshes', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+		const authStorage = memoryStorage();
+
+		let resolveFirstRefreshFetch: (fetchResponse: Response) => void = () => {};
+
+		let resolveSecondRefreshFetch: (fetchResponse: Response) => void = () => {};
+
+		await authStorage.set({
+			access_token: 'ada-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1,
+		});
+
+		const directusClient = createDirectus('https://api.example.com', {
+			globals: {
+				fetch: vi.fn()
+					.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+						resolveFirstRefreshFetch = resolveFetch;
+					}))
+					.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+						resolveSecondRefreshFetch = resolveFetch;
+					}))
+					.mockResolvedValueOnce(new Response(
+						JSON.stringify({
+							data: {
+								access_token: 'bob-access',
+								refresh_token: null,
+								expires: 900000,
+							},
+						}),
+						{
+							status: 200,
+							headers: { 'Content-Type': 'application/json' },
+						},
+					)),
+			},
+		})
+		.with(authentication('cookie', { storage: authStorage, autoRefresh: false }));
+
+		const firstRefresh = directusClient.refresh();
+		const tokenRead = directusClient.getToken();
+
+		// Lets getToken() start awaiting the first refresh
+		await new Promise((resolveTimeout) => setTimeout(resolveTimeout, 0));
+
+		const secondRefresh = directusClient.refresh();
+
+		resolveFirstRefreshFetch(new Response(
+			JSON.stringify({
+				data: {
+					access_token: 'ada-first-access',
+					refresh_token: null,
+					expires: 900000,
+				},
+			}),
+			{
+				status: 200,
+				headers: { 'Content-Type': 'application/json' },
+			},
+		));
+
+		await firstRefresh;
+		await tokenRead;
+
+		const bobLogin = directusClient.login({
+			email: 'bob@example.com',
+			password: 'secret',
+		});
+
+		// Lets a login that does not wait for the second refresh finish first
+		await new Promise((resolveTimeout) => setTimeout(resolveTimeout, 0));
+
+		resolveSecondRefreshFetch(new Response(
+			JSON.stringify({
+				data: {
+					access_token: 'ada-second-access',
+					refresh_token: null,
+					expires: 900000,
+				},
+			}),
+			{
+				status: 200,
+				headers: { 'Content-Type': 'application/json' },
+			},
+		));
+
+		await secondRefresh;
+		await bobLogin;
+
+		expect(await authStorage.get()).toStrictEqual({
+			access_token: 'bob-access',
+			refresh_token: null,
+			expires: 900000,
+			expires_at: 1_900_000,
+		});
+	});
 });
 
 describe('logout', () => {

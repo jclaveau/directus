@@ -77,10 +77,15 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 			storage.set({ access_token: null, refresh_token: null, expires: null, expires_at: null });
 
 		const activeRefresh = async () => {
+			const awaitedRefresh = refreshPromise;
+
 			try {
-				await refreshPromise;
+				await awaitedRefresh;
 			} finally {
-				refreshPromise = null;
+				// A refresh started meanwhile is still the one login() must wait for
+				if (refreshPromise === awaitedRefresh) {
+					refreshPromise = null;
+				}
 			}
 		};
 
