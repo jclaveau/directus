@@ -106,6 +106,9 @@ const logger = useLogger();
 // Bounds the bind parameters of one update and the rows one cache snapshot holds.
 const UNLINK_CHUNK_SIZE = 10_000;
 
+/** 309 A: the mailed reset proves the inbox, as the sign-up link would */
+const RESETTABLE_STATUSES = ['active', 'unverified'];
+
 /** The keys `directus_users` held before identities: written as identities now */
 const IDENTITY_PAYLOAD_KEYS = [
 	'email',
@@ -1199,7 +1202,7 @@ export class UsersService extends ItemsService {
 		// proves its inbox
 		const user = await this.getUserByEmail(email);
 
-		if (user?.status !== 'active') {
+		if (!user || !RESETTABLE_STATUSES.includes(user.status)) {
 			await stall(STALL_TIME, timeStart);
 			throw new ForbiddenError({
 				reason: 'Inactive user',
@@ -1374,7 +1377,7 @@ export class UsersService extends ItemsService {
 
 		const user = await this.getUserByEmail(email);
 
-		if (user?.status !== 'active') {
+		if (!user || !RESETTABLE_STATUSES.includes(user.status)) {
 			throw new ForbiddenError({
 				reason: 'Inactive user',
 			});

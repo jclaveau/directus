@@ -2055,6 +2055,75 @@ describe('Integration Tests', () => {
 				await expect(promise).rejects.toThrowError('Inactive user');
 			});
 
+			it('activates and verifies an unverified account (309 A)', async () => {
+				vi.mocked(verifyJWT).mockReturnValue({
+					email: 'ada@example.com',
+					scope: 'password-reset',
+					hash: '48fb3dd3',
+				} as any);
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000309',
+						status: 'unverified',
+						password: 'hashed',
+						email: 'ada@example.com',
+						emailVerified: false,
+					});
+
+				tracker.on.select('"directus_user_identities"').response([]);
+				tracker.on.select('select "password"').response({ password: 'hashed' });
+
+				tracker.on.select('directus_users')
+					.response({ id: '8e2b4c10-5d3a-4f6e-9a7b-000000000309' });
+
+				await expect(service.resetPassword('reset-token', 'new-password'))
+					.resolves.toBeUndefined();
+
+				expect(superUpdateGroupsSpy).toHaveBeenNthCalledWith(
+					1,
+					[{
+						data: { password: 'new-password', status: 'active' },
+						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000309'],
+					}],
+					expect.anything(),
+				);
+
+				expect(writeProvenAddress).toHaveBeenCalledExactlyOnceWith(
+					expect.anything(),
+					'8e2b4c10-5d3a-4f6e-9a7b-000000000309',
+					'ada@example.com',
+					'mail-link',
+				);
+			});
+
+			it.each([
+				['suspended'],
+				['invited'],
+				['draft'],
+				['archived'],
+			])('refuses an account with the status %j (309 A)', async (status) => {
+				vi.mocked(verifyJWT).mockReturnValue({
+					email: 'ada@example.com',
+					scope: 'password-reset',
+					hash: '48fb3dd3',
+				} as any);
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-ada',
+						status,
+						password: 'hashed',
+						email: 'ada@example.com',
+						emailVerified: true,
+					});
+
+				await expect(service.resetPassword('reset-token', 'new-password'))
+					.rejects.toStrictEqual(new ForbiddenError({ reason: 'Inactive user' }));
+
+				expect(superUpdateGroupsSpy).not.toHaveBeenCalled();
+			});
+
 			it(oneLine`
 				should reject when the token hash does not match the user (users.ts
 				L646)
@@ -2238,6 +2307,67 @@ describe('Integration Tests', () => {
 
 				await expect(promise).rejects.toThrowError(ForbiddenError);
 				await expect(promise).rejects.toThrowError('Inactive user');
+			});
+
+			it('mails an unverified account its reset (309 A)', async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta(
+						{ public_registration: false },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-ada',
+						status: 'unverified',
+						password: 'hashed',
+						email: 'ada@example.com',
+						emailVerified: false,
+					});
+
+				tracker.on.select('"directus_user_identities"').response([]);
+				tracker.on.select('select "password"').response({ password: 'hashed' });
+				vi.spyOn(jwt, 'sign').mockReturnValueOnce('reset-token' as any);
+
+				await service.requestPasswordReset('ada@example.com', null);
+
+				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+					to: 'ada@example.com',
+					subject: 'Password Reset Request',
+					template: {
+						name: 'password-reset-unverified',
+						language: 'en',
+						data: {
+							url: 'https://front.example.com/reset-password'
+								+ '?token=reset-token',
+							email: 'ada@example.com',
+							newAccountUrl: '',
+						},
+					},
+				}]]);
+			});
+
+			it.each([
+				['suspended'],
+				['invited'],
+				['draft'],
+				['archived'],
+			])('mails nothing to an account with the status %j (309 A)', async (
+				status,
+			) => {
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-ada',
+						status,
+						password: 'hashed',
+						email: 'ada@example.com',
+						emailVerified: true,
+					});
+
+				await expect(service.requestPasswordReset('ada@example.com', null))
+					.rejects.toStrictEqual(new ForbiddenError({ reason: 'Inactive user' }));
+
+				expect(MailService.prototype.send).not.toHaveBeenCalled();
 			});
 
 			it('mails an account without a password (point 16 A)', async () => {

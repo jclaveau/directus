@@ -243,6 +243,43 @@ Feature: A user requests a password reset and resets the password
       |                                         |     - identities:        |
       |                                         |       - kind: mail-link  |
 
+  Scenario: a reset opens an unverified account
+    Given the rows of directus_users:
+      | id     | status     |
+      | <user> | unverified |
+    And the rows of directus_user_emails:
+      | id           | user   | address                    | primary |
+      | <user-email> | <user> | squatted-<run>@example.com | true    |
+    Then these requests get these responses:
+      | request                                 | response                |
+      | method: POST                            | code: 204               |+
+      | path: /auth/password/request            |                         |
+      | payload:                                |                         |
+      |   email: squatted-<run>@example.com     |                         |
+      | method: POST                            | code: 204               |+
+      | path: /auth/password/reset              |                         |
+      | payload:                                |                         |
+      |   token: !jwt                           |                         |
+      |     email: squatted-<run>@example.com   |                         |
+      |     scope: password-reset               |                         |
+      |     hash: 33c587                        |                         |
+      |   password: reset-password              |                         |
+      | method: POST                            | code: 200               |+
+      | path: /auth/login/email                 |                         |
+      | payload:                                |                         |
+      |   email: squatted-<run>@example.com     |                         |
+      |   password: reset-password              |                         |
+      | method: GET                             | code: 200               |+
+      | path: /users/<user>                     | body:                   |
+      | query:                                  |   data:                 |
+      |   fields: status,emails.identities.kind |     status: active      |
+      |                                         |     emails:             |
+      |                                         |     - identities:       |
+      |                                         |       - kind: mail-link |
+    And these mails were sent:
+      | to                         | mail                            |
+      | squatted-<run>@example.com | subject: Password Reset Request |
+
   Scenario: graphql resets the password as REST does
     Given the rows of directus_users:
       | id     | password                                                              |
