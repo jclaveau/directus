@@ -38,9 +38,7 @@ const errorFormatted = computed(() => {
 	}
 
 	if (error.value) {
-		return typeof error.value === 'string'
-			? translateAPIError(error.value)
-			: describeApiError(error.value);
+		return describeApiError(error.value);
 	}
 
 	return null;

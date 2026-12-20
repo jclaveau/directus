@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import api, { RequestError } from '@/api';
 import { login } from '@/auth';
-import { translateAPIError } from '@/lang';
 import { describeApiError } from '@/utils/api-error';
 import { readAddressProofPage } from '@/utils/address-proof';
 import { computed, ref } from 'vue';
@@ -20,11 +19,7 @@ const identifier = ref<string | null>(null);
 const password = ref<string | null>(null);
 const error = ref<RequestError | string | null>(null);
 
-const errorFormatted = computed(() => {
-	return typeof error.value === 'string'
-		? translateAPIError(error.value)
-		: describeApiError(error.value);
-});
+const errorFormatted = computed(() => describeApiError(error.value));
 
 // Point 25.3 B: the bind registers the account, a login then opens its session
 async function onSubmit() {
