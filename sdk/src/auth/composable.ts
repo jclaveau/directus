@@ -152,12 +152,13 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 					if (isSessionRefusedError(refreshError)) {
 						const storedAuthData = await storage.get();
 
-						// A concurrent refresh or login stored a newer session: the
-						// refusal is about the one this refresh sent, not that one
-						const isSentSessionStillStored =
-							storedAuthData?.access_token === authData?.access_token;
+						// A concurrent refresh or login may have stored a newer session; in
+						// session mode no access_token is stored, expires_at tells them apart
+						const isReadSessionStillStored =
+							storedAuthData?.access_token === authData?.access_token
+							&& storedAuthData?.expires_at === authData?.expires_at;
 
-						if (isSentSessionStillStored) {
+						if (isReadSessionStillStored) {
 							await resetStorage();
 						}
 					}

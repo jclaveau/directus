@@ -477,6 +477,72 @@ describe('refresh', () => {
 		});
 	});
 
+	it('keeps a newer session-mode session on a late 401', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+		const storage = memoryStorage();
+
+		let resolveFirstFetch: (fetchResponse: Response) => void = () => {};
+
+		let resolveSecondFetch: (fetchResponse: Response) => void = () => {};
+
+		const directusClient = createDirectus('https://api.example.com', {
+			globals: {
+				fetch: vi.fn()
+					.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+						resolveFirstFetch = resolveFetch;
+					}))
+					.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+						resolveSecondFetch = resolveFetch;
+					})),
+			},
+		})
+		.with(authentication('session', { storage, autoRefresh: false }));
+
+		const firstRefresh = directusClient.refresh();
+		const secondRefresh = directusClient.refresh();
+
+		resolveFirstFetch(new Response(
+			JSON.stringify({ data: { expires: 900000 } }),
+			{
+				status: 200,
+				headers: { 'Content-Type': 'application/json' },
+			},
+		));
+
+		await firstRefresh;
+
+		resolveSecondFetch(new Response(
+			JSON.stringify({
+				errors: [
+					{
+						message: 'Invalid user credentials.',
+						extensions: { code: 'INVALID_CREDENTIALS' },
+					},
+				],
+			}),
+			{
+				status: 401,
+				headers: { 'Content-Type': 'application/json' },
+			},
+		));
+
+		await expect(secondRefresh).rejects.toStrictEqual({
+			errors: [
+				{
+					message: 'Invalid user credentials.',
+					extensions: { code: 'INVALID_CREDENTIALS' },
+				},
+			],
+			message: 'Invalid user credentials.',
+			response: expect.objectContaining({ status: 401 }),
+		});
+
+		expect(await storage.get()).toStrictEqual({
+			expires: 900000,
+			expires_at: 1_900_000,
+		});
+	});
+
 	it('stores the refreshed session', async () => {
 		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
 		const storage = memoryStorage();
