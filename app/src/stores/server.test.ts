@@ -14,6 +14,7 @@ beforeEach(() => {
 });
 
 const mockServerInfo: Info = {
+	userIdentityDeleteAllowed: false,
 	project: {
 		project_name: 'Directus',
 		project_descriptor: null,

@@ -5,8 +5,9 @@ import { authentication, createDirectus, memoryStorage } from '@directus/sdk';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
-// The SDK keeps its stored session unless the server refuses the refresh with
-// a 4xx: these pin that every refusal of a cookie-mode refresh is a 4xx.
+// The SDK keeps its stored session unless the server refuses the refresh with a
+// 4xx other than 408 and 429: these pin that every refusal of a cookie-mode
+// refresh is such a 4xx.
 describe('SDK refresh in cookie mode', () => {
 	it.each(vendors)('%s stores the refreshed access token', async (vendor) => {
 		const refreshCookie = (

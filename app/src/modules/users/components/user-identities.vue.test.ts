@@ -340,6 +340,13 @@ describe('removing an address or an identity', () => {
 			.toBe(true);
 	});
 
+	test('shows one when the server info holds no flag (46 B)', async () => {
+		const { wrapper } = await mountIdentities([], null, '/', {});
+
+		expect(wrapper.find('[data-identity="github-identity"] .remove').exists())
+			.toBe(true);
+	});
+
 	test('shows no remove button on the contact address', async () => {
 		const { wrapper } = await mountIdentities([]);
 

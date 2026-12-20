@@ -3,7 +3,7 @@ import { AUTH_SSO_PROTOCOLS } from '@/constants';
 import { translateAPIError } from '@/lang';
 import { AuthProvider } from '@/types/login';
 import { getRootPath } from '@/utils/get-root-path';
-import formatTitle from '@directus/format-title';
+import { describeProvider } from '@/utils/provider-labels';
 import { computed, ref, toRefs, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
@@ -52,10 +52,8 @@ watch(
 				ssoLoginLink.searchParams.set('redirect', redirectToLink.toString());
 
 				return {
-					name: provider.name,
-					label: provider.label || formatTitle(provider.name),
+					...describeProvider(provider),
 					link: ssoLoginLink.toString(),
-					icon: provider.icon ?? 'account_circle',
 				};
 			});
 	},

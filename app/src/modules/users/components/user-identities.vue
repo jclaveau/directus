@@ -90,7 +90,7 @@ const addresslessIdentities = computed(() => {
 	return loginIdentities.value.filter(({ email }) => email === null);
 });
 
-// An account keeps one way to log in
+// An account keeps one way to log in, and the api may let no user delete one
 const hasRemovableIdentity = computed(() => {
 	return serverStore.info.userIdentityDeleteAllowed !== false
 		&& (loginIdentities.value.length > 1 || userEmails.value.length > 0);
