@@ -937,7 +937,7 @@ register_proof_warning: >-
   way to log in, only an administrator can recover it and its data. Continue only if that account isn't yours.
 contact_administrator: Write to the administrator
 verification_mail_sent: 'A verification mail was sent to {address}'
-remove_email_confirm: 'Type {address} to remove this address.'
+remove_email_confirm: 'Type {address} to remove this address and the logins it verifies. Sessions they opened are logged out.'
 remove_identity_confirm: 'Type {address} to remove this identity. Sessions it opened are logged out.'
 conditional_styles: Conditional Styles
 advanced_settings: Advanced Settings

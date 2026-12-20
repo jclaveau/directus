@@ -259,7 +259,8 @@ describe('removing an address or an identity', () => {
 			.trigger('click');
 
 		expect(wrapper.find('.remove-confirm p').text())
-			.toBe('Type ada@proton.me to remove this address.');
+			.toBe('Type ada@proton.me to remove this address and the logins it'
+				+ ' verifies. Sessions they opened are logged out.');
 
 		await wrapper.find('.typed-address input').setValue('ada@proton.me');
 		await wrapper.find('.confirm-remove button').trigger('click');

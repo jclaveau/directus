@@ -247,3 +247,41 @@ test.each([
 	expect(mailText).toContain(`${sentence} </p>`);
 	expect(mailText).toContain(`>${buttonLabel}</span>`);
 });
+
+test.each([
+	{
+		language: 'en' as const,
+		openingText: 'An account of <i>Rounds</i> asks to add this address. If it is'
+			+ ' yours, click the following link to confirm it.',
+		closingText: 'If this was not you, you can ignore this mail.',
+	},
+	{
+		language: 'fr' as const,
+		openingText: 'Un compte <i>Rounds</i> demande à ajouter cette adresse. Si elle'
+			+ ' vous appartient, cliquez sur le lien suivant pour la confirmer.',
+		closingText: 'Si vous n\'êtes pas à l\'origine de cette demande, vous pouvez'
+			+ ' ignorer cet e-mail.',
+	},
+])('the $language verification mail asks to add the address (321 A)', async (
+	{ language, openingText, closingText },
+) => {
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		subject: 'Rounds',
+		template: {
+			name: 'address-verification',
+			language,
+			data: { url: 'http://localhost/verify-email' },
+		},
+	});
+
+	const { html } = vi.mocked(getMailer().sendMail).mock.lastCall![0];
+	const mailText = String(html).replace(/\s+/g, ' ');
+
+	expect(mailText).toContain(`> ${openingText} </p>`);
+	expect(mailText).toContain(`> ${closingText} </p>`);
+});
