@@ -295,6 +295,22 @@ describe('a filter context fetched while the response cache is cleared', () => {
 			.toHaveBeenCalledBefore(vi.mocked(UsersService.prototype.readOne));
 	});
 
+	test('is never read once a clear ran since its store', async () => {
+		vi.mocked(getCacheValue).mockClear();
+		vi.mocked(readResponseCacheClears).mockResolvedValue('1');
+
+		await readCurrentUser();
+
+		vi.mocked(readResponseCacheClears).mockResolvedValue('2');
+
+		await readCurrentUser();
+
+		const storedKey = vi.mocked(setCacheValue).mock.calls[0]![1];
+
+		expect(vi.mocked(getCacheValue).mock.calls[0]![1]).toBe(storedKey);
+		expect(vi.mocked(getCacheValue).mock.calls[1]![1]).not.toBe(storedKey);
+	});
+
 	test('is dropped after a clear during the store', async () => {
 		vi.mocked(readResponseCacheClears)
 			.mockResolvedValueOnce('1')
@@ -313,8 +329,11 @@ describe('a filter context fetched while the response cache is cleared', () => {
 	test('is not stored while the counter cannot be read', async () => {
 		vi.mocked(readResponseCacheClears).mockResolvedValue(undefined);
 
+		vi.mocked(getCacheValue).mockClear();
+
 		await readCurrentUser();
 
+		expect(getCacheValue).not.toHaveBeenCalled();
 		expect(setCacheValue).not.toHaveBeenCalled();
 	});
 });

@@ -1685,6 +1685,14 @@ implements AbstractService<Item> {
 				)
 				: query;
 
+		// 311 A: a clear racing the read of a rule's `$CURRENT_USER` values must refuse
+		// the fill, as one racing the query does
+		const clearEpochBeforeRules = opts?.skipScopedCacheEpochs === true
+			|| !this.accountability
+			|| this.accountability.admin
+			? {}
+			: await readScopedCacheEpochs([]);
+
 		const ownershipInjections =
 			this.scopedCache.ownershipInjections(updatedQuery);
 
@@ -1716,7 +1724,10 @@ implements AbstractService<Item> {
 		// Before the query, so it predates any purge racing this read.
 		const scopedCacheEpochs = opts?.skipScopedCacheEpochs === true
 			? {}
-			: await readScopedCacheEpochs(scopedCachePlan.collectionsToGuard());
+			: {
+				...await readScopedCacheEpochs(scopedCachePlan.collectionsToGuard()),
+				...clearEpochBeforeRules,
+			};
 
 		const records = await runAst(ast, this.schema, this.accountability, {
 			knex: this.knex,

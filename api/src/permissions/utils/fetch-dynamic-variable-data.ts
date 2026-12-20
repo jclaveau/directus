@@ -152,21 +152,24 @@ async function fetchContextData(
 
 	const fields = Array.from(permissionContext[key]!);
 
-	const cacheKey = cache
-		? `filter-context-${key.slice(1)}-${getSimpleHash(JSON.stringify({ ...cacheContext, fields }))}`
-		: '';
+	const clearsBeforeFetch = cache
+		? await readResponseCacheClears()
+		: undefined;
+
+	// 311 A: in the key, so no read after a clear finds an entry stored before it
+	const contextHash = getSimpleHash(
+		JSON.stringify({ ...cacheContext, fields, clears: clearsBeforeFetch }),
+	);
+
+	const cacheKey = `filter-context-${key.slice(1)}-${contextHash}`;
 
 	let data = undefined;
 
-	if (cache) {
+	if (cache && clearsBeforeFetch !== undefined) {
 		data = await getCacheValue(cache, cacheKey);
 	}
 
 	if (!data) {
-		const clearsBeforeFetch = cache
-			? await readResponseCacheClears()
-			: undefined;
-
 		data = await fetch(fields);
 
 		// 311 A: a clear during the fetch makes what it read stale, and this entry
