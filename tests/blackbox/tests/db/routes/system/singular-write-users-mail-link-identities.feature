@@ -1173,6 +1173,88 @@ Feature: A mailed link proves its address by a mail-link identity
       |     - emails.id                            |       - id: <home>                 |
       |     - emails.contact                       |         contact: true              |
 
+  Scenario: an import of accounts refuses an only address not contact (334 B, 351)
+    Then these requests get these responses:
+      | request                                    | response                           |
+      | method: POST                               | code: 400                          |+
+      | path: /utils/import/directus_users         | body:                              |
+      | file:                                      |   errors:                          |
+      |   name: users.json                         |     - message: >-                  |
+      |   content: >-                              |         Invalid payload. The       |
+      |     [{ "id": "<ada>",                      |         address "<home>" is the    |
+      |     "emails": [{ "id": "<home>",           |         account's contact address: |
+      |     "address": "home-<run>@example.com",   |         flag another one contact   |
+      |     "contact": false }] }]                 |         instead.                   |
+      | method: POST                               | code: 400                          |+
+      | path: /utils/import/directus_users         | body:                              |
+      | file:                                      |   errors:                          |
+      |   name: users.json                         |     - message: >-                  |
+      |   content: >-                              |         Invalid payload. The       |
+      |     [{ "id": "<ada>",                      |         address "<home>" is the    |
+      |     "emails": [{ "id": "<home>",           |         account's contact address: |
+      |     "address": "home-<run>@example.com",   |         flag another one contact   |
+      |     "contact": false }] }]                 |         instead.                   |
+      | method: GET                                | code: 200                          |+
+      | path: /users                               | body:                              |
+      | query:                                     |   data: []                         |
+      |   filter:                                  |                                    |
+      |     id:                                    |                                    |
+      |       _eq: <ada>                           |                                    |
+      |   fields:                                  |                                    |
+      |     - emails.address                       |                                    |
+      |     - emails.contact                       |                                    |
+      | method: POST                               | code: 200                          |+
+      | path: /utils/import/directus_users         |                                    |
+      | file:                                      |                                    |
+      |   name: users.json                         |                                    |
+      |   content: >-                              |                                    |
+      |     [{ "id": "<ada>",                      |                                    |
+      |     "emails": [{ "id": "<home>",           |                                    |
+      |     "address": "home-<run>@example.com"    |                                    |
+      |     }] }]                                  |                                    |
+      | method: POST                               | code: 200                          |+
+      | path: /utils/import/directus_users         |                                    |
+      | file:                                      |                                    |
+      |   name: users.json                         |                                    |
+      |   content: >-                              |                                    |
+      |     [{ "id": "<ada>",                      |                                    |
+      |     "emails": [{ "id": "<home>",           |                                    |
+      |     "address": "home-<run>@example.com"    |                                    |
+      |     }] }]                                  |                                    |
+      | method: GET                                | code: 200                          |+
+      | path: /users                               | body:                              |
+      | query:                                     |   data:                            |
+      |   filter:                                  |     - emails:                      |
+      |     id:                                    |         - address: >-              |
+      |       _eq: <ada>                           |             home-<run>@example.com |
+      |   fields:                                  |           contact: true            |
+      |     - emails.address                       |                                    |
+      |     - emails.contact                       |                                    |
+      | method: POST                               | code: 200                          |+
+      | path: /utils/import/directus_users         |                                    |
+      | file:                                      |                                    |
+      |   name: users.json                         |                                    |
+      |   content: >-                              |                                    |
+      |     [{ "id": "<ada>",                      |                                    |
+      |     "emails": [{ "id": "<home>",           |                                    |
+      |     "contact": false }] },                 |                                    |
+      |     { "id": "<ada>",                       |                                    |
+      |     "emails": [{ "id": "<home>",           |                                    |
+      |     "contact": false },                    |                                    |
+      |     { "id": "<work>",                      |                                    |
+      |     "address": "work-<run>@example.com",   |                                    |
+      |     "contact": true }] }]                  |                                    |
+      | method: GET                                | code: 200                          |+
+      | path: /users/<ada>                         | body:                              |
+      | query:                                     |   data:                            |
+      |   fields:                                  |     emails:                        |
+      |     - emails.address                       |       - address: >-                |
+      |     - emails.contact                       |           home-<run>@example.com   |
+      |   deep:                                    |         contact: false             |
+      |     emails:                                |       - address: >-                |
+      |       _sort: address                       |           work-<run>@example.com   |
+      |                                            |         contact: true              |
+
   Scenario: an import flags the contact address, whatever the row order (319 A)
     Given the rows of directus_users:
       | id    |

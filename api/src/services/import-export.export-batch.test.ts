@@ -40,6 +40,10 @@ vi.mock('../utils/get-service.js', () => {
 
 vi.mock('./address-rows-import.js', () => ({ AddressRowsImport: vi.fn() }));
 
+vi.mock('./nested-address-rows-import.js', () => {
+	return { NestedAddressRowsImport: vi.fn() };
+});
+
 vi.mock('./files.js', () => {
 	return {
 		FilesService: vi.fn(() => ({ uploadOne: vi.fn(async () => 1) })),

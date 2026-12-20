@@ -42,6 +42,7 @@ import { queueAfterCommit, transaction } from '../utils/transaction.js';
 import { userName } from '../utils/user-name.js';
 import { AddressRowsImport } from './address-rows-import.js';
 import { FilesService } from './files.js';
+import { NestedAddressRowsImport } from './nested-address-rows-import.js';
 import { NotificationsService } from './notifications.js';
 import { UsersService } from './users.js';
 import { parseFields } from '../database/get-ast-from-query/lib/parse-fields.js';
@@ -140,10 +141,10 @@ export class ImportService {
 
 			const addressRowsImport = collection === EMAILS_COLLECTION
 				? new AddressRowsImport(service)
-				: null;
+				: new NestedAddressRowsImport(service);
 
 			const saveQueue = queue(async (value: Record<string, unknown>) => {
-				return await (addressRowsImport ?? service).upsertOne(value, {
+				return await addressRowsImport.upsertOne(value, {
 					bypassEmitAction: (params) => nestedActionEvents.push(params),
 				});
 			});
@@ -189,7 +190,7 @@ export class ImportService {
 				});
 			});
 
-			await addressRowsImport?.refuseUnreplacedContacts();
+			await addressRowsImport.refuseUnreplacedContacts();
 		});
 
 		fireActionsAfterCommit(this.knex, nestedActionEvents);
@@ -210,10 +211,10 @@ export class ImportService {
 
 			const addressRowsImport = collection === EMAILS_COLLECTION
 				? new AddressRowsImport(service)
-				: null;
+				: new NestedAddressRowsImport(service);
 
 			const saveQueue = queue(async (value: Record<string, unknown>) => {
-				return await (addressRowsImport ?? service).upsertOne(value, {
+				return await addressRowsImport.upsertOne(value, {
 					bypassEmitAction: (action) => nestedActionEvents.push(action),
 				});
 			});
@@ -331,7 +332,7 @@ export class ImportService {
 				stream.pipe(fileWriteStream);
 			});
 
-			await addressRowsImport?.refuseUnreplacedContacts();
+			await addressRowsImport.refuseUnreplacedContacts();
 		});
 
 		fireActionsAfterCommit(this.knex, nestedActionEvents);

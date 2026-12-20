@@ -18,7 +18,7 @@ import {
 // Keys per read, well under Postgres' 65535 bind parameters
 const UNFLAGGED_READ_CHUNK_SIZE = 10_000;
 
-type ContactRow = Pick<StoredUserEmail, 'id' | 'user' | 'contact'>;
+export type ContactRow = Pick<StoredUserEmail, 'id' | 'user' | 'contact'>;
 
 /**
  * 319 A: the address rows of one imported file, in any order. The row flagged
@@ -38,7 +38,7 @@ export class AddressRowsImport {
 	 */
 	private readonly unflaggedKeys = new Set<PrimaryKey>();
 
-	constructor(private readonly service: ItemsService) {}
+	constructor(protected readonly service: ItemsService) {}
 
 	async upsertOne(
 		addressRow: Partial<Item>,
@@ -108,7 +108,9 @@ export class AddressRowsImport {
 		}
 	}
 
-	private async readStoredRow(addressId: unknown): Promise<ContactRow | undefined> {
+	protected async readStoredRow(
+		addressId: unknown,
+	): Promise<ContactRow | undefined> {
 		// Postgres fails on an id that is no uuid
 		if (!isValidUuid(String(addressId))) {
 			return undefined;
@@ -121,7 +123,7 @@ export class AddressRowsImport {
 			.first();
 	}
 
-	private async unflagContact(
+	protected async unflagContact(
 		accountKey: string,
 		{ bypassEmitAction }: MutationOptions,
 	): Promise<void> {
