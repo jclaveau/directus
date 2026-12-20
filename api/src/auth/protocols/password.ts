@@ -21,8 +21,8 @@ import asyncHandler from '../../utils/async-handler.js';
 import { getIPFromReq } from '../../utils/get-ip-from-req.js';
 import { stall } from '../../utils/stall.js';
 import { AuthProtocol } from '../auth.js';
-import { fetchEmailByAddress } from '../utils/user-emails.js';
-import { EMAIL_IDENTITY_KIND } from '../utils/user-identities.js';
+import { fetchEmailByAddress } from '../utils/stored-user-emails.js';
+import { EMAIL_IDENTITY_KIND } from '../utils/stored-user-identities.js';
 
 export class PasswordAuthProtocol extends AuthProtocol {
 	constructor(options: AuthProtocolOptions, config: Record<string, any>) {

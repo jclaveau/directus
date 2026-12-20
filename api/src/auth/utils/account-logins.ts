@@ -1,11 +1,11 @@
 import type { Knex } from 'knex';
 import { findProviderNameByKind } from '../auth-providers.js';
 import { listPasswordProviderNames, toProviderLabel } from './provider-labels.js';
-import { EMAILS_COLLECTION } from './user-emails.js';
+import { EMAILS_COLLECTION } from './stored-user-emails.js';
 import {
 	IDENTITIES_COLLECTION,
 	MAIL_LINK_IDENTITY_KIND,
-} from './user-identities.js';
+} from './stored-user-identities.js';
 
 /**
  * The names of the configured providers an account logs in with, the password

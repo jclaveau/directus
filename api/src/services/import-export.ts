@@ -28,7 +28,7 @@ import { appendFile } from 'node:fs/promises';
 import { finished, type Readable, type Stream } from 'node:stream';
 import Papa from 'papaparse';
 import StreamArray from 'stream-json/streamers/stream-array.js';
-import { EMAILS_COLLECTION } from '../auth/utils/user-emails.js';
+import { EMAILS_COLLECTION } from '../auth/utils/stored-user-emails.js';
 import getDatabase from '../database/index.js';
 import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';

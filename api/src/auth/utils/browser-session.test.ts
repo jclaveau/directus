@@ -8,7 +8,7 @@ import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import getDatabase from '../../database/index.js';
-import { readProvenLinkUser } from './link-user.js';
+import { readProvenLinkUser } from './browser-session.js';
 
 vi.mock('../../database/index.js', () => ({ default: vi.fn() }));
 

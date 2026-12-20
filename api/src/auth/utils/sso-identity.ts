@@ -38,7 +38,7 @@ import {
 	fetchIdentityByKindValue,
 	fetchIdentityById,
 	IDENTITIES_COLLECTION,
-} from './user-identities.js';
+} from './stored-user-identities.js';
 import {
 	AddressNotProvidedError,
 	AddressNotVouchedError,
@@ -51,7 +51,7 @@ import {
 	writeProvenAddress,
 } from './proven-addresses.js';
 import { readReauthenticationTtl } from './reauthentication.js';
-import { fetchEmailByAddress, isAddressProven } from './user-emails.js';
+import { fetchEmailByAddress, isAddressProven } from './stored-user-emails.js';
 import { isEmailVouched } from './verified-email.js';
 
 /**

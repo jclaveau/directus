@@ -37,8 +37,11 @@ import {
 	toStoredUserInfo,
 	updateIdentityAuthData,
 } from './sso-identity.js';
-import { fetchEmailByAddress, isAddressProven } from './user-emails.js';
-import { fetchIdentityByKindValue, fetchIdentityById } from './user-identities.js';
+import { fetchEmailByAddress, isAddressProven } from './stored-user-emails.js';
+import {
+	fetchIdentityByKindValue,
+	fetchIdentityById,
+} from './stored-user-identities.js';
 
 const mockedDeps = vi.hoisted(() => {
 	return {
@@ -124,11 +127,11 @@ vi.mock('./proven-addresses.js', () => {
 	};
 });
 
-vi.mock('./user-emails.js', () => {
+vi.mock('./stored-user-emails.js', () => {
 	return { fetchEmailByAddress: vi.fn(), isAddressProven: vi.fn() };
 });
 
-vi.mock('./user-identities.js', async (importOriginal) => {
+vi.mock('./stored-user-identities.js', async (importOriginal) => {
 	return {
 		...await importOriginal<object>(),
 		fetchIdentityByKindValue: vi.fn(),

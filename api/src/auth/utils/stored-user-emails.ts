@@ -1,6 +1,6 @@
 import type { UserEmail } from '@directus/types';
 import type { Knex } from 'knex';
-import { IDENTITIES_COLLECTION } from './user-identities.js';
+import { IDENTITIES_COLLECTION } from './stored-user-identities.js';
 
 export const EMAILS_COLLECTION = 'directus_user_emails';
 

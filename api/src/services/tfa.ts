@@ -9,7 +9,7 @@ import { authenticator } from 'otplib';
 import {
 	fetchContactEmail,
 	isAddressProven,
-} from '../auth/utils/user-emails.js';
+} from '../auth/utils/stored-user-emails.js';
 import getDatabase from '../database/index.js';
 import { ItemsService } from './items.js';
 

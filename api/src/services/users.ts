@@ -84,11 +84,11 @@ import {
 	fetchContactEmail,
 	isAddressProven,
 	type StoredUserEmail,
-} from '../auth/utils/user-emails.js';
+} from '../auth/utils/stored-user-emails.js';
 import {
 	IDENTITIES_COLLECTION,
 	MAIL_LINK_IDENTITY_KIND,
-} from '../auth/utils/user-identities.js';
+} from '../auth/utils/stored-user-identities.js';
 import { COMPUTED_USER_FIELDS } from '../utils/computed-user-fields.js';
 import { MailService } from './mail/index.js';
 import {

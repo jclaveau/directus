@@ -24,7 +24,7 @@ import { stall } from '../utils/stall.js';
 import { AuthProtocol } from './auth.js';
 import { PasswordAuthProtocol } from './protocols/password.js';
 import { createSsoAuthRouter } from './sso-auth-router.js';
-import { readProvenLinkUser } from './utils/link-user.js';
+import { readProvenLinkUser } from './utils/browser-session.js';
 import {
 	resolveSsoIdentity,
 	updateIdentityAuthData,

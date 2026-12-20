@@ -26,12 +26,12 @@ import {
 	fetchEmailByAddress,
 	selectAddressProofs,
 	type StoredUserEmail,
-} from './user-emails.js';
+} from './stored-user-emails.js';
 import {
 	fetchIdentityByKindValue,
 	IDENTITIES_COLLECTION,
 	MAIL_LINK_IDENTITY_KIND,
-} from './user-identities.js';
+} from './stored-user-identities.js';
 
 type AddressContext = {
 	knex: Knex;

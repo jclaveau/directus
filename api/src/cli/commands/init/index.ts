@@ -5,7 +5,7 @@ import Joi from 'joi';
 import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
 import ora from 'ora';
-import { EMAILS_COLLECTION } from '../../../auth/utils/user-emails.js';
+import { EMAILS_COLLECTION } from '../../../auth/utils/stored-user-emails.js';
 import runMigrations from '../../../database/migrations/run.js';
 import runSeed from '../../../database/seeds/run.js';
 import { generateHash } from '../../../utils/generate-hash.js';

@@ -3,7 +3,7 @@ import knex from 'knex';
 import { MockClient } from 'knex-mock-client';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import checkAuthRateLimit from '../../middleware/rate-limiter-auth.js';
-import { fetchEmailByAddress } from '../utils/user-emails.js';
+import { fetchEmailByAddress } from '../utils/stored-user-emails.js';
 import { createPasswordAuthRouter, PasswordAuthProtocol } from './password.js';
 
 vi.mock('../../auth.js', () => ({ getAuthProvider: vi.fn() }));
@@ -14,7 +14,7 @@ vi.mock('../../services/authentication.js', () => {
 
 vi.mock('../../middleware/respond.js', () => ({ respond: vi.fn() }));
 vi.mock('../../middleware/rate-limiter-auth.js', () => ({ default: vi.fn() }));
-vi.mock('../utils/user-emails.js', () => ({ fetchEmailByAddress: vi.fn() }));
+vi.mock('../utils/stored-user-emails.js', () => ({ fetchEmailByAddress: vi.fn() }));
 
 const db = knex.default({ client: MockClient });
 

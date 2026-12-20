@@ -12,7 +12,7 @@ import {
 	findAuthProviderPreset,
 	listAuthProviderPresetNames,
 } from '../auth/provider-presets.js';
-import { MAIL_LINK_IDENTITY_KIND } from '../auth/utils/user-identities.js';
+import { MAIL_LINK_IDENTITY_KIND } from '../auth/utils/stored-user-identities.js';
 import { useLogger } from '../logger/index.js';
 import { getMilliseconds } from './get-milliseconds.js';
 import { listAuthProviderNames } from './list-auth-provider-names.js';

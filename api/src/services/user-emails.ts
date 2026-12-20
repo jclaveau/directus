@@ -23,8 +23,8 @@ import {
 	EMAILS_COLLECTION,
 	selectAddressProofs,
 	type StoredUserEmail,
-} from '../auth/utils/user-emails.js';
-import { IDENTITIES_COLLECTION } from '../auth/utils/user-identities.js';
+} from '../auth/utils/stored-user-emails.js';
+import { IDENTITIES_COLLECTION } from '../auth/utils/stored-user-identities.js';
 import {
 	flushResponseCacheAfterCommit,
 } from '../utils/clear-caches-after-commit.js';

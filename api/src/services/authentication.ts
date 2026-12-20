@@ -28,7 +28,7 @@ import {
 	EMAIL_IDENTITY_KIND,
 	fetchIdentityById,
 	MAIL_LINK_IDENTITY_KIND,
-} from '../auth/utils/user-identities.js';
+} from '../auth/utils/stored-user-identities.js';
 import { EMAIL_AUTH_PROVIDER } from '../constants.js';
 import getDatabase from '../database/index.js';
 import emitter from '../emitter.js';

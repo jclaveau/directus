@@ -1,7 +1,7 @@
 import knex from 'knex';
 import { createTracker, MockClient } from 'knex-mock-client';
 import { afterEach, expect, test } from 'vitest';
-import { fetchEmailByAddress, lockEmailByAddress } from './user-emails.js';
+import { fetchEmailByAddress, lockEmailByAddress } from './stored-user-emails.js';
 
 const mockedKnex = knex.default({ client: MockClient, dialect: 'pg' });
 const knexTracker = createTracker(mockedKnex);

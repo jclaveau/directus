@@ -2,7 +2,7 @@ import { oneLine } from '@directus/utils';
 import knex from 'knex';
 import { createTracker, MockClient } from 'knex-mock-client';
 import { afterEach, expect, test } from 'vitest';
-import { fetchIdentityByKindValue } from './user-identities.js';
+import { fetchIdentityByKindValue } from './stored-user-identities.js';
 
 const db = knex.default({ client: MockClient, dialect: 'pg' });
 const tracker = createTracker(db);

@@ -1,6 +1,6 @@
 import type { Item, MutationOptions, PrimaryKey } from '@directus/types';
 import { getRelation } from '@directus/utils';
-import { EMAILS_COLLECTION } from '../auth/utils/user-emails.js';
+import { EMAILS_COLLECTION } from '../auth/utils/stored-user-emails.js';
 import { isValidUuid } from '../utils/is-valid-uuid.js';
 import { chunk, isNil, isPlainObject } from '../utils/lodash-es-used.js';
 import { readRelationKey } from '../utils/nested-row-changes.js';

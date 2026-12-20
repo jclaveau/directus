@@ -27,7 +27,7 @@ import { getSecret } from '../utils/get-secret.js';
 import { isLoginRedirectAllowed } from '../utils/is-login-redirect-allowed.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { toUserPageUrl } from '../utils/user-page-url.js';
-import { readBrowserSession, readProvenLinkUser } from './utils/link-user.js';
+import { readBrowserSession, readProvenLinkUser } from './utils/browser-session.js';
 import {
 	readLoginId,
 	recordLoginReauthentication,

@@ -28,8 +28,8 @@ import {
 	WebhooksService,
 } from '../services/index.js';
 import { AUTH_EVENTS_COLLECTION } from '../services/auth-events.js';
-import { EMAILS_COLLECTION } from '../auth/utils/user-emails.js';
-import { IDENTITIES_COLLECTION } from '../auth/utils/user-identities.js';
+import { EMAILS_COLLECTION } from '../auth/utils/stored-user-emails.js';
+import { IDENTITIES_COLLECTION } from '../auth/utils/stored-user-identities.js';
 
 /**
  * Select the correct service for the given collection. This allows the individual services to run

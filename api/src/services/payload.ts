@@ -23,7 +23,7 @@ import Joi from 'joi';
 import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
 import { parse as wktToGeoJSON } from 'wellknown';
-import { IDENTITIES_COLLECTION } from '../auth/utils/user-identities.js';
+import { IDENTITIES_COLLECTION } from '../auth/utils/stored-user-identities.js';
 import type { Helpers } from '../database/helpers/index.js';
 import { getHelpers } from '../database/helpers/index.js';
 import getDatabase from '../database/index.js';

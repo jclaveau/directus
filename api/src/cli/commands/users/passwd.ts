@@ -1,4 +1,4 @@
-import { fetchEmailByAddress } from '../../../auth/utils/user-emails.js';
+import { fetchEmailByAddress } from '../../../auth/utils/stored-user-emails.js';
 import getDatabase from '../../../database/index.js';
 import { useLogger } from '../../../logger/index.js';
 import { UsersService } from '../../../services/users.js';

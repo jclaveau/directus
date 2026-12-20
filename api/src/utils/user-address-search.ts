@@ -1,5 +1,5 @@
 import type { Filter, Permission } from '@directus/types';
-import { EMAILS_COLLECTION } from '../auth/utils/user-emails.js';
+import { EMAILS_COLLECTION } from '../auth/utils/stored-user-emails.js';
 
 const USERS_COLLECTION = 'directus_users';
 

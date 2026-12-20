@@ -21,8 +21,8 @@ import {
 	releaseAddress,
 	writeProvenAddress,
 } from './proven-addresses.js';
-import { fetchEmailByAddress } from './user-emails.js';
-import { fetchIdentityByKindValue } from './user-identities.js';
+import { fetchEmailByAddress } from './stored-user-emails.js';
+import { fetchIdentityByKindValue } from './stored-user-identities.js';
 
 const mockedDeps = vi.hoisted(() => {
 	return {
@@ -113,14 +113,14 @@ vi.mock('../../services/user-identities.js', () => {
 vi.mock('./account-logins.js', () => ({ listAccountProviders: vi.fn() }));
 vi.mock('./address-tokens.js', () => ({ signAddressProof: vi.fn() }));
 
-vi.mock('./user-emails.js', async (importOriginal) => {
+vi.mock('./stored-user-emails.js', async (importOriginal) => {
 	return {
 		...await importOriginal<object>(),
 		fetchEmailByAddress: vi.fn(),
 	};
 });
 
-vi.mock('./user-identities.js', async (importOriginal) => {
+vi.mock('./stored-user-identities.js', async (importOriginal) => {
 	return {
 		...await importOriginal<object>(),
 		fetchIdentityByKindValue: vi.fn(),

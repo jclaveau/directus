@@ -6,7 +6,7 @@ import type {
 	User,
 	UserIdentity,
 } from '../types/index.js';
-import { EMAIL_IDENTITY_KIND } from './utils/user-identities.js';
+import { EMAIL_IDENTITY_KIND } from './utils/stored-user-identities.js';
 
 export abstract class AuthProtocol {
 	knex: Knex;

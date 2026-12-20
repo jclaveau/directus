@@ -36,8 +36,8 @@ import {
 	isAddressProven,
 	lockEmailByAddress,
 	type StoredUserEmail,
-} from '../auth/utils/user-emails.js';
-import { MAIL_LINK_IDENTITY_KIND } from '../auth/utils/user-identities.js';
+} from '../auth/utils/stored-user-emails.js';
+import { MAIL_LINK_IDENTITY_KIND } from '../auth/utils/stored-user-identities.js';
 import getDatabase from '../database/index.js';
 import { useLogger } from '../logger/index.js';
 import {

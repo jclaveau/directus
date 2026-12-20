@@ -19,11 +19,11 @@ import {
 	flagProvedAddressContact,
 	type RemovedAddressProof,
 } from '../auth/utils/proven-addresses.js';
-import { EMAILS_COLLECTION } from '../auth/utils/user-emails.js';
+import { EMAILS_COLLECTION } from '../auth/utils/stored-user-emails.js';
 import {
 	IDENTITIES_COLLECTION,
 	MAIL_LINK_IDENTITY_KIND,
-} from '../auth/utils/user-identities.js';
+} from '../auth/utils/stored-user-identities.js';
 import type { UserIdentity } from '../types/index.js';
 import {
 	flushResponseCacheAfterCommit,

@@ -21,8 +21,8 @@ import { CACHE_ENTRY_VERIFIED_AT } from './utils/cache-entry-verified-at.js';
 import { getMilliseconds } from './utils/get-milliseconds.js';
 import { storedScopedCachePin } from './utils/printable-scoped-cache-pins.js';
 import { userName } from './utils/user-name.js';
-import { EMAILS_COLLECTION } from './auth/utils/user-emails.js';
-import { IDENTITIES_COLLECTION } from './auth/utils/user-identities.js';
+import { EMAILS_COLLECTION } from './auth/utils/stored-user-emails.js';
+import { IDENTITIES_COLLECTION } from './auth/utils/stored-user-identities.js';
 
 // The timeseries wire types live in @directus/types so the app chart shares them.
 // Re-exported for consumers; the import above is what binds them in this file.

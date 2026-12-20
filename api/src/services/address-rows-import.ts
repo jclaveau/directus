@@ -3,7 +3,7 @@ import type { Item, MutationOptions, PrimaryKey } from '@directus/types';
 import {
 	EMAILS_COLLECTION,
 	type StoredUserEmail,
-} from '../auth/utils/user-emails.js';
+} from '../auth/utils/stored-user-emails.js';
 import { isValidUuid } from '../utils/is-valid-uuid.js';
 import { chunk, omit } from '../utils/lodash-es-used.js';
 import { isSameKey, readRelationKey } from '../utils/nested-row-changes.js';
