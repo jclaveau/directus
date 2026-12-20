@@ -25,7 +25,7 @@ import {
 	joinProofIdentity,
 	releaseAddress,
 	writeProvenAddress,
-} from '../auth/utils/proven-addresses.js';
+} from './proven-addresses.js';
 import getDatabase from '../database/index.js';
 import { useLogger } from '../logger/index.js';
 import { AddressProofsService } from './address-proofs.js';
@@ -86,7 +86,7 @@ vi.mock('../auth/auth-providers.js', () => {
 	return { findProviderNameByKind: vi.fn((identityKind) => identityKind) };
 });
 
-vi.mock('../auth/utils/proven-addresses.js', async (importOriginal) => {
+vi.mock('./proven-addresses.js', async (importOriginal) => {
 	return {
 		...await importOriginal<object>(),
 		writeProvenAddress: vi.fn(),

@@ -29,7 +29,7 @@ import {
 	joinProofIdentity,
 	releaseAddress,
 	writeProvenAddress,
-} from '../auth/utils/proven-addresses.js';
+} from './proven-addresses.js';
 import { refuseStaleReauthentication } from '../auth/utils/reauthentication.js';
 import {
 	fetchEmailByAddress,

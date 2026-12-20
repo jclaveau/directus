@@ -31,7 +31,7 @@ import {
 	flagRenamedAddressContact,
 	mailLinkedIdentity,
 	writeProvenAddress,
-} from './proven-addresses.js';
+} from '../../services/proven-addresses.js';
 import {
 	resolveSsoIdentity,
 	toStoredUserInfo,
@@ -117,7 +117,7 @@ vi.mock('../../utils/transaction.js', () => {
 	};
 });
 
-vi.mock('./proven-addresses.js', () => {
+vi.mock('../../services/proven-addresses.js', () => {
 	return {
 		recordClaimAndCreateHeldAddressError: vi.fn(),
 		createHeldAddressError: vi.fn(),

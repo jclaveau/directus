@@ -40,7 +40,7 @@ import {
 	spendAccountAttempt,
 } from '../auth/utils/account-attempts-limiter.js';
 import { AddressOnOtherAccountError } from '../auth/utils/address-errors.js';
-import { writeProvenAddress } from '../auth/utils/proven-addresses.js';
+import { writeProvenAddress } from './proven-addresses.js';
 import {
 	ItemsService,
 	MailService,
@@ -103,7 +103,7 @@ vi.mock('../permissions/modules/validate-remaining-admin/validate-remaining-admi
 
 vi.mock('../permissions/modules/validate-access/validate-access.js');
 
-vi.mock('../auth/utils/proven-addresses.js');
+vi.mock('./proven-addresses.js');
 
 // The resets read no settings here but where a test says so
 vi.mock(

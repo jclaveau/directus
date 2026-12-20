@@ -1,37 +1,40 @@
 import type { MutationOptions, SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
-import { useLogger } from '../../logger/index.js';
+import { useLogger } from '../logger/index.js';
 import {
 	type AuthEventRequester,
 	recordAuthEvents,
-} from '../../services/auth-events.js';
-import { ItemsService } from '../../services/items.js';
-import { MailService } from '../../services/mail/index.js';
+} from './auth-events.js';
+import { ItemsService } from './items.js';
+import { MailService } from './mail/index.js';
 import {
 	type MailLanguage,
 	readNotificationLanguage,
 	readSavedMailLanguage,
 	translateTemplateMail,
-} from '../../services/mail/language.js';
-import { NotificationsService } from '../../services/notifications.js';
-import { systemEmailsService } from '../../services/user-emails.js';
-import { systemIdentitiesService } from '../../services/user-identities.js';
-import { toUserPageUrl } from '../../utils/user-page-url.js';
-import { listAccountProviders } from './account-logins.js';
-import { AddressOnOtherAccountError } from './address-errors.js';
-import { signAddressProof, type AddressProof } from './address-tokens.js';
-import { toProviderLabel } from './provider-labels.js';
+} from './mail/language.js';
+import { NotificationsService } from './notifications.js';
+import { systemEmailsService } from './user-emails.js';
+import { systemIdentitiesService } from './user-identities.js';
+import { toUserPageUrl } from '../utils/user-page-url.js';
+import { listAccountProviders } from '../auth/utils/account-logins.js';
+import { AddressOnOtherAccountError } from '../auth/utils/address-errors.js';
+import {
+	signAddressProof,
+	type AddressProof,
+} from '../auth/utils/address-tokens.js';
+import { toProviderLabel } from '../auth/utils/provider-labels.js';
 import {
 	EMAILS_COLLECTION,
 	fetchEmailByAddress,
 	selectAddressProofs,
 	type StoredUserEmail,
-} from './stored-user-emails.js';
+} from '../auth/utils/stored-user-emails.js';
 import {
 	fetchIdentityByKindValue,
 	IDENTITIES_COLLECTION,
 	MAIL_LINK_IDENTITY_KIND,
-} from './stored-user-identities.js';
+} from '../auth/utils/stored-user-identities.js';
 
 type AddressContext = {
 	knex: Knex;

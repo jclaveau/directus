@@ -14,11 +14,11 @@ import {
 import {
 	fireNestedActionEvents,
 } from '../utils/clear-caches-then-fire-actions.js';
-import { flagProvedAddressContact } from '../auth/utils/proven-addresses.js';
+import { flagProvedAddressContact } from './proven-addresses.js';
 import { ItemsService } from './items.js';
 import { UserIdentitiesService } from './user-identities.js';
 
-vi.mock('../auth/utils/proven-addresses.js', () => {
+vi.mock('./proven-addresses.js', () => {
 	return {
 		flagProvedAddressContact: vi.fn(),
 	};

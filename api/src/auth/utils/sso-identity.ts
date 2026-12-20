@@ -49,7 +49,7 @@ import {
 	flagRenamedAddressContact,
 	mailLinkedIdentity,
 	writeProvenAddress,
-} from './proven-addresses.js';
+} from '../../services/proven-addresses.js';
 import { readReauthenticationTtl } from './reauthentication.js';
 import { fetchEmailByAddress, isAddressProven } from './stored-user-emails.js';
 import { isEmailVouched } from './verified-email.js';

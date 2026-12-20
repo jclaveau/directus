@@ -18,7 +18,7 @@ import {
 import {
 	flagProvedAddressContact,
 	type RemovedAddressProof,
-} from '../auth/utils/proven-addresses.js';
+} from './proven-addresses.js';
 import { EMAILS_COLLECTION } from '../auth/utils/stored-user-emails.js';
 import {
 	IDENTITIES_COLLECTION,

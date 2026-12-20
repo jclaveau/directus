@@ -5,13 +5,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
-import { recordAuthEvents } from '../../services/auth-events.js';
-import { ItemsService } from '../../services/items.js';
-import { MailService } from '../../services/mail/index.js';
-import { NotificationsService } from '../../services/notifications.js';
-import { requestStore } from '../../utils/request-store.js';
-import { listAccountProviders } from './account-logins.js';
-import { signAddressProof } from './address-tokens.js';
+import { recordAuthEvents } from './auth-events.js';
+import { ItemsService } from './items.js';
+import { MailService } from './mail/index.js';
+import { NotificationsService } from './notifications.js';
+import { requestStore } from '../utils/request-store.js';
+import { listAccountProviders } from '../auth/utils/account-logins.js';
+import { signAddressProof } from '../auth/utils/address-tokens.js';
 import {
 	recordClaimAndCreateHeldAddressError,
 	createHeldAddressError,
@@ -21,8 +21,8 @@ import {
 	releaseAddress,
 	writeProvenAddress,
 } from './proven-addresses.js';
-import { fetchEmailByAddress } from './stored-user-emails.js';
-import { fetchIdentityByKindValue } from './stored-user-identities.js';
+import { fetchEmailByAddress } from '../auth/utils/stored-user-emails.js';
+import { fetchIdentityByKindValue } from '../auth/utils/stored-user-identities.js';
 
 const mockedDeps = vi.hoisted(() => {
 	return {
@@ -52,15 +52,15 @@ vi.mock('@directus/env', () => {
 	};
 });
 
-vi.mock('../../logger/index.js', () => {
+vi.mock('../logger/index.js', () => {
 	return {
 		useLogger: () => mockedDeps.logger,
 	};
 });
 
-vi.mock('../../services/auth-events.js', () => ({ recordAuthEvents: vi.fn() }));
+vi.mock('./auth-events.js', () => ({ recordAuthEvents: vi.fn() }));
 
-vi.mock('../../services/items.js', () => {
+vi.mock('./items.js', () => {
 	return {
 		ItemsService: vi.fn(function () {
 			return {
@@ -71,7 +71,7 @@ vi.mock('../../services/items.js', () => {
 	};
 });
 
-vi.mock('../../services/mail/index.js', () => {
+vi.mock('./mail/index.js', () => {
 	return {
 		MailService: vi.fn(function () {
 			return { send: mockedDeps.sendMail };
@@ -79,7 +79,7 @@ vi.mock('../../services/mail/index.js', () => {
 	};
 });
 
-vi.mock('../../services/notifications.js', () => {
+vi.mock('./notifications.js', () => {
 	return {
 		NotificationsService: vi.fn(function () {
 			return { createOne: mockedDeps.createNotification };
@@ -87,7 +87,7 @@ vi.mock('../../services/notifications.js', () => {
 	};
 });
 
-vi.mock('../../services/user-emails.js', () => {
+vi.mock('./user-emails.js', () => {
 	return {
 		systemEmailsService: () => {
 			return {
@@ -98,7 +98,7 @@ vi.mock('../../services/user-emails.js', () => {
 	};
 });
 
-vi.mock('../../services/user-identities.js', () => {
+vi.mock('./user-identities.js', () => {
 	return {
 		systemIdentitiesService: () => {
 			return {
@@ -110,17 +110,20 @@ vi.mock('../../services/user-identities.js', () => {
 	};
 });
 
-vi.mock('./account-logins.js', () => ({ listAccountProviders: vi.fn() }));
-vi.mock('./address-tokens.js', () => ({ signAddressProof: vi.fn() }));
+vi.mock('../auth/utils/account-logins.js', () => {
+	return { listAccountProviders: vi.fn() };
+});
 
-vi.mock('./stored-user-emails.js', async (importOriginal) => {
+vi.mock('../auth/utils/address-tokens.js', () => ({ signAddressProof: vi.fn() }));
+
+vi.mock('../auth/utils/stored-user-emails.js', async (importOriginal) => {
 	return {
 		...await importOriginal<object>(),
 		fetchEmailByAddress: vi.fn(),
 	};
 });
 
-vi.mock('./stored-user-identities.js', async (importOriginal) => {
+vi.mock('../auth/utils/stored-user-identities.js', async (importOriginal) => {
 	return {
 		...await importOriginal<object>(),
 		fetchIdentityByKindValue: vi.fn(),

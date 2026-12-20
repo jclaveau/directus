@@ -77,7 +77,7 @@ import {
 import {
 	writeProvenAddress,
 	type AddressWriteContext,
-} from '../auth/utils/proven-addresses.js';
+} from './proven-addresses.js';
 import {
 	EMAILS_COLLECTION,
 	fetchEmailByAddress,
