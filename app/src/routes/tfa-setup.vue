@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import api from '@/api';
 import { useTFASetup } from '@/composables/use-tfa-setup';
 import { router } from '@/router';
 import { useUserStore } from '@/stores/user';
+import { notify } from '@/utils/notify';
+import { unexpectedError } from '@/utils/unexpected-error';
 import { useAppStore } from '@directus/stores';
 import { User } from '@directus/types';
 import { useHead } from '@unhead/vue';
+import { useEventListener } from '@vueuse/core';
 import { nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -17,8 +21,71 @@ const inputOTP = ref<any>(null);
 onMounted(() => {
 	if (appStore.authenticated === false) {
 		router.push('/login');
+		return;
+	}
+
+	fetchContactAddress();
+});
+
+const unverifiedAddress = ref<string | null>(null);
+const sendingVerification = ref(false);
+
+type ContactResponse = {
+	emails: { id: string; address: string; contact: boolean }[];
+	identities: { email: string | null }[];
+};
+
+async function fetchContactAddress() {
+	try {
+		const response = await api.get('/users/me', {
+			params: {
+				fields: [
+					'emails.id',
+					'emails.address',
+					'emails.contact',
+					'identities.email',
+				],
+			},
+		});
+
+		const { emails, identities }: ContactResponse = response.data.data;
+		const contactEmail = emails.find(({ contact }) => contact);
+
+		const isVerified = identities.some(({ email }) => {
+			return email === contactEmail?.id;
+		});
+
+		unverifiedAddress.value = isVerified
+			? null
+			: contactEmail?.address ?? null;
+	}
+	catch (fetchError) {
+		unexpectedError(fetchError);
+	}
+}
+
+// 329 A: the mailed link opens in another tab
+useEventListener(document, 'visibilitychange', () => {
+	if (document.visibilityState === 'visible' && unverifiedAddress.value) {
+		fetchContactAddress();
 	}
 });
+
+async function sendVerification() {
+	const address = unverifiedAddress.value;
+	sendingVerification.value = true;
+
+	try {
+		await api.post('/users/me/emails', { address });
+		notify({ title: t('verification_mail_sent', { address }) });
+	}
+	catch (sendError) {
+		unexpectedError(sendError);
+	}
+	finally {
+		sendingVerification.value = false;
+	}
+}
 
 const { generateTFA, enableTFA, loading, password, tfaEnabled, tfaGenerated, secret, otp, error, canvasID } =
 	useTFASetup(false);
@@ -54,6 +121,20 @@ useHead({
 		<div class="header">
 			<h1 class="type-title">{{ t('tfa_setup') }}</h1>
 		</div>
+
+		<v-notice v-if="unverifiedAddress" type="warning">
+			<div>
+				<p>{{ t('tfa_verify_contact_address', { address: unverifiedAddress }) }}</p>
+				<v-button
+					class="send-verification"
+					small
+					:loading="sendingVerification"
+					@click="sendVerification"
+				>
+					{{ t('send_verification_mail') }}
+				</v-button>
+			</div>
+		</v-notice>
 
 		<form v-if="tfaEnabled === false && tfaGenerated === false && loading === false" @submit.prevent="generateTFA">
 			<div class="title">
@@ -105,6 +186,10 @@ h1 {
 .title {
 	margin-block-end: 10px;
 	font-weight: 600;
+}
+
+.send-verification {
+	margin-block-start: 10px;
 }
 
 .qr {

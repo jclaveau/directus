@@ -6,9 +6,12 @@ import type {
 } from '@directus/types';
 import type { Knex } from 'knex';
 import { authenticator } from 'otplib';
+import {
+	fetchContactEmail,
+	isAddressProven,
+} from '../auth/utils/user-emails.js';
 import getDatabase from '../database/index.js';
 import { ItemsService } from './items.js';
-import { UserEmailsService } from './user-emails.js';
 
 export class TFAService {
 	knex: Knex;
@@ -35,6 +38,31 @@ export class TFAService {
 		return authenticator.check(otp, user.tfa_secret);
 	}
 
+	/**
+	 * 329 A: a reset keeps the TFA secret (328 A), so one set by who signed up with
+	 * the address of someone else would lock its owner out.
+	 *
+	 * @throws InvalidPayloadError on an account without a contact address, or with
+	 * one nobody verified, another of its addresses being verified or not
+	 */
+	private async readProvenContactAddress(key: PrimaryKey): Promise<string> {
+		const contactRow = await fetchContactEmail(this.knex, String(key));
+
+		if (!contactRow) {
+			throw new InvalidPayloadError({
+				reason: 'User must have a valid email to enable TFA',
+			});
+		}
+
+		if (!await isAddressProven(this.knex, contactRow.id)) {
+			throw new InvalidPayloadError({
+				reason: 'Verify your contact address before enabling TFA',
+			});
+		}
+
+		return contactRow.address;
+	}
+
 	async generateTFA(key: PrimaryKey): Promise<Record<string, string>> {
 		const user = await this.knex
 			.select('tfa_secret')
@@ -42,26 +70,18 @@ export class TFAService {
 			.where({ id: key })
 			.first();
 
-		const userEmail = await new UserEmailsService({
-			knex: this.knex,
-			schema: this.schema,
-		}).readContactAddress(String(key));
-
 		if (user?.tfa_secret !== null) {
 			throw new InvalidPayloadError({ reason: 'TFA Secret is already set for this user' });
 		}
 
-		if (!userEmail) {
-			throw new InvalidPayloadError({ reason: 'User must have a valid email to enable TFA' });
-		}
-
+		const contactAddress = await this.readProvenContactAddress(key);
 		const secret = authenticator.generateSecret();
 		const project = await this.knex.select('project_name').from('directus_settings').limit(1).first();
 
 		return {
 			secret,
 			url: authenticator.keyuri(
-				userEmail,
+				contactAddress,
 				project?.project_name || 'Directus',
 				secret,
 			),
@@ -74,6 +94,8 @@ export class TFAService {
 		if (user?.tfa_secret !== null) {
 			throw new InvalidPayloadError({ reason: 'TFA Secret is already set for this user' });
 		}
+
+		await this.readProvenContactAddress(key);
 
 		if (!authenticator.check(otp, secret)) {
 			throw new InvalidPayloadError({ reason: `"otp" is invalid` });

@@ -81,7 +81,11 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   id: <self-user>                     |           |
       |   password: user-password             |           |
       |   emails:                             |           |
-      |     - address: self-<run>@example.com |           |
+      |     - id: <self-address>              |           |
+      |       address: self-<run>@example.com |           |
+      |       identities:                     |           |
+      |         - kind: mail-link             |           |
+      |           value: <self-address>       |           |
       |   token: <self-token>                 |           |
       |   policies:                           |           |
       |     - policy: <self-policy>           |           |
@@ -131,8 +135,8 @@ Feature: Users are updated by query, by themselves and in their sessions
       | 2       | directus_access          | 1      | 0      | 0      | 0      | 0    |
       | 2       | directus_activity        | 0      | 1      | 0      | 0      | 0    |
       | 2       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
-      | 2       | directus_user_emails     | 1      | 0      | 0      | 0      | 0    |
-      | 2       | directus_user_identities | 1      | 0      | 0      | 0      | 0    |
+      | 2       | directus_user_emails     | 2      | 0      | 0      | 0      | 0    |
+      | 2       | directus_user_identities | 2      | 0      | 0      | 0      | 0    |
       | 2       | directus_users           | 3      | 0      | 1      | 0      | 0    |
       | 4       | directus_access          | 1      | 0      | 0      | 0      | 0    |
       | 4       | directus_activity        | 0      | 1      | 0      | 0      | 0    |
@@ -755,7 +759,11 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   id: <password-user>                     |           |
       |   password: user-password                 |           |
       |   emails:                                 |           |
-      |     - address: password-<run>@example.com |           |
+      |     - id: <password-address>              |           |
+      |       address: password-<run>@example.com |           |
+      |       identities:                         |           |
+      |         - kind: mail-link                 |           |
+      |           value: <password-address>       |           |
       |   token: <password-token>                 |           |
     And the rows of directus_users:
       | id         | token       |
@@ -786,6 +794,58 @@ Feature: Users are updated by query, by themselves and in their sessions
       | path: /users/me/tfa/generate |   errors:                         |
       | payload:                     |     - message: >-                 |
       |   password: any-password     |         Invalid user credentials. |
+
+  Scenario: TFA waits until the contact address is verified (329 A)
+    # Another verified address of the account is not enough
+    Given the rows of directus_users:
+      | id      | token         | password                                      |
+      | <squat> | <squat-token> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+    And the rows of directus_user_emails:
+      | id        | user    | address                  | contact |
+      | <contact> | <squat> | squat-<run>@example.com  | true    |
+      | <second>  | <squat> | second-<run>@example.com | false   |
+    And the rows of directus_user_identities:
+      | id      | user    | kind      | value    | email    |
+      | <proof> | <squat> | mail-link | <second> | <second> |
+    Then these requests get these responses:
+      | request                       | response                             |
+      | as: <squat-token>             | code: 400                            |+
+      | method: POST                  | body:                                |
+      | path: /users/me/tfa/generate  |   errors:                            |
+      | payload:                      |     - message: >-                    |
+      |   password: first-password    |         Invalid payload. Verify your |
+      |                               |         contact address before       |
+      |                               |         enabling TFA.                |
+      | as: <squat-token>             | code: 400                            |+
+      | method: POST                  | body:                                |
+      | path: /users/me/tfa/enable    |   errors:                            |
+      | payload:                      |     - message: >-                    |
+      |   secret: JBSWY3DPEHPK3PXP    |         Invalid payload. Verify your |
+      |   otp: !totp JBSWY3DPEHPK3PXP |         contact address before       |
+      |                               |         enabling TFA.                |
+      | as: <squat-token>             | code: 200                            |+
+      | method: POST                  | body:                                |
+      | path: /graphql/system         |   errors:                            |
+      | payload:                      |     - message: >-                    |
+      |   query: >-                   |         Invalid payload. Verify your |
+      |     mutation {                |         contact address before       |
+      |     users_me_tfa_generate(    |         enabling TFA.                |
+      |     password:                 |                                      |
+      |     "first-password")         |                                      |
+      |     { secret } }              |                                      |
+      | as: <squat-token>             | code: 200                            |+
+      | method: POST                  | body:                                |
+      | path: /graphql/system         |   errors:                            |
+      | payload:                      |     - message: >-                    |
+      |   query: >-                   |         Invalid payload. Verify your |
+      |     mutation {                |         contact address before       |
+      |     users_me_tfa_enable(      |         enabling TFA.                |
+      |     secret: "x",              |                                      |
+      |     otp: "000000") }          |                                      |
+      | method: GET                   | code: 200                            |+
+      | path: /users/<squat>          | body:                                |
+      | query:                        |   data:                              |
+      |   fields: tfa_secret          |     tfa_secret: null                 |
 
   Scenario: removing an identity ends the sessions logged in through it
     Given the rows of directus_users:
