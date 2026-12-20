@@ -420,3 +420,48 @@ Feature: A visitor registers and verifies the email address
       |                                          |     emails:                     |
       |                                          |       - identities:             |
       |                                          |           - kind: mail-link     |
+
+  # 184.1 A: the answer is the same whoever holds the address
+  Scenario: a registration with a password the policy refuses tells nothing of the address
+    Given these requests are sent:
+      | request                                  | response  |
+      | method: PATCH                            | code: 200 |+
+      | path: /settings                          |           |
+      | payload:                                 |           |
+      |   auth_password_policy: /^.{30,}$/       |           |
+      |   public_registration: true              |           |
+      |   public_registration_verify_email: true |           |
+      |   public_registration_email_filter: null |           |
+    And the rows of directus_users:
+      | id    |
+      | <ada> |
+    And the rows of directus_user_emails:
+      | id     | user  | address               | contact |
+      | <held> | <ada> | ada-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id        | user  | kind      | value  | email  |
+      | <clicked> | <ada> | mail-link | <held> | <held> |
+    Then these requests get these responses:
+      | request                            | response                       |
+      | as: public                         | code: 400                      |+
+      | method: POST                       | body:                          |
+      | path: /users/register/email        |   errors:                      |
+      | headers:                           |     - message: >-              |
+      |   X-Forwarded-For: 198.51.100.61   |         Validation failed for  |
+      | payload:                           |         field "password".      |
+      |   email: ada-<run>@example.com     |         Value doesn't have the |
+      |   password: too-short              |         correct format.        |
+      | as: public                         | code: 400                      |+
+      | method: POST                       | body:                          |
+      | path: /users/register/email        |   errors:                      |
+      | headers:                           |     - message: >-              |
+      |   X-Forwarded-For: 198.51.100.62   |         Validation failed for  |
+      | payload:                           |         field "password".      |
+      |   email: free-<run>@example.com    |         Value doesn't have the |
+      |   password: too-short              |         correct format.        |
+      | method: GET                        | code: 200                      |+
+      | path: /users                       | body:                          |
+      | query:                             |   data: []                     |
+      |   fields: id                       |                                |
+      |   filter[emails][address][_eq]: >- |                                |
+      |     free-<run>@example.com         |                                |

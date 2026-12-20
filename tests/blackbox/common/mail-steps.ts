@@ -11,6 +11,10 @@ export type SentMailCell = {
 	text?: string;
 	/** The path its button links to, its query left out; null for none */
 	link?: string | null;
+	/** The logins the token of its link lists, for the page it opens */
+	otherLogins?: unknown[];
+	/** Whether it also offers a page opening a new account */
+	newAccountLink?: boolean;
 	/** The file names of the parts it shows inline, as its logo */
 	inlineFiles?: string[];
 };
@@ -38,12 +42,21 @@ type MailpitMessage = {
 const BUTTON_HREF_PATTERN
 	= /class=["'][^"']*\bbutton\b[^"']*["'][^>]*?href=(["'])(.*?)\1/;
 
-function readButtonPath(mailHtml: string): string | null {
+function readButtonUrl(mailHtml: string): URL | null {
 	const buttonHref = BUTTON_HREF_PATTERN.exec(mailHtml)?.[2];
 
 	return buttonHref === undefined
 		? null
-		: new URL(buttonHref).pathname;
+		: new URL(buttonHref.replaceAll('&amp;', '&'));
+}
+
+function readOtherLogins(buttonUrl: URL | null): unknown[] {
+	const tokenPayload = buttonUrl?.searchParams.get('token')?.split('.')[1];
+
+	return tokenPayload === undefined
+		? []
+		: JSON.parse(Buffer.from(tokenPayload, 'base64url').toString())
+			.otherLogins ?? [];
 }
 
 /**
@@ -76,11 +89,15 @@ export async function readMailsTo(address: string): Promise<SentMailCell[]> {
 
 		const mailMessage = await messageResponse.json() as MailpitMessage;
 
+		const buttonUrl = readButtonUrl(mailMessage.HTML);
+
 		return {
 			subject: mailMessage.Subject,
 			from: mailMessage.From.Name,
 			text: mailMessage.Text.replaceAll(/\s+/g, ' ').trim(),
-			link: readButtonPath(mailMessage.HTML),
+			link: buttonUrl?.pathname ?? null,
+			otherLogins: readOtherLogins(buttonUrl),
+			newAccountLink: /[?&](?:amp;)?proof=/.test(mailMessage.HTML),
 			inlineFiles: mailMessage.Inline.map(({ FileName }) => FileName),
 		};
 	}));

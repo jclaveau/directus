@@ -216,3 +216,45 @@ Feature: An account gets a count of attempts outside its login
       | payload:                              |                                 |
       |   email: ada-<run>@example.com        |                                 |
       |   password: first-password            |                                 |
+
+  Scenario: 312 A — registrations of a held address past the count answer as ever
+    Given these requests are sent:
+      | request                                  | response  |
+      | method: PATCH                            | code: 200 |+
+      | path: /settings                          |           |
+      | payload:                                 |           |
+      |   auth_login_attempts: 2                 |           |
+      |   public_registration: true              |           |
+      |   public_registration_verify_email: true |           |
+      |   public_registration_email_filter: null |           |
+    And the rows of directus_users:
+      | id    |
+      | <ada> |
+    And the rows of directus_user_emails:
+      | id        | user  | address               | contact |
+      | <address> | <ada> | ada-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id      | user  | kind      | value     | email     |
+      | <proof> | <ada> | mail-link | <address> | <address> |
+    Then these requests get these responses:
+      | request                                       | response   |
+      | method: POST                                  | code: 204  |+
+      | path: /users/register/email                   |            |
+      | payload:                                      |            |
+      |   email: ada-<run>@example.com                |            |
+      |   password: registered-password               |            |
+      | method: POST                                  | code: 204  |+
+      | path: /users/register/email                   |            |
+      | payload:                                      |            |
+      |   email: ada-<run>@example.com                |            |
+      |   password: registered-password               |            |
+      | method: POST                                  | code: 204  |+
+      | path: /users/register/email                   |            |
+      | payload:                                      |            |
+      |   email: ada-<run>@example.com                |            |
+      |   password: registered-password               |            |
+      | method: GET                                   | code: 200  |+
+      | path: /auth-events                            | body:      |
+      | query:                                        |   data: [] |
+      |   fields: event                               |            |
+      |   filter[address][_eq]: ada-<run>@example.com |            |

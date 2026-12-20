@@ -11,6 +11,13 @@ const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
 const FIRST_PASSWORD_HASH = '$argon2id$v=19$m=1024,p=1,t=1'
 	+ '$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s';
 
+const SETTING_FIELDS = [
+	'auth_login_attempts',
+	'public_registration',
+	'public_registration_verify_email',
+	'public_registration_email_filter',
+];
+
 const settingsByVendor: Partial<Record<Vendor, Record<string, unknown>>> = {};
 
 defineSpawnedWriteFeature(
@@ -25,7 +32,7 @@ defineSpawnedWriteFeature(
 		async beforeFeature(vendor) {
 			const response = await request(getUrl(vendor))
 				.get('/settings')
-				.query({ fields: 'auth_login_attempts' })
+				.query({ fields: SETTING_FIELDS.join(',') })
 				.set('Authorization', AUTH);
 
 			expect(response.statusCode).toEqual(200);

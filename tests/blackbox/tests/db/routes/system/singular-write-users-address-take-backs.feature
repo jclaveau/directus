@@ -391,3 +391,506 @@ Feature: An address goes to the one who proves its mailbox
       |   fields:                           |     emails:                             |
       |     - emails.address                |       - address: next-<run>@example.com |
       |     - emails.contact                |         contact: true                   |
+
+  Scenario: a proof opens no new account once registration closed, or the address is held
+    Given these requests are sent:
+      | request                                  | response  |
+      | method: PATCH                            | code: 200 |+
+      | path: /settings                          |           |
+      | payload:                                 |           |
+      |   public_registration: true              |           |
+      |   public_registration_email_filter: null |           |
+    And the rows of directus_users:
+      | id    |
+      | <bob> |
+    And the rows of directus_user_emails:
+      | id     | user  | address                | contact |
+      | <held> | <bob> | held-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id        | user  | kind      | value  | email  |
+      | <clicked> | <bob> | mail-link | <held> | <held> |
+    Then these requests get these responses:
+      | request                              | response                           |
+      | as: public                           | code: 403                          |+
+      | method: POST                         | body:                              |
+      | path: /users/register/proven-address |   errors:                          |
+      | payload:                             |     - message: Invalid payload     |
+      |   proof: !jwt                        |                                    |
+      |     address: new-<run>@example.com   |                                    |
+      |     providers: [email]               |                                    |
+      |     canRegister: false               |                                    |
+      |     scope: address-proof             |                                    |
+      |   password: owner-password           |                                    |
+      | as: public                           | code: 403                          |+
+      | method: POST                         | body:                              |
+      | path: /users/register/proven-address |   errors:                          |
+      | payload:                             |     - message: >-                  |
+      |   proof: !jwt                        |         Not an address proof token |
+      |     user: <bob>                      |                                    |
+      |     address: held-<run>@example.com  |                                    |
+      |     scope: email-verification        |                                    |
+      |   password: owner-password           |                                    |
+      | as: public                           | code: 409                          |+
+      | method: POST                         | body:                              |
+      | path: /users/register/proven-address |   errors:                          |
+      | payload:                             |     - message: >-                  |
+      |   proof: !jwt                        |         Another account uses       |
+      |     address: held-<run>@example.com  |         "held-<run>@example.com".  |
+      |     providers: [email]               |                                    |
+      |     canRegister: true                |                                    |
+      |     scope: address-proof             |                                    |
+      |   password: owner-password           |                                    |
+      | method: GET                          | code: 200                          |+
+      | path: /users/<bob>                   | body:                              |
+      | query:                               |   data:                            |
+      |   fields:                            |     emails:                        |
+      |     - emails.address                 |       - address: >-                |
+      |     - emails.identities.id           |           held-<run>@example.com   |
+      |                                      |         identities:                |
+      |                                      |           - id: <clicked>          |
+
+  Scenario: the owner of the account holding a proven address logs in to keep it there
+    Given the rows of directus_users:
+      | id          | status    | password                                      |
+      | <bob>       | active    | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+      | <suspended> | suspended | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+      | <empty>     | active    | null                                          |
+    And the rows of directus_user_emails:
+      | id               | user        | address                  | contact |
+      | <held>           | <bob>       | held-<run>@example.com   | true    |
+      | <second>         | <bob>       | second-<run>@example.com | false   |
+      | <suspended-mail> | <suspended> | barred-<run>@example.com | true    |
+      | <empty-mail>     | <empty>     | empty-<run>@example.com  | true    |
+    Then these requests get these responses:
+      | request                               | response                               |
+      | as: public                            | code: 400                              |+
+      | method: POST                          | body:                                  |
+      | path: /users/emails/verify-proven     |   errors:                              |
+      | payload:                              |     - message: >-                      |
+      |   proof: !jwt                         |         Invalid payload. No account    |
+      |     address: gone-<run>@example.com   |         holds "gone-<run>@example.com" |
+      |     providers: [email]                |         any more.                      |
+      |     scope: address-proof              |                                        |
+      |   password: first-password            |                                        |
+      | as: public                            | code: 403                              |+
+      | method: POST                          | body:                                  |
+      | path: /users/emails/verify-proven     |   errors:                              |
+      | payload:                              |     - message: >-                      |
+      |   proof: !jwt                         |         Log in to the account first.   |
+      |     address: empty-<run>@example.com  |                                        |
+      |     providers: []                     |                                        |
+      |     scope: address-proof              |                                        |
+      | as: public                            | code: 401                              |+
+      | method: POST                          | body:                                  |
+      | path: /users/emails/verify-proven     |   errors:                              |
+      | payload:                              |     - message: >-                      |
+      |   proof: !jwt                         |         Invalid user credentials.      |
+      |     address: barred-<run>@example.com |                                        |
+      |     providers: [email]                |                                        |
+      |     scope: address-proof              |                                        |
+      |   password: first-password            |                                        |
+      | as: public                            | code: 200                              |+
+      | method: POST                          |                                        |
+      | path: /auth/login/email               |                                        |
+      | payload:                              |                                        |
+      |   email: held-<run>@example.com       |                                        |
+      |   password: first-password            |                                        |
+      |   mode: session                       |                                        |
+      | remember_session: bob-session         |                                        |
+      | as: <bob-session>                     | code: 403                              |+
+      | method: POST                          | body:                                  |
+      | path: /users/emails/verify-proven     |   errors:                              |
+      | payload:                              |     - message: >-                      |
+      |   proof: !jwt                         |         Confirm it is you again first. |
+      |     address: held-<run>@example.com   |                                        |
+      |     providers: [email]                |                                        |
+      |     scope: address-proof              |                                        |
+      | as: <bob-session>                     | code: 401                              |+
+      | method: POST                          | body:                                  |
+      | path: /users/emails/verify-proven     |   errors:                              |
+      | payload:                              |     - message: >-                      |
+      |   proof: !jwt                         |         Invalid user credentials.      |
+      |     address: held-<run>@example.com   |                                        |
+      |     providers: [email]                |                                        |
+      |     scope: address-proof              |                                        |
+      |   password: wrong-password            |                                        |
+      | method: GET                           | code: 200                              |+
+      | path: /users/<bob>                    | body:                                  |
+      | query:                                |   data:                                |
+      |   fields: identities.id               |     identities: []                     |
+      | as: <bob-session>                     | code: 204                              |+
+      | method: POST                          |                                        |
+      | path: /users/emails/verify-proven     |                                        |
+      | payload:                              |                                        |
+      |   proof: !jwt                         |                                        |
+      |     address: held-<run>@example.com   |                                        |
+      |     providers: [email]                |                                        |
+      |     scope: address-proof              |                                        |
+      |   password: first-password            |                                        |
+      | as: <bob-session>                     | code: 204                              |+
+      | method: POST                          |                                        |
+      | path: /auth/reauthenticate            |                                        |
+      | payload:                              |                                        |
+      |   password: first-password            |                                        |
+      | as: <bob-session>                     | code: 204                              |+
+      | method: POST                          |                                        |
+      | path: /users/emails/verify-proven     |                                        |
+      | payload:                              |                                        |
+      |   proof: !jwt                         |                                        |
+      |     address: second-<run>@example.com |                                        |
+      |     providers: [email]                |                                        |
+      |     scope: address-proof              |                                        |
+      | method: GET                           | code: 200                              |+
+      | path: /users/<bob>                    | body:                                  |
+      | query:                                |   data:                                |
+      |   fields:                             |     emails:                            |
+      |     - emails.address                  |       - address: >-                    |
+      |     - emails.identities.kind          |           held-<run>@example.com       |
+      |     - emails.identities.value         |         identities:                    |
+      |   deep:                               |           - kind: mail-link            |
+      |     emails:                           |             value: <held>              |
+      |       _sort: address                  |       - address: >-                    |
+      |                                       |           second-<run>@example.com     |
+      |                                       |         identities:                    |
+      |                                       |           - kind: mail-link            |
+      |                                       |             value: <second>            |
+
+  Scenario: a sign-up link verifies only the address its account still holds
+    Given the rows of directus_users:
+      | id    | status     | password                                      |
+      | <ada> | unverified | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+      | <bob> | active     | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+    And the rows of directus_user_emails:
+      | id     | user  | address                | contact |
+      | <held> | <bob> | held-<run>@example.com | true    |
+    Then these requests get these responses:
+      | request                             | response                              |
+      | as: public                          | code: 409                             |+
+      | method: POST                        | body:                                 |
+      | path: /users/emails/verify          |   errors:                             |
+      | payload:                            |     - message: >-                     |
+      |   token: !jwt                       |         Another account uses          |
+      |     user: <ada>                     |         "held-<run>@example.com". Log |
+      |     address: held-<run>@example.com |         in to it with a password.     |
+      |     flow: sign-up                   |                                       |
+      |     scope: email-verification       |                                       |
+      |     iat: 4102444800                 |                                       |
+      |   password: first-password          |                                       |
+      | as: public                          | code: 400                             |+
+      | method: POST                        | body:                                 |
+      | path: /users/emails/verify          |   errors:                             |
+      | payload:                            |     - message: >-                     |
+      |   token: !jwt                       |         Invalid payload. Invalid      |
+      |     user: <ada>                     |         verification code.            |
+      |     address: gone-<run>@example.com |                                       |
+      |     flow: sign-up                   |                                       |
+      |     scope: email-verification       |                                       |
+      |     iat: 4102444800                 |                                       |
+      |   password: first-password          |                                       |
+      | method: GET                         | code: 200                             |+
+      | path: /users/<ada>                  | body:                                 |
+      | query:                              |   data:                               |
+      |   fields: status,emails.address     |     status: unverified                |
+      |                                     |     emails: []                        |
+      | method: GET                         | code: 200                             |+
+      | path: /users/<bob>                  | body:                                 |
+      | query:                              |   data:                               |
+      |   fields: emails.identities.id      |     emails:                           |
+      |                                     |       - identities: []                |
+
+  Scenario: a take back leaves an address verified since, and takes one left since
+    Given the rows of directus_users:
+      | id    | password                                      |
+      | <ada> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+      | <bob> | null                                          |
+    And the rows of directus_user_emails:
+      | id         | user  | address                | contact |
+      | <ada-mail> | <ada> | ada-<run>@example.com  | true    |
+      | <held>     | <bob> | held-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id        | user  | kind      | value  | email  |
+      | <clicked> | <bob> | mail-link | <held> | <held> |
+    Then these requests get these responses:
+      | request                                     | response                          |
+      | as: public                                  | code: 200                         |+
+      | method: POST                                |                                   |
+      | path: /auth/login/email                     |                                   |
+      | payload:                                    |                                   |
+      |   email: ada-<run>@example.com              |                                   |
+      |   password: first-password                  |                                   |
+      |   mode: session                             |                                   |
+      | remember_session: ada-session               |                                   |
+      | as: <ada-session>                           | code: 204                         |+
+      | method: POST                                |                                   |
+      | path: /auth/reauthenticate                  |                                   |
+      | payload:                                    |                                   |
+      |   password: first-password                  |                                   |
+      | as: <ada-session>                           | code: 409                         |+
+      | method: POST                                | body:                             |
+      | path: /users/me/emails/take-back-unverified |   errors:                         |
+      | payload:                                    |     - message: >-                 |
+      |   proof: !jwt                               |         Another account uses      |
+      |     address: held-<run>@example.com         |         "held-<run>@example.com". |
+      |     providers: []                           |                                   |
+      |     takeBackTo: <ada>                       |                                   |
+      |     scope: address-proof                    |                                   |
+      | as: <ada-session>                           | code: 204                         |+
+      | method: POST                                |                                   |
+      | path: /users/me/emails/take-back-unverified |                                   |
+      | payload:                                    |                                   |
+      |   proof: !jwt                               |                                   |
+      |     address: left-<run>@example.com         |                                   |
+      |     providers: []                           |                                   |
+      |     takeBackTo: <ada>                       |                                   |
+      |     scope: address-proof                    |                                   |
+      | method: GET                                 | code: 200                         |+
+      | path: /users/<ada>                          | body:                             |
+      | query:                                      |   data:                           |
+      |   fields:                                   |     emails:                       |
+      |     - emails.address                        |       - address: >-               |
+      |     - emails.identities.kind                |           ada-<run>@example.com   |
+      |   deep:                                     |         identities: []            |
+      |     emails:                                 |       - address: >-               |
+      |       _sort: address                        |           left-<run>@example.com  |
+      |                                             |         identities:               |
+      |                                             |           - kind: mail-link       |
+      | method: GET                                 | code: 200                         |+
+      | path: /auth-events                          | body:                             |
+      | query:                                      |   data:                           |
+      |   fields: event,from_user                   |     - event: address_add          |
+      |   filter[to_user][_eq]: <ada>               |       from_user: null             |
+      |   sort: id                                  |                                   |
+      | as: public                                  | code: 401                         |+
+      | method: POST                                | body:                             |
+      | path: /users/me/emails/take-back-unverified |   errors:                         |
+      | payload:                                    |     - message: >-                 |
+      |   proof: any                                |         Invalid user credentials. |
+
+  Scenario: an address taken back from an account in French is told in French
+    Given the rows of directus_users:
+      | id    | language | password                                      |
+      | <ada> | null     | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+      | <bob> | fr-FR    | null                                          |
+    And the rows of directus_user_emails:
+      | id         | user  | address                | contact | date_created |
+      | <ada-mail> | <ada> | ada-<run>@example.com  | true    | 2026-01-01   |
+      | <bob-mail> | <bob> | bob-<run>@example.com  | true    | 2026-01-01   |
+      | <held>     | <bob> | held-<run>@example.com | false   | 2026-01-02   |
+    Then these requests get these responses:
+      | request                             | response                             |
+      | as: public                          | code: 204                            |+
+      | method: POST                        |                                      |
+      | path: /users/emails/verify          |                                      |
+      | payload:                            |                                      |
+      |   token: !jwt                       |                                      |
+      |     user: <ada>                     |                                      |
+      |     address: held-<run>@example.com |                                      |
+      |     flow: add                       |                                      |
+      |     scope: email-verification       |                                      |
+      |     iat: 4102444800                 |                                      |
+      |   password: first-password          |                                      |
+      | method: GET                         | code: 200                            |+
+      | path: /notifications                | body:                                |
+      | query:                              |   data:                              |
+      |   fields: subject,message           |     - subject: >-                    |
+      |   filter[recipient][_eq]: <bob>     |         held-<run>@example.com       |
+      |                                     |         a quitté votre compte        |
+      |                                     |       message: >-                    |
+      |                                     |         Le propriétaire de           |
+      |                                     |         held-<run>@example.com a     |
+      |                                     |         prouvé que cette adresse est |
+      |                                     |         la sienne : elle est passée  |
+      |                                     |         sur son compte. Le vôtre     |
+      |                                     |         garde tout le reste.         |
+      | method: GET                         | code: 200                            |+
+      | path: /users/<bob>                  | body:                                |
+      | query:                              |   data:                              |
+      |   fields: emails.id,emails.contact  |     emails:                          |
+      |                                     |       - id: <bob-mail>               |
+      |                                     |         contact: true                |
+
+  Scenario: a reset offers no account registration would refuse
+    Given these requests are sent:
+      | request                                  | response  |
+      | method: PATCH                            | code: 200 |+
+      | path: /settings                          |           |
+      | payload:                                 |           |
+      |   public_registration: true              |           |
+      |   public_registration_email_filter:      |           |
+      |     email:                               |           |
+      |       _ends_with: "@allowed.example.com" |           |
+    And the rows of directus_users:
+      | id    |
+      | <ada> |
+      | <bob> |
+    And the rows of directus_user_emails:
+      | id         | user  | address               | contact |
+      | <ada-mail> | <ada> | ada-<run>@example.com | true    |
+      | <spare>    | <ada> | two-<run>@example.com | false   |
+      | <bob-mail> | <bob> | bob-<run>@example.com | false   |
+    Then these requests get these responses:
+      | request                                                     | response  |
+      | as: public                                                  | code: 204 |+
+      | method: POST                                                |           |
+      | path: /auth/password/request                                |           |
+      | payload:                                                    |           |
+      |   email: two-<run>@example.com                              |           |
+      | # No contact address to mail, which the answer doesn't tell | code: 204 |+
+      | as: public                                                  |           |
+      | method: POST                                                |           |
+      | path: /auth/password/request                                |           |
+      | payload:                                                    |           |
+      |   email: bob-<run>@example.com                              |           |
+    And these mails were sent:
+      | to                    | mail                            |
+      | ada-<run>@example.com | subject: Password Reset Request |+
+      |                       | newAccountLink: false           |
+
+  Scenario: the reset of a verified address lists the logins it leaves open (327 B)
+    Given the rows of directus_users:
+      | id    |
+      | <ada> |
+    And the rows of directus_user_emails:
+      | id         | user  | address               | contact |
+      | <ada-mail> | <ada> | ada-<run>@example.com | true    |
+      | <spare>    | <ada> | two-<run>@example.com | false   |
+    And the rows of directus_user_identities:
+      | id       | user  | kind      | value      | email      | date_created |
+      | <proof>  | <ada> | mail-link | <ada-mail> | <ada-mail> | 2026-01-01   |
+      | <first>  | <ada> | saml      | one-<run>  | <spare>    | 2026-01-02   |
+      | <second> | <ada> | saml      | two-<run>  |            | 2026-01-03   |
+      | <left>   | <ada> | unset     | off-<run>  |            | 2026-01-04   |
+    Then these requests get these responses:
+      | request                        | response  |
+      | as: public                     | code: 204 |+
+      | method: POST                   |           |
+      | path: /auth/password/request   |           |
+      | payload:                       |           |
+      |   email: ada-<run>@example.com |           |
+    And these mails were sent:
+      | to                    | mail                                  |
+      | ada-<run>@example.com | subject: Password Reset Request       |+
+      |                       | link: /mail-link-pages/reset-password |
+      |                       | otherLogins:                          |
+      |                       |   - address: two-<run>@example.com    |
+      |                       |   - provider: Saml                    |
+      |                       |     address: two-<run>@example.com    |
+      |                       |   - provider: Saml                    |
+
+  Scenario: an administrator's removal of a proof is told in French
+    Given the rows of directus_users:
+      | id    | language |
+      | <ada> | fr-FR    |
+      | <bob> | fr-FR    |
+    And the rows of directus_user_emails:
+      | id         | user  | address               | contact | date_created |
+      | <ada-mail> | <ada> | ada-<run>@example.com | true    | 2026-01-01   |
+      | <bob-mail> | <bob> | bob-<run>@example.com | true    | 2026-01-01   |
+      | <bob-next> | <bob> | two-<run>@example.com | false   | 2026-01-02   |
+    And the rows of directus_user_identities:
+      | id        | user  | kind      | value      | email      |
+      | <clicked> | <ada> | mail-link | <ada-mail> | <ada-mail> |
+      | <bob-one> | <bob> | mail-link | <bob-mail> | <bob-mail> |
+      | <bob-two> | <bob> | mail-link | <bob-next> | <bob-next> |
+    Then these requests get these responses:
+      | request                               | response                       |
+      | method: PATCH                         | code: 200                      |+
+      | path: /users/<ada>                    |                                |
+      | payload:                              |                                |
+      |   identities:                         |                                |
+      |     delete:                           |                                |
+      |       - <clicked>                     |                                |
+      | method: PATCH                         | code: 200                      |+
+      | path: /users/<bob>                    |                                |
+      | payload:                              |                                |
+      |   identities:                         |                                |
+      |     delete:                           |                                |
+      |       - <bob-one>                     |                                |
+      | method: GET                           | code: 200                      |+
+      | path: /notifications                  | body:                          |
+      | query:                                |   data:                        |
+      |   fields: subject,message             |     - subject: >-              |
+      |   filter[recipient][_in]: <ada>,<bob> |         ada-<run>@example.com  |
+      |   sort: id                            |         n'est plus             |
+      |                                       |         vérifiée               |
+      |                                       |       message: >-              |
+      |                                       |         Un                     |
+      |                                       |         administrateur a       |
+      |                                       |         retiré la              |
+      |                                       |         vérification de        |
+      |                                       |         ada-<run>@example.com. |
+      |                                       |         Votre e-mail de        |
+      |                                       |         contact ne             |
+      |                                       |         reçoit plus de         |
+      |                                       |         mail tant que          |
+      |                                       |         vous ne vérifiez       |
+      |                                       |         pas une de vos         |
+      |                                       |         adresses.              |
+      |                                       |     - subject: >-              |
+      |                                       |         Votre e-mail de        |
+      |                                       |         contact est            |
+      |                                       |         désormais              |
+      |                                       |         two-<run>@example.com  |
+      |                                       |       message: >-              |
+      |                                       |         Un                     |
+      |                                       |         administrateur a       |
+      |                                       |         retiré la              |
+      |                                       |         vérification de        |
+      |                                       |         bob-<run>@example.com. |
+      |                                       |         Votre e-mail de        |
+      |                                       |         contact devient        |
+      |                                       |         two-<run>@example.com. |
+
+  # 239.1 A
+  Scenario: a take back by a login the account has moves that login to the address
+    Given the rows of directus_users:
+      | id    | password                                      |
+      | <ada> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+      | <bob> |                                               |
+    And the rows of directus_user_emails:
+      | id         | user  | address                | contact |
+      | <ada-mail> | <ada> | ada-<run>@example.com  | true    |
+      | <held>     | <bob> | held-<run>@example.com | true    |
+    And the rows of directus_user_identities:
+      | id     | user  | kind | value     | email      |
+      | <saml> | <ada> | saml | one-<run> | <ada-mail> |
+    Then these requests get these responses:
+      | request                                     | response                         |
+      | as: public                                  | code: 200                        |+
+      | method: POST                                |                                  |
+      | path: /auth/login/email                     |                                  |
+      | payload:                                    |                                  |
+      |   email: ada-<run>@example.com              |                                  |
+      |   password: first-password                  |                                  |
+      |   mode: session                             |                                  |
+      | remember_session: ada-session               |                                  |
+      | as: <ada-session>                           | code: 204                        |+
+      | method: POST                                |                                  |
+      | path: /auth/reauthenticate                  |                                  |
+      | payload:                                    |                                  |
+      |   password: first-password                  |                                  |
+      | as: <ada-session>                           | code: 204                        |+
+      | method: POST                                |                                  |
+      | path: /users/me/emails/take-back-unverified |                                  |
+      | payload:                                    |                                  |
+      |   proof: !jwt                               |                                  |
+      |     address: held-<run>@example.com         |                                  |
+      |     identity:                               |                                  |
+      |       kind: saml                            |                                  |
+      |       value: one-<run>                      |                                  |
+      |     providers: []                           |                                  |
+      |     takeBackTo: <ada>                       |                                  |
+      |     scope: address-proof                    |                                  |
+      | method: GET                                 | code: 200                        |+
+      | path: /users/<ada>                          | body:                            |
+      | query:                                      |   data:                          |
+      |   fields:                                   |     emails:                      |
+      |     - emails.address                        |       - address: >-              |
+      |     - emails.contact                        |           ada-<run>@example.com  |
+      |     - emails.identities.kind                |         contact: false           |
+      |   deep:                                     |         identities: []           |
+      |     emails:                                 |       - address: >-              |
+      |       _sort: address                        |           held-<run>@example.com |
+      |                                             |         contact: true            |
+      |                                             |         identities:              |
+      |                                             |           - kind: saml           |
