@@ -121,7 +121,7 @@ describe('ExportService.exportToFile notification', () => {
 			knex: {} as any,
 			accountability: { user: 'user-ada' } as any,
 			schema: {
-				collections: { articles: { contact: 'id' } },
+				collections: { articles: { primary: 'id' } },
 				relations: [],
 			} as unknown as SchemaOverview,
 		}).exportToFile('articles', { limit: 1 }, 'json');
@@ -194,7 +194,7 @@ Your export of articles is ready.
 			knex: {} as any,
 			accountability: { user: 'user-ada' } as any,
 			schema: {
-				collections: { articles: { contact: 'id' } },
+				collections: { articles: { primary: 'id' } },
 				relations: [],
 			} as unknown as SchemaOverview,
 		}).exportToFile('articles', { limit: 1 }, 'json');

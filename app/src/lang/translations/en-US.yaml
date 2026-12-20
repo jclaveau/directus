@@ -896,7 +896,7 @@ reauthentication_password_request: Mail me a link to set it
 register_with: 'Register with {provider}'
 link_identity_with: 'Link {provider}'
 add_email_identity: Add an Email
-set_primary_identity: Make Contact
+set_contact_address: Make Contact
 contact: Contact
 verify_address: Verify Address
 verify_address_title: 'Verify {address}'

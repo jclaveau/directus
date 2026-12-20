@@ -1,9 +1,10 @@
 Feature: An account gets a count of attempts outside its login
 
   - The password checks outside the login (POST /auth/reauthenticate,
-    /users/me/tfa/generate and /enable, /users/me/emails/verify) count per
-    account, whatever the IP. Past auth_login_attempts a check gets 429,
-    the right password included, until ACCOUNT_ATTEMPTS_WINDOW ends.
+    /users/me/tfa/generate and /enable, /users/emails/verify and
+    /verify-proven) count per account, whatever the IP. Past
+    auth_login_attempts a check gets 429, the right password included, until
+    ACCOUNT_ATTEMPTS_WINDOW ends.
   - The verification mails an account asks for have a count of their own, the
     address another account holds included, and its reset mails another one:
     past it a reset request mails nothing and answers as ever. No step reads

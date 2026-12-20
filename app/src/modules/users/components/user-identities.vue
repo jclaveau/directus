@@ -431,7 +431,7 @@ async function addEmail() {
 				</v-button>
 				<v-button
 					v-if="emailRow.verified && emailRow.address !== contactAddress"
-					v-tooltip="t('set_primary_identity')"
+					v-tooltip="t('set_contact_address')"
 					class="set-contact"
 					icon
 					x-small

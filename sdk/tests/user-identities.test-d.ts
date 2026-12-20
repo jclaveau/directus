@@ -39,6 +39,9 @@ describe('a user reads its addresses through emails', () => {
 
 		// @ts-expect-error the contact address is flagged on the email rows
 		assertType<DirectusUser<any>['primary_identity']>(null);
+
+		// @ts-expect-error the contact address is read as contact_email
+		assertType<DirectusUser<any>['primary_email']>(null);
 	});
 
 	test('the user reads its contact address as contact_email (12 A)', () => {
