@@ -14,6 +14,8 @@ const LATEST_DATABASE = 'account_migration_latest';
 const FORMER_DATABASE = 'account_migration_former';
 const SCENARIO_DATABASE = 'account_migration_scenario';
 
+const DROP_DATABASE = 'DROP DATABASE IF EXISTS ?? WITH (FORCE)';
+
 // The accounts and rules the bootstrap writes, emptied so that a scenario
 // states every row its tables hold
 const EMPTIED_TABLES = [
@@ -45,9 +47,15 @@ describe.runIf(vendors.includes('postgres'))('postgres', () => {
 	}
 
 	async function copyDatabase(databaseName: string, templateName: string) {
-		await maintenance.raw('DROP DATABASE IF EXISTS ??', [databaseName]);
+		await maintenance.raw(DROP_DATABASE, [databaseName]);
 
-		// A backend of a command that ended may outlive it, a template takes none
+		// A template takes no other backend: those of an ended command are
+		// terminated, and none may start before the copy
+		await maintenance.raw(
+			'ALTER DATABASE ?? ALLOW_CONNECTIONS false',
+			[templateName],
+		);
+
 		await maintenance.raw(
 			`SELECT pg_terminate_backend(pid) FROM pg_stat_activity
 			WHERE datname = ?`,
@@ -113,7 +121,7 @@ describe.runIf(vendors.includes('postgres'))('postgres', () => {
 	}
 
 	beforeAll(async () => {
-		await maintenance.raw('DROP DATABASE IF EXISTS ??', [LATEST_DATABASE]);
+		await maintenance.raw(DROP_DATABASE, [LATEST_DATABASE]);
 		await maintenance.raw('CREATE DATABASE ??', [LATEST_DATABASE]);
 		await runSuccessfully(LATEST_DATABASE, ['bootstrap']);
 
@@ -137,7 +145,7 @@ describe.runIf(vendors.includes('postgres'))('postgres', () => {
 			FORMER_DATABASE,
 			LATEST_DATABASE,
 		]) {
-			await maintenance.raw('DROP DATABASE IF EXISTS ??', [databaseName]);
+			await maintenance.raw(DROP_DATABASE, [databaseName]);
 		}
 
 		await maintenance.destroy();
