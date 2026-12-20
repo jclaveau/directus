@@ -292,12 +292,12 @@ Feature: A link adds an identity to a logged-in account that proved its user
       | query:                                  |   data:                              |
       |   fields: [event, address]              |   - event: address_register          |
       |   sort: id                              |     address: lou@link.example.com    |
-      |   filter:                               |   - event: identity_link             |
-      |     _or:                                |     address: lou@link.example.com    |
-      |       - from_user:                      |   - event: address_add               |
-      |           _eq: <bob>                    |     address: free@link.example.com   |
-      |       - to_user:                        |   - event: identity_link             |
-      |           _eq: <lou>                    |     address: free@link.example.com   |
+      |   filter: >-                            |   - event: identity_link             |
+      |     {"_or": [                           |     address: lou@link.example.com    |
+      |     {"from_user": {"_eq": "<bob>"}},    |   - event: address_add               |
+      |     {"to_user": {"_eq": "<lou>"}}       |     address: free@link.example.com   |
+      |     ]}                                  |   - event: identity_link             |
+      |                                         |     address: free@link.example.com   |
       |                                         |   - event: identity_link             |
       |                                         |     address: null                    |
       |                                         |   - event: address_claim             |
