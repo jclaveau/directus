@@ -167,6 +167,9 @@ export const sequentialTestsList: Record<
 			'/tests/db/routes/auth/sso-login-unmapped.test.ts',
 			'/tests/db/routes/auth/sso-link.test.ts',
 			'/tests/db/routes/auth/sso-address.test.ts',
+			'/tests/db/routes/auth/mail-domain.test.ts',
+			// Takes the project's name off and gives it a logo, which every mail shows.
+			'/tests/db/routes/system/singular-write-users-mail-pages.test.ts',
 			// Adds a foreign key column to `directus_users` and drops it after, like
 			// `cache-nested-relation-tags`.
 			'/tests/db/routes/system/singular-write-users-nested-delete.test.ts',
