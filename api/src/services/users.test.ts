@@ -1390,7 +1390,7 @@ describe('Integration Tests', () => {
 
 				it('passes a password set from a session proved lately', async () => {
 					tracker.on.select('directus_sessions')
-						.response({ token: 'session-ada' });
+						.response({ last_reauthentication: new Date() });
 
 					const opts: MutationOptions = {};
 

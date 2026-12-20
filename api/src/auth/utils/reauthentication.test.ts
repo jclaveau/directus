@@ -35,7 +35,9 @@ afterEach(() => {
 
 describe('refuseStaleReauthentication', () => {
 	test('passes a session that proved its user within the TTL', async () => {
-		tracker.on.select('directus_sessions').response({ token: 'ada-session' });
+		tracker.on.select('directus_sessions').response({
+			last_reauthentication: new Date(1_764_460_740_000),
+		});
 
 		await expect(refuseStaleReauthentication(db, {
 			user: 'ada',
@@ -46,12 +48,14 @@ describe('refuseStaleReauthentication', () => {
 		expect(tracker.history.select).toMatchObject([
 			{
 				sql: oneLine`
-					select "session"."token" from "directus_sessions" as "session"
+					select "proof"."last_reauthentication"
+					from "directus_sessions" as "session"
 					inner join "directus_sessions" as "proof"
 					on "proof"."login_id" = "session"."login_id"
 					where "session"."token" = ? and "session"."user" = ?
 					and "session"."expires" >= ?
-					and "proof"."last_reauthentication" >= ? limit ?
+					and "proof"."last_reauthentication" >= ?
+					order by "proof"."last_reauthentication" desc limit ?
 				`,
 				bindings: [
 					'ada-session',

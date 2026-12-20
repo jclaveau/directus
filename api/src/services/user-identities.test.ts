@@ -93,13 +93,14 @@ test(oneLine`
 	expect(tracker.history.select).toMatchObject([
 		{
 			sql: oneLine`
-				select "session"."token"
+				select "proof"."last_reauthentication"
 				from "directus_sessions" as "session"
 				inner join "directus_sessions" as "proof"
 				on "proof"."login_id" = "session"."login_id"
 				where "session"."token" = $1 and "session"."user" = $2
 				and "session"."expires" >= $3
-				and "proof"."last_reauthentication" >= $4 limit $5
+				and "proof"."last_reauthentication" >= $4
+				order by "proof"."last_reauthentication" desc limit $5
 			`,
 		},
 	]);
@@ -223,7 +224,8 @@ test(oneLine`
 	an owner's delete of a login proving an address checks its contact
 	(238.1 A)
 `, async () => {
-	tracker.on.select('directus_sessions').response({ token: 'session-ada' });
+	tracker.on.select('directus_sessions')
+		.response({ last_reauthentication: new Date() });
 
 	tracker.on.select('"directus_user_identities"').response([
 		{ id: 'identity-google', user: 'user-ada', kind: 'google', email: 'a-1' },

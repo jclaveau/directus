@@ -27,7 +27,9 @@ test('returns the session user, its session proved lately (157 A)', async () => 
 		vi.useRealTimers();
 	});
 
-	tracker.on.select('directus_sessions').response({ token: 'session-token' });
+	tracker.on.select('directus_sessions').response({
+		last_reauthentication: new Date(1_764_460_740_000),
+	});
 
 	await expect(readProvenLinkUser({
 		accountability: {
@@ -41,13 +43,14 @@ test('returns the session user, its session proved lately (157 A)', async () => 
 	expect(tracker.history.select).toMatchObject([
 		{
 			sql: oneLine`
-				select "session"."token"
+				select "proof"."last_reauthentication"
 				from "directus_sessions" as "session"
 				inner join "directus_sessions" as "proof"
 				on "proof"."login_id" = "session"."login_id"
 				where "session"."token" = ? and "session"."user" = ?
 				and "session"."expires" >= ?
-				and "proof"."last_reauthentication" >= ? limit ?
+				and "proof"."last_reauthentication" >= ?
+				order by "proof"."last_reauthentication" desc limit ?
 			`,
 			bindings: [
 				'session-token',
@@ -132,13 +135,14 @@ test(oneLine`
 		},
 		{
 			sql: oneLine`
-				select "session"."token"
+				select "proof"."last_reauthentication"
 				from "directus_sessions" as "session"
 				inner join "directus_sessions" as "proof"
 				on "proof"."login_id" = "session"."login_id"
 				where "session"."token" = ? and "session"."user" = ?
 				and "session"."expires" >= ?
-				and "proof"."last_reauthentication" >= ? limit ?
+				and "proof"."last_reauthentication" >= ?
+				order by "proof"."last_reauthentication" desc limit ?
 			`,
 			bindings: [
 				'refresh-token',

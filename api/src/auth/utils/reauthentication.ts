@@ -31,26 +31,7 @@ export async function refuseStaleReauthentication(
 		return;
 	}
 
-	if (!accountability.session) {
-		throw new ReauthenticationRequiredError();
-	}
-
-	// 6 A: any session of its login holds the proof
-	const provenSession = await knex
-		.select('session.token')
-		.from('directus_sessions AS session')
-		.join('directus_sessions AS proof', 'proof.login_id', 'session.login_id')
-		.where('session.token', accountability.session)
-		.andWhere('session.user', accountUser)
-		.andWhere('session.expires', '>=', new Date())
-		.andWhere(
-			'proof.last_reauthentication',
-			'>=',
-			new Date(Date.now() - readReauthenticationTtl()),
-		)
-		.first();
-
-	if (provenSession === undefined) {
+	if (await readReauthenticationExpiry(knex, accountability) === null) {
 		throw new ReauthenticationRequiredError();
 	}
 }

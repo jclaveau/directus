@@ -1452,12 +1452,14 @@ describe('removeAccountEmail', () => {
 			.rejects.toStrictEqual(new ReauthenticationRequiredError());
 
 		expect(tracker.history.select).toMatchObject([{
-			sql: 'select "session"."token" from "directus_sessions" as "session"'
+			sql: 'select "proof"."last_reauthentication"'
+				+ ' from "directus_sessions" as "session"'
 				+ ' inner join "directus_sessions" as "proof"'
 				+ ' on "proof"."login_id" = "session"."login_id"'
 				+ ' where "session"."token" = $1 and "session"."user" = $2'
 				+ ' and "session"."expires" >= $3'
-				+ ' and "proof"."last_reauthentication" >= $4 limit $5',
+				+ ' and "proof"."last_reauthentication" >= $4'
+				+ ' order by "proof"."last_reauthentication" desc limit $5',
 		}]);
 	});
 
