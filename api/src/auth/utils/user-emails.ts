@@ -29,9 +29,22 @@ export async function fetchEmailByAddress(
 	return await selectEmailByAddress(knex, address);
 }
 
+/** The account's contact address: its one row flagged `primary` (101 A) */
+export async function fetchPrimaryEmail(
+	knex: Knex,
+	userId: string,
+): Promise<StoredUserEmail | undefined> {
+	return await knex
+		.select<StoredUserEmail>('*')
+		.from(EMAILS_COLLECTION)
+		.where({ user: userId, primary: true })
+		.first();
+}
+
 /**
- * That row, locked until the transaction ends: an identity proving the address
- * meanwhile waits, so what `isAddressProven` answers next stays true.
+ * The row of that address, locked until the transaction ends: an identity
+ * proving the address meanwhile waits, so what `isAddressProven` answers next
+ * stays true.
  * TODO(#610): SQLite ignores FOR UPDATE
  */
 export async function lockEmailByAddress(

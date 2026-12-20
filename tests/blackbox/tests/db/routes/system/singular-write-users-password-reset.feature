@@ -113,8 +113,8 @@ Feature: A user requests a password reset and resets the password
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id           | user   | address                     |
-      | <user-email> | <user> | resetting-<run>@example.com |
+      | id           | user   | address                     | primary |
+      | <user-email> | <user> | resetting-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id           | user   | kind      | value        | email        |
       | <user-proof> | <user> | mail-link | <user-email> | <user-email> |
@@ -179,8 +179,8 @@ Feature: A user requests a password reset and resets the password
       | id     |
       | <user> |
     And the rows of directus_user_emails:
-      | id           | user   | address                      |
-      | <user-email> | <user> | nopassword-<run>@example.com |
+      | id           | user   | address                      | primary |
+      | <user-email> | <user> | nopassword-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id           | user   | kind      | value        | email        |
       | <user-proof> | <user> | mail-link | <user-email> | <user-email> |
@@ -220,8 +220,8 @@ Feature: A user requests a password reset and resets the password
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id           | user   | address                      |
-      | <user-email> | <user> | unverified-<run>@example.com |
+      | id           | user   | address                      | primary |
+      | <user-email> | <user> | unverified-<run>@example.com | true    |
     Then these requests get these responses:
       | request                                 | response                 |
       | method: POST                            | code: 204                |+
@@ -280,13 +280,83 @@ Feature: A user requests a password reset and resets the password
       | to                         | mail                            |
       | squatted-<run>@example.com | subject: Password Reset Request |
 
+  # 310 A: an address added on the side, or left by who signed up first, never
+  # gets the account through its reset
+  Scenario: a reset is mailed to the primary address and opens with it alone
+    Given the rows of directus_users:
+      | id    | password                                                              |
+      | <vic> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id           | user  | address                | primary |
+      | <vic-email>  | <vic> | vic-<run>@example.com  | true    |
+      | <evil-email> | <vic> | evil-<run>@example.com | false   |
+    And the rows of directus_user_identities:
+      | id           | user  | kind      | value        | email        |
+      | <vic-proof>  | <vic> | mail-link | <vic-email>  | <vic-email>  |
+      | <evil-proof> | <vic> | mail-link | <evil-email> | <evil-email> |
+    Then these requests get these responses:
+      | request                           | response                            |
+      | method: POST                      | code: 204                           |+
+      | path: /auth/password/request      |                                     |
+      | payload:                          |                                     |
+      |   email: evil-<run>@example.com   |                                     |
+      | method: POST                      | code: 403                           |+
+      | path: /auth/password/reset        | body:                               |
+      | payload:                          |   errors:                           |
+      |   token: !jwt                     |     - message: Bad user credentials |
+      |     email: evil-<run>@example.com |                                     |
+      |     scope: password-reset         |                                     |
+      |     hash: 570182ad                |                                     |
+      |   password: evil-password         |                                     |
+      | method: POST                      | code: 204                           |+
+      | path: /auth/password/reset        |                                     |
+      | payload:                          |                                     |
+      |   token: !jwt                     |                                     |
+      |     email: vic-<run>@example.com  |                                     |
+      |     scope: password-reset         |                                     |
+      |     hash: 570182ad                |                                     |
+      |   password: vic-password          |                                     |
+      | method: POST                      | code: 200                           |+
+      | path: /auth/login/email           |                                     |
+      | payload:                          |                                     |
+      |   email: vic-<run>@example.com    |                                     |
+      |   password: vic-password          |                                     |
+    And on postgres the requests ran these statements:
+      | request | table                    | select | insert | update | delete |
+      | 1       | directus_settings        | 1      | 0      | 0      | 0      |
+      | 1       | directus_user_emails     | 2      | 0      | 0      | 0      |
+      | 1       | directus_user_identities | 2      | 0      | 0      | 0      |
+      | 1       | directus_users           | 2      | 0      | 0      | 0      |
+      | 2       | directus_settings        | 1      | 0      | 0      | 0      |
+      | 2       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 2       | directus_user_identities | 1      | 0      | 0      | 0      |
+      | 2       | directus_users           | 2      | 0      | 0      | 0      |
+      | 3       | directus_access          | 1      | 0      | 0      | 0      |
+      | 3       | directus_activity        | 0      | 1      | 0      | 0      |
+      | 3       | directus_revisions       | 0      | 1      | 0      | 0      |
+      | 3       | directus_sessions        | 0      | 0      | 0      | 1      |
+      | 3       | directus_settings        | 2      | 0      | 0      | 0      |
+      | 3       | directus_user_emails     | 4      | 0      | 0      | 0      |
+      | 3       | directus_user_identities | 3      | 0      | 0      | 0      |
+      | 3       | directus_users           | 3      | 0      | 1      | 0      |
+      | 4       | directus_access          | 2      | 0      | 0      | 0      |
+      | 4       | directus_activity        | 0      | 1      | 0      | 0      |
+      | 4       | directus_sessions        | 0      | 1      | 0      | 1      |
+      | 4       | directus_settings        | 1      | 0      | 0      | 0      |
+      | 4       | directus_user_emails     | 1      | 0      | 0      | 0      |
+      | 4       | directus_users           | 2      | 0      | 1      | 0      |
+    And these mails were sent:
+      | to                    | mail                                  |
+      | vic-<run>@example.com | subject: Password Reset Request       |+
+      |                       | link: /mail-link-pages/reset-password |
+
   Scenario: graphql resets the password as REST does
     Given the rows of directus_users:
       | id     | password                                                              |
       | <user> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
-      | id        | user   | address                   |
-      | <address> | <user> | graphql-<run>@example.com |
+      | id        | user   | address                   | primary |
+      | <address> | <user> | graphql-<run>@example.com | true    |
     And the rows of directus_user_identities:
       | id      | user   | kind      | value     | email     |
       | <proof> | <user> | mail-link | <address> | <address> |

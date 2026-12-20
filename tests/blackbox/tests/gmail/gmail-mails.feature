@@ -13,8 +13,8 @@ Feature: Each kind of mail reaches a real gmail inbox
       | id          |
       | <resetting> |
     And the rows of directus_user_emails:
-      | id      | user        | address                            |
-      | <email> | <resetting> | <gmail-user>+reset-<run>@gmail.com |
+      | id      | user        | address                            | primary |
+      | <email> | <resetting> | <gmail-user>+reset-<run>@gmail.com | true    |
     And the rows of directus_user_identities:
       | id      | user        | kind      | value   | email   |
       | <proof> | <resetting> | mail-link | <email> | <email> |

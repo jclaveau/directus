@@ -68,6 +68,7 @@ import { writeProvenAddress } from '../auth/utils/proven-addresses.js';
 import {
 	EMAILS_COLLECTION,
 	fetchEmailByAddress,
+	fetchPrimaryEmail,
 	isAddressProven,
 	type StoredUserEmail,
 } from '../auth/utils/user-emails.js';
@@ -299,6 +300,7 @@ export class UsersService extends ItemsService {
 		language: string | null;
 		email: string;
 		emailVerified: boolean;
+		emailPrimary: boolean;
 	} | undefined> {
 		const addressRow = await fetchEmailByAddress(this.knex, email);
 
@@ -316,6 +318,7 @@ export class UsersService extends ItemsService {
 			...user,
 			email: addressRow.address,
 			emailVerified: await isAddressProven(this.knex, addressRow.id),
+			emailPrimary: Boolean(addressRow.primary),
 		};
 	}
 
@@ -1198,20 +1201,14 @@ export class UsersService extends ItemsService {
 			accountability: this.accountability,
 		});
 
-		// Point 1 A: an unverified address gets the token too, the reset
-		// proves its inbox
-		const user = await this.getUserByEmail(email);
+		const typedUser = await this.getUserByEmail(email);
 
-		if (!user || !RESETTABLE_STATUSES.includes(user.status)) {
+		if (!typedUser || !RESETTABLE_STATUSES.includes(typedUser.status)) {
 			await stall(STALL_TIME, timeStart);
 			throw new ForbiddenError({
 				reason: 'Inactive user',
 			});
 		}
-
-		// Point 16 A: a null password hashes too, the reset sets the first one
-		const payload = { email: user.email, scope: 'password-reset', hash: getSimpleHash('' + user.password) };
-		const token = jwt.sign(payload, getSecret(), { expiresIn: '1d', issuer: 'directus' });
 
 		const toResetPageUrl = (pageQuery: Record<string, string>) => {
 			const resetPageUrl = url
@@ -1225,7 +1222,33 @@ export class UsersService extends ItemsService {
 			return resetPageUrl.toString();
 		};
 
-		const mailLanguage = pickMailLanguage(user.language);
+		const mailLanguage = pickMailLanguage(typedUser.language);
+
+		if (!typedUser.emailPrimary && !typedUser.emailVerified) {
+			await this.mailNewAccount(
+				mailService,
+				typedUser,
+				toResetPageUrl,
+				mailLanguage,
+			);
+		}
+
+		// 310 A: the token goes to the primary address only, whichever was typed.
+		// Point 1 A: an unverified one gets it too, the reset proves its inbox
+		const user = typedUser.emailPrimary
+			? typedUser
+			: await this.withPrimaryEmail(typedUser);
+
+		if (!user) {
+			await stall(STALL_TIME, timeStart);
+			throw new ForbiddenError({
+				reason: 'The account has no primary address',
+			});
+		}
+
+		// Point 16 A: a null password hashes too, the reset sets the first one
+		const payload = { email: user.email, scope: 'password-reset', hash: getSimpleHash('' + user.password) };
+		const token = jwt.sign(payload, getSecret(), { expiresIn: '1d', issuer: 'directus' });
 
 		const mailTemplate = user.emailVerified
 			? {
@@ -1260,6 +1283,82 @@ export class UsersService extends ItemsService {
 		await stall(STALL_TIME, timeStart);
 	}
 
+	/** The account, read by its primary address instead of the typed one */
+	private async withPrimaryEmail<
+		T extends { id: string; email: string; emailVerified: boolean },
+	>(account: T): Promise<T | undefined> {
+		const primaryRow = await fetchPrimaryEmail(this.knex, account.id);
+
+		return primaryRow && {
+			...account,
+			email: primaryRow.address,
+			emailVerified: await isAddressProven(this.knex, primaryRow.id),
+		};
+	}
+
+	/**
+	 * 310 A: the reset of a secondary address nobody proved goes to the primary
+	 * one, so whoever typed theirs gets the new account of 187 A alone.
+	 */
+	private async mailNewAccount(
+		mailService: MailService,
+		addressHolder: { id: string; email: string },
+		toResetPageUrl: (pageQuery: Record<string, string>) => string,
+		mailLanguage: MailLanguage,
+	): Promise<void> {
+		const newAccountUrl = await this.signNewAccountUrl(
+			addressHolder,
+			toResetPageUrl,
+		);
+
+		if (newAccountUrl === '') {
+			return;
+		}
+
+		const newAccountMailLanguage = await readTemplateLanguage(
+			'password-reset-new-account',
+			mailLanguage,
+		);
+
+		mailService
+			.send({
+				to: addressHolder.email,
+				subject: {
+					en: 'Open a new account',
+					fr: 'Ouvrir un nouveau compte',
+				}[newAccountMailLanguage],
+				template: {
+					name: 'password-reset-new-account',
+					language: newAccountMailLanguage,
+					data: { url: newAccountUrl, email: addressHolder.email },
+				},
+			})
+			.catch((error) => {
+				logger.error(error, 'Could not send new account mail');
+			});
+	}
+
+	/**
+	 * The page opening a new account with the address, empty when public
+	 * registration would refuse it.
+	 */
+	private async signNewAccountUrl(
+		addressHolder: { id: string; email: string },
+		toResetPageUrl: (pageQuery: Record<string, string>) => string,
+	): Promise<string> {
+		if (!await this.canRegisterAddress(addressHolder.email)) {
+			return '';
+		}
+
+		return toResetPageUrl({
+			proof: signAddressProof({
+				address: addressHolder.email,
+				providers: await listAccountProviders(this.knex, addressHolder.id),
+				canRegister: true,
+			}, '1d'),
+		});
+	}
+
 	/**
 	 * The reset mail of an address nobody proved: the account may be someone
 	 * else's. 187 A: a password account is reset, or the address opens a new
@@ -1278,16 +1377,7 @@ export class UsersService extends ItemsService {
 	}> {
 		const otherProviders = await this.listOtherProviders(user.id);
 
-		// No new account is offered that public registration would refuse
-		const newAccountUrl = await this.canRegisterAddress(user.email)
-			? toResetPageUrl({
-				proof: signAddressProof({
-					address: user.email,
-					providers: await listAccountProviders(this.knex, user.id),
-					canRegister: true,
-				}, '1d'),
-			})
-			: '';
+		const newAccountUrl = await this.signNewAccountUrl(user, toResetPageUrl);
 
 		if (otherProviders.length === 0) {
 			return {
@@ -1383,7 +1473,8 @@ export class UsersService extends ItemsService {
 			});
 		}
 
-		if (hash !== getSimpleHash('' + user.password)) {
+		// 310 A: an address mailed the token may be primary no more
+		if (!user.emailPrimary || hash !== getSimpleHash(`${user.password}`)) {
 			throw new ForbiddenError({
 				reason: 'Bad user credentials',
 			});

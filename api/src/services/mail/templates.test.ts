@@ -174,6 +174,7 @@ test.each([
 	'address-verification',
 	'identity-linked',
 	'password-reset-login',
+	'password-reset-new-account',
 	'password-reset-unverified',
 	'password-reset',
 	'user-invitation',

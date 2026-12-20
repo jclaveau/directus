@@ -106,6 +106,34 @@ Feature: An address goes to the one who proves its mailbox
       | held-<run>@example.com | subject: Password Reset Request    |
       | new-<run>@example.com  | subject: Verify your email address |
 
+  Scenario: the reset of an unverified secondary address offers a new account only (310 A)
+    Given these requests are sent:
+      | request                                  | response  |
+      | method: PATCH                            | code: 200 |+
+      | path: /settings                          |           |
+      | payload:                                 |           |
+      |   public_registration: true              |           |
+      |   public_registration_email_filter: null |           |
+    And the rows of directus_users:
+      | id    | password                                                              |
+      | <old> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id         | user  | address                | primary |
+      | <old-mail> | <old> | old-<run>@example.com  | true    |
+      | <held>     | <old> | held-<run>@example.com | false   |
+    Then these requests get these responses:
+      | request                         | response  |
+      | method: POST                    | code: 204 |+
+      | path: /auth/password/request    |           |
+      | payload:                        |           |
+      |   email: held-<run>@example.com |           |
+    And these mails were sent:
+      | to                     | mail                                  |
+      | held-<run>@example.com | subject: Open a new account           |+
+      |                        | link: /mail-link-pages/reset-password |
+      | old-<run>@example.com  | subject: Password Reset Request       |+
+      |                        | link: /mail-link-pages/reset-password |
+
   Scenario: an unverified address resets no account another login opens (173.3 A)
     Given these requests are sent:
       | request                                  | response  |

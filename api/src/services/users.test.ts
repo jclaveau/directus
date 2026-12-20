@@ -2069,6 +2069,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: false,
+						emailPrimary: true,
 					});
 
 				tracker.on.select('"directus_user_identities"').response([]);
@@ -2116,6 +2117,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: true,
+						emailPrimary: true,
 					});
 
 				await expect(service.resetPassword('reset-token', 'new-password'))
@@ -2166,6 +2168,7 @@ describe('Integration Tests', () => {
 						status: 'active',
 						password: null,
 						emailVerified: true,
+						emailPrimary: true,
 					});
 
 				tracker.on.select('directus_users')
@@ -2216,6 +2219,7 @@ describe('Integration Tests', () => {
 						language: savedLanguage,
 						email: 'user@example.com',
 						emailVerified: true,
+						emailPrimary: true,
 					});
 
 				vi.spyOn(jwt, 'sign').mockReturnValueOnce('reset-token' as any);
@@ -2270,6 +2274,7 @@ describe('Integration Tests', () => {
 						language: 'fr-FR',
 						email: 'user@example.com',
 						emailVerified: true,
+						emailPrimary: true,
 					});
 
 				vi.spyOn(jwt, 'sign').mockReturnValueOnce('reset-token' as any);
@@ -2323,6 +2328,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: false,
+						emailPrimary: true,
 					});
 
 				tracker.on.select('"directus_user_identities"').response([]);
@@ -2362,6 +2368,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: true,
+						emailPrimary: true,
 					});
 
 				await expect(service.requestPasswordReset('ada@example.com', null))
@@ -2378,6 +2385,7 @@ describe('Integration Tests', () => {
 						password: null,
 						email: 'user@example.com',
 						emailVerified: true,
+						emailPrimary: true,
 					});
 
 				const signToken = vi.spyOn(jwt, 'sign')
@@ -3470,6 +3478,7 @@ describe('Integration Tests', () => {
 						status: 'active',
 						email: 'ada@example.com',
 						emailVerified: true,
+						emailPrimary: true,
 						password: 'hashed',
 					});
 
@@ -3519,6 +3528,7 @@ describe('Integration Tests', () => {
 						status: 'active',
 						email: 'ada@example.com',
 						emailVerified: true,
+						emailPrimary: true,
 						password: 'hashed',
 					});
 
@@ -3552,6 +3562,7 @@ describe('Integration Tests', () => {
 						status: 'active',
 						email: 'ada@example.com',
 						emailVerified: true,
+						emailPrimary: true,
 						password: 'hashed',
 					});
 
@@ -3667,6 +3678,7 @@ describe('Integration Tests', () => {
 						status: 'active',
 						password: 'hashed',
 						emailVerified: true,
+						emailPrimary: true,
 					});
 
 				tracker.on.select('directus_users')
@@ -3699,6 +3711,7 @@ describe('Integration Tests', () => {
 						status: 'active',
 						password: 'hashed',
 						emailVerified: true,
+						emailPrimary: true,
 					});
 
 				tracker.on.select('directus_users')
@@ -3730,6 +3743,282 @@ describe('Integration Tests', () => {
 			});
 		});
 
+		describe('a reset typed with a secondary address (310 A)', () => {
+			it('mails the primary address only, the typed one verified', async () => {
+				tracker.on.select('where LOWER("address") = LOWER(?)').response({
+					id: 'email-evil',
+					user: 'user-vic',
+					address: 'evil@example.com',
+					primary: false,
+				});
+
+				tracker.on.select('where "user" = ? and "primary" = ?').response({
+					id: 'email-vic',
+					user: 'user-vic',
+					address: 'vic@example.com',
+					primary: true,
+				});
+
+				tracker.on.select('select "id", "role"').response({
+					id: 'user-vic',
+					role: null,
+					status: 'active',
+					password: 'hashed',
+				});
+
+				tracker.on.select('"directus_user_identities"')
+					.response({ id: 'identity-proof' });
+
+				const signToken = vi.spyOn(jwt, 'sign')
+					.mockReturnValueOnce('reset-token' as any);
+
+				await service.requestPasswordReset('evil@example.com', null);
+
+				expect(signToken.mock.calls).toStrictEqual([[
+					{
+						email: 'vic@example.com',
+						scope: 'password-reset',
+						hash: '48fb3dd3',
+					},
+					'test-secret-of-32-characters-long',
+					{ expiresIn: '1d', issuer: 'directus' },
+				]]);
+
+				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
+					to: 'vic@example.com',
+					subject: 'Password Reset Request',
+					template: {
+						name: 'password-reset',
+						language: 'en',
+						data: {
+							url: 'https://front.example.com/reset-password'
+								+ '?token=reset-token',
+							email: 'vic@example.com',
+						},
+					},
+				}]]);
+
+				expect(vi.mocked(stall).mock.calls.length).toBe(1);
+			});
+
+			it.each([
+				{
+					publicRegistration: true,
+					acceptLanguage: 'en-US',
+					typedAddressMails: [{
+						to: 'evil@example.com',
+						subject: 'Open a new account',
+						template: {
+							name: 'password-reset-new-account',
+							language: 'en',
+							data: {
+								url: 'https://front.example.com/reset-password'
+									+ '?proof=proof-token',
+								email: 'evil@example.com',
+							},
+						},
+					}],
+					resetSubject: 'Password Reset Request',
+					mailLanguage: 'en',
+				},
+				{
+					publicRegistration: true,
+					acceptLanguage: 'fr-FR',
+					typedAddressMails: [{
+						to: 'evil@example.com',
+						subject: 'Ouvrir un nouveau compte',
+						template: {
+							name: 'password-reset-new-account',
+							language: 'fr',
+							data: {
+								url: 'https://front.example.com/reset-password'
+									+ '?proof=proof-token',
+								email: 'evil@example.com',
+							},
+						},
+					}],
+					resetSubject: 'Demande de réinitialisation du mot de passe',
+					mailLanguage: 'fr',
+				},
+				{
+					publicRegistration: false,
+					acceptLanguage: 'en-US',
+					typedAddressMails: [],
+					resetSubject: 'Password Reset Request',
+					mailLanguage: 'en',
+				},
+			])(oneLine`
+				mails the typed address never verified a new account without a reset,
+				registration open $publicRegistration, in $mailLanguage
+			`, async ({
+				publicRegistration,
+				acceptLanguage,
+				typedAddressMails,
+				resetSubject,
+				mailLanguage,
+			}) => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta(
+						{ public_registration: publicRegistration },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-vic',
+						status: 'active',
+						password: 'hashed',
+						email: 'evil@example.com',
+						emailVerified: false,
+						emailPrimary: false,
+					});
+
+				tracker.on.select('"directus_user_emails"').response({
+					id: 'email-vic',
+					user: 'user-vic',
+					address: 'vic@example.com',
+					primary: true,
+				});
+
+				tracker.on.select('select "kind"').response([]);
+				tracker.on.select('select "password"').response({ password: 'hashed' });
+
+				tracker.on.select('"directus_user_identities"')
+					.response({ id: 'identity-proof' });
+
+				const signToken = vi.spyOn(jwt, 'sign')
+					.mockImplementation((claims: any) => {
+						return claims.scope === 'address-proof'
+							? 'proof-token' as any
+							: 'reset-token' as any;
+					});
+
+				onTestFinished(() => signToken.mockRestore());
+
+				await requestStore.run(
+					{
+						acceptLanguage,
+						scopedCachePurged: { purged: [], queuedPurges: [] },
+					},
+					() => service.requestPasswordReset('evil@example.com', null),
+				);
+
+				expect(vi.mocked(MailService.prototype.send).mock.calls.flat())
+					.toStrictEqual([
+						...typedAddressMails,
+						{
+							to: 'vic@example.com',
+							subject: resetSubject,
+							template: {
+								name: 'password-reset',
+								language: mailLanguage,
+								data: {
+									url: 'https://front.example.com/reset-password'
+										+ '?token=reset-token',
+									email: 'vic@example.com',
+								},
+							},
+						},
+					]);
+			});
+
+			it('logs a new-account mail that fails', async () => {
+				vi.spyOn(SettingsService.prototype, 'readSingleton')
+					.mockResolvedValueOnce(withMeta(
+						{ public_registration: true },
+						{ scopedCacheFingerprints: [] },
+					));
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-vic',
+						status: 'active',
+						password: 'hashed',
+						email: 'evil@example.com',
+						emailVerified: false,
+						emailPrimary: false,
+					});
+
+				tracker.on.select('"directus_user_emails"').response({
+					id: 'email-vic',
+					user: 'user-vic',
+					address: 'vic@example.com',
+					primary: true,
+				});
+
+				tracker.on.select('select "kind"').response([]);
+				tracker.on.select('select "password"').response({ password: 'hashed' });
+
+				tracker.on.select('"directus_user_identities"')
+					.response({ id: 'identity-proof' });
+
+				vi.spyOn(jwt, 'sign')
+					.mockReturnValueOnce('proof-token' as any)
+					.mockReturnValueOnce('reset-token' as any);
+
+				const mailError = new Error('SMTP down');
+				vi.mocked(MailService.prototype.send).mockRejectedValueOnce(mailError);
+				const logError = vi.spyOn(useLogger(), 'error').mockReturnValue();
+				onTestFinished(() => logError.mockRestore());
+
+				await service.requestPasswordReset('evil@example.com', null);
+
+				await vi.waitFor(() => {
+					expect(logError).toHaveBeenCalledExactlyOnceWith(
+						mailError,
+						'Could not send new account mail',
+					);
+				});
+			});
+
+			it('refuses an account whose addresses hold no primary one', async () => {
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-vic',
+						status: 'active',
+						password: 'hashed',
+						email: 'evil@example.com',
+						emailVerified: true,
+						emailPrimary: false,
+					});
+
+				tracker.on.select('"directus_user_emails"').response(undefined);
+
+				await expect(service.requestPasswordReset('evil@example.com', null))
+					.rejects.toStrictEqual(new ForbiddenError({
+						reason: 'The account has no primary address',
+					}));
+
+				expect(MailService.prototype.send).not.toHaveBeenCalled();
+				expect(vi.mocked(stall).mock.calls.length).toBe(1);
+			});
+
+			it('refuses a token whose address is primary no more', async () => {
+				vi.mocked(verifyJWT).mockReturnValue({
+					email: 'evil@example.com',
+					scope: 'password-reset',
+					hash: '48fb3dd3',
+				} as any);
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: 'user-vic',
+						status: 'active',
+						password: 'hashed',
+						email: 'evil@example.com',
+						emailVerified: true,
+						emailPrimary: false,
+					});
+
+				await expect(service.resetPassword('reset-token', 'new-password'))
+					.rejects.toStrictEqual(new ForbiddenError({
+						reason: 'Bad user credentials',
+					}));
+
+				expect(superUpdateGroupsSpy).not.toHaveBeenCalled();
+			});
+		});
+
 		describe('a reset on an unverified address (point 1 A)', () => {
 			it('mails its reset and a new account (187 A)', async () => {
 				vi.useFakeTimers({ now: 1_764_460_800_123, toFake: ['Date'] });
@@ -3748,6 +4037,7 @@ describe('Integration Tests', () => {
 					id: 'email-ada',
 					user: 'user-ada',
 					address: 'ada@example.com',
+					primary: true,
 				});
 
 				tracker.on.select('select "id", "role"').response({
@@ -3829,6 +4119,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: false,
+						emailPrimary: true,
 					});
 
 				tracker.on.select('"directus_user_identities"').response([]);
@@ -3876,6 +4167,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: false,
+						emailPrimary: true,
 					});
 
 				tracker.on.select('"directus_user_identities"')
@@ -3948,6 +4240,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: false,
+						emailPrimary: true,
 					});
 
 				tracker.on.select('"directus_user_identities"').response([]);
@@ -3994,6 +4287,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: false,
+						emailPrimary: true,
 					});
 
 				tracker.on.select('"directus_user_identities"')
@@ -4057,6 +4351,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: true,
+						emailPrimary: true,
 					});
 
 				superUpdateGroupsSpy.mockImplementationOnce(itemsUpdateGroups);
@@ -4087,6 +4382,7 @@ describe('Integration Tests', () => {
 						password: 'hashed',
 						email: 'ada@example.com',
 						emailVerified: false,
+						emailPrimary: true,
 					});
 
 				tracker.on.select('"directus_user_identities"').response([]);
