@@ -25,7 +25,10 @@ Feature: A link adds an identity to a logged-in account that proved its user
   - A proof survives a refresh of its session between its start and its
     callback: the refreshed token keeps the login it came from (6 A). A
     `before_callback` row's `remember_session` keeps the refreshed token.
-  - Any other row is a request as the admin.
+  - `/auth-events` keeps each SSO login added to the account as an
+    `identity_link`, with the address it brought or none (431 A).
+  - Any other row is a request as the admin, or with the access token
+    `as: <name>` gives: a flow's `remember_access: name` row keeps it.
 
   Scenario: an active account links an OAuth2 identity once it proved its user
     Then these requests get these responses:
@@ -230,6 +233,81 @@ Feature: A link adds an identity to a logged-in account that proved its user
       |     identities:                        |                                      |
       |       value:                           |                                      |
       |         _eq: kit-openid                |                                      |
+
+  Scenario: each login an account adds has its event (431 A)
+    Given the rows of directus_users:
+      | id    | first_name      |
+      | <bob> | Bob of sso-link |
+    And the rows of directus_user_emails:
+      | id         | user  | address               | contact |
+      | <bob-mail> | <bob> | held@link.example.com | true    |
+    Then these requests get these responses:
+      | request                                 | response                             |
+      | register: mocksession                   | code: 200                            |+
+      | profile:                                |                                      |
+      |   sub: lou-session                      |                                      |
+      |   email: lou@link.example.com           |                                      |
+      |   email_verified: true                  |                                      |
+      | remember_session: lou_session           |                                      |
+      | remember_access: lou_access             |                                      |
+      | reauthenticate: mocksession             | code: 204                            |+
+      | session: <lou_session>                  |                                      |
+      | profile:                                |                                      |
+      |   sub: lou-session                      |                                      |
+      | link: mockoauth                         | code: 200                            |+
+      | session: <lou_session>                  |                                      |
+      | profile:                                |                                      |
+      |   sub: lou-same-oauth                   |                                      |
+      |   email: lou@link.example.com           |                                      |
+      |   email_verified: true                  |                                      |
+      | link: mockoauth                         | code: 200                            |+
+      | session: <lou_session>                  |                                      |
+      | profile:                                |                                      |
+      |   sub: lou-free-oauth                   |                                      |
+      |   email: free@link.example.com          |                                      |
+      |   email_verified: true                  |                                      |
+      | link: mockoauth                         | code: 200                            |+
+      | session: <lou_session>                  |                                      |
+      | profile:                                |                                      |
+      |   sub: lou-bare-oauth                   |                                      |
+      | link: mockoauth                         | code: 409                            |+
+      | session: <lou_session>                  | body:                                |
+      | profile:                                |   errors:                            |
+      |   sub: lou-held-oauth                   |   - extensions:                      |
+      |   email: held@link.example.com          |       code: ADDRESS_ON_OTHER_ACCOUNT |
+      |   email_verified: true                  |                                      |
+      | remember_proof: lou_proof               |                                      |
+      | as: <lou_access>                        | code: 204                            |+
+      | method: POST                            |                                      |
+      | path: >-                                |                                      |
+      |   /users/me/emails/take-back-unverified |                                      |
+      | payload:                                |                                      |
+      |   proof: <lou_proof>                    |                                      |
+      | as: <lou_access>                        | code: 200                            |+
+      | method: GET                             |                                      |
+      | path: /users/me                         |                                      |
+      | remember: lou                           |                                      |
+      | method: GET                             | code: 200                            |+
+      | path: /auth-events                      | body:                                |
+      | query:                                  |   data:                              |
+      |   fields: [event, address]              |   - event: address_register          |
+      |   sort: id                              |     address: lou@link.example.com    |
+      |   filter:                               |   - event: identity_link             |
+      |     _or:                                |     address: lou@link.example.com    |
+      |       - from_user:                      |   - event: address_add               |
+      |           _eq: <bob>                    |     address: free@link.example.com   |
+      |       - to_user:                        |   - event: identity_link             |
+      |           _eq: <lou>                    |     address: free@link.example.com   |
+      |                                         |   - event: identity_link             |
+      |                                         |     address: null                    |
+      |                                         |   - event: address_claim             |
+      |                                         |     address: held@link.example.com   |
+      |                                         |   - event: address_take_back         |
+      |                                         |     address: held@link.example.com   |
+      |                                         |   - event: address_add               |
+      |                                         |     address: held@link.example.com   |
+      |                                         |   - event: identity_link             |
+      |                                         |     address: held@link.example.com   |
 
   Scenario: an OAuth2 login proves no user, it sends no auth_time (4 A)
     Then these requests get these responses:

@@ -323,6 +323,8 @@ describe('resolveSsoIdentity for a login', () => {
 		]]);
 
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+
+		expect(recordAuthEvents).not.toHaveBeenCalled();
 	});
 
 	test('rewrites no unchanged address of the identity (rule 15 B)', async () => {
@@ -1494,7 +1496,64 @@ describe('resolveSsoIdentity for a link', () => {
 			[mockedKnex, 'identity-2'],
 		]);
 
+		// 431 A: a new way into the account, whatever address it brings
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: 'session-user', ip: '203.0.113.7' },
+				bypassEmitAction: expect.any(Function),
+			},
+			[{
+				event: 'identity_link',
+				address: 'ada@example.com',
+				to_user: 'session-user',
+			}],
+		]]);
+
 		expect(mailLinkedIdentity).not.toHaveBeenCalled();
+	});
+
+	test('records the login of an address no account holds (431 A)', async () => {
+		knexTracker.on.select('directus_users').response({ status: 'active' });
+
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce(undefined);
+		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-2');
+		mockedDeps.createIdentity.mockResolvedValueOnce('identity-2');
+
+		await resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'github',
+				identifier: 'ada-sub',
+				email: 'new@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: { sub: 'ada-sub' },
+				scope: 'read:user',
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'link', accountUserId: 'session-user', ip: '203.0.113.7' },
+		);
+
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: 'session-user', ip: '203.0.113.7' },
+				bypassEmitAction: expect.any(Function),
+			},
+			[{
+				event: 'identity_link',
+				address: 'new@example.com',
+				to_user: 'session-user',
+			}],
+		]]);
 	});
 
 	test('links without an address its provider does not vouch for', async () => {
@@ -1534,6 +1593,20 @@ describe('resolveSsoIdentity for a link', () => {
 			user_info: { sub: 'eve-sub' },
 			scope: 'read:user',
 		}, { bypassEmitAction: expect.any(Function) }]]);
+
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: 'session-user', ip: null },
+				bypassEmitAction: expect.any(Function),
+			},
+			[{
+				event: 'identity_link',
+				address: null,
+				to_user: 'session-user',
+			}],
+		]]);
 	});
 
 	test('syncs an identity the session account already holds', async () => {
@@ -1577,6 +1650,8 @@ describe('resolveSsoIdentity for a link', () => {
 			{ user_info: null, scope: null },
 			{ bypassEmitAction: expect.any(Function) },
 		]]);
+
+		expect(recordAuthEvents).not.toHaveBeenCalled();
 
 		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 	});

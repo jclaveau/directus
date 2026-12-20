@@ -500,12 +500,12 @@ test('joinProofIdentity points a known identity at its address', async () => {
 		user: 'ann',
 	} as any);
 
-	await joinProofIdentity(
+	await expect(joinProofIdentity(
 		{ knex: mockedKnex, schema: 'schema' } as any,
 		'ann',
 		{ kind: 'github', value: 'ann-sub' },
 		'email-1',
-	);
+	)).resolves.toBe(false);
 
 	expect(vi.mocked(fetchIdentityByKindValue).mock.calls).toStrictEqual([
 		[mockedKnex, 'github', 'ann-sub'],
@@ -579,12 +579,12 @@ test.each([undefined, { id: 'identity-1', user: 'bob' }])(
 		vi.mocked(fetchIdentityByKindValue)
 			.mockResolvedValueOnce(knownIdentity as any);
 
-		await joinProofIdentity(
+		await expect(joinProofIdentity(
 			{ knex: mockedKnex, schema: 'schema' } as any,
 			'ann',
 			{ kind: 'github', value: 'ann-sub', account: { first_name: 'Ann' } },
 			'email-1',
-		);
+		)).resolves.toBe(true);
 
 		expect(mockedDeps.createIdentity.mock.calls).toStrictEqual([[{
 			user: 'ann',

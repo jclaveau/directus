@@ -451,8 +451,23 @@ export class AddressProofsService {
 				identity?.kind ?? MAIL_LINK_IDENTITY_KIND,
 			);
 
-			if (identity !== undefined) {
-				await joinProofIdentity(trxContext, takeBackTo, identity, addressId);
+			if (identity === undefined) {
+				return;
+			}
+
+			const isLoginAdded = await joinProofIdentity(
+				trxContext,
+				takeBackTo,
+				identity,
+				addressId,
+			);
+
+			if (isLoginAdded) {
+				await recordAuthEvents(trxContext, [{
+					event: 'identity_link',
+					address,
+					to_user: takeBackTo,
+				}]);
 			}
 		});
 	}

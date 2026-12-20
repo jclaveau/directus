@@ -348,6 +348,7 @@ const accountFlows: [string, (database: Knex) => Promise<unknown>, string[]][] =
 			'auth_events.create',
 			'user_identities.create',
 			'users.update',
+			'auth_events.create',
 		],
 	],
 	[

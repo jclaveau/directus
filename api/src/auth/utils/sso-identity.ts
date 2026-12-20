@@ -322,16 +322,26 @@ export async function linkSsoIdentity(
 	const linkedIdentity = await transactionEmittingActions(
 		context.knex,
 		async (trx, bypassEmitAction) => {
-			return await createAccountIdentity(
-				{
-					...context,
-					knex: trx,
-					bypassEmitAction,
-				},
+			const trxContext = {
+				...context,
+				knex: trx,
+				bypassEmitAction,
+			};
+
+			const createdIdentity = await createAccountIdentity(
+				trxContext,
 				ssoProfile,
 				accountUserId,
 				provenAddress,
 			);
+
+			await recordAuthEvents(toEventContext(trxContext, accountUserId), [{
+				event: 'identity_link',
+				address: provenAddress,
+				to_user: accountUserId,
+			}]);
+
+			return createdIdentity;
 		},
 	);
 

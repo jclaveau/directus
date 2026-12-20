@@ -1537,6 +1537,7 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 			.response(undefined);
 
 		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-new');
+		vi.mocked(joinProofIdentity).mockResolvedValueOnce(true);
 
 		await new AddressProofsService({
 			knex: db,
@@ -1584,6 +1585,19 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 				from_user: 'user-bob',
 				to_user: 'user-ada',
 			}],
+		], [
+			{
+				knex: expect.any(Function),
+				schema,
+				requester: { user: 'user-ada', ip: null },
+				bypassEmitAction: expect.any(Function),
+			},
+			// 431 A: the login joins the account with the address
+			[{
+				event: 'identity_link',
+				address: 'ada@example.com',
+				to_user: 'user-ada',
+			}],
 		]]);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
@@ -1611,6 +1625,29 @@ describe('takeBackUnverifiedAddress (173.1 A)', () => {
 			{ kind: 'google', value: 'g-ada' },
 			'email-new',
 		]]);
+	});
+
+	test('records no login the account holds already (431 A)', async () => {
+		tracker.on.select('"directus_sessions"').response({ token: 'session-ada' });
+		tracker.on.select('"directus_user_emails"').response(undefined);
+
+		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-new');
+		vi.mocked(joinProofIdentity).mockResolvedValueOnce(false);
+
+		await new AddressProofsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-ada', session: 'session-ada' } as any,
+		}).takeBackUnverifiedAddress(jwt.sign({
+			address: 'ada@example.com',
+			providers: ['email'],
+			takeBackTo: 'user-ada',
+			canRegister: false,
+			identity: { kind: 'google', value: 'g-ada' },
+			scope: 'address-proof',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }));
+
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([]);
 	});
 
 	test('an address freed since is only written', async () => {

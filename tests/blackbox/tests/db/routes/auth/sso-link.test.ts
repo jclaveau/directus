@@ -24,6 +24,7 @@ const SSO_SUBJECTS = [
 	'nia-openid',
 	'pia-openid',
 	'quin-session',
+	'lou-session',
 	'ria-session',
 	'sol-openid',
 	'tea-openid',
@@ -85,6 +86,8 @@ defineSsoFeature(
 						_or: [
 							{ identities: { value: { _in: SSO_SUBJECTS } } },
 							{ emails: { address: { _eq: 'jo@sso-link.example.com' } } },
+							// The account that lost its only address
+							{ first_name: { _eq: 'Bob of sso-link' } },
 						],
 					}),
 				})

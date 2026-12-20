@@ -17,7 +17,8 @@ export const AUTH_EVENTS_COLLECTION = 'directus_auth_events';
  * - `address_claim`: someone proved an unverified address of `from_user`
  * - `address_take_back`: the address left `from_user` for `to_user`
  * - `address_remove`: the address was removed from `from_user`
- * - `identity_link`: an SSO login joined `to_user`, who holds its address
+ * - `identity_link`: an SSO login was added to the existing account `to_user`,
+ *   with the address it proved, null when it proved none (431 A)
  */
 export type AuthEventName =
 	| 'address_register'
@@ -30,7 +31,7 @@ export type AuthEventName =
 export type AuthEvent = {
 	id: number;
 	event: AuthEventName;
-	address: string;
+	address: string | null;
 	from_user: string | null;
 	to_user: string | null;
 	user_created: string | null;
@@ -74,7 +75,7 @@ export async function recordAuthEvents(
 	},
 	authEvents: {
 		event: AuthEventName;
-		address: string;
+		address: string | null;
 		from_user?: string | null;
 		to_user?: string | null;
 	}[],

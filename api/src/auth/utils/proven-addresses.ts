@@ -394,13 +394,15 @@ export async function flagRenamedAddressContact(
  * The identity an address proof carries joins the account, pointing at the
  * address it proved. One the account holds already only points at it, and
  * hands it the contact of the address it leaves (239.1 A).
+ *
+ * @returns whether the account got a login it did not hold
  */
 export async function joinProofIdentity(
 	trxContext: AddressContext,
 	userId: string,
 	proofIdentity: NonNullable<AddressProof['identity']>,
 	addressId: string,
-): Promise<void> {
+): Promise<boolean> {
 	const { kind, value } = proofIdentity;
 	const { bypassEmitAction } = trxContext;
 
@@ -423,7 +425,7 @@ export async function joinProofIdentity(
 			);
 		}
 
-		return;
+		return false;
 	}
 
 	// Another account's identity is refused by the unique (kind, value)
@@ -432,6 +434,8 @@ export async function joinProofIdentity(
 			{ user: userId, kind, value, email: addressId },
 			{ bypassEmitAction },
 		);
+
+	return true;
 }
 
 /**
