@@ -301,8 +301,11 @@ export function yamlSchemaFor(vendor: Vendor) {
 export function sessionTokenOf(response: Response) {
 	return ([] as string[])
 		.concat(response.headers['set-cookie'] ?? [])
+		// A session-mode answer sets the session token, a cookie-mode one the
+		// refresh token.
 		.find((cookie) => {
-			return cookie.startsWith('directus_session_token=');
+			return cookie.startsWith('directus_session_token=')
+				|| cookie.startsWith('directus_refresh_token=');
 		})
 		?.split(';')[0]
 		?.split('=')[1];

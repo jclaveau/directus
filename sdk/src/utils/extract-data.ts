@@ -29,6 +29,11 @@ export async function extractData(response: unknown) {
 			return null;
 		}
 
+		// A body neither JSON nor text, like a bodiless proxy 502, is no data
+		if (!response.ok) {
+			throw await response.text();
+		}
+
 		// fallback for anything else
 		return response;
 	}
