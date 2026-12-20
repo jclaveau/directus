@@ -11,7 +11,7 @@ import {
 	type MailLanguage,
 	readNotificationLanguage,
 	readSavedMailLanguage,
-	readTemplateLanguage,
+	translateTemplateMail,
 } from '../../services/mail/language.js';
 import { NotificationsService } from '../../services/notifications.js';
 import { systemEmailsService } from '../../services/user-emails.js';
@@ -460,27 +460,24 @@ export async function mailLinkedIdentity(
 
 	const providerLabel = toProviderLabel(linkedIdentity.provider);
 
-	const mailLanguage = await readTemplateLanguage(
-		'identity-linked',
-		await readSavedMailLanguage(context.knex, userId),
-	);
+	const linkedIdentityMail = await translateTemplateMail({
+		templateName: 'identity-linked',
+		language: await readSavedMailLanguage(context.knex, userId),
+		subjects: {
+			en: `${providerLabel} now logs in to your account`,
+			fr: `Votre compte s'ouvre désormais avec ${providerLabel}`,
+		},
+		data: {
+			url: toUserPageUrl('USER_ACCOUNT_URL', userId).toString(),
+			provider: providerLabel,
+			email: linkedIdentity.address,
+		},
+	});
 
 	new MailService({ ...context, accountability: null })
 		.send({
 			to: otherRows.map(({ address }) => address),
-			subject: {
-				en: `${providerLabel} now logs in to your account`,
-				fr: `Votre compte s'ouvre désormais avec ${providerLabel}`,
-			}[mailLanguage],
-			template: {
-				name: 'identity-linked',
-				language: mailLanguage,
-				data: {
-					url: toUserPageUrl('USER_ACCOUNT_URL', userId).toString(),
-					provider: providerLabel,
-					email: linkedIdentity.address,
-				},
-			},
+			...linkedIdentityMail,
 		})
 		.catch((error) => {
 			useLogger().error(error, 'Could not send the linked identity mail');

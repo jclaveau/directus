@@ -8,6 +8,15 @@ import { requestStore } from '../../utils/request-store.js';
 /** The languages the fork's own mails have a text in */
 export type MailLanguage = 'en' | 'fr';
 
+export type TranslatedMail = {
+	subject: string;
+	template: {
+		name: string;
+		language: MailLanguage;
+		data: Record<string, any>;
+	};
+};
+
 const MAIL_LANGUAGES: MailLanguage[] = ['en', 'fr'];
 
 /** RFC 9110 `qvalue`: 0 to 1, three decimals at most */
@@ -100,7 +109,7 @@ async function readSavedLanguage(
  * 3 A: a custom EMAIL_TEMPLATES_PATH template has no French copy, so its whole
  * mail goes in en, subject included.
  */
-export async function readTemplateLanguage(
+async function readTemplateLanguage(
 	templateName: string,
 	mailLanguage: MailLanguage,
 ): Promise<MailLanguage> {
@@ -116,6 +125,37 @@ export async function readTemplateLanguage(
 	return await fse.pathExists(customTemplatePath)
 		? 'en'
 		: mailLanguage;
+}
+
+/**
+ * The subject and template of a mail, both in the language its template has a
+ * text in. `data` takes that language when it holds texts of its own.
+ */
+export async function translateTemplateMail({
+	templateName,
+	language,
+	subjects,
+	data,
+}: {
+	templateName: string;
+	language: MailLanguage;
+	subjects: Record<MailLanguage, string>;
+	data:
+		| Record<string, any>
+		| ((templateLanguage: MailLanguage) => Record<string, any>);
+}): Promise<TranslatedMail> {
+	const templateLanguage = await readTemplateLanguage(templateName, language);
+
+	return {
+		subject: subjects[templateLanguage],
+		template: {
+			name: templateName,
+			language: templateLanguage,
+			data: typeof data === 'function'
+				? data(templateLanguage)
+				: data,
+		},
+	};
 }
 
 /**

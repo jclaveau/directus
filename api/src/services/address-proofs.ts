@@ -56,7 +56,7 @@ import {
 } from './auth-events.js';
 import { AuthenticationService } from './authentication.js';
 import { MailService } from './mail/index.js';
-import { readMailLanguage, readTemplateLanguage } from './mail/language.js';
+import { readMailLanguage, translateTemplateMail } from './mail/language.js';
 import {
 	createAddressVerifiedError,
 	refuseInvalidEmails,
@@ -131,28 +131,22 @@ export class AddressProofsService {
 			? toUserPageUrl('USER_VERIFY_EMAIL_URL')
 			: new Url(verificationUrl);
 
-		const mailLanguage = await readTemplateLanguage(
-			'address-verification',
-			await readMailLanguage(this.knex, userId),
-		);
+		const verificationMail = await translateTemplateMail({
+			templateName: 'address-verification',
+			language: await readMailLanguage(this.knex, userId),
+			subjects: {
+				en: 'Verify your email address',
+				fr: 'Vérifiez votre adresse e-mail',
+			},
+			data: { url: mailedUrl.setQuery('token', token).toString() },
+		});
 
 		try {
 			await new MailService({
 				schema: this.schema,
 				knex: this.knex,
 				accountability: null,
-			}).send({
-				to: address,
-				subject: {
-					en: 'Verify your email address',
-					fr: 'Vérifiez votre adresse e-mail',
-				}[mailLanguage],
-				template: {
-					name: 'address-verification',
-					language: mailLanguage,
-					data: { url: mailedUrl.setQuery('token', token).toString() },
-				},
-			});
+			}).send({ to: address, ...verificationMail });
 		}
 		catch (mailError) {
 			useLogger().error(mailError, 'Could not send address verification mail');

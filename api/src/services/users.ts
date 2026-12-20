@@ -94,8 +94,9 @@ import { MailService } from './mail/index.js';
 import {
 	pickMailLanguage,
 	pickSavedMailLanguage,
-	readTemplateLanguage,
+	translateTemplateMail,
 	type MailLanguage,
+	type TranslatedMail,
 } from './mail/language.js';
 import { SettingsService } from './settings.js';
 import { recordAuthEvents } from './auth-events.js';
@@ -131,6 +132,11 @@ const IDENTITY_PAYLOAD_KEYS = [
 	'external_identifier',
 	'auth_data',
 ] as const;
+
+const PASSWORD_RESET_SUBJECTS = {
+	en: 'Password Reset Request',
+	fr: 'Demande de réinitialisation du mot de passe',
+};
 
 const NESTED_ALIASES = {
 	emails: {
@@ -836,28 +842,24 @@ export class UsersService extends ItemsService {
 
 			// Send invite for new and already invited users
 			if (isEmpty(user) || user.status === 'invited') {
-				const mailLanguage = await readTemplateLanguage(
-					'user-invitation',
-					pickMailLanguage(user?.language),
-				);
-
-				const subjectLine = subject ?? {
-					en: "You've been invited",
-					fr: 'Vous avez reçu une invitation',
-				}[mailLanguage];
+				const invitationMail = await translateTemplateMail({
+					templateName: 'user-invitation',
+					language: pickMailLanguage(user?.language),
+					subjects: {
+						en: "You've been invited",
+						fr: 'Vous avez reçu une invitation',
+					},
+					data: {
+						url: this.inviteUrl(user?.email ?? email, url),
+						email: user?.email ?? email,
+					},
+				});
 
 				mailService
 					.send({
 						to: user?.email ?? email,
-						subject: subjectLine,
-						template: {
-							name: 'user-invitation',
-							language: mailLanguage,
-							data: {
-								url: this.inviteUrl(user?.email ?? email, url),
-								email: user?.email ?? email,
-							},
-						},
+						...invitationMail,
+						subject: subject ?? invitationMail.subject,
 					})
 					.catch((error) => {
 						logger.error(error, `Could not send user invitation mail`);
@@ -1079,11 +1081,6 @@ export class UsersService extends ItemsService {
 		if (hasEmailVerification) {
 			const mailService = new MailService(serviceOptions);
 
-			const mailLanguage = await readTemplateLanguage(
-				'user-registration',
-				pickMailLanguage(user?.language),
-			);
-
 			const token = signAddressVerification({
 				user: registeredUserId!,
 				address: input.email,
@@ -1098,24 +1095,23 @@ export class UsersService extends ItemsService {
 				.setQuery('token', token)
 				.toString();
 
+			const registrationMail = await translateTemplateMail({
+				templateName: 'user-registration',
+				language: pickMailLanguage(user?.language),
+				subjects: {
+					en: 'Verify your email address',
+					fr: 'Vérifiez votre adresse e-mail',
+				},
+				data: {
+					url: verificationUrl,
+					email: input.email,
+					first_name,
+					last_name,
+				},
+			});
+
 			mailService
-				.send({
-					to: input.email,
-					subject: {
-						en: 'Verify your email address',
-						fr: 'Vérifiez votre adresse e-mail',
-					}[mailLanguage],
-					template: {
-						name: 'user-registration',
-						language: mailLanguage,
-						data: {
-							url: verificationUrl,
-							email: input.email,
-							first_name,
-							last_name,
-						},
-					},
-				})
+				.send({ to: input.email, ...registrationMail })
 				.catch((error) => {
 					logger.error(error, 'Could not send email verification mail');
 				});
@@ -1156,27 +1152,23 @@ export class UsersService extends ItemsService {
 			? toUserPageUrl('USER_LOGIN_URL')
 			: toUserPageUrl('USER_RESET_PASSWORD_URL');
 
-		const mailLanguage = await readTemplateLanguage(
-			'user-registration-held',
-			pickSavedMailLanguage(addressHolder.language),
-		);
+		const heldAddressMail = await translateTemplateMail({
+			templateName: 'user-registration-held',
+			language: pickSavedMailLanguage(addressHolder.language),
+			subjects: {
+				en: 'You already have an account',
+				fr: 'Vous avez déjà un compte',
+			},
+			data: (templateLanguage) => {
+				return {
+					url: mailedPageUrl.toString(),
+					providers: describeProviders(accountProviders, templateLanguage),
+				};
+			},
+		});
 
 		new MailService({ schema: this.schema, knex: this.knex, accountability: null })
-			.send({
-				to: addressHolder.email,
-				subject: {
-					en: 'You already have an account',
-					fr: 'Vous avez déjà un compte',
-				}[mailLanguage],
-				template: {
-					name: 'user-registration-held',
-					language: mailLanguage,
-					data: {
-						url: mailedPageUrl.toString(),
-						providers: describeProviders(accountProviders, mailLanguage),
-					},
-				},
-			})
+			.send({ to: addressHolder.email, ...heldAddressMail })
 			.catch((error) => {
 				logger.error(error, 'Could not send the account mail');
 			});
@@ -1278,12 +1270,13 @@ export class UsersService extends ItemsService {
 			{ expiresIn: '1d', issuer: 'directus' },
 		);
 
-		const mailTemplate = user.emailVerified
-			? {
-				name: 'password-reset',
-				language: await readTemplateLanguage('password-reset', mailLanguage),
+		const resetMail = user.emailVerified
+			? await translateTemplateMail({
+				templateName: 'password-reset',
+				language: mailLanguage,
+				subjects: PASSWORD_RESET_SUBJECTS,
 				data: { url: toResetPageUrl({ token }), email: user.email },
-			}
+			})
 			: await this.describeUnverifiedReset(
 				user,
 				token,
@@ -1291,18 +1284,11 @@ export class UsersService extends ItemsService {
 				mailLanguage,
 			);
 
-		const subjectLine = subject
-			? subject
-			: {
-				en: 'Password Reset Request',
-				fr: 'Demande de réinitialisation du mot de passe',
-			}[mailTemplate.language];
-
 		mailService
 			.send({
 				to: user.email,
-				subject: subjectLine,
-				template: mailTemplate,
+				...resetMail,
+				subject: subject || resetMail.subject,
 			})
 			.catch((error) => {
 				logger.error(error, `Could not send password reset mail`);
@@ -1343,24 +1329,18 @@ export class UsersService extends ItemsService {
 			return;
 		}
 
-		const newAccountMailLanguage = await readTemplateLanguage(
-			'password-reset-new-account',
-			mailLanguage,
-		);
+		const newAccountMail = await translateTemplateMail({
+			templateName: 'password-reset-new-account',
+			language: mailLanguage,
+			subjects: {
+				en: 'Open a new account',
+				fr: 'Ouvrir un nouveau compte',
+			},
+			data: { url: newAccountUrl, email: addressHolder.email },
+		});
 
 		mailService
-			.send({
-				to: addressHolder.email,
-				subject: {
-					en: 'Open a new account',
-					fr: 'Ouvrir un nouveau compte',
-				}[newAccountMailLanguage],
-				template: {
-					name: 'password-reset-new-account',
-					language: newAccountMailLanguage,
-					data: { url: newAccountUrl, email: addressHolder.email },
-				},
-			})
+			.send({ to: addressHolder.email, ...newAccountMail })
 			.catch((error) => {
 				logger.error(error, 'Could not send new account mail');
 			});
@@ -1398,28 +1378,22 @@ export class UsersService extends ItemsService {
 		resetToken: string,
 		toResetPageUrl: (pageQuery: Record<string, string>) => string,
 		mailLanguage: MailLanguage,
-	): Promise<{
-		name: string;
-		language: MailLanguage;
-		data: Record<string, string>;
-	}> {
+	): Promise<TranslatedMail> {
 		const otherProviders = await this.listOtherProviders(user.id);
 
 		const newAccountUrl = await this.signNewAccountUrl(user, toResetPageUrl);
 
 		if (otherProviders.length === 0) {
-			return {
-				name: 'password-reset-unverified',
-				language: await readTemplateLanguage(
-					'password-reset-unverified',
-					mailLanguage,
-				),
+			return translateTemplateMail({
+				templateName: 'password-reset-unverified',
+				language: mailLanguage,
+				subjects: PASSWORD_RESET_SUBJECTS,
 				data: {
 					url: toResetPageUrl({ token: resetToken }),
 					email: user.email,
 					newAccountUrl,
 				},
-			};
+			});
 		}
 
 		const verifyToken = signAddressVerification({
@@ -1428,21 +1402,19 @@ export class UsersService extends ItemsService {
 			flow: 'sign-up',
 		});
 
-		const loginMailLanguage = await readTemplateLanguage(
-			'password-reset-login',
-			mailLanguage,
-		);
-
-		return {
-			name: 'password-reset-login',
-			language: loginMailLanguage,
-			data: {
-				url: toResetPageUrl({ verify: verifyToken, token: resetToken }),
-				email: user.email,
-				newAccountUrl,
-				providers: describeProviders(otherProviders, loginMailLanguage),
+		return translateTemplateMail({
+			templateName: 'password-reset-login',
+			language: mailLanguage,
+			subjects: PASSWORD_RESET_SUBJECTS,
+			data: (templateLanguage) => {
+				return {
+					url: toResetPageUrl({ verify: verifyToken, token: resetToken }),
+					email: user.email,
+					newAccountUrl,
+					providers: describeProviders(otherProviders, templateLanguage),
+				};
 			},
-		};
+		});
 	}
 
 	/** Whether the proven address could sign up with a password */

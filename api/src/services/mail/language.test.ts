@@ -1,8 +1,13 @@
+import fse from 'fs-extra';
 import knex from 'knex';
 import { createTracker, MockClient } from 'knex-mock-client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { requestStore } from '../../utils/request-store.js';
-import { pickMailLanguage, readMailLanguage } from './language.js';
+import {
+	pickMailLanguage,
+	readMailLanguage,
+	translateTemplateMail,
+} from './language.js';
 
 const { loggerWarn } = vi.hoisted(() => {
 	return { loggerWarn: vi.fn() };
@@ -24,6 +29,7 @@ const tracker = createTracker(database);
 afterEach(() => {
 	tracker.reset();
 	loggerWarn.mockClear();
+	vi.restoreAllMocks();
 });
 
 test.each([
@@ -165,4 +171,74 @@ test('readMailLanguage writes in en for a user it does not find', async () => {
 	const pickedLanguage = await readMailLanguage(database, 'user-1');
 
 	expect(pickedLanguage).toBe('en');
+});
+
+test.each([
+	{
+		language: 'fr' as const,
+		hasCustomTemplate: false,
+		translatedMail: {
+			subject: 'Votre compte',
+			template: {
+				name: 'account-mail',
+				language: 'fr',
+				data: { url: 'https://front.example.com' },
+			},
+		},
+	},
+	{
+		// 3 A: a custom template has no French text
+		language: 'fr' as const,
+		hasCustomTemplate: true,
+		translatedMail: {
+			subject: 'Your account',
+			template: {
+				name: 'account-mail',
+				language: 'en',
+				data: { url: 'https://front.example.com' },
+			},
+		},
+	},
+	{
+		language: 'en' as const,
+		hasCustomTemplate: false,
+		translatedMail: {
+			subject: 'Your account',
+			template: {
+				name: 'account-mail',
+				language: 'en',
+				data: { url: 'https://front.example.com' },
+			},
+		},
+	},
+])(
+	'translateTemplateMail: $language, custom template $hasCustomTemplate',
+	async ({ language, hasCustomTemplate, translatedMail }) => {
+		vi.spyOn(fse, 'pathExists').mockResolvedValueOnce(hasCustomTemplate as any);
+
+		expect(await translateTemplateMail({
+			templateName: 'account-mail',
+			language,
+			subjects: { en: 'Your account', fr: 'Votre compte' },
+			data: { url: 'https://front.example.com' },
+		})).toStrictEqual(translatedMail);
+	},
+);
+
+test('translateTemplateMail gives data the language of the template', async () => {
+	vi.spyOn(fse, 'pathExists').mockResolvedValueOnce(true as any);
+
+	expect(await translateTemplateMail({
+		templateName: 'account-mail',
+		language: 'fr',
+		subjects: { en: 'Your account', fr: 'Votre compte' },
+		data: (templateLanguage) => ({ providers: `GitHub (${templateLanguage})` }),
+	})).toStrictEqual({
+		subject: 'Your account',
+		template: {
+			name: 'account-mail',
+			language: 'en',
+			data: { providers: 'GitHub (en)' },
+		},
+	});
 });
