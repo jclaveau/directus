@@ -8,6 +8,7 @@ import {
 } from '@directus/errors';
 import type {
 	AbstractServiceOptions,
+	Accountability,
 	ActionEventParams,
 	Filter,
 	Item,
@@ -64,7 +65,10 @@ import {
 	describeProviders,
 	listPasswordProviderNames,
 } from '../auth/utils/provider-labels.js';
-import { writeProvenAddress } from '../auth/utils/proven-addresses.js';
+import {
+	writeProvenAddress,
+	type AddressWriteContext,
+} from '../auth/utils/proven-addresses.js';
 import {
 	EMAILS_COLLECTION,
 	fetchEmailByAddress,
@@ -93,6 +97,7 @@ import {
 	refusePrimaryUnflag,
 	refuseUnpatchableEmailKeys,
 	refuseVerificationKeys,
+	systemEmailsService,
 	UNFLAGGED_ACCOUNT_REASON,
 } from './user-emails.js';
 import {
@@ -1519,22 +1524,37 @@ export class UsersService extends ItemsService {
 				},
 			});
 
+			// 325 A: the update would keep the caller's session, squatted too
+			if (!user.emailVerified) {
+				delete service.accountability?.session;
+			}
+
 			await service.updateOne(
 				user.id,
 				{ password, status: 'active' },
 				{ ...opts, bypassEmitAction },
 			);
 
-			await writeProvenAddress(
-				{
-					knex: trx,
-					schema: this.schema,
-					requester: {
-						user: user.id,
-						ip: this.accountability?.ip ?? null,
-					},
-					bypassEmitAction,
+			const addressContext = {
+				knex: trx,
+				schema: this.schema,
+				requester: {
+					user: user.id,
+					ip: this.accountability?.ip ?? null,
 				},
+				bypassEmitAction,
+			};
+
+			if (!user.emailVerified) {
+				await removeSquattedAccess(
+					addressContext,
+					service.accountability,
+					user,
+				);
+			}
+
+			await writeProvenAddress(
+				addressContext,
 				user.id,
 				user.email,
 				MAIL_LINK_IDENTITY_KIND,
@@ -1547,6 +1567,38 @@ export class UsersService extends ItemsService {
 	private async clearCaches(opts?: MutationOptions) {
 		await clearCachesAfterCommit(this.knex, this.cache, opts);
 	}
+}
+
+/**
+ * 325 A: whoever opened an account nobody proved may hold other ways in. The
+ * first proof of its primary address removes them: the static token, the TFA
+ * secret, the other addresses and, with them, their identities (301 A).
+ */
+async function removeSquattedAccess(
+	context: AddressWriteContext,
+	accountability: Accountability | null,
+	user: { id: string; email: string },
+): Promise<void> {
+	const { knex, schema, bypassEmitAction } = context;
+
+	// Past UsersService, which refuses any write of "tfa_secret"
+	await new ItemsService('directus_users', { knex, schema, accountability })
+		.updateOne(
+			user.id,
+			{ token: null, tfa_secret: null },
+			{ bypassEmitAction },
+		);
+
+	await systemEmailsService(context).deleteByQuery(
+		{
+			filter: {
+				user: { _eq: user.id },
+				address: { _neq: user.email },
+			},
+			limit: -1,
+		},
+		{ bypassLimits: true, bypassEmitAction },
+	);
 }
 
 export type PublicRegistrationSettings = {

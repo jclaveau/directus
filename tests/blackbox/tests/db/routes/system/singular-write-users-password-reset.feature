@@ -8,8 +8,11 @@ Feature: A user requests a password reset and resets the password
     reset sets its first password (point 16 A).
     The Given of a reset that succeeds writes the argon2 hash of
     `first-password`, whose `hash` is `570182ad`.
-  - A request authenticates as the admin. `<run>` stands for a value unique to
-    the scenario. A response cell states the keys it checks.
+  - `!totp <secret>` stands for the one-time password an authenticator app
+    shows for that secret now.
+  - A request authenticates as the admin, or with the token its `as` cell
+    holds. `<run>` stands for a value unique to the scenario, and any other
+    `<name>` for a uuid of its own. A response cell states the keys it checks.
 
   Scenario: a reset requested for an unknown user or a URL off the allow list
     Given the rows of directus_users:
@@ -279,6 +282,115 @@ Feature: A user requests a password reset and resets the password
     And these mails were sent:
       | to                         | mail                            |
       | squatted-<run>@example.com | subject: Password Reset Request |
+
+  # 325 A: whoever signed up first with an address of someone else may have left
+  # a token, a second factor or an address of their own
+  Scenario: a reset of an unverified primary address removes the other ways in
+    Given the rows of directus_users:
+      | id      | token         | tfa_secret       |
+      | <squat> | <squat-token> | JBSWY3DPEHPK3PXP |
+    And the rows of directus_user_emails:
+      | id     | user    | address                 | primary |
+      | <main> | <squat> | squat-<run>@example.com | true    |
+      | <side> | <squat> | extra-<run>@example.com | false   |
+    And the rows of directus_user_identities:
+      | id           | user    | kind      | value  | email  |
+      | <side-proof> | <squat> | mail-link | <side> | <side> |
+    Then these requests get these responses:
+      | request                            | response                                 |
+      | as: <squat-token>                  | code: 200                                |+
+      | method: GET                        | body:                                    |
+      | path: /users/me                    |   data:                                  |
+      | query:                             |     id: <squat>                          |
+      |   fields: id                       |                                          |
+      | method: POST                       | code: 204                                |+
+      | path: /auth/password/reset         |                                          |
+      | payload:                           |                                          |
+      |   token: !jwt                      |                                          |
+      |     email: squat-<run>@example.com |                                          |
+      |     scope: password-reset          |                                          |
+      |     hash: 33c587                   |                                          |
+      |   password: reset-password         |                                          |
+      | as: <squat-token>                  | code: 401                                |+
+      | method: GET                        | body:                                    |
+      | path: /users/me                    |   errors:                                |
+      | query:                             |     - message: Invalid user credentials. |
+      |   fields: id                       |                                          |
+      | method: GET                        | code: 200                                |+
+      | path: /users/<squat>               | body:                                    |
+      | query:                             |   data:                                  |
+      |   fields:                          |     token: null                          |
+      |     - token                        |     tfa_secret: null                     |
+      |     - tfa_secret                   |     emails:                              |
+      |     - emails.address               |     - address: squat-<run>@example.com   |
+      |     - emails.identities.kind       |       identities:                        |
+      |   deep[emails][_sort]: -primary    |       - kind: mail-link                  |
+      | method: POST                       | code: 200                                |+
+      | path: /auth/login/email            |                                          |
+      | payload:                           |                                          |
+      |   email: squat-<run>@example.com   |                                          |
+      |   password: reset-password         |                                          |
+      | method: GET                        | code: 200                                |+
+      | path: /auth-events                 | body:                                    |
+      | query:                             |   data:                                  |
+      |   fields: event,address            |     - event: address_remove              |
+      |   filter[from_user][_eq]: <squat>  |       address: extra-<run>@example.com   |
+
+  Scenario: a reset of a verified primary address keeps the other ways in
+    Given the rows of directus_users:
+      | id      | token         | tfa_secret       |
+      | <owner> | <owner-token> | JBSWY3DPEHPK3PXP |
+    And the rows of directus_user_emails:
+      | id     | user    | address                 | primary |
+      | <main> | <owner> | owner-<run>@example.com | true    |
+      | <side> | <owner> | spare-<run>@example.com | false   |
+    And the rows of directus_user_identities:
+      | id           | user    | kind      | value  | email  |
+      | <main-proof> | <owner> | mail-link | <main> | <main> |
+      | <side-proof> | <owner> | mail-link | <side> | <side> |
+    Then these requests get these responses:
+      | request                            | response                               |
+      | as: <owner-token>                  | code: 200                              |+
+      | method: GET                        | body:                                  |
+      | path: /users/me                    |   data:                                |
+      | query:                             |     id: <owner>                        |
+      |   fields: id                       |                                        |
+      | method: POST                       | code: 204                              |+
+      | path: /auth/password/reset         |                                        |
+      | payload:                           |                                        |
+      |   token: !jwt                      |                                        |
+      |     email: owner-<run>@example.com |                                        |
+      |     scope: password-reset          |                                        |
+      |     hash: 33c587                   |                                        |
+      |   password: reset-password         |                                        |
+      | as: <owner-token>                  | code: 200                              |+
+      | method: GET                        | body:                                  |
+      | path: /users/me                    |   data:                                |
+      | query:                             |     id: <owner>                        |
+      |   fields: id                       |                                        |
+      | method: GET                        | code: 200                              |+
+      | path: /users/<owner>               | body:                                  |
+      | query:                             |   data:                                |
+      |   fields:                          |     token: '**********'                |
+      |     - token                        |     tfa_secret: '**********'           |
+      |     - tfa_secret                   |     emails:                            |
+      |     - emails.address               |     - address: owner-<run>@example.com |
+      |     - emails.identities.kind       |       identities:                      |
+      |   deep[emails][_sort]: -primary    |       - kind: mail-link                |
+      |                                    |     - address: spare-<run>@example.com |
+      |                                    |       identities:                      |
+      |                                    |       - kind: mail-link                |
+      | method: POST                       | code: 200                              |+
+      | path: /auth/login/email            |                                        |
+      | payload:                           |                                        |
+      |   email: spare-<run>@example.com   |                                        |
+      |   password: reset-password         |                                        |
+      |   otp: !totp JBSWY3DPEHPK3PXP      |                                        |
+      | method: GET                        | code: 200                              |+
+      | path: /auth-events                 | body:                                  |
+      | query:                             |   data: []                             |
+      |   fields: event,address            |                                        |
+      |   filter[from_user][_eq]: <owner>  |                                        |
 
   # 310 A: an address added on the side, or left by who signed up first, never
   # gets the account through its reset

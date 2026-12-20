@@ -2075,6 +2075,8 @@ describe('Integration Tests', () => {
 				tracker.on.select('"directus_user_identities"').response([]);
 				tracker.on.select('select "password"').response({ password: 'hashed' });
 
+				tracker.on.select('"directus_user_emails"').response([]);
+
 				tracker.on.select('directus_users')
 					.response({ id: '8e2b4c10-5d3a-4f6e-9a7b-000000000309' });
 
@@ -4388,6 +4390,8 @@ describe('Integration Tests', () => {
 				tracker.on.select('"directus_user_identities"').response([]);
 				tracker.on.select('select "password"').response({ password: 'hashed' });
 
+				tracker.on.select('"directus_user_emails"').response([]);
+
 				tracker.on.select('directus_users')
 					.response({ id: '8e2b4c10-5d3a-4f6e-9a7b-000000000082' });
 
@@ -4423,7 +4427,135 @@ describe('Integration Tests', () => {
 				expect(vi.mocked(writeProvenAddress).mock.calls[0]![0])
 					.toHaveProperty('knex.isTransaction', true);
 
-				expect(writtenInTransaction).toStrictEqual([true]);
+				expect(writtenInTransaction).toStrictEqual([true, true]);
+			});
+		});
+
+		describe('the other ways in of a reset account (325 A)', () => {
+			it('removes those of an unverified primary address', async () => {
+				vi.mocked(verifyJWT).mockReturnValue({
+					email: 'ada@example.com',
+					scope: 'password-reset',
+					hash: '48fb3dd3',
+				} as any);
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000325',
+						status: 'active',
+						password: 'hashed',
+						email: 'ada@example.com',
+						emailVerified: false,
+						emailPrimary: true,
+					});
+
+				tracker.on.select('"directus_user_identities"').response([]);
+				tracker.on.select('select "password"').response({ password: 'hashed' });
+
+				const deleteAddresses = vi
+					.spyOn(UserEmailsService.prototype, 'deleteByQuery')
+					.mockResolvedValueOnce(['email-squatter']);
+
+				onTestFinished(() => deleteAddresses.mockRestore());
+
+				await new UsersService({
+					knex: db,
+					schema,
+					accountability: {
+						user: '8e2b4c10-5d3a-4f6e-9a7b-000000000325',
+						session: 'squatter-session',
+						ip: '203.0.113.7',
+					} as any,
+				}).resetPassword('reset-token', 'new-password');
+
+				expect(superUpdateGroupsSpy.mock.calls).toStrictEqual([
+					[
+						[{
+							keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000325'],
+							data: { password: 'new-password', status: 'active' },
+						}],
+						expect.any(Object),
+					],
+					[
+						[{
+							keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000325'],
+							data: { token: null, tfa_secret: null },
+						}],
+						expect.any(Object),
+					],
+				]);
+
+				// The password's update keeps the sessions of the one it is given
+				expect(superUpdateGroupsSpy.mock.contexts[0])
+					.not.toHaveProperty('accountability.session');
+
+				expect(deleteAddresses.mock.calls).toStrictEqual([[
+					{
+						filter: {
+							user: { _eq: '8e2b4c10-5d3a-4f6e-9a7b-000000000325' },
+							address: { _neq: 'ada@example.com' },
+						},
+						limit: -1,
+					},
+					{ bypassLimits: true, bypassEmitAction: expect.any(Function) },
+				]]);
+
+				expect(deleteAddresses.mock.contexts[0])
+					.toHaveProperty('knex.isTransaction', true);
+
+				expect(deleteAddresses.mock.contexts[0]).toMatchObject({
+					accountability: null,
+					requester: {
+						user: '8e2b4c10-5d3a-4f6e-9a7b-000000000325',
+						ip: '203.0.113.7',
+					},
+				});
+			});
+
+			it('keeps those of a verified primary address', async () => {
+				vi.mocked(verifyJWT).mockReturnValue({
+					email: 'ada@example.com',
+					scope: 'password-reset',
+					hash: '48fb3dd3',
+				} as any);
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail')
+					.mockResolvedValueOnce({
+						id: '8e2b4c10-5d3a-4f6e-9a7b-000000000326',
+						status: 'active',
+						password: 'hashed',
+						email: 'ada@example.com',
+						emailVerified: true,
+						emailPrimary: true,
+					});
+
+				const deleteAddresses = vi
+					.spyOn(UserEmailsService.prototype, 'deleteByQuery');
+
+				onTestFinished(() => deleteAddresses.mockRestore());
+
+				await new UsersService({
+					knex: db,
+					schema,
+					accountability: {
+						user: '8e2b4c10-5d3a-4f6e-9a7b-000000000326',
+						session: 'owner-session',
+						ip: '203.0.113.7',
+					} as any,
+				}).resetPassword('reset-token', 'new-password');
+
+				expect(superUpdateGroupsSpy.mock.calls).toStrictEqual([[
+					[{
+						keys: ['8e2b4c10-5d3a-4f6e-9a7b-000000000326'],
+						data: { password: 'new-password', status: 'active' },
+					}],
+					expect.any(Object),
+				]]);
+
+				expect(superUpdateGroupsSpy.mock.contexts[0])
+					.toHaveProperty('accountability.session', 'owner-session');
+
+				expect(deleteAddresses).not.toHaveBeenCalled();
 			});
 		});
 

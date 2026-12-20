@@ -351,3 +351,46 @@ Feature: A user's role, status and deletion purge the cache as today
       | 3       | cache_user_second_notes  | 1      | 0      | 0      | 0      | 0    |
       | 3       | directus_permissions     | 1      | 0      | 0      | 0      | 0    |
       | 3       | directus_users           | 1      | 0      | 0      | 0      | 0    |
+
+  Scenario: a static token a password reset removed reads no cached answer
+    Given the rows of directus_policies:
+      | id              | name         | app_access | admin_access |
+      | <reader-policy> | reader-<run> | false      | false        |
+    And the rows of directus_permissions:
+      | policy          | collection             | action | fields |
+      | <reader-policy> | cache_user_reset_notes | read   | *      |
+    And the rows of directus_users:
+      | id      | token       |
+      | <squat> | squat-<run> |
+    And the rows of directus_access:
+      | id             | user    | policy          |
+      | <squat-access> | <squat> | <reader-policy> |
+    And the rows of directus_user_emails:
+      | id            | user    | address                 | primary |
+      | <squat-email> | <squat> | squat-<run>@example.com | true    |
+    And the rows of cache_user_reset_notes:
+      | label |
+      | v1    |
+    And this read is cached:
+      | request                             | response              |
+      | as: squat-<run>                     | code: 200             |+
+      | method: GET                         | headers:              |
+      | path: /items/cache_user_reset_notes |   x-cache-status: HIT |
+      | query:                              | body:                 |
+      |   fields: label                     |   data:               |
+      |                                     |     - label: v1       |
+    Then these requests get these responses:
+      | request                             | response                                 |
+      | method: POST                        | code: 204                                |+
+      | path: /auth/password/reset          |                                          |
+      | payload:                            |                                          |
+      |   token: !jwt                       |                                          |
+      |     email: squat-<run>@example.com  |                                          |
+      |     scope: password-reset           |                                          |
+      |     hash: 33c587                    |                                          |
+      |   password: reset-password          |                                          |
+      | as: squat-<run>                     | code: 401                                |+
+      | method: GET                         | body:                                    |
+      | path: /items/cache_user_reset_notes |   errors:                                |
+      | query:                              |     - message: Invalid user credentials. |
+      |   fields: label                     |                                          |

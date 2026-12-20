@@ -43,7 +43,7 @@ type AddressContext = {
 	bypassEmitAction?: MutationOptions['bypassEmitAction'];
 };
 
-type AddressWriteContext = AddressContext & { requester: AuthEventRequester };
+export type AddressWriteContext = AddressContext & { requester: AuthEventRequester };
 
 /**
  * An address its provider or its mailbox proved, added to the account. A

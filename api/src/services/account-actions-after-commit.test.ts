@@ -416,7 +416,7 @@ const accountFlows: [string, (database: Knex) => Promise<unknown>, string[]][] =
 				'new-password',
 			);
 		},
-		['users.update', 'user_identities.create'],
+		['users.update', 'users.update', 'user_identities.create'],
 	],
 ];
 
