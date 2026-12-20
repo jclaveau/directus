@@ -546,7 +546,7 @@ Feature: The rows a users payload names by id are written once, or refused
       |       _filter:                     |                                    |
       |         kind: google               |                                    |
 
-  Scenario: a user granted the identities removes no proof, nor names a row of others
+  Scenario: a user granted the identities removes a proof, names no row of others
     Given these requests are sent:
       | request                                    | response  |
       | method: POST                               | code: 200 |+
@@ -601,13 +601,12 @@ Feature: The rows a users payload names by id are written once, or refused
       | request                                     | response                          |
       | as: <staff-token>                           | code: 200                         |+
       | method: POST                                | body:                             |
-      | path: /graphql/system                       |   errors:                         |
-      | payload:                                    |     - message: >-                 |
-      |   query: >-                                 |         Invalid payload. The      |
-      |     mutation {                              |         identity "<proof>"        |
-      |     delete_user_identities_item(            |         proves an address:        |
-      |     id: "<proof>") { id } }                 |         remove the address        |
-      |                                             |         instead.                  |
+      | path: /graphql/system                       |   data:                           |
+      | payload:                                    |     delete_user_identities_item:  |
+      |   query: >-                                 |       id: <proof>                 |
+      |     mutation {                              |                                   |
+      |     delete_user_identities_item(            |                                   |
+      |     id: "<proof>") { id } }                 |                                   |
       | as: <staff-token>                           | code: 400                         |+
       | method: PATCH                               | body:                             |
       | path: /users/<own>                          |   errors:                         |

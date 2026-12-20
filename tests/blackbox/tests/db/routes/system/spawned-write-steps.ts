@@ -23,7 +23,7 @@ import { load as loadYaml } from 'js-yaml';
 import { cloneDeep } from 'lodash-es';
 import request, { type Response } from 'supertest';
 import { afterAll, beforeAll, describe, expect } from 'vitest';
-import { yamlSchemaFor } from './singular-write-steps';
+import { sessionTokenOf, yamlSchemaFor } from './singular-write-steps';
 
 type RequestCell = {
 	as?: string;
@@ -36,6 +36,7 @@ type RequestCell = {
 	body?: string;
 	remember?: string;
 	remember_headers?: Record<string, string>;
+	remember_session?: string;
 	eventually?: boolean;
 };
 
@@ -57,6 +58,7 @@ const REQUEST_CELL_KEYS = [
 	'body',
 	'remember',
 	'remember_headers',
+	'remember_session',
 	'eventually',
 ] as const satisfies readonly (keyof RequestCell)[];
 
@@ -373,6 +375,13 @@ async function sendRows(
 			scenarioKeys.keysByName[requestCell.remember] = rememberedText(
 				requestCell.remember,
 				response.body.data?.id,
+			);
+		}
+
+		if (requestCell.remember_session !== undefined) {
+			scenarioKeys.keysByName[requestCell.remember_session] = rememberedText(
+				requestCell.remember_session,
+				sessionTokenOf(response),
 			);
 		}
 

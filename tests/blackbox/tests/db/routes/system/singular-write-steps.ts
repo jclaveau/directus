@@ -298,7 +298,7 @@ export function yamlSchemaFor(vendor: Vendor) {
 	]);
 }
 
-function sessionTokenOf(response: Response) {
+export function sessionTokenOf(response: Response) {
 	return ([] as string[])
 		.concat(response.headers['set-cookie'] ?? [])
 		.find((cookie) => {

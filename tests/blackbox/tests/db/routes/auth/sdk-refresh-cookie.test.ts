@@ -11,7 +11,7 @@ describe('SDK refresh in cookie mode', () => {
 	it.each(vendors)('%s stores the refreshed access token', async (vendor) => {
 		const refreshCookie = (
 			await request(getUrl(vendor))
-				.post('/auth/login')
+				.post('/auth/login/email')
 				.send({
 					email: USER.ADMIN.EMAIL,
 					password: USER.ADMIN.PASSWORD,
@@ -137,7 +137,7 @@ describe('SDK refresh in cookie mode', () => {
 	it.each(vendors)('%s empties the session on a rotated cookie', async (vendor) => {
 		const refreshCookie = (
 			await request(getUrl(vendor))
-				.post('/auth/login')
+				.post('/auth/login/email')
 				.send({
 					email: USER.ADMIN.EMAIL,
 					password: USER.ADMIN.PASSWORD,
@@ -195,7 +195,7 @@ describe('SDK refresh in cookie mode', () => {
 	it.each(vendors)('%s empties the session after a logout', async (vendor) => {
 		const refreshCookie = (
 			await request(getUrl(vendor))
-				.post('/auth/login')
+				.post('/auth/login/email')
 				.send({
 					email: USER.ADMIN.EMAIL,
 					password: USER.ADMIN.PASSWORD,
