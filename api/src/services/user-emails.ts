@@ -712,7 +712,10 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		}));
 
 		for (const flaggedRow of accountRows) {
-			if (!flaggedIds.includes(flaggedRow.id.toLowerCase()) || flaggedRow.proven) {
+			// An import writes back the flag of an unverified contact address
+			if (!flaggedIds.includes(flaggedRow.id.toLowerCase())
+				|| flaggedRow.proven
+				|| flaggedRow.contact) {
 				continue;
 			}
 

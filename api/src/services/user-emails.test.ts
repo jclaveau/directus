@@ -1187,6 +1187,24 @@ describe('the contact flag an update moves (rule 17 A)', () => {
 		]);
 	});
 
+	test('an unverified contact address is flagged contact again', async () => {
+		tracker.on.select('directus_user_emails').response([
+			{ id: 'email-one', user: 'user-own', contact: true, proven: false },
+			{ id: 'email-two', user: 'user-own', contact: false, proven: true },
+		]);
+
+		const updateMany = vi.spyOn(UserEmailsService.prototype, 'updateMany')
+			.mockResolvedValue([]);
+
+		await new UserEmailsService({ knex: db, schema })['validateGroupsToUpdate'](
+			[{ keys: ['email-one'], data: { contact: true } }],
+			db,
+			{},
+		);
+
+		expect(updateMany.mock.calls).toStrictEqual([]);
+	});
+
 	test('an unverified address named upper-cased is refused (82 A\')', async () => {
 		tracker.on.select('directus_user_emails').response([
 			{ id: 'email-one', user: 'user-own', contact: true, proven: true },
