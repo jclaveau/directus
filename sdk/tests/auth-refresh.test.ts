@@ -835,3 +835,70 @@ describe('refresh', () => {
 		});
 	});
 });
+
+describe('logout', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('logs out the session a refresh in flight stores', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 });
+		const authStorage = memoryStorage();
+
+		let resolveRefreshFetch: (fetchResponse: Response) => void = () => {};
+
+		await authStorage.set({
+			access_token: 'expired-access',
+			refresh_token: 'first-refresh',
+			expires: 900000,
+			expires_at: 1,
+		});
+
+		const authFetch = vi.fn()
+			.mockReturnValueOnce(new Promise<Response>((resolveFetch) => {
+				resolveRefreshFetch = resolveFetch;
+			}))
+			.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+		const directusClient = createDirectus('https://api.example.com', {
+			globals: { fetch: authFetch },
+		})
+		.with(authentication('json', { storage: authStorage, autoRefresh: false }));
+
+		const inFlightRefresh = directusClient.refresh();
+		const logout = directusClient.logout();
+
+		resolveRefreshFetch(new Response(
+			JSON.stringify({
+				data: {
+					access_token: 'fresh-access',
+					refresh_token: 'rotated-refresh',
+					expires: 900000,
+				},
+			}),
+			{
+				status: 200,
+				headers: { 'Content-Type': 'application/json' },
+			},
+		));
+
+		await inFlightRefresh;
+		await logout;
+
+		expect(authFetch).toHaveBeenLastCalledWith(
+			'https://api.example.com/auth/logout',
+			{
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: '{"mode":"json","refresh_token":"rotated-refresh"}',
+			},
+		);
+
+		expect(await authStorage.get()).toStrictEqual({
+			access_token: null,
+			refresh_token: null,
+			expires: null,
+			expires_at: null,
+		});
+	});
+});

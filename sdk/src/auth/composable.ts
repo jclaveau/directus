@@ -213,6 +213,10 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 			refresh,
 			login,
 			async logout(options: Omit<LogoutOptions, 'refresh_token'> = {}) {
+				// A refresh in flight rotates the session: log out the rotated one.
+				// Its failure is its caller's to handle, the logout goes on.
+				await refreshPromise?.catch(() => {});
+
 				const authData = await storage.get();
 
 				const fetchOptions: RequestInit = {
