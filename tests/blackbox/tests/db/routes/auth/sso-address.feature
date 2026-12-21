@@ -464,6 +464,40 @@ Feature: An SSO login brings the address its provider verified
       |         kind:                     |                                  |
       |           _eq: mockopenid         |                                  |
 
+  Scenario: a new account takes the address only in the browser of the proof (463 A)
+    # Rex's login proves an address uma holds unverified, Rex sends uma the
+    # proof: a register in uma's browser takes no address from uma
+    Given the rows of directus_users:
+      | id    |
+      | <uma> |
+    And the rows of directus_user_emails:
+      | id          | user  | address                 | contact |
+      | <uma-email> | <uma> | uma@address.example.com | true    |
+    Then these requests get these responses:
+      | request                              | response                         |
+      | login: mockopenid                    | code: 409                        |+
+      | profile:                             | body:                            |
+      |   sub: rex-uma-address-openid        |   errors:                        |
+      |   email: uma@address.example.com     |   - extensions:                  |
+      |   email_verified: true               |       code: >-                   |
+      | remember_proof: rex_uma_proof        |         ADDRESS_ON_OTHER_ACCOUNT |
+      | method: POST                         | code: 403                        |+
+      | path: /users/register/proven-address | body:                            |
+      | browser: uma                         |   errors:                        |
+      | payload:                             |     - message: >-                |
+      |   proof: <rex_uma_proof>             |         This proof was opened in |
+      |                                      |         another browser. Sign in |
+      |                                      |         with Mock OpenID again   |
+      |                                      |         from this one.           |
+      |                                      |       extensions:                |
+      |                                      |         code: FORBIDDEN          |
+      | method: GET                          | code: 200                        |+
+      | path: /users/<uma>                   | body:                            |
+      | query:                               |   data:                          |
+      |   fields: [emails.address]           |     emails:                      |
+      |                                      |     - address: >-                |
+      |                                      |         uma@address.example.com  |
+
   Scenario: an account with TFA keeps its address with its OTP too (462 A)
     Given the rows of directus_users:
       | id    | password                                      | tfa_secret       |

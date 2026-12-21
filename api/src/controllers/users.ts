@@ -786,13 +786,15 @@ const registerProvenSchema = Joi.object<{ proof: string; password?: string }>({
 
 /**
  * 173.1 A, 187 A: a new account for the one who proved an address an account
- * holds unverified
+ * holds unverified, in the browser the proof was opened in (463 A)
  */
 router.post(
 	'/register/proven-address',
 	checkRateLimit,
 	asyncHandler(async (req, res, next) => {
 		const { proof, password } = validateBody(registerProvenSchema, req.body);
+
+		refuseAddressProofOfOtherBrowser(req, proof);
 
 		const userId = await new AddressProofsService({
 			accountability: null,

@@ -1705,6 +1705,35 @@ describe('users controller POST /register/proven-address (173.1 A, 187 A)', () =
 		expect(registerProvenAddress).not.toHaveBeenCalled();
 	});
 
+	test('refuses a proof opened in another browser (463 A)', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/register/proven-address' && l.route.methods.post;
+		});
+
+		vi.mocked(refuseAddressProofOfOtherBrowser).mockImplementationOnce(() => {
+			throw new ForbiddenError({ reason: 'Another browser' });
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[1]!.handle(
+			{
+				accountability: null,
+				schema: { collections: {}, relations: [] },
+				body: { proof: 'proof-token', password: 'pass-1' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[
+			new ForbiddenError({ reason: 'Another browser' }),
+		]]);
+
+		expect(registerProvenAddress).not.toHaveBeenCalled();
+	});
+
 	test('refuses an OTP, a new account holding no TFA (462 A)', async () => {
 		const next = vi.fn();
 
