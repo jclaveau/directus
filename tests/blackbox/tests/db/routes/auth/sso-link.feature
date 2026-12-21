@@ -17,6 +17,8 @@ Feature: A link adds an identity to a logged-in account that proved its user
     provider. A link's `before_callback` is a request as the admin once the
     provider answered: a suspension there leaves the callback to refuse it,
     sending the browser back to the start's `redirect` (38 A).
+  - A link's callback asks the login it started in to have a live session
+    still: a logout since its start refuses it (451 A).
   - Both providers' PARAMS ask for `prompt=consent`: a flow's
     `authorize_query` is the query Directus sent the browser to the provider
     with, where a link and a reauthenticate ask `prompt=login` (22 A, 14 A).
@@ -539,6 +541,38 @@ Feature: A link adds an identity to a logged-in account that proved its user
       |                                |         you requires a                        |
       |                                |         logged-in                             |
       |                                |         session                               |
+
+  Scenario: a session logged out during the link gets no identity (451 A)
+    Then these requests get these responses:
+      | request                          | response                     |
+      | register: mockopenid             | code: 200                    |+
+      | profile:                         |                              |
+      |   sub: ona-openid                |                              |
+      | remember_session: ona_session    |                              |
+      | reauthenticate: mockopenid       | code: 204                    |+
+      | session: <ona_session>           |                              |
+      | profile:                         |                              |
+      |   sub: ona-openid                |                              |
+      | link: mockoauth                  | code: 403                    |+
+      | session: <ona_session>           | body:                        |
+      | profile:                         |   errors:                    |
+      |   sub: ona-oauth                 |     - message: >-            |
+      | before_callback:                 |         Linking an identity  |
+      |   method: POST                   |         requires a logged-in |
+      |   path: /auth/logout             |         session              |
+      |   payload:                       |                              |
+      |     refresh_token: <ona_session> |                              |
+      |     mode: json                   |                              |
+      | method: GET                      | code: 200                    |+
+      | path: /users                     | body:                        |
+      | query:                           |   data:                      |
+      |   fields:                        |   - identities:              |
+      |     - identities.kind            |     - kind: mockopenid       |
+      |     - identities.value           |       value: ona-openid      |
+      |   filter:                        |                              |
+      |     identities:                  |                              |
+      |       value:                     |                              |
+      |         _eq: ona-openid          |                              |
 
   Scenario: a code the provider refuses asks it for another login, once
     Then these requests get these responses:

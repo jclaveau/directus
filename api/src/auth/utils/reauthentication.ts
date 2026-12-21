@@ -141,6 +141,42 @@ export async function readLoginId(
 }
 
 /**
+ * 451 A: whether the login `loginId` still has a live session of `userId`; a
+ * logout, or a reset ending the account's sessions, leaves it none.
+ *
+ * `hasLiveLoginSession(knex, 'ada-login', 'ada')` → `true`
+ */
+export async function hasLiveLoginSession(
+	knex: Knex,
+	loginId: string,
+	userId: string,
+): Promise<boolean> {
+	const liveSession: { token: string } | undefined = await knex
+		.select('token')
+		.from('directus_sessions')
+		.where('login_id', loginId)
+		.andWhere('user', userId)
+		.andWhere('expires', '>=', new Date())
+		.first();
+
+	return liveSession !== undefined;
+}
+
+/**
+ * 451 A: whether `userId` is active still; a suspension ends its sessions too,
+ * which a link's callback names as the suspension it is (38 A).
+ */
+export async function isUserActive(knex: Knex, userId: string): Promise<boolean> {
+	const userRow: { status: string } | undefined = await knex
+		.select('status')
+		.from('directus_users')
+		.where('id', userId)
+		.first();
+
+	return userRow?.status === 'active';
+}
+
+/**
  * Records that the session `sessionToken` of `userId` proved its user now, on
  * every live session of its login (6 A).
  *

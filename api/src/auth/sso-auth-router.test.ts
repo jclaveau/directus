@@ -4,6 +4,7 @@ import {
 	InvalidPayloadError,
 	InvalidTokenError,
 	ReauthenticationRequiredError,
+	UserSuspendedError,
 } from '@directus/errors';
 import { oneLine } from '@directus/utils';
 import jwt from 'jsonwebtoken';
@@ -14,6 +15,8 @@ import { verifyJWT } from '../utils/jwt.js';
 import { createSsoAuthRouter } from './sso-auth-router.js';
 import { AddressOnOtherAccountError } from './utils/address-errors.js';
 import {
+	hasLiveLoginSession,
+	isUserActive,
 	readLoginId,
 	recordLoginReauthentication,
 	refuseStaleReauthentication,
@@ -57,6 +60,8 @@ vi.mock('../utils/jwt.js', () => ({ verifyJWT: vi.fn() }));
 vi.mock('./utils/reauthentication.js', async (importOriginal) => {
 	return {
 		...await importOriginal<typeof import('./utils/reauthentication.js')>(),
+		hasLiveLoginSession: vi.fn(),
+		isUserActive: vi.fn(),
 		readLoginId: vi.fn(),
 		recordLoginReauthentication: vi.fn(),
 		refuseStaleReauthentication: vi.fn(),
@@ -374,6 +379,9 @@ test('an openid login failing without a redirect passes the error on', async () 
 
 describe('the openid link callback', () => {
 	test('adds the identity to the account and redirects', async () => {
+		vi.mocked(getDatabase).mockReturnValue('database' as any);
+		vi.mocked(hasLiveLoginSession).mockResolvedValueOnce(true);
+
 		vi.mocked(verifyJWT).mockReturnValue({
 			purpose: 'link',
 			provider: 'sso',
@@ -381,6 +389,7 @@ describe('the openid link callback', () => {
 			redirect: 'http://localhost:8055/admin/users/me',
 			prompt: false,
 			accountUserId: 'user-1',
+			loginId: 'login-1',
 		});
 
 		const getIdentity = vi.fn(async () => ({ id: 'identity-1' }));
@@ -414,15 +423,21 @@ describe('the openid link callback', () => {
 		expect(res.redirect).toHaveBeenCalledWith(
 			'http://localhost:8055/admin/users/me',
 		);
+
+		expect(vi.mocked(hasLiveLoginSession).mock.calls)
+			.toStrictEqual([['database', 'login-1', 'user-1']]);
 	});
 
 	test('without a redirect answers the identity id', async () => {
+		vi.mocked(hasLiveLoginSession).mockResolvedValueOnce(true);
+
 		vi.mocked(verifyJWT).mockReturnValue({
 			purpose: 'link',
 			provider: 'sso',
 			verifier: 'verifier',
 			prompt: false,
 			accountUserId: 'user-1',
+			loginId: 'login-1',
 		});
 
 		// as: the route reads getIdentity only
@@ -458,6 +473,149 @@ describe('the openid link callback', () => {
 		expect(res.locals).toEqual({ payload: { data: { id: 'identity-1' } } });
 		expect(next).toHaveBeenCalledWith();
 	});
+
+	// 451 A: a logout, or a reset ending the account's sessions, since the start
+	test.each([
+		{
+			title: 'whose login has no live session left',
+			userActive: true,
+			refusal: new ForbiddenError({
+				reason: 'Linking an identity requires a logged-in session',
+			}),
+		},
+		// 38 A: a suspension ends the sessions too
+		{
+			title: 'of an account suspended since',
+			userActive: false,
+			refusal: new UserSuspendedError(),
+		},
+	])('refuses a link $title', async ({ userActive, refusal }) => {
+		vi.mocked(hasLiveLoginSession).mockResolvedValueOnce(false);
+		vi.mocked(isUserActive).mockResolvedValueOnce(userActive);
+
+		vi.mocked(verifyJWT).mockReturnValue({
+			purpose: 'link',
+			provider: 'sso',
+			verifier: 'verifier',
+			prompt: false,
+			accountUserId: 'user-1',
+			loginId: 'login-1',
+		});
+
+		const getIdentity = vi.fn(async () => ({ id: 'identity-1' }));
+
+		// as: the route reads getIdentity only
+		vi.mocked(getAuthProvider).mockReturnValue({ getIdentity } as any);
+
+		const next = vi.fn();
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', 'link').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/callback' && layer.route.methods.get;
+			})
+			.route.stack.at(-2).handle(
+				{
+					cookies: {},
+					ip: '127.0.0.1',
+					query: { code: 'code' },
+					get: () => undefined,
+				},
+				{ cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() },
+				next,
+			);
+
+		expect(next).toHaveBeenCalledExactlyOnceWith(refusal);
+		expect(getIdentity).not.toHaveBeenCalled();
+	});
+
+	// 451 A: a cookie signed before the link start named its login
+	test('refuses a link naming no login', async () => {
+		vi.mocked(isUserActive).mockResolvedValueOnce(true);
+
+		vi.mocked(verifyJWT).mockReturnValue({
+			purpose: 'link',
+			provider: 'sso',
+			verifier: 'verifier',
+			prompt: false,
+			accountUserId: 'user-1',
+		});
+
+		const getIdentity = vi.fn(async () => ({ id: 'identity-1' }));
+
+		// as: the route reads getIdentity only
+		vi.mocked(getAuthProvider).mockReturnValue({ getIdentity } as any);
+
+		const next = vi.fn();
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', 'link').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/callback' && layer.route.methods.get;
+			})
+			.route.stack.at(-2).handle(
+				{
+					cookies: {},
+					ip: '127.0.0.1',
+					query: { code: 'code' },
+					get: () => undefined,
+				},
+				{ cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() },
+				next,
+			);
+
+		expect(next).toHaveBeenCalledExactlyOnceWith(new ForbiddenError({
+			reason: 'Linking an identity requires a logged-in session',
+		}));
+
+		expect(hasLiveLoginSession).not.toHaveBeenCalled();
+		expect(getIdentity).not.toHaveBeenCalled();
+	});
+});
+
+// 451 A: the login the link starts in, which its callback asks again
+test('an openid link start signs its session\'s login in its cookie', async () => {
+	vi.mocked(getDatabase).mockReturnValue('database' as any);
+	vi.mocked(readLoginId).mockResolvedValueOnce('login-1');
+
+	// as: the route reads the two code-flow methods only
+	vi.mocked(getAuthProvider).mockReturnValue({
+		generateCodeVerifier: () => 'verifier',
+		generateAuthUrl: () => 'https://idp.example.com/authorize',
+	} as any);
+
+	const res = { cookie: vi.fn(), redirect: vi.fn() };
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'openid', 'link').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/' && layer.route.methods.get;
+		})
+		.route.stack.at(-2).handle(
+			{
+				accountability: { user: 'user-1', session: 'session-1' },
+				token: 'session-1',
+				cookies: { session_cookie: 'session-1' },
+				query: {},
+			},
+			res,
+			vi.fn(),
+		);
+
+	expect(jwt.decode(res.cookie.mock.calls[0]![1])).toStrictEqual({
+		purpose: 'link',
+		provider: 'sso',
+		verifier: 'verifier',
+		prompt: false,
+		accountUserId: 'user-1',
+		loginId: 'login-1',
+		iat: expect.any(Number),
+		exp: expect.any(Number),
+		iss: 'directus',
+	});
+
+	expect(vi.mocked(readLoginId).mock.calls)
+		.toStrictEqual([['database', 'session-1', 'user-1']]);
 });
 
 describe('the openid reauthenticate flow (160 A)', () => {
@@ -831,6 +989,8 @@ test('an openid login on a revoked token prompts again', async () => {
 test(oneLine`
 	an openid link on a revoked token signs its cookie again (point 26 C)
 `, async () => {
+	vi.mocked(hasLiveLoginSession).mockResolvedValueOnce(true);
+
 	vi.mocked(verifyJWT).mockReturnValue({
 		purpose: 'link',
 		provider: 'sso',
@@ -838,6 +998,7 @@ test(oneLine`
 		redirect: 'http://localhost:8055/admin/users/me',
 		prompt: false,
 		accountUserId: 'user-1',
+		loginId: 'login-1',
 	});
 
 	const generateAuthUrl = vi.fn(() => 'https://idp.example.com/authorize');
@@ -880,6 +1041,7 @@ test(oneLine`
 		redirect: 'http://localhost:8055/admin/users/me',
 		prompt: true,
 		accountUserId: 'user-1',
+		loginId: 'login-1',
 	});
 
 	expect(generateAuthUrl).toHaveBeenCalledWith('verifier-2', true, 'link');

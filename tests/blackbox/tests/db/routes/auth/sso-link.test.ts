@@ -22,6 +22,8 @@ const SSO_SUBJECTS = [
 	'kit-openid',
 	'max-oauth',
 	'nia-openid',
+	'ona-openid',
+	'ona-oauth',
 	'pia-openid',
 	'quin-session',
 	'lou-session',

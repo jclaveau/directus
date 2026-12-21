@@ -4,6 +4,8 @@ import knex from 'knex';
 import { MockClient, createTracker } from 'knex-mock-client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
+	hasLiveLoginSession,
+	isUserActive,
 	readReauthenticationExpiry,
 	readLoginId,
 	readReauthenticationTtl,
@@ -207,6 +209,51 @@ describe('readLoginId (6 A)', () => {
 
 		await expect(readLoginId(db, 'bob-session', 'ada'))
 			.resolves.toBeUndefined();
+	});
+});
+
+// 451 A: a link's callback asks the login it started in
+describe('hasLiveLoginSession (451 A)', () => {
+	test('finds a live session of the user the login opened', async () => {
+		tracker.on.select('directus_sessions').response({ token: 'ada-session' });
+
+		await expect(hasLiveLoginSession(db, 'ada-login', 'ada')).resolves.toBe(true);
+
+		expect(tracker.history.select).toMatchObject([
+			{
+				sql: oneLine`
+					select "token" from "directus_sessions"
+					where "login_id" = ? and "user" = ? and "expires" >= ? limit ?
+				`,
+				bindings: ['ada-login', 'ada', new Date(1_764_460_800_000), 1],
+			},
+		]);
+	});
+
+	test('finds none once the login logged out', async () => {
+		tracker.on.select('directus_sessions').response(undefined);
+
+		await expect(hasLiveLoginSession(db, 'ada-login', 'ada')).resolves.toBe(false);
+	});
+});
+
+// 451 A, 38 A: a link refused once its account is suspended says so
+describe('isUserActive (451 A)', () => {
+	test.each([
+		{ userRow: { status: 'active' }, active: true },
+		{ userRow: { status: 'suspended' }, active: false },
+		{ userRow: undefined, active: false },
+	])('reads $userRow as active: $active', async ({ userRow, active }) => {
+		tracker.on.select('directus_users').response(userRow);
+
+		await expect(isUserActive(db, 'ada')).resolves.toBe(active);
+
+		expect(tracker.history.select).toMatchObject([
+			{
+				sql: 'select "status" from "directus_users" where "id" = ? limit ?',
+				bindings: ['ada', 1],
+			},
+		]);
 	});
 });
 

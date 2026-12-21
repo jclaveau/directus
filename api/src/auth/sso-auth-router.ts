@@ -1,9 +1,11 @@
 import { useEnv } from '@directus/env';
 import {
 	ErrorCode,
+	ForbiddenError,
 	InvalidCredentialsError,
 	InvalidPayloadError,
 	isDirectusError,
+	UserSuspendedError,
 } from '@directus/errors';
 import type { SsoAuthProtocolInstance } from '@directus/extensions/scalabus';
 import type { Accountability } from '@directus/types';
@@ -27,8 +29,14 @@ import { getSecret } from '../utils/get-secret.js';
 import { isLoginRedirectAllowed } from '../utils/is-login-redirect-allowed.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { toUserPageUrl } from '../utils/user-page-url.js';
-import { readBrowserSession, readProvenLinkUser } from './utils/browser-session.js';
 import {
+	LINK_SESSION_REFUSAL,
+	readBrowserSession,
+	readProvenLinkSession,
+} from './utils/browser-session.js';
+import {
+	hasLiveLoginSession,
+	isUserActive,
 	readLoginId,
 	recordLoginReauthentication,
 } from './utils/reauthentication.js';
@@ -132,7 +140,16 @@ export function createSsoAuthRouter(
 
 			if (flowPurpose === 'link') {
 				try {
-					accountUserId = await readProvenLinkUser(req);
+					const linkSession = await readProvenLinkSession(req);
+
+					accountUserId = linkSession.user;
+
+					// 451 A: the callback asks the login the link started in
+					loginId = await readLoginId(
+						getDatabase(),
+						linkSession.token,
+						linkSession.user,
+					);
 				}
 				catch (error) {
 					// 197 A: the popup lands on the redirect, whose opener asks the proof
@@ -271,6 +288,24 @@ export function createSsoAuthRouter(
 
 				// A link adds the identity to the session it started in, and opens none
 				if (flowPurpose === 'link') {
+					// 451 A: a logout, or a reset ending the account's sessions, since
+					// the start ends the link too
+					if (
+						!accountUserId
+						|| !loginId
+						|| !await hasLiveLoginSession(getDatabase(), loginId, accountUserId)
+					) {
+						// 38 A: a suspension ends the sessions too, and is told as one
+						if (
+							accountUserId
+							&& !await isUserActive(getDatabase(), accountUserId)
+						) {
+							throw new UserSuspendedError();
+						}
+
+						throw new ForbiddenError({ reason: LINK_SESSION_REFUSAL });
+					}
+
 					const linkedIdentity = await getAuthProvider(providerName)
 						.getIdentity(callbackPayload, {
 							purpose: 'link',

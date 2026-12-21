@@ -7,6 +7,9 @@ import {
 } from '../../permissions/utils/create-default-accountability.js';
 import { refuseStaleReauthentication } from './reauthentication.js';
 
+export const LINK_SESSION_REFUSAL
+	= 'Linking an identity requires a logged-in session';
+
 /** The browser's own session: its token, and the user it is of */
 export type BrowserSession = {
 	user: string;
@@ -23,10 +26,20 @@ export type BrowserSession = {
  * @throws ReauthenticationRequiredError when the session proved nothing lately
  */
 export async function readProvenLinkUser(req: Request): Promise<string> {
-	const browserSession = await readBrowserSession(
-		req,
-		'Linking an identity requires a logged-in session',
-	);
+	return (await readProvenLinkSession(req)).user;
+}
+
+/**
+ * The session a link starts from, once it proved its user within
+ * REAUTHENTICATION_TTL (157 A); its login is the one the callback asks (451 A).
+ *
+ * @throws ForbiddenError without a logged-in session
+ * @throws ReauthenticationRequiredError when the session proved nothing lately
+ */
+export async function readProvenLinkSession(
+	req: Request,
+): Promise<BrowserSession> {
+	const browserSession = await readBrowserSession(req, LINK_SESSION_REFUSAL);
 
 	await refuseStaleReauthentication(getDatabase(), {
 		...createDefaultAccountability(),
@@ -34,7 +47,7 @@ export async function readProvenLinkUser(req: Request): Promise<string> {
 		session: browserSession.token,
 	}, [browserSession.user]);
 
-	return browserSession.user;
+	return browserSession;
 }
 
 /**
