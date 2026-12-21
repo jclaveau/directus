@@ -330,6 +330,7 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 			}),
 			args: {
 				password: { type: GraphQLString },
+				otp: { type: GraphQLString },
 			},
 			resolve: async (_, args, { req, res }) => {
 				// 6 A: the login budget, as REST's POST /users/me/tfa/generate
@@ -349,6 +350,7 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 					gql.accountability.user,
 					gql.schema,
 					args['password'],
+					args['otp'] ?? undefined,
 				);
 
 				const { url, secret } = await service.generateTFA(gql.accountability.user);
@@ -375,11 +377,13 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 					schema: gql.schema,
 				});
 
+				// `otp` checks the new secret, an account with TFA is refused below
 				await proveAccountUser(
 					gql.accountability,
 					gql.accountability.user,
 					gql.schema,
 					args['password'],
+					undefined,
 				);
 
 				await service.enableTFA(gql.accountability.user, args['otp'], args['secret']);

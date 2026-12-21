@@ -88,6 +88,73 @@ test('a typed password proves the session (188 A)', async () => {
 	]);
 });
 
+test('an account with TFA is asked its OTP too (453 A)', async () => {
+	vi.mocked(api.post)
+		.mockRejectedValueOnce({
+			response: {
+				data: {
+					errors: [{
+						message: 'Invalid user OTP.',
+						extensions: { code: 'INVALID_OTP' },
+					}],
+				},
+			},
+		})
+		.mockResolvedValueOnce({});
+
+	const { wrapper, givenProof } = await mountDialog();
+
+	expect(wrapper.find('.otp-proof').exists()).toBe(false);
+
+	await wrapper.find('input[type="password"]').setValue('ada-password');
+	await wrapper.find('.submit-password button').trigger('click');
+	await flushPromises();
+
+	expect(wrapper.find('.proof-refusal').exists()).toBe(false);
+
+	expect(wrapper.find('.otp-proof input').attributes('placeholder'))
+		.toBe('One-Time Password');
+
+	await wrapper.find('.otp-proof input').setValue('123456');
+	await wrapper.find('.submit-password button').trigger('click');
+
+	await expect(givenProof).resolves.toBe(true);
+
+	expect(vi.mocked(api.post).mock.calls).toStrictEqual([
+		['/auth/reauthenticate', { password: 'ada-password' }],
+		['/auth/reauthenticate', { password: 'ada-password', otp: '123456' }],
+	]);
+});
+
+test('a wrong OTP is told once the OTP is asked (453 A)', async () => {
+	const otpRefusal = {
+		response: {
+			data: {
+				errors: [{
+					message: 'Invalid user OTP.',
+					extensions: { code: 'INVALID_OTP' },
+				}],
+			},
+		},
+	};
+
+	vi.mocked(api.post)
+		.mockRejectedValueOnce(otpRefusal)
+		.mockRejectedValueOnce(otpRefusal);
+
+	const { wrapper } = await mountDialog();
+
+	await wrapper.find('input[type="password"]').setValue('ada-password');
+	await wrapper.find('.submit-password button').trigger('click');
+	await flushPromises();
+	await wrapper.find('.otp-proof input').setValue('000000');
+	await wrapper.find('.submit-password button').trigger('click');
+	await flushPromises();
+
+	expect(wrapper.find('.proof-refusal').text())
+		.toBe('Wrong one-time password');
+});
+
 test('a wrong password is told and asked again (188 A)', async () => {
 	vi.mocked(api.post).mockRejectedValue({
 		response: {

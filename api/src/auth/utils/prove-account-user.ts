@@ -4,11 +4,12 @@ import { AuthenticationService } from '../../services/authentication.js';
 import { refuseStaleReauthentication } from './reauthentication.js';
 
 /**
- * 157 A, 313 A: a write of the account's TFA takes its password; without one,
- * the session must hold a fresh proof, which an account without a password can
- * give through its provider.
+ * 157 A, 313 A: a write of the account's TFA takes its password, and its OTP
+ * once it has TFA (453 A); without a password, the session must hold a fresh
+ * proof, which an account without a password can give through its provider.
  *
  * @throws InvalidCredentialsError on a wrong password
+ * @throws InvalidOtpError on a missing or wrong OTP of an account with TFA
  * @throws ReauthenticationRequiredError without a password nor a fresh proof
  */
 export async function proveAccountUser(
@@ -16,10 +17,11 @@ export async function proveAccountUser(
 	userId: string,
 	schema: SchemaOverview,
 	password: string | undefined,
+	otp: string | undefined,
 ): Promise<void> {
 	if (password) {
 		await new AuthenticationService({ accountability, schema })
-			.verifyPassword(userId, password);
+			.verifyPasswordAndOtp(userId, password, otp);
 
 		return;
 	}

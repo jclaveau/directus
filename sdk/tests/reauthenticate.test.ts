@@ -13,6 +13,14 @@ it('reauthenticate proves the session by the password (12 A)', () => {
 	});
 });
 
+it('reauthenticate sends the OTP beside the password (453 A)', () => {
+	expect(reauthenticate('first-password', '123456')()).toEqual({
+		method: 'POST',
+		path: '/auth/reauthenticate',
+		body: '{"password":"first-password","otp":"123456"}',
+	});
+});
+
 it('generateTwoFactorSecret leans on a fresh proof alone (12 A)', () => {
 	expect(generateTwoFactorSecret()()).toEqual({
 		method: 'POST',

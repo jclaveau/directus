@@ -2,7 +2,7 @@
 import api from '@/api';
 import { translateAPIError } from '@/lang';
 import { useServerStore } from '@/stores/server';
-import { describeApiError } from '@/utils/api-error';
+import { describeApiError, readApiError } from '@/utils/api-error';
 import { getRootPath } from '@/utils/get-root-path';
 import { describeProvider } from '@/utils/provider-labels';
 import {
@@ -23,6 +23,10 @@ const { t } = useI18n();
 const serverStore = useServerStore();
 
 const typedPassword = ref<string | null>(null);
+// 453 A: an account with TFA proves its user with its OTP too, asked once
+// the password alone was refused for it, as on the login form
+const otpAsked = ref(false);
+const typedOtp = ref<string | null>(null);
 const provingPassword = ref(false);
 const proofRefusal = ref<string | null>(null);
 const identityKinds = ref<string[]>([]);
@@ -50,6 +54,8 @@ watch(proofAsked, async (askedNow) => {
 	}
 
 	typedPassword.value = null;
+	otpAsked.value = false;
+	typedOtp.value = null;
 	proofRefusal.value = null;
 	passwordRequestSent.value = false;
 
@@ -105,11 +111,23 @@ async function provePassword() {
 	proofRefusal.value = null;
 
 	try {
-		await api.post('/auth/reauthenticate', { password: typedPassword.value });
+		const proofPayload = otpAsked.value
+			? { password: typedPassword.value, otp: typedOtp.value }
+			: { password: typedPassword.value };
+
+		await api.post('/auth/reauthenticate', proofPayload);
 		settleReauthentication(true);
 	}
 	catch (error) {
-		proofRefusal.value = describeApiError(error);
+		const otpFirstAsked = !otpAsked.value
+			&& readApiError(error)?.extensions?.code === 'INVALID_OTP';
+
+		if (otpFirstAsked) {
+			otpAsked.value = true;
+		}
+		else {
+			proofRefusal.value = describeApiError(error);
+		}
 	}
 	finally {
 		provingPassword.value = false;
@@ -191,6 +209,16 @@ function proveWithProvider(providerName: string) {
 						:placeholder="t('password')"
 						autofocus
 					/>
+
+					<v-input
+						v-if="otpAsked"
+						v-model="typedOtp"
+						class="otp-proof"
+						type="text"
+						autocomplete="one-time-code"
+						:placeholder="t('otp')"
+						autofocus
+					/>
 				</form>
 
 				<v-button
@@ -219,7 +247,7 @@ function proveWithProvider(providerName: string) {
 				<v-button
 					v-if="!passwordMissing"
 					class="submit-password"
-					:disabled="!typedPassword"
+					:disabled="!typedPassword || (otpAsked && !typedOtp)"
 					:loading="provingPassword"
 					@click="provePassword"
 				>
@@ -232,6 +260,7 @@ function proveWithProvider(providerName: string) {
 
 <style lang="scss" scoped>
 .password-proof,
+.otp-proof,
 .password-missing,
 .request-password,
 .password-request-sent,

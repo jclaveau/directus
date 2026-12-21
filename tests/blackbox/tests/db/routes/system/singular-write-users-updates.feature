@@ -1612,6 +1612,48 @@ Feature: Users are updated by query, by themselves and in their sessions
       |                            |         "password" is                    |
       |                            |         required.                        |
 
+  Scenario: an account with TFA proves its user with its password and its OTP (453 A)
+    Given the rows of directus_users:
+      | id    | password                                      | tfa_secret       |
+      | <own> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg | JBSWY3DPEHPK3PXP |
+    And the rows of directus_sessions:
+      | token     | user  | login_id | expires              |
+      | own-<run> | <own> | <login>  | 2100-01-01T00:00:00Z |
+    Then these requests get these responses:
+      | request                       | response                         |
+      | as: !jwt                      | code: 401                        |+
+      |   id: <own>                   | body:                            |
+      |   role: null                  |   errors:                        |
+      |   app_access: true            |     - message: Invalid user OTP. |
+      |   admin_access: false         |       extensions:                |
+      |   session: own-<run>          |         code: INVALID_OTP        |
+      | method: POST                  |                                  |
+      | path: /auth/reauthenticate    |                                  |
+      | payload:                      |                                  |
+      |   password: first-password    |                                  |
+      | as: !jwt                      | code: 401                        |+
+      |   id: <own>                   | body:                            |
+      |   role: null                  |   errors:                        |
+      |   app_access: true            |     - message: Invalid user OTP. |
+      |   admin_access: false         |       extensions:                |
+      |   session: own-<run>          |         code: INVALID_OTP        |
+      | method: POST                  |                                  |
+      | path: /auth/reauthenticate    |                                  |
+      | payload:                      |                                  |
+      |   password: first-password    |                                  |
+      |   otp: 'abcdef'               |                                  |
+      | as: !jwt                      | code: 204                        |+
+      |   id: <own>                   |                                  |
+      |   role: null                  |                                  |
+      |   app_access: true            |                                  |
+      |   admin_access: false         |                                  |
+      |   session: own-<run>          |                                  |
+      | method: POST                  |                                  |
+      | path: /auth/reauthenticate    |                                  |
+      | payload:                      |                                  |
+      |   password: first-password    |                                  |
+      |   otp: !totp JBSWY3DPEHPK3PXP |                                  |
+
   Scenario: a login in cookie mode proves its user for the session of its cookie (156 A)
     # Its access token names no session, the refresh cookie beside it does
     Given the rows of directus_users:

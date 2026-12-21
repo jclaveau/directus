@@ -263,8 +263,9 @@ router.post(
 
 /**
  * 156 A: the session proves its user again by the account's password, an
- * LDAP identity's included; an SSO identity proves it at
- * `/auth/reauthenticate/<provider>`. Under the login budget, as a login.
+ * LDAP identity's included, and its OTP when it has TFA (453 A); an SSO
+ * identity proves it at `/auth/reauthenticate/<provider>`. Under the login
+ * budget, as a login.
  */
 router.post(
 	'/reauthenticate',
@@ -280,10 +281,14 @@ router.post(
 			throw new InvalidPayloadError({ reason: '"password" is required' });
 		}
 
+		const otp = typeof req.body.otp === 'string'
+			? req.body.otp
+			: undefined;
+
 		await new AuthenticationService({
 			accountability: req.accountability,
 			schema: req.schema,
-		}).verifyPassword(accountUser, req.body.password);
+		}).verifyPasswordAndOtp(accountUser, req.body.password, otp);
 
 		await recordReauthentication(
 			getDatabase(),

@@ -7,7 +7,7 @@ import { Router } from 'express';
 import { afterEach, expect, test, vi } from 'vitest';
 
 const logout = vi.fn();
-const verifyPassword = vi.fn();
+const verifyPasswordAndOtp = vi.fn();
 
 vi.mock('../auth/protocol-registry.js', () => {
 	return { findAuthProtocol: vi.fn(), registerAuthProtocol: vi.fn() };
@@ -33,7 +33,7 @@ vi.mock('../services/settings.js', () => {
 vi.mock('../services/authentication.js', () => {
 	return {
 		AuthenticationService: vi.fn(function () {
-			return { logout, verifyPassword };
+			return { logout, verifyPasswordAndOtp };
 		}),
 	};
 });
@@ -124,15 +124,41 @@ test(oneLine`
 	);
 
 	expect(next).toHaveBeenCalledWith();
-	expect(verifyPassword.mock.calls).toStrictEqual([['user-1', '0ld-pass']]);
+
+	expect(verifyPasswordAndOtp.mock.calls).toStrictEqual([
+		['user-1', '0ld-pass', undefined],
+	]);
 
 	expect(vi.mocked(recordReauthentication).mock.calls).toStrictEqual([
 		['database', 'session-1', 'user-1'],
 	]);
 });
 
+test('reauthenticate passes the OTP on (453 A)', async () => {
+	const next = vi.fn();
+
+	// as any: request and response stubs carry only what the handler reads
+	await router.stack.find(
+		(l: any) => l.route?.path === '/reauthenticate' && l.route.methods['post'],
+	)!.route!.stack.at(-2)!.handle(
+		{
+			accountability: { user: 'user-1', session: 'session-1' },
+			body: { password: '0ld-pass', otp: '123456' },
+			schema: {},
+		} as any,
+		{} as any,
+		next,
+	);
+
+	expect(next).toHaveBeenCalledWith();
+
+	expect(verifyPasswordAndOtp.mock.calls).toStrictEqual([
+		['user-1', '0ld-pass', '123456'],
+	]);
+});
+
 test('reauthenticate writes no proof on a wrong password', async () => {
-	verifyPassword.mockRejectedValueOnce(new InvalidCredentialsError());
+	verifyPasswordAndOtp.mockRejectedValueOnce(new InvalidCredentialsError());
 	const next = vi.fn();
 
 	// as any: request and response stubs carry only what the handler reads
@@ -172,7 +198,7 @@ test('reauthenticate refuses a request with no password', async () => {
 		reason: '"password" is required',
 	}));
 
-	expect(verifyPassword).not.toHaveBeenCalled();
+	expect(verifyPasswordAndOtp).not.toHaveBeenCalled();
 });
 
 test('reauthenticate refuses a request with no user', async () => {
@@ -192,7 +218,7 @@ test('reauthenticate refuses a request with no user', async () => {
 	);
 
 	expect(next).toHaveBeenCalledWith(new InvalidCredentialsError());
-	expect(verifyPassword).not.toHaveBeenCalled();
+	expect(verifyPasswordAndOtp).not.toHaveBeenCalled();
 });
 
 test(oneLine`

@@ -101,7 +101,7 @@ vi.mock('../auth/utils/address-proof-cookie.js', () => {
 vi.mock('../services/meta.js', () => ({ MetaService: vi.fn() }));
 const generateTFA = vi.fn();
 const enableTFA = vi.fn();
-const verifyPassword = vi.fn();
+const verifyPasswordAndOtp = vi.fn();
 
 vi.mock('../services/tfa.js', () => {
 	return {
@@ -406,7 +406,7 @@ describe('users controller POST /me/tfa/generate (157 A)', () => {
 		vi.clearAllMocks();
 
 		vi.mocked(AuthenticationService).mockImplementation(function () {
-			return { verifyPassword } as any;
+			return { verifyPasswordAndOtp } as any;
 		});
 
 		generateTFA.mockResolvedValue({ url: 'otpauth://x', secret: 'S3CR3T' });
@@ -433,7 +433,7 @@ describe('users controller POST /me/tfa/generate (157 A)', () => {
 			['database', { user: 'u-1', session: 'session-1' }, ['u-1']],
 		]);
 
-		expect(verifyPassword).not.toHaveBeenCalled();
+		expect(verifyPasswordAndOtp).not.toHaveBeenCalled();
 
 		expect(response.locals).toStrictEqual({
 			payload: { data: { secret: 'S3CR3T', otpauth_url: 'otpauth://x' } },
@@ -479,9 +479,33 @@ describe('users controller POST /me/tfa/generate (157 A)', () => {
 			next,
 		);
 
-		expect(verifyPassword.mock.calls).toStrictEqual([['u-1', '0ld-pass']]);
+		expect(verifyPasswordAndOtp.mock.calls).toStrictEqual([
+			['u-1', '0ld-pass', undefined],
+		]);
+
 		expect(refuseStaleReauthentication).not.toHaveBeenCalled();
 		expect(next).toHaveBeenCalledWith();
+	});
+
+	test('passes the OTP on beside the password (453 A)', async () => {
+		const next = vi.fn();
+
+		// as any: request and response stubs carry only what the handler reads
+		await router.stack.find((l: any) => {
+			return l.route?.path === '/me/tfa/generate/' && l.route.methods.post;
+		})!.route!.stack[1]!.handle(
+			{
+				accountability: { user: 'u-1', session: 'session-1' },
+				body: { password: '0ld-pass', otp: '654321' },
+				schema: {},
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(verifyPasswordAndOtp.mock.calls).toStrictEqual([
+			['u-1', '0ld-pass', '654321'],
+		]);
 	});
 });
 
@@ -1024,7 +1048,7 @@ describe('users controller POST /me/tfa/enable (313 A)', () => {
 		vi.clearAllMocks();
 
 		vi.mocked(AuthenticationService).mockImplementation(function () {
-			return { verifyPassword } as any;
+			return { verifyPasswordAndOtp } as any;
 		});
 	});
 
@@ -1065,7 +1089,7 @@ describe('users controller POST /me/tfa/enable (313 A)', () => {
 	});
 
 	test('enables nothing on a wrong password', async () => {
-		verifyPassword.mockRejectedValueOnce(new InvalidCredentialsError());
+		verifyPasswordAndOtp.mockRejectedValueOnce(new InvalidCredentialsError());
 
 		const next = vi.fn();
 
@@ -1083,7 +1107,11 @@ describe('users controller POST /me/tfa/enable (313 A)', () => {
 		);
 
 		expect(next.mock.calls).toStrictEqual([[new InvalidCredentialsError()]]);
-		expect(verifyPassword.mock.calls).toStrictEqual([['u-1', 'guess']]);
+
+		expect(verifyPasswordAndOtp.mock.calls).toStrictEqual([
+			['u-1', 'guess', undefined],
+		]);
+
 		expect(enableTFA).not.toHaveBeenCalled();
 	});
 
@@ -1103,7 +1131,10 @@ describe('users controller POST /me/tfa/enable (313 A)', () => {
 			next,
 		);
 
-		expect(verifyPassword.mock.calls).toStrictEqual([['u-1', '0ld-pass']]);
+		expect(verifyPasswordAndOtp.mock.calls).toStrictEqual([
+			['u-1', '0ld-pass', undefined],
+		]);
+
 		expect(refuseStaleReauthentication).not.toHaveBeenCalled();
 
 		expect(enableTFA.mock.calls).toStrictEqual([

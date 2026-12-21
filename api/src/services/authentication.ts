@@ -52,7 +52,7 @@ import { stall } from '../utils/stall.js';
 import { ActivityService } from './activity.js';
 import { ItemsService } from './items.js';
 import { SettingsService } from './settings.js';
-import { TFAService } from './tfa.js';
+import { TFAService, holdsSecondFactor } from './tfa.js';
 
 const env = useEnv();
 
@@ -713,6 +713,31 @@ export class AuthenticationService {
 		}
 
 		throw new InvalidCredentialsError();
+	}
+
+	/**
+	 * 453 A: the user's proof follows the login's rule, an account with a TFA
+	 * secret giving its OTP beside its password.
+	 *
+	 * @throws InvalidCredentialsError on a wrong password
+	 * @throws InvalidOtpError on a missing or wrong OTP
+	 */
+	async verifyPasswordAndOtp(
+		userID: string,
+		password: string,
+		otp: string | undefined,
+	): Promise<void> {
+		await this.verifyPassword(userID, password);
+
+		if (!await holdsSecondFactor(this.knex, userID)) {
+			return;
+		}
+
+		const tfaService = new TFAService({ knex: this.knex, schema: this.schema });
+
+		if (!otp || !await tfaService.verifyOTP(userID, otp)) {
+			throw new InvalidOtpError();
+		}
 	}
 }
 

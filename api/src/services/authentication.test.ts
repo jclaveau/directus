@@ -5,6 +5,7 @@ import {
 	ErrorCode,
 	HitRateLimitError,
 	InvalidCredentialsError,
+	InvalidOtpError,
 	createError,
 } from '@directus/errors';
 import { MockClient, createTracker, type Tracker } from 'knex-mock-client';
@@ -33,6 +34,8 @@ const state = vi.hoisted(() => {
 		passwordMatches: false,
 		spendAttempt: vi.fn(async (..._spendArgs: unknown[]): Promise<void> => {}),
 		resetAttempts: vi.fn(async (..._resetArgs: unknown[]): Promise<void> => {}),
+		holdsSecondFactor: vi.fn(async (): Promise<boolean> => false),
+		verifyOTP: vi.fn(async (): Promise<boolean> => false),
 	};
 });
 
@@ -108,6 +111,16 @@ vi.mock('../auth/utils/account-attempts-limiter.js', () => {
 	return {
 		spendAccountAttempt: state.spendAttempt,
 		resetAccountAttempts: state.resetAttempts,
+	};
+});
+
+vi.mock('./tfa.js', async (importOriginal) => {
+	return {
+		...(await importOriginal<object>()),
+		holdsSecondFactor: state.holdsSecondFactor,
+		TFAService: vi.fn(function () {
+			return { verifyOTP: state.verifyOTP };
+		}),
 	};
 });
 
@@ -1103,5 +1116,79 @@ describe('a password check of an account', () => {
 
 		await expect(service.verifyPassword('u-1', 'secret'))
 			.rejects.toStrictEqual(new InvalidCredentialsError());
+	});
+});
+
+describe('a password and OTP check of an account (453 A)', () => {
+	const db = knex.default({ client: MockClient });
+	let tracker: Tracker;
+
+	beforeEach(() => {
+		tracker = createTracker(db);
+		state.passwordMatches = true;
+		state.holdsSecondFactor.mockReset();
+		state.verifyOTP.mockReset();
+
+		tracker.on.select('directus_users').response({
+			id: 'u-1',
+			password: 'hashed-password',
+		});
+	});
+
+	afterEach(() => {
+		tracker.reset();
+	});
+
+	it('passes the password of an account without TFA', async () => {
+		state.holdsSecondFactor.mockResolvedValueOnce(false);
+
+		await expect(new AuthenticationService({ knex: db, schema })
+			.verifyPasswordAndOtp('u-1', 'secret', undefined))
+			.resolves.toBeUndefined();
+
+		expect(state.holdsSecondFactor.mock.calls).toStrictEqual([[db, 'u-1']]);
+		expect(state.verifyOTP).not.toHaveBeenCalled();
+	});
+
+	it('refuses the password alone of an account with TFA', async () => {
+		state.holdsSecondFactor.mockResolvedValueOnce(true);
+
+		await expect(new AuthenticationService({ knex: db, schema })
+			.verifyPasswordAndOtp('u-1', 'secret', undefined))
+			.rejects.toStrictEqual(new InvalidOtpError());
+
+		expect(state.verifyOTP).not.toHaveBeenCalled();
+	});
+
+	it('refuses a wrong OTP of an account with TFA', async () => {
+		state.holdsSecondFactor.mockResolvedValueOnce(true);
+		state.verifyOTP.mockResolvedValueOnce(false);
+
+		await expect(new AuthenticationService({ knex: db, schema })
+			.verifyPasswordAndOtp('u-1', 'secret', '000000'))
+			.rejects.toStrictEqual(new InvalidOtpError());
+
+		expect(state.verifyOTP.mock.calls).toStrictEqual([['u-1', '000000']]);
+	});
+
+	it('passes the right OTP of an account with TFA', async () => {
+		state.holdsSecondFactor.mockResolvedValueOnce(true);
+		state.verifyOTP.mockResolvedValueOnce(true);
+
+		await expect(new AuthenticationService({ knex: db, schema })
+			.verifyPasswordAndOtp('u-1', 'secret', '123456'))
+			.resolves.toBeUndefined();
+
+		expect(state.verifyOTP.mock.calls).toStrictEqual([['u-1', '123456']]);
+	});
+
+	it('checks no OTP after a wrong password', async () => {
+		state.passwordMatches = false;
+
+		await expect(new AuthenticationService({ knex: db, schema })
+			.verifyPasswordAndOtp('u-1', 'wrong', '123456'))
+			.rejects.toStrictEqual(new InvalidCredentialsError());
+
+		expect(state.holdsSecondFactor).not.toHaveBeenCalled();
 	});
 });

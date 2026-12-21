@@ -632,6 +632,7 @@ router.post(
 			req.accountability.user,
 			req.schema,
 			req.body.password,
+			req.body.otp,
 		);
 
 		const { url, secret } = await service.generateTFA(req.accountability.user);
@@ -664,12 +665,14 @@ router.post(
 			schema: req.schema,
 		});
 
-		// 313 A: a stolen session would lock the owner out with a TFA of its own
+		// 313 A: a stolen session would lock the owner out with a TFA of its own;
+		// `otp` checks the new secret, an account with TFA is refused below
 		await proveAccountUser(
 			req.accountability,
 			req.accountability.user,
 			req.schema,
 			req.body.password,
+			undefined,
 		);
 
 		await service.enableTFA(req.accountability.user, req.body.otp, req.body.secret);
