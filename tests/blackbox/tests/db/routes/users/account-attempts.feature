@@ -141,6 +141,38 @@ Feature: An account gets a count of attempts outside its login
       |   password: first-password |         code: REQUESTS_EXCEEDED  |
       |   otp: '000003'            |         limit: 2                 |
 
+  Scenario: 461 A — a TFA enable with the right password gives no attempt back
+    Given these requests are sent:
+      | request                  | response  |
+      | method: PATCH            | code: 200 |+
+      | path: /settings          |           |
+      | payload:                 |           |
+      |   auth_login_attempts: 2 |           |
+    And the rows of directus_users:
+      | id    | token     | password              | tfa_secret       |
+      | <ivo> | ivo-<run> | <first-password-hash> | JBSWY3DPEHPK3PXP |
+    Then these requests get these responses:
+      | request                    | response                         |
+      | as: ivo-<run>              | code: 401                        |+
+      | method: POST               | body:                            |
+      | path: /auth/reauthenticate |   errors:                        |
+      | payload:                   |     - message: Invalid user OTP. |
+      |   password: first-password |       extensions:                |
+      |   otp: '000001'            |         code: INVALID_OTP        |
+      | as: ivo-<run>              | code: 400                        |+
+      | method: POST               | body:                            |
+      | path: /users/me/tfa/enable |   errors:                        |
+      | payload:                   |     - message: >-                |
+      |   password: first-password |         Invalid payload. TFA     |
+      |   secret: KRSXG5CTMVRXEZLU |         Secret is already set    |
+      |   otp: '000002'            |         for this user.           |
+      | as: ivo-<run>              | code: 429                        |+
+      | method: POST               | body:                            |
+      | path: /auth/reauthenticate |   errors:                        |
+      | payload:                   |     - extensions:                |
+      |   password: first-password |         code: REQUESTS_EXCEEDED  |
+      |   otp: '000003'            |         limit: 2                 |
+
   Scenario: 312 A — a held address spends the mails of an account too
     Given these requests are sent:
       | request                  | response  |

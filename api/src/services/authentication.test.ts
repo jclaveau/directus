@@ -891,6 +891,21 @@ describe('a password check of an account', () => {
 		]);
 	});
 
+	it('gives no attempt back to an account with TFA (461 A)', async () => {
+		state.passwordMatches = true;
+		state.holdsSecondFactor.mockResolvedValueOnce(true);
+
+		tracker.on.select('directus_users').response({
+			id: 'u-1',
+			password: 'hashed-password',
+		});
+
+		await new AuthenticationService({ knex: db, schema })
+			.verifyPassword('u-1', 'secret');
+
+		expect(state.resetAttempts.mock.calls).toStrictEqual([]);
+	});
+
 	it('keeps the attempt a wrong password spent (323 A)', async () => {
 		tracker.on.select('directus_users').response({
 			id: 'u-1',

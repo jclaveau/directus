@@ -639,14 +639,18 @@ export class AuthenticationService {
 	 * A password set on the account is checked against it; an account without
 	 * one is checked by each of its SSO identities' providers, LDAP binding.
 	 *
-	 * 323 A: each check spends an attempt, a right password gives them back.
+	 * 323 A: each check spends an attempt, a right password gives them back;
+	 * 461 A: to an account with TFA, only its OTP does.
 	 *
 	 * @throws InvalidCredentialsError on a wrong password
 	 * @throws HitRateLimitError past `auth_login_attempts`
 	 */
 	async verifyPassword(userID: string, password: string): Promise<void> {
 		await this.checkAccountPassword(userID, password);
-		await resetAccountAttempts('password-check', userID);
+
+		if (!await holdsSecondFactor(this.knex, userID)) {
+			await resetAccountAttempts('password-check', userID);
+		}
 	}
 
 	/**
