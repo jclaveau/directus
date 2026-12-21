@@ -141,6 +141,111 @@ test('renders a custom template over the French system one', async () => {
 	);
 });
 
+test('renders a custom fr/ template over the custom one in French', async () => {
+	mkdirSync(path.join(customTemplatesPath.current, 'fr'));
+
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'fr', 'password-reset.liquid'),
+		'<p>Réinitialisation de {{ projectName }}</p>',
+	);
+
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'password-reset.liquid'),
+		'<p>Custom reset of {{ projectName }}</p>',
+	);
+
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		subject: 'Demande de réinitialisation du mot de passe',
+		template: {
+			name: 'password-reset',
+			language: 'fr',
+			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith(
+		expect.objectContaining({
+			html: '<p>Réinitialisation de Rounds</p>',
+		}),
+	);
+});
+
+test('renders the custom template over the custom fr/ one in English', async () => {
+	mkdirSync(path.join(customTemplatesPath.current, 'fr'));
+
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'fr', 'password-reset.liquid'),
+		'<p>Réinitialisation de {{ projectName }}</p>',
+	);
+
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'password-reset.liquid'),
+		'<p>Custom reset of {{ projectName }}</p>',
+	);
+
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		subject: 'Password Reset Request',
+		template: {
+			name: 'password-reset',
+			language: 'en',
+			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith(
+		expect.objectContaining({ html: '<p>Custom reset of Rounds</p>' }),
+	);
+});
+
+test('lays out a French mail in the custom fr/ base', async () => {
+	mkdirSync(path.join(customTemplatesPath.current, 'fr'));
+
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'fr', 'base.liquid'),
+		'<main lang="fr">{% block content %}{% endblock %}</main>',
+	);
+
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'base.liquid'),
+		'<main>{% block content %}{% endblock %}</main>',
+	);
+
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'fr', 'password-reset.liquid'),
+		'{% layout "base" %}{% block content %}<p>Bonjour</p>{% endblock %}',
+	);
+
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		subject: 'Demande de réinitialisation du mot de passe',
+		template: {
+			name: 'password-reset',
+			language: 'fr',
+			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith(
+		expect.objectContaining({
+			html: '<main lang="fr"><p>Bonjour</p></main>',
+		}),
+	);
+});
+
 test('lays out a French system template in a custom base', async () => {
 	writeFileSync(
 		path.join(customTemplatesPath.current, 'base.liquid'),

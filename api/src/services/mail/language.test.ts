@@ -15,7 +15,7 @@ const { loggerWarn } = vi.hoisted(() => {
 
 vi.mock('@directus/env', () => {
 	return {
-		useEnv: vi.fn().mockReturnValue({ EMAIL_TEMPLATES_PATH: './templates' }),
+		useEnv: vi.fn().mockReturnValue({ EMAIL_TEMPLATES_PATH: '/srv/templates' }),
 	};
 });
 
@@ -176,7 +176,7 @@ test('readMailLanguage writes in en for a user it does not find', async () => {
 test.each([
 	{
 		language: 'fr' as const,
-		hasCustomTemplate: false,
+		customTemplatePaths: [] as string[],
 		translatedMail: {
 			subject: 'Votre compte',
 			template: {
@@ -189,7 +189,7 @@ test.each([
 	{
 		// 3 A: a custom template has no French text
 		language: 'fr' as const,
-		hasCustomTemplate: true,
+		customTemplatePaths: ['/srv/templates/account-mail.liquid'],
 		translatedMail: {
 			subject: 'Your account',
 			template: {
@@ -200,8 +200,24 @@ test.each([
 		},
 	},
 	{
+		// 53 A: a custom fr/ template is the French text
+		language: 'fr' as const,
+		customTemplatePaths: [
+			'/srv/templates/fr/account-mail.liquid',
+			'/srv/templates/account-mail.liquid',
+		],
+		translatedMail: {
+			subject: 'Votre compte',
+			template: {
+				name: 'account-mail',
+				language: 'fr',
+				data: { url: 'https://front.example.com' },
+			},
+		},
+	},
+	{
 		language: 'en' as const,
-		hasCustomTemplate: false,
+		customTemplatePaths: ['/srv/templates/fr/account-mail.liquid'],
 		translatedMail: {
 			subject: 'Your account',
 			template: {
@@ -212,9 +228,11 @@ test.each([
 		},
 	},
 ])(
-	'translateTemplateMail: $language, custom template $hasCustomTemplate',
-	async ({ language, hasCustomTemplate, translatedMail }) => {
-		vi.spyOn(fse, 'pathExists').mockResolvedValueOnce(hasCustomTemplate as any);
+	'translateTemplateMail: $language, custom templates $customTemplatePaths',
+	async ({ language, customTemplatePaths, translatedMail }) => {
+		vi.spyOn(fse, 'pathExists').mockImplementation((
+			async (filePath: string) => customTemplatePaths.includes(filePath)
+		) as any);
 
 		expect(await translateTemplateMail({
 			templateName: 'account-mail',
@@ -226,7 +244,9 @@ test.each([
 );
 
 test('translateTemplateMail gives data the language of the template', async () => {
-	vi.spyOn(fse, 'pathExists').mockResolvedValueOnce(true as any);
+	vi.spyOn(fse, 'pathExists').mockImplementation((
+		async (filePath: string) => filePath === '/srv/templates/account-mail.liquid'
+	) as any);
 
 	expect(await translateTemplateMail({
 		templateName: 'account-mail',

@@ -106,8 +106,9 @@ async function readSavedLanguage(
 }
 
 /**
- * 3 A: a custom EMAIL_TEMPLATES_PATH template has no French copy, so its whole
- * mail goes in en, subject included.
+ * 53 A: a custom EMAIL_TEMPLATES_PATH/fr/ template is the French text. 3 A: a
+ * custom EMAIL_TEMPLATES_PATH template with no fr/ copy has no French text, so
+ * its whole mail goes in en, subject included.
  */
 async function readTemplateLanguage(
 	templateName: string,
@@ -117,12 +118,16 @@ async function readTemplateLanguage(
 		return 'en';
 	}
 
-	const customTemplatePath = path.resolve(
-		env['EMAIL_TEMPLATES_PATH'] as string,
-		`${templateName}.liquid`,
-	);
+	const customTemplatesPath = env['EMAIL_TEMPLATES_PATH'] as string;
+	const templateFile = `${templateName}.liquid`;
 
-	return await fse.pathExists(customTemplatePath)
+	if (await fse.pathExists(
+		path.resolve(customTemplatesPath, mailLanguage, templateFile),
+	)) {
+		return mailLanguage;
+	}
+
+	return await fse.pathExists(path.resolve(customTemplatesPath, templateFile))
 		? 'en'
 		: mailLanguage;
 }
