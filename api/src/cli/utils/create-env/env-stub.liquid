@@ -633,7 +633,7 @@ EMAIL_SENDMAIL_PATH="/usr/sbin/sendmail"
 # fr/<name>.liquid first; {% raw %}{% capture subject %}{% endraw %} or
 # {% raw %}{% assign subject %}{% endraw %} in it sets the mail subject, which
 # must be text; it replaces the coded subject, not one the caller gives.
-# base.liquid sent as the mail itself sets no subject
+# base.liquid never sets a subject, sent as the mail or laying another out
 # ["./templates"]
 # EMAIL_TEMPLATES_PATH="./templates"
 

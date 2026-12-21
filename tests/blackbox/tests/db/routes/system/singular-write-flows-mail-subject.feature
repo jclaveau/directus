@@ -1,7 +1,8 @@
 Feature: A flow's mail takes the subject its operation gives, else its template's
 
-  - EMAIL_TEMPLATES_PATH holds one template, `user-invitation`, whose
-    `{% capture subject %}` sets "Welcome" (434 B).
+  - EMAIL_TEMPLATES_PATH holds `user-invitation`, whose
+    `{% capture subject %}` sets "Welcome" (434 B), and which lays out a
+    `base` capturing "News" that never sets the subject (443 A).
   - A request authenticates as the admin. `<run>` stands for a value unique to
     the scenario, and any other `<name>` for a uuid of its own. A response cell
     states the keys it checks.
@@ -9,7 +10,7 @@ Feature: A flow's mail takes the subject its operation gives, else its template'
     again until its response matches, for up to ten seconds.
   - The flow's mail operation is created before the flow is activated on it.
 
-  Scenario: a mail operation without a subject sends the template's
+  Scenario: a mail operation without a subject sends the template's, not its base's
     Given these requests are sent:
       | request                       | response  |
       | method: POST                  | code: 200 |+

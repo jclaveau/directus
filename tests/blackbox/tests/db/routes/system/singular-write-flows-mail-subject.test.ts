@@ -8,7 +8,14 @@ const templatesDirectory = await mkdtemp(join(tmpdir(), 'flow-mail-subject-'));
 
 await writeFile(
 	join(templatesDirectory, 'user-invitation.liquid'),
-	'{% capture subject %}Welcome{% endcapture %}<p>Welcome aboard</p>\n',
+	'{% layout "base" %}{% capture subject %}Welcome{% endcapture %}'
+	+ '{% block content %}<p>Welcome aboard</p>{% endblock %}\n',
+);
+
+await writeFile(
+	join(templatesDirectory, 'base.liquid'),
+	'{% capture subject %}News{% endcapture %}'
+	+ '<main>{% block content %}{% endblock %}</main>\n',
 );
 
 defineSingularWriteFeature(

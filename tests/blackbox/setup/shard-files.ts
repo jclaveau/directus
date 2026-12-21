@@ -30,7 +30,8 @@ const DURATION_HINTS_MS: Record<string, number> = {
 	// One spawned instance each.
 	'/tests/db/routes/auth/mail-domain.test.ts': 10_000,
 	'/tests/db/routes/system/singular-write-users-mail-pages.test.ts': 10_000,
-	'/tests/db/routes/system/singular-write-flows-mail-subject.test.ts': 10_000,
+	// One spawned instance; each trigger waits out the flows reload.
+	'/tests/db/routes/system/singular-write-flows-mail-subject.test.ts': 85_000,
 	'/tests/db/routes/system/singular-write-users-password-reset-subject.test.ts':
 		10_000,
 	'/tests/db/routes/items/cache-takeover-scope.test.ts': 4_000,

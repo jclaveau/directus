@@ -4,7 +4,7 @@ import type { AbstractServiceOptions, Accountability, SchemaOverview } from '@di
 import { isObject } from '@directus/utils';
 import fse from 'fs-extra';
 import type { Knex } from 'knex';
-import { Context, Liquid } from 'liquidjs';
+import { AssignTag, CaptureTag, Context, Liquid } from 'liquidjs';
 import type { SendMailOptions, Transporter } from 'nodemailer';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,6 +48,62 @@ const frenchLiquidEngine = new Liquid({
 	],
 	extname: '.liquid',
 });
+
+// 443 A: a custom base laid out under a template never sets its subject;
+// its tags put back the subject they found, the child's own capture stays
+const customBasePaths = [
+	path.resolve(env['EMAIL_TEMPLATES_PATH'], 'base.liquid'),
+	path.resolve(env['EMAIL_TEMPLATES_PATH'], 'fr', 'base.liquid'),
+];
+
+function* keepSubjectOutOfCustomBase<Rendered>(
+	templateFile: string | undefined,
+	renderContext: Context,
+	tagRender: Generator<unknown, Rendered, unknown>,
+) {
+	if (templateFile === undefined || !customBasePaths.includes(templateFile)) {
+		return yield* tagRender;
+	}
+
+	const bottomScope = renderContext.bottom() as Record<string, unknown>;
+	const hadSubject = Object.hasOwn(bottomScope, 'subject');
+	const subjectBefore = bottomScope['subject'];
+	const rendered = yield* tagRender;
+
+	if (hadSubject) {
+		bottomScope['subject'] = subjectBefore;
+	}
+	else {
+		delete bottomScope['subject'];
+	}
+
+	return rendered;
+}
+
+class BaseSubjectKeepingAssignTag extends AssignTag {
+	override *render(renderContext: Context) {
+		return yield* keepSubjectOutOfCustomBase(
+			this.token.file,
+			renderContext,
+			super.render(renderContext),
+		);
+	}
+}
+
+class BaseSubjectKeepingCaptureTag extends CaptureTag {
+	override *render(renderContext: Context) {
+		return yield* keepSubjectOutOfCustomBase(
+			this.token.file,
+			renderContext,
+			super.render(renderContext),
+		);
+	}
+}
+
+for (const templateEngine of [liquidEngine, frenchLiquidEngine]) {
+	templateEngine.registerTag('assign', BaseSubjectKeepingAssignTag);
+	templateEngine.registerTag('capture', BaseSubjectKeepingCaptureTag);
+}
 
 export type EmailOptions = SendMailOptions & {
 	template?: {
