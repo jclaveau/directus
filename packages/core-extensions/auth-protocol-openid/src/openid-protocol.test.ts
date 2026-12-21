@@ -1258,7 +1258,7 @@ describe('OpenIDAuthProtocol refresh', () => {
 		).refresh({ identity: { id: 'identity-1', auth_data: 'not-json' } });
 
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
-			'[openid:oidc] Session data isn\'t valid JSON: not-json',
+			'[openid:oidc] Session data of identity "identity-1" isn\'t valid JSON',
 		);
 
 		expect(fakeClient.refresh).not.toHaveBeenCalled();

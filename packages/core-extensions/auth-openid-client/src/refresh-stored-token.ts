@@ -30,7 +30,12 @@ function readRefreshToken(
 		})?.refreshToken;
 	}
 	catch {
-		logger.warn(`${logPrefix} Session data isn't valid JSON: ${authData}`);
+		// 457: the data may hold the provider's refresh token, kept out of the logs
+		logger.warn(
+			`${logPrefix} Session data of identity`
+				+ ` ${JSON.stringify(user.identity?.id)} isn't valid JSON`,
+		);
+
 		return undefined;
 	}
 }

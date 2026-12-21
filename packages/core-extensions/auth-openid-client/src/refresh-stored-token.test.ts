@@ -83,7 +83,7 @@ describe('refreshStoredToken', () => {
 		expect(clientRefresh).not.toHaveBeenCalled();
 
 		expect(fakeLogger.warn).toHaveBeenCalledExactlyOnceWith(
-			'[openid:oidc] Session data isn\'t valid JSON: not-json',
+			'[openid:oidc] Session data of identity "identity-1" isn\'t valid JSON',
 		);
 	});
 

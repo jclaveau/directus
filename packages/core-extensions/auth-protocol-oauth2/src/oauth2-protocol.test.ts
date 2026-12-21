@@ -843,7 +843,7 @@ describe('OAuth2AuthProtocol login and refresh', () => {
 		} as any);
 
 		expect(fakeLogger.warn).toHaveBeenCalledExactlyOnceWith(
-			'[oauth2:github] Session data isn\'t valid JSON: not-json',
+			'[oauth2:github] Session data of identity "identity-1" isn\'t valid JSON',
 		);
 
 		expect(mockedDeps.clientRefresh).not.toHaveBeenCalled();
