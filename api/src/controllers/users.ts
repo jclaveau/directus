@@ -489,7 +489,7 @@ router.post(
 	respond,
 );
 
-const verifyProvenSchema = Joi.object<{
+const verifyProvenAddressSchema = Joi.object<{
 	proof: string;
 	password?: string;
 	otp?: string;
@@ -511,7 +511,7 @@ router.post(
 			proof,
 			password,
 			otp,
-		} = validateBody(verifyProvenSchema, req.body);
+		} = validateBody(verifyProvenAddressSchema, req.body);
 
 		refuseAddressProofOfOtherBrowser(req, proof);
 
@@ -781,7 +781,10 @@ router.post(
 	respond,
 );
 
-const registerProvenSchema = Joi.object<{ proof: string; password?: string }>({
+const registerProvenAddressSchema = Joi.object<{
+	proof: string;
+	password?: string;
+}>({
 	proof: Joi.string().required(),
 	password: Joi.string(),
 });
@@ -794,7 +797,10 @@ router.post(
 	'/register/proven-address',
 	checkRateLimit,
 	asyncHandler(async (req, res, next) => {
-		const { proof, password } = validateBody(registerProvenSchema, req.body);
+		const {
+			proof,
+			password,
+		} = validateBody(registerProvenAddressSchema, req.body);
 
 		refuseAddressProofOfOtherBrowser(req, proof);
 
