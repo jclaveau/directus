@@ -69,6 +69,17 @@ const customBasePaths = [
 // tag rendered, put back over the one that tag restores
 const childBlockSubjects = new WeakMap<Context, { subject: unknown }>();
 
+// 445 A: the `subject` writes of a render, a write of the value already set
+// included, the ones a `block.super` renders left out
+const subjectWriteCounts = new WeakMap<Context, number>();
+
+function countSubjectWrite(renderContext: Context): void {
+	subjectWriteCounts.set(
+		renderContext,
+		(subjectWriteCounts.get(renderContext) ?? 0) + 1,
+	);
+}
+
 function* keepSubjectOutOfCustomBase<Rendered>(
 	templateFile: string | undefined,
 	renderContext: Context,
@@ -103,12 +114,11 @@ function* recordChildBlockSubject(
 	blockRender: Generator<unknown, unknown, unknown>,
 ) {
 	const bottomScope = renderContext.bottom() as Record<string, unknown>;
-	const hadSubject = Object.hasOwn(bottomScope, 'subject');
-	const subjectBefore = bottomScope['subject'];
+	const subjectWritesBefore = subjectWriteCounts.get(renderContext);
 	const blockOutput = yield* blockRender;
 
 	const hasSetSubject = Object.hasOwn(bottomScope, 'subject')
-		&& (!hadSubject || bottomScope['subject'] !== subjectBefore);
+		&& subjectWriteCounts.get(renderContext) !== subjectWritesBefore;
 
 	if (hasSetSubject) {
 		childBlockSubjects.set(renderContext, { subject: bottomScope['subject'] });
@@ -119,24 +129,33 @@ function* recordChildBlockSubject(
 
 class CustomBaseSubjectRestoringAssignTag extends AssignTag {
 	override *render(renderContext: Context) {
-		return yield* keepSubjectOutOfCustomBase(
+		yield* keepSubjectOutOfCustomBase(
 			this.token.file,
 			renderContext,
 			super.render(renderContext),
 		);
+
+		// liquidjs keeps the assigned name private
+		if (Reflect.get(this, 'key') === 'subject') {
+			countSubjectWrite(renderContext);
+		}
 	}
 }
 
 class CustomBaseSubjectRestoringCaptureTag extends CaptureTag {
 	override *render(renderContext: Context) {
 		// a capture of another name may hold a child's block capturing the subject
-		return yield* keepSubjectOutOfCustomBase(
+		yield* keepSubjectOutOfCustomBase(
 			this.variable === 'subject'
 				? this.token.file
 				: undefined,
 			renderContext,
 			super.render(renderContext),
 		);
+
+		if (this.variable === 'subject') {
+			countSubjectWrite(renderContext);
+		}
 	}
 }
 
@@ -167,6 +186,39 @@ type BlockRender = (
 	blockEmitter: Emitter,
 ) => Generator<unknown, unknown, unknown>;
 
+type SuperBlockRender = (blockEmitter: Emitter) => unknown;
+
+// 445 A: the layout's own block content a `block.super` renders is no write
+// of the template's block
+function uncountSuperBlockWrites(
+	renderContext: Context,
+	superBlock: unknown,
+): void {
+	const superBlockDrop = superBlock as {
+		superBlockRender?: SuperBlockRender;
+	} | undefined;
+
+	const superBlockRender = superBlockDrop?.superBlockRender;
+
+	if (superBlockDrop === undefined || superBlockRender === undefined) {
+		return;
+	}
+
+	superBlockDrop.superBlockRender = function* (blockEmitter) {
+		const subjectWritesBefore = subjectWriteCounts.get(renderContext);
+		const superBlockOutput: unknown = yield superBlockRender(blockEmitter);
+
+		if (subjectWritesBefore === undefined) {
+			subjectWriteCounts.delete(renderContext);
+		}
+		else {
+			subjectWriteCounts.set(renderContext, subjectWritesBefore);
+		}
+
+		return superBlockOutput;
+	};
+}
+
 // 445 A: a block of the template itself, parsed from a string so of no file,
 // keeps the subject it sets in a custom base's layout
 class ChildSubjectRecordingBlockTag extends BlockTag {
@@ -192,6 +244,8 @@ class ChildSubjectRecordingBlockTag extends BlockTag {
 		// the layout renders a stored block later, in the custom base
 		if (storedRender !== undefined && storedRender !== storedBefore) {
 			storedBlocks[this.block] = function* (superBlock, blockEmitter) {
+				uncountSuperBlockWrites(renderContext, superBlock);
+
 				return yield* recordChildBlockSubject(
 					renderContext,
 					storedRender(superBlock, blockEmitter),
