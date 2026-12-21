@@ -1,0 +1,2 @@
+import{isFetchResponse as e}from"../../utils/is-response.js";import{isDirectusError as t}from"../../utils/is-directus-error.js";const n=n=>{if(typeof n!=`object`||!n||!(`response`in n))return!1;let{response:r}=n;return!e(r)||r.status===408||r.status===429||!t(n)?!1:r.status>=400&&r.status<500};export{n as isSessionRefusedError};
+//# sourceMappingURL=is-session-refused-error.js.map
