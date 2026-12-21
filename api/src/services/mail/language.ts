@@ -118,16 +118,18 @@ async function readTemplateLanguage(
 		return 'en';
 	}
 
-	const customTemplatesPath = env['EMAIL_TEMPLATES_PATH'] as string;
-	const templateFile = `${templateName}.liquid`;
+	const customTemplatesDirectory = env['EMAIL_TEMPLATES_PATH'] as string;
+	const templateFileName = `${templateName}.liquid`;
 
 	if (await fse.pathExists(
-		path.resolve(customTemplatesPath, mailLanguage, templateFile),
+		path.resolve(customTemplatesDirectory, mailLanguage, templateFileName),
 	)) {
 		return mailLanguage;
 	}
 
-	return await fse.pathExists(path.resolve(customTemplatesPath, templateFile))
+	return await fse.pathExists(
+		path.resolve(customTemplatesDirectory, templateFileName),
+	)
 		? 'en'
 		: mailLanguage;
 }

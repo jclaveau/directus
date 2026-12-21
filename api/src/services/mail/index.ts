@@ -156,23 +156,29 @@ export class MailService {
 		variables: Record<string, any>,
 		mailLanguage: MailLanguage,
 	) {
-		const customTemplatesPath = path.resolve(env['EMAIL_TEMPLATES_PATH']);
-		const systemTemplatesPath = path.join(__dirname, 'templates');
-		const templateFile = `${template}.liquid`;
-		const customTemplatePath = path.join(customTemplatesPath, templateFile);
+		const customTemplatesDirectory = path.resolve(env['EMAIL_TEMPLATES_PATH']);
+		const systemTemplatesDirectory = path.join(__dirname, 'templates');
+		const templateFileName = `${template}.liquid`;
+		const customTemplatePath = path.join(customTemplatesDirectory, templateFileName);
 
 		// 53 A: a French mail takes the custom fr/ template first
 		const customTemplatePaths = mailLanguage === 'fr'
-			? [path.join(customTemplatesPath, 'fr', templateFile), customTemplatePath]
+			? [
+					path.join(customTemplatesDirectory, 'fr', templateFileName),
+					customTemplatePath,
+				]
 			: [customTemplatePath];
 
 		const templatePaths = mailLanguage === 'fr'
 			? [
 					...customTemplatePaths,
-					path.join(systemTemplatesPath, 'fr', templateFile),
-					path.join(systemTemplatesPath, templateFile),
+					path.join(systemTemplatesDirectory, 'fr', templateFileName),
+					path.join(systemTemplatesDirectory, templateFileName),
 				]
-			: [...customTemplatePaths, path.join(systemTemplatesPath, templateFile)];
+			: [
+					...customTemplatePaths,
+					path.join(systemTemplatesDirectory, templateFileName),
+				];
 
 		let templatePath: string | undefined;
 
@@ -206,24 +212,25 @@ export class MailService {
 			return { html, subject: undefined };
 		}
 
-		// 57 A: `{% capture subject %}` lands in the context's bottom scope
+		// 57 A: `{% capture subject %}` lands in the context's bottom scope; a
+		// `{% render %}` partial gets a scope of its own, so its capture is lost
 		const capturedSubject = renderContext.bottom()['subject'];
 
 		if (capturedSubject === undefined) {
 			return { html, subject: undefined };
 		}
 
-		const subject = String(capturedSubject)
+		const templateSubject = String(capturedSubject)
 			.replace(/\s+/g, ' ')
 			.trim();
 
-		if (subject === '') {
+		if (templateSubject === '') {
 			throw new InvalidPayloadError({
 				reason: `Template ${JSON.stringify(templatePath)} sets an empty subject`,
 			});
 		}
 
-		return { html, subject };
+		return { html, subject: templateSubject };
 	}
 
 	private async getDefaultTemplateData() {
