@@ -204,7 +204,7 @@ Feature: A visitor registers and verifies the email address
       | 12      | directus_settings        | 1      | 0      | 0      | 0      |
       | 12      | directus_user_emails     | 3      | 0      | 0      | 0      |
       | 12      | directus_user_identities | 1      | 0      | 0      | 0      |
-      | 12      | directus_users           | 4      | 0      | 0      | 0      |
+      | 12      | directus_users           | 5      | 0      | 0      | 0      |
 
   Scenario: a registered user takes the registration role
     Given these requests are sent:
