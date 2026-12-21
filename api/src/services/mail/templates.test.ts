@@ -315,7 +315,7 @@ test('keeps the given subject of a custom template setting none', async () => {
 test('renders the variables of the subject a custom template sets', async () => {
 	writeFileSync(
 		path.join(customTemplatesPath.current, 'password-reset.liquid'),
-		'{% capture subject %}\n  Reset your {{ projectName }} password\n'
+		'{% capture subject %}\n  Reset your\n  {{ projectName }} password\n'
 			+ '{% endcapture %}<p>Hello</p>',
 	);
 
@@ -325,10 +325,10 @@ test('renders the variables of the subject a custom template sets', async () => 
 		accountability: null,
 	}).send({
 		to: 'ada@example.com',
-		subject: 'Demande de réinitialisation du mot de passe',
+		subject: 'Password Reset Request',
 		template: {
 			name: 'password-reset',
-			language: 'fr',
+			language: 'en',
 			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
 		},
 	});
@@ -359,9 +359,37 @@ test('refuses a custom template setting an empty subject', async () => {
 			language: 'en',
 			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
 		},
-	})).rejects.toThrow(`Invalid payload. Template ${JSON.stringify(
-		path.join(customTemplatesPath.current, 'password-reset.liquid'),
-	)} sets an empty subject.`);
+	})).rejects.toMatchObject({
+		message: `Invalid payload. Template ${JSON.stringify(
+			path.join(customTemplatesPath.current, 'password-reset.liquid'),
+		)} sets an empty subject.`,
+	});
+});
+
+test('keeps the coded subject of a system template in a custom base', async () => {
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'base.liquid'),
+		'{% capture subject %}Base subject{% endcapture %}'
+			+ '<main>{% block content %}{% endblock %}</main>',
+	);
+
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		subject: 'Password Reset Request',
+		template: {
+			name: 'password-reset',
+			language: 'en',
+			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith(
+		expect.objectContaining({ subject: 'Password Reset Request' }),
+	);
 });
 
 test('lays out a French system template in a custom base', async () => {
