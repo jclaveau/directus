@@ -1025,6 +1025,67 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   fields: contact_email              |     contact_email: >-                |
       |                                      |       contact-<run>@example.com      |
 
+  Scenario: every update moving the contact flag asks a recent proof (460 A)
+    Given the rows of directus_policies:
+      | id           | name      | app_access | admin_access |
+      | <app-policy> | app-<run> | true       | false        |
+    And the rows of directus_permissions:
+      | policy       | collection           | action | fields  |
+      | <app-policy> | directus_users       | update | emails  |
+      | <app-policy> | directus_user_emails | update | contact |
+    And the rows of directus_users:
+      | id    | password                                      |
+      | <ada> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+    And the rows of directus_access:
+      | id           | user  | policy       |
+      | <ada-access> | <ada> | <app-policy> |
+    And the rows of directus_user_emails:
+      | id     | user  | address               | contact |
+      | <work> | <ada> | ada-<run>@example.com | true    |
+      | <home> | <ada> | ada-<run>@example.org | false   |
+    And the rows of directus_user_identities:
+      | id           | user  | kind      | value  | email  |
+      | <work-proof> | <ada> | mail-link | <work> | <work> |
+      | <home-proof> | <ada> | mail-link | <home> | <home> |
+    And the rows of directus_sessions:
+      | token     | user  | login_id | expires              | last_reauthentication |
+      | ada-<run> | <ada> | <login>  | 2100-01-01T00:00:00Z | 2000-01-01T00:00:00Z  |
+    Then these requests get these responses:
+      | request                               | response                            |
+      | as: !jwt                              | code: 403                           |+
+      |   id: <ada>                           | body:                               |
+      |   role: null                          |   errors:                           |
+      |   app_access: true                    |     - message: >-                   |
+      |   admin_access: false                 |         Confirm it is you again     |
+      |   session: ada-<run>                  |         first.                      |
+      | method: PATCH                         |       extensions:                   |
+      | path: /users/<ada>                    |         code: >-                    |
+      | payload:                              |           REAUTHENTICATION_REQUIRED |
+      |   emails:                             |                                     |
+      |     update:                           |                                     |
+      |       - id: <home>                    |                                     |
+      |         contact: true                 |                                     |
+      | as: !jwt                              | code: 200                           |+
+      |   id: <ada>                           | body:                               |
+      |   role: null                          |   errors:                           |
+      |   app_access: true                    |     - message: >-                   |
+      |   admin_access: false                 |         Confirm it is you again     |
+      |   session: ada-<run>                  |         first.                      |
+      | method: POST                          |       extensions:                   |
+      | path: /graphql/system                 |         code: >-                    |
+      | payload:                              |           REAUTHENTICATION_REQUIRED |
+      |   query: >-                           |                                     |
+      |     mutation {                        |                                     |
+      |     update_user_emails_item(          |                                     |
+      |     id: "<home>",                     |                                     |
+      |     data: { contact: true })          |                                     |
+      |     { id } }                          |                                     |
+      | method: GET                           | code: 200                           |+
+      | path: /users/<ada>                    | body:                               |
+      | query:                                |   data:                             |
+      |   fields:                             |     contact_email: >-               |
+      |     - contact_email                   |       ada-<run>@example.com         |
+
   Scenario: removing an identity ends the sessions logged in through it
     Given the rows of directus_users:
       | id    | password                                                              |

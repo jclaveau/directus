@@ -660,7 +660,8 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	 * in the update's transaction, whoever writes it: the partial unique index
 	 * holds one contact per account. 82 A': a flagged address is verified,
 	 * unless its account holds none, then it is the account's oldest; 332 A: an
-	 * account with a second factor has no such exception.
+	 * account with a second factor has no such exception. 460 A: a move of the
+	 * session's own contact takes a recent proof, as its update does (455 A).
 	 */
 	protected override async validateGroupsToUpdate(
 		groups: UpdateGroup<StoredUserEmail>[],
@@ -703,6 +704,12 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 				{ column: 'date_created', order: 'asc' },
 				{ column: 'id', order: 'asc' },
 			]);
+
+		await refuseStaleReauthentication(
+			trx,
+			this.accountability,
+			accountRows.map(({ user }) => user),
+		);
 
 		// Postgres reads a uuid key whatever its case
 		const flaggedIds = flaggedKeys.map((flaggedKey) => {

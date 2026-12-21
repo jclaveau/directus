@@ -1338,6 +1338,53 @@ describe('the contact flag an update moves (rule 17 A)', () => {
 
 		expect(updateMany).not.toHaveBeenCalled();
 	});
+
+	test('a session proving nothing lately flags no contact (460 A)', async () => {
+		tracker.on.select('directus_sessions').response(undefined);
+
+		tracker.on.select('directus_user_emails').response([
+			{ id: 'email-one', user: 'user-own', contact: true, proven: true },
+			{ id: 'email-two', user: 'user-own', contact: false, proven: true },
+		]);
+
+		const updateMany = vi.spyOn(UserEmailsService.prototype, 'updateMany')
+			.mockResolvedValue([]);
+
+		await expect(new UserEmailsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-own', session: 'session-own' } as any,
+		})['validateGroupsToUpdate'](
+			[{ keys: ['email-two'], data: { contact: true } }],
+			db,
+			{},
+		)).rejects.toStrictEqual(new ReauthenticationRequiredError());
+
+		expect(updateMany).not.toHaveBeenCalled();
+	});
+
+	test('another account\'s contact moves with no recent proof (460 A)', async () => {
+		tracker.on.select('directus_user_emails').response([
+			{ id: 'email-one', user: 'user-other', contact: true, proven: true },
+			{ id: 'email-two', user: 'user-other', contact: false, proven: true },
+		]);
+
+		const updateMany = vi.spyOn(UserEmailsService.prototype, 'updateMany')
+			.mockResolvedValue(['email-one']);
+
+		await new UserEmailsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-own', session: 'session-own' } as any,
+		})['validateGroupsToUpdate'](
+			[{ keys: ['email-two'], data: { contact: true } }],
+			db,
+			{},
+		);
+
+		expect(tracker.history.select).toHaveLength(1);
+		expect(updateMany).toHaveBeenCalledOnce();
+	});
 });
 
 describe('updateAccountEmail (point 6 C)', () => {
