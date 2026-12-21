@@ -635,14 +635,15 @@ describe('verifyAddress (185 A)', () => {
 			.mockResolvedValue('user-ada');
 
 		await new AddressProofsService({ knex: db, schema })
-			.verifyAddress(jwt.sign({
-				user: 'user-ada',
-				address: 'ada@example.org',
-				flow: 'sign-up',
-				scope: 'email-verification',
-			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }),
-			'pw-ada',
-			'123456',
+			.verifyAddress(
+				jwt.sign({
+					user: 'user-ada',
+					address: 'ada@example.org',
+					flow: 'sign-up',
+					scope: 'email-verification',
+				}, 'test-secret-of-32-characters-long', { issuer: 'directus' }),
+				'pw-ada',
+				'123456',
 			);
 
 		expect(verifyPassword.mock.calls).toStrictEqual([
@@ -1251,14 +1252,15 @@ describe('verifyProvenAddress (173.1 A)', () => {
 			knex: db,
 			schema,
 			accountability: { user: 'user-bob', session: 'session-bob' } as any,
-		}).verifyProvenAddress(jwt.sign({
-			address: 'bob@example.com',
-			providers: ['email'],
-			canRegister: false,
-			scope: 'address-proof',
-		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }),
-		'pw-wrong',
-		'000000',
+		}).verifyProvenAddress(
+			jwt.sign({
+				address: 'bob@example.com',
+				providers: ['email'],
+				canRegister: false,
+				scope: 'address-proof',
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }),
+			'pw-wrong',
+			'000000',
 		))
 			.rejects.toStrictEqual(new InvalidCredentialsError());
 
