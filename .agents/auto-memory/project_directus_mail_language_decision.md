@@ -20,6 +20,14 @@ Settled by jean 2026-12-16 ("1A 2A 3A"): do NOT re-offer the payload-key or cons
   the mail still goes, and a warning logs `Accept-Language "fr;q=abc" has a
   malformed q-value`; never a 400.
 - `*` counts as no preference; invites' language is oos (#778 point 2).
+- 53 A (2026-12-21): a French mail looks for its template in
+  `ETP/fr/<t>` → `ETP/<t>` → system `fr/<t>` → system `<t>`; the French layout root is
+  `[ETP/fr, ETP, templates/fr, templates]`. `ETP/fr/<t>` existing makes the mail fr.
+- 57 A (2026-12-21): a custom template (`ETP/fr/<t>` or `ETP/<t>`) may set
+  `{% capture subject %}…{% endcapture %}`; `renderTemplate` renders through a liquidjs
+  `Context` and reads `ctx.bottom().subject` (capture writes there), whitespace
+  collapsed. It replaces the coded subject in every language that template serves;
+  blank → 400 naming the file; none → coded subject. System templates never set one.
 
 **Why:** every mail went out in English whatever the browser language.
 **How to apply:** a new mail the fork sends needs an `en` and `fr` text and goes through the same language pick.

@@ -4,7 +4,7 @@ import type { AbstractServiceOptions, Accountability, SchemaOverview } from '@di
 import { isObject } from '@directus/utils';
 import fse from 'fs-extra';
 import type { Knex } from 'knex';
-import { Liquid } from 'liquidjs';
+import { Context, Liquid } from 'liquidjs';
 import type { SendMailOptions, Transporter } from 'nodemailer';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -111,11 +111,18 @@ export class MailService {
 				...templateData,
 			};
 
-			html = await this.renderTemplate(
+			const renderedTemplate = await this.renderTemplate(
 				template.name,
 				templateData,
 				template.language ?? 'en',
 			);
+
+			html = renderedTemplate.html;
+
+			// 57 A: a custom template's own subject wins over the coded one
+			if (renderedTemplate.subject !== undefined) {
+				emailOptions.subject = renderedTemplate.subject;
+			}
 
 			if (templateData['projectLogo'] === SCALABUS_LOGO_SRC) {
 				attachments = [...attachments ?? [], SCALABUS_LOGO_ATTACHMENT];
@@ -155,14 +162,17 @@ export class MailService {
 		const customTemplatePath = path.join(customTemplatesPath, templateFile);
 
 		// 53 A: a French mail takes the custom fr/ template first
+		const customTemplatePaths = mailLanguage === 'fr'
+			? [path.join(customTemplatesPath, 'fr', templateFile), customTemplatePath]
+			: [customTemplatePath];
+
 		const templatePaths = mailLanguage === 'fr'
 			? [
-					path.join(customTemplatesPath, 'fr', templateFile),
-					customTemplatePath,
+					...customTemplatePaths,
 					path.join(systemTemplatesPath, 'fr', templateFile),
 					path.join(systemTemplatesPath, templateFile),
 				]
-			: [customTemplatePath, path.join(systemTemplatesPath, templateFile)];
+			: [...customTemplatePaths, path.join(systemTemplatesPath, templateFile)];
 
 		let templatePath: string | undefined;
 
@@ -185,9 +195,34 @@ export class MailService {
 			? frenchLiquidEngine
 			: liquidEngine;
 
-		const html = await templateEngine.parseAndRender(templateString, variables);
+		const renderContext = new Context(variables, templateEngine.options);
+		const html: string = await templateEngine.parseAndRender(
+			templateString,
+			renderContext,
+		);
 
-		return html;
+		if (!customTemplatePaths.includes(templatePath)) {
+			return { html, subject: undefined };
+		}
+
+		// 57 A: `{% capture subject %}` lands in the context's bottom scope
+		const capturedSubject = renderContext.bottom()['subject'];
+
+		if (capturedSubject === undefined) {
+			return { html, subject: undefined };
+		}
+
+		const subject = String(capturedSubject)
+			.replace(/\s+/g, ' ')
+			.trim();
+
+		if (subject === '') {
+			throw new InvalidPayloadError({
+				reason: `Template ${JSON.stringify(templatePath)} sets an empty subject`,
+			});
+		}
+
+		return { html, subject };
 	}
 
 	private async getDefaultTemplateData() {
