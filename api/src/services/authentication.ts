@@ -645,6 +645,21 @@ export class AuthenticationService {
 	 * @throws HitRateLimitError past `auth_login_attempts`
 	 */
 	async verifyPassword(userID: string, password: string): Promise<void> {
+		await this.checkAccountPassword(userID, password);
+		await resetAccountAttempts('password-check', userID);
+	}
+
+	/**
+	 * Spends an attempt, giving none back: its caller does once every factor
+	 * passed (461 A).
+	 *
+	 * @throws InvalidCredentialsError on a wrong password
+	 * @throws HitRateLimitError past `auth_login_attempts`
+	 */
+	private async checkAccountPassword(
+		userID: string,
+		password: string,
+	): Promise<void> {
 		const userRow = await this.knex
 			.select<Omit<User, 'identity'>>(
 				'id',
@@ -672,8 +687,6 @@ export class AuthenticationService {
 			if (!(await argon2.verify(userRow.password, password))) {
 				throw new InvalidCredentialsError();
 			}
-
-			await resetAccountAttempts('password-check', userID);
 
 			return;
 		}
@@ -707,8 +720,6 @@ export class AuthenticationService {
 				continue;
 			}
 
-			await resetAccountAttempts('password-check', userID);
-
 			return;
 		}
 
@@ -717,27 +728,32 @@ export class AuthenticationService {
 
 	/**
 	 * 453 A: the user's proof follows the login's rule, an account with a TFA
-	 * secret giving its OTP beside its password.
+	 * secret giving its OTP beside its password. 461 A: the attempts come back
+	 * once the OTP passed too, so a known password tries OTPs at the budget's pace.
 	 *
 	 * @throws InvalidCredentialsError on a wrong password
 	 * @throws InvalidOtpError on a missing or wrong OTP
+	 * @throws HitRateLimitError past `auth_login_attempts`
 	 */
 	async verifyPasswordAndOtp(
 		userID: string,
 		password: string,
 		otp: string | undefined,
 	): Promise<void> {
-		await this.verifyPassword(userID, password);
+		await this.checkAccountPassword(userID, password);
 
-		if (!await holdsSecondFactor(this.knex, userID)) {
-			return;
+		if (await holdsSecondFactor(this.knex, userID)) {
+			const tfaService = new TFAService({
+				knex: this.knex,
+				schema: this.schema,
+			});
+
+			if (!otp || !await tfaService.verifyOTP(userID, otp)) {
+				throw new InvalidOtpError();
+			}
 		}
 
-		const tfaService = new TFAService({ knex: this.knex, schema: this.schema });
-
-		if (!otp || !await tfaService.verifyOTP(userID, otp)) {
-			throw new InvalidOtpError();
-		}
+		await resetAccountAttempts('password-check', userID);
 	}
 }
 

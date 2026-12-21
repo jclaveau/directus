@@ -1128,6 +1128,7 @@ describe('a password and OTP check of an account (453 A)', () => {
 		state.passwordMatches = true;
 		state.holdsSecondFactor.mockReset();
 		state.verifyOTP.mockReset();
+		state.resetAttempts.mockClear();
 
 		tracker.on.select('directus_users').response({
 			id: 'u-1',
@@ -1190,5 +1191,28 @@ describe('a password and OTP check of an account (453 A)', () => {
 			.rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(state.holdsSecondFactor).not.toHaveBeenCalled();
+	});
+
+	it('gives no attempt back on a wrong OTP (461 A)', async () => {
+		state.holdsSecondFactor.mockResolvedValueOnce(true);
+		state.verifyOTP.mockResolvedValueOnce(false);
+
+		await expect(new AuthenticationService({ knex: db, schema })
+			.verifyPasswordAndOtp('u-1', 'secret', '000000'))
+			.rejects.toStrictEqual(new InvalidOtpError());
+
+		expect(state.resetAttempts).not.toHaveBeenCalled();
+	});
+
+	it('gives the attempts back once the OTP passed too (461 A)', async () => {
+		state.holdsSecondFactor.mockResolvedValueOnce(true);
+		state.verifyOTP.mockResolvedValueOnce(true);
+
+		await new AuthenticationService({ knex: db, schema })
+			.verifyPasswordAndOtp('u-1', 'secret', '123456');
+
+		expect(state.resetAttempts.mock.calls).toStrictEqual([
+			['password-check', 'u-1'],
+		]);
 	});
 });
