@@ -139,7 +139,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | 2       | directus_settings        | 1      | 0      | 0      | 0      | 0    |
       | 2       | directus_user_emails     | 2      | 0      | 0      | 0      | 0    |
       | 2       | directus_user_identities | 2      | 0      | 0      | 0      | 0    |
-      | 2       | directus_users           | 5      | 0      | 1      | 0      | 0    |
+      | 2       | directus_users           | 4      | 0      | 1      | 0      | 0    |
       | 4       | directus_access          | 1      | 0      | 0      | 0      | 0    |
       | 4       | directus_activity        | 0      | 1      | 0      | 0      | 0    |
       | 4       | directus_revisions       | 0      | 1      | 0      | 0      | 0    |
