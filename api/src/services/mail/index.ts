@@ -4,7 +4,14 @@ import type { AbstractServiceOptions, Accountability, SchemaOverview } from '@di
 import { isObject } from '@directus/utils';
 import fse from 'fs-extra';
 import type { Knex } from 'knex';
-import { AssignTag, CaptureTag, Context, Liquid } from 'liquidjs';
+import {
+	AssignTag,
+	CaptureTag,
+	Context,
+	type Emitter,
+	IncludeTag,
+	Liquid,
+} from 'liquidjs';
 import type { SendMailOptions, Transporter } from 'nodemailer';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -100,9 +107,21 @@ class BaseSubjectKeepingCaptureTag extends CaptureTag {
 	}
 }
 
+// a partial the custom base includes, and the partials it includes in turn
+class BaseSubjectKeepingIncludeTag extends IncludeTag {
+	override *render(renderContext: Context, tagEmitter: Emitter) {
+		return yield* keepSubjectOutOfCustomBase(
+			this.token.file,
+			renderContext,
+			super.render(renderContext, tagEmitter),
+		);
+	}
+}
+
 for (const templateEngine of [liquidEngine, frenchLiquidEngine]) {
 	templateEngine.registerTag('assign', BaseSubjectKeepingAssignTag);
 	templateEngine.registerTag('capture', BaseSubjectKeepingCaptureTag);
+	templateEngine.registerTag('include', BaseSubjectKeepingIncludeTag);
 }
 
 export type EmailOptions = SendMailOptions & {
