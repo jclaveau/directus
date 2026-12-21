@@ -16,7 +16,9 @@ import { respond } from '../middleware/respond.js';
 import useCollection from '../middleware/use-collection.js';
 import { validateBatch } from '../middleware/validate-batch.js';
 import { scopedCachePurgeEnabled } from '../scoped-cache/index.js';
-import { refuseProofOfOtherBrowser } from '../auth/utils/address-proof-cookie.js';
+import {
+	refuseAddressProofOfOtherBrowser,
+} from '../auth/utils/address-proof-cookie.js';
 import { proveAccountUser } from '../auth/utils/prove-account-user.js';
 import { AddressProofsService } from '../services/address-proofs.js';
 import { MetaService } from '../services/meta.js';
@@ -490,7 +492,7 @@ router.post(
 	asyncHandler(async (req, _res, next) => {
 		const { proof, password } = validateBody(addressProofSchema, req.body);
 
-		refuseProofOfOtherBrowser(req, proof);
+		refuseAddressProofOfOtherBrowser(req, proof);
 
 		await new AddressProofsService({
 			accountability: req.accountability,

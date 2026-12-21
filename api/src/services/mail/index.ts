@@ -92,12 +92,13 @@ function* keepSubjectOutOfCustomBase<Rendered>(
 	const bottomScope = renderContext.bottom() as Record<string, unknown>;
 	const hadSubject = Object.hasOwn(bottomScope, 'subject');
 	const subjectBefore = bottomScope['subject'];
-	const recordBefore = childBlockSubjects.get(renderContext);
+	const childBlockSubjectBefore = childBlockSubjects.get(renderContext);
 	const tagOutput = yield* tagRender;
-	const childBlockSubject = childBlockSubjects.get(renderContext);
+	const childBlockSubjectAfter = childBlockSubjects.get(renderContext);
 
-	if (childBlockSubject !== recordBefore && childBlockSubject !== undefined) {
-		bottomScope['subject'] = childBlockSubject.subject;
+	if (childBlockSubjectAfter !== childBlockSubjectBefore
+		&& childBlockSubjectAfter !== undefined) {
+		bottomScope['subject'] = childBlockSubjectAfter.subject;
 	}
 	else if (hadSubject) {
 		bottomScope['subject'] = subjectBefore;
@@ -117,10 +118,10 @@ function* recordChildBlockSubject(
 	const subjectWritesBefore = subjectWriteCounts.get(renderContext);
 	const blockOutput = yield* blockRender;
 
-	const hasSetSubject = Object.hasOwn(bottomScope, 'subject')
+	const hasBlockSetSubject = Object.hasOwn(bottomScope, 'subject')
 		&& subjectWriteCounts.get(renderContext) !== subjectWritesBefore;
 
-	if (hasSetSubject) {
+	if (hasBlockSetSubject) {
 		childBlockSubjects.set(renderContext, { subject: bottomScope['subject'] });
 	}
 
@@ -232,23 +233,24 @@ class ChildSubjectRecordingBlockTag extends BlockTag {
 			BlockRender | undefined
 		>;
 
-		const storedBefore = storedBlocks[this.block];
+		const storedBlockRenderBefore = storedBlocks[this.block];
 
 		yield* recordChildBlockSubject(
 			renderContext,
 			super.render(renderContext, tagEmitter),
 		);
 
-		const storedRender = storedBlocks[this.block];
+		const storedBlockRender = storedBlocks[this.block];
 
 		// the layout renders a stored block later, in the custom base
-		if (storedRender !== undefined && storedRender !== storedBefore) {
+		if (storedBlockRender !== undefined
+			&& storedBlockRender !== storedBlockRenderBefore) {
 			storedBlocks[this.block] = function* (superBlock, blockEmitter) {
 				uncountSuperBlockWrites(renderContext, superBlock);
 
 				return yield* recordChildBlockSubject(
 					renderContext,
-					storedRender(superBlock, blockEmitter),
+					storedBlockRender(superBlock, blockEmitter),
 				);
 			};
 		}

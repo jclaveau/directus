@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { expect, test, vi } from 'vitest';
 import { AddressOnOtherAccountError } from './address-errors.js';
 import {
-	refuseProofOfOtherBrowser,
+	refuseAddressProofOfOtherBrowser,
 	setAddressProofCookie,
 } from './address-proof-cookie.js';
 
@@ -80,7 +80,7 @@ test('refuses a proof of an SSO login from another browser', () => {
 		scope: 'address-proof',
 	}, 'test-secret', { issuer: 'directus' });
 
-	expect(() => refuseProofOfOtherBrowser({ cookies: {} } as any, proof))
+	expect(() => refuseAddressProofOfOtherBrowser({ cookies: {} } as any, proof))
 		.toThrow(new ForbiddenError({
 			reason: 'This proof was opened in another browser. Sign in with'
 				+ ' Mock OpenID again from this one.',
@@ -107,7 +107,7 @@ test('takes a proof of an SSO login in the browser its cookie names', () => {
 
 	const proofCookies = { directus_address_proof: cookie.mock.calls[0]![1] };
 
-	expect(refuseProofOfOtherBrowser({ cookies: proofCookies } as any, proof))
+	expect(refuseAddressProofOfOtherBrowser({ cookies: proofCookies } as any, proof))
 		.toBeUndefined();
 });
 
@@ -119,6 +119,6 @@ test('takes a proof no SSO login minted in any browser', () => {
 		scope: 'address-proof',
 	}, 'test-secret', { issuer: 'directus' });
 
-	expect(refuseProofOfOtherBrowser({ cookies: {} } as any, proof))
+	expect(refuseAddressProofOfOtherBrowser({ cookies: {} } as any, proof))
 		.toBeUndefined();
 });

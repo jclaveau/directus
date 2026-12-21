@@ -7,7 +7,9 @@ import {
 } from '@directus/errors';
 import { oneLine } from '@directus/utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { refuseProofOfOtherBrowser } from '../auth/utils/address-proof-cookie.js';
+import {
+	refuseAddressProofOfOtherBrowser,
+} from '../auth/utils/address-proof-cookie.js';
 
 const updateOne = vi.fn();
 const readOne = vi.fn();
@@ -95,7 +97,7 @@ vi.mock('../services/user-emails.js', () => {
 vi.mock('../services/authentication.js', () => ({ AuthenticationService: vi.fn() }));
 
 vi.mock('../auth/utils/address-proof-cookie.js', () => {
-	return { refuseProofOfOtherBrowser: vi.fn() };
+	return { refuseAddressProofOfOtherBrowser: vi.fn() };
 });
 
 vi.mock('../services/meta.js', () => ({ MetaService: vi.fn() }));
@@ -1293,7 +1295,7 @@ describe('users controller POST /emails/verify-proven (173.1 A)', () => {
 			}],
 		]);
 
-		expect(vi.mocked(refuseProofOfOtherBrowser).mock.calls).toStrictEqual([[
+		expect(vi.mocked(refuseAddressProofOfOtherBrowser).mock.calls).toStrictEqual([[
 			{
 				accountability: { user: 'u-1' },
 				schema: { collections: {}, relations: [] },
@@ -1317,7 +1319,7 @@ describe('users controller POST /emails/verify-proven (173.1 A)', () => {
 			return l.route?.path === '/emails/verify-proven' && l.route.methods.post;
 		});
 
-		vi.mocked(refuseProofOfOtherBrowser).mockImplementationOnce(() => {
+		vi.mocked(refuseAddressProofOfOtherBrowser).mockImplementationOnce(() => {
 			throw new ForbiddenError({ reason: 'Another browser' });
 		});
 
