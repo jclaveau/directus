@@ -6,10 +6,12 @@ import fse from 'fs-extra';
 import type { Knex } from 'knex';
 import {
 	AssignTag,
+	BlockTag,
 	CaptureTag,
 	Context,
 	type Emitter,
 	IncludeTag,
+	LayoutTag,
 	Liquid,
 } from 'liquidjs';
 import type { SendMailOptions, Transporter } from 'nodemailer';
@@ -63,6 +65,10 @@ const customBasePaths = [
 	path.resolve(env['EMAIL_TEMPLATES_PATH'], 'fr', 'base.liquid'),
 ];
 
+// 445 A: the subject a block of the template itself set while a custom base
+// tag rendered, put back over the one that tag restores
+const childBlockSubjects = new WeakMap<Context, { subject: unknown }>();
+
 function* keepSubjectOutOfCustomBase<Rendered>(
 	templateFile: string | undefined,
 	renderContext: Context,
@@ -75,9 +81,14 @@ function* keepSubjectOutOfCustomBase<Rendered>(
 	const bottomScope = renderContext.bottom() as Record<string, unknown>;
 	const hadSubject = Object.hasOwn(bottomScope, 'subject');
 	const subjectBefore = bottomScope['subject'];
+	const recordBefore = childBlockSubjects.get(renderContext);
 	const tagOutput = yield* tagRender;
+	const childBlockSubject = childBlockSubjects.get(renderContext);
 
-	if (hadSubject) {
+	if (childBlockSubject !== recordBefore && childBlockSubject !== undefined) {
+		bottomScope['subject'] = childBlockSubject.subject;
+	}
+	else if (hadSubject) {
 		bottomScope['subject'] = subjectBefore;
 	}
 	else {
@@ -85,6 +96,25 @@ function* keepSubjectOutOfCustomBase<Rendered>(
 	}
 
 	return tagOutput;
+}
+
+function* recordChildBlockSubject(
+	renderContext: Context,
+	blockRender: Generator<unknown, unknown, unknown>,
+) {
+	const bottomScope = renderContext.bottom() as Record<string, unknown>;
+	const hadSubject = Object.hasOwn(bottomScope, 'subject');
+	const subjectBefore = bottomScope['subject'];
+	const blockOutput = yield* blockRender;
+
+	const hasSetSubject = Object.hasOwn(bottomScope, 'subject')
+		&& (!hadSubject || bottomScope['subject'] !== subjectBefore);
+
+	if (hasSetSubject) {
+		childBlockSubjects.set(renderContext, { subject: bottomScope['subject'] });
+	}
+
+	return blockOutput;
 }
 
 class CustomBaseSubjectRestoringAssignTag extends AssignTag {
@@ -121,10 +151,62 @@ class CustomBaseSubjectRestoringIncludeTag extends IncludeTag {
 	}
 }
 
+// 445 A: the template a custom base lays itself out under, and what it pulls in
+class CustomBaseSubjectRestoringLayoutTag extends LayoutTag {
+	override *render(renderContext: Context, tagEmitter: Emitter) {
+		return yield* keepSubjectOutOfCustomBase(
+			this.token.file,
+			renderContext,
+			super.render(renderContext, tagEmitter),
+		);
+	}
+}
+
+type BlockRender = (
+	superBlock: unknown,
+	blockEmitter: Emitter,
+) => Generator<unknown, unknown, unknown>;
+
+// 445 A: a block of the template itself, parsed from a string so of no file,
+// keeps the subject it sets in a custom base's layout
+class ChildSubjectRecordingBlockTag extends BlockTag {
+	override *render(renderContext: Context, tagEmitter: Emitter) {
+		if (this.token.file !== undefined) {
+			return yield* super.render(renderContext, tagEmitter);
+		}
+
+		const storedBlocks = renderContext.getRegister('blocks', {}) as Record<
+			string,
+			BlockRender | undefined
+		>;
+
+		const storedBefore = storedBlocks[this.block];
+
+		yield* recordChildBlockSubject(
+			renderContext,
+			super.render(renderContext, tagEmitter),
+		);
+
+		const storedRender = storedBlocks[this.block];
+
+		// the layout renders a stored block later, in the custom base
+		if (storedRender !== undefined && storedRender !== storedBefore) {
+			storedBlocks[this.block] = function* (superBlock, blockEmitter) {
+				return yield* recordChildBlockSubject(
+					renderContext,
+					storedRender(superBlock, blockEmitter),
+				);
+			};
+		}
+	}
+}
+
 for (const templateEngine of [liquidEngine, frenchLiquidEngine]) {
 	templateEngine.registerTag('assign', CustomBaseSubjectRestoringAssignTag);
 	templateEngine.registerTag('capture', CustomBaseSubjectRestoringCaptureTag);
 	templateEngine.registerTag('include', CustomBaseSubjectRestoringIncludeTag);
+	templateEngine.registerTag('layout', CustomBaseSubjectRestoringLayoutTag);
+	templateEngine.registerTag('block', ChildSubjectRecordingBlockTag);
 }
 
 export type EmailOptions = SendMailOptions & {

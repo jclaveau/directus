@@ -180,6 +180,8 @@ export const sequentialTestsList: Record<
 			// Saves a flow and its mail operation, which reloads every flow, like
 			// `singular-write-flows`.
 			'/tests/db/routes/system/singular-write-flows-mail-subject.test.ts',
+			// Same, for a frame its custom base lays itself out under.
+			'/tests/db/routes/system/singular-write-flows-mail-subject-frame.test.ts',
 			// Reloads the extensions, which unregisters every hook and endpoint for
 			// a moment.
 			'/tests/db/routes/system/write-path-extensions.test.ts',

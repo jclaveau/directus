@@ -776,6 +776,86 @@ test('a custom fr/base sets no subject in its layout (443 A)', async () => {
 	});
 });
 
+test('a custom base layout frame sets no subject (445 A)', async () => {
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'frame.liquid'),
+		'[{% block body %}{% endblock %}]{% assign subject = "Frame" %}',
+	);
+
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'base.liquid'),
+		'{% layout "frame" %}{% block body %}'
+			+ '<main>{% block content %}{% endblock %}</main>{% endblock %}',
+	);
+
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'user-invitation.liquid'),
+		'{% layout "base" %}{% block content %}<p>Hi</p>{% endblock %}',
+	);
+
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		template: {
+			name: 'user-invitation',
+			language: 'en',
+			data: {},
+			codedSubject: 'Coded',
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith({
+		to: 'ada@example.com',
+		subject: 'Coded',
+		from: { name: 'Rounds', address: 'noreply@example.com' },
+		html: '[<main><p>Hi</p></main>]',
+	});
+});
+
+test('keeps a block subject in a custom base layout frame (445 A)', async () => {
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'frame.liquid'),
+		'[{% block body %}{% endblock %}]{% assign subject = "Frame" %}',
+	);
+
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'base.liquid'),
+		'{% layout "frame" %}{% block body %}'
+			+ '<main>{% block content %}{% endblock %}</main>'
+			+ '{% assign shade = "dark" %}{% endblock %}',
+	);
+
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'user-invitation.liquid'),
+		'{% layout "base" %}{% block content %}'
+			+ '{% capture subject %}Welcome{% endcapture %}<p>Hi</p>{% endblock %}',
+	);
+
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		template: {
+			name: 'user-invitation',
+			language: 'en',
+			data: {},
+			codedSubject: 'Coded',
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith({
+		to: 'ada@example.com',
+		subject: 'Welcome',
+		from: { name: 'Rounds', address: 'noreply@example.com' },
+		html: '[<main><p>Hi</p></main>]',
+	});
+});
+
 test('a given subject wins over a custom template one (434 B)', async () => {
 	writeFileSync(
 		path.join(customTemplatesPath.current, 'user-invitation.liquid'),
