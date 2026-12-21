@@ -1713,16 +1713,21 @@ describe('users controller POST /register/proven-address (173.1 A, 187 A)', () =
 			throw new ForbiddenError({ reason: 'Another browser' });
 		});
 
+		const proofRequest = {
+			accountability: null,
+			schema: { collections: {}, relations: [] },
+			body: { proof: 'proof-token', password: 'pass-1' },
+		};
+
 		// as any: the stubs carry only what the handler reads
 		await layer!.route!.stack[1]!.handle(
-			{
-				accountability: null,
-				schema: { collections: {}, relations: [] },
-				body: { proof: 'proof-token', password: 'pass-1' },
-			} as any,
+			proofRequest as any,
 			{ locals: {} } as any,
 			next,
 		);
+
+		expect(vi.mocked(refuseAddressProofOfOtherBrowser).mock.calls)
+			.toStrictEqual([[proofRequest, 'proof-token']]);
 
 		expect(next.mock.calls).toStrictEqual([[
 			new ForbiddenError({ reason: 'Another browser' }),

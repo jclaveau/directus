@@ -640,10 +640,13 @@ describe('verifyAddress (185 A)', () => {
 				address: 'ada@example.org',
 				flow: 'sign-up',
 				scope: 'email-verification',
-			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-ada');
+			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }),
+			'pw-ada',
+			'123456',
+			);
 
 		expect(verifyPassword.mock.calls).toStrictEqual([
-			['user-ada', 'pw-ada', undefined],
+			['user-ada', 'pw-ada', '123456'],
 		]);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
@@ -1253,11 +1256,14 @@ describe('verifyProvenAddress (173.1 A)', () => {
 			providers: ['email'],
 			canRegister: false,
 			scope: 'address-proof',
-		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-wrong'))
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }),
+		'pw-wrong',
+		'000000',
+		))
 			.rejects.toStrictEqual(new InvalidCredentialsError());
 
 		expect(verifyPassword.mock.calls).toStrictEqual([
-			['user-bob', 'pw-wrong', undefined],
+			['user-bob', 'pw-wrong', '000000'],
 		]);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([]);
