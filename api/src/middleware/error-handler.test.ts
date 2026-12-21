@@ -15,10 +15,16 @@ import getDatabase, {
 import { extractDatabaseError } from '../database/errors/translate.js';
 import { useLogger } from '../logger/index.js';
 import * as errorHandlerMod from './error-handler.js';
+import { AddressOnOtherAccountError } from '../auth/utils/address-errors.js';
+import { setAddressProofCookie } from '../auth/utils/address-proof-cookie.js';
 
 vi.mock('../database/index');
 vi.mock('../database/errors/translate.js');
 vi.mock('../logger/index');
+
+vi.mock('../auth/utils/address-proof-cookie.js', () => {
+	return { setAddressProofCookie: vi.fn() };
+});
 
 let mockRequest: Request;
 let mockResponse: Response;
@@ -391,6 +397,29 @@ describe('Database pool exhaustion', () => {
 
 		expect(mockResponse.status).toHaveBeenCalledWith(429);
 	});
+});
+
+// 452 A: the browser an SSO login minted a proof in is named its spender
+test('names the proof of an SSO login in a cookie', async () => {
+	vi.mocked(setAddressProofCookie).mockClear();
+
+	const addressError = new AddressOnOtherAccountError({
+		address: 'pat@example.com',
+		providers: ['email'],
+		proof: 'proof-of-rex',
+		provider: 'mockopenid',
+	});
+
+	await errorHandlerMod.errorHandler(
+		addressError,
+		mockRequest,
+		mockResponse,
+		nextFunction,
+	);
+
+	expect(vi.mocked(setAddressProofCookie).mock.calls).toStrictEqual([
+		[mockResponse, addressError],
+	]);
 });
 
 describe('Unknown errors', () => {

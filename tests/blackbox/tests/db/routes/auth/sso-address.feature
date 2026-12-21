@@ -15,6 +15,9 @@ Feature: An SSO login brings the address its provider verified
     account (173.2.1 A). Unverified there, the person logs in to that account
     (`/users/emails/verify-proven`) or takes the address to a new one
     (`/users/register/proven-address`): 173.1 A.
+  - The login proving the address names its proof in a cookie, and
+    verify-proven asks it: a row's `browser: name` runs in a browser of its
+    own, a row naming none in the browser of the others (452 A).
   - `/auth-events` keeps what happened to an address, last first here: an admin
     finds the account that lost it by `from_user`.
   - Any other row is a request as the admin.
@@ -419,3 +422,42 @@ Feature: An SSO login brings the address its provider verified
       |       _in: [<quy>, <rex>]        |       emails: []                           |
       |   sort: emails.address           |       identities:                          |
       |                                  |         - kind: mockopenid                 |
+
+  Scenario: a proof is spent only in the browser that got it (452 A)
+    # Rex's login proves an address sia holds unverified, Rex sends sia the
+    # proof: sia's password in sia's browser joins Rex's login to no account
+    Given the rows of directus_users:
+      | id    | password                                                              |
+      | <sia> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
+    And the rows of directus_user_emails:
+      | id          | user  | address                 | contact |
+      | <sia-email> | <sia> | sia@address.example.com | true    |
+    Then these requests get these responses:
+      | request                           | response                         |
+      | login: mockopenid                 | code: 409                        |+
+      | profile:                          | body:                            |
+      |   sub: rex-address-openid         |   errors:                        |
+      |   email: sia@address.example.com  |   - extensions:                  |
+      |   email_verified: true            |       code: >-                   |
+      | remember_proof: rex_proof         |         ADDRESS_ON_OTHER_ACCOUNT |
+      | method: POST                      | code: 403                        |+
+      | path: /users/emails/verify-proven | body:                            |
+      | browser: sia                      |   errors:                        |
+      | payload:                          |     - message: >-                |
+      |   proof: <rex_proof>              |         This proof was opened in |
+      |   password: first-password        |         another browser. Sign in |
+      |                                   |         with Mock OpenID again   |
+      |                                   |         from this one.           |
+      |                                   |       extensions:                |
+      |                                   |         code: FORBIDDEN          |
+      | method: GET                       | code: 200                        |+
+      | path: /users/<sia>                | body:                            |
+      | query:                            |   data:                          |
+      |   fields:                         |     identities: []               |
+      |     - identities.kind             |                                  |
+      |     - identities.value            |                                  |
+      |   deep:                           |                                  |
+      |     identities:                   |                                  |
+      |       _filter:                    |                                  |
+      |         kind:                     |                                  |
+      |           _eq: mockopenid         |                                  |

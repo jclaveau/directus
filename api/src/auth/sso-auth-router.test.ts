@@ -14,6 +14,7 @@ import getDatabase from '../database/index.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { createSsoAuthRouter } from './sso-auth-router.js';
 import { AddressOnOtherAccountError } from './utils/address-errors.js';
+import { setAddressProofCookie } from './utils/address-proof-cookie.js';
 import {
 	hasLiveLoginSession,
 	isUserActive,
@@ -92,6 +93,10 @@ vi.mock('../services/mail/index.js', () => ({ MailService: vi.fn() }));
 // The real respond imports the services index, which loads app.ts and the
 // controllers back into respond: a cycle the callback route never needs.
 vi.mock('../middleware/respond.js', () => ({ respond: vi.fn() }));
+
+vi.mock('./utils/address-proof-cookie.js', () => {
+	return { setAddressProofCookie: vi.fn() };
+});
 
 vi.mock('../services/notifications.js', () => {
 	return { NotificationsService: vi.fn() };
@@ -302,13 +307,29 @@ test.each([
 		},
 		location: 'http://localhost:8055/admin?reason=ADDRESS_ON_OTHER_ACCOUNT'
 			+ '#proof=proof-token',
+		// 452 A: the browser getting the proof is named its spender
+		proofCookieCalls: [[
+			expect.objectContaining({ redirect: expect.any(Function) }),
+			new AddressOnOtherAccountError({
+				address: 'ann@example.com',
+				providers: ['email'],
+				proof: 'proof-token',
+				provider: 'sso',
+				canRegister: true,
+			}),
+		]],
 	},
 	{
 		title: 'has no fragment without an address proof',
 		extensions: { address: 'ann@example.com', providers: ['email'] },
 		location: 'http://localhost:8055/admin?reason=ADDRESS_ON_OTHER_ACCOUNT',
+		proofCookieCalls: [],
 	},
-])('an address of another account $title', async ({ extensions, location }) => {
+])('an address of another account $title', async ({
+	extensions,
+	location,
+	proofCookieCalls,
+}) => {
 	vi.mocked(verifyJWT).mockReturnValue({
 		purpose: 'login',
 		provider: 'sso',
@@ -339,6 +360,9 @@ test.each([
 
 	expect(responseRedirect).toHaveBeenCalledExactlyOnceWith(location);
 	expect(mockLoggerWarn).not.toHaveBeenCalled();
+
+	expect(vi.mocked(setAddressProofCookie).mock.calls)
+		.toStrictEqual(proofCookieCalls);
 });
 
 test('an openid login failing without a redirect passes the error on', async () => {

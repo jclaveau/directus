@@ -29,6 +29,7 @@ import { getSecret } from '../utils/get-secret.js';
 import { isLoginRedirectAllowed } from '../utils/is-login-redirect-allowed.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { toUserPageUrl } from '../utils/user-page-url.js';
+import { setAddressProofCookie } from './utils/address-proof-cookie.js';
 import {
 	LINK_SESSION_REFUSAL,
 	readBrowserSession,
@@ -387,6 +388,7 @@ export function createSsoAuthRouter(
 							ErrorCode.AddressOnOtherAccount,
 						) && error.extensions.proof !== undefined) {
 							proofFragment = `#proof=${error.extensions.proof}`;
+							setAddressProofCookie(res, error);
 						}
 					}
 					else {

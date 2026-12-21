@@ -50,6 +50,7 @@ type LoginCell = {
 	remember_flow_cookie?: string;
 	remember_access?: string;
 	before_callback?: RequestCell;
+	browser?: string;
 };
 
 type RequestCell = {
@@ -60,6 +61,7 @@ type RequestCell = {
 	as?: string;
 	remember?: string;
 	remember_session?: string;
+	browser?: string;
 };
 
 const FLOW_PURPOSES = ['login', 'register', 'link', 'reauthenticate'] as const;
@@ -85,6 +87,7 @@ const LOGIN_CELL_KEYS = [
 	'remember_flow_cookie',
 	'remember_access',
 	'before_callback',
+	'browser',
 ] as const satisfies readonly (keyof LoginCell)[];
 
 const REQUEST_CELL_KEYS = [
@@ -95,6 +98,7 @@ const REQUEST_CELL_KEYS = [
 	'as',
 	'remember',
 	'remember_session',
+	'browser',
 ] as const satisfies readonly (keyof RequestCell)[];
 
 const RESPONSE_CELL_KEYS = ['code', 'headers', 'body'] as const;
@@ -113,6 +117,8 @@ type SsoInstance = {
 	providersByName: Record<string, MockIdentityProvider>;
 	mockNameByProvider: Record<string, MockName>;
 	keysByName: Record<string, string>;
+	/** The address proof cookie each browser holds, by the `browser` name */
+	proofCookieByBrowser: Record<string, string>;
 };
 
 type MockName = 'mockoauth' | 'mockopenid';
@@ -126,6 +132,12 @@ type FlowAnswer = {
 };
 
 const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
+
+/** 452 A: what the browser an SSO login minted a proof in holds */
+const PROOF_COOKIE_NAME = 'directus_address_proof';
+
+/** The browser of a row naming none */
+const DEFAULT_BROWSER = 'default';
 
 export const SSO_CLIENT_ID = 'sso-blackbox-client';
 
@@ -168,6 +180,9 @@ const REGISTRATION_FIELDS = [
  * under `remember_proof` before it is compared.
  * `remember_access: name` keeps a flow's access token, a request's `as:
  * <name>` sends it in place of the admin's.
+ * A row runs in its `browser`, one of its own by name, the same one when it
+ * names none: a request sends the address proof cookie a row of its browser
+ * got (452 A).
  * `mockNameByProvider` lets a provider the feature declares beside the two
  * be served by one of them: `{ mockclosed: 'mockoauth' }`.
  * A scenario may end with the statements its requests ran on postgres.
@@ -204,6 +219,7 @@ export function defineSsoFeature(
 			},
 			mockNameByProvider: hooks.mockNameByProvider ?? {},
 			keysByName: {},
+			proofCookieByBrowser: {},
 		};
 
 		let instance: ChildProcess;
@@ -584,6 +600,14 @@ function sendRequest(
 			? AUTH
 			: `Bearer ${accessToken}`);
 
+	const proofCookie = ssoInstance.proofCookieByBrowser[
+		requestCell.browser ?? DEFAULT_BROWSER
+	];
+
+	if (proofCookie !== undefined) {
+		pendingRequest.set('Cookie', proofCookie);
+	}
+
 	return payload === undefined
 		? pendingRequest
 		: pendingRequest.send(payload as object);
@@ -623,6 +647,17 @@ async function sendRows(
 			};
 
 		const { response } = flowAnswer;
+
+		const proofCookie = ([] as string[])
+			.concat(response.headers['set-cookie'] ?? [])
+			.find((cookie) => cookie.startsWith(`${PROOF_COOKIE_NAME}=`))
+			?.split(';')[0];
+
+		if (proofCookie !== undefined) {
+			ssoInstance.proofCookieByBrowser[
+				requestCell.browser ?? DEFAULT_BROWSER
+			] = proofCookie;
+		}
 
 		const rememberedProofName = isFlowCell
 			? (requestCell as LoginCell).remember_proof

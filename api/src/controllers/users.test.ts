@@ -7,6 +7,7 @@ import {
 } from '@directus/errors';
 import { oneLine } from '@directus/utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { refuseProofOfOtherBrowser } from '../auth/utils/address-proof-cookie.js';
 
 const updateOne = vi.fn();
 const readOne = vi.fn();
@@ -92,6 +93,11 @@ vi.mock('../services/user-emails.js', () => {
 });
 
 vi.mock('../services/authentication.js', () => ({ AuthenticationService: vi.fn() }));
+
+vi.mock('../auth/utils/address-proof-cookie.js', () => {
+	return { refuseProofOfOtherBrowser: vi.fn() };
+});
+
 vi.mock('../services/meta.js', () => ({ MetaService: vi.fn() }));
 const generateTFA = vi.fn();
 const enableTFA = vi.fn();
@@ -1256,11 +1262,50 @@ describe('users controller POST /emails/verify-proven (173.1 A)', () => {
 			}],
 		]);
 
+		expect(vi.mocked(refuseProofOfOtherBrowser).mock.calls).toStrictEqual([[
+			{
+				accountability: { user: 'u-1' },
+				schema: { collections: {}, relations: [] },
+				body: { proof: 'proof-token' },
+			},
+			'proof-token',
+		]]);
+
 		expect(verifyProvenAddress.mock.calls).toStrictEqual([
 			['proof-token', null],
 		]);
 
 		expect(next.mock.calls).toStrictEqual([[]]);
+	});
+
+	// 452 A: the browser the SSO login minted the proof in spends it
+	test('refuses a proof opened in another browser', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/emails/verify-proven' && l.route.methods.post;
+		});
+
+		vi.mocked(refuseProofOfOtherBrowser).mockImplementationOnce(() => {
+			throw new ForbiddenError({ reason: 'Another browser' });
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[1]!.handle(
+			{
+				accountability: { user: null },
+				schema: { collections: {}, relations: [] },
+				body: { proof: 'proof-token', password: 'pass-1' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[
+			new ForbiddenError({ reason: 'Another browser' }),
+		]]);
+
+		expect(verifyProvenAddress).not.toHaveBeenCalled();
 	});
 
 	test('claims the proven address with the password', async () => {
