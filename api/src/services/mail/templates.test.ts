@@ -266,11 +266,11 @@ test('sends the subject a custom fr/ template sets (57 A)', async () => {
 		accountability: null,
 	}).send({
 		to: 'ada@example.com',
-		subject: 'Demande de réinitialisation du mot de passe',
 		template: {
 			name: 'password-reset',
 			language: 'fr',
 			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
+			codedSubject: 'Demande de réinitialisation du mot de passe',
 		},
 	});
 
@@ -282,7 +282,7 @@ test('sends the subject a custom fr/ template sets (57 A)', async () => {
 	});
 });
 
-test('keeps the given subject of a custom template setting none', async () => {
+test('keeps the coded subject of a custom template setting none', async () => {
 	mkdirSync(path.join(customTemplatesPath.current, 'fr'));
 
 	writeFileSync(
@@ -296,11 +296,11 @@ test('keeps the given subject of a custom template setting none', async () => {
 		accountability: null,
 	}).send({
 		to: 'ada@example.com',
-		subject: 'Demande de réinitialisation du mot de passe',
 		template: {
 			name: 'password-reset',
 			language: 'fr',
 			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
+			codedSubject: 'Demande de réinitialisation du mot de passe',
 		},
 	});
 
@@ -325,11 +325,11 @@ test('renders the variables of the subject a custom template sets', async () => 
 		accountability: null,
 	}).send({
 		to: 'ada@example.com',
-		subject: 'Password Reset Request',
 		template: {
 			name: 'password-reset',
 			language: 'en',
 			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
+			codedSubject: 'Password Reset Request',
 		},
 	});
 
@@ -353,11 +353,11 @@ test('refuses a custom template setting an empty subject', async () => {
 		accountability: null,
 	}).send({
 		to: 'ada@example.com',
-		subject: 'Password Reset Request',
 		template: {
 			name: 'password-reset',
 			language: 'en',
 			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
+			codedSubject: 'Password Reset Request',
 		},
 	})).rejects.toMatchObject({
 		message: `Invalid payload. Template ${JSON.stringify(
@@ -379,17 +379,100 @@ test('keeps the coded subject of a system template in a custom base', async () =
 		accountability: null,
 	}).send({
 		to: 'ada@example.com',
-		subject: 'Password Reset Request',
 		template: {
 			name: 'password-reset',
 			language: 'en',
 			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
+			codedSubject: 'Password Reset Request',
 		},
 	});
 
 	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith(
 		expect.objectContaining({ subject: 'Password Reset Request' }),
 	);
+});
+
+test('a given subject wins over a custom template one (434 B)', async () => {
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'user-invitation.liquid'),
+		'{% capture subject %}Welcome{% endcapture %}<p>Hi</p>',
+	);
+
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		subject: 'Join ACME',
+		template: {
+			name: 'user-invitation',
+			data: {},
+			codedSubject: 'You\'ve been invited',
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith({
+		to: 'ada@example.com',
+		subject: 'Join ACME',
+		from: { name: 'Rounds', address: 'noreply@example.com' },
+		html: '<p>Hi</p>',
+	});
+});
+
+test('a blank given subject falls through to the template one (434 B)', async () => {
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'user-invitation.liquid'),
+		'{% capture subject %}Welcome{% endcapture %}<p>Hi</p>',
+	);
+
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		subject: '',
+		template: {
+			name: 'user-invitation',
+			data: {},
+			codedSubject: 'You\'ve been invited',
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith({
+		to: 'ada@example.com',
+		subject: 'Welcome',
+		from: { name: 'Rounds', address: 'noreply@example.com' },
+		html: '<p>Hi</p>',
+	});
+});
+
+test('sends the coded subject when nobody else sets one (434 B)', async () => {
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'user-invitation.liquid'),
+		'<p>Hi</p>',
+	);
+
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		template: {
+			name: 'user-invitation',
+			data: {},
+			codedSubject: 'You\'ve been invited',
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith({
+		to: 'ada@example.com',
+		subject: 'You\'ve been invited',
+		from: { name: 'Rounds', address: 'noreply@example.com' },
+		html: '<p>Hi</p>',
+	});
 });
 
 test('lays out a French system template in a custom base', async () => {

@@ -55,6 +55,8 @@ export type EmailOptions = SendMailOptions & {
 		data: Record<string, any>;
 		/** The text of a system template, en when not given */
 		language?: MailLanguage;
+		/** 434 B: the subject when neither the caller nor the template sets one */
+		codedSubject?: string;
 	};
 };
 
@@ -119,9 +121,14 @@ export class MailService {
 
 			html = renderedTemplate.html;
 
-			// 57 A: a custom template's own subject wins over the coded one
-			if (renderedTemplate.subject !== undefined) {
-				emailOptions.subject = renderedTemplate.subject;
+			// 434 B: a given subject, else the custom template's, else the coded one
+			const templateSubject = renderedTemplate.subject ?? template.codedSubject;
+
+			const hasGivenSubject = typeof emailOptions.subject === 'string'
+				&& emailOptions.subject.trim() !== '';
+
+			if (!hasGivenSubject && templateSubject !== undefined) {
+				emailOptions.subject = templateSubject;
 			}
 
 			if (templateData['projectLogo'] === SCALABUS_LOGO_SRC) {

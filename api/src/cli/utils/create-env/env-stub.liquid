@@ -631,7 +631,8 @@ EMAIL_SENDMAIL_PATH="/usr/sbin/sendmail"
 
 # Folder whose <name>.liquid replaces a built-in mail; a French mail takes
 # fr/<name>.liquid first; {% raw %}{% capture subject %}…{% endcapture %}{% endraw %}
-# in it replaces the mail subject ["./templates"]
+# in it replaces the coded mail subject, not one the caller gives
+# ["./templates"]
 # EMAIL_TEMPLATES_PATH="./templates"
 
 ## Email (Sendmail Transport)

@@ -859,7 +859,9 @@ export class UsersService extends ItemsService {
 					.send({
 						to: user?.email ?? email,
 						...invitationMail,
-						subject: subject ?? invitationMail.subject,
+						...(subject
+							? { subject }
+							: {}),
 					})
 					.catch((error) => {
 						logger.error(error, `Could not send user invitation mail`);
@@ -1288,7 +1290,9 @@ export class UsersService extends ItemsService {
 			.send({
 				to: user.email,
 				...resetMail,
-				subject: subject || resetMail.subject,
+				...(subject
+					? { subject }
+					: {}),
 			})
 			.catch((error) => {
 				logger.error(error, `Could not send password reset mail`);

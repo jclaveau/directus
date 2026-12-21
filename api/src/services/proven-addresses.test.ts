@@ -636,7 +636,6 @@ test('mailLinkedIdentity tells the other verified addresses', async () => {
 
 	expect(mockedDeps.sendMail.mock.calls).toStrictEqual([[{
 		to: ['ann@home.test', 'ann@work.test'],
-		subject: 'GitHub now logs in to your account',
 		template: {
 			name: 'identity-linked',
 			language: 'en',
@@ -645,6 +644,7 @@ test('mailLinkedIdentity tells the other verified addresses', async () => {
 				provider: 'GitHub',
 				email: 'ann@example.com',
 			},
+			codedSubject: 'GitHub now logs in to your account',
 		},
 	}]]);
 });
@@ -669,7 +669,6 @@ test('mailLinkedIdentity writes in the saved language (3 A)', async () => {
 
 	expect(mockedDeps.sendMail.mock.calls).toStrictEqual([[{
 		to: ['ann@home.test'],
-		subject: 'Votre compte s\'ouvre désormais avec GitHub',
 		template: {
 			name: 'identity-linked',
 			language: 'fr',
@@ -678,6 +677,7 @@ test('mailLinkedIdentity writes in the saved language (3 A)', async () => {
 				provider: 'GitHub',
 				email: 'ann@example.com',
 			},
+			codedSubject: 'Votre compte s\'ouvre désormais avec GitHub',
 		},
 	}]]);
 });
@@ -722,7 +722,6 @@ test.each([
 
 	expect(mockedDeps.sendMail.mock.calls).toStrictEqual([[{
 		to: ['ann@home.test'],
-		subject,
 		template: {
 			name: 'identity-linked',
 			language: mailLanguage,
@@ -731,6 +730,7 @@ test.each([
 				provider: 'GitHub',
 				email: 'ann@example.com',
 			},
+			codedSubject: subject,
 		},
 	}]]);
 });
@@ -767,7 +767,6 @@ test('mailLinkedIdentity writes en over a custom template (3 A)', async () => {
 
 	expect(mockedDeps.sendMail.mock.calls).toStrictEqual([[{
 		to: ['ann@home.test'],
-		subject: 'GitHub now logs in to your account',
 		template: {
 			name: 'identity-linked',
 			language: 'en',
@@ -776,6 +775,7 @@ test('mailLinkedIdentity writes en over a custom template (3 A)', async () => {
 				provider: 'GitHub',
 				email: 'ann@example.com',
 			},
+			codedSubject: 'GitHub now logs in to your account',
 		},
 	}]]);
 });

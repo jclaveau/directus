@@ -680,7 +680,7 @@ describe('Services / Shares', () => {
 
 			const first = send.mock.calls[0]?.[0];
 
-			expect(first?.subject).toBe(
+			expect(first?.template?.codedSubject).toBe(
 				'Ada Lovelace has shared an item with you',
 			);
 

@@ -311,9 +311,9 @@ ${userName(userInfo)} has invited you to view an item in ${share['collection']}.
 						data: {
 							html: md(message),
 						},
+						codedSubject: `${userName(userInfo)} has shared an item with you`,
 					},
 					to: email,
-					subject: `${userName(userInfo)} has shared an item with you`,
 				})
 				.catch((error) => {
 					logger.error(error, `Could not send share notification mail`);

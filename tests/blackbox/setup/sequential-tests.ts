@@ -177,6 +177,9 @@ export const sequentialTestsList: Record<
 			'/tests/db/routes/items/write-user-integrity.test.ts',
 			// Saves operations, which reloads every flow, like `singular-write-flows`.
 			'/tests/db/routes/system/write-path-flow-operations.test.ts',
+			// Saves a flow and its mail operation, which reloads every flow, like
+			// `singular-write-flows`.
+			'/tests/db/routes/system/singular-write-flows-mail-subject.test.ts',
 			// Reloads the extensions, which unregisters every hook and endpoint for
 			// a moment.
 			'/tests/db/routes/system/write-path-extensions.test.ts',

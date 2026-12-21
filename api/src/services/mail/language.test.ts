@@ -178,11 +178,11 @@ test.each([
 		language: 'fr' as const,
 		customTemplatePaths: [] as string[],
 		translatedMail: {
-			subject: 'Votre compte',
 			template: {
 				name: 'account-mail',
 				language: 'fr',
 				data: { url: 'https://front.example.com' },
+				codedSubject: 'Votre compte',
 			},
 		},
 	},
@@ -191,11 +191,11 @@ test.each([
 		language: 'fr' as const,
 		customTemplatePaths: ['/srv/templates/account-mail.liquid'],
 		translatedMail: {
-			subject: 'Your account',
 			template: {
 				name: 'account-mail',
 				language: 'en',
 				data: { url: 'https://front.example.com' },
+				codedSubject: 'Your account',
 			},
 		},
 	},
@@ -207,11 +207,11 @@ test.each([
 			'/srv/templates/account-mail.liquid',
 		],
 		translatedMail: {
-			subject: 'Votre compte',
 			template: {
 				name: 'account-mail',
 				language: 'fr',
 				data: { url: 'https://front.example.com' },
+				codedSubject: 'Votre compte',
 			},
 		},
 	},
@@ -219,11 +219,11 @@ test.each([
 		language: 'en' as const,
 		customTemplatePaths: ['/srv/templates/fr/account-mail.liquid'],
 		translatedMail: {
-			subject: 'Your account',
 			template: {
 				name: 'account-mail',
 				language: 'en',
 				data: { url: 'https://front.example.com' },
+				codedSubject: 'Your account',
 			},
 		},
 	},
@@ -254,11 +254,11 @@ test('translateTemplateMail gives data the language of the template', async () =
 		subjects: { en: 'Your account', fr: 'Votre compte' },
 		data: (templateLanguage) => ({ providers: `GitHub (${templateLanguage})` }),
 	})).toStrictEqual({
-		subject: 'Your account',
 		template: {
 			name: 'account-mail',
 			language: 'en',
 			data: { providers: 'GitHub (en)' },
+			codedSubject: 'Your account',
 		},
 	});
 });

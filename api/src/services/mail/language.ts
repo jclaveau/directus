@@ -9,11 +9,11 @@ import { requestStore } from '../../utils/request-store.js';
 export type MailLanguage = 'en' | 'fr';
 
 export type TranslatedMail = {
-	subject: string;
 	template: {
 		name: string;
 		language: MailLanguage;
 		data: Record<string, any>;
+		codedSubject: string;
 	};
 };
 
@@ -154,13 +154,13 @@ export async function translateTemplateMail({
 	const templateLanguage = await readTemplateLanguage(templateName, language);
 
 	return {
-		subject: subjects[templateLanguage],
 		template: {
 			name: templateName,
 			language: templateLanguage,
 			data: typeof data === 'function'
 				? data(templateLanguage)
 				: data,
+			codedSubject: subjects[templateLanguage],
 		},
 	};
 }

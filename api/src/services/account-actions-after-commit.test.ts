@@ -651,7 +651,9 @@ describe('the action hooks of the account writes (305 A)', () => {
 			[
 				expect.objectContaining({
 					to: 'eve@example.com',
-					subject: 'Verify your email address',
+					template: expect.objectContaining({
+						codedSubject: 'Verify your email address',
+					}),
 				}),
 			],
 		]);

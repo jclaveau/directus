@@ -177,13 +177,13 @@ describe('mailAddressVerification (179.1 A)', () => {
 
 		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 			to: 'ada@example.com',
-			subject: 'Verify your email address',
 			template: {
 				name: 'address-verification',
 				language: 'en',
 				data: {
 					url: 'https://front.example.com/verify-email?token=verify-token',
 				},
+				codedSubject: 'Verify your email address',
 			},
 		}]]);
 
@@ -215,13 +215,13 @@ describe('mailAddressVerification (179.1 A)', () => {
 
 		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 			to: 'ada@example.com',
-			subject: 'Verify your email address',
 			template: {
 				name: 'address-verification',
 				language: 'en',
 				data: {
 					url: 'https://app.example.com/verify-email?token=verify-token',
 				},
+				codedSubject: 'Verify your email address',
 			},
 		}]]);
 	});
@@ -247,13 +247,13 @@ describe('mailAddressVerification (179.1 A)', () => {
 
 		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 			to: 'ada@example.com',
-			subject: 'Verify your email address',
 			template: {
 				name: 'address-verification',
 				language: 'en',
 				data: {
 					url: 'https://front.example.com/verify-email?token=verify-token',
 				},
+				codedSubject: 'Verify your email address',
 			},
 		}]]);
 	});
@@ -285,13 +285,13 @@ describe('mailAddressVerification (179.1 A)', () => {
 
 		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 			to: 'ada@example.com',
-			subject: 'Verify your email address',
 			template: {
 				name: 'address-verification',
 				language: 'en',
 				data: {
 					url: 'https://front.example.com/verify-email?token=verify-token',
 				},
+				codedSubject: 'Verify your email address',
 			},
 		}]]);
 	});
@@ -310,13 +310,13 @@ describe('mailAddressVerification (179.1 A)', () => {
 
 		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 			to: 'ada@example.com',
-			subject: 'Vérifiez votre adresse e-mail',
 			template: {
 				name: 'address-verification',
 				language: 'fr',
 				data: {
 					url: 'https://front.example.com/verify-email?token=verify-token',
 				},
+				codedSubject: 'Vérifiez votre adresse e-mail',
 			},
 		}]]);
 	});
@@ -353,13 +353,13 @@ describe('mailAddressVerification (179.1 A)', () => {
 
 		expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 			to: 'ada@example.com',
-			subject: 'Verify your email address',
 			template: {
 				name: 'address-verification',
 				language: 'en',
 				data: {
 					url: 'https://front.example.com/verify-email?token=verify-token',
 				},
+				codedSubject: 'Verify your email address',
 			},
 		}]]);
 	});

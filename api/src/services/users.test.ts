@@ -2277,7 +2277,6 @@ describe('Integration Tests', () => {
 
 				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 					to: 'user@example.com',
-					subject,
 					template: {
 						name: 'password-reset',
 						language: mailLanguage,
@@ -2286,6 +2285,7 @@ describe('Integration Tests', () => {
 								+ '?token=reset-token',
 							email: 'user@example.com',
 						},
+						codedSubject: subject,
 					},
 				}]]);
 			});
@@ -2335,7 +2335,6 @@ describe('Integration Tests', () => {
 
 				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 					to: 'user@example.com',
-					subject: 'Password Reset Request',
 					template: {
 						name: 'password-reset',
 						language: 'en',
@@ -2344,6 +2343,7 @@ describe('Integration Tests', () => {
 								+ '?token=reset-token',
 							email: 'user@example.com',
 						},
+						codedSubject: 'Password Reset Request',
 					},
 				}]]);
 			});
@@ -2385,7 +2385,6 @@ describe('Integration Tests', () => {
 
 				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 					to: 'ada@example.com',
-					subject: 'Password Reset Request',
 					template: {
 						name: 'password-reset-unverified',
 						language: 'en',
@@ -2395,6 +2394,7 @@ describe('Integration Tests', () => {
 							email: 'ada@example.com',
 							newAccountUrl: '',
 						},
+						codedSubject: 'Password Reset Request',
 					},
 				}]]);
 			});
@@ -2454,7 +2454,6 @@ describe('Integration Tests', () => {
 
 				expect(MailService.prototype.send).toHaveBeenCalledWith({
 					to: 'user@example.com',
-					subject: 'Password Reset Request',
 					template: {
 						name: 'password-reset',
 						language: 'en',
@@ -2463,6 +2462,7 @@ describe('Integration Tests', () => {
 								+ '?token=reset-token',
 							email: 'user@example.com',
 						},
+						codedSubject: 'Password Reset Request',
 					},
 				});
 			});
@@ -2734,7 +2734,6 @@ describe('Integration Tests', () => {
 
 				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 					to: 'Ada@Example.com',
-					subject: 'You already have an account',
 					template: {
 						name: 'user-registration-held',
 						language: 'en',
@@ -2742,6 +2741,7 @@ describe('Integration Tests', () => {
 							url: 'https://front.example.com/login',
 							providers: 'Google or a password',
 						},
+						codedSubject: 'You already have an account',
 					},
 				}]]);
 
@@ -2792,7 +2792,6 @@ describe('Integration Tests', () => {
 
 				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 					to: 'ada@example.com',
-					subject,
 					template: {
 						name: 'user-registration-held',
 						language: mailLanguage,
@@ -2800,6 +2799,7 @@ describe('Integration Tests', () => {
 							url: 'https://front.example.com/reset-password',
 							providers: '',
 						},
+						codedSubject: subject,
 					},
 				}]]);
 			});
@@ -2911,7 +2911,6 @@ describe('Integration Tests', () => {
 
 				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 					to: 'Ada@Example.com',
-					subject,
 					template: {
 						name: 'user-registration-held',
 						language: mailLanguage,
@@ -2919,6 +2918,7 @@ describe('Integration Tests', () => {
 							url: 'https://front.example.com/login',
 							providers,
 						},
+						codedSubject: subject,
 					},
 				}]]);
 
@@ -2994,7 +2994,6 @@ describe('Integration Tests', () => {
 
 				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 					to: 'Ada@Example.com',
-					subject,
 					template: {
 						name: 'user-registration-held',
 						language: mailLanguage,
@@ -3002,6 +3001,7 @@ describe('Integration Tests', () => {
 							url: 'https://front.example.com/login',
 							providers,
 						},
+						codedSubject: subject,
 					},
 				}]]);
 			});
@@ -3442,7 +3442,6 @@ describe('Integration Tests', () => {
 
 				expect(sendMail).toHaveBeenCalledWith({
 					to: 'ada@example.com',
-					subject: 'You\'ve been invited',
 					template: {
 						name: 'user-invitation',
 						language: 'en',
@@ -3450,6 +3449,7 @@ describe('Integration Tests', () => {
 							url: 'https://app.example.com/invite?token=invite-token',
 							email: 'ada@example.com',
 						},
+						codedSubject: 'You\'ve been invited',
 					},
 				});
 
@@ -3484,6 +3484,7 @@ describe('Integration Tests', () => {
 								+ '?token=invite-token',
 							email: 'ada@example.com',
 						},
+						codedSubject: 'You\'ve been invited',
 					},
 				});
 			});
@@ -3543,7 +3544,6 @@ describe('Integration Tests', () => {
 
 				expect(sendMail).toHaveBeenCalledWith({
 					to: 'ada@example.com',
-					subject: 'Verify your email address',
 					template: {
 						name: 'user-registration',
 						language: 'en',
@@ -3553,6 +3553,7 @@ describe('Integration Tests', () => {
 							first_name: 'Ada',
 							last_name: null,
 						},
+						codedSubject: 'Verify your email address',
 					},
 				});
 
@@ -3609,7 +3610,6 @@ describe('Integration Tests', () => {
 
 				expect(sendMail).toHaveBeenCalledWith({
 					to: 'ada@example.com',
-					subject: 'Verify your email address',
 					template: {
 						name: 'user-registration',
 						language: 'en',
@@ -3620,6 +3620,7 @@ describe('Integration Tests', () => {
 							first_name: null,
 							last_name: null,
 						},
+						codedSubject: 'Verify your email address',
 					},
 				});
 			});
@@ -3663,6 +3664,7 @@ describe('Integration Tests', () => {
 							url: 'https://app.example.com/reset?token=reset-token',
 							email: 'ada@example.com',
 						},
+						codedSubject: 'Password Reset Request',
 					},
 				});
 
@@ -3698,7 +3700,6 @@ describe('Integration Tests', () => {
 
 				expect(sendMail).toHaveBeenCalledWith({
 					to: 'ada@example.com',
-					subject: 'Password Reset Request',
 					template: {
 						name: 'password-reset',
 						language: 'en',
@@ -3707,6 +3708,7 @@ describe('Integration Tests', () => {
 								+ '?token=reset-token',
 							email: 'ada@example.com',
 						},
+						codedSubject: 'Password Reset Request',
 					},
 				});
 			});
@@ -3738,7 +3740,6 @@ describe('Integration Tests', () => {
 
 				expect(sendMail).toHaveBeenCalledWith({
 					to: 'ada@example.com',
-					subject: 'Password Reset Request',
 					template: {
 						name: 'password-reset',
 						language: 'en',
@@ -3747,6 +3748,7 @@ describe('Integration Tests', () => {
 								+ '?token=reset-token',
 							email: 'ada@example.com',
 						},
+						codedSubject: 'Password Reset Request',
 					},
 				});
 			});
@@ -3772,7 +3774,6 @@ describe('Integration Tests', () => {
 
 				expect(sendMail).toHaveBeenCalledWith({
 					to: 'ada@example.com',
-					subject: 'You\'ve been invited',
 					template: {
 						name: 'user-invitation',
 						language: 'en',
@@ -3781,6 +3782,7 @@ describe('Integration Tests', () => {
 								+ '?token=invite-token',
 							email: 'ada@example.com',
 						},
+						codedSubject: 'You\'ve been invited',
 					},
 				});
 			});
@@ -3810,7 +3812,6 @@ describe('Integration Tests', () => {
 
 				expect(sendMail).toHaveBeenCalledWith({
 					to: 'ada@example.com',
-					subject: 'Verify your email address',
 					template: {
 						name: 'user-registration',
 						language: 'en',
@@ -3821,6 +3822,7 @@ describe('Integration Tests', () => {
 							first_name: null,
 							last_name: null,
 						},
+						codedSubject: 'Verify your email address',
 					},
 				});
 			});
@@ -4054,7 +4056,6 @@ describe('Integration Tests', () => {
 
 				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 					to: 'vic@example.com',
-					subject: 'Password Reset Request',
 					template: {
 						name: 'password-reset',
 						language: 'en',
@@ -4063,6 +4064,7 @@ describe('Integration Tests', () => {
 								+ '?token=reset-token',
 							email: 'vic@example.com',
 						},
+						codedSubject: 'Password Reset Request',
 					},
 				}]]);
 
@@ -4075,7 +4077,6 @@ describe('Integration Tests', () => {
 					acceptLanguage: 'en-US',
 					typedAddressMails: [{
 						to: 'evil@example.com',
-						subject: 'Open a new account',
 						template: {
 							name: 'password-reset-new-account',
 							language: 'en',
@@ -4084,6 +4085,7 @@ describe('Integration Tests', () => {
 									+ '?proof=proof-token',
 								email: 'evil@example.com',
 							},
+							codedSubject: 'Open a new account',
 						},
 					}],
 					resetSubject: 'Password Reset Request',
@@ -4094,7 +4096,6 @@ describe('Integration Tests', () => {
 					acceptLanguage: 'fr-FR',
 					typedAddressMails: [{
 						to: 'evil@example.com',
-						subject: 'Ouvrir un nouveau compte',
 						template: {
 							name: 'password-reset-new-account',
 							language: 'fr',
@@ -4103,6 +4104,7 @@ describe('Integration Tests', () => {
 									+ '?proof=proof-token',
 								email: 'evil@example.com',
 							},
+							codedSubject: 'Ouvrir un nouveau compte',
 						},
 					}],
 					resetSubject: 'Demande de réinitialisation du mot de passe',
@@ -4178,7 +4180,6 @@ describe('Integration Tests', () => {
 						...typedAddressMails,
 						{
 							to: 'vic@example.com',
-							subject: resetSubject,
 							template: {
 								name: 'password-reset',
 								language: mailLanguage,
@@ -4187,6 +4188,7 @@ describe('Integration Tests', () => {
 										+ '?token=reset-token',
 									email: 'vic@example.com',
 								},
+								codedSubject: resetSubject,
 							},
 						},
 					]);
@@ -4352,7 +4354,6 @@ describe('Integration Tests', () => {
 
 				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 					to: 'ada@example.com',
-					subject: 'Password Reset Request',
 					template: {
 						name: 'password-reset-unverified',
 						language: 'en',
@@ -4363,6 +4364,7 @@ describe('Integration Tests', () => {
 							newAccountUrl: 'https://front.example.com/reset-password'
 								+ '?proof=proof-token',
 						},
+						codedSubject: 'Password Reset Request',
 					},
 				}]]);
 			});
@@ -4402,7 +4404,6 @@ describe('Integration Tests', () => {
 
 				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 					to: 'ada@example.com',
-					subject: 'Password Reset Request',
 					template: {
 						name: 'password-reset-unverified',
 						language: 'en',
@@ -4412,6 +4413,7 @@ describe('Integration Tests', () => {
 							email: 'ada@example.com',
 							newAccountUrl: '',
 						},
+						codedSubject: 'Password Reset Request',
 					},
 				}]]);
 			});
@@ -4483,7 +4485,6 @@ describe('Integration Tests', () => {
 
 				expect(vi.mocked(MailService.prototype.send).mock.calls).toStrictEqual([[{
 					to: 'ada@example.com',
-					subject: 'Password Reset Request',
 					template: {
 						name: 'password-reset-login',
 						language: 'en',
@@ -4495,6 +4496,7 @@ describe('Integration Tests', () => {
 								+ '?proof=proof-token',
 							providers: 'Google or GitHub',
 						},
+						codedSubject: 'Password Reset Request',
 					},
 				}]]);
 			});
