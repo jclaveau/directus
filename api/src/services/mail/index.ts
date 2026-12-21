@@ -196,6 +196,7 @@ export class MailService {
 			: liquidEngine;
 
 		const renderContext = new Context(variables, templateEngine.options);
+
 		const html: string = await templateEngine.parseAndRender(
 			templateString,
 			renderContext,
