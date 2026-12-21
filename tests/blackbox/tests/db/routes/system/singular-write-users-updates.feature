@@ -527,6 +527,28 @@ Feature: Users are updated by query, by themselves and in their sessions
       |                                      |         must be a boolean.           |
       | as: <own-session>                    | code: 403                            |+
       | method: PATCH                        | body:                                |
+      | path: /users/me/emails/<added>       |   errors:                            |
+      | payload:                             |     - message: >-                    |
+      |   contact: true                      |         Confirm it is you again      |
+      |                                      |         first.                       |
+      | as: public                           | code: 401                            |+
+      | method: DELETE                       | body:                                |
+      | path: /users/me/emails/<own-address> |   errors:                            |
+      |                                      |     - message: >-                    |
+      |                                      |         Invalid user credentials.    |
+      | as: <own-session>                    | code: 403                            |+
+      | method: DELETE                       | body:                                |
+      | path: /users/me/emails/<own-address> |   errors:                            |
+      |                                      |     - message: >-                    |
+      |                                      |         Confirm it is you again      |
+      |                                      |         first.                       |
+      | as: <own-session>                    | code: 204                            |+
+      | method: POST                         |                                      |
+      | path: /auth/reauthenticate           |                                      |
+      | payload:                             |                                      |
+      |   password: first-password           |                                      |
+      | as: <own-session>                    | code: 403                            |+
+      | method: PATCH                        | body:                                |
       | path: /users/me/emails/<foreign>     |   errors:                            |
       | payload:                             |     - message: >-                    |
       |   contact: true                      |         The address "<foreign>"      |
@@ -558,22 +580,6 @@ Feature: Users are updated by query, by themselves and in their sessions
       |   deep:                              |       - id: <own-address>            |
       |     emails:                          |         contact: false               |
       |       _sort: address                 |                                      |
-      | as: public                           | code: 401                            |+
-      | method: DELETE                       | body:                                |
-      | path: /users/me/emails/<own-address> |   errors:                            |
-      |                                      |     - message: >-                    |
-      |                                      |         Invalid user credentials.    |
-      | as: <own-session>                    | code: 403                            |+
-      | method: DELETE                       | body:                                |
-      | path: /users/me/emails/<own-address> |   errors:                            |
-      |                                      |     - message: >-                    |
-      |                                      |         Confirm it is you again      |
-      |                                      |         first.                       |
-      | as: <own-session>                    | code: 204                            |+
-      | method: POST                         |                                      |
-      | path: /auth/reauthenticate           |                                      |
-      | payload:                             |                                      |
-      |   password: first-password           |                                      |
       | as: <own-session>                    | code: 403                            |+
       | method: DELETE                       | body:                                |
       | path: /users/me/emails/<foreign>     |   errors:                            |
@@ -954,20 +960,27 @@ Feature: Users are updated by query, by themselves and in their sessions
   Scenario: TFA keeps an unverified address from turning contact (332 A)
     # The account verifies none: without TFA, its oldest address takes the flag
     Given the rows of directus_users:
-      | id    | token       | tfa_secret       |
-      | <ada> | <ada-token> | JBSWY3DPEHPK3PXP |
+      | id    | tfa_secret       |
+      | <ada> | JBSWY3DPEHPK3PXP |
     And the rows of directus_user_emails:
       | id        | user  | address                   | contact | date_created |
       | <second>  | <ada> | second-<run>@example.com  | false   | 2026-01-01   |
       | <contact> | <ada> | contact-<run>@example.com | true    | 2026-01-02   |
+    And the rows of directus_sessions:
+      | token     | user  | login_id | expires              | last_reauthentication |
+      | ada-<run> | <ada> | <login>  | 2100-01-01T00:00:00Z | 2100-01-01T00:00:00Z  |
     Then these requests get these responses:
       | request                              | response                             |
-      | as: <ada-token>                      | code: 400                            |+
-      | method: PATCH                        | body:                                |
-      | path: /users/me/emails/<second>      |   errors:                            |
-      | payload:                             |     - message: >-                    |
-      |   contact: true                      |         Invalid payload. The address |
-      |                                      |         "<second>" is not verified.  |
+      | as: !jwt                             | code: 400                            |+
+      |   id: <ada>                          | body:                                |
+      |   role: null                         |   errors:                            |
+      |   app_access: true                   |     - message: >-                    |
+      |   admin_access: false                |         Invalid payload. The address |
+      |   session: ada-<run>                 |         "<second>" is not verified.  |
+      | method: PATCH                        |                                      |
+      | path: /users/me/emails/<second>      |                                      |
+      | payload:                             |                                      |
+      |   contact: true                      |                                      |
       | method: PATCH                        | code: 400                            |+
       | path: /users/<ada>                   | body:                                |
       | payload:                             |   errors:                            |
@@ -996,7 +1009,12 @@ Feature: Users are updated by query, by themselves and in their sessions
       |     [{ "id": "<second>",             |                                      |
       |     "user": "<ada>",                 |                                      |
       |     "contact": true }]               |                                      |
-      | as: <ada-token>                      | code: 204                            |+
+      | as: !jwt                             | code: 204                            |+
+      |   id: <ada>                          |                                      |
+      |   role: null                         |                                      |
+      |   app_access: true                   |                                      |
+      |   admin_access: false                |                                      |
+      |   session: ada-<run>                 |                                      |
       | method: PATCH                        |                                      |
       | path: /users/me/emails/<contact>     |                                      |
       | payload:                             |                                      |

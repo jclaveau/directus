@@ -1341,6 +1341,39 @@ describe('the contact flag an update moves (rule 17 A)', () => {
 });
 
 describe('updateAccountEmail (point 6 C)', () => {
+	test('a session that proved nothing lately moves no contact (455 A)', async () => {
+		tracker.on.select('directus_sessions').response(undefined);
+
+		const updateOne = vi.spyOn(UserEmailsService.prototype, 'updateOne')
+			.mockResolvedValue('email-two');
+
+		await expect(new UserEmailsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-own', session: 'session-own' } as any,
+		}).updateAccountEmail('user-own', 'email-two', { contact: true }))
+			.rejects.toStrictEqual(new ReauthenticationRequiredError());
+
+		expect(updateOne).not.toHaveBeenCalled();
+	});
+
+	test('an empty payload asks no recent proof (455 A)', async () => {
+		tracker.on.select('directus_user_emails').response([
+			{ id: 'email-one', user: 'user-own', contact: true },
+		]);
+
+		await new UserEmailsService({
+			knex: db,
+			schema,
+			accountability: { user: 'user-own', session: 'session-own' } as any,
+		}).updateAccountEmail('user-own', 'email-one', {});
+
+		expect(tracker.history.select).toMatchObject([{
+			sql: 'select "id", "user", "contact" from "directus_user_emails"'
+				+ ' where "user" = $1 for update',
+		}]);
+	});
+
 	test.each([
 		[
 			{ address: 'new@example.com' },
@@ -1381,6 +1414,9 @@ describe('updateAccountEmail (point 6 C)', () => {
 	});
 
 	test('flags an own address, its uuid in any case', async () => {
+		tracker.on.select('directus_sessions')
+			.response({ last_reauthentication: new Date() });
+
 		tracker.on.select('directus_user_emails').response([
 			{ id: 'email-one', user: 'user-own', contact: true },
 			{ id: 'email-two', user: 'user-own', contact: false },
@@ -1392,7 +1428,11 @@ describe('updateAccountEmail (point 6 C)', () => {
 		await new UserEmailsService({
 			knex: db,
 			schema,
-			accountability: { user: 'user-own', role: null } as any,
+			accountability: {
+				user: 'user-own',
+				role: null,
+				session: 'session-own',
+			} as any,
 		}).updateAccountEmail('user-own', 'EMAIL-TWO', { contact: true });
 
 		expect(updateOne.mock.calls).toStrictEqual([

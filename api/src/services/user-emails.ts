@@ -788,6 +788,8 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 	 * Point 6 C: an address's `contact` is written, never the address. The
 	 * account's other one flagged `contact` loses the flag.
 	 *
+	 * @throws ReauthenticationRequiredError when `contact` is sent from a
+	 * session that proved nothing lately (455 A)
 	 * @throws ForbiddenError when the address isn't the account's
 	 * @throws InvalidPayloadError on any key but `contact`, or unflagging the
 	 * account's contact address (101 A)
@@ -798,6 +800,11 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 		data: Partial<StoredUserEmail>,
 	): Promise<void> {
 		refuseUnpatchableEmailKeys([data]);
+
+		// 455 A: a password reset is mailed to the contact address (310 A)
+		if (data.contact !== undefined) {
+			await refuseStaleReauthentication(this.knex, this.accountability, [userId]);
+		}
 
 		await transactionEmittingActions(this.knex, async (trx, bypassEmitAction) => {
 			const accountRows = await this.lockAccountEmail(trx, userId, emailId);
