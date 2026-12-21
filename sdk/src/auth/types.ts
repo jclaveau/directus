@@ -40,6 +40,8 @@ export interface AuthenticationConfig {
 	msRefreshBeforeExpires: number;
 	credentials?: RequestCredentials;
 	storage?: AuthenticationStorage;
+	// Called once per refused refresh that empties the stored session
+	onSessionRefused?: (refreshError: unknown) => void;
 }
 
 export interface AuthenticationClient<_Schema> {
