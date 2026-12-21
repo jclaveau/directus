@@ -25,9 +25,12 @@ Settled by jean 2026-12-16 ("1A 2A 3A"): do NOT re-offer the payload-key or cons
   `[ETP/fr, ETP, templates/fr, templates]`. `ETP/fr/<t>` existing makes the mail fr.
 - 57 A (2026-12-21): a custom template (`ETP/fr/<t>` or `ETP/<t>`) may set
   `{% capture subject %}…{% endcapture %}`; `renderTemplate` renders through a liquidjs
-  `Context` and reads `ctx.bottom().subject` (capture writes there), whitespace
-  collapsed. It replaces the coded subject in every language that template serves;
-  blank → 400 naming the file; none → coded subject. System templates never set one.
+  `Context` and reads `ctx.bottom().subject` (capture and `assign` write there; a
+  `{% render %}` partial has its own scope), whitespace collapsed. It replaces the
+  mail's subject, a caller's explicit one included, in every language that template
+  serves; blank → InvalidPayloadError naming the file, which the callers log (the
+  mail is not sent; address proofs answer 503); none → the given subject. A system
+  template, or a custom `base.liquid` used as its layout, never sets one.
 
 **Why:** every mail went out in English whatever the browser language.
 **How to apply:** a new mail the fork sends needs an `en` and `fr` text and goes through the same language pick.
