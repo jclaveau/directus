@@ -215,7 +215,8 @@ export class MailService {
 			renderContext,
 		);
 
-		if (!customTemplatePaths.includes(templatePath)) {
+		// 435 A: a custom base lays mails out, it never sets their subject
+		if (template === 'base' || !customTemplatePaths.includes(templatePath)) {
 			return { html, subject: undefined };
 		}
 

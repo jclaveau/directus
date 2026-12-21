@@ -474,6 +474,34 @@ test('keeps the coded subject of a system template in a custom base', async () =
 	);
 });
 
+test('keeps the coded subject of a mail sent in a custom base (435 A)', async () => {
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'base.liquid'),
+		'{% capture subject %}News{% endcapture %}<main>Hi</main>',
+	);
+
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		template: {
+			name: 'base',
+			language: 'en',
+			data: {},
+			codedSubject: 'Hello',
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith({
+		to: 'ada@example.com',
+		subject: 'Hello',
+		from: { name: 'Rounds', address: 'noreply@example.com' },
+		html: '<main>Hi</main>',
+	});
+});
+
 test('a given subject wins over a custom template one (434 B)', async () => {
 	writeFileSync(
 		path.join(customTemplatesPath.current, 'user-invitation.liquid'),
