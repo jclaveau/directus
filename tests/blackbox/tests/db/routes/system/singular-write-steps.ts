@@ -10,6 +10,7 @@ import {
 import vendors, { type Vendor } from '@common/get-dbs-to-test';
 import {
 	expectMailsSent,
+	expectNoMailSent,
 	type MailReader,
 	type SentMailCell,
 } from '@common/mail-steps';
@@ -164,6 +165,15 @@ export function defineSingularWriteFeature(
 										withKeys(mail, scenarioKeys),
 									) as SentMailCell,
 								};
+							}), featureHooks.mailReader);
+						},
+					);
+
+					and.optional(
+						'no mail was sent to:',
+						(table: { to: string }[]) => {
+							return expectNoMailSent(table.map(({ to }) => {
+								return withKeys(to, scenarioKeys);
 							}), featureHooks.mailReader);
 						},
 					);

@@ -131,3 +131,20 @@ export async function expectMailsSent(
 				: { ...mail, text: mail.text.replaceAll(/\s+/g, ' ').trim() }));
 	}
 }
+
+/**
+ * `And no mail was sent to:` — no row's address got a mail. A mail is sent
+ * without being awaited, so a scenario states first, in `these mails were
+ * sent`, a mail its instance sent after the ones this step rules out.
+ */
+export async function expectNoMailSent(
+	unmailedAddresses: string[],
+	mailReader = MAILPIT_READER,
+) {
+	for (const unmailedAddress of unmailedAddresses) {
+		expect({
+			to: unmailedAddress,
+			mails: await mailReader.readMailsTo(unmailedAddress),
+		}).toEqual({ to: unmailedAddress, mails: [] });
+	}
+}

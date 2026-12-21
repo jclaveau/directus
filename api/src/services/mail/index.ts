@@ -227,7 +227,15 @@ export class MailService {
 			return { html, subject: undefined };
 		}
 
-		const templateSubject = String(capturedSubject)
+		// 436 A: `{% assign subject = nil %}` or an object is no subject text
+		if (typeof capturedSubject !== 'string') {
+			throw new InvalidPayloadError({
+				reason: `Template ${JSON.stringify(templatePath)} sets a subject`
+					+ ' that is not text',
+			});
+		}
+
+		const templateSubject = capturedSubject
 			.replace(/\s+/g, ' ')
 			.trim();
 

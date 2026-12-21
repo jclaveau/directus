@@ -31,6 +31,8 @@ const DURATION_HINTS_MS: Record<string, number> = {
 	'/tests/db/routes/auth/mail-domain.test.ts': 10_000,
 	'/tests/db/routes/system/singular-write-users-mail-pages.test.ts': 10_000,
 	'/tests/db/routes/system/singular-write-flows-mail-subject.test.ts': 10_000,
+	'/tests/db/routes/system/singular-write-users-password-reset-subject.test.ts':
+		10_000,
 	'/tests/db/routes/items/cache-takeover-scope.test.ts': 4_000,
 	'/tests/db/routes/auth/refresh.test.ts': 14_000,
 	'/tests/db/routes/items/cache-update-scope.test.ts': 11_000,
