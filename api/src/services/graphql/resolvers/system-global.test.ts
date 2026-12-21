@@ -295,7 +295,7 @@ test('users_register_verify takes the password (185 A)', async () => {
 		'users_register_verify',
 	).resolve!(
 		undefined,
-		{ token: 'mailed-token', password: 'pass-1' },
+		{ token: 'mailed-token', password: 'pass-1', otp: '123456' },
 		{ req: { ip: '10.0.0.7' } },
 		{} as any,
 	);
@@ -316,7 +316,9 @@ test('users_register_verify takes the password (185 A)', async () => {
 		}],
 	]);
 
-	expect(verifyAddress.mock.calls).toStrictEqual([['mailed-token', 'pass-1']]);
+	expect(verifyAddress.mock.calls).toStrictEqual([
+		['mailed-token', 'pass-1', '123456'],
+	]);
 });
 
 test('users_register_verify takes the session (185 A)', async () => {
@@ -349,7 +351,9 @@ test('users_register_verify takes the session (185 A)', async () => {
 		}],
 	]);
 
-	expect(verifyAddress.mock.calls).toStrictEqual([['mailed-token', null]]);
+	expect(verifyAddress.mock.calls).toStrictEqual([
+		['mailed-token', null, undefined],
+	]);
 });
 
 test('users_register_verify spends no budget without a request', async () => {
@@ -382,7 +386,9 @@ test('users_register_verify spends no budget without a request', async () => {
 		}],
 	]);
 
-	expect(verifyAddress.mock.calls).toStrictEqual([['mailed-token', null]]);
+	expect(verifyAddress.mock.calls).toStrictEqual([
+		['mailed-token', null, undefined],
+	]);
 });
 
 test('users_register_verify verifies nothing past the login budget', async () => {

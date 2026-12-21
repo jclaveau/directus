@@ -1202,7 +1202,7 @@ describe('users controller POST /emails/verify (185 A)', () => {
 		]);
 
 		expect(verifyAddress.mock.calls).toStrictEqual([
-			['mailed-token', null],
+			['mailed-token', null, undefined],
 		]);
 
 		expect(next.mock.calls).toStrictEqual([[]]);
@@ -1220,14 +1220,14 @@ describe('users controller POST /emails/verify (185 A)', () => {
 			{
 				accountability: { user: null },
 				schema: { collections: {}, relations: [] },
-				body: { token: 'mailed-token', password: 'pass-1' },
+				body: { token: 'mailed-token', password: 'pass-1', otp: '123456' },
 			} as any,
 			{ locals: {} } as any,
 			next,
 		);
 
 		expect(verifyAddress.mock.calls).toStrictEqual([
-			['mailed-token', 'pass-1'],
+			['mailed-token', 'pass-1', '123456'],
 		]);
 
 		expect(next.mock.calls).toStrictEqual([[]]);
@@ -1305,7 +1305,7 @@ describe('users controller POST /emails/verify-proven (173.1 A)', () => {
 		]]);
 
 		expect(verifyProvenAddress.mock.calls).toStrictEqual([
-			['proof-token', null],
+			['proof-token', null, undefined],
 		]);
 
 		expect(next.mock.calls).toStrictEqual([[]]);
@@ -1353,14 +1353,14 @@ describe('users controller POST /emails/verify-proven (173.1 A)', () => {
 			{
 				accountability: { user: null },
 				schema: { collections: {}, relations: [] },
-				body: { proof: 'proof-token', password: 'pass-1' },
+				body: { proof: 'proof-token', password: 'pass-1', otp: '123456' },
 			} as any,
 			{ locals: {} } as any,
 			next,
 		);
 
 		expect(verifyProvenAddress.mock.calls).toStrictEqual([
-			['proof-token', 'pass-1'],
+			['proof-token', 'pass-1', '123456'],
 		]);
 
 		expect(next.mock.calls).toStrictEqual([[]]);
@@ -1700,6 +1700,31 @@ describe('users controller POST /register/proven-address (173.1 A, 187 A)', () =
 
 		expect(next.mock.calls).toStrictEqual([[new InvalidPayloadError({
 			reason: '"proof" is required',
+		})]]);
+
+		expect(registerProvenAddress).not.toHaveBeenCalled();
+	});
+
+	test('refuses an OTP, a new account holding no TFA (462 A)', async () => {
+		const next = vi.fn();
+
+		const layer = router.stack.find((l: any) => {
+			return l.route?.path === '/register/proven-address' && l.route.methods.post;
+		});
+
+		// as any: the stubs carry only what the handler reads
+		await layer!.route!.stack[1]!.handle(
+			{
+				accountability: null,
+				schema: { collections: {}, relations: [] },
+				body: { proof: 'proof-token', password: 'pass-1', otp: '123456' },
+			} as any,
+			{ locals: {} } as any,
+			next,
+		);
+
+		expect(next.mock.calls).toStrictEqual([[new InvalidPayloadError({
+			reason: '"otp" is not allowed',
 		})]]);
 
 		expect(registerProvenAddress).not.toHaveBeenCalled();

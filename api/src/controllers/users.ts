@@ -452,9 +452,14 @@ router.delete(
 	respond,
 );
 
-const verifyAddressSchema = Joi.object<{ token: string; password?: string }>({
+const verifyAddressSchema = Joi.object<{
+	token: string;
+	password?: string;
+	otp?: string;
+}>({
 	token: Joi.string().required(),
 	password: Joi.string(),
+	otp: Joi.string(),
 });
 
 /**
@@ -465,21 +470,30 @@ router.post(
 	'/emails/verify',
 	checkAuthRateLimit,
 	asyncHandler(async (req, _res, next) => {
-		const { token, password } = validateBody(verifyAddressSchema, req.body);
+		const {
+			token,
+			password,
+			otp,
+		} = validateBody(verifyAddressSchema, req.body);
 
 		await new AddressProofsService({
 			accountability: req.accountability,
 			schema: req.schema,
-		}).verifyAddress(token, password ?? null);
+		}).verifyAddress(token, password ?? null, otp);
 
 		return next();
 	}),
 	respond,
 );
 
-const addressProofSchema = Joi.object<{ proof: string; password?: string }>({
+const verifyProvenSchema = Joi.object<{
+	proof: string;
+	password?: string;
+	otp?: string;
+}>({
 	proof: Joi.string().required(),
 	password: Joi.string(),
+	otp: Joi.string(),
 });
 
 /**
@@ -490,14 +504,18 @@ router.post(
 	'/emails/verify-proven',
 	checkAuthRateLimit,
 	asyncHandler(async (req, _res, next) => {
-		const { proof, password } = validateBody(addressProofSchema, req.body);
+		const {
+			proof,
+			password,
+			otp,
+		} = validateBody(verifyProvenSchema, req.body);
 
 		refuseAddressProofOfOtherBrowser(req, proof);
 
 		await new AddressProofsService({
 			accountability: req.accountability,
 			schema: req.schema,
-		}).verifyProvenAddress(proof, password ?? null);
+		}).verifyProvenAddress(proof, password ?? null, otp);
 
 		return next();
 	}),
@@ -761,6 +779,11 @@ router.post(
 	respond,
 );
 
+const registerProvenSchema = Joi.object<{ proof: string; password?: string }>({
+	proof: Joi.string().required(),
+	password: Joi.string(),
+});
+
 /**
  * 173.1 A, 187 A: a new account for the one who proved an address an account
  * holds unverified
@@ -769,7 +792,7 @@ router.post(
 	'/register/proven-address',
 	checkRateLimit,
 	asyncHandler(async (req, res, next) => {
-		const { proof, password } = validateBody(addressProofSchema, req.body);
+		const { proof, password } = validateBody(registerProvenSchema, req.body);
 
 		const userId = await new AddressProofsService({
 			accountability: null,

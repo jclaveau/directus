@@ -28,6 +28,10 @@ import {
 	type IdentityProfile,
 	type RegisteredClient,
 } from './sso-identity-provider';
+import {
+	awaitFreshTotpStep,
+	yamlSchemaFor,
+} from '../system/singular-write-steps';
 
 type LoginCell = {
 	login?: string;
@@ -622,11 +626,18 @@ async function sendRows(
 	ssoInstance: SsoInstance,
 	table: Row[],
 ) {
+	const schema = yamlSchemaFor(vendor);
 	const receivedResponses: Response[] = [];
 
 	for (const { request: requestText, response: responseText } of table) {
-		const requestCell = loadYaml(withKeys(requestText, ssoInstance)) as
-			LoginCell | RequestCell;
+		if (requestText.includes('!totp')) {
+			await awaitFreshTotpStep();
+		}
+
+		const requestCell = loadYaml(
+			withKeys(requestText, ssoInstance),
+			{ schema },
+		) as LoginCell | RequestCell;
 
 		const isFlowCell = FLOW_PURPOSES
 			.some((flowPurpose) => flowPurpose in requestCell);
@@ -686,7 +697,7 @@ async function sendRows(
 			},
 		})
 			.toMatchObject(responseCellOf<object>(
-				loadYaml(withKeys(responseText, ssoInstance)),
+				loadYaml(withKeys(responseText, ssoInstance), { schema }),
 				isFlowCell
 					? FLOW_RESPONSE_CELL_KEYS
 					: RESPONSE_CELL_KEYS,

@@ -18,6 +18,8 @@ Feature: An SSO login brings the address its provider verified
   - The login proving the address names its proof in a cookie, and
     verify-proven asks it: a row's `browser: name` runs in a browser of its
     own, a row naming none in the browser of the others (452 A).
+  - An account with TFA sends its OTP beside its password (462 A):
+    `!totp <secret>` stands for the one its authenticator app shows now.
   - `/auth-events` keeps what happened to an address, last first here: an admin
     finds the account that lost it by `from_user`.
   - Any other row is a request as the admin.
@@ -461,3 +463,31 @@ Feature: An SSO login brings the address its provider verified
       |       _filter:                    |                                  |
       |         kind:                     |                                  |
       |           _eq: mockopenid         |                                  |
+
+  Scenario: an account with TFA keeps its address with its OTP too (462 A)
+    Given the rows of directus_users:
+      | id    | password                                      | tfa_secret       |
+      | <tea> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg | JBSWY3DPEHPK3PXP |
+    And the rows of directus_user_emails:
+      | id          | user  | address                 | contact |
+      | <tea-email> | <tea> | tea@address.example.com | true    |
+    Then these requests get these responses:
+      | request                           | response                         |
+      | login: mockopenid                 | code: 409                        |+
+      | profile:                          | body:                            |
+      |   sub: tea-address-openid         |   errors:                        |
+      |   email: tea@address.example.com  |   - extensions:                  |
+      |   email_verified: true            |       code: >-                   |
+      | remember_proof: tea_proof         |         ADDRESS_ON_OTHER_ACCOUNT |
+      | method: POST                      | code: 401                        |+
+      | path: /users/emails/verify-proven | body:                            |
+      | payload:                          |   errors:                        |
+      |   proof: <tea_proof>              |     - message: Invalid user OTP. |
+      |   password: first-password        |       extensions:                |
+      |                                   |         code: INVALID_OTP        |
+      | method: POST                      | code: 204                        |+
+      | path: /users/emails/verify-proven |                                  |
+      | payload:                          |                                  |
+      |   proof: <tea_proof>              |                                  |
+      |   password: first-password        |                                  |
+      |   otp: !totp JBSWY3DPEHPK3PXP     |                                  |

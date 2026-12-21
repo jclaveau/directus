@@ -164,13 +164,18 @@ export class AddressProofsService {
 	 * account. Clicking twice succeeds twice (180.1 A).
 	 *
 	 * @throws AccountLoginRequiredError without the account's session or password
+	 * @throws InvalidOtpError on a missing or wrong OTP of an account with TFA
 	 * @throws InvalidPayloadError on an address removed since the mail (180.2 A)
 	 * @throws AddressOnOtherAccountError on an address another account holds
 	 */
-	async verifyAddress(token: string, password: string | null): Promise<void> {
+	async verifyAddress(
+		token: string,
+		password: string | null,
+		otp?: string,
+	): Promise<void> {
 		const { user, address, flow, mailedAt } = readAddressVerification(token);
 
-		await this.refuseForeignAccount(user, password);
+		await this.refuseForeignAccount(user, password, otp);
 
 		const addressRow = await fetchEmailByAddress(this.knex, address);
 
@@ -234,9 +239,14 @@ export class AddressProofsService {
 	 *
 	 * @throws AccountLoginRequiredError without the account's session or password
 	 * @throws InvalidCredentialsError on a wrong password, its session open or not
+	 * @throws InvalidOtpError on a missing or wrong OTP of an account with TFA
 	 * @throws InvalidPayloadError when no account holds the address any more
 	 */
-	async verifyProvenAddress(proof: string, password: string | null): Promise<void> {
+	async verifyProvenAddress(
+		proof: string,
+		password: string | null,
+		otp?: string,
+	): Promise<void> {
 		const { address, identity } = readAddressProof(proof);
 		const addressRow = await fetchEmailByAddress(this.knex, address);
 
@@ -246,7 +256,7 @@ export class AddressProofsService {
 			});
 		}
 
-		await this.refuseForeignAccount(addressRow.user, password);
+		await this.refuseForeignAccount(addressRow.user, password, otp);
 
 		if (password === null) {
 			await refuseStaleReauthentication(
@@ -258,7 +268,7 @@ export class AddressProofsService {
 		// A session of the account got past `refuseForeignAccount` without it
 		else if (this.accountability?.user === addressRow.user) {
 			await new AuthenticationService({ knex: this.knex, schema: this.schema })
-				.verifyPassword(addressRow.user, password);
+				.verifyPasswordAndOtp(addressRow.user, password, otp);
 		}
 
 		await transactionEmittingActions(this.knex, async (trx, bypassEmitAction) => {
@@ -474,14 +484,17 @@ export class AddressProofsService {
 	}
 
 	/**
-	 * The request holds the account: its session's, or sends its password.
+	 * The request holds the account: its session's, or sends its password, and
+	 * its OTP once it has TFA (462 A).
 	 *
 	 * @throws AccountLoginRequiredError naming the account's providers
 	 * @throws InvalidCredentialsError on a wrong password or a suspended account
+	 * @throws InvalidOtpError on a missing or wrong OTP of an account with TFA
 	 */
 	private async refuseForeignAccount(
 		userId: string,
 		password: string | null,
+		otp: string | undefined,
 	): Promise<void> {
 		if (this.accountability?.user === userId) {
 			return;
@@ -505,7 +518,7 @@ export class AddressProofsService {
 		}
 
 		await new AuthenticationService({ knex: this.knex, schema: this.schema })
-			.verifyPassword(userId, password);
+			.verifyPasswordAndOtp(userId, password, otp);
 	}
 
 	private async refuseRemovedAddress(

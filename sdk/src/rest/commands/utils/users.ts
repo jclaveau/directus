@@ -80,13 +80,18 @@ export const registerUser =
  * @returns Nothing
  */
 export const registerUserVerify =
-	<Schema>(token: string, password?: string): RestCommand<void, Schema> =>
+	<Schema>(
+		token: string,
+		password?: string,
+		otp?: string,
+	): RestCommand<void, Schema> =>
 	() => ({
 		path: `/users/emails/verify`,
 		method: 'POST',
 		body: JSON.stringify({
 			token,
 			password,
+			otp,
 		}),
 	});
 
@@ -120,18 +125,20 @@ export const registerUserWithProvenAddress = <Schema>(
  *
  * @param proof The `proof` extension of the error.
  * @param password The password of the account, without a session of it.
+ * @param otp The one-time password of an account with TFA, beside its password.
  *
  * @returns Nothing
  */
 export const verifyProvenEmail = <Schema>(
 	proof: string,
 	password?: string,
+	otp?: string,
 ): RestCommand<void, Schema> => {
 	return () => {
 		return {
 			path: `/users/emails/verify-proven`,
 			method: 'POST',
-			body: JSON.stringify({ proof, password }),
+			body: JSON.stringify({ proof, password, otp }),
 		};
 	};
 };

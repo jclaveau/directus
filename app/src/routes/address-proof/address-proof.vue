@@ -38,6 +38,8 @@ const sending = ref(false);
 const errorText = ref<string | null>(null);
 const registerOpen = ref(false);
 const outcome = ref<'claimed' | 'taken_back' | 'registered' | null>(null);
+// 462 A: asked once the password alone was refused for it
+const otpAsked = ref(false);
 
 /** Whether the session stands for the account the proof needs */
 const sessionFits = ref(appStore.authenticated);
@@ -92,7 +94,10 @@ onMounted(async () => {
 	}
 });
 
-async function confirmProof(accountPassword: string | null = null) {
+async function confirmProof(
+	accountPassword: string | null = null,
+	accountOtp: string | null = null,
+) {
 	const takesBackAddress = addressProof.value?.takeBackTo !== undefined;
 
 	const confirmPath = takesBackAddress
@@ -106,6 +111,7 @@ async function confirmProof(accountPassword: string | null = null) {
 		await api.post(confirmPath, {
 			proof: proofToken.value,
 			...accountPassword !== null && { password: accountPassword },
+			...accountOtp !== null && { otp: accountOtp },
 		});
 
 		await closeProof(takesBackAddress
@@ -113,9 +119,16 @@ async function confirmProof(accountPassword: string | null = null) {
 			: 'claimed');
 	}
 	catch (error) {
+		const errorCode = readApiError(error)?.extensions?.code;
+
+		if (!otpAsked.value && errorCode === 'INVALID_OTP') {
+			otpAsked.value = true;
+			return;
+		}
+
 		errorText.value = describeApiError(error);
 
-		if (LOGIN_CODES.includes(readApiError(error)?.extensions?.code ?? '')) {
+		if (LOGIN_CODES.includes(errorCode ?? '')) {
 			sessionFits.value = false;
 		}
 	}
@@ -199,6 +212,7 @@ useHead({
 					: []"
 				return-path="/address-proof"
 				:sending="sending"
+				:asks-otp="otpAsked"
 				@password="confirmProof"
 				@login="storeProofClaim"
 			/>

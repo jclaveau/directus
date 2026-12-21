@@ -104,6 +104,20 @@ it('registerUserVerify posts the token, with the password when given', () => {
 	});
 });
 
+it('the verify commands send the OTP beside the password (462 A)', () => {
+	expect(registerUserVerify('the-token', 'secret', '123456')()).toEqual({
+		method: 'POST',
+		path: '/users/emails/verify',
+		body: '{"token":"the-token","password":"secret","otp":"123456"}',
+	});
+
+	expect(verifyProvenEmail('the-proof', 'secret', '123456')()).toEqual({
+		method: 'POST',
+		path: '/users/emails/verify-proven',
+		body: '{"proof":"the-proof","password":"secret","otp":"123456"}',
+	});
+});
+
 it('the proof commands post the proof', () => {
 	expect(registerUserWithProvenAddress('the-proof')()).toEqual({
 		method: 'POST',

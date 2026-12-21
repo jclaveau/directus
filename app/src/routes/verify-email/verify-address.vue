@@ -27,11 +27,16 @@ const errorText = ref<string | null>(null);
 
 /** The account's providers once its login is asked (185 A) */
 const loginProviders = ref<string[] | null>(null);
+// 462 A: asked once the password alone was refused for it
+const otpAsked = ref(false);
 
 // A session cookie is withheld from a click in a mail, not from this request
 onMounted(() => verifyAddress());
 
-async function verifyAddress(accountPassword: string | null = null) {
+async function verifyAddress(
+	accountPassword: string | null = null,
+	accountOtp: string | null = null,
+) {
 	verifying.value = true;
 	errorText.value = null;
 
@@ -39,6 +44,7 @@ async function verifyAddress(accountPassword: string | null = null) {
 		await api.post('/users/emails/verify', {
 			token: props.token,
 			...accountPassword !== null && { password: accountPassword },
+			...accountOtp !== null && { otp: accountOtp },
 		});
 
 		emit('verified');
@@ -53,6 +59,11 @@ async function verifyAddress(accountPassword: string | null = null) {
 
 		const extensions = readApiError(error)?.extensions;
 		const asksLogin = extensions?.code === 'ACCOUNT_LOGIN_REQUIRED';
+
+		if (!otpAsked.value && extensions?.code === 'INVALID_OTP') {
+			otpAsked.value = true;
+			return;
+		}
 
 		if (asksLogin) {
 			loginProviders.value = extensions.providers ?? [];
@@ -83,6 +94,7 @@ async function verifyAddress(accountPassword: string | null = null) {
 				:account-providers="loginProviders"
 				:return-path="route.fullPath"
 				:sending="verifying"
+				:asks-otp="otpAsked"
 				@password="verifyAddress"
 			/>
 		</template>

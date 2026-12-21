@@ -104,6 +104,58 @@ test('without a session it asks the account\'s login (185 A)', async () => {
 	expect(wrapper.emitted('verified')).toHaveLength(1);
 });
 
+test('a TFA account verifies with its OTP and password (462 A)', async () => {
+	vi.mocked(api.post)
+		.mockRejectedValueOnce({
+			response: {
+				data: {
+					errors: [{
+						message: 'Log in to this account with a password first.',
+						extensions: {
+							code: 'ACCOUNT_LOGIN_REQUIRED',
+							providers: ['email'],
+						},
+					}],
+				},
+			},
+		})
+		.mockRejectedValueOnce({
+			response: {
+				data: {
+					errors: [{
+						message: 'Invalid user OTP.',
+						extensions: { code: 'INVALID_OTP' },
+					}],
+				},
+			},
+		})
+		.mockResolvedValueOnce({});
+
+	const { wrapper } = await mountVerify(false);
+
+	await wrapper.find('.account-password input').setValue('p4ss');
+	await wrapper.find('.account-login').trigger('submit');
+	await flushPromises();
+
+	expect(wrapper.find('.refusal').exists()).toBe(false);
+
+	await wrapper.find('.account-otp input').setValue('123456');
+	await wrapper.find('.account-login').trigger('submit');
+	await flushPromises();
+
+	expect(vi.mocked(api.post).mock.calls).toStrictEqual([
+		['/users/emails/verify', { token: 'a.b.c' }],
+		['/users/emails/verify', { token: 'a.b.c', password: 'p4ss' }],
+		['/users/emails/verify', {
+			token: 'a.b.c',
+			password: 'p4ss',
+			otp: '123456',
+		}],
+	]);
+
+	expect(wrapper.emitted('verified')).toHaveLength(1);
+});
+
 test('a login comes back to the link', async () => {
 	vi.mocked(api.post).mockRejectedValue({
 		response: {

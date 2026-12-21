@@ -557,6 +557,7 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 			args: {
 				token: new GraphQLNonNull(GraphQLString),
 				password: GraphQLString,
+				otp: GraphQLString,
 			},
 			resolve: async (_, args, { req, res }) => {
 				// 7 A: the login budget, as REST's POST /users/emails/verify
@@ -567,7 +568,11 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 				await new AddressProofsService({
 					accountability: gql.accountability,
 					schema: gql.schema,
-				}).verifyAddress(args.token, args.password ?? null);
+				}).verifyAddress(
+					args.token,
+					args.password ?? null,
+					args.otp ?? undefined,
+				);
 
 				return true;
 			},

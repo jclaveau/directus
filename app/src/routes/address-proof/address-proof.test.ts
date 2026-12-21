@@ -150,6 +150,48 @@ test('the account\'s password claims the address', async () => {
 	});
 });
 
+test('a TFA account claims with its OTP and password (462 A)', async () => {
+	vi.mocked(api.post).mockRejectedValueOnce({
+		response: {
+			data: {
+				errors: [{
+					message: 'Invalid user OTP.',
+					extensions: { code: 'INVALID_OTP' },
+				}],
+			},
+		},
+	});
+
+	const { wrapper } = await mountPage(
+		`/address-proof#proof=${LOGIN_TOKEN}`,
+		false,
+	);
+
+	await wrapper.find('.account-password input').setValue('p4ss');
+	await wrapper.find('.account-login').trigger('submit');
+	await flushPromises();
+
+	expect(wrapper.find('.refusal').exists()).toBe(false);
+
+	vi.mocked(api.post).mockResolvedValueOnce({});
+
+	await wrapper.find('.account-otp input').setValue('123456');
+	await wrapper.find('.account-login').trigger('submit');
+	await flushPromises();
+
+	expect(vi.mocked(api.post).mock.calls).toStrictEqual([
+		['/users/emails/verify-proven', { proof: LOGIN_TOKEN, password: 'p4ss' }],
+		['/users/emails/verify-proven', {
+			proof: LOGIN_TOKEN,
+			password: 'p4ss',
+			otp: '123456',
+		}],
+	]);
+
+	expect(wrapper.find('.outcome').text())
+		.toBe('eve@proton.me is verified on your account.');
+});
+
 test('the session of another account asks the right login', async () => {
 	vi.mocked(api.post).mockRejectedValue({
 		response: {

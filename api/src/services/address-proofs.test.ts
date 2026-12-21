@@ -3,6 +3,7 @@ import {
 	ForbiddenError,
 	HitRateLimitError,
 	InvalidCredentialsError,
+	InvalidOtpError,
 	InvalidPayloadError,
 	ReauthenticationRequiredError,
 	ServiceUnavailableError,
@@ -627,7 +628,7 @@ describe('verifyAddress (185 A)', () => {
 			.response({ id: 'user-ada' });
 
 		const verifyPassword = vi
-			.spyOn(AuthenticationService.prototype, 'verifyPassword')
+			.spyOn(AuthenticationService.prototype, 'verifyPasswordAndOtp')
 			.mockResolvedValue(undefined as any);
 
 		const updateUser = vi.spyOn(UsersService.prototype, 'updateOne')
@@ -641,7 +642,9 @@ describe('verifyAddress (185 A)', () => {
 				scope: 'email-verification',
 			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-ada');
 
-		expect(verifyPassword.mock.calls).toStrictEqual([['user-ada', 'pw-ada']]);
+		expect(verifyPassword.mock.calls).toStrictEqual([
+			['user-ada', 'pw-ada', undefined],
+		]);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
 			[
@@ -749,7 +752,7 @@ describe('verifyAddress (185 A)', () => {
 		tracker.on.select('"directus_users"').response({ status: 'suspended' });
 
 		const verifyPassword = vi
-			.spyOn(AuthenticationService.prototype, 'verifyPassword')
+			.spyOn(AuthenticationService.prototype, 'verifyPasswordAndOtp')
 			.mockResolvedValue(undefined as any);
 
 		await expect(new AddressProofsService({ knex: db, schema })
@@ -981,7 +984,7 @@ describe('verifyAddress (185 A)', () => {
 		tracker.on.select('"directus_auth_events"').response(undefined);
 
 		const verifyPassword = vi
-			.spyOn(AuthenticationService.prototype, 'verifyPassword')
+			.spyOn(AuthenticationService.prototype, 'verifyPasswordAndOtp')
 			.mockResolvedValue(undefined as any);
 
 		await new AddressProofsService({ knex: db, schema })
@@ -992,7 +995,9 @@ describe('verifyAddress (185 A)', () => {
 				scope: 'email-verification',
 			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-ada');
 
-		expect(verifyPassword.mock.calls).toStrictEqual([['user-ada', 'pw-ada']]);
+		expect(verifyPassword.mock.calls).toStrictEqual([
+			['user-ada', 'pw-ada', undefined],
+		]);
 
 		expect(vi.mocked(releaseAddress).mock.calls).toStrictEqual([[
 			{
@@ -1053,7 +1058,7 @@ describe('verifyProvenAddress (173.1 A)', () => {
 		tracker.on.select('select "id" from "directus_users"').response(undefined);
 
 		const verifyPassword = vi
-			.spyOn(AuthenticationService.prototype, 'verifyPassword')
+			.spyOn(AuthenticationService.prototype, 'verifyPasswordAndOtp')
 			.mockResolvedValue(undefined as any);
 
 		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-bob');
@@ -1068,7 +1073,9 @@ describe('verifyProvenAddress (173.1 A)', () => {
 				scope: 'address-proof',
 			}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-bob');
 
-		expect(verifyPassword.mock.calls).toStrictEqual([['user-bob', 'pw-bob']]);
+		expect(verifyPassword.mock.calls).toStrictEqual([
+			['user-bob', 'pw-bob', undefined],
+		]);
 
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([
 			[
@@ -1123,7 +1130,7 @@ describe('verifyProvenAddress (173.1 A)', () => {
 
 		tracker.on.select('select "id" from "directus_users"').response(undefined);
 
-		vi.spyOn(AuthenticationService.prototype, 'verifyPassword')
+		vi.spyOn(AuthenticationService.prototype, 'verifyPasswordAndOtp')
 			.mockResolvedValue(undefined as any);
 
 		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-bob');
@@ -1194,6 +1201,38 @@ describe('verifyProvenAddress (173.1 A)', () => {
 		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([]);
 	});
 
+	test('an account with TFA sends its OTP beside its password (462 A)', async () => {
+		tracker.on.select('"directus_user_emails"').response({
+			id: 'email-bob',
+			user: 'user-bob',
+			address: 'bob@example.com',
+		});
+
+		tracker.on.select('select "status" from "directus_users"')
+			.response({ status: 'active' });
+
+		const verifyPasswordAndOtp = vi
+			.spyOn(AuthenticationService.prototype, 'verifyPasswordAndOtp')
+			.mockRejectedValue(new InvalidOtpError());
+
+		const bobProof = jwt.sign({
+			address: 'bob@example.com',
+			providers: ['email'],
+			canRegister: false,
+			scope: 'address-proof',
+		}, 'test-secret-of-32-characters-long', { issuer: 'directus' });
+
+		await expect(new AddressProofsService({ knex: db, schema })
+			.verifyProvenAddress(bobProof, 'pw-bob', '000000'))
+			.rejects.toStrictEqual(new InvalidOtpError());
+
+		expect(verifyPasswordAndOtp.mock.calls).toStrictEqual([
+			['user-bob', 'pw-bob', '000000'],
+		]);
+
+		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([]);
+	});
+
 	test('a wrong password is refused in the account\'s own session', async () => {
 		tracker.on.select('"directus_user_emails"').response({
 			id: 'email-bob',
@@ -1202,7 +1241,7 @@ describe('verifyProvenAddress (173.1 A)', () => {
 		});
 
 		const verifyPassword = vi
-			.spyOn(AuthenticationService.prototype, 'verifyPassword')
+			.spyOn(AuthenticationService.prototype, 'verifyPasswordAndOtp')
 			.mockRejectedValue(new InvalidCredentialsError());
 
 		await expect(new AddressProofsService({
@@ -1217,7 +1256,10 @@ describe('verifyProvenAddress (173.1 A)', () => {
 		}, 'test-secret-of-32-characters-long', { issuer: 'directus' }), 'pw-wrong'))
 			.rejects.toStrictEqual(new InvalidCredentialsError());
 
-		expect(verifyPassword.mock.calls).toStrictEqual([['user-bob', 'pw-wrong']]);
+		expect(verifyPassword.mock.calls).toStrictEqual([
+			['user-bob', 'pw-wrong', undefined],
+		]);
+
 		expect(vi.mocked(writeProvenAddress).mock.calls).toStrictEqual([]);
 	});
 

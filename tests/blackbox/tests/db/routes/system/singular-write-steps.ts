@@ -252,7 +252,7 @@ function currentTotp(secret: string) {
 
 // A password read near the end of its step could expire before the server
 // checks it: wait for the next one instead.
-async function awaitFreshTotpStep() {
+export async function awaitFreshTotpStep() {
 	const msLeft = TOTP_STEP_MS - (Date.now() % TOTP_STEP_MS);
 
 	if (msLeft < 3_000) {

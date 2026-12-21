@@ -13,10 +13,12 @@ const props = defineProps<{
 	/** The page the login comes back to */
 	returnPath: string;
 	sending: boolean;
+	/** 462 A: an account with TFA sends its OTP beside its password */
+	asksOtp?: boolean;
 }>();
 
 const emit = defineEmits<{
-	password: [accountPassword: string];
+	password: [accountPassword: string, accountOtp: string | null];
 	login: [];
 }>();
 
@@ -27,6 +29,7 @@ const appStore = useAppStore();
 const serverStore = useServerStore();
 
 const accountPassword = ref<string | null>(null);
+const accountOtp = ref<string | null>(null);
 
 // An account waiting for its first verification can't log in: its password
 // is sent with the link instead
@@ -39,9 +42,13 @@ const takesPassword = computed(() => {
 });
 
 function sendPassword() {
-	if (accountPassword.value) {
-		emit('password', accountPassword.value);
+	if (!accountPassword.value || (props.asksOtp && !accountOtp.value)) {
+		return;
 	}
+
+	emit('password', accountPassword.value, props.asksOtp
+		? accountOtp.value
+		: null);
 }
 
 async function openLogin() {
@@ -66,10 +73,19 @@ async function openLogin() {
 				autocomplete="current-password"
 				:placeholder="t('account_password')"
 			/>
+			<v-input
+				v-if="asksOtp"
+				v-model="accountOtp"
+				class="account-otp"
+				type="text"
+				autocomplete="one-time-code"
+				:placeholder="t('otp')"
+				autofocus
+			/>
 			<v-button
 				class="send-password"
 				type="submit"
-				:disabled="!accountPassword"
+				:disabled="!accountPassword || (asksOtp && !accountOtp)"
 				:loading="sending"
 				large
 			>
@@ -85,6 +101,7 @@ async function openLogin() {
 
 <style lang="scss" scoped>
 .account-password,
+.account-otp,
 .v-button {
 	margin-block-end: 20px;
 }
