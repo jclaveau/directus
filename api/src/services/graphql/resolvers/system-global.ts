@@ -35,7 +35,10 @@ import isDirectusJWT from '../../../utils/is-directus-jwt.js';
 import { verifyAccessJWT } from '../../../utils/jwt.js';
 import { AddressProofsService } from '../../address-proofs.js';
 import { AuthenticationService } from '../../authentication.js';
-import { proveAccountUser } from '../../../auth/utils/prove-account-user.js';
+import {
+	proveAccountPassword,
+	proveAccountUser,
+} from '../../../auth/utils/prove-account-user.js';
 import { RevisionsService } from '../../revisions.js';
 import { TFAService } from '../../tfa.js';
 import { UsersService } from '../../users.js';
@@ -378,12 +381,11 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 				});
 
 				// `otp` checks the new secret, an account with TFA is refused below
-				await proveAccountUser(
+				await proveAccountPassword(
 					gql.accountability,
 					gql.accountability.user,
 					gql.schema,
 					args['password'],
-					undefined,
 				);
 
 				await service.enableTFA(gql.accountability.user, args['otp'], args['secret']);

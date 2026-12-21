@@ -1773,6 +1773,22 @@ Feature: Users are updated by query, by themselves and in their sessions
       | method: GET                              |                                   |
       | path: /auth/reauthenticate               |                                   |
 
+  Scenario: enabling TFA again says it is set, the password alone checked (465 A)
+    Given the rows of directus_users:
+      | id    | token | password                                      | tfa_secret       |
+      | <ivo> | <tok> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg | JBSWY3DPEHPK3PXP |
+    Then these requests get these responses:
+      | request                       | response                         |
+      | as: <tok>                     | code: 400                        |+
+      | method: POST                  | body:                            |
+      | path: /users/me/tfa/enable    |   errors:                        |
+      | payload:                      |     - message: >-                |
+      |   password: first-password    |         Invalid payload. TFA     |
+      |   secret: KRSXG5CTMVRXEZLU    |         Secret is already set    |
+      |   otp: !totp KRSXG5CTMVRXEZLU |         for this user.           |
+      |                               |       extensions:                |
+      |                               |         code: INVALID_PAYLOAD    |
+
   Scenario: an account without a contact address enables no TFA
     Given the rows of directus_users:
       | id    | token       | password                                      |

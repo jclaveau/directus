@@ -17,11 +17,17 @@ vi.mock('graphql', async () => {
 const logout = vi.fn();
 const authenticationLogin = vi.fn();
 const verifyPasswordAndOtp = vi.fn();
+const verifyPassword = vi.fn();
 
 vi.mock('../../authentication.js', () => {
 	return {
 		AuthenticationService: vi.fn(function () {
-			return { logout, login: authenticationLogin, verifyPasswordAndOtp };
+			return {
+				logout,
+				login: authenticationLogin,
+				verifyPasswordAndOtp,
+				verifyPassword,
+			};
 		}),
 	};
 });
@@ -576,7 +582,7 @@ test('users_me_tfa_enable checks no password past the budget (313 A)', async () 
 		[{ ip: '10.0.0.7' }, undefined],
 	]);
 
-	expect(verifyPasswordAndOtp).not.toHaveBeenCalled();
+	expect(verifyPassword).not.toHaveBeenCalled();
 	expect(enableTFA).not.toHaveBeenCalled();
 });
 
@@ -602,7 +608,7 @@ test('users_me_tfa_enable needs a password or a fresh proof (313 A)', async () =
 	expect(enableTFA).not.toHaveBeenCalled();
 });
 
-test('users_me_tfa_enable takes the password (313 A)', async () => {
+test('users_me_tfa_enable checks the password alone (465 A)', async () => {
 	const schemaComposer = new SchemaComposer();
 
 	// as any: the stubs carry only what the resolvers read
@@ -622,11 +628,8 @@ test('users_me_tfa_enable takes the password (313 A)', async () => {
 	);
 
 	expect(resolvedPayload).toBe(true);
-
-	expect(verifyPasswordAndOtp.mock.calls).toStrictEqual([
-		['u-1', '0ld-pass', undefined],
-	]);
-
+	expect(verifyPassword.mock.calls).toStrictEqual([['u-1', '0ld-pass']]);
+	expect(verifyPasswordAndOtp).not.toHaveBeenCalled();
 	expect(enableTFA.mock.calls).toStrictEqual([['u-1', '123456', 'S3CR3T']]);
 });
 

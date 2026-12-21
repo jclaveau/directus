@@ -28,3 +28,27 @@ export async function proveAccountUser(
 
 	await refuseStaleReauthentication(getDatabase(), accountability, [userId]);
 }
+
+/**
+ * 313 A, 465 A: enabling TFA takes the password alone, an account with TFA
+ * being refused by the enable itself; without a password, the session must
+ * hold a fresh proof.
+ *
+ * @throws InvalidCredentialsError on a wrong password
+ * @throws ReauthenticationRequiredError without a password nor a fresh proof
+ */
+export async function proveAccountPassword(
+	accountability: Accountability,
+	userId: string,
+	schema: SchemaOverview,
+	password: string | undefined,
+): Promise<void> {
+	if (password) {
+		await new AuthenticationService({ accountability, schema })
+			.verifyPassword(userId, password);
+
+		return;
+	}
+
+	await refuseStaleReauthentication(getDatabase(), accountability, [userId]);
+}

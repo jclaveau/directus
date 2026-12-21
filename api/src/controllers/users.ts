@@ -19,7 +19,10 @@ import { scopedCachePurgeEnabled } from '../scoped-cache/index.js';
 import {
 	refuseAddressProofOfOtherBrowser,
 } from '../auth/utils/address-proof-cookie.js';
-import { proveAccountUser } from '../auth/utils/prove-account-user.js';
+import {
+	proveAccountPassword,
+	proveAccountUser,
+} from '../auth/utils/prove-account-user.js';
 import { AddressProofsService } from '../services/address-proofs.js';
 import { MetaService } from '../services/meta.js';
 import { TFAService } from '../services/tfa.js';
@@ -687,12 +690,11 @@ router.post(
 
 		// 313 A: a stolen session would lock the owner out with a TFA of its own;
 		// `otp` checks the new secret, an account with TFA is refused below
-		await proveAccountUser(
+		await proveAccountPassword(
 			req.accountability,
 			req.accountability.user,
 			req.schema,
 			req.body.password,
-			undefined,
 		);
 
 		await service.enableTFA(req.accountability.user, req.body.otp, req.body.secret);

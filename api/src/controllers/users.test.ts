@@ -104,6 +104,7 @@ vi.mock('../services/meta.js', () => ({ MetaService: vi.fn() }));
 const generateTFA = vi.fn();
 const enableTFA = vi.fn();
 const verifyPasswordAndOtp = vi.fn();
+const verifyPassword = vi.fn();
 
 vi.mock('../services/tfa.js', () => {
 	return {
@@ -1050,7 +1051,7 @@ describe('users controller POST /me/tfa/enable (313 A)', () => {
 		vi.clearAllMocks();
 
 		vi.mocked(AuthenticationService).mockImplementation(function () {
-			return { verifyPasswordAndOtp } as any;
+			return { verifyPasswordAndOtp, verifyPassword } as any;
 		});
 	});
 
@@ -1091,7 +1092,7 @@ describe('users controller POST /me/tfa/enable (313 A)', () => {
 	});
 
 	test('enables nothing on a wrong password', async () => {
-		verifyPasswordAndOtp.mockRejectedValueOnce(new InvalidCredentialsError());
+		verifyPassword.mockRejectedValueOnce(new InvalidCredentialsError());
 
 		const next = vi.fn();
 
@@ -1110,14 +1111,12 @@ describe('users controller POST /me/tfa/enable (313 A)', () => {
 
 		expect(next.mock.calls).toStrictEqual([[new InvalidCredentialsError()]]);
 
-		expect(verifyPasswordAndOtp.mock.calls).toStrictEqual([
-			['u-1', 'guess', undefined],
-		]);
+		expect(verifyPassword.mock.calls).toStrictEqual([['u-1', 'guess']]);
 
 		expect(enableTFA).not.toHaveBeenCalled();
 	});
 
-	test('enables the second factor on the password', async () => {
+	test('checks the password alone (465 A)', async () => {
 		const next = vi.fn();
 
 		// as any: request and response stubs carry only what the handler reads
@@ -1133,10 +1132,8 @@ describe('users controller POST /me/tfa/enable (313 A)', () => {
 			next,
 		);
 
-		expect(verifyPasswordAndOtp.mock.calls).toStrictEqual([
-			['u-1', '0ld-pass', undefined],
-		]);
-
+		expect(verifyPassword.mock.calls).toStrictEqual([['u-1', '0ld-pass']]);
+		expect(verifyPasswordAndOtp).not.toHaveBeenCalled();
 		expect(refuseStaleReauthentication).not.toHaveBeenCalled();
 
 		expect(enableTFA.mock.calls).toStrictEqual([
