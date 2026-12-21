@@ -855,7 +855,10 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			{ code_verifier: 'verifier', state: 'verifier', nonce: 'verifier' },
 		);
 
-		expect(fakeClient.userinfo).toHaveBeenCalledExactlyOnceWith('access');
+		// 454 A: the token set, whose ID token's subject the userinfo must answer
+		expect(fakeClient.userinfo).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ access_token: 'access' }),
+		);
 
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
 			{ knex: 'knex-handle', schema: 'schema-handle' },
@@ -1195,6 +1198,31 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 		expect(fakeContext.logger.warn).toHaveBeenCalledExactlyOnceWith(
 			clientError,
 			'[openid:oidc] Unknown RP error',
+		);
+	});
+
+	test('a userinfo of another subject is refused (454 A)', async () => {
+		fakeClient.issuer.metadata['userinfo_endpoint'] = 'https://idp/userinfo';
+
+		fakeClient.userinfo.mockRejectedValue(
+			new openidMocks.RPError('userinfo sub mismatch'),
+		);
+
+		await expect(new OpenIDAuthProtocol(
+			{ knex: 'knex-handle', schema: 'schema-handle' },
+			{
+				provider: 'oidc',
+				issuerUrl: 'https://idp.example.com',
+				clientId: 'client-id',
+				clientSecret: 'secret',
+			},
+		).getIdentity(
+			{ code: 'code', codeVerifier: 'verifier', state: 'state' },
+			{ purpose: 'login', accountUserId: null },
+		)).rejects.toThrow(new InvalidCredentialsError());
+
+		expect(fakeClient.userinfo).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ id_token: 'id-token' }),
 		);
 	});
 });

@@ -312,10 +312,12 @@ export function createOpenIDAuthProtocol(
 				idTokenClaims = tokenSet.claims();
 				userInfo = idTokenClaims;
 
+				// 454 A: given the token set, openid-client refuses a userinfo
+				// answering another subject than the ID token's
 				if (client.issuer.metadata['userinfo_endpoint']) {
 					userInfo = mergeUserinfoClaims(
 						idTokenClaims,
-						await client.userinfo(tokenSet.access_token!),
+						await client.userinfo(tokenSet),
 					);
 				}
 			}

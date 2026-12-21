@@ -36,6 +36,7 @@ type LoginCell = {
 	reauthenticate?: string;
 	session?: string;
 	profile: IdentityProfile;
+	userinfo?: IdentityProfile;
 	code?: string;
 	registered_client?: Partial<RegisteredClient>;
 	remember_session?: string;
@@ -73,6 +74,7 @@ const LOGIN_CELL_KEYS = [
 	'reauthenticate',
 	'session',
 	'profile',
+	'userinfo',
 	'code',
 	'registered_client',
 	'remember_session',
@@ -154,7 +156,8 @@ const REGISTRATION_FIELDS = [
  * own trusting the `mockoauth` (OAuth2) and `mockopenid` (OpenID) providers
  * this file starts. A row is a request to
  * that instance, or a `login: <provider>` walking the code flow with `profile`
- * as the provider's answer, and `code`, when given, as the code it hands back;
+ * as the provider's answer, `userinfo` as its `/userinfo` answer when it differs
+ * (454 A), and `code`, when given, as the code it hands back;
  * `registered_client` changes the client the provider knows for that login.
  * A `register: <provider>` walks the same flow from `/users/register/<provider>`,
  * public registration open the time the feature runs. A `link: <provider>`
@@ -411,6 +414,7 @@ async function logIn(
 	const knownClient = provider.registeredClient;
 
 	provider.nextProfile = loginCell.profile;
+	provider.nextUserInfo = loginCell.userinfo ?? null;
 	provider.nextLoginAge = loginCell.logged_in_ago ?? 0;
 	provider.registeredClient = { ...knownClient, ...loginCell.registered_client };
 

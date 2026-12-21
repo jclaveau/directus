@@ -18,6 +18,8 @@ export type RegisteredClient = {
 
 type PendingCode = {
 	profile: IdentityProfile;
+	/** 454 A: what `/userinfo` answers in place of the profile */
+	userInfo: IdentityProfile | null;
 	nonce: string | null;
 	redirectUri: string | null;
 	/** 4 A: a `max_age` asks the login's time, as a compliant provider sends */
@@ -30,7 +32,8 @@ const SIGNING_KEY_ID = 'sso-mock-key';
 /**
  * An identity provider answering the code flow on its own port: `/authorize`
  * hands the next login's profile a code, `/token` trades it (and refresh
- * tokens), `/userinfo` answers the profile. With `signsIdToken`, it is an
+ * tokens), `/userinfo` answers the profile, or `nextUserInfo` once set for the
+ * next login. With `signsIdToken`, it is an
  * OpenID issuer too: discovery, JWKS, and an RS256 `id_token` on the code grant.
  *
  * A subject's refresh tokens are `<sub>-refresh-<n>`, n counting the ones it
@@ -43,6 +46,8 @@ const SIGNING_KEY_ID = 'sso-mock-key';
 export class MockIdentityProvider {
 	issuerUrl = '';
 	nextProfile: IdentityProfile | null = null;
+	/** 454 A: the next login's `/userinfo` answer, its profile when null */
+	nextUserInfo: IdentityProfile | null = null;
 	/** The seconds since the next login's person logged in here */
 	nextLoginAge = 0;
 	registeredClient: RegisteredClient;
@@ -51,7 +56,7 @@ export class MockIdentityProvider {
 	private readonly signingKey: KeyObject;
 	private readonly publicJwk: Record<string, unknown>;
 	private readonly pendingCodes = new Map<string, PendingCode>();
-	private readonly profileByAccessToken = new Map<string, IdentityProfile>();
+	private readonly userInfoByAccessToken = new Map<string, IdentityProfile>();
 	private readonly profileByRefreshToken = new Map<string, IdentityProfile>();
 	private readonly refreshCountBySubject = new Map<string, number>();
 	private issuedCodeCount = 0;
@@ -142,6 +147,7 @@ export class MockIdentityProvider {
 
 		this.pendingCodes.set(issuedCode, {
 			profile: this.nextProfile,
+			userInfo: this.nextUserInfo,
 			nonce: requestUrl.searchParams.get('nonce'),
 			redirectUri: requestUrl.searchParams.get('redirect_uri'),
 			asksLoginTime: requestUrl.searchParams.has('max_age'),
@@ -185,7 +191,10 @@ export class MockIdentityProvider {
 				return sendJson(outgoing, { error: 'invalid_grant' }, 400);
 			}
 
-			return sendJson(outgoing, this.issueTokens(refreshedProfile));
+			return sendJson(
+				outgoing,
+				this.issueTokens(refreshedProfile, refreshedProfile),
+			);
 		}
 
 		const pendingCode = this.pendingCodes.get(form.get('code') ?? '');
@@ -210,6 +219,7 @@ export class MockIdentityProvider {
 
 		const issuedTokens: Record<string, unknown> = this.issueTokens(
 			pendingCode.profile,
+			pendingCode.userInfo ?? pendingCode.profile,
 		);
 
 		if (this.signsIdToken) {
@@ -244,14 +254,14 @@ export class MockIdentityProvider {
 		return null;
 	}
 
-	private issueTokens(profile: IdentityProfile) {
+	private issueTokens(profile: IdentityProfile, userInfo: IdentityProfile) {
 		const refreshCount = (this.refreshCountBySubject.get(profile.sub) ?? 0) + 1;
 		const refreshToken = `${profile.sub}-refresh-${refreshCount}`;
 		const accessToken = `${profile.sub}-access-${refreshCount}`;
 
 		this.refreshCountBySubject.set(profile.sub, refreshCount);
 		this.profileByRefreshToken.set(refreshToken, profile);
-		this.profileByAccessToken.set(accessToken, profile);
+		this.userInfoByAccessToken.set(accessToken, userInfo);
 
 		return {
 			access_token: accessToken,
@@ -289,15 +299,15 @@ export class MockIdentityProvider {
 	}
 
 	private sendUserInfo(incoming: IncomingMessage, outgoing: ServerResponse) {
-		const knownProfile = this.profileByAccessToken.get(
+		const knownUserInfo = this.userInfoByAccessToken.get(
 			(incoming.headers.authorization ?? '').replace(/^Bearer /, ''),
 		);
 
-		if (knownProfile === undefined) {
+		if (knownUserInfo === undefined) {
 			return sendJson(outgoing, { error: 'invalid_token' }, 401);
 		}
 
-		return sendJson(outgoing, knownProfile);
+		return sendJson(outgoing, knownUserInfo);
 	}
 }
 

@@ -4,8 +4,9 @@ Feature: An SSO register creates the user, a later login updates it
     their own: `mockoauth` speaks OAuth2, `mockopenid` speaks OpenID and signs
     an `id_token`. Both sync the user's profile on every login.
   - A `login: <provider>` row walks the code flow, the provider answering
-    `profile`; `remember_session: name` keeps the Directus refresh token it
-    got, which `<name>` stands for afterwards. A `register: <provider>` row
+    `profile`, and its `/userinfo` `userinfo` when given (454 A);
+    `remember_session: name` keeps the Directus refresh token it got, which
+    `<name>` stands for afterwards. A `register: <provider>` row
     walks it from `/users/register/<provider>`, which creates the account the
     provider's identity logs in: a login never creates one.
   - A login's `registered_client` changes the client the provider knows for
@@ -282,6 +283,26 @@ Feature: An SSO register creates the user, a later login updates it
       |     identities:              |                                          |
       |       value:                 |                                          |
       |         _eq: eve-oauth       |                                          |
+
+  Scenario: an OpenID userinfo of another subject refuses the register (454 A)
+    Then these requests get these responses:
+      | request                       | response                      |
+      | register: mockopenid          | code: 401                     |+
+      | profile:                      | body:                         |
+      |   sub: sol-openid             |   errors:                     |
+      | userinfo:                     |     - extensions:             |
+      |   sub: tom-openid             |         code: >-              |
+      |   email: tom@sso.example.com  |           INVALID_CREDENTIALS |
+      |   email_verified: true        |                               |
+      | method: GET                   | code: 200                     |+
+      | path: /users                  | body:                         |
+      | query:                        |   data: []                    |
+      |   fields:                     |                               |
+      |     - id                      |                               |
+      |   filter:                     |                               |
+      |     identities:               |                               |
+      |       value:                  |                               |
+      |         _eq: sol-openid       |                               |
 
   Scenario: a register outside the email filter creates no user (point 2 A)
     Then these requests get these responses:
