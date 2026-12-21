@@ -825,6 +825,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 
 		fakeClient.callback.mockResolvedValue({
 			access_token: 'access',
+			token_type: 'N_A',
 			scope: 'openid email',
 			claims: () => ({ sub: 'Ada' }),
 		});
@@ -855,9 +856,11 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 			{ code_verifier: 'verifier', state: 'verifier', nonce: 'verifier' },
 		);
 
-		// 454 A: the token set, whose ID token's subject the userinfo must answer
+		// 454 A: the token set, whose ID token's subject the userinfo must answer;
+		// 466 A: as a Bearer token, whatever token_type the provider answered
 		expect(fakeClient.userinfo).toHaveBeenCalledExactlyOnceWith(
 			expect.objectContaining({ access_token: 'access' }),
+			{ tokenType: 'Bearer' },
 		);
 
 		expect(fakeContext.auth.resolveSsoIdentity).toHaveBeenCalledExactlyOnceWith(
@@ -1223,6 +1226,7 @@ describe('OpenIDAuthProtocol getIdentity', () => {
 
 		expect(fakeClient.userinfo).toHaveBeenCalledExactlyOnceWith(
 			expect.objectContaining({ id_token: 'id-token' }),
+			{ tokenType: 'Bearer' },
 		);
 	});
 });

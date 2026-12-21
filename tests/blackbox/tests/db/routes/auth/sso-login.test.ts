@@ -13,6 +13,7 @@ const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
 // The subjects the feature's flows leave an account to, no other feature's
 const SSO_SUBJECTS = [
 	'ada-oauth',
+	'ana-openid',
 	'grace-openid',
 	'kay-oauth',
 	'lin-openid',

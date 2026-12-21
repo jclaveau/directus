@@ -313,11 +313,13 @@ export function createOpenIDAuthProtocol(
 				userInfo = idTokenClaims;
 
 				// 454 A: given the token set, openid-client refuses a userinfo
-				// answering another subject than the ID token's
+				// answering another subject than the ID token's; 466 A: it would
+				// send the token_type the provider answered, which may not be
+				// the Bearer its userinfo takes
 				if (client.issuer.metadata['userinfo_endpoint']) {
 					userInfo = mergeUserinfoClaims(
 						idTokenClaims,
-						await client.userinfo(tokenSet),
+						await client.userinfo(tokenSet, { tokenType: 'Bearer' }),
 					);
 				}
 			}

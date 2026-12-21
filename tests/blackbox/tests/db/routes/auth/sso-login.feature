@@ -304,6 +304,22 @@ Feature: An SSO register creates the user, a later login updates it
       |       value:                  |                               |
       |         _eq: sol-openid       |                               |
 
+  Scenario: an OpenID userinfo is asked with a Bearer token, whatever its type (466 A)
+    Then these requests get these responses:
+      | request                      | response  |
+      | register: mockopenid         | code: 200 |+
+      | profile:                     |           |
+      |   sub: ana-openid            |           |
+      |   email: ana@sso.example.com |           |
+      |   email_verified: true       |           |
+      | token_type: N_A              |           |
+      | login: mockopenid            | code: 200 |+
+      | profile:                     |           |
+      |   sub: ana-openid            |           |
+      |   email: ana@sso.example.com |           |
+      |   email_verified: true       |           |
+      | token_type: N_A              |           |
+
   Scenario: a register outside the email filter creates no user (point 2 A)
     Then these requests get these responses:
       | request                                   | response          |
