@@ -631,7 +631,7 @@ EMAIL_SENDMAIL_PATH="/usr/sbin/sendmail"
 
 # Folder whose <name>.liquid replaces a built-in mail; a French mail takes
 # fr/<name>.liquid first; {% raw %}{% capture subject %}{% endraw %} or
-# {% raw %}{% assign subject %}{% endraw %} in it sets the mail subject, which
+# {% raw %}{% assign subject = … %}{% endraw %} in it sets the mail subject, which
 # must be text; it replaces the coded subject, not one the caller gives.
 # base.liquid never sets a subject, sent as the mail or laying another out
 # ["./templates"]

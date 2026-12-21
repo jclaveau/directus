@@ -75,7 +75,7 @@ function* keepSubjectOutOfCustomBase<Rendered>(
 	const bottomScope = renderContext.bottom() as Record<string, unknown>;
 	const hadSubject = Object.hasOwn(bottomScope, 'subject');
 	const subjectBefore = bottomScope['subject'];
-	const rendered = yield* tagRender;
+	const tagOutput = yield* tagRender;
 
 	if (hadSubject) {
 		bottomScope['subject'] = subjectBefore;
@@ -84,10 +84,10 @@ function* keepSubjectOutOfCustomBase<Rendered>(
 		delete bottomScope['subject'];
 	}
 
-	return rendered;
+	return tagOutput;
 }
 
-class BaseSubjectKeepingAssignTag extends AssignTag {
+class CustomBaseSubjectRestoringAssignTag extends AssignTag {
 	override *render(renderContext: Context) {
 		return yield* keepSubjectOutOfCustomBase(
 			this.token.file,
@@ -97,10 +97,13 @@ class BaseSubjectKeepingAssignTag extends AssignTag {
 	}
 }
 
-class BaseSubjectKeepingCaptureTag extends CaptureTag {
+class CustomBaseSubjectRestoringCaptureTag extends CaptureTag {
 	override *render(renderContext: Context) {
+		// a capture of another name may hold a child's block capturing the subject
 		return yield* keepSubjectOutOfCustomBase(
-			this.token.file,
+			this.variable === 'subject'
+				? this.token.file
+				: undefined,
 			renderContext,
 			super.render(renderContext),
 		);
@@ -108,7 +111,7 @@ class BaseSubjectKeepingCaptureTag extends CaptureTag {
 }
 
 // a partial the custom base includes, and the partials it includes in turn
-class BaseSubjectKeepingIncludeTag extends IncludeTag {
+class CustomBaseSubjectRestoringIncludeTag extends IncludeTag {
 	override *render(renderContext: Context, tagEmitter: Emitter) {
 		return yield* keepSubjectOutOfCustomBase(
 			this.token.file,
@@ -119,9 +122,9 @@ class BaseSubjectKeepingIncludeTag extends IncludeTag {
 }
 
 for (const templateEngine of [liquidEngine, frenchLiquidEngine]) {
-	templateEngine.registerTag('assign', BaseSubjectKeepingAssignTag);
-	templateEngine.registerTag('capture', BaseSubjectKeepingCaptureTag);
-	templateEngine.registerTag('include', BaseSubjectKeepingIncludeTag);
+	templateEngine.registerTag('assign', CustomBaseSubjectRestoringAssignTag);
+	templateEngine.registerTag('capture', CustomBaseSubjectRestoringCaptureTag);
+	templateEngine.registerTag('include', CustomBaseSubjectRestoringIncludeTag);
 }
 
 export type EmailOptions = SendMailOptions & {
@@ -297,13 +300,16 @@ export class MailService {
 
 		// 57 A: `{% capture subject %}` lands in the context's bottom scope; a
 		// `{% render %}` partial gets a scope of its own, so its capture is lost
-		const capturedSubject = renderContext.bottom()['subject'];
+		const bottomScope = renderContext.bottom() as Record<string, unknown>;
 
-		if (capturedSubject === undefined) {
+		if (!Object.hasOwn(bottomScope, 'subject')) {
 			return { html, subject: undefined };
 		}
 
-		// 436 A: `{% assign subject = nil %}` or an object is no subject text
+		const capturedSubject = bottomScope['subject'];
+
+		// 436 A: `{% assign subject = nil %}`, an undefined variable or an object
+		// is no subject text
 		if (typeof capturedSubject !== 'string') {
 			throw new InvalidPayloadError({
 				reason: `Template ${JSON.stringify(templatePath)} sets a subject`

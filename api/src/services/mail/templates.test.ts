@@ -420,6 +420,31 @@ test('refuses a custom template setting an object subject (436 A)', async () => 
 	});
 });
 
+test('refuses an undefined custom template subject (436 A)', async () => {
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'password-reset.liquid'),
+		'{% assign subject = missing_subject %}<p>Hello</p>',
+	);
+
+	await expect(new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		template: {
+			name: 'password-reset',
+			language: 'en',
+			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
+			codedSubject: 'Password Reset Request',
+		},
+	})).rejects.toMatchObject({
+		message: `Invalid payload. Template ${JSON.stringify(
+			path.join(customTemplatesPath.current, 'password-reset.liquid'),
+		)} sets a subject that is not text.`,
+	});
+});
+
 test('sends the subject a custom template assigns (436 A)', async () => {
 	writeFileSync(
 		path.join(customTemplatesPath.current, 'password-reset.liquid'),
@@ -643,6 +668,111 @@ test('a custom base includes no subject (443 A: include)', async () => {
 		subject: 'Welcome',
 		from: { name: 'Rounds', address: 'noreply@example.com' },
 		html: '<main><p>Hi</p></main>',
+	});
+});
+
+test('keeps a block subject a custom base capture holds (443 A)', async () => {
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'base.liquid'),
+		'{% capture body %}{% block content %}{% endblock %}{% endcapture %}'
+			+ '<main>{{ body }}</main>',
+	);
+
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'user-invitation.liquid'),
+		'{% layout "base" %}{% block content %}'
+			+ '{% capture subject %}Welcome{% endcapture %}<p>Hi</p>{% endblock %}',
+	);
+
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		template: {
+			name: 'user-invitation',
+			language: 'en',
+			data: {},
+			codedSubject: 'Coded',
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith({
+		to: 'ada@example.com',
+		subject: 'Welcome',
+		from: { name: 'Rounds', address: 'noreply@example.com' },
+		html: '<main><p>Hi</p></main>',
+	});
+});
+
+test('a custom base assigns no subject (443 A)', async () => {
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'base.liquid'),
+		'{% assign subject = "News" %}'
+			+ '<main>{% block content %}{% endblock %}</main>',
+	);
+
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'user-invitation.liquid'),
+		'{% layout "base" %}{% block content %}<p>Hi</p>{% endblock %}',
+	);
+
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		template: {
+			name: 'user-invitation',
+			language: 'en',
+			data: {},
+			codedSubject: 'Coded',
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith({
+		to: 'ada@example.com',
+		subject: 'Coded',
+		from: { name: 'Rounds', address: 'noreply@example.com' },
+		html: '<main><p>Hi</p></main>',
+	});
+});
+
+test('a custom fr/base sets no subject in its layout (443 A)', async () => {
+	mkdirSync(path.join(customTemplatesPath.current, 'fr'));
+
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'fr', 'base.liquid'),
+		'{% capture subject %}Nouvelles{% endcapture %}'
+			+ '<main>{% block content %}{% endblock %}</main>',
+	);
+
+	writeFileSync(
+		path.join(customTemplatesPath.current, 'fr', 'password-reset.liquid'),
+		'{% layout "base" %}{% block content %}<p>Bonjour</p>{% endblock %}',
+	);
+
+	await new MailService({
+		schema: {} as any,
+		knex: knex({ client: MockClient }),
+		accountability: null,
+	}).send({
+		to: 'ada@example.com',
+		template: {
+			name: 'password-reset',
+			language: 'fr',
+			data: { url: 'http://localhost/reset', email: 'ada@example.com' },
+			codedSubject: 'Demande de réinitialisation du mot de passe',
+		},
+	});
+
+	expect(vi.mocked(getMailer().sendMail)).toHaveBeenLastCalledWith({
+		to: 'ada@example.com',
+		subject: 'Demande de réinitialisation du mot de passe',
+		from: { name: 'Rounds', address: 'noreply@example.com' },
+		html: '<main><p>Bonjour</p></main>',
 	});
 });
 
