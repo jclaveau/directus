@@ -133,6 +133,7 @@ Feature: An SSO login brings the address its provider verified
       |   password: held-pass                  |                                        |
       |   emails:                              |                                        |
       |     - address: dan@contact.example.com |                                        |
+      |       contact: true                    |                                        |
       |     - address: dan@address.example.com |                                        |
       | remember: dan                          |                                        |
       | login: mockopenid                      | code: 409                              |+
@@ -196,6 +197,7 @@ Feature: An SSO login brings the address its provider verified
       |   password: held-pass                  |                                        |
       |   emails:                              |                                        |
       |     - address: ira@contact.example.com |                                        |
+      |       contact: true                    |                                        |
       |     - address: ira@address.example.com |                                        |
       | remember: ira                          |                                        |
       | register: mockopenid                   | code: 409                              |+

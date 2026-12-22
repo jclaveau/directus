@@ -1889,6 +1889,7 @@ Feature: Users are updated by query, by themselves and in their sessions
       | query:                                   |   data:                            |
       |   fields: id,title                       |     - title: events-<run>          |
       |   filter[title][_eq]: events-<run>       |                                    |
+      |   filter[filename_disk][_nnull]: true    |                                    |
       | eventually: true                         |                                    |
       | remember: events_file                    |                                    |
       | method: GET                              | code: 200                          |+

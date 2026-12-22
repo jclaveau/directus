@@ -564,12 +564,14 @@ Feature: An SSO register creates the user, a later login updates it
 
   Scenario: a login on a held address offers no new account once registers closed
     # 173.1 A: the account holds it unverified, its provider opens no account
+    # Not its contact address: a reset would mail another inbox (469 C)
     Given the rows of directus_users:
       | id    |
       | <pam> |
     And the rows of directus_user_emails:
-      | id          | user  | address                   | contact |
-      | <pam-email> | <pam> | pam@sso-login.example.com | true    |
+      | id          | user  | address                           | contact |
+      | <pam-first> | <pam> | pam-contact@sso-login.example.com | true    |
+      | <pam-email> | <pam> | pam@sso-login.example.com         | false   |
     Then these requests get these responses:
       | request                              | response                            |
       | login: mockclosed                    | code: 409                           |+
