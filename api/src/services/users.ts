@@ -1567,7 +1567,7 @@ export class UsersService extends ItemsService {
  * (328 A): the owner of a migrated account set it, and the inbox alone would
  * get past it.
  */
-async function removeSquattedAccess(
+export async function removeSquattedAccess(
 	context: AddressWriteContext,
 	accountability: Accountability | null,
 	user: { id: string; email: string },
@@ -1593,6 +1593,30 @@ async function removeSquattedAccess(
 		},
 		{ bypassLimits: true, bypassEmitAction },
 	);
+}
+
+/** `public_registration_verify_email`: the account waited for its link */
+export async function activateRegisteredUser(
+	trxContext: {
+		knex: Knex;
+		schema: SchemaOverview;
+		bypassEmitAction: MutationOptions['bypassEmitAction'];
+	},
+	userId: string,
+): Promise<void> {
+	const unverifiedUser = await trxContext.knex
+		.select('id')
+		.from('directus_users')
+		.where({ id: userId, status: 'unverified' })
+		.first();
+
+	if (unverifiedUser !== undefined) {
+		await new UsersService(trxContext).updateOne(
+			userId,
+			{ status: 'active' },
+			{ bypassEmitAction: trxContext.bypassEmitAction },
+		);
+	}
 }
 
 export type PublicRegistrationSettings = {

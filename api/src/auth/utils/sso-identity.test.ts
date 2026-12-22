@@ -21,7 +21,9 @@ import {
 import emitter from '../../emitter.js';
 import { recordAuthEvents } from '../../services/auth-events.js';
 import {
+	activateRegisteredUser,
 	readPublicRegistrationOrRefuse,
+	removeSquattedAccess,
 	UsersService,
 } from '../../services/users.js';
 import { transaction } from '../../utils/transaction.js';
@@ -37,6 +39,7 @@ import {
 	toStoredUserInfo,
 	updateIdentityAuthData,
 } from './sso-identity.js';
+import { listAccountProviders } from './account-logins.js';
 import { fetchEmailByAddress, isAddressProven } from './stored-user-emails.js';
 import {
 	fetchIdentityByKindValue,
@@ -87,8 +90,12 @@ vi.mock('../../services/users.js', () => {
 			};
 		}),
 		readPublicRegistrationOrRefuse: vi.fn(),
+		activateRegisteredUser: vi.fn(),
+		removeSquattedAccess: vi.fn(),
 	};
 });
+
+vi.mock('./account-logins.js', () => ({ listAccountProviders: vi.fn() }));
 
 vi.mock('../../services/user-identities.js', () => {
 	return {
@@ -996,6 +1003,364 @@ describe('resolveSsoIdentity joining an account by its address', () => {
 		)).rejects.toStrictEqual(new Error('connection lost'));
 
 		expect(recordClaimAndCreateHeldAddressError).not.toHaveBeenCalled();
+	});
+
+	test('verifies the unproven contact address as a reset (469 A)', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-1',
+			user: 'ada',
+			address: 'ada@example.com',
+			contact: true,
+		} as any);
+
+		vi.mocked(isAddressProven).mockResolvedValueOnce(false);
+
+		knexTracker.on.select('directus_users').response({
+			status: 'unverified',
+			tfa_secret: null,
+		});
+
+		vi.mocked(listAccountProviders).mockResolvedValueOnce(['email']);
+		vi.mocked(writeProvenAddress).mockResolvedValueOnce('email-1');
+		mockedDeps.createIdentity.mockResolvedValueOnce('identity-2');
+
+		vi.mocked(fetchIdentityById).mockResolvedValueOnce({
+			id: 'identity-2',
+			user: 'ada',
+			email: 'email-1',
+		} as any);
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'google',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'login', accountUserId: null, ip: '203.0.113.7' },
+		)).resolves.toStrictEqual({
+			id: 'identity-2',
+			user: 'ada',
+			email: 'email-1',
+		});
+
+		expect(recordClaimAndCreateHeldAddressError).not.toHaveBeenCalled();
+
+		expect(mockedDeps.updateUser.mock.calls).toStrictEqual([[
+			'ada',
+			{ password: null },
+			{ bypassEmitAction: expect.any(Function) },
+		]]);
+
+		expect(vi.mocked(activateRegisteredUser).mock.calls).toStrictEqual([[
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				ip: '203.0.113.7',
+				bypassEmitAction: expect.any(Function),
+			},
+			'ada',
+		]]);
+
+		expect(vi.mocked(removeSquattedAccess).mock.calls).toStrictEqual([[
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: 'ada', ip: '203.0.113.7' },
+				bypassEmitAction: expect.any(Function),
+			},
+			null,
+			{ id: 'ada', email: 'ada@example.com' },
+		]]);
+
+		expect(mockedDeps.createIdentity.mock.calls).toStrictEqual([[{
+			user: 'ada',
+			kind: 'google',
+			value: 'ada-sub',
+			email: 'email-1',
+			auth_data: null,
+			user_info: null,
+			scope: null,
+		}, { bypassEmitAction: expect.any(Function) }]]);
+
+		expect(vi.mocked(recordAuthEvents).mock.calls).toStrictEqual([[
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: 'ada', ip: '203.0.113.7' },
+				bypassEmitAction: expect.any(Function),
+			},
+			[{
+				event: 'identity_link',
+				address: 'ada@example.com',
+				to_user: 'ada',
+			}],
+		]]);
+
+		expect(vi.mocked(mailLinkedIdentity).mock.calls).toStrictEqual([[
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				ip: '203.0.113.7',
+			},
+			'ada',
+			{ provider: 'google', address: 'ada@example.com' },
+		]]);
+	});
+
+	test('resets no suspended account by its contact address', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-1',
+			user: 'ada',
+			address: 'ada@example.com',
+			contact: true,
+		} as any);
+
+		vi.mocked(isAddressProven).mockResolvedValueOnce(false);
+
+		knexTracker.on.select('directus_users').response({
+			status: 'suspended',
+			tfa_secret: null,
+		});
+
+		vi.mocked(listAccountProviders).mockResolvedValueOnce(['email']);
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'google',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: true,
+			},
+			{ purpose: 'login', accountUserId: null },
+		)).rejects.toStrictEqual(new UserSuspendedError());
+
+		expect(mockedDeps.updateUser).not.toHaveBeenCalled();
+		expect(removeSquattedAccess).not.toHaveBeenCalled();
+		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+	});
+
+	test('claims an unproven address, not the contact one (469 C)', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-1',
+			user: 'squatter',
+			address: 'ada@example.com',
+			contact: false,
+		} as any);
+
+		vi.mocked(isAddressProven).mockResolvedValueOnce(false);
+
+		vi.mocked(readPublicRegistrationOrRefuse).mockRejectedValueOnce(
+			new ForbiddenError({ reason: 'Public registration is disabled' }),
+		);
+
+		vi.mocked(recordClaimAndCreateHeldAddressError)
+			.mockResolvedValueOnce(new Error('claimed'));
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'google',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: false,
+			},
+			{ purpose: 'login', accountUserId: null, ip: '203.0.113.7' },
+		)).rejects.toStrictEqual(new Error('claimed'));
+
+		expect(vi.mocked(recordClaimAndCreateHeldAddressError).mock.calls)
+			.toStrictEqual([[
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: null, ip: '203.0.113.7' },
+				bypassEmitAction: undefined,
+			},
+			{
+				id: 'email-1',
+				user: 'squatter',
+				address: 'ada@example.com',
+				contact: false,
+			},
+			{
+				canRegister: false,
+				identity: { kind: 'google', value: 'ada-sub' },
+			},
+		]]);
+
+		expect(mockedDeps.updateUser).not.toHaveBeenCalled();
+		expect(removeSquattedAccess).not.toHaveBeenCalled();
+		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+	});
+
+	test('claims the contact address of an account behind a TFA', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-1',
+			user: 'squatter',
+			address: 'ada@example.com',
+			contact: true,
+		} as any);
+
+		vi.mocked(isAddressProven).mockResolvedValueOnce(false);
+
+		knexTracker.on.select('directus_users').response({
+			status: 'unverified',
+			tfa_secret: 'TFA-SECRET',
+		});
+
+		vi.mocked(readPublicRegistrationOrRefuse).mockRejectedValueOnce(
+			new ForbiddenError({ reason: 'Public registration is disabled' }),
+		);
+
+		vi.mocked(recordClaimAndCreateHeldAddressError)
+			.mockResolvedValueOnce(new Error('claimed'));
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'google',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: false,
+			},
+			{ purpose: 'login', accountUserId: null, ip: '203.0.113.7' },
+		)).rejects.toStrictEqual(new Error('claimed'));
+
+		expect(vi.mocked(recordClaimAndCreateHeldAddressError).mock.calls)
+			.toStrictEqual([[
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: null, ip: '203.0.113.7' },
+				bypassEmitAction: undefined,
+			},
+			{
+				id: 'email-1',
+				user: 'squatter',
+				address: 'ada@example.com',
+				contact: true,
+			},
+			{
+				canRegister: false,
+				identity: { kind: 'google', value: 'ada-sub' },
+			},
+		]]);
+
+		expect(mockedDeps.updateUser).not.toHaveBeenCalled();
+		expect(removeSquattedAccess).not.toHaveBeenCalled();
+		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
+	});
+
+	test('claims the contact address of an account with another login', async () => {
+		vi.mocked(fetchIdentityByKindValue).mockResolvedValueOnce(undefined);
+
+		vi.mocked(fetchEmailByAddress).mockResolvedValueOnce({
+			id: 'email-1',
+			user: 'squatter',
+			address: 'ada@example.com',
+			contact: true,
+		} as any);
+
+		vi.mocked(isAddressProven).mockResolvedValueOnce(false);
+
+		knexTracker.on.select('directus_users').response({
+			status: 'unverified',
+			tfa_secret: null,
+		});
+
+		vi.mocked(listAccountProviders).mockResolvedValueOnce(['github', 'email']);
+
+		vi.mocked(readPublicRegistrationOrRefuse).mockRejectedValueOnce(
+			new ForbiddenError({ reason: 'Public registration is disabled' }),
+		);
+
+		vi.mocked(recordClaimAndCreateHeldAddressError)
+			.mockResolvedValueOnce(new Error('claimed'));
+
+		await expect(resolveSsoIdentity(
+			{ knex: mockedKnex, schema: { collections: {}, relations: [] } } as any,
+			{
+				logPrefix: '[OAuth2]',
+				provider: 'google',
+				identifier: 'ada-sub',
+				email: 'ada@example.com',
+				requireVerifiedEmail: true,
+				emailVerifiedClaim: true,
+				userInfo: null,
+				scope: null,
+				updatePayload: {},
+				createPayload: {},
+				hookMeta: {},
+				allowPublicRegistration: false,
+			},
+			{ purpose: 'login', accountUserId: null, ip: '203.0.113.7' },
+		)).rejects.toStrictEqual(new Error('claimed'));
+
+		expect(vi.mocked(recordClaimAndCreateHeldAddressError).mock.calls)
+			.toStrictEqual([[
+			{
+				knex: mockedKnex,
+				schema: { collections: {}, relations: [] },
+				requester: { user: null, ip: '203.0.113.7' },
+				bypassEmitAction: undefined,
+			},
+			{
+				id: 'email-1',
+				user: 'squatter',
+				address: 'ada@example.com',
+				contact: true,
+			},
+			{
+				canRegister: false,
+				identity: { kind: 'google', value: 'ada-sub' },
+			},
+		]]);
+
+		expect(mockedDeps.updateUser).not.toHaveBeenCalled();
+		expect(removeSquattedAccess).not.toHaveBeenCalled();
+		expect(mockedDeps.createIdentity).not.toHaveBeenCalled();
 	});
 });
 

@@ -61,7 +61,11 @@ import {
 	createAddressVerifiedError,
 	refuseInvalidEmails,
 } from './user-emails.js';
-import { readAddressRegistrationOrRefuse, UsersService } from './users.js';
+import {
+	activateRegisteredUser,
+	readAddressRegistrationOrRefuse,
+	UsersService,
+} from './users.js';
 
 /**
  * The addresses proven by a mailed link or an SSO login: what adds them to an
@@ -591,24 +595,4 @@ async function releaseUnprovenAddress(
 	await releaseAddress(trxContext, addressRow);
 
 	return addressRow;
-}
-
-/** `public_registration_verify_email`: the account waited for its link */
-async function activateRegisteredUser(
-	trxContext: TransactionContext,
-	userId: string,
-): Promise<void> {
-	const unverifiedUser = await trxContext.knex
-		.select('id')
-		.from('directus_users')
-		.where({ id: userId, status: 'unverified' })
-		.first();
-
-	if (unverifiedUser !== undefined) {
-		await new UsersService(trxContext).updateOne(
-			userId,
-			{ status: 'active' },
-			{ bypassEmitAction: trxContext.bypassEmitAction },
-		);
-	}
 }

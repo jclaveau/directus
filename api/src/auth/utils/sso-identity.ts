@@ -20,8 +20,10 @@ import { recordAuthEvents } from '../../services/auth-events.js';
 import { SettingsService } from '../../services/settings.js';
 import { systemIdentitiesService } from '../../services/user-identities.js';
 import {
+	activateRegisteredUser,
 	type PublicRegistrationSettings,
 	readPublicRegistrationOrRefuse,
+	removeSquattedAccess,
 	UsersService,
 } from '../../services/users.js';
 import type {
@@ -50,8 +52,14 @@ import {
 	mailLinkedIdentity,
 	writeProvenAddress,
 } from '../../services/proven-addresses.js';
+import { listAccountProviders } from './account-logins.js';
+import { listPasswordProviderNames } from './provider-labels.js';
 import { readReauthenticationTtl } from './reauthentication.js';
-import { fetchEmailByAddress, isAddressProven } from './stored-user-emails.js';
+import {
+	fetchEmailByAddress,
+	isAddressProven,
+	type StoredUserEmail,
+} from './stored-user-emails.js';
 import { isEmailVouched } from './verified-email.js';
 
 /**
@@ -530,10 +538,13 @@ async function buildRegisteredAccount(
 
 /**
  * 173.2.1 A: the identity joins the account holding its proven address, when
- * that account proved it too. Undefined when no account holds it.
+ * that account proved it too. 469 A: or when it is the account's contact
+ * address, as a reset would. Undefined when no account holds it.
  *
- * @throws UserSuspendedError when that account is not active
- * @throws AddressOnOtherAccountError when it holds the address unverified
+ * @throws UserSuspendedError when that account is not active, nor unverified
+ * on its contact address
+ * @throws AddressOnOtherAccountError when it holds the address unverified, not
+ * as its contact address, or behind a TFA or another login
  */
 async function joinAccountByAddress(
 	context: SsoContext,
@@ -548,7 +559,12 @@ async function joinAccountByAddress(
 		return undefined;
 	}
 
-	if (!await isAddressProven(context.knex, addressRow.id)) {
+	const addressProven = await isAddressProven(context.knex, addressRow.id);
+
+	const resetByVouch = !addressProven
+		&& await isResettableByVouch(context, addressRow);
+
+	if (!addressProven && !resetByVouch) {
 		const account = await readOfferedAccount(
 			context,
 			ssoProfile,
@@ -569,7 +585,13 @@ async function joinAccountByAddress(
 		);
 	}
 
-	await refuseInactiveUser(context, addressRow.user);
+	await refuseInactiveUser(
+		context,
+		addressRow.user,
+		resetByVouch
+			? ['active', 'unverified']
+			: ['active'],
+	);
 
 	const joinedIdentity = await transactionEmittingActions(
 		context.knex,
@@ -579,6 +601,11 @@ async function joinAccountByAddress(
 				knex: trx,
 				bypassEmitAction,
 			};
+
+			// 469 A: what a reset does, the provider's word standing for the mail
+			if (resetByVouch) {
+				await resetVouchedAccount(trxContext, addressRow);
+			}
 
 			const createdIdentity = await createAccountIdentity(
 				trxContext,
@@ -637,6 +664,7 @@ async function readOfferedAccount(
 async function refuseInactiveUser(
 	context: SsoContext,
 	userId: string,
+	allowedStatuses: string[] = ['active'],
 ): Promise<void> {
 	const userRow: { status: string } | undefined = await context.knex
 		.select('status')
@@ -644,9 +672,72 @@ async function refuseInactiveUser(
 		.where('id', userId)
 		.first();
 
-	if (userRow?.status !== 'active') {
+	if (userRow === undefined || !allowedStatuses.includes(userRow.status)) {
 		throw new UserSuspendedError();
 	}
+}
+
+/**
+ * 469 A: the reset mail goes to the contact address, verified or not, so a
+ * provider vouching for it proves the inbox that mail would reach. Not past
+ * an OTP, nor past another login the reset lets go first (173.3 A).
+ */
+async function isResettableByVouch(
+	context: SsoContext,
+	addressRow: StoredUserEmail,
+): Promise<boolean> {
+	if (!addressRow.contact) {
+		return false;
+	}
+
+	const accountRow: { tfa_secret: string | null } | undefined = await context
+		.knex
+		.select('tfa_secret')
+		.from('directus_users')
+		.where('id', addressRow.user)
+		.first();
+
+	if (accountRow === undefined || accountRow.tfa_secret !== null) {
+		return false;
+	}
+
+	const passwordProviderNames = listPasswordProviderNames();
+
+	const accountProviderNames = await listAccountProviders(
+		context.knex,
+		addressRow.user,
+	);
+
+	return accountProviderNames.every((providerName) => {
+		return passwordProviderNames.includes(providerName);
+	});
+}
+
+/**
+ * 469 A, 325 A: whoever registered the address unproven keeps no way in. The
+ * password goes, and with it every session; the account turns active.
+ */
+async function resetVouchedAccount(
+	trxContext: SsoContext & {
+		bypassEmitAction: MutationOptions['bypassEmitAction'];
+	},
+	addressRow: StoredUserEmail,
+): Promise<void> {
+	const { bypassEmitAction } = trxContext;
+
+	await new UsersService(trxContext).updateOne(
+		addressRow.user,
+		{ password: null },
+		{ bypassEmitAction },
+	);
+
+	await activateRegisteredUser(trxContext, addressRow.user);
+
+	await removeSquattedAccess(
+		toEventContext(trxContext, addressRow.user),
+		null,
+		{ id: addressRow.user, email: addressRow.address },
+	);
 }
 
 async function fetchSsoIdentity(

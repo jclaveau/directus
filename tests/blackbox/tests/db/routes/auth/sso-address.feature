@@ -14,7 +14,9 @@ Feature: An SSO login brings the address its provider verified
   - An address is on one account only. Verified there, the login joins that
     account (173.2.1 A). Unverified there, the person logs in to that account
     (`/users/emails/verify-proven`) or takes the address to a new one
-    (`/users/register/proven-address`): 173.1 A.
+    (`/users/register/proven-address`): 173.1 A. Unless it is the account's
+    contact address: the login proves what the reset mail would, it joins the
+    account, its password and its sessions go (469 A); TFA keeps the proof.
   - The login proving the address names its proof in a cookie, and
     verify-proven asks it: a row's `browser: name` runs in a browser of its
     own, a row naming none in the browser of the others (452 A).
@@ -121,6 +123,7 @@ Feature: An SSO login brings the address its provider verified
       |         cam@address.example.com        |                                        |
 
   Scenario: the account holding the address unverified logs in to keep it
+    # Not its contact address: a reset would mail another inbox (469 C)
     Then these requests get these responses:
       | request                                | response                               |
       | method: POST                           | code: 200                              |+
@@ -129,6 +132,7 @@ Feature: An SSO login brings the address its provider verified
       |   first_name: Dan of sso-address       |                                        |
       |   password: held-pass                  |                                        |
       |   emails:                              |                                        |
+      |     - address: dan@contact.example.com |                                        |
       |     - address: dan@address.example.com |                                        |
       | remember: dan                          |                                        |
       | login: mockopenid                      | code: 409                              |+
@@ -165,8 +169,11 @@ Feature: An SSO login brings the address its provider verified
       |     - emails.identities.kind           |       identities:                      |
       |     - identities.kind                  |       - kind: mockopenid               |
       |     - identities.value                 |     identities:                        |
-      |                                        |     - kind: mockopenid                 |
-      |                                        |       value: dan-address-openid        |
+      |   deep:                                |     - kind: mockopenid                 |
+      |     emails:                            |       value: dan-address-openid        |
+      |       _filter:                         |                                        |
+      |         contact:                       |                                        |
+      |           _eq: false                   |                                        |
       | method: GET                            | code: 200                              |+
       | path: /auth-events                     | body:                                  |
       | query:                                 |   data:                                |
@@ -179,6 +186,7 @@ Feature: An SSO login brings the address its provider verified
       |         dan@address.example.com        |                                        |
 
   Scenario: a new account takes the address, the old one keeps the rest
+    # Not its contact address: a reset would mail another inbox (469 C)
     Then these requests get these responses:
       | request                                | response                               |
       | method: POST                           | code: 200                              |+
@@ -187,6 +195,7 @@ Feature: An SSO login brings the address its provider verified
       |   first_name: Ira of sso-address       |                                        |
       |   password: held-pass                  |                                        |
       |   emails:                              |                                        |
+      |     - address: ira@contact.example.com |                                        |
       |     - address: ira@address.example.com |                                        |
       | remember: ira                          |                                        |
       | register: mockopenid                   | code: 409                              |+
@@ -207,10 +216,10 @@ Feature: An SSO login brings the address its provider verified
       | method: GET                            | code: 200                              |+
       | path: /users/<ira>                     | body:                                  |
       | query:                                 |   data:                                |
-      |   fields:                              |     emails: []                         |
-      |     - emails.address                   |     identities: []                     |
-      |     - emails.identities.kind           |                                        |
-      |     - identities.kind                  |                                        |
+      |   fields:                              |     emails:                            |
+      |     - emails.address                   |     - address: ira@contact.example.com |
+      |     - emails.identities.kind           |       identities: []                   |
+      |     - identities.kind                  |     identities: []                     |
       |     - identities.value                 |                                        |
       | method: GET                            | code: 200                              |+
       | path: /users                           | body:                                  |
@@ -433,7 +442,8 @@ Feature: An SSO login brings the address its provider verified
       | <sia> | $argon2id$v=19$m=1024,p=1,t=1$BcPsdrIsNpFpkpLtDh95FA$PyzvmEPs65/hmc0s |
     And the rows of directus_user_emails:
       | id          | user  | address                 | contact |
-      | <sia-email> | <sia> | sia@address.example.com | true    |
+      | <sia-first> | <sia> | sia@contact.example.com | true    |
+      | <sia-email> | <sia> | sia@address.example.com | false   |
     Then these requests get these responses:
       | request                           | response                         |
       | login: mockopenid                 | code: 409                        |+
@@ -472,7 +482,8 @@ Feature: An SSO login brings the address its provider verified
       | <uma> |
     And the rows of directus_user_emails:
       | id          | user  | address                 | contact |
-      | <uma-email> | <uma> | uma@address.example.com | true    |
+      | <uma-first> | <uma> | uma@contact.example.com | true    |
+      | <uma-email> | <uma> | uma@address.example.com | false   |
     Then these requests get these responses:
       | request                              | response                         |
       | login: mockopenid                    | code: 409                        |+
@@ -495,10 +506,14 @@ Feature: An SSO login brings the address its provider verified
       | path: /users/<uma>                   | body:                            |
       | query:                               |   data:                          |
       |   fields: [emails.address]           |     emails:                      |
-      |                                      |     - address: >-                |
-      |                                      |         uma@address.example.com  |
+      |   deep:                              |     - address: >-                |
+      |     emails:                          |         uma@address.example.com  |
+      |       _filter:                       |                                  |
+      |         contact:                     |                                  |
+      |           _eq: false                 |                                  |
 
   Scenario: an account with TFA keeps its address with its OTP too (462 A)
+    # Its contact address too: the provider's word gets past no OTP (469 A)
     Given the rows of directus_users:
       | id    | password                                      | tfa_secret       |
       | <tea> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg | JBSWY3DPEHPK3PXP |
@@ -525,3 +540,77 @@ Feature: An SSO login brings the address its provider verified
       |   proof: <tea_proof>              |                                  |
       |   password: first-password        |                                  |
       |   otp: !totp JBSWY3DPEHPK3PXP     |                                  |
+
+  Scenario: a login on the contact address unverified acts as its reset (469 A)
+    # The login proves the inbox the reset mail would reach: whoever set the
+    # password keeps neither it nor a session
+    Given the rows of directus_users:
+      | id    | password                                      |
+      | <eve> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+    And the rows of directus_user_emails:
+      | id          | user  | address                 | contact |
+      | <eve-email> | <eve> | eve@address.example.com | true    |
+    And the rows of directus_sessions:
+      | token         | user  | login_id    | expires              |
+      | <eve-session> | <eve> | <eve-login> | 2100-01-01T00:00:00Z |
+    Then these requests get these responses:
+      | request                           | response                               |
+      | method: POST                      | code: 200                              |+
+      | path: /auth/refresh               |                                        |
+      | payload:                          |                                        |
+      |   refresh_token: <eve-session>    |                                        |
+      |   mode: json                      |                                        |
+      | remember_session: eve_refreshed   |                                        |
+      | login: mockopenid                 | code: 200                              |+
+      | profile:                          |                                        |
+      |   sub: eve-address-openid         |                                        |
+      |   email: eve@address.example.com  |                                        |
+      |   email_verified: true            |                                        |
+      | method: POST                      | code: 401                              |+
+      | path: /auth/refresh               | body:                                  |
+      | payload:                          |   errors:                              |
+      |   refresh_token: <eve_refreshed>  |   - message: Invalid user credentials. |
+      |   mode: json                      |                                        |
+      | method: POST                      | code: 401                              |+
+      | path: /auth/login/email           | body:                                  |
+      | payload:                          |   errors:                              |
+      |   email: eve@address.example.com  |   - message: Invalid user credentials. |
+      |   password: first-password        |                                        |
+      | method: GET                       | code: 200                              |+
+      | path: /users/<eve>                | body:                                  |
+      | query:                            |   data:                                |
+      |   fields:                         |     emails:                            |
+      |     - emails.address              |     - address: eve@address.example.com |
+      |     - emails.identities.kind      |       identities:                      |
+      |                                   |       - kind: mockopenid               |
+      | method: GET                       | code: 200                              |+
+      | path: /auth-events                | body:                                  |
+      | query:                            |   data:                                |
+      |   fields: [event, to_user]        |   - event: identity_link               |
+      |   sort: -id                       |     to_user: <eve>                     |
+      |   limit: 1                        |                                        |
+      |   filter:                         |                                        |
+      |     address:                      |                                        |
+      |       _eq: >-                     |                                        |
+      |         eve@address.example.com   |                                        |
+
+  Scenario: a login on the contact address of an unverified account activates it
+    # The account waited for the link of its sign-up mail (469 A)
+    Given the rows of directus_users:
+      | id    | status     | password                                      |
+      | <fay> | unverified | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+    And the rows of directus_user_emails:
+      | id          | user  | address                 | contact |
+      | <fay-email> | <fay> | fay@address.example.com | true    |
+    Then these requests get these responses:
+      | request                          | response                |
+      | login: mockopenid                | code: 200               |+
+      | profile:                         |                         |
+      |   sub: fay-address-openid        |                         |
+      |   email: fay@address.example.com |                         |
+      |   email_verified: true           |                         |
+      | method: GET                      | code: 200               |+
+      | path: /users/<fay>               | body:                   |
+      | query:                           |   data:                 |
+      |   fields: [status, password]     |     status: active      |
+      |                                  |     password: null      |

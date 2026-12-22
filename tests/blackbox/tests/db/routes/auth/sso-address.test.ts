@@ -62,7 +62,7 @@ defineSsoFeature(
 					filter: JSON.stringify({
 						_or: [
 							{ identities: { value: { _in: SSO_SUBJECTS } } },
-							// The account that lost its only address
+							// The account that lost its proven address
 							{ first_name: { _eq: 'Ira of sso-address' } },
 						],
 					}),
