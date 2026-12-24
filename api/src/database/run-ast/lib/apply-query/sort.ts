@@ -1,4 +1,9 @@
-import type { Aggregate, Relation, SchemaOverview } from '@directus/types';
+import type {
+	Aggregate,
+	Permission,
+	Relation,
+	SchemaOverview,
+} from '@directus/types';
 import type { Knex } from 'knex';
 import type { AliasMap } from '../../../../utils/get-column-path.js';
 import { getColumnPath } from '../../../../utils/get-column-path.js';
@@ -19,6 +24,7 @@ export function applySort(
 	aliasMap: AliasMap,
 	generateAlias: AliasGenerator,
 	returnRecords = false,
+	readPermissions: Permission[] = [],
 ) {
 	const relations: Relation[] = schema.relations;
 	let hasJoins = false;
@@ -91,6 +97,7 @@ export function applySort(
 			schema,
 			knex,
 			generateAlias,
+			readPermissions,
 		});
 
 		const { columnPath } = getColumnPath({

@@ -5,7 +5,6 @@ import { applyCaseWhen } from '../../utils/apply-case-when.js';
 import type { AliasMap } from '../../../../utils/get-column-path.js';
 import { getColumn } from '../../utils/get-column.js';
 import { applyLimit, applyOffset } from './pagination.js';
-import { joinFilterWithCases } from './join-filter-with-cases.js';
 import { applySort } from './sort.js';
 import { applyFilter } from './filter/index.js';
 import { applySearch } from './search.js';
@@ -13,7 +12,12 @@ import { applyAggregate } from './aggregate.js';
 import type { AliasGenerator } from './create-alias-generator.js';
 
 type ApplyQueryOptions = {
+	/** The joins of the permission cases, shared with the columns' case/when */
 	aliasMap?: AliasMap;
+	/** The joins of the filter and sort asked for, which hold readable rows only */
+	queryAliasMap?: AliasMap;
+	/** False inside a permission rule: its joins read every row */
+	joinsReadableRows?: boolean;
 	isInnerQuery?: boolean;
 	hasMultiRelationalSort?: boolean | undefined;
 	groupWhenCases?: number[][] | undefined;
@@ -36,6 +40,8 @@ export default function applyQuery(
 	options?: ApplyQueryOptions,
 ) {
 	const aliasMap: AliasMap = options?.aliasMap ?? Object.create(null);
+	const queryAliasMap: AliasMap = options?.queryAliasMap ?? Object.create(null);
+	const joinsReadableRows = options?.joinsReadableRows ?? true;
 	let hasJoins = false;
 	let hasMultiRelationalFilter = false;
 
@@ -57,8 +63,10 @@ export default function applyQuery(
 			query.sort,
 			query.aggregate,
 			collection,
-			aliasMap,
+			queryAliasMap,
 			generateAlias,
+			false,
+			permissions,
 		);
 
 		if (!hasJoins) {
@@ -72,16 +80,30 @@ export default function applyQuery(
 	// is reused in the column selection case/when to dynamically return or nullify the field values
 	// you're actually allowed to read
 
-	const filter: Filter | null = options?.filteredInSubquery
-		? null
-		: joinFilterWithCases(query.filter, cases);
-
-	if (filter) {
+	if (query.filter && !options?.filteredInSubquery) {
 		const filterResult = applyFilter(
 			knex,
 			schema,
 			dbQuery,
-			filter,
+			query.filter,
+			collection,
+			queryAliasMap,
+			[],
+			permissions,
+			generateAlias,
+			joinsReadableRows,
+		);
+
+		hasJoins ||= filterResult.hasJoins;
+		hasMultiRelationalFilter = filterResult.hasMultiRelationalFilter;
+	}
+
+	if (cases.length > 0 && !options?.filteredInSubquery) {
+		const casesResult = applyFilter(
+			knex,
+			schema,
+			dbQuery,
+			{ _or: cases },
 			collection,
 			aliasMap,
 			cases,
@@ -89,11 +111,8 @@ export default function applyQuery(
 			generateAlias,
 		);
 
-		if (!hasJoins) {
-			hasJoins = filterResult.hasJoins;
-		}
-
-		hasMultiRelationalFilter = filterResult.hasMultiRelationalFilter;
+		hasJoins ||= casesResult.hasJoins;
+		hasMultiRelationalFilter ||= casesResult.hasMultiRelationalFilter;
 	}
 
 	if (query.group) {

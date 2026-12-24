@@ -38,7 +38,10 @@ import {
 	scopedCacheCollectionsAcrossQuantifiers,
 	type ScopedCacheM2oJoin,
 } from './paths.js';
-import { scopedCacheAstWithQuantifierCases } from './quantifier-cases.js';
+import {
+	scopedCacheAstWithQuantifierCases,
+	scopedCacheRowsApart,
+} from './quantifier-cases.js';
 import { ScopedCacheReadPlan } from './read-plan.js';
 import {
 	scopedCacheMaxOnDeleteRows,
@@ -1349,9 +1352,20 @@ export class ItemScopedCacheService {
 		//
 		// Across two quantifiers no slice stands in either: the pinner's `_and` would
 		// take one conjunct's for the whole read, and each conjunct has its own row.
+		const { filter: readFilter, cases: readCases } = scopedCacheRowsApart(
+			this.schema,
+			this.collection,
+			updatedQuery,
+			ast.cases,
+		);
+
 		const collectionsAcrossQuantifiers = scopedCacheCollectionsAcrossQuantifiers(
 			this.schema,
-			ast,
+			{
+				...ast,
+				query: { ...updatedQuery, filter: readFilter ?? null },
+				cases: readCases,
+			},
 		);
 
 		const slicePinsFor = (collection: string): ScopedCacheCollectionPin[] => {
