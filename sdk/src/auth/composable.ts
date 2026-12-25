@@ -1,8 +1,6 @@
 import { getAuthEndpoint } from '../rest/utils/get-auth-endpoint.js';
 import type { DirectusClient } from '../types/client.js';
 import { getRequestUrl } from '../utils/get-request-url.js';
-import { isDirectusError } from '../utils/is-directus-error.js';
-import { isFetchResponse } from '../utils/is-response.js';
 import { request } from '../utils/request.js';
 import type {
 	AuthenticationClient,
@@ -16,6 +14,7 @@ import type {
 	LogoutOptions,
 	RefreshOptions,
 } from './types.js';
+import { isSessionRefusedError } from './utils/is-session-refused-error.js';
 import { memoryStorage } from './utils/memory-storage.js';
 
 const defaultConfigValues: AuthenticationConfig = {
@@ -29,34 +28,6 @@ const defaultConfigValues: AuthenticationConfig = {
  * Ref #4054
  */
 const MAX_INT32 = 2 ** 31 - 1;
-
-const isSessionRefusedError = (refreshError: unknown) => {
-	if (typeof refreshError !== 'object' || refreshError === null) {
-		return false;
-	}
-
-	if (!('response' in refreshError)) {
-		return false;
-	}
-
-	const { response: errorResponse } = refreshError;
-
-	if (!isFetchResponse(errorResponse)) {
-		return false;
-	}
-
-	// 408 and 429 mean "try later", like a 5xx: they say nothing about the session
-	if (errorResponse.status === 408 || errorResponse.status === 429) {
-		return false;
-	}
-
-	// A proxy page (404 ingress, basic-auth 401) is no Directus refusal
-	if (!isDirectusError(refreshError)) {
-		return false;
-	}
-
-	return errorResponse.status >= 400 && errorResponse.status < 500;
-};
 
 /**
  * Creates a client to authenticate with Directus.
@@ -77,10 +48,15 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 			storage.set({ access_token: null, refresh_token: null, expires: null, expires_at: null });
 
 		const activeRefresh = async () => {
+			const awaitedRefresh = refreshPromise;
+
 			try {
-				await refreshPromise;
+				await awaitedRefresh;
 			} finally {
-				refreshPromise = null;
+				// A refresh started meanwhile is still the one login() must wait for
+				if (refreshPromise === awaitedRefresh) {
+					refreshPromise = null;
+				}
 			}
 		};
 
@@ -119,6 +95,12 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 		};
 
 		const refresh = async (options: Omit<RefreshOptions, 'refresh_token'> = {}) => {
+			// One /auth/refresh at a time: a second one would rotate the session
+			// under the first, and login() would have two to wait for
+			if (refreshPromise) {
+				return refreshPromise;
+			}
+
 			const awaitRefresh = async () => {
 				const authData = await storage.get();
 
@@ -167,6 +149,8 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 
 						if (isReadSessionStillStored) {
 							await resetStorage();
+							// Not awaited: its logout may getToken(), which awaits this refresh
+							authConfig.onSessionRefused?.(refreshError);
 						}
 					}
 
@@ -174,14 +158,35 @@ export const authentication = (mode: AuthenticationMode = 'cookie', config: Part
 				}
 			};
 
-			refreshPromise = awaitRefresh();
+			const pendingRefresh = awaitRefresh();
+			refreshPromise = pendingRefresh;
 
-			return refreshPromise;
+			// A settled refresh left in place would be the next refresh()'s answer,
+			// so that call would send no refresh of its own
+			const clearSettledRefresh = () => {
+				if (refreshPromise === pendingRefresh) {
+					refreshPromise = null;
+				}
+			};
+
+			pendingRefresh.then(clearSettledRefresh, clearSettledRefresh);
+
+			return pendingRefresh;
 		};
 
 		function login(payload: LocalLoginPayload, options?: LoginOptions): Promise<AuthenticationData>;
 		function login(payload: LDAPLoginPayload, options?: LoginOptions): Promise<AuthenticationData>;
 		async function login(payload: LoginPayload, options: LoginOptions = {}) {
+			// A refresh in flight would store its session over this login's
+			// A refresh fetch that never answers holds the login, as it holds logout()
+			await refreshPromise?.catch(() => {});
+
+			// A timer refresh sent during the login fetch would store its session over it
+			if (refreshTimeout) {
+				clearTimeout(refreshTimeout);
+				refreshTimeout = null;
+			}
+
 			await resetStorage();
 
 			const authData: Record<string, string> = payload;

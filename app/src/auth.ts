@@ -9,6 +9,7 @@ import {
 	RestCommand,
 	authenticateShare,
 	getAuthEndpoint,
+	isSessionRefusedError,
 	readMe,
 } from '@directus/sdk';
 import { useAppStore } from '@directus/stores';
@@ -107,7 +108,15 @@ export async function refresh({ navigate }: LogoutOptions = { navigate: true }):
 	try {
 		// Skip access token refreshing if it is still fresh but validate the session
 		if (appStore.accessTokenExpiry && Date.now() < appStore.accessTokenExpiry - SDK_AUTH_REFRESH_BEFORE_EXPIRES) {
-			await sdk.request(readMe({ fields: ['id'] }));
+			try {
+				await sdk.request(readMe({ fields: ['id'] }));
+			}
+			catch (sessionCheckError) {
+				if (isSessionRefusedError(sessionCheckError)) {
+					await logout({ navigate, reason: LogoutReason.SESSION_EXPIRED });
+				}
+			}
+
 			return;
 		}
 
@@ -116,11 +125,26 @@ export async function refresh({ navigate }: LogoutOptions = { navigate: true }):
 		appStore.accessTokenExpiry = Date.now() + (response.expires ?? 0);
 		appStore.authenticated = true;
 		firstRefresh = false;
-	} catch {
-		await logout({ navigate, reason: LogoutReason.SESSION_EXPIRED });
+	}
+	catch {
+		// The SDK calls logoutRefusedSession() on a refused refresh
 	} finally {
 		resumeQueue();
 	}
+}
+
+/**
+ * The SDK's onSessionRefused: a refresh was refused, whoever sent it
+ */
+export async function logoutRefusedSession(): Promise<void> {
+	const appStore = useAppStore();
+
+	// On first load or a login no user is logged in yet: the caller handles it
+	if (!appStore.authenticated) {
+		return;
+	}
+
+	await logout({ reason: LogoutReason.SESSION_EXPIRED });
 }
 
 export enum LogoutReason {
