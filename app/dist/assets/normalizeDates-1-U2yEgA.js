@@ -1,0 +1,1 @@
+import{Rt as e}from"./dist-Bb_5zYWP.js";function t(t,...n){let r=e.bind(null,t||n.find(e=>typeof e==`object`));return n.map(r)}export{t};
