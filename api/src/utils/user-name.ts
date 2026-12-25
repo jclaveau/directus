@@ -1,6 +1,18 @@
-import type { MaybeWithMeta, User } from '@directus/types';
+import type {
+	MaybeWithMeta,
+	User,
+	UserEmail,
+	UserIdentity,
+} from '@directus/types';
+import { findPrimaryIdentifier } from '@directus/utils';
 
-export function userName(user: MaybeWithMeta<Partial<User>>): string {
+/** What `userName` reads: rows selected in part name the user too */
+type NamedUser = Partial<Omit<User, 'emails' | 'identities'>> & {
+	emails?: (string | Partial<UserEmail>)[];
+	identities?: (string | Partial<UserIdentity>)[];
+};
+
+export function userName(user: MaybeWithMeta<NamedUser>): string {
 	if (!user) {
 		return 'Unknown User';
 	}
@@ -13,9 +25,6 @@ export function userName(user: MaybeWithMeta<Partial<User>>): string {
 		return user.first_name;
 	}
 
-	if (user.email) {
-		return user.email;
-	}
-
-	return 'Unknown User';
+	return findPrimaryIdentifier(user.emails ?? [], user.identities ?? [])
+		?? 'Unknown User';
 }

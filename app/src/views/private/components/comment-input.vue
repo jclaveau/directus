@@ -7,6 +7,7 @@ import { notify } from '@/utils/notify';
 import { unexpectedError } from '@/utils/unexpected-error';
 import { userName } from '@/utils/user-name';
 import { Comment, User } from '@directus/types';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import axios, { CancelTokenSource } from 'axios';
 import { cloneDeep, throttle } from 'lodash';
 import { ComponentPublicInstance, computed, ref, watch } from 'vue';
@@ -52,7 +53,11 @@ watch(
 const saving = ref(false);
 const showMentionDropDown = ref(false);
 
-const searchResult = ref<Pick<User, 'id' | 'email' | 'first_name' | 'last_name' | 'avatar'>[]>([]);
+const searchResult = ref<Pick<
+	User,
+	'id' | 'emails' | 'identities' | 'first_name' | 'last_name' | 'avatar'
+>[]>([]);
+
 const userPreviews = ref<Record<string, string>>({});
 
 watch(
@@ -95,8 +100,10 @@ const loadUsers = throttle(async (name: string): Promise<any> => {
 				},
 			},
 			{
-				email: {
-					_starts_with: name,
+				emails: {
+					address: {
+						_starts_with: name,
+					},
 				},
 			},
 		],
@@ -114,7 +121,13 @@ const loadUsers = throttle(async (name: string): Promise<any> => {
 		const result = await api.get('/users', {
 			params: {
 				filter: name === '' || !name ? undefined : filter,
-				fields: ['first_name', 'last_name', 'email', 'id', 'avatar.id'],
+				fields: [
+					'first_name',
+					'last_name',
+					...PRIMARY_IDENTIFIER_FIELDS,
+					'id',
+					'avatar.id',
+				],
 			},
 			cancelToken: cancelToken.token,
 		});

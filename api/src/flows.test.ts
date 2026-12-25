@@ -10,6 +10,7 @@ import {
 } from './scoped-cache/purged-record.js';
 import { ActivityService } from './services/activity.js';
 import { FlowsService } from './services/flows.js';
+import { RevisionsService } from './services/revisions.js';
 import { requestStore } from './utils/request-store.js';
 
 vi.mock('./bus/index.js', () => {
@@ -1086,6 +1087,229 @@ describe('event flows on item creates', () => {
 				key: 3,
 				collection: 'directus_fields',
 			}],
+		]);
+	});
+});
+
+describe('a log operation of a users create', () => {
+	test('redacts the nested addresses and identities of the payload', async () => {
+		const recordLogOptions = vi.fn();
+
+		getFlowManager().addOperation('log', (options) => {
+			recordLogOptions(options);
+
+			return { status: 'logged' };
+		});
+
+		vi.mocked(FlowsService).mockImplementation(function () {
+			return {
+				readByQuery: async (): Promise<FlowRaw[]> => {
+					return [{
+						id: 'flow-1',
+						trigger: 'event',
+						accountability: null,
+						options: {
+							type: 'filter',
+							scope: ['items.create'],
+							collections: ['directus_users'],
+						},
+						operation: 'op-1',
+						operations: [{
+							id: 'op-1',
+							key: 'log',
+							type: 'log',
+							options: { payload: '{{$trigger.payload}}' },
+							resolve: null,
+							reject: null,
+							flow: 'flow-1',
+						}],
+					} as unknown as FlowRaw];
+				},
+			} as unknown as FlowsService;
+		});
+
+		await (getFlowManager() as any).load();
+
+		await emitter.emitFilter(
+			'users.create',
+			[{
+				data: {
+					first_name: 'Ada',
+					emails: [{ address: 'ada@x.test', contact: true }],
+					identities: [{
+						kind: 'mockoauth',
+						value: 'ada-oauth',
+						auth_data: '{"refreshToken":"r1"}',
+						user_info: { sub: 'ada-oauth' },
+					}],
+				},
+			}],
+			{ collection: 'directus_users' },
+		);
+
+		expect(recordLogOptions.mock.calls).toEqual([
+			[{
+				payload: {
+					first_name: 'Ada',
+					emails: [{ address: '--redacted--', contact: true }],
+					identities: [{
+						kind: 'mockoauth',
+						value: '--redacted--',
+						auth_data: '--redacted--',
+						user_info: '--redacted--',
+					}],
+				},
+			}],
+		]);
+	});
+});
+
+describe('the revision of a flow run', () => {
+	// `cookie` mode: the accountability's session is the live refresh token
+	test('holds no session token, in its data nor its steps', async () => {
+		const createRevision = vi.fn();
+
+		getFlowManager().addOperation('echo', (options) => options);
+
+		vi.mocked(ActivityService).mockImplementation(function () {
+			return { createOne: async () => 'activity-1' } as any;
+		});
+
+		vi.mocked(RevisionsService).mockImplementation(function () {
+			return { createOne: createRevision } as any;
+		});
+
+		vi.mocked(FlowsService).mockImplementation(function () {
+			return {
+				readByQuery: async (): Promise<FlowRaw[]> => {
+					return [{
+						id: 'flow-1',
+						trigger: 'event',
+						accountability: 'all',
+						options: {
+							type: 'filter',
+							scope: ['items.create'],
+							collections: ['articles'],
+						},
+						operation: 'op-1',
+						operations: [{
+							id: 'op-1',
+							key: 'echo',
+							type: 'echo',
+							options: { who: '{{$accountability}}' },
+							resolve: null,
+							reject: null,
+							flow: 'flow-1',
+						}],
+					} as unknown as FlowRaw];
+				},
+			} as unknown as FlowsService;
+		});
+
+		await (getFlowManager() as any).load();
+
+		await emitter.emitFilter(
+			'articles.items.create',
+			[{ data: { title: 'One' } }],
+			{ collection: 'articles' },
+			{
+				database: {},
+				schema: {},
+				accountability: { user: 'ada', session: 'live-refresh-token' },
+			} as any,
+		);
+
+		const redactedAccountability = {
+			user: 'ada',
+			session: '--redacted:session--',
+		};
+
+		expect(createRevision.mock.calls).toMatchObject([[{
+			collection: 'directus_flows',
+			item: 'flow-1',
+			data: {
+				steps: [{ key: 'echo', options: { who: redactedAccountability } }],
+				data: {
+					$accountability: redactedAccountability,
+					echo: { who: redactedAccountability },
+				},
+			},
+		}]]);
+	});
+});
+
+describe('a log operation of a flow on a collection', () => {
+	test.each([
+		[
+			'directus_user_identities',
+			'user_identities.create',
+			{ kind: 'github', value: '--redacted--', address: 'ada@x.test' },
+		],
+		[
+			'directus_user_emails',
+			'user_emails.create',
+			{ kind: 'github', value: 'ada-sub', address: '--redacted--' },
+		],
+		[
+			'directus_auth_events',
+			'auth_events.create',
+			{ kind: 'github', value: 'ada-sub', address: '--redacted--' },
+		],
+		[
+			'articles',
+			'articles.items.create',
+			{ kind: 'github', value: 'ada-sub', address: 'ada@x.test' },
+		],
+	])('redacts what identifies a user in %s', async (
+		collection,
+		eventName,
+		loggedPayload,
+	) => {
+		const recordLogOptions = vi.fn();
+
+		getFlowManager().addOperation('log', (options) => {
+			recordLogOptions(options);
+
+			return { status: 'logged' };
+		});
+
+		vi.mocked(FlowsService).mockImplementation(function () {
+			return {
+				readByQuery: async (): Promise<FlowRaw[]> => {
+					return [{
+						id: 'flow-1',
+						trigger: 'event',
+						accountability: null,
+						options: {
+							type: 'filter',
+							scope: ['items.create'],
+							collections: [collection],
+						},
+						operation: 'op-1',
+						operations: [{
+							id: 'op-1',
+							key: 'log',
+							type: 'log',
+							options: { payload: '{{$trigger}}' },
+							resolve: null,
+							reject: null,
+							flow: 'flow-1',
+						}],
+					} as unknown as FlowRaw];
+				},
+			} as unknown as FlowsService;
+		});
+
+		await (getFlowManager() as any).load();
+
+		await emitter.emitFilter(
+			eventName,
+			[{ data: { kind: 'github', value: 'ada-sub', address: 'ada@x.test' } }],
+			{ collection },
+		);
+
+		expect(recordLogOptions.mock.calls).toMatchObject([
+			[{ payload: { collection, payload: loggedPayload } }],
 		]);
 	});
 });

@@ -12,6 +12,7 @@ const REGISTRATION_FIELDS = [
 	'public_registration_verify_email',
 	'public_registration_role',
 	'public_registration_email_filter',
+	'auth_password_policy',
 ];
 
 const settingsByVendor: Partial<Record<Vendor, Record<string, unknown>>> = {};

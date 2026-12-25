@@ -14,6 +14,7 @@ const COLLECTIONS = [
 	'cache_user_accept_notes',
 	'cache_user_reinvite_notes',
 	'cache_user_second_notes',
+	'cache_user_reset_notes',
 ];
 
 defineSpawnedWriteFeature(
@@ -49,7 +50,7 @@ defineSpawnedWriteFeature(
 			}
 		},
 		async afterFeature(vendor) {
-			for (const collection of COLLECTIONS) {
+			for (const collection of [...COLLECTIONS, 'cache_user_city_notes']) {
 				await DeleteCollection(vendor, { collection });
 			}
 		},

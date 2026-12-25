@@ -2,7 +2,6 @@
 identifier: Identifier
 avatar: Avatar
 application: Application
-default_provider: Default
 method: Method
 published: Published
 draft: Draft

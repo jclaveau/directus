@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { useEnv } from '@directus/env';
+import { findContactEmail } from '@directus/utils';
 import { parse as parseBytes } from 'bytes';
 import type {
 	CacheConfigEvent,
 	CachePurgeMode,
 	CacheTimeseries,
 	CacheTimeseriesBucket,
+	UserIdentity,
 } from '@directus/types';
 import type { Knex } from 'knex';
 import type Keyv from 'keyv';
@@ -20,6 +22,12 @@ import { redisConfigAvailable, useRedis } from './redis/index.js';
 import { CACHE_ENTRY_VERIFIED_AT } from './utils/cache-entry-verified-at.js';
 import { getMilliseconds } from './utils/get-milliseconds.js';
 import { storedScopedCachePin } from './utils/printable-scoped-cache-pins.js';
+import { userName } from './utils/user-name.js';
+import {
+	EMAILS_COLLECTION,
+	type StoredUserEmail,
+} from './auth/utils/stored-user-emails.js';
+import { IDENTITIES_COLLECTION } from './auth/utils/stored-user-identities.js';
 
 // The timeseries wire types live in @directus/types so the app chart shares them.
 // Re-exported for consumers; the import above is what binds them in this file.
@@ -193,7 +201,8 @@ export interface CacheEntryRecord {
 	method: string;
 	path: string;
 	collection: string | null;
-	user: { id: string; email: string | null } | null;
+	// `name` is what `userName` shows; `email` the account's contact address
+	user: { id: string; email: string | null; name: string } | null;
 	query: string;
 	url: string;
 	size: number;
@@ -1837,7 +1846,8 @@ export async function listCacheEntries(
 				'd.path',
 				'd.collection',
 				'd.user_id',
-				'u.email as user_email',
+				'u.first_name as user_first_name',
+				'u.last_name as user_last_name',
 				'd.query',
 				'd.bytes',
 				'd.fill_ms',
@@ -1886,6 +1896,8 @@ export async function listCacheEntries(
 		}
 	}
 
+	const accountRows = await fetchEntryAccountRows(db, rows);
+
 	return rows.map((row: Record<string, unknown>) => {
 		const createdAt = new Date(row['last_filled'] as string).getTime();
 
@@ -1910,7 +1922,7 @@ export async function listCacheEntries(
 			collection: (row['collection'] as string | null) || null,
 			user: userId === null
 				? null
-				: { id: userId, email: (row['user_email'] as string | null) ?? null },
+				: toCacheEntryUser(userId, row, accountRows),
 			query: (row['query'] as string) ?? '',
 			url: descriptorUrl(
 				row['path'] as string,
@@ -2969,4 +2981,60 @@ export async function truncateCacheEvents(): Promise<void> {
 	const redis = useRedis();
 	await deleteStatsKeysByPattern(redis, `${statsNamespace()}:anom:*`);
 	await deleteStatsKeysByPattern(redis, `${statsNamespace()}:tomb:*`);
+}
+
+/** The columns an account is named by, of every user the entries list */
+type EntryAccountRows = {
+	emails: Pick<StoredUserEmail, NamingKey | 'address' | 'contact'>[];
+	identities: Pick<UserIdentity, NamingKey | 'kind' | 'value'>[];
+};
+
+type NamingKey = 'id' | 'user' | 'date_created';
+
+async function fetchEntryAccountRows(
+	db: Knex,
+	entryRows: Record<string, unknown>[],
+): Promise<EntryAccountRows> {
+	const userIds = entryRows
+		.map((row) => row['user_id'] as string | null)
+		.filter((userId) => userId !== null && userId !== '');
+
+	if (userIds.length === 0) {
+		return { emails: [], identities: [] };
+	}
+
+	const listedUserIds = [...new Set(userIds)];
+
+	return {
+		emails: await db(EMAILS_COLLECTION)
+			.whereIn('user', listedUserIds)
+			.select('id', 'user', 'address', 'contact', 'date_created'),
+		identities: await db(IDENTITIES_COLLECTION)
+			.whereIn('user', listedUserIds)
+			.select('id', 'user', 'kind', 'value', 'date_created'),
+	};
+}
+
+/**
+ * Point 30 B: a logged-in fill is labelled by `userName`, never as public.
+ */
+function toCacheEntryUser(
+	userId: string,
+	row: Record<string, unknown>,
+	accountRows: EntryAccountRows,
+): { id: string; email: string | null; name: string } {
+	const emails = accountRows.emails.filter(({ user }) => user === userId);
+
+	return {
+		id: userId,
+		email: findContactEmail(emails),
+		name: userName({
+			first_name: (row['user_first_name'] as string | null) ?? null,
+			last_name: (row['user_last_name'] as string | null) ?? null,
+			emails,
+			identities: accountRows.identities.filter(({ user }) => {
+				return user === userId;
+			}),
+		}),
+	};
 }

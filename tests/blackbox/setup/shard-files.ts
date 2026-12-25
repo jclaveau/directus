@@ -1,5 +1,9 @@
 import fs from 'node:fs';
-import { flatAfterList, sequentialTestsList } from './sequential-tests';
+import {
+	type BlackboxProject,
+	flatAfterList,
+	sequentialTestsList,
+} from './sequential-tests';
 
 // The `maxWorkers` of the vitest config: how many middle files a shard runs at
 // once.
@@ -8,8 +12,6 @@ export const MAX_WORKERS = 5;
 // How many of those a 4-vCPU runner actually carries: the middle phases of the
 // postgres run of 2026-10-01 spent 3.2-4.9 times their wall clock in files.
 const MIDDLE_PARALLELISM = 3.5;
-
-type Project = 'db' | 'common';
 
 // Measured per-file wall clock (ms; the `after` chain re-measured over the
 // postgres run of 2026-10-01) for every file that takes more than a few
@@ -25,6 +27,15 @@ const DURATION_HINTS_MS: Record<string, number> = {
 	'/tests/db/routes/items/o2m.test.ts': 127_000,
 	'/tests/db/routes/items/redis-outage-survival.test.ts': 98_000,
 	'/tests/db/routes/auth/login.test.ts': 25_000,
+	// One spawned instance each.
+	'/tests/db/routes/auth/mail-domain.test.ts': 10_000,
+	'/tests/db/routes/system/singular-write-users-mail-pages.test.ts': 10_000,
+	// One spawned instance; each trigger waits out the flows reload.
+	'/tests/db/routes/system/singular-write-flows-mail-subject.test.ts': 85_000,
+	'/tests/db/routes/system/singular-write-flows-mail-subject-frame.test.ts':
+		45_000,
+	'/tests/db/routes/system/singular-write-users-password-reset-subject.test.ts':
+		10_000,
 	'/tests/db/routes/items/cache-takeover-scope.test.ts': 4_000,
 	'/tests/db/routes/auth/refresh.test.ts': 14_000,
 	'/tests/db/routes/items/cache-update-scope.test.ts': 11_000,
@@ -49,6 +60,8 @@ const DURATION_HINTS_MS: Record<string, number> = {
 	'/tests/db/routes/server/pressure-replay-exempt.test.ts': 5_000,
 	// Two spawned instances and five CLI boots of the whole app.
 	'/tests/db/app/cache-audit-cli.test.ts': 56_000,
+	// Thirty CLI boots of the whole app, on databases of its own.
+	'/tests/db/app/account-migration.test.ts': 40_000,
 	// Seven CLI boots of the whole app.
 	'/tests/db/app/schema-diff-cli.test.ts': 6_000,
 	// One spawned instance; one case waits out the descriptor drain.
@@ -192,6 +205,7 @@ const DURATION_HINTS_MS: Record<string, number> = {
 	'/tests/db/routes/system/singular-write-presets.test.ts': 1_600,
 	'/tests/db/routes/system/singular-write-relations.test.ts': 1_600,
 	'/tests/db/routes/system/singular-write-roles.test.ts': 1_600,
+	'/tests/db/routes/system/singular-write-users-address-take-backs.test.ts': 1_600,
 	'/tests/db/routes/system/singular-write-users-invite.test.ts': 1_600,
 	'/tests/db/routes/system/singular-write-users-nested-delete.test.ts': 1_600,
 	'/tests/db/routes/system/singular-write-users-password-reset.test.ts': 1_600,
@@ -218,6 +232,8 @@ const DURATION_HINTS_MS: Record<string, number> = {
 	'/tests/db/routes/files/tus-resumable-upload.test.ts': 12_000,
 	'/tests/db/routes/files/files-disk-name.test.ts': 10_000,
 	'/tests/db/routes/auth/sso-login.test.ts': 8_000,
+	'/tests/db/routes/auth/sso-link.test.ts': 6_000,
+	'/tests/db/routes/auth/sso-address.test.ts': 8_000,
 	'/tests/db/routes/items/write-payload-partials.test.ts': 1_600,
 	'/tests/db/routes/items/nested-write-cycles.test.ts': 1_600,
 	'/tests/db/routes/items/write-unique-value.test.ts': 1_600,
@@ -277,6 +293,7 @@ const DURATION_HINTS_MS: Record<string, number> = {
 	'/tests/db/routes/items/cache-read-inflight-system-flush.test.ts': 10_000,
 	'/tests/db/routes/items/cache-scoped-field-filter-pin.test.ts': 10_000,
 	// Estimated from its spawned instance's boot, not yet measured.
+	'/tests/db/routes/users/identity-delete-disallowed.test.ts': 8_000,
 	'/tests/db/routes/users/cache-role-move-flush.test.ts': 8_000,
 	'/tests/db/routes/users/cache-untracked-transaction-flush.test.ts': 8_000,
 	'/tests/db/routes/items/cache-request-purges.test.ts': 8_000,
@@ -395,7 +412,7 @@ function packIntoBuckets(
  */
 export function filesForShard(
 	files: string[],
-	project: Project,
+	project: BlackboxProject,
 	index: number,
 	count: number,
 ): string[] {

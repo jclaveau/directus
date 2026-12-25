@@ -190,6 +190,7 @@ describe('The cache audit replays live entries against the database', () => {
 			const appUser = await CreateUser(vendor, {
 				token: appUserToken,
 				email: `cache-audit-${vendor}@example.com`,
+				password: `cache-audit-${vendor}-password`,
 				roleName: ROLE.APP_ACCESS.NAME,
 			});
 

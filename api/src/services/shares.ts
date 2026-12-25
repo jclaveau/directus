@@ -1,4 +1,5 @@
 import { useEnv } from '@directus/env';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import {
 	ForbiddenError,
 	InvalidCredentialsError,
@@ -284,7 +285,12 @@ export class SharesService extends ItemsService {
 		const mailService = new MailService({ schema: this.schema, accountability: this.accountability });
 
 		const userInfo = await usersService.readOne(this.accountability.user, {
-			fields: ['first_name', 'last_name', 'email', 'id'],
+			fields: [
+				'first_name',
+				'last_name',
+				...PRIMARY_IDENTIFIER_FIELDS,
+				'id',
+			],
 		});
 
 		const message = `
@@ -305,9 +311,9 @@ ${userName(userInfo)} has invited you to view an item in ${share['collection']}.
 						data: {
 							html: md(message),
 						},
+						codedSubject: `${userName(userInfo)} has shared an item with you`,
 					},
 					to: email,
-					subject: `${userName(userInfo)} has shared an item with you`,
 				})
 				.catch((error) => {
 					logger.error(error, `Could not send share notification mail`);

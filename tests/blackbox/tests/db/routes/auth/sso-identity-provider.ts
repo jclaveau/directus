@@ -9,36 +9,69 @@ import {
 
 export type IdentityProfile = { sub: string } & Record<string, unknown>;
 
-type PendingCode = { profile: IdentityProfile; nonce: string | null };
+/** The client a provider knows: what a token request must name. */
+export type RegisteredClient = {
+	client_id: string;
+	client_secret: string;
+	redirect_uris: string[];
+};
+
+type PendingCode = {
+	profile: IdentityProfile;
+	/** 454 A: what `/userinfo` answers in place of the profile */
+	userInfo: IdentityProfile | null;
+	/** 466 A: the `token_type` `/token` answers */
+	tokenType: string;
+	nonce: string | null;
+	redirectUri: string | null;
+	/** 4 A: a `max_age` asks the login's time, as a compliant provider sends */
+	asksLoginTime: boolean;
+	loginAge: number;
+};
 
 const SIGNING_KEY_ID = 'sso-mock-key';
 
 /**
  * An identity provider answering the code flow on its own port: `/authorize`
  * hands the next login's profile a code, `/token` trades it (and refresh
- * tokens), `/userinfo` answers the profile. With `signsIdToken`, it is an
+ * tokens), `/userinfo` answers the profile, or `nextUserInfo` once set for the
+ * next login, to a `Bearer` access token only, whatever `nextTokenType` the
+ * login's `/token` answered (466 A). With `signsIdToken`, it is an
  * OpenID issuer too: discovery, JWKS, and an RS256 `id_token` on the code grant.
  *
  * A subject's refresh tokens are `<sub>-refresh-<n>`, n counting the ones it
  * was given.
+ *
+ * `/token` refuses a client the way a provider does: a `client_id` it does not
+ * know or a wrong `client_secret` gets 400 `invalid_client`, a `redirect_uri`
+ * other than the code's or outside `redirect_uris` gets 400 `invalid_grant`.
  */
 export class MockIdentityProvider {
 	issuerUrl = '';
 	nextProfile: IdentityProfile | null = null;
+	/** 454 A: the next login's `/userinfo` answer, its profile when null */
+	nextUserInfo: IdentityProfile | null = null;
+	/** 466 A: the next login's `token_type` */
+	nextTokenType = 'Bearer';
+	/** The seconds since the next login's person logged in here */
+	nextLoginAge = 0;
+	registeredClient: RegisteredClient;
 
 	private readonly httpServer: Server;
 	private readonly signingKey: KeyObject;
 	private readonly publicJwk: Record<string, unknown>;
 	private readonly pendingCodes = new Map<string, PendingCode>();
-	private readonly profileByAccessToken = new Map<string, IdentityProfile>();
+	private readonly userInfoByAccessToken = new Map<string, IdentityProfile>();
 	private readonly profileByRefreshToken = new Map<string, IdentityProfile>();
 	private readonly refreshCountBySubject = new Map<string, number>();
 	private issuedCodeCount = 0;
 
 	constructor(
-		private readonly clientId: string,
+		registeredClient: RegisteredClient,
 		private readonly signsIdToken: boolean,
 	) {
+		this.registeredClient = registeredClient;
+
 		const { privateKey, publicKey } = generateKeyPairSync('rsa', {
 			modulusLength: 2048,
 		});
@@ -86,7 +119,7 @@ export class MockIdentityProvider {
 			case '/authorize':
 				return this.authorize(requestUrl, outgoing);
 			case '/token':
-				return this.grantTokens(await readForm(incoming), outgoing);
+				return this.grantTokens(incoming, await readForm(incoming), outgoing);
 			case '/userinfo':
 				return this.sendUserInfo(incoming, outgoing);
 			default:
@@ -119,7 +152,12 @@ export class MockIdentityProvider {
 
 		this.pendingCodes.set(issuedCode, {
 			profile: this.nextProfile,
+			userInfo: this.nextUserInfo,
+			tokenType: this.nextTokenType,
 			nonce: requestUrl.searchParams.get('nonce'),
+			redirectUri: requestUrl.searchParams.get('redirect_uri'),
+			asksLoginTime: requestUrl.searchParams.has('max_age'),
+			loginAge: this.nextLoginAge,
 		});
 
 		const callbackUrl = new URL(
@@ -136,7 +174,20 @@ export class MockIdentityProvider {
 		outgoing.writeHead(302, { Location: callbackUrl.toString() }).end();
 	}
 
-	private grantTokens(form: URLSearchParams, outgoing: ServerResponse) {
+	private grantTokens(
+		incoming: IncomingMessage,
+		form: URLSearchParams,
+		outgoing: ServerResponse,
+	) {
+		const clientRefusal = this.refuseClient(incoming, form);
+
+		if (clientRefusal !== null) {
+			return sendJson(outgoing, {
+				error: 'invalid_client',
+				error_description: clientRefusal,
+			}, 400);
+		}
+
 		if (form.get('grant_type') === 'refresh_token') {
 			const refreshedProfile = this.profileByRefreshToken.get(
 				form.get('refresh_token') ?? '',
@@ -146,7 +197,10 @@ export class MockIdentityProvider {
 				return sendJson(outgoing, { error: 'invalid_grant' }, 400);
 			}
 
-			return sendJson(outgoing, this.issueTokens(refreshedProfile));
+			return sendJson(
+				outgoing,
+				this.issueTokens(refreshedProfile, refreshedProfile, 'Bearer'),
+			);
 		}
 
 		const pendingCode = this.pendingCodes.get(form.get('code') ?? '');
@@ -157,8 +211,22 @@ export class MockIdentityProvider {
 
 		this.pendingCodes.delete(form.get('code')!);
 
+		const tradedRedirectUri = form.get('redirect_uri') ?? '';
+
+		if (
+			tradedRedirectUri !== pendingCode.redirectUri
+			|| !this.registeredClient.redirect_uris.includes(tradedRedirectUri)
+		) {
+			return sendJson(outgoing, {
+				error: 'invalid_grant',
+				error_description: 'Redirect URI does not match',
+			}, 400);
+		}
+
 		const issuedTokens: Record<string, unknown> = this.issueTokens(
 			pendingCode.profile,
+			pendingCode.userInfo ?? pendingCode.profile,
+			pendingCode.tokenType,
 		);
 
 		if (this.signsIdToken) {
@@ -168,24 +236,55 @@ export class MockIdentityProvider {
 		return sendJson(outgoing, issuedTokens);
 	}
 
-	private issueTokens(profile: IdentityProfile) {
+	// HTTP Basic (client_secret_basic, openid-client's default), else the form.
+	private refuseClient(incoming: IncomingMessage, form: URLSearchParams) {
+		const basicCredentials = /^Basic (.+)$/.exec(
+			incoming.headers.authorization ?? '',
+		);
+
+		// The form is decoded already; Basic url-encodes each half (RFC 6749 2.3.1)
+		const [clientId, clientSecret] = basicCredentials === null
+			? [form.get('client_id') ?? '', form.get('client_secret') ?? '']
+			: Buffer.from(basicCredentials[1]!, 'base64')
+				.toString()
+				.split(':')
+				.map((credential) => decodeURIComponent(credential));
+
+		if (clientId !== this.registeredClient.client_id) {
+			return 'Unknown client';
+		}
+
+		if (clientSecret !== this.registeredClient.client_secret) {
+			return 'Client authentication failed';
+		}
+
+		return null;
+	}
+
+	private issueTokens(
+		profile: IdentityProfile,
+		userInfo: IdentityProfile,
+		tokenType: string,
+	) {
 		const refreshCount = (this.refreshCountBySubject.get(profile.sub) ?? 0) + 1;
 		const refreshToken = `${profile.sub}-refresh-${refreshCount}`;
 		const accessToken = `${profile.sub}-access-${refreshCount}`;
 
 		this.refreshCountBySubject.set(profile.sub, refreshCount);
 		this.profileByRefreshToken.set(refreshToken, profile);
-		this.profileByAccessToken.set(accessToken, profile);
+		this.userInfoByAccessToken.set(accessToken, userInfo);
 
 		return {
 			access_token: accessToken,
-			token_type: 'Bearer',
+			token_type: tokenType,
 			expires_in: 300,
 			refresh_token: refreshToken,
 		};
 	}
 
-	private signIdToken({ profile, nonce }: PendingCode) {
+	private signIdToken(
+		{ profile, nonce, asksLoginTime, loginAge }: PendingCode,
+	) {
 		const issuedAt = Math.floor(Date.now() / 1000);
 
 		const header = toBase64Url({
@@ -196,11 +295,12 @@ export class MockIdentityProvider {
 
 		const claims = toBase64Url({
 			iss: this.issuerUrl,
-			aud: this.clientId,
+			aud: this.registeredClient.client_id,
 			sub: profile.sub,
 			nonce,
 			iat: issuedAt,
 			exp: issuedAt + 300,
+			...asksLoginTime && { auth_time: issuedAt - loginAge },
 		});
 
 		return `${header}.${claims}.${
@@ -210,15 +310,19 @@ export class MockIdentityProvider {
 	}
 
 	private sendUserInfo(incoming: IncomingMessage, outgoing: ServerResponse) {
-		const knownProfile = this.profileByAccessToken.get(
-			(incoming.headers.authorization ?? '').replace(/^Bearer /, ''),
-		);
+		const bearerToken = /^Bearer (.+)$/.exec(
+			incoming.headers.authorization ?? '',
+		)?.[1];
 
-		if (knownProfile === undefined) {
+		const knownUserInfo = bearerToken === undefined
+			? undefined
+			: this.userInfoByAccessToken.get(bearerToken);
+
+		if (knownUserInfo === undefined) {
 			return sendJson(outgoing, { error: 'invalid_token' }, 401);
 		}
 
-		return sendJson(outgoing, knownProfile);
+		return sendJson(outgoing, knownUserInfo);
 	}
 }
 

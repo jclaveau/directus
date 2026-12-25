@@ -649,6 +649,13 @@ class FlowManager {
 			});
 
 			if (flow.accountability === 'all') {
+				// The session a run carries is live: a session token, or in `cookie`
+				// mode the refresh token
+				const redactedValues = {
+					...this.envs,
+					session: accountability?.session,
+				};
+
 				const revisionsService = new RevisionsService({
 					knex: database,
 					schema: schema,
@@ -659,7 +666,13 @@ class FlowManager {
 					collection: 'directus_flows',
 					item: flow.id,
 					data: {
-						steps: steps.map((step) => redactObject(step, { values: this.envs }, getRedactedString)),
+						steps: steps.map((step) => {
+							return redactObject(
+								step,
+								{ values: redactedValues },
+								getRedactedString,
+							);
+						}),
 						data: redactObject(
 							keyedData,
 							{
@@ -669,7 +682,7 @@ class FlowManager {
 									['**', 'query', 'access_token'],
 									['**', 'payload', 'password'],
 								],
-								values: this.envs,
+								values: redactedValues,
 							},
 							getRedactedString,
 						),
@@ -735,6 +748,12 @@ class FlowManager {
 						['**', 'payload', 'tfa_secret'],
 						['**', 'payload', 'external_identifier'],
 						['**', 'payload', 'auth_data'],
+						['**', 'payload', 'user_info'],
+						['**', 'emails', '**', 'address'],
+						['**', 'identities', '**', 'value'],
+						['**', 'identities', '**', 'user_info'],
+						['**', 'identities', '**', 'auth_data'],
+						...triggerRedactions(keyedData),
 					],
 				},
 				getRedactedString,
@@ -790,5 +809,23 @@ class FlowManager {
 				options,
 			};
 		}
+	}
+}
+
+/**
+ * An identity's `value` is the provider's identifier, an `address` the user's:
+ * redacted from the log of a Flow running on their collection.
+ */
+function triggerRedactions(keyedData: Record<string, unknown>): string[][] {
+	const triggerData = keyedData[TRIGGER_KEY] as { collection?: unknown } | undefined;
+
+	switch (triggerData?.collection) {
+		case 'directus_user_identities':
+			return [['**', 'payload', 'value']];
+		case 'directus_user_emails':
+		case 'directus_auth_events':
+			return [['**', 'payload', 'address']];
+		default:
+			return [];
 	}
 }

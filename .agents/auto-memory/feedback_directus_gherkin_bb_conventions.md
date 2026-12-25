@@ -18,6 +18,11 @@ Gherkin is the new bb standard (jest-cucumber fork `github:jclaveau/jest-cucumbe
 - Never delete an assertion to make a test pass ("you propose to delete a test assertion as cleaner?"); poll `/server/ping` for readiness, not `/server/health`.
 - Existing-test edits are allowed only for the rulings recorded in [[project_directus_issue531_composite_tags]] (over-purge assertions).
 
+**Parser trap:** a description line starting with `@` (a package name such as
+`@scalabus/...`) is read as a tag: the whole file fails to parse and no scenario
+runs, so a red run is red for the wrong reason (#782, 1d6f3c79c1). Quote the
+name (387ecf3bf6) and parse-check the file before pushing.
+
 **Why:** the tables are read by jean as specs ([[feedback_spec_by_example_code_first]]); vague step names and metaphoric roles made him re-ask several times.
 
 Related: [[reference_directus_gherkin_yaml_cells]], [[project_directus_bb_fixture_isolation]], [[feedback_regression_test_must_fail_without_fix]].

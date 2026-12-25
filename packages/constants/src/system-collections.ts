@@ -1,6 +1,7 @@
 export const SYSTEM_COLLECTION_NAMES = [
 	'directus_access',
 	'directus_activity',
+	'directus_auth_events',
 	'directus_collections',
 	'directus_comments',
 	'directus_fields',
@@ -15,6 +16,8 @@ export const SYSTEM_COLLECTION_NAMES = [
 	'directus_roles',
 	'directus_sessions',
 	'directus_settings',
+	'directus_user_emails',
+	'directus_user_identities',
 	'directus_users',
 	'directus_webhooks',
 	'directus_dashboards',

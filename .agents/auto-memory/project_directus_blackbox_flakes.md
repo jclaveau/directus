@@ -305,6 +305,14 @@ beside `cache-read-inflight-system-flush`. Moving files is no fix. Fixes:
 accept `/permission|Cannot query field/` (as the subscription step does, #554)
 or retry from the allowed IP. Awaiting jean's pick; not edited.
 
+**`sso-login.test.ts` group-role 403 (2026-11-29, #772 `72a2a8476a`, shard 8, 1
+occurrence):** two group-role scenarios got 403 where 200 was expected; green on the
+previous head and on one `--failed` rerun. Root cause not looked for; the PR rewrites
+SSO login, so a second sighting means diagnose, not rerun.
+Second shape, reported by the #772 build agent 2026-11-30: `sso-login.feature` "two
+mapped groups" request 1 has answered both access 2 + roles 1 and access 1 + no roles;
+the long-standing pin (2 + 1) was restored. Same file, group roles: diagnose if red.
+
 **Bb harness traps:** scenarios match steps to definitions BY POSITION, so a
 scenario that reorders steps must not share definitions with one that doesn't
 (first unmatched step fails the file, and later files time out at 10 min as

@@ -72,21 +72,8 @@ test('show login form and sso links when unauthenticated', () => {
 	const appStore = useAppStore();
 	appStore.authenticated = false;
 
-	const wrapper = mount(LoginComponent, { global, shallow: true });
-
-	expect(wrapper.findComponent(ContinueAs).exists()).toBe(false);
-	expect(wrapper.findComponent(LdapForm).exists()).toBe(false);
-	expect(wrapper.findComponent(LoginForm).exists()).toBe(true);
-	expect(wrapper.findComponent(SsoLinks).exists()).toBe(true);
-});
-
-test('show login form when unauthenticated and driver is local', () => {
-	const appStore = useAppStore();
-	appStore.authenticated = false;
-
 	const serverStore = useServerStore();
-	serverStore.auth.disableDefault = true;
-	serverStore.auth.providers = [{ driver: 'local', name: 'localProvider' }];
+	serverStore.auth.providers = [{ protocol: 'password', name: 'email' }];
 
 	const wrapper = mount(LoginComponent, { global, shallow: true });
 
@@ -96,13 +83,27 @@ test('show login form when unauthenticated and driver is local', () => {
 	expect(wrapper.findComponent(SsoLinks).exists()).toBe(true);
 });
 
-test('show ldap form when unauthenticated and driver is ldap', () => {
+test('show login form when unauthenticated and protocol is password', () => {
 	const appStore = useAppStore();
 	appStore.authenticated = false;
 
 	const serverStore = useServerStore();
-	serverStore.auth.disableDefault = true;
-	serverStore.auth.providers = [{ driver: 'ldap', name: 'ldapProvider' }];
+	serverStore.auth.providers = [{ protocol: 'password', name: 'passwordProvider' }];
+
+	const wrapper = mount(LoginComponent, { global, shallow: true });
+
+	expect(wrapper.findComponent(ContinueAs).exists()).toBe(false);
+	expect(wrapper.findComponent(LdapForm).exists()).toBe(false);
+	expect(wrapper.findComponent(LoginForm).exists()).toBe(true);
+	expect(wrapper.findComponent(SsoLinks).exists()).toBe(true);
+});
+
+test('show ldap form when unauthenticated and protocol is ldap', () => {
+	const appStore = useAppStore();
+	appStore.authenticated = false;
+
+	const serverStore = useServerStore();
+	serverStore.auth.providers = [{ protocol: 'ldap', name: 'ldapProvider' }];
 
 	const wrapper = mount(LoginComponent, { global, shallow: true });
 
@@ -110,4 +111,66 @@ test('show ldap form when unauthenticated and driver is ldap', () => {
 	expect(wrapper.findComponent(LdapForm).exists()).toBe(true);
 	expect(wrapper.findComponent(LoginForm).exists()).toBe(false);
 	expect(wrapper.findComponent(SsoLinks).exists()).toBe(true);
+});
+
+test('show no login form when the email provider is not listed', () => {
+	const appStore = useAppStore();
+	appStore.authenticated = false;
+
+	const serverStore = useServerStore();
+	serverStore.auth.providers = [{ protocol: 'oauth2', name: 'github' }];
+
+	const wrapper = mount(LoginComponent, { global, shallow: true });
+
+	expect(wrapper.findComponent(ContinueAs).exists()).toBe(false);
+	expect(wrapper.findComponent(LdapForm).exists()).toBe(false);
+	expect(wrapper.findComponent(LoginForm).exists()).toBe(false);
+	expect(wrapper.findComponent(SsoLinks).exists()).toBe(true);
+});
+
+test('show the email login form first when listed after ldap', () => {
+	const appStore = useAppStore();
+	appStore.authenticated = false;
+
+	const serverStore = useServerStore();
+
+	serverStore.auth.providers = [
+		{ protocol: 'ldap', name: 'ldapProvider' },
+		{ protocol: 'password', name: 'email' },
+	];
+
+	const wrapper = mount(LoginComponent, { global, shallow: true });
+
+	expect(wrapper.findComponent(LdapForm).exists()).toBe(false);
+	expect(wrapper.findComponent(LoginForm).props('provider')).toBe('email');
+});
+
+test.each([
+	{ protocol: 'password', name: 'email' },
+	{ protocol: 'ldap', name: 'ldapProvider' },
+])('link /register when the $name provider registers', (authProvider) => {
+	useAppStore().authenticated = false;
+
+	useServerStore().auth.providers = [
+		{ protocol: 'oauth2', name: 'github', allowPublicRegistration: true },
+		{ ...authProvider, allowPublicRegistration: true },
+	];
+
+	const wrapper = mount(LoginComponent, { global, shallow: true });
+
+	expect(wrapper.find('.registration-wrapper').exists()).toBe(true);
+});
+
+test('link no /register when only an SSO provider registers', () => {
+	useAppStore().authenticated = false;
+
+	useServerStore().auth.providers = [
+		{ protocol: 'password', name: 'email', allowPublicRegistration: false },
+		{ protocol: 'oauth2', name: 'github', allowPublicRegistration: true },
+		{ protocol: 'openid', name: 'google', allowPublicRegistration: true },
+	];
+
+	const wrapper = mount(LoginComponent, { global, shallow: true });
+
+	expect(wrapper.find('.registration-wrapper').exists()).toBe(false);
 });

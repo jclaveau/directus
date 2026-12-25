@@ -41,6 +41,17 @@ export default defineConfig({
 					},
 				},
 			},
+			{
+				extends: true,
+				test: {
+					name: 'gmail',
+					include: ['tests/gmail/**/*.test.ts', 'common/common.test.ts'],
+					globalSetup: './setup/setup.ts',
+					provide: {
+						projectName: 'gmail',
+					},
+				},
+			},
 		],
 	},
 });

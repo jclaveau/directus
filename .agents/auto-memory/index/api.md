@@ -2,6 +2,13 @@
 
 Full hooks for this area. The routing keys live in `../MEMORY.md`.
 
+- [Mail links off /admin decision](../project_directus_mail_links_front_decision.md) — 2026-12-16: 1 A one env var per front page, 2 A unset fails boot unless USER_URLS_FALL_BACK_TO_ADMIN (off), 3 A drop /admin/verify-email page, test extension pages
+- [Never send users to /admin](../feedback_directus_never_send_users_to_admin.md) — jean 2026-12-16: no mail link, no redirect, no mail image to `/admin/...` (API/back-office split, Api is SERVE_APP=false); test pages from a test/example extension
+- [Mail language decision](../project_directus_mail_language_decision.md) — settled 2026-12-16: Accept-Language > user.language > en; fork ships en+fr templates/subjects; a consumer sets the header from its own saved language
+- [/users/me swallows a refused field](../reference_directus_users_me_swallows_forbidden.md) — 200 {data:{id}} when any requested field is unreadable; looks like a wiped profile (a consumer's new `user_info` field)
+- [Mail branding comes from the settings row](../project_directus_mail_branding_defaults.md) — name/logo/color not env; a code fallback behind a NOT NULL seed default never fires; Scalabus defaults (222 A/223 B)
+- [Emptied payload skips the access check](../project_directus_emptied_payload_skips_access_check.md) — override diverting keys before ItemsService must validateAccess itself; #772 batch PATCH /users hole (d5dbc439d2)
+- [Field rename → app-access-permissions.yaml](../reference_directus_app_access_permissions_field_rename.md) — grants system fields by name; a missed rename refuses non-admins only (#772 F2)
 - [#679 managed_by on directus_access](../project_directus_pr679_managed_by.md) — guard refuses request grant changes on a managed row; bb select counts +1; rulings; #680 bundle rulings (subscription_events, archive sentence, 404 closes)
 
 - [Bind-limit chunking plan](../project_directus_bind_limit_chunking_plan.md) — fix in knex fork (knex#10 arrayParameterThreshold, -1 = never), not call-site chunk(); #645 post-commit 500; non-PG → #610 pt 9
@@ -51,3 +58,6 @@ Full hooks for this area. The routing keys live in `../MEMORY.md`.
 - [Issue #414 status](../project_directus_issue414_status.md) — fork PRs shipped, sameRowAs dedup design, 2026-11-13 re-measure (41,207 → 8,383 statements), what is left
 - [Large `_or` filter = planning time](../project_directus_or_filter_planning_time.md) — pgss hides it, `EXPLAIN (GENERIC_PLAN)`; `values`/`unnest` rewrites exact and flat (fork #735)
 - [#746 multi-role design](../project_directus_issue746_multi_role.md) — $CURRENT_ROLE dropped, $CURRENT_MEMBER_ROLES = stored m2m rows, migration _eq→_in rewrite; union facts; open D1-D8
+- [Redis limiters share rlflx:<ip>](../project_directus_rate_limiter_redis_prefix_collision.md) — every RATE_LIMITER_* needs its own default key prefix; auth got rlflx-auth, registration rlflx-registration (67 A)
+- [SSO return path needs allow-list](../project_directus_sso_return_path_needs_allow_list.md) — a new return path = env change on every deployed env; reuse an allowed path, fix the front's guard
+- [GraphQL nests a relation as { id }](../project_directus_graphql_nests_relation_as_id.md) — null-prototype `{ id }` defeats raw `user` compares/typeof; use readWrittenUserId(s) (fork #772, 189 A)

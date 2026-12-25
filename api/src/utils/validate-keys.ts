@@ -1,7 +1,8 @@
 import { InvalidPayloadError } from '@directus/errors';
 import { oneLine } from '@directus/utils';
-import type { PrimaryKey, SchemaOverview } from '@directus/types';
+import type { Item, PrimaryKey, SchemaOverview } from '@directus/types';
 import { isValidUuid } from './is-valid-uuid.js';
+import { isNil, isPlainObject } from './lodash-es-used.js';
 
 /**
  * Validate keys based on its type
@@ -42,6 +43,26 @@ export function validateKeys(
 			});
 		}
 	}
+}
+
+/**
+ * Validate the user each written row names in `userField`: a key, or `{ id }` as
+ * GraphQL nests it. A row naming none is left to the write.
+ */
+export function validateUserKeys(
+	schema: SchemaOverview,
+	writtenRows: readonly { user?: unknown; user_verified?: unknown }[],
+	userField: 'user' | 'user_verified' = 'user',
+): void {
+	const userKeys = writtenRows
+		.map(({ [userField]: user }) => {
+			return isPlainObject(user)
+				? (user as Partial<Item>)['id']
+				: user;
+		})
+		.filter((userKey) => !isNil(userKey)) as PrimaryKey[];
+
+	validateKeys(schema, 'directus_users', 'id', userKeys);
 }
 
 // A decimal spelling only: Number() also reads '', ' 5', '0x10' and '1e2'.

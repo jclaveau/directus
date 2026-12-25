@@ -174,7 +174,11 @@ export class GraphQLSubscriptionController extends SocketController {
 			// Kept until connection_init authenticates, which reads the IP from here.
 			const accountability = createDefaultAccountability(accountabilityOverrides);
 
-			this.server.emit('connection', ws, { accountability, expires_at: null });
+			this.server.emit('connection', ws, {
+				accountability,
+				expires_at: null,
+				upgradeRequest: request,
+			});
 			// actual enforcement is handled by the setTokenExpireTimer function
 		});
 	}

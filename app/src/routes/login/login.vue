@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DEFAULT_AUTH_DRIVER, DEFAULT_AUTH_PROVIDER } from '@/constants';
+import { EMAIL_AUTH_PROVIDER } from '@/constants';
 import { useServerStore } from '@/stores/server';
 import { useAppStore } from '@directus/stores';
 import { useHead } from '@unhead/vue';
@@ -25,8 +25,12 @@ const appStore = useAppStore();
 const serverStore = useServerStore();
 const { auth, providerOptions } = storeToRefs(serverStore);
 
-const driver = ref(unref(auth).disableDefault ? unref(providerOptions)?.[0]?.driver : DEFAULT_AUTH_DRIVER);
-const provider = ref(unref(auth).disableDefault ? unref(providerOptions)?.[0]?.value : DEFAULT_AUTH_PROVIDER);
+const initialProviderOption = unref(providerOptions)
+	.find((option) => option.value === EMAIL_AUTH_PROVIDER)
+	?? unref(providerOptions)[0];
+
+const protocol = ref(initialProviderOption?.protocol);
+const provider = ref(initialProviderOption?.value);
 
 const providerSelect = computed({
 	get() {
@@ -34,11 +38,24 @@ const providerSelect = computed({
 	},
 	set(value: string) {
 		provider.value = value;
-		driver.value = unref(auth).providers.find((provider) => provider.name === value)?.driver ?? DEFAULT_AUTH_DRIVER;
+
+		protocol.value = unref(auth).providers
+			.find((provider) => provider.name === value)?.protocol;
 	},
 });
 
 const authenticated = computed(() => appStore.authenticated);
+
+// The link leads to a form: /register holds one for the email and ldap
+// providers only (#622).
+const hasRegistrationForm = computed(() => {
+	return unref(auth).providers.some((authProvider) => {
+		return (
+			authProvider.name === EMAIL_AUTH_PROVIDER
+			|| authProvider.protocol === 'ldap'
+		) && authProvider.allowPublicRegistration === true;
+	});
+});
 
 useHead({
 	title: t('sign_in'),
@@ -56,13 +73,13 @@ useHead({
 
 		<continue-as v-if="authenticated" />
 
-		<ldap-form v-else-if="driver === 'ldap'" :provider="provider" />
+		<ldap-form v-else-if="protocol === 'ldap'" :provider="provider" />
 
-		<login-form v-else-if="driver === DEFAULT_AUTH_DRIVER || driver === 'local'" :provider="provider" />
+		<login-form v-else-if="protocol === 'password'" :provider="provider" />
 
 		<sso-links v-if="!authenticated" :providers="auth.providers" />
 
-		<div v-if="!authenticated && serverStore.info.project?.public_registration" class="registration-wrapper">
+		<div v-if="!authenticated && hasRegistrationForm" class="registration-wrapper">
 			{{ t('dont_have_an_account') }}
 			<router-link to="/register" class="registration-link">
 				{{ t('sign_up_now') }}

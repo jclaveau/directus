@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReauthenticationDialog from '@/components/reauthentication-dialog.vue';
 import { useSystem } from '@/composables/use-system';
 import { useServerStore } from '@/stores/server';
 import { generateFavicon } from '@/utils/generate-favicon';
@@ -115,6 +116,8 @@ useSystem();
 		</v-info>
 
 		<router-view v-else-if="!hydrating" />
+
+		<ReauthenticationDialog />
 	</div>
 
 	<teleport to="#custom-css">{{ customCSS }}</teleport>

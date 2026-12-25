@@ -103,3 +103,14 @@ test('isLoginRedirectAllowed throws error if PUBLIC_URL is misconfigured', () =>
 	expect(isLoginRedirectAllowed('http://public.example.com', provider)).toBe(false);
 	expect(mockLogger.error).toHaveBeenCalledWith('Invalid PUBLIC_URL for login redirect');
 });
+
+// 1 A: a browser reads `\` as `/`, so `/\evil.io` lands on evil.io
+test('isLoginRedirectAllowed refuses a path a browser reads as a host', () => {
+	vi.mocked(useEnv, { partial: true }).mockReturnValue({
+		PUBLIC_URL: 'http://public.example.com',
+	});
+
+	expect(isLoginRedirectAllowed('/\\evil.io', 'local')).toBe(false);
+	expect(isLoginRedirectAllowed('\\\\evil.io/admin', 'local')).toBe(false);
+	expect(isLoginRedirectAllowed('/\t/evil.io', 'local')).toBe(false);
+});

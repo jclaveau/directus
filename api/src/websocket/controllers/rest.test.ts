@@ -1,14 +1,16 @@
-import { ForbiddenError } from '@directus/errors';
+import { ForbiddenError, HitRateLimitError } from '@directus/errors';
 import { oneLine } from '@directus/utils';
 import { EventEmitter } from 'node:events';
-import type { Server as HttpServer } from 'node:http';
+import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import emitter from '../../emitter.js';
+import { spendAuthBudget } from '../../middleware/rate-limiter-auth.js';
 import {
 	readRequestScopedCachePurges,
 	recordScopedCachePurged,
 } from '../../scoped-cache/purged-record.js';
+import { authenticateConnection } from '../authenticate.js';
 import { WebSocketController } from './rest.js';
 
 vi.mock('../../bus/index.js', () => ({ useBus: () => ({ subscribe: vi.fn() }) }));
@@ -17,6 +19,19 @@ vi.mock('../../utils/get-address.js', () => ({ getAddress: vi.fn() }));
 vi.mock('./hooks.js', () => ({ registerWebSocketEvents: vi.fn() }));
 vi.mock('../../services/index.js', () => ({}));
 vi.mock('../../database/index.js', () => ({ default: vi.fn() }));
+
+vi.mock('../../middleware/rate-limiter-auth.js', () => {
+	return { spendAuthBudget: vi.fn() };
+});
+
+vi.mock('../authenticate.js', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('../authenticate.js')>();
+
+	return {
+		...actual,
+		authenticateConnection: vi.fn(actual.authenticateConnection),
+	};
+});
 
 vi.mock('@directus/env', async (importOriginal) => {
 	const { useEnv } = await importOriginal<typeof import('@directus/env')>();
@@ -158,5 +173,159 @@ describe('a parsed message', () => {
 		]);
 
 		expect(send).not.toHaveBeenCalled();
+	});
+});
+
+describe('a socket email and password auth past the auth budget (1 A)', () => {
+	const budgetExceededFrame = '{"type":"auth","status":"error","error":'
+		+ '{"code":"REQUESTS_EXCEEDED",'
+		+ '"message":"Too many requests, retry after 45s."}}';
+
+	test('answers REQUESTS_EXCEEDED and keeps a public socket open', async () => {
+		vi.spyOn(emitter, 'emitAction').mockResolvedValue();
+
+		vi.mocked(spendAuthBudget).mockClear();
+
+		vi.mocked(spendAuthBudget).mockRejectedValueOnce(new HitRateLimitError({
+			limit: 1,
+			reset: new Date(Date.now() + 45_000),
+		}));
+
+		const controller = new WebSocketController(
+			new EventEmitter() as unknown as HttpServer,
+		);
+
+		controller.authentication = { mode: 'public', timeout: 10_000 };
+		const upgradeRequest = { headers: {} } as IncomingMessage;
+		const send = vi.fn();
+		const close = vi.fn();
+		const ws = Object.assign(new EventEmitter(), { send, close });
+
+		controller.server.emit('connection', ws, {
+			accountability: null,
+			expires_at: null,
+			upgradeRequest,
+		});
+
+		await ws.listeners('message')[0]!(Buffer.from(
+			'{"type":"auth","email":"ann@example.com","password":"guess-2"}',
+		));
+
+		expect(vi.mocked(spendAuthBudget).mock.calls).toStrictEqual([
+			[upgradeRequest],
+		]);
+
+		expect(send.mock.calls).toStrictEqual([[budgetExceededFrame]]);
+		expect(close).not.toHaveBeenCalled();
+	});
+
+	test('answers REQUESTS_EXCEEDED to a handshake, then closes it', async () => {
+		vi.mocked(spendAuthBudget).mockClear();
+
+		vi.mocked(spendAuthBudget).mockRejectedValueOnce(new HitRateLimitError({
+			limit: 1,
+			reset: new Date(Date.now() + 45_000),
+		}));
+
+		const controller = new WebSocketController(
+			new EventEmitter() as unknown as HttpServer,
+		);
+
+		controller.authentication = { mode: 'handshake', timeout: 10_000 };
+		const upgradeRequest = { headers: {} } as IncomingMessage;
+		const send = vi.fn();
+		const close = vi.fn();
+
+		const ws = Object.assign(new EventEmitter(), {
+			send,
+			close,
+			_socket: { prependListener: vi.fn() },
+		});
+
+		controller.server.handleUpgrade = vi.fn((request, _socket, _head, done) => {
+			done(ws as any, request);
+		}) as any;
+
+		await (controller as any).handleHandshakeUpgrade({
+			request: upgradeRequest,
+			socket: {},
+			head: Buffer.alloc(0),
+			accountabilityOverrides: {},
+		});
+
+		ws.emit('message', Buffer.from(
+			'{"type":"auth","email":"ann@example.com","password":"guess-2"}',
+		));
+
+		await vi.waitFor(() => expect(close).toHaveBeenCalled());
+
+		expect(vi.mocked(spendAuthBudget).mock.calls).toStrictEqual([
+			[upgradeRequest],
+		]);
+
+		expect(send.mock.calls).toStrictEqual([[budgetExceededFrame]]);
+	});
+});
+
+describe('an upgraded connection keeps its upgrade request', () => {
+	test('on a public socket', async () => {
+		const controller = new WebSocketController(
+			new EventEmitter() as unknown as HttpServer,
+		);
+
+		controller.authentication = { mode: 'public', timeout: 10_000 };
+		const ws = { _socket: { prependListener: vi.fn() }, on: vi.fn() };
+
+		const upgradeRequest = {
+			url: '/websocket',
+			headers: {},
+			socket: { remoteAddress: '10.0.0.7' },
+		} as unknown as IncomingMessage;
+
+		controller.server.handleUpgrade = vi.fn((request, _socket, _head, done) => {
+			done(ws as any, request);
+		}) as any;
+
+		const emit = vi.spyOn(controller.server, 'emit').mockReturnValue(true);
+		await (controller as any).handleUpgrade(upgradeRequest, {}, Buffer.alloc(0));
+
+		expect(emit).toHaveBeenCalledWith('connection', ws, {
+			accountability: expect.objectContaining({ ip: '10.0.0.7' }),
+			expires_at: null,
+			upgradeRequest,
+		});
+	});
+
+	test('on a socket upgraded with its token', async () => {
+		vi.mocked(authenticateConnection).mockResolvedValueOnce({
+			accountability: { user: 'ann' } as any,
+			expires_at: null,
+		});
+
+		const controller = new WebSocketController(
+			new EventEmitter() as unknown as HttpServer,
+		);
+
+		controller.authentication = { mode: 'strict', timeout: 10_000 };
+		const ws = { _socket: { prependListener: vi.fn() }, on: vi.fn() };
+
+		const upgradeRequest = {
+			url: '/websocket?access_token=ann-token',
+			headers: {},
+			socket: { remoteAddress: '10.0.0.7' },
+		} as unknown as IncomingMessage;
+
+		controller.server.handleUpgrade = vi.fn((request, _socket, _head, done) => {
+			done(ws as any, request);
+		}) as any;
+
+		const emit = vi.spyOn(controller.server, 'emit').mockReturnValue(true);
+		await (controller as any).handleUpgrade(upgradeRequest, {}, Buffer.alloc(0));
+
+		expect(emit).toHaveBeenCalledWith('connection', ws, {
+			accountability: { user: 'ann' },
+			expires_at: null,
+			upgradeRequest,
+		});
 	});
 });

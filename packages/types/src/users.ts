@@ -13,20 +13,49 @@ export type Avatar = {
 	id: string;
 };
 
+export type UserEmail = {
+	id: string;
+	user: string | User;
+	address: string;
+	/** The address the account is shown and mailed by; none flagged, the oldest */
+	contact: boolean;
+	date_created: string;
+	/** The identities proving the address: verified while it holds one */
+	identities?: (string | UserIdentity)[];
+};
+
+export type UserIdentity = {
+	id: string;
+	user: string | User;
+	/** The SSO provider that vouches for `value`, or `mail-link` */
+	kind: string;
+	value: string;
+	date_created: string;
+	/** The address it proved, null when it proved none */
+	email: string | UserEmail | null;
+	/** Who verified a `mail-link` an admin wrote; null for the api's flows */
+	user_verified: string | User | null;
+	auth_data: Record<string, any> | null;
+	user_info: Record<string, unknown> | null;
+	scope: string | null;
+};
+
 export type User = {
 	id: string;
 	status: 'draft' | 'invited' | 'unverified' | 'active' | 'suspended' | 'archived';
 	first_name: string | null;
 	last_name: string | null;
-	email: string | null;
+	emails: (string | UserEmail)[];
+	identities: (string | UserIdentity)[];
+	/** Computed from the emails: the contact address */
+	contact_email?: string | null;
+	/** Computed: the contact address, else an identity's `kind:value` */
+	primary_identifier?: string | null;
 	password: string | null;
 	token: string | null;
 	last_access: string | null;
 	last_page: string | null;
-	external_identifier: string | null;
 	tfa_secret: string | null;
-	auth_data: Record<string, any> | null;
-	provider: string;
 	appearance: 'auto' | 'dark' | 'light' | null;
 	theme_light: string | null;
 	theme_dark: string | null;
@@ -45,7 +74,7 @@ export type User = {
 };
 
 export type RegisterUserInput = {
-	email: NonNullable<User['email']>;
+	email: string;
 	password: NonNullable<User['password']>;
 	verification_url?: string | null;
 	first_name?: User['first_name'];

@@ -72,8 +72,8 @@ Feature: A stored value holding a malformed function call is refused as a 400
       |          |                     |        |           |   {"_gte":         |
       |          |                     |        |           |   "$NOW(-1 dya)"}} |
     And the rows of directus_users:
-      | id            | email                    | token          |
-      | <reader-user> | reader-<run>@example.com | <reader-token> |
+      | id            | token          |
+      | <reader-user> | <reader-token> |
     And the rows of directus_access:
       | id              | user          | policy   |
       | <reader-access> | <reader-user> | <reader> |

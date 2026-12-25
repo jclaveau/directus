@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import api from '@/api';
 import { useTFASetup } from '@/composables/use-tfa-setup';
 import { router } from '@/router';
 import { useUserStore } from '@/stores/user';
+import { needsVerifiedContact } from '@/utils/needs-verified-contact';
+import { notify } from '@/utils/notify';
+import { unexpectedError } from '@/utils/unexpected-error';
 import { useAppStore } from '@directus/stores';
-import { User } from '@directus/types';
+import { User, UserEmail, UserIdentity } from '@directus/types';
 import { useHead } from '@unhead/vue';
+import { useEventListener } from '@vueuse/core';
 import { nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -17,8 +22,81 @@ const inputOTP = ref<any>(null);
 onMounted(() => {
 	if (appStore.authenticated === false) {
 		router.push('/login');
+		return;
+	}
+
+	fetchContactAddress();
+});
+
+const verifiedContactNeeded = ref(false);
+const unverifiedAddress = ref<string | null>(null);
+const accountPath = ref<string>();
+const sendingVerification = ref(false);
+
+type ContactResponse = {
+	id: string;
+	emails: UserEmail[];
+	identities: UserIdentity[];
+};
+
+async function fetchContactAddress() {
+	try {
+		const response = await api.get('/users/me', {
+			params: {
+				fields: [
+					'id',
+					'emails.id',
+					'emails.address',
+					'emails.contact',
+					'identities.email',
+				],
+			},
+		});
+
+		const account: ContactResponse = response.data.data;
+		const contactEmail = account.emails.find(({ contact }) => contact);
+
+		const neededBefore = verifiedContactNeeded.value;
+
+		verifiedContactNeeded.value = needsVerifiedContact(account);
+		accountPath.value = `/users/${account.id}`;
+
+		unverifiedAddress.value = verifiedContactNeeded.value
+			? contactEmail?.address ?? null
+			: null;
+
+		// 333 A: the router opens and closes the account page by the store's rows
+		if (neededBefore || verifiedContactNeeded.value) {
+			await userStore.hydrate();
+		}
+	}
+	catch (fetchError) {
+		unexpectedError(fetchError);
+	}
+}
+
+// 329 A: the mailed link opens in another tab
+useEventListener(document, 'visibilitychange', () => {
+	if (document.visibilityState === 'visible' && verifiedContactNeeded.value) {
+		fetchContactAddress();
 	}
 });
+
+async function sendVerification() {
+	const address = unverifiedAddress.value;
+	sendingVerification.value = true;
+
+	try {
+		await api.post('/users/me/emails', { address });
+		notify({ title: t('verification_mail_sent', { address }) });
+	}
+	catch (sendError) {
+		unexpectedError(sendError);
+	}
+	finally {
+		sendingVerification.value = false;
+	}
+}
 
 const { generateTFA, enableTFA, loading, password, tfaEnabled, tfaGenerated, secret, otp, error, canvasID } =
 	useTFASetup(false);
@@ -54,6 +132,27 @@ useHead({
 		<div class="header">
 			<h1 class="type-title">{{ t('tfa_setup') }}</h1>
 		</div>
+
+		<v-notice v-if="verifiedContactNeeded" type="warning">
+			<div>
+				<p v-if="unverifiedAddress">
+					{{ t('tfa_verify_contact_address', { address: unverifiedAddress }) }}
+				</p>
+				<p v-else>{{ t('tfa_add_contact_address') }}</p>
+				<v-button
+					v-if="unverifiedAddress"
+					class="send-verification"
+					small
+					:loading="sendingVerification"
+					@click="sendVerification"
+				>
+					{{ t('send_verification_mail') }}
+				</v-button>
+				<v-button class="account-page" small secondary :to="accountPath">
+					{{ t('open_account_page') }}
+				</v-button>
+			</div>
+		</v-notice>
 
 		<form v-if="tfaEnabled === false && tfaGenerated === false && loading === false" @submit.prevent="generateTFA">
 			<div class="title">
@@ -105,6 +204,15 @@ h1 {
 .title {
 	margin-block-end: 10px;
 	font-weight: 600;
+}
+
+.send-verification,
+.account-page {
+	margin-block-start: 10px;
+}
+
+.send-verification {
+	margin-inline-end: 10px;
 }
 
 .qr {

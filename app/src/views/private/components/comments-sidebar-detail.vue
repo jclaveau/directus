@@ -4,7 +4,7 @@ import { localizedFormat } from '@/utils/localized-format';
 import { userName } from '@/utils/user-name';
 import { useGroupable } from '@directus/composables';
 import type { Comment, PrimaryKey, User } from '@directus/types';
-import { abbreviateNumber } from '@directus/utils';
+import { abbreviateNumber, PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { isThisYear, isToday, isYesterday } from 'date-fns';
 import { flatten, groupBy, orderBy } from 'lodash';
 import { Ref, computed, onMounted, ref, toRefs, watch } from 'vue';
@@ -18,7 +18,10 @@ type CommentsByDateDisplay = {
 	dateFormatted: string;
 	comments: (Comment & {
 		display: string;
-		user_created: Pick<User, 'id' | 'email' | 'first_name' | 'last_name' | 'avatar'>;
+		user_created: Pick<
+			User,
+			'id' | 'emails' | 'identities' | 'first_name' | 'last_name' | 'avatar'
+		>;
 	})[];
 };
 
@@ -89,7 +92,9 @@ function useComments(collection: Ref<string>, primaryKey: Ref<PrimaryKey>) {
 							'comment',
 							'date_created',
 							'user_created.id',
-							'user_created.email',
+							...PRIMARY_IDENTIFIER_FIELDS.map((fieldPath) => {
+								return `user_created.${fieldPath}`;
+							}),
 							'user_created.first_name',
 							'user_created.last_name',
 							'user_created.avatar.id',
@@ -110,7 +115,10 @@ function useComments(collection: Ref<string>, primaryKey: Ref<PrimaryKey>) {
 					display,
 				} as Comment & {
 					display: string;
-					user_created: Pick<User, 'id' | 'email' | 'first_name' | 'last_name' | 'avatar'>;
+					user_created: Pick<
+						User,
+						'id' | 'emails' | 'identities' | 'first_name' | 'last_name' | 'avatar'
+					>;
 				};
 			});
 
@@ -206,7 +214,12 @@ async function loadUserPreviews(comments: Comment[], regex: RegExp) {
 		const response = await api.get('/users', {
 			params: {
 				filter: { id: { _in: uniqIds.map((id) => id.substring(2)) } },
-				fields: ['first_name', 'last_name', 'email', 'id'],
+				fields: [
+					'first_name',
+					'last_name',
+					...PRIMARY_IDENTIFIER_FIELDS,
+					'id',
+				],
 			},
 		});
 

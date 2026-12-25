@@ -170,6 +170,13 @@ export type MutationOptions = {
 	refuseChildJoiningSeveralRows?: boolean | undefined;
 
 	/**
+	 * The keys of the o2m parents the create writing these children inserted:
+	 * no stored row names them yet. Set by processO2M on the children of a
+	 * create only.
+	 */
+	createdParentKeys?: PrimaryKey[] | undefined;
+
+	/**
 	 * To keep track of mutation limits
 	 */
 	mutationTracker?: MutationTracker | undefined;

@@ -1,4 +1,3 @@
-import { useEnv } from '@directus/env';
 import {
 	ErrorCode,
 	ForbiddenError,
@@ -15,20 +14,20 @@ import type {
 	PrimaryKey,
 	UpdateGroup,
 } from '@directus/types';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { useLogger } from '../logger/index.js';
 import { fetchRolesTree } from '../permissions/lib/fetch-roles-tree.js';
 import { fetchGlobalAccess } from '../permissions/modules/fetch-global-access/fetch-global-access.js';
 import { validateAccess } from '../permissions/modules/validate-access/validate-access.js';
+import { toStaffMailAdminUrl } from '../utils/staff-mail-admin-url.js';
 import { isValidUuid } from '../utils/is-valid-uuid.js';
 import { uniq } from '../utils/lodash-es-used.js';
 import { refuseOutOfScopeFeature } from '../utils/out-of-scope-features.js';
-import { Url } from '../utils/url.js';
 import { userName } from '../utils/user-name.js';
 import { ItemsService } from './items.js';
 import { NotificationsService } from './notifications.js';
 import { UsersService } from './users.js';
 
-const env = useEnv();
 const logger = useLogger();
 
 export class CommentsService extends ItemsService {
@@ -108,8 +107,10 @@ export class CommentsService extends ItemsService {
 			const collection = item['collection']!;
 			const itemKey = item['item']!;
 
+			// Point 9 A: read with no accountability, by name only, so a role that
+			// can't read identities is still named and no address is mailed
 			const sender = await this.usersService.readOne(this.accountability.user, {
-				fields: ['id', 'first_name', 'last_name', 'email'],
+				fields: ['id', 'first_name', 'last_name'],
 			});
 
 			// Two spellings of one uuid mention one user, who is notified once;
@@ -129,7 +130,13 @@ export class CommentsService extends ItemsService {
 				}
 
 				const user = await this.usersService.readOne(userID, {
-					fields: ['id', 'first_name', 'last_name', 'email', 'role.id'],
+					fields: [
+						'id',
+						'first_name',
+						'last_name',
+						...PRIMARY_IDENTIFIER_FIELDS,
+						'role.id',
+					],
 				});
 
 				const accountability: Accountability = {
@@ -167,7 +174,12 @@ export class CommentsService extends ItemsService {
 					);
 
 					const templateData = await usersService.readByQuery({
-						fields: ['id', 'first_name', 'last_name', 'email'],
+						fields: [
+							'id',
+							'first_name',
+							'last_name',
+							...PRIMARY_IDENTIFIER_FIELDS,
+						],
 						filter: {
 							id: {
 								_in: mentionedUserIds,
@@ -203,9 +215,11 @@ export class CommentsService extends ItemsService {
 
 					comment = `> ${comment.replace(/\n+/gm, '\n> ')}`;
 
-					const href = new Url(env['PUBLIC_URL'])
-						.addPath('admin', 'content', collection, itemKey)
-						.toString();
+					const href = toStaffMailAdminUrl(['content', collection, String(itemKey)]);
+
+					const viewLink = href === null
+						? ''
+						: `\n<a href="${href}">Click here to view.</a>\n`;
 
 					const message = `
 Hello ${userName(user)},
@@ -213,9 +227,7 @@ Hello ${userName(user)},
 ${userName(sender)} has mentioned you in a comment:
 
 ${comment}
-
-<a href="${href}">Click here to view.</a>
-`;
+${viewLink}`;
 
 					await this.notificationsService.createOne({
 						recipient: userID,

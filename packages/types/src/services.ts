@@ -80,6 +80,8 @@ interface AuthenticationService {
 		options?: Partial<{
 			otp: string;
 			session: boolean;
+			/** A register creates the account the identity logs in */
+			purpose: 'login' | 'register';
 		}>,
 	): Promise<LoginResult>;
 	refresh(refreshToken: string, options?: Partial<{ session: boolean }>): Promise<LoginResult>;
@@ -429,8 +431,7 @@ interface TFAService {
 interface UsersService {
 	inviteUser(email: string | string[], role: string, url: string | null, subject?: string | null): Promise<void>;
 	acceptInvite(token: string, password: string): Promise<void>;
-	registerUser(input: RegisterUserInput): Promise<void>;
-	verifyRegistration(token: string): Promise<string>;
+	registerUser(input: RegisterUserInput, requesterIp?: string | null): Promise<void>;
 	requestPasswordReset(email: string, url: string | null, subject?: string | null): Promise<void>;
 	resetPassword(token: string, password: string): Promise<void>;
 }

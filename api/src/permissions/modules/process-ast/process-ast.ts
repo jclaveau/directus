@@ -5,6 +5,9 @@ import { fetchPolicies } from '../../lib/fetch-policies.js';
 import type { Context } from '../../types.js';
 import { fieldMapFromAst } from './lib/field-map-from-ast.js';
 import { injectCases } from './lib/inject-cases.js';
+import {
+	refuseComputedPermissionFilters,
+} from './lib/refuse-computed-permission-filters.js';
 import type { FieldMap } from './types.js';
 import { collectionsInFieldMap } from './utils/collections-in-field-map.js';
 import { validatePathPermissions } from './utils/validate-path/validate-path-permissions.js';
@@ -60,6 +63,8 @@ export async function processAst(options: ProcessAstOptions, context: Context) {
 	for (const [path, { collection, fields }] of fieldMap.read.entries()) {
 		validatePathPermissions(path, readPermissions, collection, fields);
 	}
+
+	refuseComputedPermissionFilters(permissions, context.schema);
 
 	injectCases(options.ast, permissions);
 

@@ -1,5 +1,10 @@
+export type BlackboxProject = 'db' | 'common' | 'gmail';
+
 // Tests will run sequentially according to this list
-export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> = {
+export const sequentialTestsList: Record<
+	BlackboxProject,
+	SequentialTestsList
+> = {
 	common: {
 		before: ['/common/common.test.ts'],
 		firstShardOnly: [],
@@ -111,6 +116,9 @@ export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> =
 			// whose foreign key to `directus_users` has an `ON DELETE` rule: one a
 			// sibling creates meanwhile adds a select (`test_nested_m2o_task`).
 			'/tests/db/routes/users/cache-user-role-writes.test.ts',
+			// Writes `auth_login_attempts` 2 into the settings singleton: a sibling
+			// that fails its logins meanwhile would suspend its user early.
+			'/tests/db/routes/users/account-attempts.test.ts',
 			'/tests/db/websocket/auth-public-connects.test.ts',
 			'/tests/db/websocket/auth-public-pings.test.ts',
 			'/tests/db/websocket/auth-handshake-connects.test.ts',
@@ -148,6 +156,20 @@ export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> =
 			// Turn public registration on and off in the settings singleton, which a
 			// sibling registering or reading the settings would see mid-change.
 			'/tests/db/routes/system/singular-write-users-registration.test.ts',
+			'/tests/db/routes/system/singular-write-users-address-take-backs.test.ts',
+			'/tests/db/routes/system/singular-write-users-mail-link-identities.test.ts',
+			// Turns public registration on, like `singular-write-users-registration`.
+			'/tests/db/routes/auth/email-provider-env.test.ts',
+			// Each saves public registration, turns it on and puts the saved value
+			// back after: two side by side, the first to finish closes it under the
+			// other's register (`Public registration is disabled`).
+			'/tests/db/routes/auth/sso-login.test.ts',
+			'/tests/db/routes/auth/sso-login-unmapped.test.ts',
+			'/tests/db/routes/auth/sso-link.test.ts',
+			'/tests/db/routes/auth/sso-address.test.ts',
+			'/tests/db/routes/auth/mail-domain.test.ts',
+			// Takes the project's name off and gives it a logo, which every mail shows.
+			'/tests/db/routes/system/singular-write-users-mail-pages.test.ts',
 			// Adds a foreign key column to `directus_users` and drops it after, like
 			// `cache-nested-relation-tags`.
 			'/tests/db/routes/system/singular-write-users-nested-delete.test.ts',
@@ -155,6 +177,11 @@ export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> =
 			'/tests/db/routes/items/write-user-integrity.test.ts',
 			// Saves operations, which reloads every flow, like `singular-write-flows`.
 			'/tests/db/routes/system/write-path-flow-operations.test.ts',
+			// Saves a flow and its mail operation, which reloads every flow, like
+			// `singular-write-flows`.
+			'/tests/db/routes/system/singular-write-flows-mail-subject.test.ts',
+			// Same, for a frame its custom base lays itself out under.
+			'/tests/db/routes/system/singular-write-flows-mail-subject-frame.test.ts',
 			// Reloads the extensions, which unregisters every hook and endpoint for
 			// a moment.
 			'/tests/db/routes/system/write-path-extensions.test.ts',
@@ -212,10 +239,17 @@ export const sequentialTestsList: Record<'db' | 'common', SequentialTestsList> =
 			// '/common/common.test.ts',
 		],
 	},
+	// The admin `common.test.ts` creates signs every request of the gmail job.
+	gmail: {
+		before: ['/common/common.test.ts'],
+		firstShardOnly: [],
+		after: [],
+		only: [],
+	},
 };
 
 // The `after` entries, chains unwrapped, in the order they are declared.
-export function flatAfterList(project: 'db' | 'common'): string[] {
+export function flatAfterList(project: BlackboxProject): string[] {
 	return sequentialTestsList[project].after.flat();
 }
 
@@ -230,7 +264,7 @@ export function flatAfterList(project: 'db' | 'common'): string[] {
  */
 export function getReversedTestIndex(
 	testFilePath: string,
-	project: 'db' | 'common',
+	project: BlackboxProject,
 	shardBeforeFiles: string[],
 	shardAfterFiles: string[],
 ) {

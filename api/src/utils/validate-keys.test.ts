@@ -2,7 +2,7 @@ import { InvalidPayloadError } from '@directus/errors';
 import { oneLine } from '@directus/utils';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { validateKeys } from './validate-keys.js';
+import { validateKeys, validateUserKeys } from './validate-keys.js';
 import { SchemaBuilder } from '@directus/schema-builder';
 
 const schema = new SchemaBuilder()
@@ -20,6 +20,11 @@ const schema = new SchemaBuilder()
 	.collection('pk_string', (c) => {
 		c.field('id')
 			.string()
+			.primary();
+	})
+	.collection('directus_users', (c) => {
+		c.field('id')
+			.uuid()
 			.primary();
 	})
 	.build();
@@ -236,5 +241,30 @@ describe('validate keys', () => {
 		it.each(['k5', ''])('accepts a key the database can store: %j', (key) => {
 			expect(() => validateKeys(schema, 'pk_string', 'id', key)).not.toThrow();
 		});
+	});
+});
+
+describe('validate user keys', () => {
+	it('accepts rows naming a user by key, nested, or not at all', () => {
+		const writtenRows = [
+			{ user: 'b4f2c1de-0a3f-4c5e-9d8b-7a6e5f4d3c2b' },
+			{ user: { id: 'b4f2c1de-0a3f-4c5e-9d8b-7a6e5f4d3c2b' } },
+			{ user: null },
+			{},
+		];
+
+		expect(() => validateUserKeys(schema, writtenRows)).not.toThrow();
+	});
+
+	it.each([
+		['home', 'Primary key of directus_users must be a uuid instead of "home"'],
+		[
+			{ id: 'home' },
+			'Primary key of directus_users must be a uuid instead of "home"',
+		],
+		[7, 'Primary key of directus_users must be a uuid instead of 7'],
+	])('refuses a row naming its user by %j', (user, reason) => {
+		expect(() => validateUserKeys(schema, [{}, { user }]))
+			.toThrow(new InvalidPayloadError({ reason }));
 	});
 });

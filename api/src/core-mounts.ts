@@ -54,6 +54,7 @@ export const CORE_MOUNTS = [
 	{ path: '/presets' },
 	{ path: '/translations' },
 	{ path: '/relations' },
+	{ path: '/auth-events' },
 	{ path: '/revisions' },
 	{ path: '/roles' },
 	{ path: '/schema' },

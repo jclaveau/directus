@@ -1,3 +1,5 @@
+import type { UserEmail, UserIdentity } from '@directus/types';
+
 export type Revision = {
 	data: Record<string, any> | null;
 	delta: Record<string, any> | null;
@@ -17,7 +19,8 @@ export type RevisionPartial = {
 			| string
 			| {
 					id: string;
-					email: string;
+					emails: UserEmail[];
+					identities: UserIdentity[];
 					first_name: string;
 					last_name: string;
 			  };
