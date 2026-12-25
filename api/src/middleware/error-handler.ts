@@ -4,7 +4,6 @@ import { isObject } from '@directus/utils';
 import { getNodeEnv } from '@directus/utils/node';
 import type { ErrorRequestHandler } from 'express';
 import type { Knex } from 'knex';
-import { setAddressProofCookie } from '../auth/utils/address-proof-cookie.js';
 import getDatabase, {
 	getConnectionNameForAccountability,
 	getDatabaseForAccountability,
@@ -126,8 +125,6 @@ export const errorHandler = asyncErrorHandler(async (err, req, res) => {
 			if (isDirectusError(error, ErrorCode.DatabasePoolExhausted)) {
 				res.header('Retry-After', '1'); // seconds; pool exhaustion is transient
 			}
-
-			setAddressProofCookie(res, error);
 		} else {
 			logger.error(error);
 

@@ -388,7 +388,7 @@ export function createSsoAuthRouter(
 							ErrorCode.AddressOnOtherAccount,
 						) && error.extensions.proof !== undefined) {
 							proofFragment = `#proof=${error.extensions.proof}`;
-							setAddressProofCookie(res, error);
+							setAddressProofCookie(res, error, authMode);
 						}
 					}
 					else {
@@ -408,6 +408,9 @@ export function createSsoAuthRouter(
 					error,
 					`[${protocolName}:${providerName}] Unexpected error during the login`,
 				);
+
+				// 452 A: the error's JSON carries the proof the cookie names
+				setAddressProofCookie(res, error, authMode);
 
 				throw error;
 			}

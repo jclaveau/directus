@@ -4,6 +4,7 @@ import {
 	AddressNotProvidedError,
 	AddressNotVouchedError,
 	AddressOnOtherAccountError,
+	ProofOfOtherBrowserError,
 } from './address-errors.js';
 
 const mockedEnv = vi.hoisted(() => {
@@ -196,4 +197,16 @@ test.each([
 		message,
 		extensions: { providers },
 	});
+});
+
+// 474 A: its own code, the provider label for the front to word it
+test('ProofOfOtherBrowserError names the provider to sign in with again', () => {
+	expect(new ProofOfOtherBrowserError({ provider: 'Mock OpenID' }))
+		.toMatchObject({
+			code: 'PROOF_OF_OTHER_BROWSER',
+			status: 403,
+			message: 'This proof was opened in another browser. Sign in with'
+				+ ' Mock OpenID again from this one.',
+			extensions: { provider: 'Mock OpenID' },
+		});
 });

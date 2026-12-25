@@ -23,6 +23,7 @@ export enum ErrorCode {
 	MethodNotAllowed = 'METHOD_NOT_ALLOWED',
 	NotNullViolation = 'NOT_NULL_VIOLATION',
 	OutOfDate = 'OUT_OF_DATE',
+	ProofOfOtherBrowser = 'PROOF_OF_OTHER_BROWSER',
 	RangeNotSatisfiable = 'RANGE_NOT_SATISFIABLE',
 	ReauthenticationRequired = 'REAUTHENTICATION_REQUIRED',
 	RecordNotUnique = 'RECORD_NOT_UNIQUE',

@@ -1,7 +1,11 @@
-import { ErrorCode, ForbiddenError, isDirectusError } from '@directus/errors';
+import { ErrorCode, isDirectusError } from '@directus/errors';
 import type { Request, Response } from 'express';
 import { createHash } from 'node:crypto';
-import { SESSION_COOKIE_OPTIONS } from '../../constants.js';
+import {
+	REFRESH_COOKIE_OPTIONS,
+	SESSION_COOKIE_OPTIONS,
+} from '../../constants.js';
+import { ProofOfOtherBrowserError } from './address-errors.js';
 import { readAddressProof } from './address-tokens.js';
 import { toProviderLabel } from './provider-labels.js';
 
@@ -17,9 +21,14 @@ function digestAddressProof(proof: string): string {
 /**
  * 452 A: the response of an SSO login that minted a proof of the identity it
  * logged in with, the error naming its `provider`, names that proof in an
- * httpOnly cookie, for verify-proven.
+ * httpOnly cookie, for verify-proven. 473 A: it carries the options of the
+ * cookie the flow's `AUTH_<PROVIDER>_MODE` logs in with.
  */
-export function setAddressProofCookie(res: Response, error: unknown): void {
+export function setAddressProofCookie(
+	res: Response,
+	error: unknown,
+	authMode: string,
+): void {
 	if (!isDirectusError<{ proof?: string; provider?: string }>(
 		error,
 		ErrorCode.AddressOnOtherAccount,
@@ -31,14 +40,20 @@ export function setAddressProofCookie(res: Response, error: unknown): void {
 	res.cookie(
 		ADDRESS_PROOF_COOKIE_NAME,
 		digestAddressProof(error.extensions.proof),
-		{ ...SESSION_COOKIE_OPTIONS, maxAge: 5 * 60 * 1000 },
+		{
+			...authMode === 'session'
+				? SESSION_COOKIE_OPTIONS
+				: REFRESH_COOKIE_OPTIONS,
+			maxAge: 5 * 60 * 1000,
+		},
 	);
 }
 
 /**
  * 452 A: a proof an SSO login minted is spent in the browser that got it.
  *
- * @throws ForbiddenError when the request's cookie names no such proof
+ * @throws ProofOfOtherBrowserError when the request's cookie names no such
+ * proof
  */
 export function refuseAddressProofOfOtherBrowser(req: Request, proof: string): void {
 	const { identity: proofIdentity } = readAddressProof(proof);
@@ -51,10 +66,8 @@ export function refuseAddressProofOfOtherBrowser(req: Request, proof: string): v
 		return;
 	}
 
-	const providerLabel = toProviderLabel(proofIdentity.kind);
-
-	throw new ForbiddenError({
-		reason: 'This proof was opened in another browser. Sign in with'
-			+ ` ${providerLabel} again from this one.`,
+	// 474 A
+	throw new ProofOfOtherBrowserError({
+		provider: toProviderLabel(proofIdentity.kind),
 	});
 }

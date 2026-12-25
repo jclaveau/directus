@@ -463,7 +463,9 @@ Feature: An SSO login brings the address its provider verified
       |                                   |         with Mock OpenID again   |
       |                                   |         from this one.           |
       |                                   |       extensions:                |
-      |                                   |         code: FORBIDDEN          |
+      |                                   |         code: >-                 |
+      |                                   |           PROOF_OF_OTHER_BROWSER |
+      |                                   |         provider: Mock OpenID    |
       | method: GET                       | code: 200                        |+
       | path: /users/<sia>                | body:                            |
       | query:                            |   data:                          |
@@ -503,7 +505,9 @@ Feature: An SSO login brings the address its provider verified
       |                                      |         with Mock OpenID again   |
       |                                      |         from this one.           |
       |                                      |       extensions:                |
-      |                                      |         code: FORBIDDEN          |
+      |                                      |         code: >-                 |
+      |                                      |           PROOF_OF_OTHER_BROWSER |
+      |                                      |         provider: Mock OpenID    |
       | method: GET                          | code: 200                        |+
       | path: /users/<uma>                   | body:                            |
       | query:                               |   data:                          |

@@ -298,6 +298,7 @@ test(oneLine`
 test.each([
 	{
 		title: 'carries the address proof in the fragment (173.1 A)',
+		mode: 'cookie',
 		extensions: {
 			address: 'ann@example.com',
 			providers: ['email'],
@@ -317,19 +318,24 @@ test.each([
 				provider: 'sso',
 				canRegister: true,
 			}),
+			'cookie',
 		]],
 	},
 	{
 		title: 'has no fragment without an address proof',
+		mode: undefined,
 		extensions: { address: 'ann@example.com', providers: ['email'] },
 		location: 'http://localhost:8055/admin?reason=ADDRESS_ON_OTHER_ACCOUNT',
 		proofCookieCalls: [],
 	},
 ])('an address of another account $title', async ({
+	mode,
 	extensions,
 	location,
 	proofCookieCalls,
 }) => {
+	mockEnv['AUTH_SSO_MODE'] = mode;
+
 	vi.mocked(verifyJWT).mockReturnValue({
 		purpose: 'login',
 		provider: 'sso',
@@ -363,6 +369,68 @@ test.each([
 
 	expect(vi.mocked(setAddressProofCookie).mock.calls)
 		.toStrictEqual(proofCookieCalls);
+});
+
+// 473 A: the proof cookie takes the options of the flow's AUTH_<P>_MODE
+test.each([
+	{ mode: 'cookie', authMode: 'cookie' },
+	{ mode: undefined, authMode: 'session' },
+])(oneLine`
+	an address of another account without a redirect names its proof under
+	AUTH_SSO_MODE $mode
+`, async ({ mode, authMode }) => {
+	mockEnv['AUTH_SSO_MODE'] = mode;
+
+	vi.mocked(verifyJWT).mockReturnValue({
+		purpose: 'login',
+		provider: 'sso',
+		verifier: 'verifier',
+		prompt: false,
+	});
+
+	mockLogin.mockRejectedValueOnce(new AddressOnOtherAccountError({
+		address: 'ann@example.com',
+		providers: ['email'],
+		proof: 'proof-token',
+		provider: 'sso',
+	}));
+
+	const next = vi.fn();
+	const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+	// as: express types no layer's route, the test calls its handler
+	await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+		.find((layer) => {
+			return layer.route?.path === '/callback' && layer.route.methods.get;
+		})
+		.route.stack.at(-2).handle(
+			{
+				cookies: {},
+				ip: '127.0.0.1',
+				query: { code: 'code' },
+				get: () => undefined,
+			},
+			res,
+			next,
+		);
+
+	expect(vi.mocked(setAddressProofCookie).mock.calls).toStrictEqual([[
+		res,
+		new AddressOnOtherAccountError({
+			address: 'ann@example.com',
+			providers: ['email'],
+			proof: 'proof-token',
+			provider: 'sso',
+		}),
+		authMode,
+	]]);
+
+	expect(next).toHaveBeenCalledExactlyOnceWith(new AddressOnOtherAccountError({
+		address: 'ann@example.com',
+		providers: ['email'],
+		proof: 'proof-token',
+		provider: 'sso',
+	}));
 });
 
 test('an openid login failing without a redirect passes the error on', async () => {

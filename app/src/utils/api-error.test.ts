@@ -41,6 +41,18 @@ test('shows the message of an address refusal', () => {
 	})).toBe('Another account uses "ana@new.io". Log in to it with Google.');
 });
 
+// 474 A: the refusal of a proof from another browser names what to do
+test('shows the message of a proof opened in another browser', () => {
+	expect(describeApiError({
+		errors: [{
+			message: 'This proof was opened in another browser. Sign in with'
+				+ ' Mock OpenID again from this one.',
+			extensions: { code: 'PROOF_OF_OTHER_BROWSER', provider: 'Mock OpenID' },
+		}],
+	})).toBe('This proof was opened in another browser. Sign in with Mock OpenID'
+		+ ' again from this one.');
+});
+
 test('translates the code of any other refusal', () => {
 	expect(describeApiError({
 		errors: [{

@@ -1,7 +1,10 @@
 import { ForbiddenError } from '@directus/errors';
 import jwt from 'jsonwebtoken';
 import { expect, test, vi } from 'vitest';
-import { AddressOnOtherAccountError } from './address-errors.js';
+import {
+	AddressOnOtherAccountError,
+	ProofOfOtherBrowserError,
+} from './address-errors.js';
 import {
 	refuseAddressProofOfOtherBrowser,
 	setAddressProofCookie,
@@ -16,6 +19,10 @@ vi.mock('@directus/env', () => {
 				SESSION_COOKIE_SECURE: true,
 				SESSION_COOKIE_SAME_SITE: 'lax',
 				SESSION_COOKIE_TTL: '1d',
+				REFRESH_TOKEN_COOKIE_SECURE: true,
+				REFRESH_TOKEN_COOKIE_SAME_SITE: 'None',
+				REFRESH_TOKEN_COOKIE_DOMAIN: 'api.example.com',
+				REFRESH_TOKEN_TTL: '7d',
 			};
 		},
 	};
@@ -23,7 +30,42 @@ vi.mock('@directus/env', () => {
 
 vi.mock('../../utils/get-secret.js', () => ({ getSecret: () => 'test-secret' }));
 
-test('an SSO login minting a proof names it in an httpOnly cookie', () => {
+test.each([
+	{
+		authMode: 'session',
+		options: {
+			httpOnly: true,
+			domain: undefined,
+			maxAge: 300_000,
+			secure: true,
+			sameSite: 'lax',
+		},
+	},
+	// 473 A: a front on another site than the api gets the refresh cookie back
+	{
+		authMode: 'cookie',
+		options: {
+			httpOnly: true,
+			domain: 'api.example.com',
+			maxAge: 300_000,
+			secure: true,
+			sameSite: 'None',
+		},
+	},
+	{
+		authMode: 'json',
+		options: {
+			httpOnly: true,
+			domain: 'api.example.com',
+			maxAge: 300_000,
+			secure: true,
+			sameSite: 'None',
+		},
+	},
+])('an SSO login in $authMode mode names its proof in an httpOnly cookie', ({
+	authMode,
+	options,
+}) => {
 	const cookie = vi.fn();
 
 	setAddressProofCookie({ cookie } as any, new AddressOnOtherAccountError({
@@ -31,18 +73,12 @@ test('an SSO login minting a proof names it in an httpOnly cookie', () => {
 		providers: ['email'],
 		proof: 'proof-of-rex',
 		provider: 'mockopenid',
-	}));
+	}), authMode);
 
 	expect(cookie.mock.calls).toStrictEqual([[
 		'directus_address_proof',
 		'tHi2BKEtlrUEo8iRJT_NLCa-hlojbEPS4Oncz-cSLDY',
-		{
-			httpOnly: true,
-			domain: undefined,
-			maxAge: 300_000,
-			secure: true,
-			sameSite: 'lax',
-		},
+		options,
 	]]);
 });
 
@@ -66,7 +102,7 @@ test.each([
 ])('sets no cookie for $title', ({ error }) => {
 	const cookie = vi.fn();
 
-	setAddressProofCookie({ cookie } as any, error);
+	setAddressProofCookie({ cookie } as any, error, 'session');
 
 	expect(cookie).not.toHaveBeenCalled();
 });
@@ -81,10 +117,7 @@ test('refuses a proof of an SSO login from another browser', () => {
 	}, 'test-secret', { issuer: 'directus' });
 
 	expect(() => refuseAddressProofOfOtherBrowser({ cookies: {} } as any, proof))
-		.toThrow(new ForbiddenError({
-			reason: 'This proof was opened in another browser. Sign in with'
-				+ ' Mock OpenID again from this one.',
-		}));
+		.toThrow(new ProofOfOtherBrowserError({ provider: 'Mock OpenID' }));
 });
 
 test('takes a proof of an SSO login in the browser its cookie names', () => {
@@ -103,7 +136,7 @@ test('takes a proof of an SSO login in the browser its cookie names', () => {
 		providers: ['email'],
 		proof,
 		provider: 'mockopenid',
-	}));
+	}), 'session');
 
 	const proofCookies = { directus_address_proof: cookie.mock.calls[0]![1] };
 

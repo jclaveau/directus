@@ -19,6 +19,7 @@ const TELLING_CODES = [
 	'ADDRESS_NOT_PROVIDED',
 	'ADDRESS_NOT_VOUCHED',
 	'ADDRESS_ON_OTHER_ACCOUNT',
+	'PROOF_OF_OTHER_BROWSER',
 ];
 
 /** The first error of a refused api or sdk request, null on another failure */

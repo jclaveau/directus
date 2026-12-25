@@ -122,3 +122,13 @@ export const AccountLoginRequiredError = createError<{ providers: string[] }>(
 	},
 	403,
 );
+
+/** 452 A, 474 A: a proof an SSO login minted, sent from another browser */
+export const ProofOfOtherBrowserError = createError<{ provider: string }>(
+	ErrorCode.ProofOfOtherBrowser,
+	({ provider }) => {
+		return 'This proof was opened in another browser. Sign in with'
+			+ ` ${provider} again from this one.`;
+	},
+	403,
+);

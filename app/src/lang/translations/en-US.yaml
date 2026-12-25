@@ -801,6 +801,7 @@ errors:
   LIMIT_EXCEEDED: 'Limit exceeded'
   METHOD_NOT_ALLOWED: Method not allowed
   NOT_NULL_VIOLATION: Value can't be null
+  PROOF_OF_OTHER_BROWSER: This proof was opened in another browser. Sign in again from this one
   RANGE_NOT_SATISFIABLE: Invalid range
   REAUTHENTICATION_REQUIRED: Confirm it is you again first
   RECORD_NOT_UNIQUE: Duplicate value detected
