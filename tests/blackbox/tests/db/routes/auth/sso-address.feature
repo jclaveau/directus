@@ -16,7 +16,9 @@ Feature: An SSO login brings the address its provider verified
     (`/users/emails/verify-proven`) or takes the address to a new one
     (`/users/register/proven-address`): 173.1 A. Unless it is the account's
     contact address: the login proves what the reset mail would, it joins the
-    account, its password and its sessions go (469 A); TFA keeps the proof.
+    account, its password and its sessions go (469 A), its static token and
+    its other addresses too (472 A); TFA or another login keeps the proof
+    (471 A).
   - The login proving the address names its proof in a cookie, and
     verify-proven asks it: a row's `browser: name` runs in a browser of its
     own, a row naming none in the browser of the others (452 A).
@@ -620,3 +622,54 @@ Feature: An SSO login brings the address its provider verified
       | query:                           |   data:                 |
       |   fields: [status, password]     |     status: active      |
       |                                  |     password: null      |
+
+  Scenario: a login on the contact address keeps the proof beside another login
+    # The reset would let the account's other login go first (173.3 A): the
+    # contact address joins nothing without the account's password (471 A)
+    Given the rows of directus_users:
+      | id    | password                                      |
+      | <gus> | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+    And the rows of directus_user_emails:
+      | id          | user  | address                 | contact |
+      | <gus-email> | <gus> | gus@address.example.com | true    |
+    And the rows of directus_user_identities:
+      | id          | user  | kind      | value             | email |
+      | <gus-login> | <gus> | mockoauth | gus-address-oauth |       |
+    Then these requests get these responses:
+      | request                          | response                         |
+      | login: mockopenid                | code: 409                        |+
+      | profile:                         | body:                            |
+      |   sub: gus-address-openid        |   errors:                        |
+      |   email: gus@address.example.com |   - extensions:                  |
+      |   email_verified: true           |       code: >-                   |
+      |                                  |         ADDRESS_ON_OTHER_ACCOUNT |
+      | method: GET                      | code: 200                        |+
+      | path: /users/<gus>               | body:                            |
+      | query:                           |   data:                          |
+      |   fields: [identities.kind]      |     identities:                  |
+      |                                  |     - kind: mockoauth            |
+
+  Scenario: a login on the contact address drops what a reset drops (472 A)
+    # The password, the static token and the other addresses go (325 A)
+    Given the rows of directus_users:
+      | id    | token            | password                                      |
+      | <hal> | hal-static-token | $argon2id$v=19$m=8,p=1,t=1$c2FsdC1hZGE$SfMMLg |
+    And the rows of directus_user_emails:
+      | id          | user  | address                 | contact |
+      | <hal-email> | <hal> | hal@address.example.com | true    |
+      | <hal-other> | <hal> | hal@other.example.com   | false   |
+    Then these requests get these responses:
+      | request                          | response                        |
+      | login: mockopenid                | code: 200                       |+
+      | profile:                         |                                 |
+      |   sub: hal-address-openid        |                                 |
+      |   email: hal@address.example.com |                                 |
+      |   email_verified: true           |                                 |
+      | method: GET                      | code: 200                       |+
+      | path: /users/<hal>               | body:                           |
+      | query:                           |   data:                         |
+      |   fields:                        |     password: null              |
+      |     - password                   |     token: null                 |
+      |     - token                      |     emails:                     |
+      |     - emails.address             |     - address: >-               |
+      |                                  |         hal@address.example.com |
