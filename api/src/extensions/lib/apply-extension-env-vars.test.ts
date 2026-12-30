@@ -171,6 +171,82 @@ test('refuses a name another extension declares with another default', () => {
 	expect(liveEnv).toEqual({});
 });
 
+test('refuses a name another extension gives another regex default', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	expect(() => {
+		applyExtensionEnvVars({
+			extensionName: 'beta',
+			extensionEnvVars: [{
+				entryName: 'replica',
+				prefix: 'DB_REPLICA_',
+				vars: { DB_REPLICA_HOST_MATCH: { type: 'regex', default: /^db-/ } },
+			}],
+			envVarDeclarers: new Map([[
+				'DB_REPLICA_HOST_MATCH',
+				{
+					extensionName: 'alpha',
+					envVarDeclaration: { type: 'regex', default: /^pg-/ },
+				},
+			]]),
+			rawEnvVarValues: {},
+			liveEnv,
+		});
+	}).toThrow(new Error(
+		'Extension "beta" declares "DB_REPLICA_HOST_MATCH" default /^db-/,'
+		+ ' which extension "alpha" declares /^pg-/.',
+	));
+
+	expect(liveEnv).toEqual({});
+});
+
+test('prints a regex default as written against another extension\'s none', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	expect(() => {
+		applyExtensionEnvVars({
+			extensionName: 'beta',
+			extensionEnvVars: [{
+				entryName: 'replica',
+				prefix: 'DB_REPLICA_',
+				vars: { DB_REPLICA_HOST_MATCH: { type: 'regex', default: /^db-/ } },
+			}],
+			envVarDeclarers: new Map([[
+				'DB_REPLICA_HOST_MATCH',
+				{
+					extensionName: 'alpha',
+					envVarDeclaration: { type: 'regex' },
+				},
+			]]),
+			rawEnvVarValues: {},
+			liveEnv,
+		});
+	}).toThrow(new Error(
+		'Extension "beta" declares "DB_REPLICA_HOST_MATCH" default /^db-/,'
+		+ ' which extension "alpha" declares without one.',
+	));
+
+	expect(liveEnv).toEqual({});
+});
+
+test('casts a regex default as written', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	applyExtensionEnvVars({
+		extensionName: 'beta',
+		extensionEnvVars: [{
+			entryName: 'replica',
+			prefix: 'DB_REPLICA_',
+			vars: { DB_REPLICA_HOST_MATCH: { type: 'regex', default: /^db-/ } },
+		}],
+		envVarDeclarers: new Map(),
+		rawEnvVarValues: {},
+		liveEnv,
+	});
+
+	expect(liveEnv).toEqual({ DB_REPLICA_HOST_MATCH: /^db-/ });
+});
+
 test('refuses a default on a name another extension declares without one', () => {
 	const liveEnv: Record<string, unknown> = {};
 
@@ -436,6 +512,36 @@ test('refuses a name two entries of one extension give two defaults', () => {
 	}).toThrow(new Error(
 		'Extension "billing" declares "BILLING_PORT" default 6 in entry "audit",'
 		+ ' which its entry "invoices" declares 5.',
+	));
+
+	expect(liveEnv).toEqual({});
+});
+
+test('refuses a name two entries of one extension give two regex defaults', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	expect(() => {
+		applyExtensionEnvVars({
+			extensionName: 'billing',
+			extensionEnvVars: [
+				{
+					entryName: 'invoices',
+					prefix: 'BILLING_',
+					vars: { BILLING_HOST_MATCH: { type: 'regex', default: /^pg-/ } },
+				},
+				{
+					entryName: 'audit',
+					prefix: 'BILLING_',
+					vars: { BILLING_HOST_MATCH: { type: 'regex', default: /^db-/ } },
+				},
+			],
+			envVarDeclarers: new Map(),
+			rawEnvVarValues: {},
+			liveEnv,
+		});
+	}).toThrow(new Error(
+		'Extension "billing" declares "BILLING_HOST_MATCH" default /^db-/'
+		+ ' in entry "audit", which its entry "invoices" declares /^pg-/.',
 	));
 
 	expect(liveEnv).toEqual({});

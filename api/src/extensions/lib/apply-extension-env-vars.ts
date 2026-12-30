@@ -15,6 +15,13 @@ export type ExtensionEnvVarDeclarers = Map<
 	{ extensionName: string; envVarDeclaration: EnvVarDeclaration }
 >;
 
+/** A default as a refusal line writes it: a RegExp as written, else as JSON. */
+function quoteEnvVarDefault(envVarDefault: unknown): string {
+	return envVarDefault instanceof RegExp
+		? String(envVarDefault)
+		: JSON.stringify(envVarDefault);
+}
+
 /**
  * Check the variables `extensionName` declares and cast them into `liveEnv` as
  * declared, from the values they were set to or from their defaults. Throws,
@@ -97,15 +104,15 @@ export function applyExtensionEnvVars({
 				&& otherDeclarer.extensionName !== extensionName
 				&& envVarDeclaration.default !== undefined
 				&& otherDeclarer.envVarDeclaration.default !== undefined
-				&& JSON.stringify(envVarDeclaration.default)
-				!== JSON.stringify(otherDeclarer.envVarDeclaration.default)
+				&& quoteEnvVarDefault(envVarDeclaration.default)
+				!== quoteEnvVarDefault(otherDeclarer.envVarDeclaration.default)
 			) {
 				declarationRefusals.push(
 					`Extension ${quotedExtension} declares ${quotedName}`
-						+ ` default ${JSON.stringify(envVarDeclaration.default)},`
+						+ ` default ${quoteEnvVarDefault(envVarDeclaration.default)},`
 						+ ' which extension'
 						+ ` ${JSON.stringify(otherDeclarer.extensionName)} declares`
-						+ ` ${JSON.stringify(otherDeclarer.envVarDeclaration.default)}.`,
+						+ ` ${quoteEnvVarDefault(otherDeclarer.envVarDeclaration.default)}.`,
 				);
 			}
 			else if (
@@ -127,7 +134,7 @@ export function applyExtensionEnvVars({
 				declarationRefusals.push(
 					`Extension ${JSON.stringify(defaultDeclarer.extensionName)}`
 						+ ` declares ${quotedName}`
-						+ ` default ${JSON.stringify(declaredDefault)},`
+						+ ` default ${quoteEnvVarDefault(declaredDefault)},`
 						+ ' which extension'
 						+ ` ${JSON.stringify(noDefaultDeclarer.extensionName)}`
 						+ ' declares without one.',
@@ -153,16 +160,18 @@ export function applyExtensionEnvVars({
 				otherEntryDeclarer !== undefined
 				&& envVarDeclaration.default !== undefined
 				&& otherEntryDeclarer.envVarDeclaration.default !== undefined
-				&& JSON.stringify(envVarDeclaration.default)
-				!== JSON.stringify(otherEntryDeclarer.envVarDeclaration.default)
+				&& quoteEnvVarDefault(envVarDeclaration.default)
+				!== quoteEnvVarDefault(otherEntryDeclarer.envVarDeclaration.default)
 			) {
+				const otherEntryDefault = otherEntryDeclarer.envVarDeclaration.default;
+
 				declarationRefusals.push(
 					`Extension ${quotedExtension} declares ${quotedName}`
-						+ ` default ${JSON.stringify(envVarDeclaration.default)}`
+						+ ` default ${quoteEnvVarDefault(envVarDeclaration.default)}`
 						+ ` in entry ${JSON.stringify(entryName)},`
 						+ ' which its entry'
 						+ ` ${JSON.stringify(otherEntryDeclarer.entryName)} declares`
-						+ ` ${JSON.stringify(otherEntryDeclarer.envVarDeclaration.default)}.`,
+						+ ` ${quoteEnvVarDefault(otherEntryDefault)}.`,
 				);
 			}
 			else if (
@@ -182,7 +191,7 @@ export function applyExtensionEnvVars({
 
 				declarationRefusals.push(
 					`Extension ${quotedExtension} declares ${quotedName}`
-						+ ` default ${JSON.stringify(entryDefault)}`
+						+ ` default ${quoteEnvVarDefault(entryDefault)}`
 						+ ` in entry ${JSON.stringify(defaultEntryDeclarer.entryName)},`
 						+ ' which its entry'
 						+ ` ${JSON.stringify(noDefaultEntryDeclarer.entryName)}`

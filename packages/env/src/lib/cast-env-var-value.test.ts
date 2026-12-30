@@ -9,6 +9,11 @@ test('a string declaration keeps the leading zero a guess drops', () => {
 	expect(castEnvVarValue('0123', 'string')).toBe('0123');
 });
 
+test('a regex declaration keeps a RegExp default as written', () => {
+	expect(castEnvVarValue(/^db-/i, 'regex')).toEqual(/^db-/i);
+	expect(castEnvVarValue('^db-', 'regex')).toEqual(/^db-/);
+});
+
 test('a declaration casts a value without its prefix', () => {
 	expect(castEnvVarValue('number:42', 'number')).toBe(42);
 });
