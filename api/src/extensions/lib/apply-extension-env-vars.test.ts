@@ -161,6 +161,63 @@ test('refuses a name another extension declares with another default', () => {
 	expect(liveEnv).toEqual({});
 });
 
+test('refuses a default on a name another extension declares without one', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	const envVarDeclarers: ExtensionEnvVarDeclarers = new Map([[
+		'DB_REPLICA_PORT',
+		{ extensionName: 'alpha', envVarDeclaration: { type: 'number' } },
+	]]);
+
+	expect(() => {
+		applyExtensionEnvVars({
+			extensionName: 'beta',
+			extensionEnvVars: [{
+				prefix: 'DB_REPLICA_',
+				vars: { DB_REPLICA_PORT: { type: 'number', default: 5432 } },
+			}],
+			envVarDeclarers,
+			rawEnvVarValues: {},
+			liveEnv,
+		});
+	}).toThrow(new Error(
+		'Extension "beta" declares "DB_REPLICA_PORT" default 5432,'
+		+ ' which extension "alpha" declares without one.',
+	));
+
+	expect(liveEnv).toEqual({});
+});
+
+test('refuses no default on a name another extension declares with one', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	const envVarDeclarers: ExtensionEnvVarDeclarers = new Map([[
+		'DB_REPLICA_PORT',
+		{
+			extensionName: 'beta',
+			envVarDeclaration: { type: 'number', default: 5432 },
+		},
+	]]);
+
+	expect(() => {
+		applyExtensionEnvVars({
+			extensionName: 'alpha',
+			extensionEnvVars: [{
+				prefix: 'DB_REPLICA_',
+				vars: { DB_REPLICA_PORT: { type: 'number' } },
+			}],
+			envVarDeclarers,
+			rawEnvVarValues: { DB_REPLICA_PORT: '5433' },
+			liveEnv,
+		});
+	}).toThrow(new Error(
+		'Extension "beta" declares "DB_REPLICA_PORT" default 5432,'
+		+ ' which extension "alpha" declares without one.',
+	));
+
+	expect(liveEnv).toEqual({});
+});
+
 test('refuses a variable without a default left unset', () => {
 	const liveEnv: Record<string, unknown> = {};
 

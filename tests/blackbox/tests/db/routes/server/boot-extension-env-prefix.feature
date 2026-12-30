@@ -12,7 +12,8 @@ Feature: An extension's env prefix under a core one boots, and a typo ends it
   ASSETS_CONTENT_SECURITY_POLICY_, which core reads as one helmet option.
 
   A variable an extension declares without a default is required: left unset,
-  the instance exits with code 1 too.
+  the instance exits with code 1 too. So does a variable one extension declares
+  with a default and another without one, set or not.
 
   Scenario: a prefix under a core one boots and reads its variable
     Given these extensions declare these variables:
@@ -97,4 +98,20 @@ Feature: An extension's env prefix under a core one boots, and a typo ends it
     And its log holds this error:
       """
       Extension "vacuum": "DB_VACUUM_CRON_FREQUENCY" is not set.
+      """
+
+  Scenario: a default on a variable another extension declares without one ends the boot
+    Given these extensions declare these variables:
+      | extension | prefix      | variable        | type   | default |
+      | alpha     | DB_REPLICA_ | DB_REPLICA_PORT | number |         |
+      | beta      | DB_REPLICA_ | DB_REPLICA_PORT | number | 5432    |
+    And the process env sets these variables:
+      | variable        | value |
+      | DB_REPLICA_PORT | 5433  |
+    When an instance starts
+    Then the instance exits with code 1, never having answered /server/ping
+    And its log holds this error:
+      """
+      Extension "beta" declares "DB_REPLICA_PORT" default 5432, which extension
+      "alpha" declares without one.
       """

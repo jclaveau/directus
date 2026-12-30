@@ -21,8 +21,8 @@ export type ExtensionEnvVarDeclarers = Map<
  * naming the variable and the extension, on a value that does not fit, on a
  * name core declares, on a name under a core prefix its own prefix is not
  * under, on a name without a default left unset, and on a name another
- * extension declares as another type or with another default; nothing is
- * written then.
+ * extension declares as another type, with another default, or with a default
+ * only one of the two gives; nothing is written then.
  */
 export function applyExtensionEnvVars({
 	extensionName,
@@ -97,6 +97,31 @@ export function applyExtensionEnvVars({
 						+ ' which extension'
 						+ ` ${JSON.stringify(otherDeclarer.extensionName)} declares`
 						+ ` ${JSON.stringify(otherDeclarer.envVarDeclaration.default)}.`,
+				);
+			}
+			else if (
+				otherDeclarer !== undefined
+				&& otherDeclarer.extensionName !== extensionName
+				&& ('default' in envVarDeclaration)
+				!== ('default' in otherDeclarer.envVarDeclaration)
+			) {
+				const ownDeclarer = { extensionName, envVarDeclaration };
+
+				// Named in the same order whichever extension loads first
+				const [defaultDeclarer, noDefaultDeclarer]
+					= 'default' in envVarDeclaration
+						? [ownDeclarer, otherDeclarer]
+						: [otherDeclarer, ownDeclarer];
+
+				const declaredDefault = defaultDeclarer.envVarDeclaration.default;
+
+				declarationRefusals.push(
+					`Extension ${JSON.stringify(defaultDeclarer.extensionName)}`
+						+ ` declares ${quotedName}`
+						+ ` default ${JSON.stringify(declaredDefault)},`
+						+ ' which extension'
+						+ ` ${JSON.stringify(noDefaultDeclarer.extensionName)}`
+						+ ' declares without one.',
 				);
 			}
 
