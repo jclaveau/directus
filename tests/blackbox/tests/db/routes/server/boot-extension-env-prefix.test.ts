@@ -30,6 +30,8 @@ type DeclarationRow = {
 	prefix: string;
 	variable: string;
 	type: string;
+	// An empty cell declares no default; a filled one is read as YAML.
+	default?: string;
 };
 
 type RequestCell = {
@@ -56,7 +58,7 @@ const PINO_ERROR_LEVEL = 50;
 function bundleSourceOf(
 	extensionName: string,
 	prefix: string,
-	vars: Record<string, { type: string }>,
+	vars: Record<string, { type: string; default?: unknown }>,
 ) {
 	const declaredEnv = JSON.stringify({ prefix, vars });
 
@@ -155,7 +157,14 @@ describe.each(vendors)('%s', (vendor) => {
 					extensionName,
 					[...extensionPrefixes][0]!,
 					Object.fromEntries(rowsOfExtension.map((row) => {
-						return [row.variable, { type: row.type }];
+						if (row.default === undefined || row.default === '') {
+							return [row.variable, { type: row.type }];
+						}
+
+						return [
+							row.variable,
+							{ type: row.type, default: loadYaml(row.default) },
+						];
 					})),
 				),
 			);
@@ -231,6 +240,7 @@ describe.each(vendors)('%s', (vendor) => {
 		'a variable under a core prefix its prefix is not under ends the boot',
 		'a typo under an extension\'s prefix under a core one ends the boot',
 		'a typo under a prefix two extensions declare names both',
+		'a default on a variable another extension declares without one ends the boot',
 	];
 
 	defineFeature(feature, (scenario) => {
@@ -267,14 +277,18 @@ describe.each(vendors)('%s', (vendor) => {
 			60_000,
 		);
 
-		scenario(refusedBootTitles[0]!, ({ given, when, then, and }) => {
-			given('these extensions declare these variables:', givenDeclarations);
-			when('an instance starts', startInstance);
-			then(EXIT_WITHOUT_PING_STEP, awaitExitWithoutPing);
-			and('its log holds this error:', expectLoggedError);
-		}, 60_000);
+		scenario(
+			'a variable declared without a default and left unset ends the boot',
+			({ given, when, then, and }) => {
+				given('these extensions declare these variables:', givenDeclarations);
+				when('an instance starts', startInstance);
+				then(EXIT_WITHOUT_PING_STEP, awaitExitWithoutPing);
+				and('its log holds this error:', expectLoggedError);
+			},
+			60_000,
+		);
 
-		for (const title of refusedBootTitles.slice(1)) {
+		for (const title of refusedBootTitles) {
 			scenario(title, ({ given, and, when, then }) => {
 				given('these extensions declare these variables:', givenDeclarations);
 				and('the process env sets these variables:', givenProcessEnv);

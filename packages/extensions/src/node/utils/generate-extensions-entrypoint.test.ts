@@ -369,7 +369,6 @@ describe('generateExtensionsEntrypoint', () => {
 				enabled: false,
 				source: 'module',
 				bundle: 'domain-id',
-				type: 'panel',
 			},
 			{
 				id: 'picker-id',
@@ -377,7 +376,6 @@ describe('generateExtensionsEntrypoint', () => {
 				enabled: true,
 				source: 'module',
 				bundle: 'domain-id',
-				type: 'interface',
 			},
 		];
 

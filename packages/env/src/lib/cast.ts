@@ -30,7 +30,10 @@ const castToType = (
 				? value.trim().toLowerCase()
 				: value);
 		case 'regex':
-			return new RegExp(String(value));
+			// A RegExp default stays as written: String() would wrap it in slashes.
+			return value instanceof RegExp
+				? value
+				: new RegExp(String(value));
 		case 'array':
 		case 'string[]':
 			return type === 'array'
