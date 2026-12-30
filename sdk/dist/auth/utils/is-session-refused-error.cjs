@@ -1,0 +1,2 @@
+const e=require(`../../utils/is-response.cjs`),t=require(`../../utils/is-directus-error.cjs`),n=n=>{if(typeof n!=`object`||!n||!(`response`in n))return!1;let{response:r}=n;return!e.isFetchResponse(r)||r.status===408||r.status===429||!t.isDirectusError(n)?!1:r.status>=400&&r.status<500};exports.isSessionRefusedError=n;
+//# sourceMappingURL=is-session-refused-error.cjs.map

@@ -1,0 +1,1 @@
+import{ft as e}from"./dist-JcTGKPTx.js";function t(t,...n){let r=e.bind(null,t||n.find(e=>typeof e==`object`));return n.map(r)}export{t};
