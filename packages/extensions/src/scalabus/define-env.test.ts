@@ -5,6 +5,7 @@ import { defineEnv } from './define-env.js';
 const subscriptionsVars = {
 	SUBSCRIPTIONS_TRIAL_DAYS: { type: 'number', default: 14 },
 	SUBSCRIPTIONS_MODE: { type: 'string', values: ['live', 'test'] },
+	SUBSCRIPTIONS_MAX_SEATS: { type: 'false | number', default: false },
 } as const;
 
 describe('defineEnv', () => {
@@ -69,40 +70,11 @@ describe('defineEnv', () => {
 		subscriptionsEnv.defineHook('trials', (_register, { env }) => {
 			expectTypeOf(env.SUBSCRIPTIONS_TRIAL_DAYS).toEqualTypeOf<number>();
 
-			expectTypeOf(env.SUBSCRIPTIONS_MODE)
-				.toEqualTypeOf<'live' | 'test' | undefined>();
+			expectTypeOf(env.SUBSCRIPTIONS_MODE).toEqualTypeOf<'live' | 'test'>();
+			expectTypeOf(env.SUBSCRIPTIONS_MAX_SEATS).toEqualTypeOf<false | number>();
 
 			expectTypeOf(env.CACHE_ENABLED).toEqualTypeOf<boolean>();
 		});
-	});
-
-	test('types a required variable as always set', () => {
-		const subscriptionsEnv = defineEnv({
-			prefix: 'SUBSCRIPTIONS_',
-			vars: { SUBSCRIPTIONS_PLAN_ID: { type: 'number', required: true } },
-		});
-
-		subscriptionsEnv.defineHook('plans', (_register, { env }) => {
-			expectTypeOf(env.SUBSCRIPTIONS_PLAN_ID).toEqualTypeOf<number>();
-		});
-	});
-
-	test('refuses a required variable with a default', () => {
-		expect(() => {
-			return defineEnv({
-				prefix: 'SUBSCRIPTIONS_',
-				vars: {
-					SUBSCRIPTIONS_TRIAL_DAYS: {
-						type: 'number',
-						required: true,
-						default: 14,
-					},
-				},
-			});
-		}).toThrow(new Error(
-			'Env variable "SUBSCRIPTIONS_TRIAL_DAYS" is required, so it must not'
-				+ ' have a default',
-		));
 	});
 
 	test.each(['DB_VACUUM_', 'SUBSCRIPTIONS_STRIPE_'])(

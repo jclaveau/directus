@@ -20,7 +20,7 @@ test('casts the declared variables from their raw values or defaults', () => {
 				SUBSCRIPTIONS_TRIAL_DAYS: { type: 'number', default: 14 },
 				SUBSCRIPTIONS_CODE: { type: 'string' },
 				SUBSCRIPTIONS_LIVE: { type: 'boolean', default: false },
-				SUBSCRIPTIONS_NOTE: { type: 'string' },
+				SUBSCRIPTIONS_NOTE: { type: 'false | string', default: false },
 			},
 		}],
 		envVarDeclarers,
@@ -33,6 +33,7 @@ test('casts the declared variables from their raw values or defaults', () => {
 		SUBSCRIPTIONS_TRIAL_DAYS: 14,
 		SUBSCRIPTIONS_CODE: '0123',
 		SUBSCRIPTIONS_LIVE: true,
+		SUBSCRIPTIONS_NOTE: false,
 	});
 
 	expect([...envVarDeclarers.keys()]).toEqual([
@@ -66,7 +67,11 @@ test('refuses every misfit at once and writes nothing', () => {
 				{ prefix: 'CACHE_', vars: { CACHE_TTL: { type: 'string' } } },
 			],
 			envVarDeclarers,
-			rawEnvVarValues: { SUBSCRIPTIONS_PORT: 'abc' },
+			rawEnvVarValues: {
+				SUBSCRIPTIONS_PORT: 'abc',
+				SUBSCRIPTIONS_SHARED: '7',
+				CACHE_TTL: '5m',
+			},
 			liveEnv,
 		});
 	}).toThrow(new Error([
@@ -156,7 +161,7 @@ test('refuses a name another extension declares with another default', () => {
 	expect(liveEnv).toEqual({});
 });
 
-test('refuses a required variable left unset', () => {
+test('refuses a variable without a default left unset', () => {
 	const liveEnv: Record<string, unknown> = {};
 
 	expect(() => {
@@ -165,8 +170,8 @@ test('refuses a required variable left unset', () => {
 			extensionEnvVars: [{
 				prefix: 'SUBSCRIPTIONS_',
 				vars: {
-					SUBSCRIPTIONS_TRIAL_DAYS: { type: 'number', required: true },
-					SUBSCRIPTIONS_NOTE: { type: 'string' },
+					SUBSCRIPTIONS_TRIAL_DAYS: { type: 'number' },
+					SUBSCRIPTIONS_NOTE: { type: 'false | string', default: false },
 				},
 			}],
 			envVarDeclarers: new Map(),
@@ -180,7 +185,7 @@ test('refuses a required variable left unset', () => {
 	expect(liveEnv).toEqual({});
 });
 
-test('casts a required variable set directly or through its _FILE', () => {
+test('casts a variable without a default set directly or from its _FILE', () => {
 	const secretDir = mkdtempSync(join(tmpdir(), 'extension-env-file-'));
 	onTestFinished(() => rmSync(secretDir, { recursive: true }));
 	writeFileSync(join(secretDir, 'key'), 'sk_live_abc\n');
@@ -191,8 +196,8 @@ test('casts a required variable set directly or through its _FILE', () => {
 		extensionEnvVars: [{
 			prefix: 'SUBSCRIPTIONS_',
 			vars: {
-				SUBSCRIPTIONS_TRIAL_DAYS: { type: 'number', required: true },
-				SUBSCRIPTIONS_KEY: { type: 'string', required: true },
+				SUBSCRIPTIONS_TRIAL_DAYS: { type: 'number' },
+				SUBSCRIPTIONS_KEY: { type: 'string' },
 			},
 		}],
 		envVarDeclarers: new Map(),

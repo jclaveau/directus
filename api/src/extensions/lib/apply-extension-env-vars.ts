@@ -20,8 +20,9 @@ export type ExtensionEnvVarDeclarers = Map<
  * declared, from the values they were set to or from their defaults. Throws,
  * naming the variable and the extension, on a value that does not fit, on a
  * name core declares, on a name under a core prefix its own prefix is not
- * under, on a required name left unset, and on a name another extension
- * declares as another type or with another default; nothing is written then.
+ * under, on a name without a default left unset, and on a name another
+ * extension declares as another type or with another default; nothing is
+ * written then.
  */
 export function applyExtensionEnvVars({
 	extensionName,
@@ -152,19 +153,24 @@ export function applyExtensionEnvVars({
 				continue;
 			}
 
-			const valueRefusal = declaredValue === undefined
-				? null
-				: checkDeclaredEnvVarValue(envVarName, declaredValue, envVarDeclaration);
-
-			if (declaredValue === undefined && envVarDeclaration.required === true) {
+			if (declaredValue === undefined) {
 				declarationRefusals.push(
 					`Extension ${quotedExtension}: ${quotedName} is not set.`,
 				);
+
+				continue;
 			}
-			else if (valueRefusal !== null) {
+
+			const valueRefusal = checkDeclaredEnvVarValue(
+				envVarName,
+				declaredValue,
+				envVarDeclaration,
+			);
+
+			if (valueRefusal !== null) {
 				declarationRefusals.push(`Extension ${quotedExtension}: ${valueRefusal}`);
 			}
-			else if (declaredValue !== undefined) {
+			else {
 				declaredValues[envVarName] = castEnvVarValue(
 					declaredValue,
 					envVarDeclaration.type,

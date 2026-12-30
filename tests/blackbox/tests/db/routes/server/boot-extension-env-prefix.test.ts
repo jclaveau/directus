@@ -267,14 +267,18 @@ describe.each(vendors)('%s', (vendor) => {
 			60_000,
 		);
 
-		scenario(refusedBootTitles[0]!, ({ given, when, then, and }) => {
-			given('these extensions declare these variables:', givenDeclarations);
-			when('an instance starts', startInstance);
-			then(EXIT_WITHOUT_PING_STEP, awaitExitWithoutPing);
-			and('its log holds this error:', expectLoggedError);
-		}, 60_000);
+		scenario(
+			'a variable declared without a default and left unset ends the boot',
+			({ given, when, then, and }) => {
+				given('these extensions declare these variables:', givenDeclarations);
+				when('an instance starts', startInstance);
+				then(EXIT_WITHOUT_PING_STEP, awaitExitWithoutPing);
+				and('its log holds this error:', expectLoggedError);
+			},
+			60_000,
+		);
 
-		for (const title of refusedBootTitles.slice(1)) {
+		for (const title of refusedBootTitles) {
 			scenario(title, ({ given, and, when, then }) => {
 				given('these extensions declare these variables:', givenDeclarations);
 				and('the process env sets these variables:', givenProcessEnv);

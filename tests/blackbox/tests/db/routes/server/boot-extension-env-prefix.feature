@@ -11,6 +11,9 @@ Feature: An extension's env prefix under a core one boots, and a typo ends it
   its own prefix is not under, is refused too: ASSETS_ is not under
   ASSETS_CONTENT_SECURITY_POLICY_, which core reads as one helmet option.
 
+  A variable an extension declares without a default is required: left unset,
+  the instance exits with code 1 too.
+
   Scenario: a prefix under a core one boots and reads its variable
     Given these extensions declare these variables:
       | extension | prefix     | variable                 | type   |
@@ -31,6 +34,9 @@ Feature: An extension's env prefix under a core one boots, and a typo ends it
     Given these extensions declare these variables:
       | extension | prefix  | variable                           | type   |
       | vacuum    | ASSETS_ | ASSETS_CONTENT_SECURITY_POLICY_FOO | string |
+    And the process env sets these variables:
+      | variable                           | value |
+      | ASSETS_CONTENT_SECURITY_POLICY_FOO | bar   |
     When an instance starts
     Then the instance exits with code 1, never having answered /server/ping
     And its log holds this error:
@@ -44,8 +50,9 @@ Feature: An extension's env prefix under a core one boots, and a typo ends it
       | extension | prefix     | variable                 | type   |
       | vacuum    | DB_VACUUM_ | DB_VACUUM_CRON_FREQUENCY | string |
     And the process env sets these variables:
-      | variable                | value     |
-      | DB_VACUUM_CRON_FREQUNCY | 0 6 * * * |
+      | variable                 | value     |
+      | DB_VACUUM_CRON_FREQUENCY | 0 6 * * * |
+      | DB_VACUUM_CRON_FREQUNCY  | 0 6 * * * |
     When an instance starts
     Then the instance exits with code 1, never having answered /server/ping
     And its log holds this error:
@@ -63,8 +70,10 @@ Feature: An extension's env prefix under a core one boots, and a typo ends it
       | alpha     | DB_REPLICA_ | DB_REPLICA_HOST | string |
       | beta      | DB_REPLICA_ | DB_REPLICA_PORT | number |
     And the process env sets these variables:
-      | variable       | value |
-      | DB_REPLICA_TYP | pg    |
+      | variable        | value     |
+      | DB_REPLICA_HOST | localhost |
+      | DB_REPLICA_PORT | 5432      |
+      | DB_REPLICA_TYP  | pg        |
     When an instance starts
     Then the instance exits with code 1, never having answered /server/ping
     And its log holds this error:
@@ -77,4 +86,15 @@ Feature: An extension's env prefix under a core one boots, and a typo ends it
 
       "DB_REPLICA_TYP" is under the prefix "DB_REPLICA_" of the extension "beta",
       which declares no such variable.
+      """
+
+  Scenario: a variable declared without a default and left unset ends the boot
+    Given these extensions declare these variables:
+      | extension | prefix     | variable                 | type   |
+      | vacuum    | DB_VACUUM_ | DB_VACUUM_CRON_FREQUENCY | string |
+    When an instance starts
+    Then the instance exits with code 1, never having answered /server/ping
+    And its log holds this error:
+      """
+      Extension "vacuum": "DB_VACUUM_CRON_FREQUENCY" is not set.
       """
