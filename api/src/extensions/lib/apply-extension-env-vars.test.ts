@@ -247,6 +247,30 @@ test('casts a regex default as written', () => {
 	expect(liveEnv).toEqual({ DB_REPLICA_HOST_MATCH: /^db-/ });
 });
 
+test('accepts a name another extension gives the same regex default', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	applyExtensionEnvVars({
+		extensionName: 'beta',
+		extensionEnvVars: [{
+			entryName: 'replica',
+			prefix: 'DB_REPLICA_',
+			vars: { DB_REPLICA_HOST_MATCH: { type: 'regex', default: /^db-/ } },
+		}],
+		envVarDeclarers: new Map([[
+			'DB_REPLICA_HOST_MATCH',
+			{
+				extensionName: 'alpha',
+				envVarDeclaration: { type: 'regex', default: /^db-/ },
+			},
+		]]),
+		rawEnvVarValues: {},
+		liveEnv,
+	});
+
+	expect(liveEnv).toEqual({ DB_REPLICA_HOST_MATCH: /^db-/ });
+});
+
 test('refuses a default on a name another extension declares without one', () => {
 	const liveEnv: Record<string, unknown> = {};
 
@@ -545,6 +569,61 @@ test('refuses a name two entries of one extension give two regex defaults', () =
 	));
 
 	expect(liveEnv).toEqual({});
+});
+
+test('prints a regex default one entry gives against its other\'s none', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	expect(() => {
+		applyExtensionEnvVars({
+			extensionName: 'billing',
+			extensionEnvVars: [
+				{
+					entryName: 'invoices',
+					prefix: 'BILLING_',
+					vars: { BILLING_HOST_MATCH: { type: 'regex' } },
+				},
+				{
+					entryName: 'audit',
+					prefix: 'BILLING_',
+					vars: { BILLING_HOST_MATCH: { type: 'regex', default: /^db-/ } },
+				},
+			],
+			envVarDeclarers: new Map(),
+			rawEnvVarValues: { BILLING_HOST_MATCH: '^db-' },
+			liveEnv,
+		});
+	}).toThrow(new Error(
+		'Extension "billing" declares "BILLING_HOST_MATCH" default /^db-/'
+		+ ' in entry "audit", which its entry "invoices" declares without one.',
+	));
+
+	expect(liveEnv).toEqual({});
+});
+
+test('accepts two entries of one extension giving one regex default', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	applyExtensionEnvVars({
+		extensionName: 'billing',
+		extensionEnvVars: [
+			{
+				entryName: 'invoices',
+				prefix: 'BILLING_',
+				vars: { BILLING_HOST_MATCH: { type: 'regex', default: /^db-/ } },
+			},
+			{
+				entryName: 'audit',
+				prefix: 'BILLING_',
+				vars: { BILLING_HOST_MATCH: { type: 'regex', default: /^db-/ } },
+			},
+		],
+		envVarDeclarers: new Map(),
+		rawEnvVarValues: {},
+		liveEnv,
+	});
+
+	expect(liveEnv).toEqual({ BILLING_HOST_MATCH: /^db-/ });
 });
 
 test('refuses a variable without a default left unset', () => {
