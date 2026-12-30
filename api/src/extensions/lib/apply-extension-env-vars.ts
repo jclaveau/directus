@@ -21,12 +21,12 @@ export type ExtensionEnvVarDeclarers = Map<
  * naming the variable and the extension, on a value that does not fit, on a
  * name core declares, on a name under a core prefix its own prefix is not
  * under, on a name without a default left unset, and on a name another
- * extension declares as another type, with another default, or with a default
- * only one of the two gives, or another entry of this one with a default only
- * one of the two gives; nothing is written then. A `default: undefined` is no
- * default. Left unset, a name only one of two extensions defaults also gets an
- * "is not set" line when the one without the default loads last, so the lines
- * then depend on the load order.
+ * extension, or another entry of this one, declares as another type, with
+ * another default, or with a default only one of the two gives; nothing is
+ * written then. A `default: undefined` is no default. Left unset, a name only
+ * one of two entries defaults also gets an "is not set" line, and a name only
+ * one of two extensions defaults gets one when the one without the default
+ * loads last, so the lines then depend on the load order.
  */
 export function applyExtensionEnvVars({
 	extensionName,
@@ -137,6 +137,35 @@ export function applyExtensionEnvVars({
 			const otherEntryDeclarer = entryDeclarers.get(envVarName);
 
 			if (
+				otherEntryDeclarer !== undefined
+				&& otherEntryDeclarer.envVarDeclaration.type !== envVarDeclaration.type
+			) {
+				declarationRefusals.push(
+					`Extension ${quotedExtension} declares ${quotedName}`
+						+ ` ${JSON.stringify(envVarDeclaration.type)}`
+						+ ` in entry ${JSON.stringify(entryName)},`
+						+ ' which its entry'
+						+ ` ${JSON.stringify(otherEntryDeclarer.entryName)} declares`
+						+ ` ${JSON.stringify(otherEntryDeclarer.envVarDeclaration.type)}.`,
+				);
+			}
+			else if (
+				otherEntryDeclarer !== undefined
+				&& envVarDeclaration.default !== undefined
+				&& otherEntryDeclarer.envVarDeclaration.default !== undefined
+				&& JSON.stringify(envVarDeclaration.default)
+				!== JSON.stringify(otherEntryDeclarer.envVarDeclaration.default)
+			) {
+				declarationRefusals.push(
+					`Extension ${quotedExtension} declares ${quotedName}`
+						+ ` default ${JSON.stringify(envVarDeclaration.default)}`
+						+ ` in entry ${JSON.stringify(entryName)},`
+						+ ' which its entry'
+						+ ` ${JSON.stringify(otherEntryDeclarer.entryName)} declares`
+						+ ` ${JSON.stringify(otherEntryDeclarer.envVarDeclaration.default)}.`,
+				);
+			}
+			else if (
 				otherEntryDeclarer !== undefined
 				&& (envVarDeclaration.default === undefined)
 				!== (otherEntryDeclarer.envVarDeclaration.default === undefined)

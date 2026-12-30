@@ -350,6 +350,97 @@ test('refuses no default one entry gives a name its other entry defaults', () =>
 	expect(liveEnv).toEqual({});
 });
 
+test('accepts a name two entries of one extension declare alike', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	applyExtensionEnvVars({
+		extensionName: 'billing',
+		extensionEnvVars: [
+			{
+				entryName: 'invoices',
+				prefix: 'BILLING_',
+				vars: {
+					BILLING_PORT: { type: 'number', default: 5 },
+					BILLING_HOST: { type: 'string' },
+				},
+			},
+			{
+				entryName: 'audit',
+				prefix: 'BILLING_',
+				vars: {
+					BILLING_PORT: { type: 'number', default: 5 },
+					BILLING_HOST: { type: 'string' },
+				},
+			},
+		],
+		envVarDeclarers: new Map(),
+		rawEnvVarValues: { BILLING_HOST: 'billing.local' },
+		liveEnv,
+	});
+
+	expect(liveEnv).toEqual({ BILLING_PORT: 5, BILLING_HOST: 'billing.local' });
+});
+
+test('refuses a name two entries of one extension declare as two types', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	expect(() => {
+		applyExtensionEnvVars({
+			extensionName: 'billing',
+			extensionEnvVars: [
+				{
+					entryName: 'invoices',
+					prefix: 'BILLING_',
+					vars: { BILLING_PORT: { type: 'number' } },
+				},
+				{
+					entryName: 'audit',
+					prefix: 'BILLING_',
+					vars: { BILLING_PORT: { type: 'string' } },
+				},
+			],
+			envVarDeclarers: new Map(),
+			rawEnvVarValues: { BILLING_PORT: '7' },
+			liveEnv,
+		});
+	}).toThrow(new Error(
+		'Extension "billing" declares "BILLING_PORT" "string" in entry "audit",'
+		+ ' which its entry "invoices" declares "number".',
+	));
+
+	expect(liveEnv).toEqual({});
+});
+
+test('refuses a name two entries of one extension give two defaults', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	expect(() => {
+		applyExtensionEnvVars({
+			extensionName: 'billing',
+			extensionEnvVars: [
+				{
+					entryName: 'invoices',
+					prefix: 'BILLING_',
+					vars: { BILLING_PORT: { type: 'number', default: 5 } },
+				},
+				{
+					entryName: 'audit',
+					prefix: 'BILLING_',
+					vars: { BILLING_PORT: { type: 'number', default: 6 } },
+				},
+			],
+			envVarDeclarers: new Map(),
+			rawEnvVarValues: {},
+			liveEnv,
+		});
+	}).toThrow(new Error(
+		'Extension "billing" declares "BILLING_PORT" default 6 in entry "audit",'
+		+ ' which its entry "invoices" declares 5.',
+	));
+
+	expect(liveEnv).toEqual({});
+});
+
 test('refuses a variable without a default left unset', () => {
 	const liveEnv: Record<string, unknown> = {};
 
