@@ -84,15 +84,20 @@ export interface ExtensionEnvVarsHelpers<
  * For bundles only: a standalone extension casts what it reads off `env` itself.
  * The prefix may hold several words, so sit under a core one (`DB_VACUUM_`),
  * but never be one of core's (`DB_`).
+ * A `required` variable takes no default: left unset, it fails the boot.
  *
  * ```ts
  * const subscriptionsEnv = defineEnv({
  * 	prefix: 'SUBSCRIPTIONS_',
- * 	vars: { SUBSCRIPTIONS_TRIAL_DAYS: { type: 'number', default: 14 } },
+ * 	vars: {
+ * 		SUBSCRIPTIONS_TRIAL_DAYS: { type: 'number', default: 14 },
+ * 		SUBSCRIPTIONS_PLAN_ID: { type: 'number', required: true },
+ * 	},
  * });
  *
  * subscriptionsEnv.defineHook('trials', (register, { env }) => {
  * 	env.SUBSCRIPTIONS_TRIAL_DAYS; // number
+ * 	env.SUBSCRIPTIONS_PLAN_ID; // number
  * });
  * ```
  */

@@ -579,6 +579,84 @@ test('fails the boot on a variable a code bundle misdeclares', async () => {
 	expect(hookConfig).not.toHaveBeenCalled();
 });
 
+test('fails the boot on a required variable left unset', async () => {
+	const exitSpy = vi.spyOn(process, 'exit')
+		// process.exit returns never: the stub returns so the test goes on.
+		.mockImplementation(() => undefined as never);
+
+	const hookConfig = vi.fn();
+
+	mocks.extensions = {
+		module: new Map([
+			[
+				'billing',
+				{
+					type: 'bundle',
+					name: 'billing',
+					path: '/extensions/billing',
+					entrypoint: { app: 'app.js', api: 'api.js' },
+					entriesFrom: 'code',
+					entries: [],
+				},
+			],
+		]),
+		registry: new Map(),
+	};
+
+	mocks.settings = [
+		{
+			id: 'billing-id',
+			source: 'module',
+			folder: 'billing',
+			bundle: null,
+			enabled: true,
+		},
+		{
+			id: 'invoices-id',
+			source: 'module',
+			folder: 'invoices',
+			bundle: 'billing-id',
+			enabled: true,
+		},
+	];
+
+	mocks.rawEnvVarValues = {};
+
+	mocks.importCodeBundles.mockResolvedValue({
+		codeBundles: [
+			{
+				source: 'module',
+				folder: 'billing',
+				name: 'billing',
+				apiPath: '/extensions/billing/api.js',
+				entries: [
+					{
+						type: 'hook',
+						name: 'invoices',
+						config: hookConfig,
+						env: {
+							prefix: 'BILLING_',
+							vars: { BILLING_PORT: { type: 'number', required: true } },
+						},
+					},
+				],
+			},
+		],
+		failures: [],
+	});
+
+	mocks.pathExists.mockResolvedValue(false);
+
+	await new ExtensionManager().initialize({ schedule: false, watch: false });
+
+	expect(mocks.logger.error).toHaveBeenCalledWith(new Error(
+		'Extension "billing": "BILLING_PORT" is not set.',
+	));
+
+	expect(exitSpy).toHaveBeenCalledWith(1);
+	expect(hookConfig).not.toHaveBeenCalled();
+});
+
 test('lets a code bundle declare a name under a core prefix', async () => {
 	const exitSpy = vi.spyOn(process, 'exit')
 		// process.exit returns never: the stub returns so the test goes on.

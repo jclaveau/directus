@@ -156,6 +156,59 @@ test('refuses a name another extension declares with another default', () => {
 	expect(liveEnv).toEqual({});
 });
 
+test('refuses a required variable left unset', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	expect(() => {
+		applyExtensionEnvVars({
+			extensionName: 'subscriptions',
+			extensionEnvVars: [{
+				prefix: 'SUBSCRIPTIONS_',
+				vars: {
+					SUBSCRIPTIONS_TRIAL_DAYS: { type: 'number', required: true },
+					SUBSCRIPTIONS_NOTE: { type: 'string' },
+				},
+			}],
+			envVarDeclarers: new Map(),
+			rawEnvVarValues: {},
+			liveEnv,
+		});
+	}).toThrow(new Error(
+		'Extension "subscriptions": "SUBSCRIPTIONS_TRIAL_DAYS" is not set.',
+	));
+
+	expect(liveEnv).toEqual({});
+});
+
+test('casts a required variable set directly or through its _FILE', () => {
+	const secretDir = mkdtempSync(join(tmpdir(), 'extension-env-file-'));
+	onTestFinished(() => rmSync(secretDir, { recursive: true }));
+	writeFileSync(join(secretDir, 'key'), 'sk_live_abc\n');
+	const liveEnv: Record<string, unknown> = {};
+
+	applyExtensionEnvVars({
+		extensionName: 'subscriptions',
+		extensionEnvVars: [{
+			prefix: 'SUBSCRIPTIONS_',
+			vars: {
+				SUBSCRIPTIONS_TRIAL_DAYS: { type: 'number', required: true },
+				SUBSCRIPTIONS_KEY: { type: 'string', required: true },
+			},
+		}],
+		envVarDeclarers: new Map(),
+		rawEnvVarValues: {
+			SUBSCRIPTIONS_TRIAL_DAYS: '30',
+			SUBSCRIPTIONS_KEY_FILE: join(secretDir, 'key'),
+		},
+		liveEnv,
+	});
+
+	expect(liveEnv).toEqual({
+		SUBSCRIPTIONS_TRIAL_DAYS: 30,
+		SUBSCRIPTIONS_KEY: 'sk_live_abc',
+	});
+});
+
 test('reads a declared variable from the file its _FILE variable names', () => {
 	const secretDir = mkdtempSync(join(tmpdir(), 'extension-env-file-'));
 	onTestFinished(() => rmSync(secretDir, { recursive: true }));

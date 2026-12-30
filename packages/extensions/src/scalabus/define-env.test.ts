@@ -76,6 +76,35 @@ describe('defineEnv', () => {
 		});
 	});
 
+	test('types a required variable as always set', () => {
+		const subscriptionsEnv = defineEnv({
+			prefix: 'SUBSCRIPTIONS_',
+			vars: { SUBSCRIPTIONS_PLAN_ID: { type: 'number', required: true } },
+		});
+
+		subscriptionsEnv.defineHook('plans', (_register, { env }) => {
+			expectTypeOf(env.SUBSCRIPTIONS_PLAN_ID).toEqualTypeOf<number>();
+		});
+	});
+
+	test('refuses a required variable with a default', () => {
+		expect(() => {
+			return defineEnv({
+				prefix: 'SUBSCRIPTIONS_',
+				vars: {
+					SUBSCRIPTIONS_TRIAL_DAYS: {
+						type: 'number',
+						required: true,
+						default: 14,
+					},
+				},
+			});
+		}).toThrow(new Error(
+			'Env variable "SUBSCRIPTIONS_TRIAL_DAYS" is required, so it must not'
+				+ ' have a default',
+		));
+	});
+
 	test.each(['DB_VACUUM_', 'SUBSCRIPTIONS_STRIPE_'])(
 		'accepts the prefix %j, of several words',
 		(envVarPrefix) => {

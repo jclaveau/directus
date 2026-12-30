@@ -5,7 +5,7 @@ const ENV_VAR_PREFIX_REGEX = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_$/;
 
 /**
  * Throws when `prefix` is malformed or is one of core's, or a variable ends
- * in "_" or is not named under it.
+ * in "_", is not named under it, or is required with a default.
  */
 export function refuseInvalidExtensionEnvVars(
 	{ prefix, vars }: ExtensionEnvVars,
@@ -22,7 +22,7 @@ export function refuseInvalidExtensionEnvVars(
 		throw new Error(`Env prefix ${JSON.stringify(prefix)} is core's.`);
 	}
 
-	for (const envVarName of Object.keys(vars)) {
+	for (const [envVarName, envVarDeclaration] of Object.entries(vars)) {
 		if (envVarName.endsWith('_')) {
 			throw new Error(
 				`Env variable ${JSON.stringify(envVarName)} must not end with "_"`,
@@ -33,6 +33,13 @@ export function refuseInvalidExtensionEnvVars(
 			throw new Error(
 				`Env variable ${JSON.stringify(envVarName)} is not named under its`
 					+ ` prefix ${JSON.stringify(prefix)}`,
+			);
+		}
+
+		if (envVarDeclaration.required === true && 'default' in envVarDeclaration) {
+			throw new Error(
+				`Env variable ${JSON.stringify(envVarName)} is required, so it must`
+					+ ' not have a default',
 			);
 		}
 	}

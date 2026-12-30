@@ -8,13 +8,15 @@ type ReadonlyListOf<CastValue> = CastValue extends (infer Item)[]
 /**
  * What a variable is declared as: the type its value is cast to, the default it
  * takes when unset, already of that type, and the only values it may take when
- * `values` lists them.
+ * `values` lists them. An extension's `required` one takes no default and fails
+ * the boot when unset.
  */
 export type EnvVarDeclaration = {
 	[DeclaredType in EnvVarDeclaredType]: {
 		type: DeclaredType;
 		default?: ReadonlyListOf<EnvVarValueByType[DeclaredType]>;
 		values?: readonly string[];
+		required?: boolean;
 	};
 }[EnvVarDeclaredType];
 
@@ -57,14 +59,14 @@ export type DeclaredEnvVarValue<Declaration extends CoreEnvVarDeclaration> =
 			: unknown;
 
 /**
- * The variables `ExactDeclarations` declares, typed: a variable with a default
- * is always set, one without may be `undefined`.
+ * The variables `ExactDeclarations` declares, typed: a variable required or with
+ * a default is always set, any other may be `undefined`.
  */
 export type DeclaredEnvVars<
 	ExactDeclarations extends CoreEnvVarDeclarations,
 > = {
 	-readonly [VarName in keyof ExactDeclarations]:
-		ExactDeclarations[VarName] extends { default: unknown }
+		ExactDeclarations[VarName] extends { required: true } | { default: unknown }
 			? DeclaredEnvVarValue<ExactDeclarations[VarName]>
 			: DeclaredEnvVarValue<ExactDeclarations[VarName]> | undefined;
 };
