@@ -101,6 +101,8 @@ export interface ExtensionEnvVarsHelpers<
  * but never be one of core's (`DB_`).
  * A variable without a default is required: left unset, it fails the boot.
  * An optional one takes a `false` default, as core's do.
+ * One with `values` has no `false` form: it is required or defaults to one of
+ * its values.
  *
  * ```ts
  * const subscriptionsEnv = defineEnv({

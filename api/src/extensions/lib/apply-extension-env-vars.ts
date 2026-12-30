@@ -22,7 +22,11 @@ export type ExtensionEnvVarDeclarers = Map<
  * name core declares, on a name under a core prefix its own prefix is not
  * under, on a name without a default left unset, and on a name another
  * extension declares as another type, with another default, or with a default
- * only one of the two gives; nothing is written then.
+ * only one of the two gives, or another entry of this one with a default only
+ * one of the two gives; nothing is written then. A `default: undefined` is no
+ * default. Left unset, a name only one of two extensions defaults also gets an
+ * "is not set" line when the one without the default loads last, so the lines
+ * then depend on the load order.
  */
 export function applyExtensionEnvVars({
 	extensionName,
@@ -32,7 +36,7 @@ export function applyExtensionEnvVars({
 	liveEnv,
 }: {
 	extensionName: string;
-	extensionEnvVars: ExtensionEnvVars[];
+	extensionEnvVars: (ExtensionEnvVars & { entryName: string })[];
 	envVarDeclarers: ExtensionEnvVarDeclarers;
 	rawEnvVarValues: Record<string, unknown>;
 	liveEnv: Record<string, unknown>;
@@ -41,7 +45,12 @@ export function applyExtensionEnvVars({
 	const declarationRefusals: string[] = [];
 	const declaredValues: Record<string, unknown> = {};
 
-	for (const { prefix, vars } of extensionEnvVars) {
+	const entryDeclarers = new Map<
+		string,
+		{ entryName: string; envVarDeclaration: EnvVarDeclaration }
+	>();
+
+	for (const { entryName, prefix, vars } of extensionEnvVars) {
 		if (CORE_ENV_VAR_PREFIXES.some((corePrefix) => corePrefix === prefix)) {
 			declarationRefusals.push(
 				`Extension ${quotedExtension} declares the prefix`
@@ -86,8 +95,8 @@ export function applyExtensionEnvVars({
 			else if (
 				otherDeclarer !== undefined
 				&& otherDeclarer.extensionName !== extensionName
-				&& 'default' in envVarDeclaration
-				&& 'default' in otherDeclarer.envVarDeclaration
+				&& envVarDeclaration.default !== undefined
+				&& otherDeclarer.envVarDeclaration.default !== undefined
 				&& JSON.stringify(envVarDeclaration.default)
 				!== JSON.stringify(otherDeclarer.envVarDeclaration.default)
 			) {
@@ -102,14 +111,14 @@ export function applyExtensionEnvVars({
 			else if (
 				otherDeclarer !== undefined
 				&& otherDeclarer.extensionName !== extensionName
-				&& ('default' in envVarDeclaration)
-				!== ('default' in otherDeclarer.envVarDeclaration)
+				&& (envVarDeclaration.default === undefined)
+				!== (otherDeclarer.envVarDeclaration.default === undefined)
 			) {
 				const ownDeclarer = { extensionName, envVarDeclaration };
 
 				// Named in the same order whichever extension loads first
 				const [defaultDeclarer, noDefaultDeclarer]
-					= 'default' in envVarDeclaration
+					= envVarDeclaration.default !== undefined
 						? [ownDeclarer, otherDeclarer]
 						: [otherDeclarer, ownDeclarer];
 
@@ -124,6 +133,35 @@ export function applyExtensionEnvVars({
 						+ ' declares without one.',
 				);
 			}
+
+			const otherEntryDeclarer = entryDeclarers.get(envVarName);
+
+			if (
+				otherEntryDeclarer !== undefined
+				&& (envVarDeclaration.default === undefined)
+				!== (otherEntryDeclarer.envVarDeclaration.default === undefined)
+			) {
+				const ownEntryDeclarer = { entryName, envVarDeclaration };
+
+				// Named in the same order whichever entry comes first
+				const [defaultEntryDeclarer, noDefaultEntryDeclarer]
+					= envVarDeclaration.default !== undefined
+						? [ownEntryDeclarer, otherEntryDeclarer]
+						: [otherEntryDeclarer, ownEntryDeclarer];
+
+				const entryDefault = defaultEntryDeclarer.envVarDeclaration.default;
+
+				declarationRefusals.push(
+					`Extension ${quotedExtension} declares ${quotedName}`
+						+ ` default ${JSON.stringify(entryDefault)}`
+						+ ` in entry ${JSON.stringify(defaultEntryDeclarer.entryName)},`
+						+ ' which its entry'
+						+ ` ${JSON.stringify(noDefaultEntryDeclarer.entryName)}`
+						+ ' declares without one.',
+				);
+			}
+
+			entryDeclarers.set(envVarName, { entryName, envVarDeclaration });
 
 			const fileEnvVarName = `${envVarName}_FILE`;
 			const fileEnvVarValue = rawEnvVarValues[fileEnvVarName];

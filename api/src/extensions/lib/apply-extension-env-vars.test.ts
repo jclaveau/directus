@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { EnvVarDeclaration } from '@directus/env';
 import { expect, onTestFinished, test } from 'vitest';
 import {
 	applyExtensionEnvVars,
@@ -15,6 +16,7 @@ test('casts the declared variables from their raw values or defaults', () => {
 	applyExtensionEnvVars({
 		extensionName: 'subscriptions',
 		extensionEnvVars: [{
+			entryName: 'trials',
 			prefix: 'SUBSCRIPTIONS_',
 			vars: {
 				SUBSCRIPTIONS_TRIAL_DAYS: { type: 'number', default: 14 },
@@ -57,6 +59,7 @@ test('refuses every misfit at once and writes nothing', () => {
 			extensionName: 'subscriptions',
 			extensionEnvVars: [
 				{
+					entryName: 'trials',
 					prefix: 'SUBSCRIPTIONS_',
 					vars: {
 						SUBSCRIPTIONS_PORT: { type: 'number' },
@@ -64,7 +67,11 @@ test('refuses every misfit at once and writes nothing', () => {
 						SUBSCRIPTIONS_DAYS: { type: 'number', default: 3 },
 					},
 				},
-				{ prefix: 'CACHE_', vars: { CACHE_TTL: { type: 'string' } } },
+				{
+					entryName: 'cache',
+					prefix: 'CACHE_',
+					vars: { CACHE_TTL: { type: 'string' } },
+				},
 			],
 			envVarDeclarers,
 			rawEnvVarValues: {
@@ -94,6 +101,7 @@ test('refuses a name under a core prefix its prefix is not under', () => {
 		return applyExtensionEnvVars({
 			extensionName: 'maintenance',
 			extensionEnvVars: [{
+				entryName: 'trials',
 				prefix: 'ASSETS_',
 				vars: { ASSETS_CONTENT_SECURITY_POLICY_FOO: { type: 'string' } },
 			}],
@@ -120,6 +128,7 @@ test('accepts the same name another extension declares as the same type', () => 
 	applyExtensionEnvVars({
 		extensionName: 'subscriptions',
 		extensionEnvVars: [{
+			entryName: 'trials',
 			prefix: 'SUBSCRIPTIONS_',
 			vars: { SUBSCRIPTIONS_SHARED: { type: 'number' } },
 		}],
@@ -146,6 +155,7 @@ test('refuses a name another extension declares with another default', () => {
 		applyExtensionEnvVars({
 			extensionName: 'beta',
 			extensionEnvVars: [{
+				entryName: 'trials',
 				prefix: 'ACME_',
 				vars: { ACME_TTL: { type: 'number', default: 60 } },
 			}],
@@ -173,6 +183,7 @@ test('refuses a default on a name another extension declares without one', () =>
 		applyExtensionEnvVars({
 			extensionName: 'beta',
 			extensionEnvVars: [{
+				entryName: 'trials',
 				prefix: 'DB_REPLICA_',
 				vars: { DB_REPLICA_PORT: { type: 'number', default: 5432 } },
 			}],
@@ -203,6 +214,7 @@ test('refuses no default on a name another extension declares with one', () => {
 		applyExtensionEnvVars({
 			extensionName: 'alpha',
 			extensionEnvVars: [{
+				entryName: 'trials',
 				prefix: 'DB_REPLICA_',
 				vars: { DB_REPLICA_PORT: { type: 'number' } },
 			}],
@@ -218,6 +230,126 @@ test('refuses no default on a name another extension declares with one', () => {
 	expect(liveEnv).toEqual({});
 });
 
+test('refuses a default and no default on one name unset, in two lines', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	const envVarDeclarers: ExtensionEnvVarDeclarers = new Map([[
+		'DB_REPLICA_PORT',
+		{
+			extensionName: 'beta',
+			envVarDeclaration: { type: 'number', default: 5432 },
+		},
+	]]);
+
+	expect(() => {
+		applyExtensionEnvVars({
+			extensionName: 'alpha',
+			extensionEnvVars: [{
+				entryName: 'trials',
+				prefix: 'DB_REPLICA_',
+				vars: { DB_REPLICA_PORT: { type: 'number' } },
+			}],
+			envVarDeclarers,
+			rawEnvVarValues: {},
+			liveEnv,
+		});
+	}).toThrow(new Error(
+		'Extension "beta" declares "DB_REPLICA_PORT" default 5432,'
+		+ ' which extension "alpha" declares without one.\n'
+		+ 'Extension "alpha": "DB_REPLICA_PORT" is not set.',
+	));
+
+	expect(liveEnv).toEqual({});
+});
+
+test('accepts a default: undefined as no default', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	applyExtensionEnvVars({
+		extensionName: 'beta',
+		extensionEnvVars: [{
+			entryName: 'trials',
+			prefix: 'DB_REPLICA_',
+			vars: { DB_REPLICA_PORT: { type: 'number' } },
+		}],
+		envVarDeclarers: new Map([[
+			'DB_REPLICA_PORT',
+			{
+				extensionName: 'alpha',
+				// A JavaScript bundle can write it, which the type refuses
+				envVarDeclaration: {
+					type: 'number',
+					default: undefined,
+				} as unknown as EnvVarDeclaration,
+			},
+		]]),
+		rawEnvVarValues: { DB_REPLICA_PORT: '5433' },
+		liveEnv,
+	});
+
+	expect(liveEnv).toEqual({ DB_REPLICA_PORT: 5433 });
+});
+
+test('refuses a default one entry gives a name its other entry declares', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	expect(() => {
+		applyExtensionEnvVars({
+			extensionName: 'billing',
+			extensionEnvVars: [
+				{
+					entryName: 'invoices',
+					prefix: 'BILLING_',
+					vars: { BILLING_PORT: { type: 'number' } },
+				},
+				{
+					entryName: 'audit',
+					prefix: 'BILLING_',
+					vars: { BILLING_PORT: { type: 'number', default: 5 } },
+				},
+			],
+			envVarDeclarers: new Map(),
+			rawEnvVarValues: { BILLING_PORT: '7' },
+			liveEnv,
+		});
+	}).toThrow(new Error(
+		'Extension "billing" declares "BILLING_PORT" default 5 in entry "audit",'
+		+ ' which its entry "invoices" declares without one.',
+	));
+
+	expect(liveEnv).toEqual({});
+});
+
+test('refuses no default one entry gives a name its other entry defaults', () => {
+	const liveEnv: Record<string, unknown> = {};
+
+	expect(() => {
+		applyExtensionEnvVars({
+			extensionName: 'billing',
+			extensionEnvVars: [
+				{
+					entryName: 'audit',
+					prefix: 'BILLING_',
+					vars: { BILLING_PORT: { type: 'number', default: 5 } },
+				},
+				{
+					entryName: 'invoices',
+					prefix: 'BILLING_',
+					vars: { BILLING_PORT: { type: 'number' } },
+				},
+			],
+			envVarDeclarers: new Map(),
+			rawEnvVarValues: { BILLING_PORT: '7' },
+			liveEnv,
+		});
+	}).toThrow(new Error(
+		'Extension "billing" declares "BILLING_PORT" default 5 in entry "audit",'
+		+ ' which its entry "invoices" declares without one.',
+	));
+
+	expect(liveEnv).toEqual({});
+});
+
 test('refuses a variable without a default left unset', () => {
 	const liveEnv: Record<string, unknown> = {};
 
@@ -225,6 +357,7 @@ test('refuses a variable without a default left unset', () => {
 		applyExtensionEnvVars({
 			extensionName: 'subscriptions',
 			extensionEnvVars: [{
+				entryName: 'trials',
 				prefix: 'SUBSCRIPTIONS_',
 				vars: {
 					SUBSCRIPTIONS_TRIAL_DAYS: { type: 'number' },
@@ -251,6 +384,7 @@ test('casts a variable without a default set directly or from its _FILE', () => 
 	applyExtensionEnvVars({
 		extensionName: 'subscriptions',
 		extensionEnvVars: [{
+			entryName: 'trials',
 			prefix: 'SUBSCRIPTIONS_',
 			vars: {
 				SUBSCRIPTIONS_TRIAL_DAYS: { type: 'number' },
@@ -281,6 +415,7 @@ test('reads a declared variable from the file its _FILE variable names', () => {
 	applyExtensionEnvVars({
 		extensionName: 'subscriptions',
 		extensionEnvVars: [{
+			entryName: 'trials',
 			prefix: 'SUBSCRIPTIONS_',
 			vars: {
 				SUBSCRIPTIONS_KEY: { type: 'string' },
@@ -308,6 +443,7 @@ test('refuses a _FILE variable whose file cannot be read', () => {
 		applyExtensionEnvVars({
 			extensionName: 'subscriptions',
 			extensionEnvVars: [{
+				entryName: 'trials',
 				prefix: 'SUBSCRIPTIONS_',
 				vars: { SUBSCRIPTIONS_KEY: { type: 'string' } },
 			}],
@@ -331,6 +467,7 @@ test('refuses a _FILE variable that is not a path', () => {
 		applyExtensionEnvVars({
 			extensionName: 'subscriptions',
 			extensionEnvVars: [{
+				entryName: 'trials',
 				prefix: 'SUBSCRIPTIONS_',
 				vars: { SUBSCRIPTIONS_KEY: { type: 'string', default: 'sk_test' } },
 			}],
@@ -353,6 +490,7 @@ test('refuses a variable set both directly and through its _FILE variable', () =
 		applyExtensionEnvVars({
 			extensionName: 'subscriptions',
 			extensionEnvVars: [{
+				entryName: 'trials',
 				prefix: 'SUBSCRIPTIONS_',
 				vars: { SUBSCRIPTIONS_KEY: { type: 'string' } },
 			}],
@@ -380,6 +518,7 @@ test('refuses a secret file value without printing it', () => {
 		applyExtensionEnvVars({
 			extensionName: 'subscriptions',
 			extensionEnvVars: [{
+				entryName: 'trials',
 				prefix: 'SUBSCRIPTIONS_',
 				vars: { SUBSCRIPTIONS_KEY: { type: 'number' } },
 			}],

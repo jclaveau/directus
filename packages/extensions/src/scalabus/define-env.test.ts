@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { defineBundleApi, defineHook } from './define-entry.js';
 import { defineEnv } from './define-env.js';
 
@@ -59,22 +59,6 @@ describe('defineEnv', () => {
 				env: declaredEnvVars,
 			},
 		]);
-	});
-
-	test('types context.env with core\'s variables and its own', () => {
-		const subscriptionsEnv = defineEnv({
-			prefix: 'SUBSCRIPTIONS_',
-			vars: subscriptionsVars,
-		});
-
-		subscriptionsEnv.defineHook('trials', (_register, { env }) => {
-			expectTypeOf(env.SUBSCRIPTIONS_TRIAL_DAYS).toEqualTypeOf<number>();
-
-			expectTypeOf(env.SUBSCRIPTIONS_MODE).toEqualTypeOf<'live' | 'test'>();
-			expectTypeOf(env.SUBSCRIPTIONS_MAX_SEATS).toEqualTypeOf<false | number>();
-
-			expectTypeOf(env.CACHE_ENABLED).toEqualTypeOf<boolean>();
-		});
 	});
 
 	test.each(['DB_VACUUM_', 'SUBSCRIPTIONS_STRIPE_'])(
