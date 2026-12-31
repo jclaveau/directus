@@ -1044,11 +1044,16 @@ export class ExtensionManager {
 				),
 			);
 
-			const extensionEnvVars = new Map<unknown, ExtensionEnvVars>();
+			const extensionEnvVars = new Map<
+				unknown,
+				ExtensionEnvVars & { entryName: string }
+			>();
 
-			for (const { env: entryEnv } of bundleEntries) {
-				if (entryEnv) {
-					extensionEnvVars.set(entryEnv.vars, entryEnv);
+			// Entries sharing one defineEnv share its vars: checked once, named
+			// after the first.
+			for (const { name: entryName, env: entryEnv } of bundleEntries) {
+				if (entryEnv && !extensionEnvVars.has(entryEnv.vars)) {
+					extensionEnvVars.set(entryEnv.vars, { entryName, ...entryEnv });
 				}
 			}
 

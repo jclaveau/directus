@@ -1,4 +1,8 @@
-import type { DeclaredEnvVars, Env, EnvVarDeclarations } from '@directus/env';
+import type {
+	DeclaredEnvVarValue,
+	Env,
+	EnvVarDeclarations,
+} from '@directus/env';
 import type {
 	EndpointConfig,
 	EndpointExtensionContext,
@@ -33,12 +37,23 @@ export interface ExtensionEnvVars<
 	vars: ExactDeclarations;
 }
 
+/**
+ * The variables an extension declares, typed: always set, since the boot
+ * refuses one without a default left unset (core's may be `undefined`).
+ */
+export type ExtensionDeclaredEnvVars<
+	ExactDeclarations extends EnvVarDeclarations,
+> = {
+	-readonly [VarName in keyof ExactDeclarations]:
+		DeclaredEnvVarValue<ExactDeclarations[VarName]>;
+};
+
 /** `Context` with `env` typed: core's variables and the extension's. */
 export type WithDeclaredEnvVars<
 	Context,
 	ExactDeclarations extends EnvVarDeclarations,
-> =
-	Omit<Context, 'env'> & { env: Env & DeclaredEnvVars<ExactDeclarations> };
+> = Omit<Context, 'env'>
+	& { env: Env & ExtensionDeclaredEnvVars<ExactDeclarations> };
 
 type EnvEndpointHandler<ExactDeclarations extends EnvVarDeclarations> = (
 	router: Router,
@@ -84,15 +99,25 @@ export interface ExtensionEnvVarsHelpers<
  * For bundles only: a standalone extension casts what it reads off `env` itself.
  * The prefix may hold several words, so sit under a core one (`DB_VACUUM_`),
  * but never be one of core's (`DB_`).
+ * A variable without a default is required: left unset, it fails the boot.
+ * An optional one takes a `false` default, as core's do.
+ * One with `values` has no `false` form: it is required or defaults to one of
+ * its values.
  *
  * ```ts
  * const subscriptionsEnv = defineEnv({
  * 	prefix: 'SUBSCRIPTIONS_',
- * 	vars: { SUBSCRIPTIONS_TRIAL_DAYS: { type: 'number', default: 14 } },
+ * 	vars: {
+ * 		SUBSCRIPTIONS_TRIAL_DAYS: { type: 'number', default: 14 },
+ * 		SUBSCRIPTIONS_PLAN_ID: { type: 'number' },
+ * 		SUBSCRIPTIONS_MAX_SEATS: { type: 'false | number', default: false },
+ * 	},
  * });
  *
  * subscriptionsEnv.defineHook('trials', (register, { env }) => {
  * 	env.SUBSCRIPTIONS_TRIAL_DAYS; // number
+ * 	env.SUBSCRIPTIONS_PLAN_ID; // number
+ * 	env.SUBSCRIPTIONS_MAX_SEATS; // false | number
  * });
  * ```
  */

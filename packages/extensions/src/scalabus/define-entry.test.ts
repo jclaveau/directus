@@ -194,7 +194,7 @@ describe('defineBundleApi / defineBundleApp', () => {
 	test('tags the entries with the scalabus format', () => {
 		const hookConfig = () => {};
 
-		const handler = () => null;
+		const operationOverview = () => [];
 
 		expect(defineBundleApi([defineHook('audit', hookConfig)])).toEqual({
 			format: 'scalabus/1',
@@ -207,7 +207,7 @@ describe('defineBundleApi / defineBundleApp', () => {
 					id: 'notify',
 					name: 'Notify',
 					icon: 'bolt',
-					overview: handler,
+					overview: operationOverview,
 					options: [],
 				}),
 			]),
@@ -221,7 +221,7 @@ describe('defineBundleApi / defineBundleApp', () => {
 						id: 'notify',
 						name: 'Notify',
 						icon: 'bolt',
-						overview: handler,
+						overview: operationOverview,
 						options: [],
 					},
 				},
