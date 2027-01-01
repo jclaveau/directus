@@ -95,6 +95,26 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
       |   filter[batch][_eq]: <run>              |     - label: overdue |
       |   sort: label                            |                      |
 
+  Scenario: a syntax 2 read reads "null" as null
+    Given the rows of query_syntax_version_notes:
+      | id      | label | batch | due                      |
+      | <none>  | null  | <run> | 2000-01-01T00:00:00.000Z |
+      | <later> | later | <run> | 2100-01-01T00:00:00.000Z |
+    Then these requests get these responses:
+      | request                                  | response            |
+      | method: POST                             | code: 200           |+
+      | path: /query-syntax-version-probe/run    | body:               |
+      | payload:                                 |   data:             |
+      |   service: ItemsService                  |     - - label: null |
+      |   collection: query_syntax_version_notes |                     |
+      |   query_syntax_version: 2                |                     |
+      |   calls:                                 |                     |
+      |     - - readByQuery                      |                     |
+      |       - fields: [label]                  |                     |
+      |         filter:                          |                     |
+      |           batch: { _eq: <run> }          |                     |
+      |           label: { _eq: 'null' }         |                     |
+
   Scenario: a syntax 1 read resolves $NOW on a date field
     Given the rows of query_syntax_version_notes:
       | id      | label | batch | due                      |
@@ -115,7 +135,7 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
       |           batch: { _eq: <run> }          |                      |
       |           due: { _gt: $NOW }             |                      |
 
-  Scenario: a syntax 1 read resolves $NOW(-1 day) on a date field, as REST does
+  Scenario: a syntax 1 read resolves $NOW(-100 years) on a date field, as REST does
     Given the rows of query_syntax_version_notes:
       | id      | label | batch | due                      |
       | <old>   | old   | <run> | 2000-01-01T00:00:00.000Z |
@@ -126,14 +146,15 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
       | path: /query-syntax-version-probe/run    | body:                |
       | payload:                                 |   data:              |
       |   service: ItemsService                  |     - - label: later |
-      |   collection: query_syntax_version_notes |                      |
+      |   collection: query_syntax_version_notes |       - label: old   |
       |   query_syntax_version: 1                |                      |
       |   calls:                                 |                      |
       |     - - readByQuery                      |                      |
       |       - fields: [label]                  |                      |
       |         filter:                          |                      |
       |           batch: { _eq: <run> }          |                      |
-      |           due: { _gt: $NOW(-1 day) }     |                      |
+      |           due: { _gt: $NOW(-100 years) } |                      |
+      |         sort: [label]                    |                      |
 
   Scenario: a syntax 1 read compares $NOW on a text field as the text it is
     Given the rows of query_syntax_version_notes:
@@ -231,10 +252,10 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
       |   filter[batch][_eq]: <run>              |     - label: unnamed |
       |   sort: label                            |                      |
 
-  Scenario: a syntax 2 VersionsService finds the version keyed "true"
+  Scenario: a syntax 2 VersionsService finds the version keyed "null"
     Given the rows of directus_versions:
       | id        | key    | collection                 | item   | delta             |
-      | <version> | "true" | query_syntax_version_notes | <note> | {"label":"draft"} |
+      | <version> | "null" | query_syntax_version_notes | <note> | {"label":"draft"} |
     Then these requests get these responses:
       | request                               | response             |
       | method: POST                          | code: 200            |+
@@ -244,7 +265,7 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
       |   query_syntax_version: 2             |                      |
       |   calls:                              |                      |
       |     - - getVersionSaves               |                      |
-      |       - "true"                        |                      |
+      |       - "null"                        |                      |
       |       - query_syntax_version_notes    |                      |
       |       - <note>                        |                      |
 
