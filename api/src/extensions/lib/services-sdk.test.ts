@@ -11,6 +11,7 @@ import {
 	updateItems,
 } from '@directus/sdk';
 import type { Accountability, SchemaOverview } from '@directus/types';
+import { oneLine } from '@directus/utils';
 import type { Knex } from 'knex';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ItemsService } from '../../services/items.js';
@@ -51,7 +52,9 @@ const accountability = { user: 'user-1', role: 'role-1' } as Accountability;
 const knex = { isTransaction: true } as unknown as Knex;
 
 describe('reads', () => {
-	test('a query goes through sanitizeQuery as REST sends it, then readByQuery', async () => {
+	test(oneLine`
+		a query goes through sanitizeQuery as REST sends it, then readByQuery
+	`, async () => {
 		vi.mocked(sanitizeQuery).mockResolvedValueOnce({ fields: ['label'], limit: 2 });
 
 		vi.mocked(ItemsService.prototype.readByQuery)
@@ -164,17 +167,22 @@ describe('writes', () => {
 			},
 		);
 
-		expect(ItemsService.prototype.readOne).toHaveBeenCalledWith(7, { fields: ['id'] });
+		expect(ItemsService.prototype.readOne)
+			.toHaveBeenCalledWith(7, { fields: ['id'] });
 	});
 
 	test('a create of many reads back the items no filter cancelled', async () => {
-		vi.mocked(ItemsService.prototype.createMany).mockResolvedValueOnce([1, null, 3]);
+		vi.mocked(ItemsService.prototype.createMany)
+			.mockResolvedValueOnce([1, null, 3]);
 
 		vi.mocked(ItemsService.prototype.readMany)
 			.mockResolvedValueOnce([{ id: 1 }, { id: 3 }]);
 
 		const output = await createServicesSdk({ schema, accountability })
-			.request(createItems('notes', [{ label: 'a' }, { label: 'b' }, { label: 'c' }]));
+			.request(createItems(
+				'notes',
+				[{ label: 'a' }, { label: 'b' }, { label: 'c' }],
+			));
 
 		expect(output).toEqual([{ id: 1 }, { id: 3 }]);
 		expect(ItemsService.prototype.readMany).toHaveBeenCalledWith([1, 3], {});
@@ -209,9 +217,13 @@ describe('writes', () => {
 		);
 	});
 
-	test('a create the user may not read back answers null, as REST answers 204', async () => {
+	test(oneLine`
+		a create the user may not read back answers null, as REST answers 204
+	`, async () => {
 		vi.mocked(ItemsService.prototype.createOne).mockResolvedValueOnce(7);
-		vi.mocked(ItemsService.prototype.readOne).mockRejectedValueOnce(new ForbiddenError());
+
+		vi.mocked(ItemsService.prototype.readOne)
+			.mockRejectedValueOnce(new ForbiddenError());
 
 		const output = await createServicesSdk({ schema, accountability })
 			.request(createItem('notes', { label: 'a' }));
@@ -289,7 +301,9 @@ describe('refusals', () => {
 			message: 'The services sdk reads no query "version" on "GET" "/items/notes/7"',
 		},
 		{
-			command: () => ({ path: '/items/notes', method: 'POST', body: new FormData() }),
+			command: () => {
+				return { path: '/items/notes', method: 'POST', body: new FormData() };
+			},
 			message: 'The services sdk reads no non-JSON body on "POST" "/items/notes"',
 		},
 		{
@@ -305,7 +319,11 @@ describe('refusals', () => {
 			message: 'Route /items/home_page doesn\'t exist.',
 		},
 		{
-			command: createItem('notes', { label: 'a' }, { mutationBatching: 'all' } as object),
+			command: createItem(
+				'notes',
+				{ label: 'a' },
+				{ mutationBatching: 'all' } as object,
+			),
 			message: 'Invalid query. "mutationBatching" must be one of'
 				+ ' minimizeMutations, preserveMutationOrder, disableBatching.',
 		},

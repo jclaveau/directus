@@ -1,4 +1,9 @@
-import { ErrorCode, ForbiddenError, isDirectusError, RouteNotFoundError } from '@directus/errors';
+import {
+	ErrorCode,
+	ForbiddenError,
+	isDirectusError,
+	RouteNotFoundError,
+} from '@directus/errors';
 import { queryToParams } from '@directus/sdk';
 import { isSystemCollection } from '@directus/system-data';
 import type {
@@ -10,7 +15,9 @@ import type {
 } from '@directus/types';
 import { oneLine } from '@directus/utils';
 import { ItemsService } from '../../services/items.js';
-import { mutationBatchingFromQuery } from '../../utils/mutation-batching-from-query.js';
+import {
+	mutationBatchingFromQuery,
+} from '../../utils/mutation-batching-from-query.js';
 import { nestedUpdatesFromQuery } from '../../utils/nested-updates-from-query.js';
 import { sanitizeQuery } from '../../utils/sanitize-query.js';
 import { validateQuery } from '../../utils/validate-query.js';
@@ -56,6 +63,7 @@ export function createServicesSdk(
 
 			const collection = decodeURIComponent(itemsPathMatch[1]!);
 			const encodedKey = itemsPathMatch[2];
+
 			const primaryKey = encodedKey === undefined
 				? undefined
 				: decodeURIComponent(encodedKey);
@@ -72,7 +80,10 @@ export function createServicesSdk(
 			}
 
 			// REST sanitizes the query in a middleware, before the route checks.
-			const sanitizedQuery = await sanitizedQueryOf(rawQuery, { schema, accountability });
+			const sanitizedQuery = await sanitizedQueryOf(
+				rawQuery,
+				{ schema, accountability },
+			);
 
 			if (!(collection in schema.collections)) {
 				throw new ForbiddenError();
@@ -85,7 +96,11 @@ export function createServicesSdk(
 			}
 
 			const isSingleton = schema.collections[collection]!.singleton;
-			const itemsService = new ItemsService(collection, { schema, accountability, knex });
+
+			const itemsService = new ItemsService(
+				collection,
+				{ schema, accountability, knex },
+			);
 
 			const writeOptions = {
 				allowFilterCancel: true,
@@ -114,10 +129,13 @@ export function createServicesSdk(
 					const createdKeys = await itemsService.createMany(payload, writeOptions);
 
 					// Cancelled creates come back as null, as REST drops them.
-					return readBackOrNull(() => itemsService.readMany(
-						createdKeys.filter((key): key is PrimaryKey => key !== null),
-						sanitizedQuery,
-					));
+					const keptKeys = createdKeys.filter((key): key is PrimaryKey => {
+						return key !== null;
+					});
+
+					return readBackOrNull(() => {
+						return itemsService.readMany(keptKeys, sanitizedQuery);
+					});
 				}
 
 				const createdKey = await itemsService.createOne(payload, writeOptions);
@@ -126,7 +144,9 @@ export function createServicesSdk(
 					return null;
 				}
 
-				return readBackOrNull(() => itemsService.readOne(createdKey, sanitizedQuery));
+				return readBackOrNull(() => {
+					return itemsService.readOne(createdKey, sanitizedQuery);
+				});
 			}
 
 			if (method === 'PATCH' && primaryKey !== undefined) {
@@ -136,7 +156,9 @@ export function createServicesSdk(
 					writeOptions,
 				);
 
-				return readBackOrNull(() => itemsService.readOne(updatedKey, sanitizedQuery));
+				return readBackOrNull(() => {
+					return itemsService.readOne(updatedKey, sanitizedQuery);
+				});
 			}
 
 			if (method === 'DELETE' && primaryKey !== undefined) {
