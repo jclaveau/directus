@@ -56,6 +56,7 @@ import { readMeta, withMeta } from '../utils/read-meta.js';
 import { sanitizeQuery } from '../utils/sanitize-query.js';
 import { transaction } from '../utils/transaction.js';
 import { validateUserCountIntegrity } from '../utils/validate-user-count-integrity.js';
+import { FilesService } from './files.js';
 import { ItemsService } from './items.js';
 import { TFAService } from './tfa.js';
 import { UsersService } from './users.js';
@@ -12057,6 +12058,12 @@ describe('Services / Items / querySyntaxVersion', () => {
 			c.field('id').id();
 			c.field('caption').string();
 		})
+		.collection('directus_files', (c) => {
+			c.field('id').uuid()
+				.primary();
+
+			c.field('title').string();
+		})
 		.build();
 
 	schema.collections['banner']!.singleton = true;
@@ -12258,6 +12265,16 @@ describe('Services / Items / querySyntaxVersion', () => {
 			}).toThrow(new Error('No query syntax version 3: a service reads 1 or 2'));
 		});
 
+		it('null from the constructor option, as from the call\'s option', () => {
+			expect(() => {
+				return new ItemsService('articles', {
+					knex: db,
+					schema,
+					querySyntaxVersion: null as never,
+				});
+			}).toThrow(new Error('No query syntax version null: a service reads 1 or 2'));
+		});
+
 		it('from the setter', () => {
 			const service = new ItemsService('articles', { knex: db, schema });
 
@@ -12406,6 +12423,16 @@ describe('Services / Items / querySyntaxVersion', () => {
 				(service: ItemsService) => {
 					return service.deleteMany(
 						[1],
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'updateGroups',
+				(service: ItemsService) => {
+					return service.updateGroups(
+						[{ keys: [1], data: { title: 'Renamed' } }],
 						// @ts-expect-error MutationOptions holds no querySyntaxVersion
 						{ querySyntaxVersion: 2 },
 					);
@@ -12671,6 +12698,28 @@ describe('Services / Items / querySyntaxVersion', () => {
 			}).deleteByQuery({ filter: { publish_at: { _eq: '$CURRENT_USER' } } });
 
 			expect(tracker.history.select[0]!.bindings).toStrictEqual(['$NOW']);
+		});
+
+		it.each([1, 2] as const)('by FilesService.readOne, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			tracker.on.select('directus_files')
+				.response([{ id: '7d1f4b2e-9c3a-4e5f-8a6b-1c2d3e4f5a6b' }]);
+
+			await new FilesService({
+				knex: db,
+				schema,
+				querySyntaxVersion,
+				accountability,
+			}).readOne(
+				'7d1f4b2e-9c3a-4e5f-8a6b-1c2d3e4f5a6b',
+				{ filter: { title: { _eq: '$CURRENT_USER' } } },
+			);
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				'$NOW',
+				'7d1f4b2e-9c3a-4e5f-8a6b-1c2d3e4f5a6b',
+			]);
 		});
 
 		it('by a syntax 1 read of a REST query', async () => {

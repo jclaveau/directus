@@ -114,7 +114,7 @@ export async function syntax1QueryOf(
 	// getDatabase(), not the caller's knex: on a pool of 1 (SQLite), a read
 	// inside the caller's transaction would wait on it.
 	const sanitizedQuery = await sanitizeQuery(
-		{ fields: rawQuery['fields'] || '*', ...rawQuery },
+		{ ...rawQuery, fields: rawQuery['fields'] || '*' },
 		schema,
 		accountability,
 	);

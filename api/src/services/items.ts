@@ -401,7 +401,11 @@ implements AbstractService<Item> {
 		this.schema = options.schema;
 		this.cache = getCache().cache;
 		this.nested = options.nested ?? [];
-		this.querySyntaxVersion = options.querySyntaxVersion ?? 1;
+
+		// undefined only: a null is refused, named, as on a call's option
+		this.querySyntaxVersion = options.querySyntaxVersion === undefined
+			? 1
+			: options.querySyntaxVersion;
 
 		this.scopedCache = new ItemScopedCacheService(
 			this.collection,
@@ -2409,6 +2413,8 @@ implements AbstractService<Item> {
 		groups: UpdateGroup<Item>[],
 		opts: DeferredPurgeOptions = {},
 	): Promise<(PrimaryKey | null)[]> {
+		refuseQuerySyntaxVersion('updateGroups', opts);
+
 		// Captured, so the transaction callback below still sees it set.
 		const mutationTracker = opts.mutationTracker ?? this.createMutationTracker();
 

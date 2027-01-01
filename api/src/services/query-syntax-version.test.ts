@@ -1,3 +1,4 @@
+import { oneLine } from '@directus/utils';
 import { InvalidQueryError } from '@directus/errors';
 import type { Query, SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
@@ -6,6 +7,8 @@ import { fetchPolicies } from '../permissions/lib/fetch-policies.js';
 import {
 	fetchDynamicVariableData,
 } from '../permissions/utils/fetch-dynamic-variable-data.js';
+import { sanitizeQuery } from '../utils/sanitize-query.js';
+import { getQuery } from './graphql/schema/parse-query.js';
 import {
 	knownQuerySyntaxVersion,
 	parseQueryDynamicVariables,
@@ -44,14 +47,17 @@ describe('a syntax 1 query read under syntax 2 is left unchanged', () => {
 		{ fields: ['id'], search: 'Law' },
 		{ fields: ['id'], backlink: false },
 	])('%j', async (syntax1Query) => {
-		const schema = { collections: {}, relations: [] } as unknown as SchemaOverview;
+		const emptySchema = {
+			collections: {},
+			relations: [],
+		} as unknown as SchemaOverview;
 
 		await expect(syntax1QueryOf(
 			syntax1Query,
-			{ schema, accountability: null },
+			{ schema: emptySchema, accountability: null },
 		))
 			.resolves
-			.toEqual(syntax1Query);
+			.toStrictEqual(syntax1Query);
 	});
 });
 
@@ -97,15 +103,34 @@ describe('a query read under syntax 2 is read as REST reads it', () => {
 			{},
 		],
 	])('%j', async (syntax2Query, syntax1Query) => {
-		const schema = { collections: {}, relations: [] } as unknown as SchemaOverview;
+		const emptySchema = {
+			collections: {},
+			relations: [],
+		} as unknown as SchemaOverview;
 
 		await expect(syntax1QueryOf(
 			syntax2Query,
-			{ schema, accountability: null },
+			{ schema: emptySchema, accountability: null },
 		))
 			.resolves
-			.toEqual(syntax1Query);
+			.toStrictEqual(syntax1Query);
 	});
+});
+
+test(oneLine`
+	a syntax 2 query with an undefined fields reads every field, as REST
+`, async () => {
+	const emptySchema = {
+		collections: {},
+		relations: [],
+	} as unknown as SchemaOverview;
+
+	await expect(syntax1QueryOf(
+		{ fields: undefined, limit: 2 },
+		{ schema: emptySchema, accountability: null },
+	))
+		.resolves
+		.toStrictEqual({ fields: ['*'], limit: 2 });
 });
 
 describe('a query key no items route reads is a 400, named', () => {
@@ -126,15 +151,18 @@ describe('a query key no items route reads is a 400, named', () => {
 			{ fields: ['id'], export: 'csv' },
 			'Query syntax version 2 reads no query key "export"',
 		],
-	])('%j', async (syntax2Query, message) => {
-		const schema = { collections: {}, relations: [] } as unknown as SchemaOverview;
+	])('%j', async (syntax2Query, refusalReason) => {
+		const emptySchema = {
+			collections: {},
+			relations: [],
+		} as unknown as SchemaOverview;
 
 		await expect(syntax1QueryOf(
 			syntax2Query,
-			{ schema, accountability: null },
+			{ schema: emptySchema, accountability: null },
 		))
 			.rejects
-			.toThrow(new InvalidQueryError({ reason: message }));
+			.toThrow(new InvalidQueryError({ reason: refusalReason }));
 	});
 });
 
@@ -147,10 +175,10 @@ describe('knownQuerySyntaxVersion', () => {
 		[3, 'No query syntax version 3: a service reads 1 or 2'],
 		['1', 'No query syntax version "1": a service reads 1 or 2'],
 		[null, 'No query syntax version null: a service reads 1 or 2'],
-	])('refuses %j, named', (querySyntaxVersion, message) => {
+	])('refuses %j, named', (querySyntaxVersion, refusalMessage) => {
 		expect(() => {
 			return knownQuerySyntaxVersion(querySyntaxVersion);
-		}).toThrow(new Error(message));
+		}).toThrow(new Error(refusalMessage));
 	});
 });
 
@@ -160,7 +188,7 @@ describe('parseQueryDynamicVariables', () => {
 		vi.mocked(fetchDynamicVariableData).mockReset();
 	});
 
-	const accountability = {
+	const nonAdminAccountability = {
 		user: 'user-1',
 		role: null,
 		roles: [],
@@ -170,7 +198,11 @@ describe('parseQueryDynamicVariables', () => {
 	};
 
 	test('resolves the filter and the deep filters, nothing else', async () => {
-		const schema = { collections: {}, relations: [] } as unknown as SchemaOverview;
+		const emptySchema = {
+			collections: {},
+			relations: [],
+		} as unknown as SchemaOverview;
+
 		const callerKnex = { caller: true } as unknown as Knex;
 
 		vi.mocked(fetchPolicies).mockResolvedValue(['policy-1']);
@@ -190,7 +222,11 @@ describe('parseQueryDynamicVariables', () => {
 				deep: { faculty: { _filter: { dean: { _eq: '$CURRENT_USER' } } } },
 				search: '$NOW',
 			},
-			{ schema, accountability, knex: callerKnex },
+			{
+				schema: emptySchema,
+				accountability: nonAdminAccountability,
+				knex: callerKnex,
+			},
 		))
 			.resolves
 			.toStrictEqual({
@@ -217,15 +253,22 @@ describe('parseQueryDynamicVariables', () => {
 					$CURRENT_ROLES: new Set(),
 					$CURRENT_POLICIES: new Set(),
 				},
-				accountability,
+				accountability: nonAdminAccountability,
 				policies: ['policy-1'],
 			},
-			{ schema, knex: callerKnex, accountability },
+			{
+				schema: emptySchema,
+				knex: callerKnex,
+				accountability: nonAdminAccountability,
+			},
 		);
 	});
 
 	test('resolves none of a syntax 2 query\'s data a second time', async () => {
-		const schema = { collections: {}, relations: [] } as unknown as SchemaOverview;
+		const emptySchema = {
+			collections: {},
+			relations: [],
+		} as unknown as SchemaOverview;
 
 		vi.mocked(fetchPolicies).mockResolvedValue([]);
 
@@ -235,12 +278,19 @@ describe('parseQueryDynamicVariables', () => {
 
 		const syntax1Query = await syntax1QueryOf(
 			{ fields: ['id'], filter: { label: { _eq: '$CURRENT_USER.first_name' } } },
-			{ schema, accountability },
+			{
+				schema: emptySchema,
+				accountability: nonAdminAccountability,
+			},
 		);
 
 		await expect(parseQueryDynamicVariables(
 			syntax1Query,
-			{ schema, accountability, knex: {} as Knex },
+			{
+				schema: emptySchema,
+				accountability: nonAdminAccountability,
+				knex: {} as Knex,
+			},
 		))
 			.resolves
 			.toStrictEqual({ fields: ['id'], filter: { label: { _eq: '$NOW' } } });
@@ -248,13 +298,86 @@ describe('parseQueryDynamicVariables', () => {
 		expect(fetchDynamicVariableData).toHaveBeenCalledOnce();
 	});
 
+	test('resolves none of a REST deep filter\'s data a second time', async () => {
+		const emptySchema = {
+			collections: {},
+			relations: [],
+		} as unknown as SchemaOverview;
+
+		const userAccountability = { ...nonAdminAccountability, user: '$NOW' };
+
+		const restQuery = await sanitizeQuery(
+			{
+				fields: 'id',
+				deep: { faculty: { _filter: { dean: { _eq: '$CURRENT_USER' } } } },
+			},
+			emptySchema,
+			userAccountability,
+		);
+
+		await expect(parseQueryDynamicVariables(
+			restQuery,
+			{
+				schema: emptySchema,
+				accountability: userAccountability,
+				knex: {} as Knex,
+			},
+		))
+			.resolves
+			.toStrictEqual({
+				fields: ['id'],
+				deep: { faculty: { _filter: { dean: { _eq: '$NOW' } } } },
+			});
+	});
+
+	test('resolves none of a GraphQL filter\'s data a second time', async () => {
+		const emptySchema = {
+			collections: {},
+			relations: [],
+		} as unknown as SchemaOverview;
+
+		vi.mocked(fetchPolicies).mockResolvedValue([]);
+
+		vi.mocked(fetchDynamicVariableData).mockResolvedValue({
+			$CURRENT_USER: { first_name: '$NOW' },
+		});
+
+		const graphqlQuery = await getQuery(
+			{ filter: { dean: { _eq: '$CURRENT_USER.first_name' } } },
+			emptySchema,
+			[],
+			{},
+			nonAdminAccountability,
+		);
+
+		await expect(parseQueryDynamicVariables(
+			graphqlQuery,
+			{
+				schema: emptySchema,
+				accountability: nonAdminAccountability,
+				knex: {} as Knex,
+			},
+		))
+			.resolves
+			.toStrictEqual({
+				fields: [],
+				alias: {},
+				filter: { dean: { _eq: '$NOW' } },
+				deep: {},
+			});
+	});
+
 	test('answers a query with no filter as it is', async () => {
-		const schema = { collections: {}, relations: [] } as unknown as SchemaOverview;
+		const emptySchema = {
+			collections: {},
+			relations: [],
+		} as unknown as SchemaOverview;
+
 		const syntax1Query = { fields: ['id'], search: '$NOW' };
 
 		await expect(parseQueryDynamicVariables(
 			syntax1Query,
-			{ schema, accountability: null, knex: {} as Knex },
+			{ schema: emptySchema, accountability: null, knex: {} as Knex },
 		))
 			.resolves
 			.toBe(syntax1Query);

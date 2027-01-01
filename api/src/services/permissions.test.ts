@@ -343,7 +343,7 @@ describe('PermissionsService reads a syntax 2 query', () => {
 	});
 
 	it('adds the app minimal permissions its converted filter reads', async () => {
-		vi.spyOn(ItemsService.prototype, 'readByQuery')
+		const itemsReadByQuery = vi.spyOn(ItemsService.prototype, 'readByQuery')
 			.mockResolvedValue(withMeta([], { scopedCacheFingerprints: [] }));
 
 		await expect(new PermissionsService({
@@ -387,5 +387,15 @@ describe('PermissionsService reads a syntax 2 query', () => {
 				action: 'read',
 			},
 		]);
+
+		expect(itemsReadByQuery).toHaveBeenCalledExactlyOnceWith(
+			{
+				fields: ['*'],
+				filter: {
+					collection: { _in: ['directus_settings', 'directus_translations'] },
+				},
+			},
+			{ querySyntaxVersion: 1 },
+		);
 	});
 });
