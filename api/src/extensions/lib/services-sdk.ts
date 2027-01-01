@@ -4,13 +4,12 @@ import {
 	isDirectusError,
 	RouteNotFoundError,
 } from '@directus/errors';
-import { queryToParams } from '@directus/sdk';
+import { queryToParams, type RestCommand } from '@directus/sdk';
 import { isSystemCollection } from '@directus/system-data';
 import type {
 	PrimaryKey,
 	Query,
 	ServicesSdk,
-	ServicesSdkCommand,
 	ServicesSdkOptions,
 } from '@directus/types';
 import { oneLine } from '@directus/utils';
@@ -52,124 +51,139 @@ export function createServicesSdk(
 	{ schema, accountability, knex }: ServicesSdkOptions,
 ): ServicesSdk {
 	return {
-		async request(command: ServicesSdkCommand) {
-			const { path, method = 'GET', params = {}, body } = command();
-			const routeName = `${JSON.stringify(method)} ${JSON.stringify(path)}`;
-			const itemsPathMatch = path.match(itemsPathPattern);
+		request: runCommand as ServicesSdk['request'],
+	};
 
-			if (itemsPathMatch === null) {
-				throw new Error(`The services sdk runs no ${routeName}`);
+	async function runCommand(command: RestCommand<unknown, unknown>) {
+		const requestOptions = command();
+		const { path, method = 'GET', params = {}, body } = requestOptions;
+		const routeName = `${JSON.stringify(method)} ${JSON.stringify(path)}`;
+
+		// Only the route, the query and the body reach the services: a header, a
+		// token among them, would be dropped.
+		for (const clientKey of ['headers', 'onRequest', 'onResponse'] as const) {
+			if (requestOptions[clientKey] !== undefined) {
+				throw new Error(oneLine`
+					The services sdk reads no ${JSON.stringify(clientKey)}
+					on ${routeName}
+				`);
 			}
+		}
 
-			const collection = decodeURIComponent(itemsPathMatch[1]!);
-			const encodedKey = itemsPathMatch[2];
+		const itemsPathMatch = path.match(itemsPathPattern);
 
-			const primaryKey = encodedKey === undefined
-				? undefined
-				: decodeURIComponent(encodedKey);
+		if (itemsPathMatch === null) {
+			throw new Error(`The services sdk runs no ${routeName}`);
+		}
 
-			const rawQuery = queryToParams(params);
+		const collection = decodeURIComponent(itemsPathMatch[1]!);
+		const encodedKey = itemsPathMatch[2];
 
-			for (const queryKey of Object.keys(rawQuery)) {
-				if (!routeQueryKeys.includes(queryKey)) {
-					throw new Error(oneLine`
-						The services sdk reads no query ${JSON.stringify(queryKey)}
-						on ${routeName}
-					`);
-				}
+		const primaryKey = encodedKey === undefined
+			? undefined
+			: decodeURIComponent(encodedKey);
+
+		const rawQuery = queryToParams(params);
+
+		for (const queryKey of Object.keys(rawQuery)) {
+			if (!routeQueryKeys.includes(queryKey)) {
+				throw new Error(oneLine`
+					The services sdk reads no query ${JSON.stringify(queryKey)}
+					on ${routeName}
+				`);
 			}
+		}
 
-			// REST sanitizes the query in a middleware, before the route checks.
-			const sanitizedQuery = await sanitizedQueryOf(
-				rawQuery,
-				{ schema, accountability },
-			);
+		// REST sanitizes the query in a middleware, before the route checks.
+		const sanitizedQuery = await sanitizedQueryOf(
+			rawQuery,
+			{ schema, accountability },
+		);
 
-			if (!(collection in schema.collections)) {
-				throw new ForbiddenError();
-			}
+		if (!(collection in schema.collections)) {
+			throw new ForbiddenError();
+		}
 
-			if (isSystemCollection(collection)) {
-				throw new ForbiddenError({
-					reason: 'Forbidden access to directus_* collections',
+		if (isSystemCollection(collection)) {
+			throw new ForbiddenError({
+				reason: 'Forbidden access to directus_* collections',
+			});
+		}
+
+		const isSingleton = schema.collections[collection]!.singleton;
+
+		const itemsService = new ItemsService(
+			collection,
+			{ schema, accountability, knex },
+		);
+
+		const writeOptions = {
+			allowFilterCancel: true,
+			mutationBatching: mutationBatchingFromQuery(rawQuery),
+			nestedUpdates: nestedUpdatesFromQuery(rawQuery),
+		} as const;
+
+		if (method === 'GET' && primaryKey === undefined) {
+			return isSingleton
+				? itemsService.readSingleton(sanitizedQuery)
+				: itemsService.readByQuery(sanitizedQuery);
+		}
+
+		if (method === 'GET') {
+			return await itemsService.readOne(primaryKey!, sanitizedQuery) || null;
+		}
+
+		if ((method === 'POST' || method === 'PATCH') && isSingleton) {
+			throw new RouteNotFoundError({ path });
+		}
+
+		if (method === 'POST' && primaryKey === undefined) {
+			const payload = jsonBodyOf(body, routeName);
+
+			if (Array.isArray(payload)) {
+				const createdKeys = await itemsService.createMany(payload, writeOptions);
+
+				// Cancelled creates come back as null, as REST drops them.
+				const keptKeys = createdKeys.filter((key): key is PrimaryKey => {
+					return key !== null;
 				});
-			}
-
-			const isSingleton = schema.collections[collection]!.singleton;
-
-			const itemsService = new ItemsService(
-				collection,
-				{ schema, accountability, knex },
-			);
-
-			const writeOptions = {
-				allowFilterCancel: true,
-				mutationBatching: mutationBatchingFromQuery(rawQuery),
-				nestedUpdates: nestedUpdatesFromQuery(rawQuery),
-			} as const;
-
-			if (method === 'GET' && primaryKey === undefined) {
-				return isSingleton
-					? itemsService.readSingleton(sanitizedQuery)
-					: itemsService.readByQuery(sanitizedQuery);
-			}
-
-			if (method === 'GET') {
-				return await itemsService.readOne(primaryKey!, sanitizedQuery) || null;
-			}
-
-			if ((method === 'POST' || method === 'PATCH') && isSingleton) {
-				throw new RouteNotFoundError({ path });
-			}
-
-			if (method === 'POST' && primaryKey === undefined) {
-				const payload = jsonBodyOf(body, routeName);
-
-				if (Array.isArray(payload)) {
-					const createdKeys = await itemsService.createMany(payload, writeOptions);
-
-					// Cancelled creates come back as null, as REST drops them.
-					const keptKeys = createdKeys.filter((key): key is PrimaryKey => {
-						return key !== null;
-					});
-
-					return readBackOrNull(() => {
-						return itemsService.readMany(keptKeys, sanitizedQuery);
-					});
-				}
-
-				const createdKey = await itemsService.createOne(payload, writeOptions);
-
-				if (createdKey === null) {
-					return null;
-				}
 
 				return readBackOrNull(() => {
-					return itemsService.readOne(createdKey, sanitizedQuery);
+					return itemsService.readMany(keptKeys, sanitizedQuery);
 				});
 			}
 
-			if (method === 'PATCH' && primaryKey !== undefined) {
-				const updatedKey = await itemsService.updateOne(
-					primaryKey,
-					jsonBodyOf(body, routeName),
-					writeOptions,
-				);
+			const createdKey = await itemsService.createOne(payload, writeOptions);
 
-				return readBackOrNull(() => {
-					return itemsService.readOne(updatedKey, sanitizedQuery);
-				});
-			}
-
-			if (method === 'DELETE' && primaryKey !== undefined) {
-				await itemsService.deleteOne(primaryKey, { allowFilterCancel: true });
-
+			if (createdKey === null) {
 				return null;
 			}
 
-			throw new Error(`The services sdk runs no ${routeName}`);
-		},
-	};
+			return readBackOrNull(() => {
+				return itemsService.readOne(createdKey, sanitizedQuery);
+			});
+		}
+
+		if (method === 'PATCH' && primaryKey !== undefined) {
+			const updatedKey = await itemsService.updateOne(
+				primaryKey,
+				jsonBodyOf(body, routeName),
+				writeOptions,
+			);
+
+			return readBackOrNull(() => {
+				return itemsService.readOne(updatedKey, sanitizedQuery);
+			});
+		}
+
+		if (method === 'DELETE' && primaryKey !== undefined) {
+			await itemsService.deleteOne(primaryKey, { allowFilterCancel: true });
+
+			return null;
+		}
+
+		throw new Error(`The services sdk runs no ${routeName}`);
+	}
 }
 
 // The REST middleware leaves an empty query empty, and defaults `fields` to `*`

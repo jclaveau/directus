@@ -14,6 +14,8 @@ import {
 	readUsers,
 	updateItem,
 	updateItems,
+	withOptions,
+	withToken,
 } from '@directus/sdk';
 import type { Accountability, SchemaOverview } from '@directus/types';
 import { oneLine } from '@directus/utils';
@@ -63,7 +65,7 @@ describe('reads', () => {
 		vi.mocked(sanitizeQuery).mockResolvedValueOnce({ fields: ['label'], limit: 2 });
 
 		vi.mocked(ItemsService.prototype.readByQuery)
-			.mockResolvedValueOnce([{ label: 'later' }]);
+			.mockResolvedValueOnce([{ label: 'later' }] as never);
 
 		const servicesSdk = createServicesSdk({ schema, accountability, knex });
 
@@ -100,7 +102,7 @@ describe('reads', () => {
 
 	test('a query with no fields reads "*", as the REST middleware does', async () => {
 		vi.mocked(sanitizeQuery).mockResolvedValueOnce({ fields: ['*'], limit: 1 });
-		vi.mocked(ItemsService.prototype.readByQuery).mockResolvedValueOnce([]);
+		vi.mocked(ItemsService.prototype.readByQuery).mockResolvedValueOnce([] as never);
 
 		await createServicesSdk({ schema, accountability })
 			.request(readItems('notes', { limit: 1 }));
@@ -118,7 +120,7 @@ describe('reads', () => {
 	});
 
 	test('an empty query is left empty, as the REST middleware does', async () => {
-		vi.mocked(ItemsService.prototype.readByQuery).mockResolvedValueOnce([]);
+		vi.mocked(ItemsService.prototype.readByQuery).mockResolvedValueOnce([] as never);
 
 		await createServicesSdk({ schema, accountability }).request(readItems('notes'));
 
@@ -128,7 +130,8 @@ describe('reads', () => {
 	});
 
 	test('a key reads one item, decoded from the path', async () => {
-		vi.mocked(ItemsService.prototype.readOne).mockResolvedValueOnce({ id: 'a b' });
+		vi.mocked(ItemsService.prototype.readOne)
+			.mockResolvedValueOnce({ id: 'a b' } as never);
 
 		const output = await createServicesSdk({ schema, accountability })
 			.request(readItem('notes', 'a%20b'));
@@ -139,7 +142,7 @@ describe('reads', () => {
 
 	test('a singleton reads through readSingleton', async () => {
 		vi.mocked(ItemsService.prototype.readSingleton)
-			.mockResolvedValueOnce({ title: 'Home' });
+			.mockResolvedValueOnce({ title: 'Home' } as never);
 
 		const output = await createServicesSdk({ schema, accountability })
 			.request(readSingleton('home_page'));
@@ -153,7 +156,8 @@ describe('writes', () => {
 	test('a create reads the created item back with the query', async () => {
 		vi.mocked(sanitizeQuery).mockResolvedValueOnce({ fields: ['id'] });
 		vi.mocked(ItemsService.prototype.createOne).mockResolvedValueOnce(7);
-		vi.mocked(ItemsService.prototype.readOne).mockResolvedValueOnce({ id: 7 });
+		vi.mocked(ItemsService.prototype.readOne)
+			.mockResolvedValueOnce({ id: 7 } as never);
 
 		const output = await createServicesSdk({ schema, accountability, knex })
 			.request(createItem('notes', { label: 'a' }, {
@@ -178,10 +182,10 @@ describe('writes', () => {
 
 	test('a create of many reads back the items no filter cancelled', async () => {
 		vi.mocked(ItemsService.prototype.createMany)
-			.mockResolvedValueOnce([1, null, 3]);
+			.mockResolvedValueOnce([1, null, 3] as never);
 
 		vi.mocked(ItemsService.prototype.readMany)
-			.mockResolvedValueOnce([{ id: 1 }, { id: 3 }]);
+			.mockResolvedValueOnce([{ id: 1 }, { id: 3 }] as never);
 
 		const output = await createServicesSdk({ schema, accountability })
 			.request(createItems(
@@ -194,7 +198,7 @@ describe('writes', () => {
 	});
 
 	test('a create a filter cancelled answers null', async () => {
-		vi.mocked(ItemsService.prototype.createOne).mockResolvedValueOnce(null);
+		vi.mocked(ItemsService.prototype.createOne).mockResolvedValueOnce(null as never);
 
 		const output = await createServicesSdk({ schema, accountability })
 			.request(createItem('notes', { label: 'a' }));
@@ -205,7 +209,8 @@ describe('writes', () => {
 
 	test('a create with no body creates {}, as REST reads it', async () => {
 		vi.mocked(ItemsService.prototype.createOne).mockResolvedValueOnce(8);
-		vi.mocked(ItemsService.prototype.readOne).mockResolvedValueOnce({ id: 8 });
+		vi.mocked(ItemsService.prototype.readOne)
+			.mockResolvedValueOnce({ id: 8 } as never);
 
 		const output = await createServicesSdk({ schema, accountability })
 			.request(() => ({ path: '/items/notes', method: 'POST' }));
@@ -250,7 +255,8 @@ describe('writes', () => {
 
 	test('an update reads the updated item back', async () => {
 		vi.mocked(ItemsService.prototype.updateOne).mockResolvedValueOnce(7);
-		vi.mocked(ItemsService.prototype.readOne).mockResolvedValueOnce({ id: 7 });
+		vi.mocked(ItemsService.prototype.readOne)
+			.mockResolvedValueOnce({ id: 7 } as never);
 
 		const output = await createServicesSdk({ schema, accountability })
 			.request(updateItem('notes', 7, { label: 'b' }));
@@ -296,6 +302,20 @@ describe('refusals', () => {
 		{
 			command: () => ({ path: '/items/notes/7', method: 'POST', body: '{}' }),
 			error: new Error('The services sdk runs no "POST" "/items/notes/7"'),
+		},
+		{
+			command: withToken('token-1', readItems('notes')),
+			error: new Error(oneLine`
+				The services sdk reads no "headers"
+				on "GET" "/items/notes"
+			`),
+		},
+		{
+			command: withOptions(readItems('notes'), { cache: 'no-store' }),
+			error: new Error(oneLine`
+				The services sdk reads no "onRequest"
+				on "GET" "/items/notes"
+			`),
 		},
 		{
 			command: readItems('notes', { meta: 'total_count' } as object),

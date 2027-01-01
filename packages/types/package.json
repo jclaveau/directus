@@ -29,6 +29,7 @@
 	"dependencies": {
 		"@directus/constants": "workspace:*",
 		"@directus/schema": "workspace:*",
+		"@directus/sdk": "workspace:*",
 		"@sinclair/typebox": "catalog:",
 		"@types/express": "catalog:",
 		"@types/geojson": "catalog:",
