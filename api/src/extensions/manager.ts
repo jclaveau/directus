@@ -76,7 +76,6 @@ import type { InstallationManager } from './lib/installation/manager.js';
 import { generateApiExtensionsSandboxEntrypoint } from './lib/sandbox/generate-api-extensions-sandbox-entrypoint.js';
 import { instantiateSandboxSdk } from './lib/sandbox/sdk/instantiate.js';
 import { createScopedCacheExtensionHandle } from './lib/scoped-cache-handle.js';
-import { createServicesSdk } from './lib/services-sdk.js';
 import { syncExtensions } from './lib/sync-extensions.js';
 import { wrapEmbeds } from './lib/wrap-embeds.js';
 import DriverLocal from '@directus/storage-driver-local';
@@ -1219,7 +1218,6 @@ export class ExtensionManager {
 			logger,
 			getSchema,
 			scopedCache: createScopedCacheExtensionHandle(getSchema),
-			createServicesSdk,
 		});
 
 		return unregisterFunctions;
@@ -1247,7 +1245,6 @@ export class ExtensionManager {
 			logger,
 			getSchema,
 			scopedCache: createScopedCacheExtensionHandle(getSchema),
-			createServicesSdk,
 		});
 
 		const unregisterFunction = () => {

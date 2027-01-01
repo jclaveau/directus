@@ -2920,9 +2920,6 @@ importers:
       '@directus/schema':
         specifier: workspace:*
         version: link:../schema
-      '@directus/sdk':
-        specifier: workspace:*
-        version: link:../../sdk
       '@sinclair/typebox':
         specifier: 'catalog:'
         version: 0.34.52
@@ -3186,9 +3183,6 @@ importers:
       '@directus/schema':
         specifier: workspace:*
         version: link:../../packages/schema
-      '@directus/sdk':
-        specifier: workspace:*
-        version: link:../../sdk
       '@directus/tsconfig':
         specifier: 'catalog:'
         version: 4.0.0
