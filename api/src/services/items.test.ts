@@ -12274,6 +12274,122 @@ describe('Services / Items / querySyntaxVersion', () => {
 		});
 	});
 
+	describe('a write reading no query refuses a querySyntaxVersion, named', () => {
+		it.each<[string, (service: ItemsService) => Promise<unknown>]>([
+			[
+				'createOne',
+				(service: ItemsService) => {
+					return service.createOne(
+						{ title: 'New' },
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'createMany',
+				(service: ItemsService) => {
+					return service.createMany(
+						[{ title: 'New' }],
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'updateOne',
+				(service: ItemsService) => {
+					return service.updateOne(
+						1,
+						{ title: 'Renamed' },
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'updateBatch',
+				(service: ItemsService) => {
+					return service.updateBatch(
+						[{ id: 1, title: 'Renamed' }],
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'updateMany',
+				(service: ItemsService) => {
+					return service.updateMany(
+						[1],
+						{ title: 'Renamed' },
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'upsertOne',
+				(service: ItemsService) => {
+					return service.upsertOne(
+						{ id: 1, title: 'Renamed' },
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'upsertMany',
+				(service: ItemsService) => {
+					return service.upsertMany(
+						[{ id: 1, title: 'Renamed' }],
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'upsertSingleton',
+				(service: ItemsService) => {
+					return service.upsertSingleton(
+						{ title: 'Renamed' },
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'deleteOne',
+				(service: ItemsService) => {
+					return service.deleteOne(
+						1,
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'deleteMany',
+				(service: ItemsService) => {
+					return service.deleteMany(
+						[1],
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+		])('%s', async (writeName, callWrite) => {
+			await expect(callWrite(new ItemsService('articles', { knex: db, schema })))
+				.rejects
+				.toThrow(new Error(oneLine`
+					${writeName} reads no query: only updateByQuery and deleteByQuery
+					read a querySyntaxVersion
+				`));
+
+			expect(tracker.history.all).toStrictEqual([]);
+		});
+	});
+
 	describe('a write by query reads its keys in the service\'s version', () => {
 		it('deleteByQuery resolves $NOW under syntax 2', async () => {
 			const deletedKeys = await new ItemsService('articles', {

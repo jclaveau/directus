@@ -20,6 +20,7 @@ import type { ExportFormat } from './import-export.js';
 import type {
 	Item,
 	PrimaryKey,
+	MutationByQueryOptions,
 	MutationOptions,
 	QueryOptions,
 	QuerySyntaxVersion,
@@ -510,7 +511,11 @@ export interface AbstractService<T extends Item = Item> {
 	 *
 	 * Uses `this.updateMany` under the hood.
 	 */
-	updateByQuery(query: Query, data: Partial<T>, opts?: MutationOptions): Promise<PrimaryKey[]>;
+	updateByQuery(
+		query: Query,
+		data: Partial<T>,
+		opts?: MutationByQueryOptions,
+	): Promise<PrimaryKey[]>;
 	/**
 	 * Update a single item by primary key.
 	 *
@@ -544,7 +549,7 @@ export interface AbstractService<T extends Item = Item> {
 	 *
 	 * Uses `this.deleteMany` under the hood.
 	 */
-	deleteByQuery(query: Query, opts?: MutationOptions): Promise<PrimaryKey[]>;
+	deleteByQuery(query: Query, opts?: MutationByQueryOptions): Promise<PrimaryKey[]>;
 	/**
 	 * Delete a single item by primary key.
 	 *

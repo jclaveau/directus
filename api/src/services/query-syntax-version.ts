@@ -29,6 +29,26 @@ export function knownQuerySyntaxVersion(
 	return querySyntaxVersion;
 }
 
+/**
+ * Refuses a `querySyntaxVersion` in the options of a write that reads no query,
+ * naming the write: the option would read as working and change nothing.
+ */
+export function refuseQuerySyntaxVersion(
+	writeName: string,
+	writeOpts: object | undefined,
+): void {
+	if (
+		writeOpts !== undefined
+		&& 'querySyntaxVersion' in writeOpts
+		&& writeOpts.querySyntaxVersion !== undefined
+	) {
+		throw new Error(oneLine`
+			${writeName} reads no query: only updateByQuery and deleteByQuery read
+			a querySyntaxVersion
+		`);
+	}
+}
+
 // The query keys of the items routes a service read answers. Their `meta`,
 // `version` and `export` are refused: no service read answers a meta, merges a
 // version or exports.

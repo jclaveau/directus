@@ -18,6 +18,7 @@ import type {
 	CreateEntry,
 	Item as AnyItem,
 	MutationTracker,
+	MutationByQueryOptions,
 	MutationOptions,
 	PrimaryKey,
 	Query,
@@ -96,6 +97,7 @@ import { PayloadService } from './payload.js';
 import {
 	knownQuerySyntaxVersion,
 	parseQueryDynamicVariables,
+	refuseQuerySyntaxVersion,
 	syntax1QueryOf,
 } from './query-syntax-version.js';
 
@@ -539,6 +541,8 @@ implements AbstractService<Item> {
 	async createOne(data: Partial<Item>, opts: MutationOptions & { allowFilterCancel: true }): Promise<PrimaryKey | null>;
 	async createOne(data: Partial<Item>, opts?: MutationOptions): Promise<PrimaryKey>;
 	async createOne(data: Partial<Item>, opts: MutationOptions = {}): Promise<PrimaryKey | null> {
+		refuseQuerySyntaxVersion('createOne', opts);
+
 		const [primaryKey] = await this.createMany([data], opts);
 		return primaryKey ?? null;
 	}
@@ -555,6 +559,8 @@ implements AbstractService<Item> {
 
 	async createMany(data: Partial<Item>[], opts?: MutationOptions): Promise<PrimaryKey[]>;
 	async createMany(data: Partial<Item>[], opts: MutationOptions = {}): Promise<(PrimaryKey | null)[]> {
+		refuseQuerySyntaxVersion('createMany', opts);
+
 		if (!opts.mutationTracker) {
 			opts.mutationTracker = this.createMutationTracker();
 		}
@@ -1966,7 +1972,11 @@ implements AbstractService<Item> {
 	 *
 	 * Uses `this.updateMany` under the hood.
 	 */
-	async updateByQuery(query: Query, data: Partial<Item>, opts?: MutationOptions): Promise<PrimaryKey[]> {
+	async updateByQuery(
+		query: Query,
+		data: Partial<Item>,
+		opts?: MutationByQueryOptions,
+	): Promise<PrimaryKey[]> {
 		// The option is for this query only: the writes read syntax 1 queries.
 		const { querySyntaxVersion, ...writeOpts } = opts ?? {};
 
@@ -1988,6 +1998,8 @@ implements AbstractService<Item> {
 	 * Uses `this.updateMany` under the hood.
 	 */
 	async updateOne(key: PrimaryKey, data: Partial<Item>, opts?: MutationOptions): Promise<PrimaryKey> {
+		refuseQuerySyntaxVersion('updateOne', opts);
+
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
 		validateKeys(this.schema, this.collection, primaryKeyField, key);
 
@@ -2006,6 +2018,8 @@ implements AbstractService<Item> {
 	 * Update multiple items in a single transaction.
 	 */
 	async updateBatch(data: Partial<Item>[], opts: MutationOptions = {}): Promise<PrimaryKey[]> {
+		refuseQuerySyntaxVersion('updateBatch', opts);
+
 		if (!Array.isArray(data)) {
 			throw new InvalidPayloadError({ reason: 'Input should be an array of items' });
 		}
@@ -2053,6 +2067,8 @@ implements AbstractService<Item> {
 		data: Partial<Item>,
 		opts: MutationOptions = {},
 	): Promise<(PrimaryKey | null)[]> {
+		refuseQuerySyntaxVersion('updateMany', opts);
+
 		return await this.updateGroups(
 			[{ data, keys }],
 			opts as MutationOptions & { allowFilterCancel: true },
@@ -4022,6 +4038,8 @@ implements AbstractService<Item> {
 	 * hook adds, as `updateOne` does.
 	 */
 	async upsertOne(payload: Partial<Item>, opts?: MutationOptions): Promise<PrimaryKey> {
+		refuseQuerySyntaxVersion('upsertOne', opts);
+
 		const [primaryKey] = await this.upsertMany([payload], {
 			...opts,
 			refuseHookAddedRows: opts?.refuseHookAddedRows ?? true,
@@ -4043,6 +4061,8 @@ implements AbstractService<Item> {
 		payloads: Partial<Item>[],
 		opts: MutationOptions & ResponseCacheFlushDeferral = {},
 	): Promise<PrimaryKey[]> {
+		refuseQuerySyntaxVersion('upsertMany', opts);
+
 		if (!opts.mutationTracker) {
 			opts.mutationTracker = this.createMutationTracker();
 		}
@@ -4777,7 +4797,10 @@ implements AbstractService<Item> {
 	 *
 	 * Uses `this.deleteMany` under the hood.
 	 */
-	async deleteByQuery(query: Query, opts?: MutationOptions): Promise<PrimaryKey[]> {
+	async deleteByQuery(
+		query: Query,
+		opts?: MutationByQueryOptions,
+	): Promise<PrimaryKey[]> {
 		// The option is for this query only: the writes read syntax 1 queries.
 		const { querySyntaxVersion, ...writeOpts } = opts ?? {};
 
@@ -4802,6 +4825,8 @@ implements AbstractService<Item> {
 	 * Uses `this.deleteMany` under the hood.
 	 */
 	async deleteOne(key: PrimaryKey, opts?: MutationOptions): Promise<PrimaryKey> {
+		refuseQuerySyntaxVersion('deleteOne', opts);
+
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
 		validateKeys(this.schema, this.collection, primaryKeyField, key);
 
@@ -5011,6 +5036,8 @@ implements AbstractService<Item> {
 
 	async deleteMany(keys: PrimaryKey[], opts?: MutationOptions): Promise<PrimaryKey[]>;
 	async deleteMany(keys: PrimaryKey[], opts: MutationOptions = {}): Promise<(PrimaryKey | null)[]> {
+		refuseQuerySyntaxVersion('deleteMany', opts);
+
 		if (!opts.mutationTracker) {
 			opts.mutationTracker = this.createMutationTracker();
 		}
@@ -5385,6 +5412,8 @@ implements AbstractService<Item> {
 	 * Uses `this.createOne` / `this.updateOne` under the hood.
 	 */
 	async upsertSingleton(data: Partial<Item>, opts?: MutationOptions): Promise<PrimaryKey> {
+		refuseQuerySyntaxVersion('upsertSingleton', opts);
+
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
 
 		const record = await this.knex.select(primaryKeyField).from(this.collection)

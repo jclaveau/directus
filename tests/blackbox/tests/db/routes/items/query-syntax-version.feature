@@ -5,8 +5,9 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
     one (`fields: [label]`, `groupBy`), read as REST reads its query string:
     dynamic variables resolved, "true" read as true, "null" as null. A call's
     own `querySyntaxVersion` option, a read's or a write by query's, wins over
-    the service's. Syntax 1 resolves the dynamic variables as syntax 2 does,
-    on every field, and leaves "true" and "null" the text.
+    the service's; a write reading no query refuses one. Syntax 1 resolves the
+    dynamic variables as syntax 2 does, on every field, and leaves "true" and
+    "null" the text.
   - `POST /query-syntax-version-probe/run` builds the `service` named, on
     `collection`, with `query_syntax_version`, calls each `[name, ...args]` of
     `calls` on it in order and answers their outputs in `data`. A service it
@@ -375,6 +376,29 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
       |   fields: label                          |     - label: later   |
       |   filter[batch][_eq]: <run>              |     - label: unnamed |
       |   sort: label                            |                      |
+
+  Scenario: a write reading no query refuses a querySyntaxVersion, named
+    Given the rows of query_syntax_version_notes:
+      | id    | label | batch | due                      |
+      | <old> | old   | <run> | 2000-01-01T00:00:00.000Z |
+    Then these requests get these responses:
+      | request                                  | response                 |
+      | method: POST                             | code: 500                |+
+      | path: /query-syntax-version-probe/run    | body:                    |
+      | payload:                                 |   message: >-            |
+      |   service: ItemsService                  |     updateMany reads no  |
+      |   collection: query_syntax_version_notes |     query: only          |
+      |   query_syntax_version: 1                |     updateByQuery and    |
+      |   calls:                                 |     deleteByQuery read a |
+      |     - - updateMany                       |     querySyntaxVersion   |
+      |       - [<old>]                          |                          |
+      |       - label: renamed                   |                          |
+      |       - querySyntaxVersion: 3            |                          |
+      | method: GET                              | code: 200                |+
+      | path: /items/query_syntax_version_notes  | body:                    |
+      | query:                                   |   data:                  |
+      |   fields: label                          |     - label: old         |
+      |   filter[batch][_eq]: <run>              |                          |
 
   Scenario: a syntax 2 VersionsService finds the version keyed "null"
     Given the rows of directus_versions:
