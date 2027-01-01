@@ -298,7 +298,8 @@ async function sanitizeDeep(deep: Record<string, any>, schema: SchemaOverview, a
 				// Collect all sub query parameters without the leading underscore
 				subQuery[key.substring(1)] = value;
 			} else if (isPlainObject(value)) {
-				parse(value, [...path, key]);
+				// Awaited: a nested level reading `$CURRENT_USER.x` waits on the DB.
+				await parse(value, [...path, key]);
 			}
 		}
 

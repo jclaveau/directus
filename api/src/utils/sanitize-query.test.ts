@@ -415,6 +415,28 @@ describe('deep', () => {
 
 		expect(sanitizedQuery.deep).toEqual({ deep: { relational_field_a: { _limit: 100, _sort: ['name'] } } });
 	});
+
+	test('applies a nested _filter reading the user data', async () => {
+		vi.mocked(fetchDynamicVariableData)
+			.mockResolvedValue({ $CURRENT_USER: { email: 'ada@example.com' } });
+
+		const sanitizedQuery = await sanitizeQuery(
+			{ deep: { users: { _filter: { email: { _eq: '$CURRENT_USER.email' } } } } },
+			null as any,
+			{} as any,
+		);
+
+		expect(sanitizedQuery.deep).toStrictEqual({
+			users: { _filter: { email: { _eq: 'ada@example.com' } } },
+		});
+	});
+
+	test('refuses a nested _filter it cannot read', async () => {
+		await expect(sanitizeQuery(
+			{ deep: { users: { _filter: { email: null } } } },
+			null as any,
+		)).rejects.toThrowError('Invalid query. Invalid filter object.');
+	});
 });
 
 describe('alias', () => {
