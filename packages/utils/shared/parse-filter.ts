@@ -147,27 +147,36 @@ function parseFilterEntry(
 	}
 }
 
+/** The date a `$NOW` or `$NOW(<adjustment>)` dynamic variable stands for. */
+export function parseNowVariable(value: string): Date {
+	if (value.includes('(') && value.includes(')')) {
+		const adjustment = matchBetweenParens(value)?.[1];
+
+		if (!adjustment) {
+			return new Date();
+		}
+
+		const adjustedDate = adjustDate(new Date(), adjustment);
+
+		if (!adjustedDate || Number.isNaN(adjustedDate.getTime())) {
+			throw new InvalidDateAdjustmentError(
+				`${JSON.stringify(value)} holds no date adjustment`,
+			);
+		}
+
+		return adjustedDate;
+	}
+
+	return new Date();
+}
+
 function parseDynamicVariable(value: any, accountability: BasicAccountability | null, context: ParseFilterContext) {
 	if (typeof value !== 'string') {
 		return value;
 	}
 
 	if (value.startsWith('$NOW')) {
-		if (value.includes('(') && value.includes(')')) {
-			const adjustment = matchBetweenParens(value)?.[1];
-			if (!adjustment) return new Date();
-			const adjustedDate = adjustDate(new Date(), adjustment);
-
-			if (!adjustedDate || Number.isNaN(adjustedDate.getTime())) {
-				throw new InvalidDateAdjustmentError(
-					`${JSON.stringify(value)} holds no date adjustment`,
-				);
-			}
-
-			return adjustedDate;
-		}
-
-		return new Date();
+		return parseNowVariable(value);
 	}
 
 	if (value.startsWith('$CURRENT_USER')) {

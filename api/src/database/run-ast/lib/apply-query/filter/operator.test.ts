@@ -1,3 +1,4 @@
+import { InvalidQueryError } from '@directus/errors';
 import { SchemaBuilder } from '@directus/schema-builder';
 import knex from 'knex';
 import { expect, test, vi } from 'vitest';
@@ -112,3 +113,69 @@ for (const { field, operator, value, sql, bindings } of [
 		expect(rawQuery.bindings).toEqual(bindings);
 	});
 }
+
+for (const { field, operator, value, bindings } of [
+	{
+		field: 'articles.published',
+		operator: '_gt',
+		value: '$NOW(-1 day)',
+		bindings: ['1632345105992'],
+	},
+	{
+		field: 'articles.published',
+		operator: '_between',
+		value: ['$NOW(-1 day)', '$NOW'],
+		bindings: ['1632345105992', '1632431505992'],
+	},
+	{
+		field: 'articles.title',
+		operator: '_eq',
+		value: '$NOW',
+		bindings: ['$NOW'],
+	},
+]) {
+	test(`applyOperator reads ${JSON.stringify(value)} on ${field}`, () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date(1632431505992));
+
+		const schema = new SchemaBuilder()
+			.collection('articles', (c) => {
+				c.field('id').id();
+				c.field('title').string();
+				c.field('published').dateTime();
+			})
+			.build();
+
+		const db = knex.default({ client: Client_SQLite3 });
+		const queryBuilder = db.queryBuilder();
+
+		applyOperator(db, queryBuilder, schema, field, operator, value, aliasFn);
+
+		vi.useRealTimers();
+
+		expect(queryBuilder.toSQL().bindings).toEqual(bindings);
+	});
+}
+
+test('applyOperator refuses a $NOW adjustment it cannot read', () => {
+	const db = knex.default({ client: Client_SQLite3 });
+
+	expect(() => {
+		applyOperator(
+			db,
+			db.queryBuilder(),
+			new SchemaBuilder()
+				.collection('articles', (c) => {
+					c.field('id').id();
+					c.field('published').dateTime();
+				})
+				.build(),
+			'articles.published',
+			'_gt',
+			'$NOW(-1 dya)',
+			aliasFn,
+		);
+	}).toThrowError(new InvalidQueryError({
+		reason: '"$NOW(-1 dya)" holds no date adjustment',
+	}));
+});

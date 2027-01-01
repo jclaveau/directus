@@ -2,6 +2,7 @@ import { InvalidPayloadError, InvalidQueryError } from '@directus/errors';
 import {
 	InvalidDateAdjustmentError,
 	parseFilter,
+	parseNowVariable,
 	parsePreset,
 } from '@directus/utils';
 import type { Filter } from '@directus/types';
@@ -30,6 +31,11 @@ export function parseStoredFilter(
 	...parseArguments: Parameters<typeof parseFilter>
 ) {
 	return refuseUnreadableDateAdjustment(() => parseFilter(...parseArguments));
+}
+
+/** A query's `$NOW` as a date, a `$NOW` adjustment it cannot read as a 400. */
+export function parseQueryNowVariable(nowVariable: string): Date {
+	return refuseUnreadableDateAdjustment(() => parseNowVariable(nowVariable));
 }
 
 export function parseStoredPreset(
