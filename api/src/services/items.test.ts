@@ -12276,6 +12276,40 @@ describe('Services / Items / querySyntaxVersion', () => {
 			]);
 		});
 
+		it('deleteByQuery takes the call\'s version over the service\'s', async () => {
+			const deleteManySpy = vi.spyOn(ItemsService.prototype, 'deleteMany');
+
+			await new ItemsService('articles', { knex: db, schema })
+				.deleteByQuery(
+					{ filter: { title: { _eq: 'true' } } },
+					{ querySyntaxVersion: 2 },
+				);
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([true]);
+
+			expect(deleteManySpy).toHaveBeenCalledWith([1], {
+				keysFromQuery: true,
+				mutationTracker: expect.any(Object),
+			});
+		});
+
+		it('updateByQuery takes the call\'s version over the service\'s', async () => {
+			const updateManySpy = vi.spyOn(ItemsService.prototype, 'updateMany');
+
+			await new ItemsService('articles', { knex: db, schema })
+				.updateByQuery(
+					{ filter: { title: { _eq: 'true' } } },
+					{ title: 'Archived' },
+					{ querySyntaxVersion: 2 },
+				);
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([true]);
+
+			expect(updateManySpy).toHaveBeenCalledWith([1], { title: 'Archived' }, {
+				mutationTracker: expect.any(Object),
+			});
+		});
+
 		it('getKeysByQuery takes the call\'s version over the service\'s', async () => {
 			await new ItemsService('articles', { knex: db, schema, querySyntaxVersion: 2 })
 				.getKeysByQuery(

@@ -1955,12 +1955,18 @@ implements AbstractService<Item> {
 	 * Uses `this.updateMany` under the hood.
 	 */
 	async updateByQuery(query: Query, data: Partial<Item>, opts?: MutationOptions): Promise<PrimaryKey[]> {
+		// The option is for this query only: the writes read syntax 1 queries.
+		const { querySyntaxVersion, ...writeOpts } = opts ?? {};
+
 		const keys = await this.getKeysByQuery(query, {
 			emitEvents: opts?.emitEvents ?? true,
+			...(querySyntaxVersion === undefined
+				? {}
+				: { querySyntaxVersion }),
 		});
 
 		return keys.length
-			? await this.updateMany(keys, data, opts)
+			? await this.updateMany(keys, data, writeOpts)
 			: [];
 	}
 
@@ -4760,15 +4766,21 @@ implements AbstractService<Item> {
 	 * Uses `this.deleteMany` under the hood.
 	 */
 	async deleteByQuery(query: Query, opts?: MutationOptions): Promise<PrimaryKey[]> {
+		// The option is for this query only: the writes read syntax 1 queries.
+		const { querySyntaxVersion, ...writeOpts } = opts ?? {};
+
 		const keys = await this.getKeysByQuery(query, {
 			emitEvents: opts?.emitEvents ?? true,
+			...(querySyntaxVersion === undefined
+				? {}
+				: { querySyntaxVersion }),
 		});
 
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
 		validateKeys(this.schema, this.collection, primaryKeyField, keys);
 
 		return keys.length
-			? await this.deleteMany(keys, { ...opts, keysFromQuery: true })
+			? await this.deleteMany(keys, { ...writeOpts, keysFromQuery: true })
 			: [];
 	}
 

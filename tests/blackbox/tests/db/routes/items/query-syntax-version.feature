@@ -3,9 +3,10 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
   - `new ItemsService(collection, { schema, accountability, querySyntaxVersion })`
     reads a query in syntax 1, today's, or in syntax 2, the "@directus/sdk"
     one (`fields: [label]`, `groupBy`), read as REST reads its query string:
-    dynamic variables resolved, "true" read as true. A call's own
-    `querySyntaxVersion` option wins over the service's. Syntax 1 resolves a
-    `$NOW` too, on a date field only: a text field compares the text.
+    dynamic variables resolved, "true" read as true, "null" as null. A call's
+    own `querySyntaxVersion` option, a read's or a write by query's, wins over
+    the service's. Syntax 1 resolves a `$NOW` too, on a date field only: a
+    text field compares the text.
   - `POST /query-syntax-version-probe/run` builds the `service` named, on
     `collection`, with `query_syntax_version`, calls each `[name, ...args]` of
     `calls` on it in order and answers their outputs in `data`. A service it
@@ -178,31 +179,57 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
       |   fields: label                          |     - label: later |
       |   filter[batch][_eq]: <run>              |                    |
 
-  Scenario: a syntax 1 deleteByQuery ignores a call's querySyntaxVersion 2
+  Scenario: a syntax 1 deleteByQuery reads a call's querySyntaxVersion 2
     Given the rows of query_syntax_version_notes:
       | id      | label | batch | due                      |
-      | <old>   | old   | <run> | 2000-01-01T00:00:00.000Z |
+      | <none>  | null  | <run> | 2000-01-01T00:00:00.000Z |
       | <later> | later | <run> | 2100-01-01T00:00:00.000Z |
     Then these requests get these responses:
       | request                                  | response           |
       | method: POST                             | code: 200          |+
       | path: /query-syntax-version-probe/run    | body:              |
       | payload:                                 |   data:            |
-      |   service: ItemsService                  |     - - <old>      |
+      |   service: ItemsService                  |     - - <none>     |
       |   collection: query_syntax_version_notes |                    |
       |   query_syntax_version: 1                |                    |
       |   calls:                                 |                    |
       |     - - deleteByQuery                    |                    |
-      |       - meta: total_count                |                    |
-      |         filter:                          |                    |
+      |       - filter:                          |                    |
       |           batch: { _eq: <run> }          |                    |
-      |           label: { _eq: old }            |                    |
+      |           label: { _eq: 'null' }         |                    |
       |       - querySyntaxVersion: 2            |                    |
       | method: GET                              | code: 200          |+
       | path: /items/query_syntax_version_notes  | body:              |
       | query:                                   |   data:            |
       |   fields: label                          |     - label: later |
       |   filter[batch][_eq]: <run>              |                    |
+
+  Scenario: a syntax 1 updateByQuery reads a call's querySyntaxVersion 2
+    Given the rows of query_syntax_version_notes:
+      | id      | label | batch | due                      |
+      | <none>  | null  | <run> | 2000-01-01T00:00:00.000Z |
+      | <later> | later | <run> | 2100-01-01T00:00:00.000Z |
+    Then these requests get these responses:
+      | request                                  | response             |
+      | method: POST                             | code: 200            |+
+      | path: /query-syntax-version-probe/run    | body:                |
+      | payload:                                 |   data:              |
+      |   service: ItemsService                  |     - - <none>       |
+      |   collection: query_syntax_version_notes |                      |
+      |   query_syntax_version: 1                |                      |
+      |   calls:                                 |                      |
+      |     - - updateByQuery                    |                      |
+      |       - filter:                          |                      |
+      |           batch: { _eq: <run> }          |                      |
+      |           label: { _eq: 'null' }         |                      |
+      |       - label: unnamed                   |                      |
+      |       - querySyntaxVersion: 2            |                      |
+      | method: GET                              | code: 200            |+
+      | path: /items/query_syntax_version_notes  | body:                |
+      | query:                                   |   data:              |
+      |   fields: label                          |     - label: later   |
+      |   filter[batch][_eq]: <run>              |     - label: unnamed |
+      |   sort: label                            |                      |
 
   Scenario: a syntax 2 VersionsService finds the version keyed "true"
     Given the rows of directus_versions:

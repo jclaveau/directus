@@ -117,6 +117,12 @@ export type NestedUpdateAnswer = (typeof NestedUpdateAnswers)[number];
 
 export type MutationOptions = {
 	/**
+	 * Overrides the service's `querySyntaxVersion` for the query a write by
+	 * query reads its keys with.
+	 */
+	querySyntaxVersion?: QuerySyntaxVersion;
+
+	/**
 	 * Callback function that's fired whenever a revision is made in the mutation,
 	 * with the key of the revision and the key of the item it revises. `upsertMany`
 	 * also passes the index of the payload the item was written from, none for a
