@@ -1,3 +1,4 @@
+import { InvalidQueryError } from '@directus/errors';
 import type { Query, SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -107,7 +108,7 @@ describe('a query read under syntax 2 is read as REST reads it', () => {
 	});
 });
 
-describe('a query key no items route reads is refused, named', () => {
+describe('a query key no items route reads is a 400, named', () => {
 	test.each<[Record<string, any>, string]>([
 		[
 			{ aggregate: { count: ['*'] }, group: ['faculty'] },
@@ -133,7 +134,7 @@ describe('a query key no items route reads is refused, named', () => {
 			{ schema, accountability: null },
 		))
 			.rejects
-			.toThrow(new Error(message));
+			.toThrow(new InvalidQueryError({ reason: message }));
 	});
 });
 

@@ -7,6 +7,7 @@ import type {
 	QuerySyntaxVersion,
 	SchemaOverview,
 } from '@directus/types';
+import { InvalidQueryError } from '@directus/errors';
 import { queryToParams } from '@directus/sdk';
 import { oneLine } from '@directus/utils';
 import type { Knex } from 'knex';
@@ -62,9 +63,11 @@ export async function syntax1QueryOf(
 
 	for (const queryKey of Object.keys(rawQuery)) {
 		if (!serviceReadQueryKeys.includes(queryKey)) {
-			throw new Error(oneLine`
-				Query syntax version 2 reads no query key ${JSON.stringify(queryKey)}
-			`);
+			throw new InvalidQueryError({
+				reason: oneLine`
+					Query syntax version 2 reads no query key ${JSON.stringify(queryKey)}
+				`,
+			});
 		}
 	}
 

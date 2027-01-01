@@ -8,7 +8,8 @@
 //       calls: [[<method name>, ...args]],
 //     }
 //   → 200 { data: [<each call's output>] }
-//   → 500 { message } when building the service or a call throws
+//   → <the error's status, else 500> { message } when building the service or
+//     a call throws
 //
 // Routes here have no asyncHandler around them, so an escaping rejection would
 // exit the process and take the whole shard with it: every one answers with a
@@ -51,7 +52,7 @@ export default function registerEndpoint(router, { services }) {
 			res.json({ data: callOutputs });
 		}
 		catch (error) {
-			res.status(500).json({ message: error?.message ?? null });
+			res.status(error?.status ?? 500).json({ message: error?.message ?? null });
 		}
 	});
 }

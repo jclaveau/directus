@@ -10,7 +10,8 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
   - `POST /query-syntax-version-probe/run` builds the `service` named, on
     `collection`, with `query_syntax_version`, calls each `[name, ...args]` of
     `calls` on it in order and answers their outputs in `data`. A service it
-    cannot build or a call that throws answers its message with a 500.
+    cannot build or a call that throws answers its message with the error's
+    status, a 500 when it has none.
   - The feature runs against an instance of its own. query_syntax_version_notes
     holds a `label`, a `batch`, a `due` timestamp and an `owner` uuid; each
     scenario writes its rows in a batch of its own.
@@ -372,15 +373,15 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
       |     - - readByQuery                      |                          |
       |       - {}                               |                          |
 
-  Scenario: a query key the items routes do not read is refused, named
+  Scenario: a query key the items routes do not read is a 400, named
     Then these requests get these responses:
-      | request                                  | response                 |
-      | method: POST                             | code: 500                |+
-      | path: /query-syntax-version-probe/run    | body:                    |
-      | payload:                                 |   message: >-            |
-      |   service: ItemsService                  |     Query syntax version |
-      |   collection: query_syntax_version_notes |     2 reads no query key |
-      |   query_syntax_version: 2                |     "meta"               |
-      |   calls:                                 |                          |
-      |     - - readByQuery                      |                          |
-      |       - meta: total_count                |                          |
+      | request                                  | response                   |
+      | method: POST                             | code: 400                  |+
+      | path: /query-syntax-version-probe/run    | body:                      |
+      | payload:                                 |   message: >-              |
+      |   service: ItemsService                  |     Invalid query. Query   |
+      |   collection: query_syntax_version_notes |     syntax version 2 reads |
+      |   query_syntax_version: 2                |     no query key "meta".   |
+      |   calls:                                 |                            |
+      |     - - readByQuery                      |                            |
+      |       - meta: total_count                |                            |
