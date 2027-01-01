@@ -14,6 +14,7 @@ import {
 	readUsers,
 	updateItem,
 	updateItems,
+	updateSingleton,
 	withOptions,
 	withToken,
 	type RestCommand,
@@ -139,6 +140,19 @@ describe('reads', () => {
 
 		expect(output).toEqual({ id: 'a b' });
 		expect(ItemsService.prototype.readOne).toHaveBeenCalledWith('a b', {});
+	});
+
+	test(oneLine`
+		a read ignores the write options, as the REST read routes do
+	`, async () => {
+		vi.mocked(sanitizeQuery).mockResolvedValueOnce({ fields: ['*'] });
+		vi.mocked(ItemsService.prototype.readByQuery).mockResolvedValueOnce([] as never);
+
+		const output = await createServicesSdk({ schema, accountability }).request(
+			readItems('notes', { mutationBatching: 'all' } as object),
+		);
+
+		expect(output).toEqual([]);
 	});
 
 	test('a singleton reads through readSingleton', async () => {
@@ -280,6 +294,25 @@ describe('writes', () => {
 		expect(ItemsService.prototype.readOne).toHaveBeenCalledWith(7, {});
 	});
 
+	test('an update passes the nestedUpdates query to the service', async () => {
+		vi.mocked(sanitizeQuery).mockResolvedValueOnce({ fields: ['*'] });
+		vi.mocked(ItemsService.prototype.updateOne).mockResolvedValueOnce(7);
+
+		await createServicesSdk({ schema, accountability }).request(
+			updateItem('notes', 7, { label: 'b' }, { nestedUpdates: 'skip' } as object),
+		);
+
+		expect(ItemsService.prototype.updateOne).toHaveBeenCalledWith(
+			'7',
+			{ label: 'b' },
+			{
+				allowFilterCancel: true,
+				mutationBatching: undefined,
+				nestedUpdates: 'skip',
+			},
+		);
+	});
+
 	test('a delete answers null, as REST answers 204', async () => {
 		vi.mocked(ItemsService.prototype.deleteOne).mockResolvedValueOnce(7);
 
@@ -357,6 +390,10 @@ describe('refusals', () => {
 		{
 			command: createItem('home_page', { title: 'Home' }),
 			error: new RouteNotFoundError({ path: '/items/home_page' }),
+		},
+		{
+			command: updateSingleton('home_page', { title: 'Home' }),
+			error: new Error('The services sdk runs no "PATCH" "/items/home_page"'),
 		},
 		{
 			command: createItem(

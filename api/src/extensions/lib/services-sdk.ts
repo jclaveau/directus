@@ -120,12 +120,6 @@ export function createServicesSdk(
 			{ schema, accountability, knex },
 		);
 
-		const writeOptions = {
-			allowFilterCancel: true,
-			mutationBatching: mutationBatchingFromQuery(rawQuery),
-			nestedUpdates: nestedUpdatesFromQuery(rawQuery),
-		} as const;
-
 		if (method === 'GET' && primaryKey === undefined) {
 			return isSingleton
 				? itemsService.readSingleton(sanitizedQuery)
@@ -136,11 +130,31 @@ export function createServicesSdk(
 			return await itemsService.readOne(primaryKey!, sanitizedQuery) || null;
 		}
 
-		if ((method === 'POST' || method === 'PATCH') && isSingleton) {
+		if (method === 'DELETE' && primaryKey !== undefined) {
+			await itemsService.deleteOne(primaryKey, { allowFilterCancel: true });
+
+			return null;
+		}
+
+		const isCreateRoute = method === 'POST' && primaryKey === undefined;
+		const isUpdateRoute = method === 'PATCH' && primaryKey !== undefined;
+
+		if (!isCreateRoute && !isUpdateRoute) {
+			throw new Error(`The services sdk runs no ${routeName}`);
+		}
+
+		if (isSingleton) {
 			throw new RouteNotFoundError({ path });
 		}
 
-		if (method === 'POST' && primaryKey === undefined) {
+		// Only the write routes read these, as in REST.
+		const writeOptions = {
+			allowFilterCancel: true,
+			mutationBatching: mutationBatchingFromQuery(rawQuery),
+			nestedUpdates: nestedUpdatesFromQuery(rawQuery),
+		} as const;
+
+		if (isCreateRoute) {
 			const payload = jsonBodyOf(body, routeName);
 
 			if (Array.isArray(payload)) {
@@ -167,25 +181,15 @@ export function createServicesSdk(
 			});
 		}
 
-		if (method === 'PATCH' && primaryKey !== undefined) {
-			const updatedKey = await itemsService.updateOne(
-				primaryKey,
-				jsonBodyOf(body, routeName),
-				writeOptions,
-			);
+		const updatedKey = await itemsService.updateOne(
+			primaryKey!,
+			jsonBodyOf(body, routeName),
+			writeOptions,
+		);
 
-			return readBackOrNull(() => {
-				return itemsService.readOne(updatedKey, sanitizedQuery);
-			});
-		}
-
-		if (method === 'DELETE' && primaryKey !== undefined) {
-			await itemsService.deleteOne(primaryKey, { allowFilterCancel: true });
-
-			return null;
-		}
-
-		throw new Error(`The services sdk runs no ${routeName}`);
+		return readBackOrNull(() => {
+			return itemsService.readOne(updatedKey, sanitizedQuery);
+		});
 	}
 }
 
