@@ -17,6 +17,7 @@ import { getTusLocker } from './lockers.js';
 import emitter from '../../emitter.js';
 import getDatabase from '../../database/index.js';
 import { pick } from '../../utils/lodash-es-used.js';
+import { markParsedFilter } from '../../utils/parse-filter.js';
 
 type Context = {
 	schema: SchemaOverview;
@@ -58,7 +59,8 @@ export async function createTusServer(context: Context): Promise<[Server, () => 
 
 			const file = (
 				await service.readByQuery({
-					filter: { tus_id: { _eq: upload.id } },
+					// A tus id is data: an id `$NOW` is compared as the text.
+					filter: markParsedFilter({ tus_id: { _eq: upload.id } }),
 					limit: 1,
 				})
 			)[0];
