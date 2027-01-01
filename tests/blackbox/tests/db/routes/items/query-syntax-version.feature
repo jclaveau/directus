@@ -93,6 +93,108 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
       |   filter[batch][_eq]: <run>              |     - label: overdue |
       |   sort: label                            |                      |
 
+  Scenario: a syntax 1 read hands $NOW to the database as written
+    Given the rows of query_syntax_version_notes:
+      | id      | label | batch | due                      |
+      | <old>   | old   | <run> | 2000-01-01T00:00:00.000Z |
+      | <later> | later | <run> | 2100-01-01T00:00:00.000Z |
+    Then these requests get these responses:
+      | request                                  | response             |
+      | method: POST                             | code: 200            |+
+      | path: /query-syntax-version-probe/run    | body:                |
+      | payload:                                 |   data:              |
+      |   service: ItemsService                  |     - - label: later |
+      |   collection: query_syntax_version_notes |                      |
+      |   query_syntax_version: 1                |                      |
+      |   calls:                                 |                      |
+      |     - - readByQuery                      |                      |
+      |       - fields: [label]                  |                      |
+      |         filter:                          |                      |
+      |           batch: { _eq: <run> }          |                      |
+      |           due: { _gt: $NOW }             |                      |
+
+  Scenario: a syntax 1 read hands $NOW(-1 day) to the database as written
+    Given the rows of query_syntax_version_notes:
+      | id      | label | batch | due                      |
+      | <old>   | old   | <run> | 2000-01-01T00:00:00.000Z |
+      | <later> | later | <run> | 2100-01-01T00:00:00.000Z |
+    Then these requests get these responses:
+      | request                                  | response                     |
+      | method: POST                             | code: 200                    |+
+      | path: /query-syntax-version-probe/run    | body:                        |
+      | payload:                                 |   data:                      |
+      |   service: ItemsService                  |     - - label: later         |
+      |   collection: query_syntax_version_notes |                              |
+      |   query_syntax_version: 2                |                              |
+      |   calls:                                 |                              |
+      |     - - readByQuery                      |                              |
+      |       - fields: [label]                  |                              |
+      |         filter:                          |                              |
+      |           batch: { _eq: <run> }          |                              |
+      |           due: { _gt: $NOW(-1 day) }     |                              |
+      | method: POST                             | code: 500                    |+
+      | path: /query-syntax-version-probe/run    | body:                        |
+      | payload:                                 |   message: >-                |
+      |   service: ItemsService                  |     invalid input syntax for |
+      |   collection: query_syntax_version_notes |     type timestamp with time |
+      |   query_syntax_version: 1                |     zone: "$NOW(-1 day)"     |
+      |   calls:                                 |                              |
+      |     - - readByQuery                      |                              |
+      |       - fields: [label]                  |                              |
+      |         filter:                          |                              |
+      |           batch: { _eq: <run> }          |                              |
+      |           due: { _gt: $NOW(-1 day) }     |                              |
+
+  Scenario: a syntax 1 deleteByQuery hands $NOW to the database as written
+    Given the rows of query_syntax_version_notes:
+      | id      | label | batch | due                      |
+      | <old>   | old   | <run> | 2000-01-01T00:00:00.000Z |
+      | <later> | later | <run> | 2100-01-01T00:00:00.000Z |
+    Then these requests get these responses:
+      | request                                  | response           |
+      | method: POST                             | code: 200          |+
+      | path: /query-syntax-version-probe/run    | body:              |
+      | payload:                                 |   data:            |
+      |   service: ItemsService                  |     - - <old>      |
+      |   collection: query_syntax_version_notes |                    |
+      |   query_syntax_version: 1                |                    |
+      |   calls:                                 |                    |
+      |     - - deleteByQuery                    |                    |
+      |       - filter:                          |                    |
+      |           batch: { _eq: <run> }          |                    |
+      |           due: { _lt: $NOW }             |                    |
+      | method: GET                              | code: 200          |+
+      | path: /items/query_syntax_version_notes  | body:              |
+      | query:                                   |   data:            |
+      |   fields: label                          |     - label: later |
+      |   filter[batch][_eq]: <run>              |                    |
+
+  Scenario: a syntax 1 deleteByQuery ignores a call's querySyntaxVersion 2
+    Given the rows of query_syntax_version_notes:
+      | id      | label | batch | due                      |
+      | <old>   | old   | <run> | 2000-01-01T00:00:00.000Z |
+      | <later> | later | <run> | 2100-01-01T00:00:00.000Z |
+    Then these requests get these responses:
+      | request                                  | response                     |
+      | method: POST                             | code: 500                    |+
+      | path: /query-syntax-version-probe/run    | body:                        |
+      | payload:                                 |   message: >-                |
+      |   service: ItemsService                  |     invalid input syntax for |
+      |   collection: query_syntax_version_notes |     type timestamp with time |
+      |   query_syntax_version: 1                |     zone: "$NOW(-1 day)"     |
+      |   calls:                                 |                              |
+      |     - - deleteByQuery                    |                              |
+      |       - filter:                          |                              |
+      |           batch: { _eq: <run> }          |                              |
+      |           due: { _lt: $NOW(-1 day) }     |                              |
+      |       - querySyntaxVersion: 2            |                              |
+      | method: GET                              | code: 200                    |+
+      | path: /items/query_syntax_version_notes  | body:                        |
+      | query:                                   |   data:                      |
+      |   fields: label                          |     - label: later           |
+      |   filter[batch][_eq]: <run>              |     - label: old             |
+      |   sort: label                            |                              |
+
   Scenario: a syntax 2 VersionsService finds the version keyed "true"
     Given the rows of directus_versions:
       | id        | key    | collection                 | item   | delta             |
