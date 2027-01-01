@@ -95,6 +95,9 @@ export function createServicesSdk(
 		}
 
 		// REST sanitizes the query in a middleware, before the route checks.
+		// TODO(#610): sanitizeQuery reads the dynamic variables' data through
+		// getDatabase(), not the caller's knex: on a pool of 1 (SQLite), a read
+		// inside the caller's transaction would wait on it.
 		const sanitizedQuery = await sanitizedQueryOf(
 			rawQuery,
 			{ schema, accountability },
