@@ -5,9 +5,9 @@ import { expect } from 'vitest';
 import { defineSpawnedWriteFeature } from '../system/spawned-write-steps';
 
 const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
-const NOTES = 'services_sdk_notes';
+const NOTES = 'query_syntax_version_notes';
 
-defineSpawnedWriteFeature('./tests/db/routes/items/services-sdk.feature', {
+defineSpawnedWriteFeature('./tests/db/routes/items/query-syntax-version.feature', {
 	envOverrides: {},
 	// Created through the feature's own instance, so its schema holds it.
 	async beforeFeature(vendor, instanceUrl) {

@@ -1,0 +1,57 @@
+// Calls a service built with a `querySyntaxVersion` (query-syntax-version.feature).
+//
+//   POST /query-syntax-version-probe/run
+//     {
+//       service: 'ItemsService' | 'VersionsService',
+//       collection,
+//       query_syntax_version,
+//       calls: [[<method name>, ...args]],
+//     }
+//   → 200 { data: [<each call's output>] }
+//   → 500 { message } when building the service or a call throws
+//
+// Routes here have no asyncHandler around them, so an escaping rejection would
+// exit the process and take the whole shard with it: every one answers with a
+// status instead of throwing.
+
+function buildService(services, serviceName, collection, serviceOptions) {
+	if (serviceName === 'ItemsService') {
+		return new services.ItemsService(collection, serviceOptions);
+	}
+
+	if (serviceName === 'VersionsService') {
+		return new services.VersionsService(serviceOptions);
+	}
+
+	throw new Error(`The probe builds no service ${JSON.stringify(serviceName)}`);
+}
+
+export default function registerEndpoint(router, { services }) {
+	router.post('/run', async (req, res) => {
+		const {
+			service: serviceName,
+			collection,
+			query_syntax_version: querySyntaxVersion,
+			calls,
+		} = req.body;
+
+		try {
+			const service = buildService(services, serviceName, collection, {
+				schema: req.schema,
+				accountability: req.accountability,
+				querySyntaxVersion,
+			});
+
+			const outputs = [];
+
+			for (const [methodName, ...methodArgs] of calls) {
+				outputs.push(await service[methodName](...methodArgs));
+			}
+
+			res.json({ data: outputs });
+		}
+		catch (error) {
+			res.status(500).json({ message: error?.message ?? null });
+		}
+	});
+}

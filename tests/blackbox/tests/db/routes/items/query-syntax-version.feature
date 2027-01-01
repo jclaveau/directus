@@ -1,0 +1,137 @@
+Feature: A service reads its query in the syntax its querySyntaxVersion names
+
+  - `new ItemsService(collection, { schema, accountability, querySyntaxVersion })`
+    reads a query in syntax 1, today's, or in syntax 2, the "@directus/sdk"
+    one (`fields: [label]`, `groupBy`), read as REST reads its query string:
+    dynamic variables resolved, "true" read as true. A call's own
+    `querySyntaxVersion` option wins over the service's.
+  - `POST /query-syntax-version-probe/run` builds the `service` named, on
+    `collection`, with `query_syntax_version`, calls each `[name, ...args]` of
+    `calls` on it in order and answers their outputs in `data`. A service it
+    cannot build or a call that throws answers its message with a 500.
+  - The feature runs against an instance of its own. query_syntax_version_notes
+    holds a `label`, a `batch` and a `due` timestamp; each scenario writes its
+    rows in a batch of its own.
+  - A Given states the database rows a scenario starts from; the rows are
+    written straight into the database. `<run>` stands for a value unique to
+    the scenario, and any other `<name>` for a uuid of its own. A request
+    authenticates as the admin.
+
+  Scenario: a syntax 2 read answers the REST data for the same $NOW filter
+    Given the rows of query_syntax_version_notes:
+      | id      | label | batch | due                      |
+      | <old>   | old   | <run> | 2000-01-01T00:00:00.000Z |
+      | <later> | later | <run> | 2100-01-01T00:00:00.000Z |
+    Then these requests get these responses:
+      | request                                  | response             |
+      | method: GET                              | code: 200            |+
+      | path: /items/query_syntax_version_notes  | body:                |
+      | query:                                   |   data:              |
+      |   fields: label                          |     - label: later   |
+      |   filter[batch][_eq]: <run>              |                      |
+      |   filter[due][_gt]: $NOW                 |                      |
+      | method: POST                             | code: 200            |+
+      | path: /query-syntax-version-probe/run    | body:                |
+      | payload:                                 |   data:              |
+      |   service: ItemsService                  |     - - label: later |
+      |   collection: query_syntax_version_notes |                      |
+      |   query_syntax_version: 2                |                      |
+      |   calls:                                 |                      |
+      |     - - readByQuery                      |                      |
+      |       - fields: [label]                  |                      |
+      |         filter:                          |                      |
+      |           batch: { _eq: <run> }          |                      |
+      |           due: { _gt: $NOW }             |                      |
+
+  Scenario: a syntax 2 deleteByQuery deletes the rows its $NOW filter reads
+    Given the rows of query_syntax_version_notes:
+      | id      | label | batch | due                      |
+      | <old>   | old   | <run> | 2000-01-01T00:00:00.000Z |
+      | <later> | later | <run> | 2100-01-01T00:00:00.000Z |
+    Then these requests get these responses:
+      | request                                  | response           |
+      | method: POST                             | code: 200          |+
+      | path: /query-syntax-version-probe/run    | body:              |
+      | payload:                                 |   data:            |
+      |   service: ItemsService                  |     - - <old>      |
+      |   collection: query_syntax_version_notes |                    |
+      |   query_syntax_version: 2                |                    |
+      |   calls:                                 |                    |
+      |     - - deleteByQuery                    |                    |
+      |       - filter:                          |                    |
+      |           batch: { _eq: <run> }          |                    |
+      |           due: { _lt: $NOW }             |                    |
+      | method: GET                              | code: 200          |+
+      | path: /items/query_syntax_version_notes  | body:              |
+      | query:                                   |   data:            |
+      |   fields: label                          |     - label: later |
+      |   filter[batch][_eq]: <run>              |                    |
+
+  Scenario: a syntax 2 updateByQuery updates the rows its $NOW filter reads
+    Given the rows of query_syntax_version_notes:
+      | id      | label | batch | due                      |
+      | <old>   | old   | <run> | 2000-01-01T00:00:00.000Z |
+      | <later> | later | <run> | 2100-01-01T00:00:00.000Z |
+    Then these requests get these responses:
+      | request                                  | response             |
+      | method: POST                             | code: 200            |+
+      | path: /query-syntax-version-probe/run    | body:                |
+      | payload:                                 |   data:              |
+      |   service: ItemsService                  |     - - <old>        |
+      |   collection: query_syntax_version_notes |                      |
+      |   query_syntax_version: 2                |                      |
+      |   calls:                                 |                      |
+      |     - - updateByQuery                    |                      |
+      |       - filter:                          |                      |
+      |           batch: { _eq: <run> }          |                      |
+      |           due: { _lt: $NOW }             |                      |
+      |       - label: overdue                   |                      |
+      | method: GET                              | code: 200            |+
+      | path: /items/query_syntax_version_notes  | body:                |
+      | query:                                   |   data:              |
+      |   fields: label                          |     - label: later   |
+      |   filter[batch][_eq]: <run>              |     - label: overdue |
+      |   sort: label                            |                      |
+
+  Scenario: a syntax 2 VersionsService finds the version keyed "true"
+    Given the rows of directus_versions:
+      | id        | key    | collection                 | item   | delta             |
+      | <version> | "true" | query_syntax_version_notes | <note> | {"label":"draft"} |
+    Then these requests get these responses:
+      | request                               | response             |
+      | method: POST                          | code: 200            |+
+      | path: /query-syntax-version-probe/run | body:                |
+      | payload:                              |   data:              |
+      |   service: VersionsService            |     - - label: draft |
+      |   query_syntax_version: 2             |                      |
+      |   calls:                              |                      |
+      |     - - getVersionSaves               |                      |
+      |       - "true"                        |                      |
+      |       - query_syntax_version_notes    |                      |
+      |       - <note>                        |                      |
+
+  Scenario: a query syntax version no service reads is refused, named
+    Then these requests get these responses:
+      | request                                  | response                 |
+      | method: POST                             | code: 500                |+
+      | path: /query-syntax-version-probe/run    | body:                    |
+      | payload:                                 |   message: >-            |
+      |   service: ItemsService                  |     No query syntax      |
+      |   collection: query_syntax_version_notes |     version 3: a service |
+      |   query_syntax_version: 3                |     reads 1 or 2         |
+      |   calls:                                 |                          |
+      |     - - readByQuery                      |                          |
+      |       - {}                               |                          |
+
+  Scenario: a query key the items routes do not read is refused, named
+    Then these requests get these responses:
+      | request                                  | response                 |
+      | method: POST                             | code: 500                |+
+      | path: /query-syntax-version-probe/run    | body:                    |
+      | payload:                                 |   message: >-            |
+      |   service: ItemsService                  |     Query syntax version |
+      |   collection: query_syntax_version_notes |     2 reads no query key |
+      |   query_syntax_version: 2                |     "meta"               |
+      |   calls:                                 |                          |
+      |     - - readByQuery                      |                          |
+      |       - meta: total_count                |                          |
