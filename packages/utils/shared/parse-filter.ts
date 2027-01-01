@@ -177,19 +177,19 @@ function parseOperatorValue(
 /**
  * The filter with each dynamic variable resolved as `parseFilter` resolves it,
  * in the shape written: no "true"/"null" coercion, no `_and` regrouping. A node
- * of `parsedFilters` is kept as it is: its values are data, resolved already.
+ * of `parsedFilterNodes` is kept as it is: its values are data, resolved already.
  */
 export function parseFilterDynamicVariables(
 	filter: Filter,
 	accountability: BasicAccountability | null,
 	context: ParseFilterContext = {},
-	parsedFilters: WeakSet<object> = new WeakSet(),
+	parsedFilterNodes: WeakSet<object> = new WeakSet(),
 ): Filter {
 	return parseFilterNodeVariables(
 		filter,
 		accountability,
 		context,
-		parsedFilters,
+		parsedFilterNodes,
 	) as Filter;
 }
 
@@ -201,9 +201,9 @@ function parseFilterNodeVariables(
 	filterNode: unknown,
 	accountability: BasicAccountability | null,
 	context: ParseFilterContext,
-	parsedFilters: WeakSet<object>,
+	parsedFilterNodes: WeakSet<object>,
 ): unknown {
-	if (!isFilterNode(filterNode) || parsedFilters.has(filterNode)) {
+	if (!isFilterNode(filterNode) || parsedFilterNodes.has(filterNode)) {
 		return filterNode;
 	}
 
@@ -213,7 +213,7 @@ function parseFilterNodeVariables(
 				childNode,
 				accountability,
 				context,
-				parsedFilters,
+				parsedFilterNodes,
 			);
 		});
 	}
@@ -229,7 +229,7 @@ function parseFilterNodeVariables(
 
 		return [
 			key,
-			parseFilterNodeVariables(value, accountability, context, parsedFilters),
+			parseFilterNodeVariables(value, accountability, context, parsedFilterNodes),
 		];
 	}));
 }

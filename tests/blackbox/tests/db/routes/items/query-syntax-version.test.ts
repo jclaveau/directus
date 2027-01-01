@@ -16,7 +16,7 @@ defineSpawnedWriteFeature('./tests/db/routes/items/query-syntax-version.feature'
 	async beforeFeature(vendor, instanceUrl) {
 		await DeleteCollectionIfPresent(vendor, { collection: NOTES_COLLECTION });
 
-		const created = await request(instanceUrl)
+		const createdCollection = await request(instanceUrl)
 			.post('/collections')
 			.send({
 				collection: NOTES_COLLECTION,
@@ -41,15 +41,15 @@ defineSpawnedWriteFeature('./tests/db/routes/items/query-syntax-version.feature'
 			})
 			.set('Authorization', AUTH);
 
-		expect(created.statusCode).toEqual(200);
+		expect(createdCollection.statusCode).toEqual(200);
 
-		const admin = await request(instanceUrl)
+		const adminUser = await request(instanceUrl)
 			.get('/users/me')
 			.query({ fields: 'id' })
 			.set('Authorization', AUTH);
 
-		expect(admin.statusCode).toEqual(200);
-		adminId = admin.body.data.id;
+		expect(adminUser.statusCode).toEqual(200);
+		adminId = adminUser.body.data.id;
 	},
 	knownKeys() {
 		if (adminId === undefined) {
@@ -61,10 +61,10 @@ defineSpawnedWriteFeature('./tests/db/routes/items/query-syntax-version.feature'
 	// Dropped through the instance that created it: the main instance's schema
 	// may not hold it.
 	async afterFeature(_vendor, instanceUrl) {
-		const deleted = await request(instanceUrl)
+		const deletedCollection = await request(instanceUrl)
 			.delete(`/collections/${NOTES_COLLECTION}`)
 			.set('Authorization', AUTH);
 
-		expect(deleted.statusCode).toEqual(204);
+		expect(deletedCollection.statusCode).toEqual(204);
 	},
 });

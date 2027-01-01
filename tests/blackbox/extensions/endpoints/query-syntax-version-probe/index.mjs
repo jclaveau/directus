@@ -37,7 +37,7 @@ export default function registerEndpoint(router, { services }) {
 		} = req.body;
 
 		try {
-			const service = buildService(services, serviceName, collection, {
+			const builtService = buildService(services, serviceName, collection, {
 				schema: req.schema,
 				accountability: req.accountability,
 				querySyntaxVersion,
@@ -46,13 +46,14 @@ export default function registerEndpoint(router, { services }) {
 			const callOutputs = [];
 
 			for (const [methodName, ...methodArgs] of calls) {
-				callOutputs.push(await service[methodName](...methodArgs));
+				callOutputs.push(await builtService[methodName](...methodArgs));
 			}
 
 			res.json({ data: callOutputs });
 		}
-		catch (error) {
-			res.status(error?.status ?? 500).json({ message: error?.message ?? null });
+		catch (callError) {
+			res.status(callError?.status ?? 500)
+				.json({ message: callError?.message ?? null });
 		}
 	});
 }
