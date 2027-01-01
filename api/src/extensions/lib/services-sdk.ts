@@ -51,21 +51,21 @@ export function createServicesSdk<Schema = any>(
 	{ schema, accountability, knex }: ServicesSdkOptions,
 ): ServicesSdk<Schema> {
 	return {
-		request: runCommand as ServicesSdk<Schema>['request'],
+		request: runRestCommand as ServicesSdk<Schema>['request'],
 	};
 
-	async function runCommand(command: RestCommand<unknown, unknown>) {
+	async function runRestCommand(command: RestCommand<unknown, unknown>) {
 		const requestOptions = command();
 		const { path, method = 'GET', params = {}, body } = requestOptions;
-		const routeName = `${JSON.stringify(method)} ${JSON.stringify(path)}`;
+		const methodAndPath = `${JSON.stringify(method)} ${JSON.stringify(path)}`;
 
 		// Only the route, the query and the body reach the services: a header, a
 		// token among them, would be dropped.
-		for (const clientKey of ['headers', 'onRequest', 'onResponse'] as const) {
-			if (requestOptions[clientKey] !== undefined) {
+		for (const clientOptionKey of ['headers', 'onRequest', 'onResponse'] as const) {
+			if (requestOptions[clientOptionKey] !== undefined) {
 				throw new Error(oneLine`
-					The services sdk reads no ${JSON.stringify(clientKey)}
-					on ${routeName}
+					The services sdk reads no ${JSON.stringify(clientOptionKey)}
+					on ${methodAndPath}
 				`);
 			}
 		}
@@ -73,15 +73,15 @@ export function createServicesSdk<Schema = any>(
 		const itemsPathMatch = path.match(itemsPathPattern);
 
 		if (itemsPathMatch === null) {
-			throw new Error(`The services sdk runs no ${routeName}`);
+			throw new Error(`The services sdk runs no ${methodAndPath}`);
 		}
 
 		const collection = decodeURIComponent(itemsPathMatch[1]!);
-		const encodedKey = itemsPathMatch[2];
+		const encodedPrimaryKey = itemsPathMatch[2];
 
-		const primaryKey = encodedKey === undefined
+		const primaryKey = encodedPrimaryKey === undefined
 			? undefined
-			: decodeURIComponent(encodedKey);
+			: decodeURIComponent(encodedPrimaryKey);
 
 		const rawQuery = queryToParams(params);
 
@@ -89,7 +89,7 @@ export function createServicesSdk<Schema = any>(
 			if (!routeQueryKeys.includes(queryKey)) {
 				throw new Error(oneLine`
 					The services sdk reads no query ${JSON.stringify(queryKey)}
-					on ${routeName}
+					on ${methodAndPath}
 				`);
 			}
 		}
@@ -140,7 +140,7 @@ export function createServicesSdk<Schema = any>(
 		const isUpdateRoute = method === 'PATCH' && primaryKey !== undefined;
 
 		if (!isCreateRoute && !isUpdateRoute) {
-			throw new Error(`The services sdk runs no ${routeName}`);
+			throw new Error(`The services sdk runs no ${methodAndPath}`);
 		}
 
 		if (isSingleton) {
@@ -148,29 +148,29 @@ export function createServicesSdk<Schema = any>(
 		}
 
 		// Only the write routes read these, as in REST.
-		const writeOptions = {
+		const mutationOptions = {
 			allowFilterCancel: true,
 			mutationBatching: mutationBatchingFromQuery(rawQuery),
 			nestedUpdates: nestedUpdatesFromQuery(rawQuery),
 		} as const;
 
 		if (isCreateRoute) {
-			const payload = jsonBodyOf(body, routeName);
+			const payload = jsonBodyOf(body, methodAndPath);
 
 			if (Array.isArray(payload)) {
-				const createdKeys = await itemsService.createMany(payload, writeOptions);
+				const createdKeys = await itemsService.createMany(payload, mutationOptions);
 
 				// Cancelled creates come back as null, as REST drops them.
-				const keptKeys = createdKeys.filter((key): key is PrimaryKey => {
+				const uncancelledKeys = createdKeys.filter((key): key is PrimaryKey => {
 					return key !== null;
 				});
 
 				return readBackOrNull(() => {
-					return itemsService.readMany(keptKeys, sanitizedQuery);
+					return itemsService.readMany(uncancelledKeys, sanitizedQuery);
 				});
 			}
 
-			const createdKey = await itemsService.createOne(payload, writeOptions);
+			const createdKey = await itemsService.createOne(payload, mutationOptions);
 
 			if (createdKey === null) {
 				return null;
@@ -183,8 +183,8 @@ export function createServicesSdk<Schema = any>(
 
 		const updatedKey = await itemsService.updateOne(
 			primaryKey!,
-			jsonBodyOf(body, routeName),
-			writeOptions,
+			jsonBodyOf(body, methodAndPath),
+			mutationOptions,
 		);
 
 		return readBackOrNull(() => {
@@ -215,13 +215,13 @@ async function sanitizedQueryOf(
 }
 
 // The sdk sends a JSON string; REST reads a missing body as `{}`.
-function jsonBodyOf(body: unknown, routeName: string) {
+function jsonBodyOf(body: unknown, methodAndPath: string) {
 	if (body === undefined) {
 		return {};
 	}
 
 	if (typeof body !== 'string') {
-		throw new Error(`The services sdk reads no non-JSON body on ${routeName}`);
+		throw new Error(`The services sdk reads no non-JSON body on ${methodAndPath}`);
 	}
 
 	return JSON.parse(body);
