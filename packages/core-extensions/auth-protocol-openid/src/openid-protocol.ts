@@ -237,10 +237,11 @@ export function createOpenIDAuthProtocol(
 				return client.authorizationUrl({
 					scope: this.config['scope'] ?? DEFAULT_SCOPE,
 					access_type: 'offline',
-					...toPromptParams(prompt, loginHint),
 					...(typeof this.config['params'] === 'object'
 						? this.config['params']
 						: {}),
+					// 92 2 A: a start's prompt wins over the params' own
+					...toPromptParams(prompt, loginHint),
 					// Point 22 A: a link asks the provider for a fresh login, so the
 					// identity it adds is the one logged in now; 14 A: over the params
 					...(flowPurpose === 'link' && { prompt: 'login' }),

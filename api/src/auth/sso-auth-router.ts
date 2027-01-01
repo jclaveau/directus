@@ -57,11 +57,18 @@ const PROMPT_NONE_REFUSALS = new Set<unknown>([
 	'account_selection_required',
 ]);
 
+/** 92 1 A: the purposes whose provider is always asked a fresh login */
+const FRESH_LOGIN_PURPOSES = new Set<FlowPurpose>(['link', 'reauthenticate']);
+
 /**
  * 92 A: a start's `?prompt=`, `true` the INVALID_TOKEN retry's consent, `none`
- * no screen; any other value is refused by name
+ * no screen, refused (1 A) where the purpose asks a fresh login; any other
+ * value is refused by name
  */
-function readStartPrompt(queryPrompt: unknown): SsoPrompt {
+function readStartPrompt(
+	queryPrompt: unknown,
+	flowPurpose: FlowPurpose,
+): SsoPrompt {
 	if (queryPrompt === undefined) {
 		return false;
 	}
@@ -70,12 +77,13 @@ function readStartPrompt(queryPrompt: unknown): SsoPrompt {
 		return true;
 	}
 
-	if (queryPrompt === 'none') {
+	if (queryPrompt === 'none' && !FRESH_LOGIN_PURPOSES.has(flowPurpose)) {
 		return 'none';
 	}
 
 	throw new InvalidPayloadError({
-		reason: `Prompt ${JSON.stringify(queryPrompt)} isn't one a login can ask`,
+		reason: `Prompt ${JSON.stringify(queryPrompt)}`
+			+ ` isn't one a ${flowPurpose} can ask`,
 	});
 }
 
@@ -120,8 +128,9 @@ export function createSsoAuthRouter(
 			 * 6 A: by its login, which its refreshes keep, never its token
 			 */
 			loginId?: string;
+			/** 92 3 A: kept for the restart of a prompt none refusal */
+			loginHint?: string;
 		},
-		loginHint?: string,
 	) => {
 		const provider = getAuthProvider(providerName) as SsoAuthProtocolInstance;
 		const codeVerifier = provider.generateCodeVerifier();
@@ -150,7 +159,7 @@ export function createSsoAuthRouter(
 				codeVerifier,
 				flowCookiePayload.prompt,
 				flowPurpose,
-				loginHint,
+				flowCookiePayload.loginHint,
 			));
 		}
 		catch {
@@ -185,7 +194,7 @@ export function createSsoAuthRouter(
 				});
 			}
 
-			const prompt = readStartPrompt(req.query['prompt']);
+			const prompt = readStartPrompt(req.query['prompt'], flowPurpose);
 			const loginHint = readLoginHint(req.query['login_hint']);
 
 			let accountUserId: string | null = null;
@@ -240,7 +249,8 @@ export function createSsoAuthRouter(
 				prompt,
 				accountUserId,
 				...(loginId !== undefined && { loginId }),
-			}, loginHint);
+				...(loginHint !== undefined && { loginHint }),
+			});
 		}),
 		respond,
 	);
@@ -271,6 +281,7 @@ export function createSsoAuthRouter(
 					prompt: SsoPrompt;
 					accountUserId?: string | null;
 					loginId?: string;
+					loginHint?: string;
 				};
 
 				// A reauthenticate starts on a stale proof, its cookie renamed to the
@@ -301,10 +312,12 @@ export function createSsoAuthRouter(
 				prompt,
 				accountUserId,
 				loginId,
+				loginHint,
 			} = tokenData;
 
 			// 92 A: the provider asks a screen of a prompt none login, which starts
-			// again asking none; the new cookie says no prompt, so it starts once
+			// again asking none; the new cookie says no prompt, so it starts once,
+			// on the account its login hint names (3 A)
 			if (
 				prompt === 'none'
 				&& req.query['code'] === undefined
@@ -312,9 +325,21 @@ export function createSsoAuthRouter(
 			) {
 				res.clearCookie(cookieName);
 
-				return res.redirect(redirect
-					? `./?redirect=${encodeURIComponent(redirect)}`
-					: './');
+				const restartParams: string[] = [];
+
+				if (redirect) {
+					restartParams.push(`redirect=${encodeURIComponent(redirect)}`);
+				}
+
+				if (loginHint !== undefined) {
+					restartParams.push(`login_hint=${encodeURIComponent(loginHint)}`);
+				}
+
+				if (restartParams.length === 0) {
+					return res.redirect('./');
+				}
+
+				return res.redirect(`./?${restartParams.join('&')}`);
 			}
 
 			const accountability: Accountability = createDefaultAccountability({

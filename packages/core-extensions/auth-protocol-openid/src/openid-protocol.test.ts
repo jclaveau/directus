@@ -574,6 +574,29 @@ describe('OpenIDAuthProtocol generateAuthUrl', () => {
 			.toBe(prompt);
 	});
 
+	test.each([
+		{ startPrompt: false, prompt: 'select_account' },
+		{ startPrompt: 'none', prompt: 'none' },
+		{ startPrompt: true, prompt: 'consent' },
+	] as const)('a $startPrompt start over params asks $prompt (2 A)', async ({
+		startPrompt,
+		prompt,
+	}) => {
+		await new OpenIDAuthProtocol(
+			{ knex: 'knex-handle', schema: 'schema-handle' },
+			{
+				provider: 'oidc',
+				issuerUrl: 'https://idp.example.com',
+				clientId: 'client-id',
+				clientSecret: 'secret',
+				params: { prompt: 'select_account' },
+			},
+		).generateAuthUrl('verifier', startPrompt, 'login');
+
+		expect(fakeClient.authorizationUrl.mock.calls[0]![0].prompt)
+			.toBe(prompt);
+	});
+
 	test('a plain code challenge sends the verifier, under the scope', async () => {
 		await new OpenIDAuthProtocol(
 			{ knex: 'knex-handle', schema: 'schema-handle' },

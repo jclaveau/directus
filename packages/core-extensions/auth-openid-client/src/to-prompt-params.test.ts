@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { toPromptParams } from './to-prompt-params.js';
 
 test.each([
-	{ prompt: false, loginHint: undefined, params: { prompt: undefined } },
+	{ prompt: false, loginHint: undefined, params: {} },
 	{ prompt: true, loginHint: undefined, params: { prompt: 'consent' } },
 	{ prompt: 'none', loginHint: undefined, params: { prompt: 'none' } },
 	{
