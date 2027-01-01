@@ -110,7 +110,7 @@ async function readSavedLanguage(
  * custom EMAIL_TEMPLATES_PATH template with no fr/ copy has no French text, so
  * its whole mail goes in en, subject included.
  */
-async function readTemplateLanguage(
+export async function readTemplateLanguage(
 	templateName: string,
 	mailLanguage: MailLanguage,
 ): Promise<MailLanguage> {

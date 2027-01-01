@@ -22,6 +22,7 @@ import emitter from '../../emitter.js';
 import { useLogger } from '../../logger/index.js';
 import getMailer from '../../mailer.js';
 import { Url } from '../../utils/url.js';
+import { readCapturedSubject } from './captured-subject.js';
 import type { MailLanguage } from './language.js';
 
 const env = useEnv();
@@ -436,36 +437,10 @@ export class MailService {
 			return { html, subject: undefined };
 		}
 
-		// 57 A: `{% capture subject %}` lands in the context's bottom scope; a
-		// `{% render %}` partial gets a scope of its own, so its capture is lost
-		const bottomScope = renderContext.bottom() as Record<string, unknown>;
-
-		if (!Object.hasOwn(bottomScope, 'subject')) {
-			return { html, subject: undefined };
-		}
-
-		const capturedSubject = bottomScope['subject'];
-
-		// 436 A: `{% assign subject = nil %}`, an undefined variable or an object
-		// is no subject text
-		if (typeof capturedSubject !== 'string') {
-			throw new InvalidPayloadError({
-				reason: `Template ${JSON.stringify(templatePath)} sets a subject`
-					+ ' that is not text',
-			});
-		}
-
-		const templateSubject = capturedSubject
-			.replace(/\s+/g, ' ')
-			.trim();
-
-		if (templateSubject === '') {
-			throw new InvalidPayloadError({
-				reason: `Template ${JSON.stringify(templatePath)} sets an empty subject`,
-			});
-		}
-
-		return { html, subject: templateSubject };
+		return {
+			html,
+			subject: readCapturedSubject(renderContext, templatePath),
+		};
 	}
 
 	private async getDefaultTemplateData() {

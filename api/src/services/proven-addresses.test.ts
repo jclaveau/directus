@@ -2,7 +2,7 @@ import { InvalidPayloadError } from '@directus/errors';
 import { oneLine } from '@directus/utils';
 import knex from 'knex';
 import { createTracker, MockClient } from 'knex-mock-client';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
@@ -425,6 +425,49 @@ test('releaseAddress tells the account in its own language (238.1 A)', async () 
 		subject: 'ann@example.com a quitté votre compte',
 		message: 'Le propriétaire de ann@example.com a prouvé que cette adresse est'
 			+ ' la sienne : elle est passée sur son compte. Le vôtre garde tout le'
+			+ ' reste.',
+	}, { bypassEmitAction: undefined }]]);
+});
+
+test('releaseAddress tells the account in a custom template (89 A)', async () => {
+	const customTemplatesPath = mkdtempSync(
+		path.join(tmpdir(), 'mail-templates-'),
+	);
+
+	mkdirSync(path.join(customTemplatesPath, 'fr'));
+
+	writeFileSync(
+		path.join(customTemplatesPath, 'fr', 'notification-address-released.liquid'),
+		'{% capture subject %}{{ address }} a quitté ton compte{% endcapture %}\n'
+		+ 'Le propriétaire de {{ address }} a prouvé que cette adresse est la'
+		+ ' sienne : elle est passée sur son compte. Le tien garde tout le reste.\n',
+	);
+
+	mockedDeps.env['EMAIL_TEMPLATES_PATH'] = customTemplatesPath;
+
+	onTestFinished(() => {
+		mockedDeps.env['EMAIL_TEMPLATES_PATH'] = './templates';
+		rmSync(customTemplatesPath, { recursive: true });
+	});
+
+	knexTracker.on.select('directus_user_emails').response(undefined);
+	knexTracker.on.select('directus_users').response({ language: 'fr-FR' });
+
+	await releaseAddress(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			id: 'email-1',
+			user: 'bob',
+			address: 'ann@example.com',
+			contact: true,
+		} as any,
+	);
+
+	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
+		recipient: 'bob',
+		subject: 'ann@example.com a quitté ton compte',
+		message: 'Le propriétaire de ann@example.com a prouvé que cette adresse est'
+			+ ' la sienne : elle est passée sur son compte. Le tien garde tout le'
 			+ ' reste.',
 	}, { bypassEmitAction: undefined }]]);
 });
@@ -914,6 +957,123 @@ test(oneLine`
 		message: 'You removed GitHub, the last login that verified'
 			+ ' ann@work.test. Your contact email gets no mail until you verify'
 			+ ' one of your addresses.',
+	}, { bypassEmitAction: undefined }]]);
+});
+
+test(oneLine`
+	flagProvedAddressContact tells the handed contact in a custom template
+	(89 A)
+`, async () => {
+	const customTemplatesPath = mkdtempSync(
+		path.join(tmpdir(), 'mail-templates-'),
+	);
+
+	mkdirSync(path.join(customTemplatesPath, 'fr'));
+
+	writeFileSync(
+		path.join(customTemplatesPath, 'fr', 'notification-contact-moved.liquid'),
+		'{% capture subject %}Ton e-mail de contact est désormais'
+		+ ' {{ nextAddress }}{% endcapture %}\n'
+		+ '{% if isRemovedByOwner %}Tu as retiré{% else %}Un administrateur a'
+		+ ' retiré{% endif %} {% if provider %}{{ provider }}, la dernière'
+		+ ' connexion qui vérifiait {{ address }}{% else %}la vérification de'
+		+ ' {{ address }}{% endif %}. Ton e-mail de contact devient'
+		+ ' {{ nextAddress }}.\n',
+	);
+
+	mockedDeps.env['EMAIL_TEMPLATES_PATH'] = customTemplatesPath;
+
+	onTestFinished(() => {
+		mockedDeps.env['EMAIL_TEMPLATES_PATH'] = './templates';
+		rmSync(customTemplatesPath, { recursive: true });
+	});
+
+	knexTracker.on.select('exists').response({
+		id: 'email-2',
+		address: 'ann@home.test',
+	});
+
+	knexTracker.on.select('directus_user_emails').response({
+		user: 'ann',
+		address: 'ann@work.test',
+		contact: true,
+	});
+
+	knexTracker.on.select('directus_user_identities').response(undefined);
+	knexTracker.on.select('directus_users').response({ language: 'fr' });
+
+	await flagProvedAddressContact(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			identityIds: ['sso-1'],
+			addressId: 'email-1',
+			kind: 'github',
+			isRemovedByOwner: true,
+		},
+	);
+
+	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
+		recipient: 'ann',
+		subject: 'Ton e-mail de contact est désormais ann@home.test',
+		message: 'Tu as retiré GitHub, la dernière connexion qui vérifiait'
+			+ ' ann@work.test. Ton e-mail de contact devient ann@home.test.',
+	}, { bypassEmitAction: undefined }]]);
+});
+
+test(oneLine`
+	flagProvedAddressContact tells the unverified contact in a custom template
+	(89 A)
+`, async () => {
+	const customTemplatesPath = mkdtempSync(
+		path.join(tmpdir(), 'mail-templates-'),
+	);
+
+	mkdirSync(path.join(customTemplatesPath, 'fr'));
+
+	writeFileSync(
+		path.join(customTemplatesPath, 'fr', 'notification-contact-unproven.liquid'),
+		'{% capture subject %}{{ address }} n\'est plus vérifiée{% endcapture %}\n'
+		+ '{% if isRemovedByOwner %}Tu as retiré{% else %}Un administrateur a'
+		+ ' retiré{% endif %} {% if provider %}{{ provider }}, la dernière'
+		+ ' connexion qui vérifiait {{ address }}{% else %}la vérification de'
+		+ ' {{ address }}{% endif %}. Ton e-mail de contact ne reçoit plus de'
+		+ ' mail tant que tu ne vérifies pas une de tes adresses.\n',
+	);
+
+	mockedDeps.env['EMAIL_TEMPLATES_PATH'] = customTemplatesPath;
+
+	onTestFinished(() => {
+		mockedDeps.env['EMAIL_TEMPLATES_PATH'] = './templates';
+		rmSync(customTemplatesPath, { recursive: true });
+	});
+
+	knexTracker.on.select('exists').response(undefined);
+
+	knexTracker.on.select('directus_user_emails').response({
+		user: 'ann',
+		address: 'ann@work.test',
+		contact: true,
+	});
+
+	knexTracker.on.select('directus_user_identities').response(undefined);
+	knexTracker.on.select('directus_users').response({ language: 'fr' });
+
+	await flagProvedAddressContact(
+		{ knex: mockedKnex, schema: 'schema' } as any,
+		{
+			identityIds: ['link-1'],
+			addressId: 'email-1',
+			kind: 'mail-link',
+			isRemovedByOwner: false,
+		},
+	);
+
+	expect(mockedDeps.createNotification.mock.calls).toStrictEqual([[{
+		recipient: 'ann',
+		subject: 'ann@work.test n\'est plus vérifiée',
+		message: 'Un administrateur a retiré la vérification de ann@work.test.'
+			+ ' Ton e-mail de contact ne reçoit plus de mail tant que tu ne'
+			+ ' vérifies pas une de tes adresses.',
 	}, { bypassEmitAction: undefined }]]);
 });
 

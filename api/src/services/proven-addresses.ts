@@ -14,6 +14,10 @@ import {
 	readSavedMailLanguage,
 	translateTemplateMail,
 } from './mail/language.js';
+import {
+	type NotificationText,
+	translateTemplateNotification,
+} from './mail/notification-templates.js';
 import { NotificationsService } from './notifications.js';
 import { holdsSecondFactor } from './tfa.js';
 import { systemEmailsService } from './user-emails.js';
@@ -192,18 +196,26 @@ export async function releaseAddress(
 		}
 	}
 
-	await notifyAccount(trxContext, addressRow.user, (notificationLanguage) => {
-		return describeReleasedAddress(notificationLanguage, addressRow.address);
+	await notifyAccount(trxContext, addressRow.user, {
+		templateName: 'notification-address-released',
+		data: { address: addressRow.address },
+		describeCodedNotification: (notificationLanguage) => {
+			return describeReleasedAddress(notificationLanguage, addressRow.address);
+		},
 	});
 }
 
-/** Notifies the account `userId` in its own language */
+/**
+ * Notifies the account `userId` in its own language, in the text of its
+ * custom template if any (89 A)
+ */
 async function notifyAccount(
 	trxContext: AddressContext,
 	userId: string,
-	describeNotification: (
-		notificationLanguage: MailLanguage,
-	) => { subject: string; message: string },
+	notification: Omit<
+		Parameters<typeof translateTemplateNotification>[0],
+		'language'
+	>,
 ): Promise<void> {
 	const notificationLanguage = await readNotificationLanguage(
 		trxContext.knex,
@@ -216,14 +228,17 @@ async function notifyAccount(
 		accountability: null,
 	}).createOne({
 		recipient: userId,
-		...describeNotification(notificationLanguage),
+		...await translateTemplateNotification({
+			...notification,
+			language: notificationLanguage,
+		}),
 	}, { bypassEmitAction: trxContext.bypassEmitAction });
 }
 
 function describeReleasedAddress(
 	notificationLanguage: MailLanguage,
 	releasedAddress: string,
-): { subject: string; message: string } {
+): NotificationText {
 	if (notificationLanguage === 'fr') {
 		return {
 			subject: `${releasedAddress} a quitté votre compte`,
@@ -313,33 +328,48 @@ export async function flagProvedAddressContact(
 			.updateOne(nextRow.id, { contact: true }, { bypassEmitAction });
 	}
 
-	await notifyAccount(trxContext, leftAddressRow.user, (notificationLanguage) => {
-		return describeUnprovenContact(
-			notificationLanguage,
-			removedProof.kind,
-			removedProof.isRemovedByOwner,
-			leftAddressRow.address,
-			nextRow?.address,
-		);
+	// 242 A: a mail-link proof is a clicked link, no login
+	const removedProvider = removedProof.kind === MAIL_LINK_IDENTITY_KIND
+		? null
+		: toProviderLabel(removedProof.kind);
+
+	await notifyAccount(trxContext, leftAddressRow.user, {
+		templateName: nextRow === undefined
+			? 'notification-contact-unproven'
+			: 'notification-contact-moved',
+		data: {
+			address: leftAddressRow.address,
+			nextAddress: nextRow?.address ?? null,
+			provider: removedProvider,
+			isRemovedByOwner: removedProof.isRemovedByOwner,
+		},
+		describeCodedNotification: (notificationLanguage) => {
+			return describeUnprovenContact(
+				notificationLanguage,
+				removedProvider,
+				removedProof.isRemovedByOwner,
+				leftAddressRow.address,
+				nextRow?.address,
+			);
+		},
 	});
 }
 
 function describeUnprovenContact(
 	notificationLanguage: MailLanguage,
-	removedKind: string,
+	removedProvider: string | null,
 	isRemovedByOwner: boolean,
 	leftAddress: string,
 	nextAddress: string | undefined,
-): { subject: string; message: string } {
+): NotificationText {
 	if (notificationLanguage === 'fr') {
 		const removerText = isRemovedByOwner
 			? 'Vous avez retiré'
 			: 'Un administrateur a retiré';
 
-		// 242 A: a mail-link proof is a clicked link, no login
-		const removalText = removedKind === MAIL_LINK_IDENTITY_KIND
+		const removalText = removedProvider === null
 			? `${removerText} la vérification de ${leftAddress}.`
-			: `${removerText} ${toProviderLabel(removedKind)}, la dernière`
+			: `${removerText} ${removedProvider}, la dernière`
 				+ ` connexion qui vérifiait ${leftAddress}.`;
 
 		return nextAddress === undefined
@@ -359,10 +389,9 @@ function describeUnprovenContact(
 		? 'You removed'
 		: 'An administrator removed';
 
-	// 242 A: a mail-link proof is a clicked link, no login
-	const removalText = removedKind === MAIL_LINK_IDENTITY_KIND
+	const removalText = removedProvider === null
 		? `${removerText} the verification of ${leftAddress}.`
-		: `${removerText} ${toProviderLabel(removedKind)}, the last login that`
+		: `${removerText} ${removedProvider}, the last login that`
 			+ ` verified ${leftAddress}.`;
 
 	return nextAddress === undefined
