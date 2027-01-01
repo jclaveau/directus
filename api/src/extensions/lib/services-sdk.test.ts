@@ -16,6 +16,7 @@ import {
 	updateItems,
 	withOptions,
 	withToken,
+	type RestCommand,
 } from '@directus/sdk';
 import type { Accountability, SchemaOverview } from '@directus/types';
 import { oneLine } from '@directus/utils';
@@ -156,6 +157,7 @@ describe('writes', () => {
 	test('a create reads the created item back with the query', async () => {
 		vi.mocked(sanitizeQuery).mockResolvedValueOnce({ fields: ['id'] });
 		vi.mocked(ItemsService.prototype.createOne).mockResolvedValueOnce(7);
+
 		vi.mocked(ItemsService.prototype.readOne)
 			.mockResolvedValueOnce({ id: 7 } as never);
 
@@ -209,6 +211,7 @@ describe('writes', () => {
 
 	test('a create with no body creates {}, as REST reads it', async () => {
 		vi.mocked(ItemsService.prototype.createOne).mockResolvedValueOnce(8);
+
 		vi.mocked(ItemsService.prototype.readOne)
 			.mockResolvedValueOnce({ id: 8 } as never);
 
@@ -255,6 +258,7 @@ describe('writes', () => {
 
 	test('an update reads the updated item back', async () => {
 		vi.mocked(ItemsService.prototype.updateOne).mockResolvedValueOnce(7);
+
 		vi.mocked(ItemsService.prototype.readOne)
 			.mockResolvedValueOnce({ id: 7 } as never);
 
@@ -290,7 +294,7 @@ describe('writes', () => {
 });
 
 describe('refusals', () => {
-	test.each([
+	test.each<{ command: RestCommand<unknown, any>; error: Error }>([
 		{
 			command: readUsers(),
 			error: new Error('The services sdk runs no "GET" "/users"'),
