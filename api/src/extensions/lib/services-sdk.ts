@@ -47,11 +47,11 @@ const routeQueryKeys = [
  * Runs `@directus/sdk` REST commands on the items routes through the services, on
  * the caller's `knex`, the query sanitized as the REST middleware does.
  */
-export function createServicesSdk(
+export function createServicesSdk<Schema = any>(
 	{ schema, accountability, knex }: ServicesSdkOptions,
-): ServicesSdk {
+): ServicesSdk<Schema> {
 	return {
-		request: runCommand as ServicesSdk['request'],
+		request: runCommand as ServicesSdk<Schema>['request'],
 	};
 
 	async function runCommand(command: RestCommand<unknown, unknown>) {
