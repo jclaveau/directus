@@ -12215,6 +12215,34 @@ describe('Services / Items / querySyntaxVersion', () => {
 			expect(tracker.history.select[0]!.bindings)
 				.toStrictEqual(['true', true, 1]);
 		});
+
+		describe('readMany under syntax 2, QUERY_LIMIT_MAX set', () => {
+			beforeEach(() => {
+				env['QUERY_LIMIT_DEFAULT'] = 1;
+				env['QUERY_LIMIT_MAX'] = 10;
+			});
+
+			afterEach(() => {
+				delete env['QUERY_LIMIT_DEFAULT'];
+				delete env['QUERY_LIMIT_MAX'];
+			});
+
+			it('reads every key asked, with no limit written', async () => {
+				await new ItemsService('labels', { knex: db, schema, querySyntaxVersion: 2 })
+					.readMany(['first', 'second'], { fields: ['code'] });
+
+				expect(tracker.history.select[0]!.bindings)
+					.toStrictEqual(['first', 'second', 2]);
+			});
+
+			it('caps the keys by the limit the caller wrote', async () => {
+				await new ItemsService('labels', { knex: db, schema, querySyntaxVersion: 2 })
+					.readMany(['first', 'second'], { fields: ['code'], limit: 1 });
+
+				expect(tracker.history.select[0]!.bindings)
+					.toStrictEqual(['first', 'second', 1]);
+			});
+		});
 	});
 
 	describe('an unknown version is refused, named', () => {

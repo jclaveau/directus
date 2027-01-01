@@ -11,7 +11,7 @@ const NOTES_COLLECTION = 'query_syntax_version_notes';
 let adminId: string | undefined;
 
 defineSpawnedWriteFeature('./tests/db/routes/items/query-syntax-version.feature', {
-	envOverrides: {},
+	envOverrides: { QUERY_LIMIT_DEFAULT: '2', QUERY_LIMIT_MAX: '10' },
 	// Created through the feature's own instance, so its schema holds it.
 	async beforeFeature(vendor, instanceUrl) {
 		await DeleteCollectionIfPresent(vendor, { collection: NOTES_COLLECTION });

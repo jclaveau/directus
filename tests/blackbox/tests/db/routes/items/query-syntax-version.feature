@@ -12,9 +12,10 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
     `calls` on it in order and answers their outputs in `data`. A service it
     cannot build or a call that throws answers its message with the error's
     status, a 500 when it has none.
-  - The feature runs against an instance of its own. query_syntax_version_notes
-    holds a `label`, a `batch`, a `due` timestamp and an `owner` uuid; each
-    scenario writes its rows in a batch of its own.
+  - The feature runs against an instance of its own, with QUERY_LIMIT_DEFAULT
+    2 and QUERY_LIMIT_MAX 10. query_syntax_version_notes holds a `label`, a
+    `batch`, a `due` timestamp and an `owner` uuid; each scenario writes its
+    rows in a batch of its own.
   - A Given states the database rows a scenario starts from; the rows are
     written straight into the database. `<run>` stands for a value unique to
     the scenario, `<admin>` for the admin's id, and any other `<name>` for a
@@ -115,6 +116,38 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
       |         filter:                          |                     |
       |           batch: { _eq: <run> }          |                     |
       |           label: { _eq: 'null' }         |                     |
+
+  Scenario: a syntax 2 readMany with no limit reads every key asked
+    Given the rows of query_syntax_version_notes:
+      | id      | label | batch | due                      |
+      | <old>   | old   | <run> | 2000-01-01T00:00:00.000Z |
+      | <mid>   | mid   | <run> | 2050-01-01T00:00:00.000Z |
+      | <later> | later | <run> | 2100-01-01T00:00:00.000Z |
+    Then these requests get these responses:
+      | request                                  | response             |
+      | method: POST                             | code: 200            |+
+      | path: /query-syntax-version-probe/run    | body:                |
+      | payload:                                 |   data:              |
+      |   service: ItemsService                  |     - - label: later |
+      |   collection: query_syntax_version_notes |       - label: mid   |
+      |   query_syntax_version: 2                |       - label: old   |
+      |   calls:                                 |     - - label: later |
+      |     - - readMany                         |                      |
+      |       - [<old>, <mid>, <later>]          |                      |
+      |       - fields: [label]                  |                      |
+      |         sort: [label]                    |                      |
+      |     - - readMany                         |                      |
+      |       - [<old>, <mid>, <later>]          |                      |
+      |       - fields: [label]                  |                      |
+      |         sort: [label]                    |                      |
+      |         limit: 1                         |                      |
+      | method: SEARCH                           | code: 200            |+
+      | path: /items/query_syntax_version_notes  | body:                |
+      | payload:                                 |   data:              |
+      |   keys: [<old>, <mid>, <later>]          |     - label: later   |
+      |   query:                                 |     - label: mid     |
+      |     fields: [label]                      |                      |
+      |     sort: [label]                        |                      |
 
   Scenario: a syntax 1 read resolves $NOW on a date field
     Given the rows of query_syntax_version_notes:

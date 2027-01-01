@@ -1947,8 +1947,9 @@ implements AbstractService<Item> {
 
 		const queryWithKey = assign({}, syntax1Query, { filter: filterWithKey });
 
-		// Set query limit as the number of keys
-		if (Array.isArray(keys) && keys.length > 0 && !queryWithKey.limit) {
+		// Set query limit as the number of keys, unless the caller wrote one: a
+		// syntax 2 query holds the default limit of a list once converted.
+		if (Array.isArray(keys) && keys.length > 0 && !query.limit) {
 			queryWithKey.limit = keys.length;
 		}
 
