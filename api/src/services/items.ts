@@ -99,6 +99,7 @@ import {
 	parseQueryDynamicVariables,
 	refuseQuerySyntaxVersion,
 	syntax1QueryOf,
+	type Syntax2Query,
 } from './query-syntax-version.js';
 
 const env = useEnv();
@@ -430,15 +431,16 @@ implements AbstractService<Item> {
 	 * `querySyntaxVersion`, else the service's, says which syntax it came in.
 	 */
 	protected async syntax1QueryOfCall(
-		query: Query,
+		query: Query | Syntax2Query,
 		opts: Pick<QueryOptions, 'querySyntaxVersion'> | undefined,
 	): Promise<Query> {
 		const querySyntaxVersion = opts?.querySyntaxVersion === undefined
 			? this.querySyntaxVersion
 			: knownQuerySyntaxVersion(opts.querySyntaxVersion);
 
+		// Under version 1 the query is of the services' syntax.
 		if (querySyntaxVersion === 1) {
-			return parseQueryDynamicVariables(query, {
+			return parseQueryDynamicVariables(query as Query, {
 				schema: this.schema,
 				accountability: this.accountability,
 				knex: this.knex,
@@ -501,7 +503,7 @@ implements AbstractService<Item> {
 	}
 
 	async getKeysByQuery(
-		query: Query,
+		query: Query | Syntax2Query,
 		opts?: Pick<QueryOptions, 'emitEvents' | 'querySyntaxVersion'>,
 	): Promise<PrimaryKey[]> {
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
@@ -1722,7 +1724,10 @@ implements AbstractService<Item> {
 	/**
 	 * Get items by query.
 	 */
-	async readByQuery(query: Query, opts?: QueryOptions): Promise<WithMeta<Item[]>> {
+	async readByQuery(
+		query: Query | Syntax2Query,
+		opts?: QueryOptions,
+	): Promise<WithMeta<Item[]>> {
 		const syntax1Query = await this.syntax1QueryOfCall(query, opts);
 
 		const updatedQuery =
@@ -1890,7 +1895,7 @@ implements AbstractService<Item> {
 	 */
 	async readOne(
 		key: PrimaryKey,
-		query: Query = {},
+		query: Query | Syntax2Query = {},
 		opts?: QueryOptions,
 	): Promise<WithMeta<Item>> {
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
@@ -1935,7 +1940,7 @@ implements AbstractService<Item> {
 	 */
 	async readMany(
 		keys: PrimaryKey[],
-		query: Query = {},
+		query: Query | Syntax2Query = {},
 		opts?: QueryOptions,
 	): Promise<WithMeta<Item[]>> {
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
@@ -1973,7 +1978,7 @@ implements AbstractService<Item> {
 	 * Uses `this.updateMany` under the hood.
 	 */
 	async updateByQuery(
-		query: Query,
+		query: Query | Syntax2Query,
 		data: Partial<Item>,
 		opts?: MutationByQueryOptions,
 	): Promise<PrimaryKey[]> {
@@ -4798,7 +4803,7 @@ implements AbstractService<Item> {
 	 * Uses `this.deleteMany` under the hood.
 	 */
 	async deleteByQuery(
-		query: Query,
+		query: Query | Syntax2Query,
 		opts?: MutationByQueryOptions,
 	): Promise<PrimaryKey[]> {
 		// The option is for this query only: the writes read syntax 1 queries.
@@ -5365,9 +5370,12 @@ implements AbstractService<Item> {
 	/**
 	 * Read/treat collection as singleton.
 	 */
-	async readSingleton(query: Query, opts?: QueryOptions): Promise<WithMeta<Partial<Item>>> {
+	async readSingleton(
+		syntaxQuery: Query | Syntax2Query,
+		opts?: QueryOptions,
+	): Promise<WithMeta<Partial<Item>>> {
 		// The defaults below read the query's `fields` in syntax 1.
-		query = clone(await this.syntax1QueryOfCall(query, opts));
+		const query = clone(await this.syntax1QueryOfCall(syntaxQuery, opts));
 
 		query.limit = 1;
 

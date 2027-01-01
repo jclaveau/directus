@@ -24,6 +24,7 @@ import {
 	refuseUnsavablePreset,
 } from '../utils/parse-filter.js';
 import { ItemsService } from './items.js';
+import type { Syntax2Query } from './query-syntax-version.js';
 
 export class PermissionsService extends ItemsService {
 	constructor(options: AbstractServiceOptions) {
@@ -35,7 +36,7 @@ export class PermissionsService extends ItemsService {
 	}
 
 	override async readByQuery(
-		query: Query,
+		query: Query | Syntax2Query,
 		opts?: QueryOptions,
 	): Promise<WithMeta<Partial<Item>[]>> {
 		// The app minimal permissions are filtered by the same filter as the rows.

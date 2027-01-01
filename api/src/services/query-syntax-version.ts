@@ -8,12 +8,25 @@ import type {
 	SchemaOverview,
 } from '@directus/types';
 import { InvalidQueryError } from '@directus/errors';
-import { queryToParams } from '@directus/sdk';
+import {
+	type AggregateRecord,
+	type Query as SdkQuery,
+	queryToParams,
+} from '@directus/sdk';
 import { oneLine } from '@directus/utils';
 import type { Knex } from 'knex';
 import { isParsedFilter, parseServiceFilter } from '../utils/parse-filter.js';
 import { fetchFilterContext, sanitizeQuery } from '../utils/sanitize-query.js';
 import { validateQuery } from '../utils/validate-query.js';
+
+/**
+ * A query of the `@directus/sdk` syntax, read under `querySyntaxVersion: 2`:
+ * the sdk's query, with the aggregate of its `aggregate` command and a groupBy.
+ */
+export type Syntax2Query = SdkQuery<any, any> & {
+	aggregate?: AggregateRecord;
+	groupBy?: string[];
+};
 
 /** Refuses a query syntax version no service reads, naming it. */
 export function knownQuerySyntaxVersion(

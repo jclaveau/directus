@@ -355,7 +355,7 @@ describe('PermissionsService reads a syntax 2 query', () => {
 			filter: {
 				collection: { _in: 'directus_settings,directus_translations' },
 			},
-		} as never)).resolves.toEqual([
+		})).resolves.toEqual([
 			{
 				policy: null,
 				permissions: {},

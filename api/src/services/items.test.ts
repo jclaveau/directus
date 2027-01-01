@@ -15,6 +15,7 @@ import {
 	type Item,
 	type MutationOptions,
 	type PrimaryKey,
+	type Query,
 	type UpdateGroup,
 	UserIntegrityCheckFlag,
 } from '@directus/types';
@@ -27,6 +28,7 @@ import {
 	beforeEach,
 	describe,
 	expect,
+	expectTypeOf,
 	it,
 	type MockInstance,
 	vi,
@@ -12185,7 +12187,7 @@ describe('Services / Items / querySyntaxVersion', () => {
 				knex: db,
 				schema,
 				querySyntaxVersion: 2,
-			}).readSingleton({ groupBy: ['caption'] } as never))
+			}).readSingleton({ groupBy: ['caption'] }))
 				.resolves
 				.toStrictEqual({ caption: 'true' });
 
@@ -12272,6 +12274,37 @@ describe('Services / Items / querySyntaxVersion', () => {
 
 			expect(tracker.history.select).toStrictEqual([]);
 		});
+	});
+
+	it('types a read\'s query as a syntax 1 Query or an @directus/sdk one', () => {
+		type SdkFieldsQuery = { fields: ['title', { author: ['name'] }] };
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ItemsService['readByQuery']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ItemsService['readOne']>[1]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ItemsService['readMany']>[1]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ItemsService['readSingleton']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ItemsService['getKeysByQuery']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ItemsService['updateByQuery']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ItemsService['deleteByQuery']>[0]>();
+
+		expectTypeOf<Query>()
+			.toExtend<Parameters<ItemsService['readByQuery']>[0]>();
+
+		expectTypeOf<{ fields: [42] }>()
+			.not.toExtend<Parameters<ItemsService['readByQuery']>[0]>();
 	});
 
 	describe('a write reading no query refuses a querySyntaxVersion, named', () => {
@@ -12469,7 +12502,7 @@ describe('Services / Items / querySyntaxVersion', () => {
 		it('getKeysByQuery reads a call\'s syntax 2 groupBy once', async () => {
 			await expect(new ItemsService('articles', { knex: db, schema })
 				.getKeysByQuery(
-					{ groupBy: ['title'] } as never,
+					{ groupBy: ['title'] },
 					{ querySyntaxVersion: 2 },
 				))
 				.resolves
@@ -12497,7 +12530,7 @@ describe('Services / Items / querySyntaxVersion', () => {
 			await new ItemsService('articles', { knex: db, schema, querySyntaxVersion })
 				.readByQuery({
 					filter: {
-						publish_at: { _between: '$NOW(-30 days),$NOW(-7 days)' as never },
+						publish_at: { _between: '$NOW(-30 days),$NOW(-7 days)' },
 					},
 				});
 
@@ -12512,7 +12545,7 @@ describe('Services / Items / querySyntaxVersion', () => {
 		) => {
 			await new ItemsService('articles', { knex: db, schema, querySyntaxVersion })
 				.readByQuery({
-					filter: { publish_at: { _in: '$NOW(-1 day),$NOW' as never } },
+					filter: { publish_at: { _in: '$NOW(-1 day),$NOW' } },
 				});
 
 			expect(tracker.history.select[0]!.bindings).toStrictEqual([
@@ -12525,7 +12558,7 @@ describe('Services / Items / querySyntaxVersion', () => {
 			await new ItemsService('articles', { knex: db, schema })
 				.deleteByQuery({
 					filter: {
-						publish_at: { _nbetween: '$NOW(-30 days),$NOW(-7 days)' as never },
+						publish_at: { _nbetween: '$NOW(-30 days),$NOW(-7 days)' },
 					},
 				});
 
