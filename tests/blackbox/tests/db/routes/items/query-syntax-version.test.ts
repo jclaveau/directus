@@ -5,18 +5,18 @@ import { expect } from 'vitest';
 import { defineSpawnedWriteFeature } from '../system/spawned-write-steps';
 
 const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
-const NOTES = 'query_syntax_version_notes';
+const NOTES_COLLECTION = 'query_syntax_version_notes';
 
 defineSpawnedWriteFeature('./tests/db/routes/items/query-syntax-version.feature', {
 	envOverrides: {},
 	// Created through the feature's own instance, so its schema holds it.
 	async beforeFeature(vendor, instanceUrl) {
-		await DeleteCollectionIfPresent(vendor, { collection: NOTES });
+		await DeleteCollectionIfPresent(vendor, { collection: NOTES_COLLECTION });
 
 		const created = await request(instanceUrl)
 			.post('/collections')
 			.send({
-				collection: NOTES,
+				collection: NOTES_COLLECTION,
 				schema: {},
 				meta: {},
 				fields: [
@@ -43,7 +43,7 @@ defineSpawnedWriteFeature('./tests/db/routes/items/query-syntax-version.feature'
 	// may not hold it.
 	async afterFeature(_vendor, instanceUrl) {
 		const deleted = await request(instanceUrl)
-			.delete(`/collections/${NOTES}`)
+			.delete(`/collections/${NOTES_COLLECTION}`)
 			.set('Authorization', AUTH);
 
 		expect(deleted.statusCode).toEqual(204);

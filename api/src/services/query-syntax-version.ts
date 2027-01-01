@@ -23,10 +23,10 @@ export function knownQuerySyntaxVersion(
 	return querySyntaxVersion;
 }
 
-// What the items routes read off the query string. `meta`, `version` and
-// `export` are refused: no service read answers a meta, merges a version or
-// exports.
-const routeQueryKeys = [
+// The query keys of the items routes a service read answers. Their `meta`,
+// `version` and `export` are refused: no service read answers a meta, merges a
+// version or exports.
+const serviceReadQueryKeys = [
 	'fields',
 	'limit',
 	'offset',
@@ -46,17 +46,17 @@ const routeQueryKeys = [
  * into the one the services read (`fields: ['faculty.name']`), through the REST
  * query string and its sanitizing: dynamic variables resolve as in REST.
  */
-export async function querySyntaxVersion1Of(
-	querySyntaxVersion2: Record<string, any>,
+export async function syntax1QueryOf(
+	syntax2Query: Record<string, any>,
 	{ schema, accountability }: {
 		schema: SchemaOverview;
 		accountability: Accountability | null;
 	},
 ): Promise<Query> {
-	const rawQuery = queryToParams(querySyntaxVersion2);
+	const rawQuery = queryToParams(syntax2Query);
 
 	for (const queryKey of Object.keys(rawQuery)) {
-		if (!routeQueryKeys.includes(queryKey)) {
+		if (!serviceReadQueryKeys.includes(queryKey)) {
 			throw new Error(oneLine`
 				Query syntax version 2 reads no query key ${JSON.stringify(queryKey)}
 			`);

@@ -2,7 +2,7 @@ import type { Query, SchemaOverview } from '@directus/types';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
 	knownQuerySyntaxVersion,
-	querySyntaxVersion1Of,
+	syntax1QueryOf,
 } from './query-syntax-version.js';
 
 vi.mock('@directus/env', () => {
@@ -36,15 +36,15 @@ describe('a syntax 1 query read under syntax 2 is left unchanged', () => {
 		{ fields: ['id'], limit: 2, page: 3 },
 		{ fields: ['id'], search: 'Law' },
 		{ fields: ['id'], backlink: false },
-	])('%j', async (querySyntaxVersion1) => {
+	])('%j', async (syntax1Query) => {
 		const schema = { collections: {}, relations: [] } as unknown as SchemaOverview;
 
-		await expect(querySyntaxVersion1Of(
-			querySyntaxVersion1,
+		await expect(syntax1QueryOf(
+			syntax1Query,
 			{ schema, accountability: null },
 		))
 			.resolves
-			.toEqual(querySyntaxVersion1);
+			.toEqual(syntax1Query);
 	});
 });
 
@@ -89,15 +89,15 @@ describe('a query read under syntax 2 is read as REST reads it', () => {
 			{},
 			{},
 		],
-	])('%j', async (querySyntaxVersion2, querySyntaxVersion1) => {
+	])('%j', async (syntax2Query, syntax1Query) => {
 		const schema = { collections: {}, relations: [] } as unknown as SchemaOverview;
 
-		await expect(querySyntaxVersion1Of(
-			querySyntaxVersion2,
+		await expect(syntax1QueryOf(
+			syntax2Query,
 			{ schema, accountability: null },
 		))
 			.resolves
-			.toEqual(querySyntaxVersion1);
+			.toEqual(syntax1Query);
 	});
 });
 
@@ -119,11 +119,11 @@ describe('a query key no items route reads is refused, named', () => {
 			{ fields: ['id'], export: 'csv' },
 			'Query syntax version 2 reads no query key "export"',
 		],
-	])('%j', async (querySyntaxVersion2, message) => {
+	])('%j', async (syntax2Query, message) => {
 		const schema = { collections: {}, relations: [] } as unknown as SchemaOverview;
 
-		await expect(querySyntaxVersion1Of(
-			querySyntaxVersion2,
+		await expect(syntax1QueryOf(
+			syntax2Query,
 			{ schema, accountability: null },
 		))
 			.rejects

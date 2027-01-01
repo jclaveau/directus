@@ -42,13 +42,13 @@ export default function registerEndpoint(router, { services }) {
 				querySyntaxVersion,
 			});
 
-			const outputs = [];
+			const callOutputs = [];
 
 			for (const [methodName, ...methodArgs] of calls) {
-				outputs.push(await service[methodName](...methodArgs));
+				callOutputs.push(await service[methodName](...methodArgs));
 			}
 
-			res.json({ data: outputs });
+			res.json({ data: callOutputs });
 		}
 		catch (error) {
 			res.status(500).json({ message: error?.message ?? null });
