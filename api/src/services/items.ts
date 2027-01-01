@@ -22,6 +22,7 @@ import type {
 	PrimaryKey,
 	Query,
 	QueryOptions,
+	QuerySyntaxVersion,
 	SchemaOverview,
 	Type,
 	UpdateEntries,
@@ -91,6 +92,10 @@ import {
 import { validateKeys } from '../utils/validate-keys.js';
 import { validateUserCountIntegrity } from '../utils/validate-user-count-integrity.js';
 import { PayloadService } from './payload.js';
+import {
+	knownQuerySyntaxVersion,
+	querySyntaxVersion1Of,
+} from './query-syntax-version.js';
 
 const env = useEnv();
 
@@ -377,6 +382,8 @@ implements AbstractService<Item> {
 
 	scopedCache: ItemScopedCacheService;
 
+	private chosenQuerySyntaxVersion: QuerySyntaxVersion = 1;
+
 	constructor(collection: Collection, options: AbstractServiceOptions) {
 		this.collection = collection;
 		this.knex = options.knex || getDatabaseForAccountability(options.accountability);
@@ -389,6 +396,7 @@ implements AbstractService<Item> {
 		this.schema = options.schema;
 		this.cache = getCache().cache;
 		this.nested = options.nested ?? [];
+		this.querySyntaxVersion = options.querySyntaxVersion ?? 1;
 
 		this.scopedCache = new ItemScopedCacheService(
 			this.collection,
@@ -399,6 +407,40 @@ implements AbstractService<Item> {
 		);
 
 		return this;
+	}
+
+	/**
+	 * The syntax a read takes its query in when its options name none; a fork and
+	 * the services a service builds read syntax 1.
+	 */
+	get querySyntaxVersion(): QuerySyntaxVersion {
+		return this.chosenQuerySyntaxVersion;
+	}
+
+	set querySyntaxVersion(querySyntaxVersion: QuerySyntaxVersion) {
+		this.chosenQuerySyntaxVersion = knownQuerySyntaxVersion(querySyntaxVersion);
+	}
+
+	/**
+	 * The call's query in syntax 1: the call's `querySyntaxVersion`, else the
+	 * service's, says which syntax it came in.
+	 */
+	protected async querySyntaxVersion1OfCall(
+		query: Query,
+		opts: Pick<QueryOptions, 'querySyntaxVersion'> | undefined,
+	): Promise<Query> {
+		const querySyntaxVersion = opts?.querySyntaxVersion === undefined
+			? this.querySyntaxVersion
+			: knownQuerySyntaxVersion(opts.querySyntaxVersion);
+
+		if (querySyntaxVersion === 1) {
+			return query;
+		}
+
+		return querySyntaxVersion1Of(query, {
+			schema: this.schema,
+			accountability: this.accountability,
+		});
 	}
 
 	/**
@@ -452,10 +494,10 @@ implements AbstractService<Item> {
 
 	async getKeysByQuery(
 		query: Query,
-		opts?: Pick<QueryOptions, 'emitEvents'>,
+		opts?: Pick<QueryOptions, 'emitEvents' | 'querySyntaxVersion'>,
 	): Promise<PrimaryKey[]> {
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
-		const readQuery = cloneDeep(query);
+		const readQuery = cloneDeep(await this.querySyntaxVersion1OfCall(query, opts));
 		readQuery.fields = [primaryKeyField];
 
 		// Allow unauthenticated access
@@ -473,6 +515,7 @@ implements AbstractService<Item> {
 		// round trip can know its rows never reach the cache.
 		const items = await itemsService.readByQuery(readQuery, {
 			...opts,
+			querySyntaxVersion: 1,
 			skipScopedCacheEpochs: true,
 		});
 
@@ -1663,13 +1706,15 @@ implements AbstractService<Item> {
 	 * Get items by query.
 	 */
 	async readByQuery(query: Query, opts?: QueryOptions): Promise<WithMeta<Item[]>> {
+		const querySyntaxVersion1 = await this.querySyntaxVersion1OfCall(query, opts);
+
 		const updatedQuery =
 			opts?.emitEvents !== false
 				? await emitter.emitFilter(
 					this.eventScope === 'items'
 						? ['items.query', `${this.collection}.items.query`]
 						: `${this.eventScope}.query`,
-					query,
+					querySyntaxVersion1,
 					{
 						collection: this.collection,
 					},
@@ -1679,7 +1724,7 @@ implements AbstractService<Item> {
 						accountability: this.accountability,
 					},
 				)
-				: query;
+				: querySyntaxVersion1;
 
 		const ownershipInjections =
 			this.scopedCache.ownershipInjections(updatedQuery);
@@ -1834,10 +1879,21 @@ implements AbstractService<Item> {
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
 		validateKeys(this.schema, this.collection, primaryKeyField, key);
 
-		const filterWithKey = assign({}, query.filter, { [primaryKeyField]: { _eq: key } });
-		const queryWithKey = assign({}, query, { filter: filterWithKey });
+		// Before the key joins the filter: syntax 2 would read a key "true" as true.
+		const querySyntaxVersion1 = await this.querySyntaxVersion1OfCall(query, opts);
 
-		const results = await this.readByQuery(queryWithKey, opts);
+		const filterWithKey = assign(
+			{},
+			querySyntaxVersion1.filter,
+			{ [primaryKeyField]: { _eq: key } },
+		);
+
+		const queryWithKey = assign({}, querySyntaxVersion1, { filter: filterWithKey });
+
+		const results = await this.readByQuery(
+			queryWithKey,
+			{ ...opts, querySyntaxVersion: 1 },
+		);
 
 		if (results.length === 0) {
 			// A row the query's own filter excludes still exists, and stays a 403.
@@ -1868,15 +1924,27 @@ implements AbstractService<Item> {
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
 		validateKeys(this.schema, this.collection, primaryKeyField, keys);
 
-		const filterWithKey = { _and: [{ [primaryKeyField]: { _in: keys } }, query.filter ?? {}] };
-		const queryWithKey = assign({}, query, { filter: filterWithKey });
+		// Before the keys join the filter: syntax 2 would read a key "true" as true.
+		const querySyntaxVersion1 = await this.querySyntaxVersion1OfCall(query, opts);
+
+		const filterWithKey = {
+			_and: [
+				{ [primaryKeyField]: { _in: keys } },
+				querySyntaxVersion1.filter ?? {},
+			],
+		};
+
+		const queryWithKey = assign({}, querySyntaxVersion1, { filter: filterWithKey });
 
 		// Set query limit as the number of keys
 		if (Array.isArray(keys) && keys.length > 0 && !queryWithKey.limit) {
 			queryWithKey.limit = keys.length;
 		}
 
-		const results = await this.readByQuery(queryWithKey, opts);
+		const results = await this.readByQuery(
+			queryWithKey,
+			{ ...opts, querySyntaxVersion: 1 },
+		);
 
 		return results;
 	}
@@ -5247,11 +5315,16 @@ implements AbstractService<Item> {
 	 * Read/treat collection as singleton.
 	 */
 	async readSingleton(query: Query, opts?: QueryOptions): Promise<WithMeta<Partial<Item>>> {
-		query = clone(query);
+		// The defaults below read the query's `fields` in syntax 1.
+		query = clone(await this.querySyntaxVersion1OfCall(query, opts));
 
 		query.limit = 1;
 
-		const records = await this.readByQuery(query, opts);
+		const records = await this.readByQuery(
+			query,
+			{ ...opts, querySyntaxVersion: 1 },
+		);
+
 		const singletonMeta = readMeta(records) ?? { scopedCacheFingerprints: [] };
 		const record = records[0];
 

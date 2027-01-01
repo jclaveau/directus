@@ -45,6 +45,12 @@ afterEach(() => {
 });
 
 describe('Services / Fields', () => {
+	it('its items service reads syntax 1, whatever it was given', () => {
+		const service = new FieldsService({ knex: db, schema, querySyntaxVersion: 2 });
+
+		expect(service.itemsService.querySyntaxVersion).toBe(1);
+	});
+
 	describe('createField', () => {
 		it('throws ForbiddenError for non-admin user', async () => {
 			const service = new FieldsService({ knex: db, schema, accountability: nonAdmin });

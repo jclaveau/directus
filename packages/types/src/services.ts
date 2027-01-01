@@ -17,7 +17,13 @@ import type { BusboyFileStream, File } from './files.js';
 import type { FlowRaw } from './flows.js';
 import type { GQLScope, GraphQLParams } from './graphql.js';
 import type { ExportFormat } from './import-export.js';
-import type { Item, PrimaryKey, MutationOptions, QueryOptions } from './items.js';
+import type {
+	Item,
+	PrimaryKey,
+	MutationOptions,
+	QueryOptions,
+	QuerySyntaxVersion,
+} from './items.js';
 import type { SchemaOverview } from './schema.js';
 import type { ItemPermissions } from './permissions.js';
 import type { Policy } from './policies.js';
@@ -44,6 +50,8 @@ export type AbstractServiceOptions = {
 	accountability?: Accountability | null | undefined;
 	schema: SchemaOverview;
 	nested?: string[];
+	/** The syntax the items services read a query in, 1 when left out. */
+	querySyntaxVersion?: QuerySyntaxVersion;
 };
 
 /**
@@ -468,6 +476,8 @@ export interface AbstractService<T extends Item = Item> {
 	knex: Knex;
 	accountability: Accountability | null | undefined;
 	nested: string[];
+	/** The syntax a read takes its query in when its options name none. */
+	querySyntaxVersion: QuerySyntaxVersion;
 	getKeysByQuery(query: Query): Promise<PrimaryKey[]>;
 	/**
 	 * Create a single new item.

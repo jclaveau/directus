@@ -271,9 +271,10 @@ export class AccessService extends ItemsService {
 		roleKeys: PrimaryKey[],
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
-		const accessKeys = await this.getKeysByQuery({
-			filter: { role: { _in: roleKeys } },
-		});
+		const accessKeys = await this.getKeysByQuery(
+			{ filter: { role: { _in: roleKeys } } },
+			{ querySyntaxVersion: 1 },
+		);
 
 		return accessKeys.length > 0
 			? await this.deleteMany(accessKeys, {

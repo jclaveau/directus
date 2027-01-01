@@ -408,7 +408,7 @@ describe('Services / Versions', () => {
 					collection: { _eq: 'articles' },
 					item: { _eq: '1' },
 				},
-			});
+			}, { querySyntaxVersion: 1 });
 		});
 
 		it('returns null for a version holding no delta', async () => {
@@ -427,7 +427,7 @@ describe('Services / Versions', () => {
 					key: { _eq: 'draft' },
 					collection: { _eq: 'articles' },
 				},
-			});
+			}, { querySyntaxVersion: 1 });
 		});
 
 		it('returns null when no version has that key', async () => {
@@ -442,7 +442,7 @@ describe('Services / Versions', () => {
 
 	describe('save', () => {
 		it('records the save and merges it into the version delta', async () => {
-			vi.spyOn(ItemsService.prototype, 'readOne')
+			const readOne = vi.spyOn(ItemsService.prototype, 'readOne')
 				.mockResolvedValue(withMeta(
 					{
 						collection: 'articles',
@@ -480,6 +480,12 @@ describe('Services / Versions', () => {
 
 			await expect(service.save('version-id-4', { body: 'New' }))
 				.resolves.toStrictEqual({ title: 'Draft', body: 'New' });
+
+			expect(readOne).toHaveBeenCalledWith(
+				'version-id-4',
+				{},
+				{ querySyntaxVersion: 1 },
+			);
 
 			expect(createMany).toHaveBeenNthCalledWith(1, [{
 				action: 'version_save',
@@ -570,7 +576,7 @@ describe('Services / Versions', () => {
 			await expect(service.promote(1, 'main-hash'))
 				.rejects.toThrowError('No changes to promote');
 
-			expect(readOne).toHaveBeenCalledWith(1);
+			expect(readOne).toHaveBeenCalledWith(1, {}, { querySyntaxVersion: 1 });
 		});
 	});
 
@@ -587,13 +593,13 @@ describe('Services / Versions', () => {
 		});
 
 		it('refuses two rows giving versions of one item the same key', async () => {
-			vi.spyOn(ItemsService.prototype, 'readOne')
+			const readOne = vi.spyOn(ItemsService.prototype, 'readOne')
 				.mockResolvedValue(withMeta(
 					{ collection: 'articles', item: '1' },
 					{ scopedCacheFingerprints: [] },
 				));
 
-			vi.spyOn(ItemsService.prototype, 'readByQuery')
+			const readByQuery = vi.spyOn(ItemsService.prototype, 'readByQuery')
 				.mockResolvedValue(withMeta(
 					[{ count: 0 }],
 					{ scopedCacheFingerprints: [] },
@@ -609,6 +615,22 @@ describe('Services / Versions', () => {
 				Cannot update multiple versions on "1" in collection "articles"
 				to the same key "draft"
 			`);
+
+			expect(readOne).toHaveBeenCalledWith(
+				1,
+				{ fields: ['collection', 'item'] },
+				{ querySyntaxVersion: 1 },
+			);
+
+			expect(readByQuery).toHaveBeenCalledWith({
+				aggregate: { count: ['*'] },
+				filter: {
+					id: { _nin: [1, 2] },
+					key: { _eq: 'draft' },
+					collection: { _eq: 'articles' },
+					item: { _eq: '1' },
+				},
+			}, { querySyntaxVersion: 1 });
 
 			expect(updateGroups).not.toHaveBeenCalled();
 		});

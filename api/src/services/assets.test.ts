@@ -1,9 +1,10 @@
 import { ServiceUnavailableError } from '@directus/errors';
-import type { SchemaOverview } from '@directus/types';
+import type { Accountability, SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
 import { PassThrough, Readable } from 'node:stream';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { AssetsService } from './assets.js';
+import { FilesService } from './files.js';
 import {
 	getSharpCounters,
 	getSharpInstance,
@@ -105,5 +106,21 @@ describe('getAsset transformations', () => {
 		expect(getSharpInstance).toHaveBeenCalled();
 		expect(transformer.resize).toHaveBeenCalled();
 		expect(served.id).toBe(file.id);
+	});
+});
+
+test('its files service reads syntax 1, whatever its own reads', () => {
+	new AssetsService({
+		knex,
+		schema: {} as SchemaOverview,
+		accountability: { user: 'user-1' } as Accountability,
+		querySyntaxVersion: 2,
+	});
+
+	expect(FilesService).toHaveBeenLastCalledWith({
+		knex,
+		schema: {},
+		accountability: null,
+		querySyntaxVersion: 1,
 	});
 });

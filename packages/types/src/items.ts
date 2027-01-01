@@ -76,7 +76,17 @@ export type MutationTracker = {
 	snapshot: () => () => void;
 };
 
+/**
+ * The syntax a service reads a query in: 1, the services' own
+ * (`fields: ['faculty.name']`), or 2, the `@directus/sdk` one
+ * (`fields: [{ faculty: ['name'] }]`, `groupBy`), read as REST reads its query
+ * string, dynamic variables resolved.
+ */
+export type QuerySyntaxVersion = 1 | 2;
+
 export type QueryOptions = {
+	/** Overrides the service's `querySyntaxVersion` for this call. */
+	querySyntaxVersion?: QuerySyntaxVersion;
 	stripNonRequested?: boolean;
 	permissionsAction?: PermissionsAction;
 	emitEvents?: boolean;

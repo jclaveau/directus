@@ -126,7 +126,7 @@ export class VersionsService extends ItemsService {
 			filter['item'] = { _eq: item };
 		}
 
-		const versions = await this.readByQuery({ filter });
+		const versions = await this.readByQuery({ filter }, { querySyntaxVersion: 1 });
 
 		if (!versions?.[0]) return null;
 
@@ -211,7 +211,11 @@ export class VersionsService extends ItemsService {
 			if (data['key'] === 'main') throw new InvalidPayloadError({ reason: `"main" is a reserved version key` });
 
 			for (const pk of keys) {
-				const { collection, item } = await this.readOne(pk, { fields: ['collection', 'item'] });
+				const { collection, item } = await this.readOne(
+					pk,
+					{ fields: ['collection', 'item'] },
+					{ querySyntaxVersion: 1 },
+				);
 
 				const keyCombo = JSON.stringify([data['key'], collection, String(item)]);
 
@@ -231,7 +235,7 @@ export class VersionsService extends ItemsService {
 						collection: { _eq: collection },
 						item: { _eq: item },
 					},
-				});
+				}, { querySyntaxVersion: 1 });
 
 				if (existingVersions[0]!['count'] > 0) {
 					throw new UnprocessableContentError({
@@ -245,7 +249,7 @@ export class VersionsService extends ItemsService {
 	}
 
 	async save(key: PrimaryKey, data: Partial<Item>): Promise<Partial<Item>> {
-		const version = await super.readOne(key);
+		const version = await super.readOne(key, {}, { querySyntaxVersion: 1 });
 
 		const payloadService = new PayloadService(this.collection, {
 			accountability: this.accountability,
@@ -309,7 +313,7 @@ export class VersionsService extends ItemsService {
 
 	async promote(version: PrimaryKey, mainHash: string, fields?: string[]) {
 		const { collection, item, delta } = withoutMeta(
-			await this.readOne(version),
+			await this.readOne(version, {}, { querySyntaxVersion: 1 }),
 		) as ContentVersion;
 
 		// will throw an error if the accountability does not have permission to update the item

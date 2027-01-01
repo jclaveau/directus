@@ -49,7 +49,12 @@ export class AssetsService {
 		this.knex = options.knex || getDatabase();
 		this.accountability = options.accountability || null;
 		this.schema = options.schema;
-		this.filesService = new FilesService({ ...options, accountability: null });
+
+		this.filesService = new FilesService({
+			...options,
+			accountability: null,
+			querySyntaxVersion: 1,
+		});
 	}
 
 	async getAsset(

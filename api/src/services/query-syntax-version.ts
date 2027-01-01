@@ -1,10 +1,27 @@
-import type { Accountability, Query, SchemaOverview } from '@directus/types';
+import type {
+	Accountability,
+	Query,
+	QuerySyntaxVersion,
+	SchemaOverview,
+} from '@directus/types';
 import { queryToParams } from '@directus/sdk';
 import { oneLine } from '@directus/utils';
 import { sanitizeQuery } from '../utils/sanitize-query.js';
 import { validateQuery } from '../utils/validate-query.js';
 
-export type QuerySyntaxVersion = 1 | 2;
+/** Refuses a query syntax version no service reads, naming it. */
+export function knownQuerySyntaxVersion(
+	querySyntaxVersion: unknown,
+): QuerySyntaxVersion {
+	if (querySyntaxVersion !== 1 && querySyntaxVersion !== 2) {
+		throw new Error(oneLine`
+			No query syntax version ${JSON.stringify(querySyntaxVersion)}:
+			a service reads 1 or 2
+		`);
+	}
+
+	return querySyntaxVersion;
+}
 
 // What the items routes read off the query string. `meta`, `version` and
 // `export` are refused: no service read answers a meta, merges a version or

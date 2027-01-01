@@ -274,7 +274,11 @@ export class SharesService extends ItemsService {
 		if (!this.accountability?.user)
 			throw new ForbiddenError({ reason: 'You must be authenticated to send a share invite.' });
 
-		const share = await this.readOne(payload.share, { fields: ['collection'] });
+		const share = await this.readOne(
+			payload.share,
+			{ fields: ['collection'] },
+			{ querySyntaxVersion: 1 },
+		);
 
 		const usersService = new UsersService({
 			knex: this.knex,

@@ -806,9 +806,10 @@ describe('Services / Access', () => {
 			}).deleteRoleAccess(['role-id-7']))
 				.resolves.toStrictEqual(['6f1c2a4e-0000-4000-8000-000000000007']);
 
-			expect(getKeysByQuery).toHaveBeenCalledWith({
-				filter: { role: { _in: ['role-id-7'] } },
-			});
+			expect(getKeysByQuery).toHaveBeenCalledWith(
+				{ filter: { role: { _in: ['role-id-7'] } } },
+				{ querySyntaxVersion: 1 },
+			);
 
 			expect(deleteMany).toHaveBeenCalledWith(
 				['6f1c2a4e-0000-4000-8000-000000000007'],

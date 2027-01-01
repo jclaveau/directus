@@ -102,7 +102,12 @@ export class FieldsService {
 		this.helpers = getHelpers(this.knex);
 		this.schemaInspector = options.knex ? createInspector(options.knex) : getSchemaInspector();
 		this.accountability = options.accountability || null;
-		this.itemsService = new ItemsService('directus_fields', options);
+
+		this.itemsService = new ItemsService(
+			'directus_fields',
+			{ ...options, querySyntaxVersion: 1 },
+		);
+
 		this.payloadService = new PayloadService('directus_fields', options);
 		this.schema = options.schema;
 
