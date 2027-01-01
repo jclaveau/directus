@@ -1,6 +1,10 @@
 import type { Filter, Policy, User } from '@directus/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { InvalidDateAdjustmentError, parseFilter } from './parse-filter.js';
+import {
+	InvalidDateAdjustmentError,
+	parseFilter,
+	parseFilterDynamicVariables,
+} from './parse-filter.js';
 
 describe('#parseFilter', () => {
 	beforeEach(() => {
@@ -840,5 +844,96 @@ describe('#parseFilter', () => {
 		const mockAccountability = {};
 		const mockContext = { $CURRENT_POLICIES: [{ key: 'policy-key' }] as unknown as Policy[] };
 		expect(parseFilter(mockFilter, mockAccountability, mockContext)).toStrictEqual(mockResult);
+	});
+});
+
+describe('#parseFilterDynamicVariables', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2027-01-01T00:00:00.000Z'));
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('resolves the variables as parseFilter does, in their shape', () => {
+		expect(parseFilterDynamicVariables(
+			{
+				title: { _eq: '$NOW' },
+				due: { _gt: '$NOW(-1 day)' },
+				owner: { _eq: '$CURRENT_USER' },
+				email: { _eq: '$CURRENT_USER.email' },
+				role: { _eq: '$CURRENT_ROLE' },
+				policy: { _in: '$CURRENT_POLICIES' },
+				_or: [{ label: { _eq: 'null' } }, { label: { _eq: 'true' } }],
+				author: { _some: { name: { _eq: '$CURRENT_USER.first_name' } } },
+			} as Filter,
+			{ user: 'user-1', role: 'role-1', roles: ['role-1'] },
+			{
+				$CURRENT_USER: {
+					email: 'user-1@example.com',
+					first_name: 'Ada',
+				} as unknown as User,
+				$CURRENT_POLICIES: [{ id: 'policy-1' }] as unknown as Policy[],
+			},
+		)).toStrictEqual({
+			title: { _eq: new Date('2027-01-01T00:00:00.000Z') },
+			due: { _gt: new Date('2026-12-31T00:00:00.000Z') },
+			owner: { _eq: 'user-1' },
+			email: { _eq: 'user-1@example.com' },
+			role: { _eq: 'role-1' },
+			policy: { _in: ['policy-1'] },
+			_or: [{ label: { _eq: 'null' } }, { label: { _eq: 'true' } }],
+			author: { _some: { name: { _eq: 'Ada' } } },
+		});
+	});
+
+	it('splits a list of $NOW before resolving each, as parseFilter does', () => {
+		expect(parseFilterDynamicVariables(
+			{
+				due: {
+					_between: '$NOW(-30 days),$NOW(-7 days)',
+					_in: '$NOW(-1 day),$NOW',
+				},
+			} as Filter,
+			null,
+		)).toStrictEqual({
+			due: {
+				_between: [
+					new Date('2026-12-02T00:00:00.000Z'),
+					new Date('2026-12-25T00:00:00.000Z'),
+				],
+				_in: [
+					new Date('2026-12-31T00:00:00.000Z'),
+					new Date('2027-01-01T00:00:00.000Z'),
+				],
+			},
+		});
+	});
+
+	it('keeps a node of the parsed filters as it is', () => {
+		const parsedNode = { _eq: '$NOW' };
+
+		expect(parseFilterDynamicVariables(
+			{ label: parsedNode, due: { _eq: '$NOW' } } as Filter,
+			null,
+			{},
+			new WeakSet([parsedNode]),
+		)).toStrictEqual({
+			label: { _eq: '$NOW' },
+			due: { _eq: new Date('2027-01-01T00:00:00.000Z') },
+		});
+	});
+
+	it('refuses a $NOW adjustment it cannot read', () => {
+		expect(() => {
+			return parseFilterDynamicVariables(
+				{ due: { _eq: '$NOW(-1 dya)' } } as Filter,
+				null,
+			);
+		}).toThrowError(new InvalidDateAdjustmentError(
+			'"$NOW(-1 dya)" holds no date adjustment',
+		));
 	});
 });

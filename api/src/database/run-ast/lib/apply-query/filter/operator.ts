@@ -3,22 +3,7 @@ import { getColumn } from '../../../utils/get-column.js';
 import type { Knex } from 'knex';
 import { getOutputTypeForFunction } from '@directus/utils/values';
 import { getHelpers } from '../../../../helpers/index.js';
-import { parseQueryNowVariable } from '../../../../../utils/parse-filter.js';
 import type { AliasGenerator } from '../create-alias-generator.js';
-
-/**
- * A `$NOW` a service call's filter holds reaches here as text, where REST's was
- * resolved by sanitizeQuery; a date field reads it as the same date.
- */
-function resolvedNowVariable(compareValue: any) {
-	// TODO(#610): on SQLite and MariaDB a `$NOW` on a date field compared as
-	// text before; no non-Postgres run pins the resolved date.
-	if (typeof compareValue === 'string' && compareValue.startsWith('$NOW')) {
-		return parseQueryNowVariable(compareValue);
-	}
-
-	return compareValue;
-}
 
 export function applyOperator(
 	knex: Knex,
@@ -105,11 +90,9 @@ export function applyOperator(
 
 		if (['date', 'dateTime', 'time', 'timestamp'].includes(type)) {
 			if (Array.isArray(compareValue)) {
-				compareValue = compareValue.map((val) => {
-					return helpers.date.parse(resolvedNowVariable(val));
-				});
+				compareValue = compareValue.map((val) => helpers.date.parse(val));
 			} else {
-				compareValue = helpers.date.parse(resolvedNowVariable(compareValue));
+				compareValue = helpers.date.parse(compareValue);
 			}
 		}
 

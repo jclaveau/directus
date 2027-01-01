@@ -3,6 +3,7 @@ import {
 	InvalidCredentialsError,
 	InvalidForeignKeyError,
 	InvalidPayloadError,
+	InvalidQueryError,
 	ItemNotFoundError,
 	NotNullViolationError,
 	RecordNotUniqueError,
@@ -50,6 +51,7 @@ import {
 	processPayload,
 } from '../permissions/modules/process-payload/process-payload.js';
 import { readMeta, withMeta } from '../utils/read-meta.js';
+import { sanitizeQuery } from '../utils/sanitize-query.js';
 import { transaction } from '../utils/transaction.js';
 import { validateUserCountIntegrity } from '../utils/validate-user-count-integrity.js';
 import { ItemsService } from './items.js';
@@ -12330,6 +12332,181 @@ describe('Services / Items / querySyntaxVersion', () => {
 				.toStrictEqual([]);
 
 			expect(tracker.history.select[0]!.bindings).toStrictEqual([]);
+		});
+	});
+
+	describe('a syntax 1 call resolves its dynamic variables as syntax 2 does', () => {
+		it.each([1, 2] as const)('$NOW on a text field, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', { knex: db, schema, querySyntaxVersion })
+				.readByQuery({ filter: { title: { _eq: '$NOW' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				new Date('2027-01-01T00:00:00.000Z'),
+			]);
+		});
+
+		it.each([1, 2] as const)('a $NOW list of _between, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', { knex: db, schema, querySyntaxVersion })
+				.readByQuery({
+					filter: {
+						publish_at: { _between: '$NOW(-30 days),$NOW(-7 days)' as never },
+					},
+				});
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				'2026-12-02T00:00:00.000Z',
+				'2026-12-25T00:00:00.000Z',
+			]);
+		});
+
+		it.each([1, 2] as const)('a $NOW list of _in, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', { knex: db, schema, querySyntaxVersion })
+				.readByQuery({
+					filter: { publish_at: { _in: '$NOW(-1 day),$NOW' as never } },
+				});
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				'2026-12-31T00:00:00.000Z',
+				'2027-01-01T00:00:00.000Z',
+			]);
+		});
+
+		it('a $NOW list of _nbetween in a deleteByQuery\'s keys', async () => {
+			await new ItemsService('articles', { knex: db, schema })
+				.deleteByQuery({
+					filter: {
+						publish_at: { _nbetween: '$NOW(-30 days),$NOW(-7 days)' as never },
+					},
+				});
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				'2026-12-02T00:00:00.000Z',
+				'2026-12-25T00:00:00.000Z',
+			]);
+		});
+
+		it.each([1, 2] as const)('$CURRENT_USER, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', {
+				knex: db,
+				schema,
+				querySyntaxVersion,
+				accountability: {
+					user: 'user-1',
+					role: null,
+					roles: [],
+					admin: true,
+					app: false,
+					ip: null,
+				},
+			}).readByQuery({ filter: { title: { _eq: '$CURRENT_USER' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual(['user-1']);
+		});
+
+		it('an unreadable $NOW adjustment as a 400, under syntax 1', async () => {
+			await expect(new ItemsService('articles', { knex: db, schema })
+				.readByQuery({ filter: { publish_at: { _gt: '$NOW(-1 dya)' } } }))
+				.rejects
+				.toThrowError(new InvalidQueryError({
+					reason: '"$NOW(-1 dya)" holds no date adjustment',
+				}));
+
+			expect(tracker.history.select).toStrictEqual([]);
+		});
+
+		it('a primary key starting with $NOW as the text it is', async () => {
+			await new ItemsService('labels', { knex: db, schema })
+				.readOne('$NOW', { filter: { name: { _eq: '$NOW' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				new Date('2027-01-01T00:00:00.000Z'),
+				'$NOW',
+			]);
+		});
+	});
+
+	describe('a dynamic variable\'s data starting with $NOW is resolved once', () => {
+		// `$CURRENT_USER` resolves to the user, here the text `$NOW`.
+		const accountability = {
+			user: '$NOW',
+			role: null,
+			roles: [],
+			admin: true,
+			app: false,
+			ip: null,
+		};
+
+		it.each([1, 2] as const)('by readByQuery, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', {
+				knex: db,
+				schema,
+				querySyntaxVersion,
+				accountability,
+			}).readByQuery({ filter: { publish_at: { _eq: '$CURRENT_USER' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual(['$NOW']);
+		});
+
+		it.each([1, 2] as const)('by readOne, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', {
+				knex: db,
+				schema,
+				querySyntaxVersion,
+				accountability,
+			}).readOne(1, { filter: { publish_at: { _eq: '$CURRENT_USER' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual(['$NOW', 1]);
+		});
+
+		it.each([1, 2] as const)('by readMany, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', {
+				knex: db,
+				schema,
+				querySyntaxVersion,
+				accountability,
+			}).readMany([1], { filter: { publish_at: { _eq: '$CURRENT_USER' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([1, '$NOW', 1]);
+		});
+
+		it.each([1, 2] as const)('by deleteByQuery, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', {
+				knex: db,
+				schema,
+				querySyntaxVersion,
+				accountability,
+			}).deleteByQuery({ filter: { publish_at: { _eq: '$CURRENT_USER' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual(['$NOW']);
+		});
+
+		it('by a syntax 1 read of a REST query', async () => {
+			const restQuery = await sanitizeQuery(
+				{ filter: { publish_at: { _eq: '$CURRENT_USER' } } },
+				schema,
+				accountability,
+			);
+
+			await new ItemsService('articles', { knex: db, schema, accountability })
+				.readByQuery(restQuery);
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual(['$NOW']);
 		});
 	});
 

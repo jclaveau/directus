@@ -128,46 +128,110 @@ function parseFilterEntry(
 ): Filter {
 	if (['_or', '_and'].includes(String(key))) {
 		return { [key]: value.map((filter: Filter) => parseFilterRecursive(filter, accountability, context)) };
-	} else if (['_in', '_nin', '_between', '_nbetween'].includes(String(key))) {
-		// When array indices are above 20 (default value),
-		// the query parser (qs) parses them as a key-value pair object instead of an array,
-		// so we will need to convert them back to an array
-		const val = isObject(value) ? Object.values(value) : value;
-		return { [key]: toArray(val).flatMap((value) => parseDynamicVariable(value, accountability, context)) } as Filter;
 	} else if (['_intersects', '_nintersects', '_intersects_bbox', '_nintersects_bbox'].includes(String(key))) {
 		// Geometry filters always expect to operate against a GeoJSON object. Parse the
 		// value to JSON in case a stringified JSON blob is passed
 		return {
 			[key]: parseDynamicVariable(typeof value === 'string' ? parseJSON(value) : value, accountability, context),
 		};
-	} else if (String(key).startsWith('_') && !bypassOperators.includes(key)) {
-		return { [key]: parseDynamicVariable(value, accountability, context) };
+	}
+	else if (isValueOperator(key)) {
+		return {
+			[key]: parseOperatorValue(key, value, accountability, context),
+		} as Filter;
 	} else {
 		return { [key]: parseFilterRecursive(value, accountability, context) } as Filter;
 	}
 }
 
-/** The date a `$NOW` or `$NOW(<adjustment>)` dynamic variable stands for. */
-export function parseNowVariable(value: string): Date {
-	if (value.includes('(') && value.includes(')')) {
-		const adjustment = matchBetweenParens(value)?.[1];
+const listOperators = ['_in', '_nin', '_between', '_nbetween'];
 
-		if (!adjustment) {
-			return new Date();
-		}
+function isValueOperator(key: string): boolean {
+	return key.startsWith('_')
+		&& !logicalFilterOperators.includes(key)
+		&& !bypassOperators.includes(key);
+}
 
-		const adjustedDate = adjustDate(new Date(), adjustment);
-
-		if (!adjustedDate || Number.isNaN(adjustedDate.getTime())) {
-			throw new InvalidDateAdjustmentError(
-				`${JSON.stringify(value)} holds no date adjustment`,
-			);
-		}
-
-		return adjustedDate;
+function parseOperatorValue(
+	operator: string,
+	value: any,
+	accountability: BasicAccountability | null,
+	context: ParseFilterContext,
+) {
+	if (!listOperators.includes(operator)) {
+		return parseDynamicVariable(value, accountability, context);
 	}
 
-	return new Date();
+	// When array indices are above 20 (default value), the query parser (qs)
+	// parses them as a key-value pair object instead of an array, so we will
+	// need to convert them back to an array
+	const listValue = isObject(value)
+		? Object.values(value)
+		: value;
+
+	return toArray(listValue).flatMap((listItem) => {
+		return parseDynamicVariable(listItem, accountability, context);
+	});
+}
+
+/**
+ * The filter with each dynamic variable resolved as `parseFilter` resolves it,
+ * in the shape written: no "true"/"null" coercion, no `_and` regrouping. A node
+ * of `parsedFilters` is kept as it is: its values are data, resolved already.
+ */
+export function parseFilterDynamicVariables(
+	filter: Filter,
+	accountability: BasicAccountability | null,
+	context: ParseFilterContext = {},
+	parsedFilters: WeakSet<object> = new WeakSet(),
+): Filter {
+	return parseFilterNodeVariables(
+		filter,
+		accountability,
+		context,
+		parsedFilters,
+	) as Filter;
+}
+
+function isFilterNode(value: unknown): value is object {
+	return isObjectLike(value) && !(value instanceof Date);
+}
+
+function parseFilterNodeVariables(
+	filterNode: unknown,
+	accountability: BasicAccountability | null,
+	context: ParseFilterContext,
+	parsedFilters: WeakSet<object>,
+): unknown {
+	if (!isFilterNode(filterNode) || parsedFilters.has(filterNode)) {
+		return filterNode;
+	}
+
+	if (Array.isArray(filterNode)) {
+		return filterNode.map((childNode) => {
+			return parseFilterNodeVariables(
+				childNode,
+				accountability,
+				context,
+				parsedFilters,
+			);
+		});
+	}
+
+	return Object.fromEntries(Object.entries(filterNode).map(([key, value]) => {
+		if (isValueOperator(key)) {
+			return [key, parseOperatorValue(key, value, accountability, context)];
+		}
+
+		if (!isFilterNode(value)) {
+			return [key, parseDynamicVariable(value, accountability, context)];
+		}
+
+		return [
+			key,
+			parseFilterNodeVariables(value, accountability, context, parsedFilters),
+		];
+	}));
 }
 
 function parseDynamicVariable(value: any, accountability: BasicAccountability | null, context: ParseFilterContext) {
@@ -176,7 +240,21 @@ function parseDynamicVariable(value: any, accountability: BasicAccountability | 
 	}
 
 	if (value.startsWith('$NOW')) {
-		return parseNowVariable(value);
+		if (value.includes('(') && value.includes(')')) {
+			const adjustment = matchBetweenParens(value)?.[1];
+			if (!adjustment) return new Date();
+			const adjustedDate = adjustDate(new Date(), adjustment);
+
+			if (!adjustedDate || Number.isNaN(adjustedDate.getTime())) {
+				throw new InvalidDateAdjustmentError(
+					`${JSON.stringify(value)} holds no date adjustment`,
+				);
+			}
+
+			return adjustedDate;
+		}
+
+		return new Date();
 	}
 
 	if (value.startsWith('$CURRENT_USER')) {

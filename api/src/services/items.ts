@@ -64,6 +64,7 @@ import { useLogger } from '../logger/index.js';
 import { processAst } from '../permissions/modules/process-ast/process-ast.js';
 import { processPayload } from '../permissions/modules/process-payload/process-payload.js';
 import { validateAccess } from '../permissions/modules/validate-access/validate-access.js';
+import { markParsedFilter } from '../utils/parse-filter.js';
 import { readMeta, withMeta } from '../utils/read-meta.js';
 import { resolveMutationBatching } from '../utils/resolve-mutation-batching.js';
 import {
@@ -94,6 +95,7 @@ import { validateUserCountIntegrity } from '../utils/validate-user-count-integri
 import { PayloadService } from './payload.js';
 import {
 	knownQuerySyntaxVersion,
+	parseQueryDynamicVariables,
 	syntax1QueryOf,
 } from './query-syntax-version.js';
 
@@ -422,8 +424,8 @@ implements AbstractService<Item> {
 	}
 
 	/**
-	 * The call's query in syntax 1: the call's `querySyntaxVersion`, else the
-	 * service's, says which syntax it came in.
+	 * The call's query in syntax 1, its dynamic variables resolved: the call's
+	 * `querySyntaxVersion`, else the service's, says which syntax it came in.
 	 */
 	protected async syntax1QueryOfCall(
 		query: Query,
@@ -434,7 +436,11 @@ implements AbstractService<Item> {
 			: knownQuerySyntaxVersion(opts.querySyntaxVersion);
 
 		if (querySyntaxVersion === 1) {
-			return query;
+			return parseQueryDynamicVariables(query, {
+				schema: this.schema,
+				accountability: this.accountability,
+				knex: this.knex,
+			});
 		}
 
 		return syntax1QueryOf(query, {
@@ -497,8 +503,13 @@ implements AbstractService<Item> {
 		opts?: Pick<QueryOptions, 'emitEvents' | 'querySyntaxVersion'>,
 	): Promise<PrimaryKey[]> {
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
-		const readQuery = cloneDeep(await this.syntax1QueryOfCall(query, opts));
-		readQuery.fields = [primaryKeyField];
+
+		// A spread, not a deep clone: a clone would drop the resolved marks of
+		// the filter, and the read would resolve its data a second time.
+		const readQuery = {
+			...await this.syntax1QueryOfCall(query, opts),
+			fields: [primaryKeyField],
+		};
 
 		// Allow unauthenticated access
 		const itemsService = new ItemsService(this.collection, {
@@ -1882,11 +1893,11 @@ implements AbstractService<Item> {
 		// Before the key joins the filter: syntax 2 would read a key "true" as true.
 		const syntax1Query = await this.syntax1QueryOfCall(query, opts);
 
-		const filterWithKey = assign(
+		const filterWithKey = markParsedFilter(assign(
 			{},
 			syntax1Query.filter,
 			{ [primaryKeyField]: { _eq: key } },
-		);
+		));
 
 		const queryWithKey = assign({}, syntax1Query, { filter: filterWithKey });
 
@@ -1927,12 +1938,12 @@ implements AbstractService<Item> {
 		// Before the keys join the filter: syntax 2 would read a key "true" as true.
 		const syntax1Query = await this.syntax1QueryOfCall(query, opts);
 
-		const filterWithKey = {
+		const filterWithKey = markParsedFilter({
 			_and: [
 				{ [primaryKeyField]: { _in: keys } },
 				syntax1Query.filter ?? {},
 			],
-		};
+		});
 
 		const queryWithKey = assign({}, syntax1Query, { filter: filterWithKey });
 

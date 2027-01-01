@@ -1,6 +1,7 @@
 import { useEnv } from '@directus/env';
 import { InvalidQueryError } from '@directus/errors';
 import type { Accountability, Aggregate, Query, SchemaOverview } from '@directus/types';
+import type { Knex } from 'knex';
 import {
 	InvalidDateAdjustmentError,
 	parseFilter,
@@ -13,6 +14,7 @@ import { contextHasDynamicVariables } from '../permissions/modules/process-ast/u
 import { extractRequiredDynamicVariableContext } from '../permissions/utils/extract-required-dynamic-variable-context.js';
 import { fetchDynamicVariableData } from '../permissions/utils/fetch-dynamic-variable-data.js';
 import { Meta } from '../types/index.js';
+import { markParsedFilter } from './parse-filter.js';
 import type { Context } from '../permissions/types.js';
 import { flatten, get, isPlainObject, merge, set } from './lodash-es-used.js';
 
@@ -182,33 +184,15 @@ async function sanitizeFilter(rawFilter: any, schema: SchemaOverview, accountabi
 	}
 
 	try {
-		let filterContext;
+		const filterContext = accountability
+			? await fetchFilterContext(filters, {
+				schema,
+				accountability,
+				knex: getDatabase(),
+			})
+			: undefined;
 
-		if (accountability) {
-			const dynamicVariableContext = extractRequiredDynamicVariableContext(filters);
-
-			if (contextHasDynamicVariables(dynamicVariableContext)) {
-				const context: Context = {
-					schema,
-					knex: getDatabase(),
-				};
-
-				const policies = await fetchPolicies(accountability, context);
-
-				context.accountability = accountability;
-
-				filterContext = await fetchDynamicVariableData(
-					{
-						dynamicVariableContext,
-						accountability,
-						policies,
-					},
-					context,
-				);
-			}
-		}
-
-		return parseFilter(filters, accountability, filterContext);
+		return markParsedFilter(parseFilter(filters, accountability, filterContext));
 	}
 	catch (filterParseError) {
 		if (filterParseError instanceof InvalidDateAdjustmentError) {
@@ -217,6 +201,40 @@ async function sanitizeFilter(rawFilter: any, schema: SchemaOverview, accountabi
 
 		throw new InvalidQueryError({ reason: 'Invalid filter object' });
 	}
+}
+
+/**
+ * The data of the `$CURRENT_USER.<field>`-like dynamic variables the filters
+ * read, fetched through the given knex; undefined when they read none.
+ */
+export async function fetchFilterContext(
+	filters: unknown,
+	{ schema, accountability, knex }: {
+		schema: SchemaOverview;
+		accountability: Accountability;
+		knex: Knex;
+	},
+) {
+	const dynamicVariableContext = extractRequiredDynamicVariableContext(filters);
+
+	if (!contextHasDynamicVariables(dynamicVariableContext)) {
+		return undefined;
+	}
+
+	const context: Context = { schema, knex };
+
+	const policies = await fetchPolicies(accountability, context);
+
+	context.accountability = accountability;
+
+	return fetchDynamicVariableData(
+		{
+			dynamicVariableContext,
+			accountability,
+			policies,
+		},
+		context,
+	);
 }
 
 function sanitizeLimit(rawLimit: any) {

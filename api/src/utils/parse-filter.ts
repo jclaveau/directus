@@ -2,15 +2,15 @@ import { InvalidPayloadError, InvalidQueryError } from '@directus/errors';
 import {
 	InvalidDateAdjustmentError,
 	parseFilter,
-	parseNowVariable,
+	parseFilterDynamicVariables,
 	parsePreset,
 } from '@directus/utils';
-import type { Filter } from '@directus/types';
+import type { Accountability, Filter } from '@directus/types';
 
 /**
- * A stored filter (permission, field validation, flow condition) holding a
- * $NOW adjustment it cannot read is refused as a 400, as the same $NOW in a
- * request filter is in sanitizeQuery.
+ * A filter (stored, or a service call's) holding a $NOW adjustment it cannot
+ * read is refused as a 400, as the same $NOW in a request filter is in
+ * sanitizeQuery.
  */
 function refuseUnreadableDateAdjustment<Parsed>(
 	parseStored: () => Parsed,
@@ -33,9 +33,50 @@ export function parseStoredFilter(
 	return refuseUnreadableDateAdjustment(() => parseFilter(...parseArguments));
 }
 
-/** A query's `$NOW` as a date, a `$NOW` adjustment it cannot read as a 400. */
-export function parseQueryNowVariable(nowVariable: string): Date {
-	return refuseUnreadableDateAdjustment(() => parseNowVariable(nowVariable));
+// The filter nodes whose dynamic variables are resolved: their values are
+// data now, a `$NOW` among them is text to compare, not a date to resolve.
+const parsedFilterNodes = new WeakSet<object>();
+
+/** Marks the filter and each node in it as resolved, answers the filter. */
+export function markParsedFilter<MarkedFilter>(
+	filter: MarkedFilter,
+): MarkedFilter {
+	if (filter === null || typeof filter !== 'object' || filter instanceof Date) {
+		return filter;
+	}
+
+	parsedFilterNodes.add(filter);
+
+	for (const childNode of Object.values(filter)) {
+		markParsedFilter(childNode);
+	}
+
+	return filter;
+}
+
+export function isParsedFilter(filter: unknown): boolean {
+	return typeof filter === 'object'
+		&& filter !== null
+		&& parsedFilterNodes.has(filter);
+}
+
+/**
+ * A service call's filter with its dynamic variables resolved as REST resolves
+ * them, each node marked resolved: a second pass leaves it as it is.
+ */
+export function parseServiceFilter(
+	filter: Filter,
+	accountability: Accountability | null,
+	context: Parameters<typeof parseFilterDynamicVariables>[2],
+): Filter {
+	return markParsedFilter(refuseUnreadableDateAdjustment(() => {
+		return parseFilterDynamicVariables(
+			filter,
+			accountability,
+			context,
+			parsedFilterNodes,
+		);
+	}));
 }
 
 export function parseStoredPreset(

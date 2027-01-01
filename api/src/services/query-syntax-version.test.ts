@@ -1,7 +1,13 @@
 import type { Query, SchemaOverview } from '@directus/types';
+import type { Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { fetchPolicies } from '../permissions/lib/fetch-policies.js';
+import {
+	fetchDynamicVariableData,
+} from '../permissions/utils/fetch-dynamic-variable-data.js';
 import {
 	knownQuerySyntaxVersion,
+	parseQueryDynamicVariables,
 	syntax1QueryOf,
 } from './query-syntax-version.js';
 
@@ -144,5 +150,112 @@ describe('knownQuerySyntaxVersion', () => {
 		expect(() => {
 			return knownQuerySyntaxVersion(querySyntaxVersion);
 		}).toThrow(new Error(message));
+	});
+});
+
+describe('parseQueryDynamicVariables', () => {
+	afterEach(() => {
+		vi.mocked(fetchPolicies).mockReset();
+		vi.mocked(fetchDynamicVariableData).mockReset();
+	});
+
+	const accountability = {
+		user: 'user-1',
+		role: null,
+		roles: [],
+		admin: false,
+		app: false,
+		ip: null,
+	};
+
+	test('resolves the filter and the deep filters, nothing else', async () => {
+		const schema = { collections: {}, relations: [] } as unknown as SchemaOverview;
+		const callerKnex = { caller: true } as unknown as Knex;
+
+		vi.mocked(fetchPolicies).mockResolvedValue(['policy-1']);
+
+		vi.mocked(fetchDynamicVariableData).mockResolvedValue({
+			$CURRENT_USER: { email: 'user-1@example.com' },
+		});
+
+		await expect(parseQueryDynamicVariables(
+			{
+				fields: ['id', 'faculty.name'],
+				filter: {
+					label: { _eq: '$CURRENT_USER.email' },
+					due: { _between: '$NOW(-30 days),$NOW(-7 days)' as never },
+					batch: { _eq: 'null' },
+				},
+				deep: { faculty: { _filter: { dean: { _eq: '$CURRENT_USER' } } } },
+				search: '$NOW',
+			},
+			{ schema, accountability, knex: callerKnex },
+		))
+			.resolves
+			.toStrictEqual({
+				fields: ['id', 'faculty.name'],
+				filter: {
+					label: { _eq: 'user-1@example.com' },
+					due: {
+						_between: [
+							new Date('2026-12-02T00:00:00.000Z'),
+							new Date('2026-12-25T00:00:00.000Z'),
+						],
+					},
+					batch: { _eq: 'null' },
+				},
+				deep: { faculty: { _filter: { dean: { _eq: 'user-1' } } } },
+				search: '$NOW',
+			});
+
+		expect(fetchDynamicVariableData).toHaveBeenCalledWith(
+			{
+				dynamicVariableContext: {
+					$CURRENT_USER: new Set(['email']),
+					$CURRENT_ROLE: new Set(),
+					$CURRENT_ROLES: new Set(),
+					$CURRENT_POLICIES: new Set(),
+				},
+				accountability,
+				policies: ['policy-1'],
+			},
+			{ schema, knex: callerKnex, accountability },
+		);
+	});
+
+	test('resolves none of a syntax 2 query\'s data a second time', async () => {
+		const schema = { collections: {}, relations: [] } as unknown as SchemaOverview;
+
+		vi.mocked(fetchPolicies).mockResolvedValue([]);
+
+		vi.mocked(fetchDynamicVariableData).mockResolvedValue({
+			$CURRENT_USER: { first_name: '$NOW' },
+		});
+
+		const syntax1Query = await syntax1QueryOf(
+			{ fields: ['id'], filter: { label: { _eq: '$CURRENT_USER.first_name' } } },
+			{ schema, accountability },
+		);
+
+		await expect(parseQueryDynamicVariables(
+			syntax1Query,
+			{ schema, accountability, knex: {} as Knex },
+		))
+			.resolves
+			.toStrictEqual({ fields: ['id'], filter: { label: { _eq: '$NOW' } } });
+
+		expect(fetchDynamicVariableData).toHaveBeenCalledOnce();
+	});
+
+	test('answers a query with no filter as it is', async () => {
+		const schema = { collections: {}, relations: [] } as unknown as SchemaOverview;
+		const syntax1Query = { fields: ['id'], search: '$NOW' };
+
+		await expect(parseQueryDynamicVariables(
+			syntax1Query,
+			{ schema, accountability: null, knex: {} as Knex },
+		))
+			.resolves
+			.toBe(syntax1Query);
 	});
 });

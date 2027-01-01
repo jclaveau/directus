@@ -7,6 +7,9 @@ import { defineSpawnedWriteFeature } from '../system/spawned-write-steps';
 const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
 const NOTES_COLLECTION = 'query_syntax_version_notes';
 
+// Read from the instance before the scenarios: `<admin>` in a row.
+let adminId: string | undefined;
+
 defineSpawnedWriteFeature('./tests/db/routes/items/query-syntax-version.feature', {
 	envOverrides: {},
 	// Created through the feature's own instance, so its schema holds it.
@@ -33,11 +36,27 @@ defineSpawnedWriteFeature('./tests/db/routes/items/query-syntax-version.feature'
 					{ field: 'label', type: 'string', meta: {} },
 					{ field: 'batch', type: 'string', meta: {} },
 					{ field: 'due', type: 'timestamp', meta: {} },
+					{ field: 'owner', type: 'uuid', meta: {} },
 				],
 			})
 			.set('Authorization', AUTH);
 
 		expect(created.statusCode).toEqual(200);
+
+		const admin = await request(instanceUrl)
+			.get('/users/me')
+			.query({ fields: 'id' })
+			.set('Authorization', AUTH);
+
+		expect(admin.statusCode).toEqual(200);
+		adminId = admin.body.data.id;
+	},
+	knownKeys() {
+		if (adminId === undefined) {
+			throw new Error('The admin id is read before the scenarios run');
+		}
+
+		return { admin: adminId };
 	},
 	// Dropped through the instance that created it: the main instance's schema
 	// may not hold it.

@@ -1,12 +1,17 @@
 import type {
 	Accountability,
+	DeepQuery,
+	Filter,
+	NestedDeepQuery,
 	Query,
 	QuerySyntaxVersion,
 	SchemaOverview,
 } from '@directus/types';
 import { queryToParams } from '@directus/sdk';
 import { oneLine } from '@directus/utils';
-import { sanitizeQuery } from '../utils/sanitize-query.js';
+import type { Knex } from 'knex';
+import { isParsedFilter, parseServiceFilter } from '../utils/parse-filter.js';
+import { fetchFilterContext, sanitizeQuery } from '../utils/sanitize-query.js';
 import { validateQuery } from '../utils/validate-query.js';
 
 /** Refuses a query syntax version no service reads, naming it. */
@@ -81,4 +86,102 @@ export async function syntax1QueryOf(
 	validateQuery(sanitizedQuery);
 
 	return sanitizedQuery;
+}
+
+/**
+ * A syntax 1 query with the dynamic variables of its filter and deep filters
+ * resolved as syntax 2 resolves them, through the caller's knex. A filter
+ * resolved already (a syntax 2 or REST one, a key filter) is kept as it is.
+ */
+export async function parseQueryDynamicVariables(
+	syntax1Query: Query,
+	{ schema, accountability, knex }: {
+		schema: SchemaOverview;
+		accountability: Accountability | null;
+		knex: Knex;
+	},
+): Promise<Query> {
+	const unparsedFilters = [
+		syntax1Query.filter,
+		...deepFiltersOf(syntax1Query.deep),
+	].filter((queryFilter) => {
+		return typeof queryFilter === 'object'
+			&& queryFilter !== null
+			&& !isParsedFilter(queryFilter);
+	});
+
+	if (unparsedFilters.length === 0) {
+		return syntax1Query;
+	}
+
+	const filterContext = accountability
+		? await fetchFilterContext(unparsedFilters, {
+			schema,
+			accountability,
+			knex,
+		})
+		: undefined;
+
+	const parseQueryFilter = (queryFilter: Filter) => {
+		if (isParsedFilter(queryFilter)) {
+			return queryFilter;
+		}
+
+		return parseServiceFilter(queryFilter, accountability, filterContext);
+	};
+
+	const parsedQuery = { ...syntax1Query };
+
+	if (syntax1Query.filter) {
+		parsedQuery.filter = parseQueryFilter(syntax1Query.filter);
+	}
+
+	if (syntax1Query.deep) {
+		parsedQuery.deep = parseDeepFilters(syntax1Query.deep, parseQueryFilter);
+	}
+
+	return parsedQuery;
+}
+
+function deepFiltersOf(
+	deep: DeepQuery | NestedDeepQuery | null | undefined,
+): Filter[] {
+	if (!deep) {
+		return [];
+	}
+
+	return Object.entries(deep).flatMap(([deepKey, deepValue]) => {
+		if (deepKey === '_filter') {
+			return [deepValue as Filter];
+		}
+
+		if (deepKey.startsWith('_') || !isDeepLevel(deepValue)) {
+			return [];
+		}
+
+		return deepFiltersOf(deepValue);
+	});
+}
+
+function parseDeepFilters<Deep extends DeepQuery | NestedDeepQuery>(
+	deep: Deep,
+	parseQueryFilter: (queryFilter: Filter) => Filter,
+): Deep {
+	return Object.fromEntries(Object.entries(deep).map(([deepKey, deepValue]) => {
+		if (deepKey === '_filter' && isDeepLevel(deepValue)) {
+			return [deepKey, parseQueryFilter(deepValue as Filter)];
+		}
+
+		if (deepKey.startsWith('_') || !isDeepLevel(deepValue)) {
+			return [deepKey, deepValue];
+		}
+
+		return [deepKey, parseDeepFilters(deepValue, parseQueryFilter)];
+	})) as Deep;
+}
+
+function isDeepLevel(deepValue: unknown): deepValue is NestedDeepQuery {
+	return typeof deepValue === 'object'
+		&& deepValue !== null
+		&& !Array.isArray(deepValue);
 }
