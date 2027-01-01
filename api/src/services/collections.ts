@@ -37,7 +37,10 @@ import { FieldsService } from './fields.js';
 import { buildCollectionAndFieldRelations } from './fields/build-collection-and-field-relations.js';
 import { getCollectionMetaUpdates } from './fields/get-collection-meta-updates.js';
 import { getCollectionRelationList } from './fields/get-collection-relation-list.js';
-import { refuseUnsavableFieldMeta } from '../utils/parse-filter.js';
+import {
+	markParsedFilter,
+	refuseUnsavableFieldMeta,
+} from '../utils/parse-filter.js';
 import { ItemsService } from './items.js';
 
 export class CollectionsService {
@@ -666,9 +669,10 @@ export class CollectionsService {
 
 					await fieldItemsService.deleteByQuery(
 						{
-							filter: {
+							// A name is data: a collection `$NOW` is compared as the text.
+							filter: markParsedFilter({
 								collection: { _eq: collectionKey },
-							},
+							}),
 						},
 						{
 							bypassEmitAction: (params) =>

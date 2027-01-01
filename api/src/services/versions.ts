@@ -18,6 +18,7 @@ import emitter from '../emitter.js';
 import { purgeScopedCache } from '../scoped-cache/index.js';
 import { validateAccess } from '../permissions/modules/validate-access/validate-access.js';
 import { assign, pick } from '../utils/lodash-es-used.js';
+import { markParsedFilter } from '../utils/parse-filter.js';
 import { shouldClearCache } from '../utils/should-clear-cache.js';
 import { ActivityService } from './activity.js';
 import { ItemsService } from './items.js';
@@ -82,9 +83,14 @@ export class VersionsService extends ItemsService {
 			schema: this.schema,
 		});
 
+		// A stored key is data: a key `$NOW` is compared as the text.
 		const existingVersions = await sudoService.readByQuery({
 			aggregate: { count: ['*'] },
-			filter: { key: { _eq: data['key'] }, collection: { _eq: data['collection'] }, item: { _eq: data['item'] } },
+			filter: markParsedFilter({
+				key: { _eq: data['key'] },
+				collection: { _eq: data['collection'] },
+				item: { _eq: data['item'] },
+			}),
 		});
 
 		if (existingVersions[0]!['count'] > 0) {
@@ -126,7 +132,11 @@ export class VersionsService extends ItemsService {
 			filter['item'] = { _eq: item };
 		}
 
-		const versions = await this.readByQuery({ filter }, { querySyntaxVersion: 1 });
+		// A stored key is data: a key `$NOW` is compared as the text.
+		const versions = await this.readByQuery(
+			{ filter: markParsedFilter(filter) },
+			{ querySyntaxVersion: 1 },
+		);
 
 		if (!versions?.[0]) return null;
 
@@ -227,14 +237,15 @@ export class VersionsService extends ItemsService {
 
 				keyCombos.add(keyCombo);
 
+				// A stored key is data: a key `$NOW` is compared as the text.
 				const existingVersions = await super.readByQuery({
 					aggregate: { count: ['*'] },
-					filter: {
+					filter: markParsedFilter({
 						id: { _nin: renamedKeys },
 						key: { _eq: data['key'] },
 						collection: { _eq: collection },
 						item: { _eq: item },
-					},
+					}),
 				}, { querySyntaxVersion: 1 });
 
 				if (existingVersions[0]!['count'] > 0) {

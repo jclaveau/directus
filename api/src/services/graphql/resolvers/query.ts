@@ -7,6 +7,7 @@ import {
 } from '../../../scoped-cache/index.js';
 import { omit } from '../../../utils/lodash-es-used.js';
 import { mergeVersionsRaw, mergeVersionsRecursive } from '../../../utils/merge-version-data.js';
+import { markParsedFilter } from '../../../utils/parse-filter.js';
 import { VersionsService } from '../../versions.js';
 import type { GraphQLService } from '../index.js';
 import { parseArgs } from '../schema/parse-args.js';
@@ -48,7 +49,8 @@ export async function resolveQuery(gql: GraphQLService, info: GraphQLResolveInfo
 	}
 
 	if (args['id']) {
-		query.filter = {
+		// Resolved by sanitizeQuery, the id is data: an id `$NOW` is the text.
+		query.filter = markParsedFilter({
 			_and: [
 				query.filter || {},
 				{
@@ -57,7 +59,7 @@ export async function resolveQuery(gql: GraphQLService, info: GraphQLResolveInfo
 					},
 				},
 			],
-		};
+		});
 
 		query.limit = 1;
 	}

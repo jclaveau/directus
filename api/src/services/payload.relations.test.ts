@@ -12,6 +12,7 @@ import {
 	vi,
 } from 'vitest';
 import { getService } from '../utils/get-service.js';
+import { isParsedFilter } from '../utils/parse-filter.js';
 import { type ItemsService, PayloadService } from './index.js';
 
 vi.mock('../../src/database/index', () => {
@@ -472,6 +473,65 @@ describe('processO2M', () => {
 			[{ id: 4, country_id: 1 }],
 			expect.any(Object),
 		);
+	});
+
+	test('unlinks the records a list leaves, its key filter resolved', async () => {
+		tracker.on.select('city').response([{ id: 5, country_id: 1 }]);
+		const updateByQuerySpy = vi.fn().mockResolvedValue([5]);
+
+		vi.mocked(getService).mockReturnValue({
+			upsertMany: vi.fn().mockResolvedValue([]),
+			updateByQuery: updateByQuerySpy,
+		} as unknown as ItemsService);
+
+		await new PayloadService('country', { knex: db, schema })
+			.processO2M([{ data: { cities: [] }, key: 1 }]);
+
+		expect(updateByQuerySpy).toHaveBeenCalledWith(
+			{
+				filter: {
+					_and: [
+						{ country_id: { _eq: 1 } },
+						{ id: { _nin: [] } },
+					],
+				},
+				limit: -1,
+			},
+			{ country_id: null },
+			expect.any(Object),
+		);
+
+		expect(isParsedFilter(updateByQuerySpy.mock.calls[0]![0].filter))
+			.toBe(true);
+	});
+
+	test('unlinks the records a delete names, its key filter resolved', async () => {
+		const updateByQuerySpy = vi.fn().mockResolvedValue([5]);
+
+		vi.mocked(getService).mockReturnValue({
+			updateByQuery: updateByQuerySpy,
+		} as unknown as ItemsService);
+
+		await new PayloadService('country', { knex: db, schema }).processO2M([
+			{ data: { cities: { delete: [5] } }, key: 1 },
+		]);
+
+		expect(updateByQuerySpy).toHaveBeenCalledWith(
+			{
+				filter: {
+					_and: [
+						{ country_id: { _eq: 1 } },
+						{ id: { _in: [5] } },
+					],
+				},
+				limit: -1,
+			},
+			{ country_id: null },
+			expect.any(Object),
+		);
+
+		expect(isParsedFilter(updateByQuerySpy.mock.calls[0]![0].filter))
+			.toBe(true);
 	});
 
 	test('sorts a created record last unless it carries a sort', async () => {

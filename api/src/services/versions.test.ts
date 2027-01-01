@@ -14,6 +14,7 @@ import {
 	validateAccess,
 } from '../permissions/modules/validate-access/validate-access.js';
 import { purgeScopedCache } from '../scoped-cache/index.js';
+import { isParsedFilter } from '../utils/parse-filter.js';
 import { withMeta } from '../utils/read-meta.js';
 import { shouldClearCache } from '../utils/should-clear-cache.js';
 import { ItemsService } from './items.js';
@@ -251,6 +252,35 @@ describe('Services / Versions', () => {
 				},
 			});
 		});
+
+		it('reads an existing key $NOW as the text, its filter resolved', async () => {
+			readCollection.mockResolvedValue({ meta: { versioning: true } });
+
+			const readByQuery = vi.spyOn(ItemsService.prototype, 'readByQuery')
+				.mockResolvedValue(withMeta(
+					[{ count: 1 }],
+					{ scopedCacheFingerprints: [] },
+				));
+
+			await expect(new VersionsService({ knex: db, schema }).createOne({
+				key: '$NOW',
+				collection: 'articles',
+				item: '1',
+			})).rejects.toThrowError(oneLine`
+				Version "$NOW" already exists for item "1" in collection "articles"
+			`);
+
+			expect(readByQuery).toHaveBeenCalledWith({
+				aggregate: { count: ['*'] },
+				filter: {
+					key: { _eq: '$NOW' },
+					collection: { _eq: 'articles' },
+					item: { _eq: '1' },
+				},
+			});
+
+			expect(isParsedFilter(readByQuery.mock.calls[0]![0].filter)).toBe(true);
+		});
 	});
 
 	describe('createMany', () => {
@@ -428,6 +458,28 @@ describe('Services / Versions', () => {
 					collection: { _eq: 'articles' },
 				},
 			}, { querySyntaxVersion: 1 });
+		});
+
+		it('compares a key $NOW as the text, its filter resolved', async () => {
+			const readByQuery = vi.spyOn(ItemsService.prototype, 'readByQuery')
+				.mockResolvedValue(withMeta(
+					[{ delta: { title: 'Draft' } }],
+					{ scopedCacheFingerprints: [] },
+				));
+
+			await expect(new VersionsService({ knex: db, schema })
+				.getVersionSaves('$NOW', 'articles', '1'))
+				.resolves.toStrictEqual([{ title: 'Draft' }]);
+
+			expect(readByQuery).toHaveBeenCalledWith({
+				filter: {
+					key: { _eq: '$NOW' },
+					collection: { _eq: 'articles' },
+					item: { _eq: '1' },
+				},
+			}, { querySyntaxVersion: 1 });
+
+			expect(isParsedFilter(readByQuery.mock.calls[0]![0].filter)).toBe(true);
 		});
 
 		it('returns null when no version has that key', async () => {
@@ -633,6 +685,38 @@ describe('Services / Versions', () => {
 			}, { querySyntaxVersion: 1 });
 
 			expect(updateGroups).not.toHaveBeenCalled();
+		});
+
+		it('reads an existing key $NOW as the text, its filter resolved', async () => {
+			vi.spyOn(ItemsService.prototype, 'readOne')
+				.mockResolvedValue(withMeta(
+					{ collection: 'articles', item: '1' },
+					{ scopedCacheFingerprints: [] },
+				));
+
+			const readByQuery = vi.spyOn(ItemsService.prototype, 'readByQuery')
+				.mockResolvedValue(withMeta(
+					[{ count: 1 }],
+					{ scopedCacheFingerprints: [] },
+				));
+
+			await expect(new VersionsService({ knex: db, schema })
+				.updateBatch([{ id: 1, key: '$NOW' }]))
+				.rejects.toThrowError(oneLine`
+					Version "$NOW" already exists for item "1" in collection "articles"
+				`);
+
+			expect(readByQuery).toHaveBeenCalledWith({
+				aggregate: { count: ['*'] },
+				filter: {
+					id: { _nin: [1] },
+					key: { _eq: '$NOW' },
+					collection: { _eq: 'articles' },
+					item: { _eq: '1' },
+				},
+			}, { querySyntaxVersion: 1 });
+
+			expect(isParsedFilter(readByQuery.mock.calls[0]![0].filter)).toBe(true);
 		});
 
 		it('refuses a row changing a field a version cannot change', async () => {

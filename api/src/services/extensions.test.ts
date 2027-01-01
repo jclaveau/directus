@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import emitter from '../emitter.js';
 import { getExtensionManager } from '../extensions/index.js';
 import { useLogger } from '../logger/index.js';
+import { isParsedFilter } from '../utils/parse-filter.js';
 import { transaction } from '../utils/transaction.js';
 import { ExtensionReadError, ExtensionsService } from './extensions.js';
 import { ItemsService } from './items.js';
@@ -825,6 +826,7 @@ describe('Services / Extensions / updateOne', () => {
 			limit: 1,
 		});
 
+		expect(isParsedFilter(readByQuerySpy.mock.calls[0]![0].filter)).toBe(true);
 		expect(transaction).not.toHaveBeenCalled();
 	});
 
@@ -1592,6 +1594,8 @@ describe('Services / Extensions / updateEntry', () => {
 			filter: { bundle: { _eq: 'bundle-id' }, folder: { _eq: 'picker' } },
 			limit: 1,
 		});
+
+		expect(isParsedFilter(readByQuerySpy.mock.calls[0]![0].filter)).toBe(true);
 
 		expect(createOneSpy).toHaveBeenCalledWith({
 			enabled: true,

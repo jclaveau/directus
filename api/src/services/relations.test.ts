@@ -13,6 +13,7 @@ import { validateAccess } from '../permissions/modules/validate-access/validate-
 import { flushResponseCache } from '../scoped-cache/index.js';
 import { freezeSchema } from '../utils/freeze-schema.js';
 import { cloneDeep } from '../utils/lodash-es-used.js';
+import { isParsedFilter } from '../utils/parse-filter.js';
 import { readMeta, withMeta } from '../utils/read-meta.js';
 import { transaction } from '../utils/transaction.js';
 import { FieldsService } from './fields.js';
@@ -631,6 +632,23 @@ describe('Services / Relations', () => {
 	});
 
 	describe('readAll', () => {
+		it('reads the relations of a collection by a resolved name filter', async () => {
+			const readByQuery = vi
+				.spyOn(ItemsService.prototype, 'readByQuery')
+				.mockResolvedValue(withMeta([], { scopedCacheFingerprints: [] }));
+
+			vi.spyOn(RelationsService.prototype, 'foreignKeys').mockResolvedValue([]);
+
+			await new RelationsService({ knex: db, schema }).readAll('test');
+
+			expect(readByQuery).toHaveBeenCalledWith(
+				{ limit: -1, filter: { many_collection: { _eq: 'test' } } },
+				undefined,
+			);
+
+			expect(isParsedFilter(readByQuery.mock.calls[0]![0].filter)).toBe(true);
+		});
+
 		it('pins the result with directus_relations', async () => {
 			vi.spyOn(ItemsService.prototype, 'readByQuery')
 				.mockResolvedValue(withMeta([], { scopedCacheFingerprints: [] }));
@@ -651,13 +669,15 @@ describe('Services / Relations', () => {
 			vi.mocked(validateAccess).mockResolvedValue(undefined);
 			vi.mocked(fetchAllowedFields).mockResolvedValue(['related']);
 
-			vi.spyOn(ItemsService.prototype, 'readByQuery').mockResolvedValue(withMeta([
-				{
-					many_collection: 'test',
-					many_field: 'related',
-					one_collection: 'related',
-				},
-			], { scopedCacheFingerprints: [] }));
+			const readByQuery = vi
+				.spyOn(ItemsService.prototype, 'readByQuery')
+				.mockResolvedValue(withMeta([
+					{
+						many_collection: 'test',
+						many_field: 'related',
+						one_collection: 'related',
+					},
+				], { scopedCacheFingerprints: [] }));
 
 			vi.spyOn(RelationsService.prototype, 'foreignKeys').mockResolvedValue([
 				{
@@ -679,6 +699,8 @@ describe('Services / Relations', () => {
 			expect(readMeta(result)?.scopedCacheFingerprints).toEqual([
 				{ collection: 'directus_relations' },
 			]);
+
+			expect(isParsedFilter(readByQuery.mock.calls[0]![0].filter)).toBe(true);
 		});
 
 		it('should throw ForbiddenError when non-admin lacks field read permission', async () => {

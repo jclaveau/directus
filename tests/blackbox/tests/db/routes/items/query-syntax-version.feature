@@ -20,7 +20,8 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
   - A Given states the database rows a scenario starts from; the rows are
     written straight into the database. `<run>` stands for a value unique to
     the scenario, `<admin>` for the admin's id, and any other `<name>` for a
-    uuid of its own. A request authenticates as the admin.
+    uuid of its own. A request authenticates as the admin, unless its `as`
+    names a user's token.
 
   Scenario: a syntax 2 read answers the REST data for the same $NOW filter
     Given the rows of query_syntax_version_notes:
@@ -416,6 +417,103 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
       |       - "null"                        |                      |
       |       - query_syntax_version_notes    |                      |
       |       - <note>                        |                      |
+
+  Scenario: a VersionsService finds the version keyed $NOW, the key read as the text
+    Given the rows of directus_versions:
+      | id        | key  | collection                 | item   | delta             |
+      | <version> | $NOW | query_syntax_version_notes | <note> | {"label":"draft"} |
+    Then these requests get these responses:
+      | request                               | response             |
+      | method: POST                          | code: 200            |+
+      | path: /query-syntax-version-probe/run | body:                |
+      | payload:                              |   data:              |
+      |   service: VersionsService            |     - - label: draft |
+      |   query_syntax_version: 1             |                      |
+      |   calls:                              |                      |
+      |     - - getVersionSaves               |                      |
+      |       - $NOW                          |                      |
+      |       - query_syntax_version_notes    |                      |
+      |       - <note>                        |                      |
+
+  Scenario: a deep filter on $CURRENT_USER.title narrows the rows a user may read
+    Given the rows of directus_policies:
+      | id       | name         | app_access | admin_access |
+      | <reader> | reader-<run> | false      | false        |
+    And the rows of directus_permissions:
+      | policy   | collection     | action | fields | permissions                 |
+      | <reader> | directus_roles | read   | *      |                             |+
+      | <reader> | directus_users | read   | *      | {"_or":[                    |+
+      |          |                |        |        | {"email":{                  |
+      |          |                |        |        |  "_starts_with":"shown-"}}, |
+      |          |                |        |        | {"id":{                     |
+      |          |                |        |        |  "_eq":"$CURRENT_USER"}}]}  |
+    And the rows of directus_roles:
+      | id     | name       |
+      | <team> | team-<run> |
+    And the rows of directus_users:
+      | id            | email               | title               | role   | token   |
+      | <first>       | shown-a-<run>@x.com |                     | <team> |         |
+      | <second>      | shown-b-<run>@x.com |                     | <team> |         |
+      | <hidden>      | hidden-<run>@x.com  |                     | <team> |         |
+      | <reader-user> | reader-<run>@x.com  | shown-a-<run>@x.com |        | <token> |
+    And the rows of directus_access:
+      | id              | user          | policy   |
+      | <reader-access> | <reader-user> | <reader> |
+    Then these requests get these responses:
+      | request                            | response                           |
+      | as: <token>                        | code: 200                          |+
+      | method: GET                        | body:                              |
+      | path: /roles/<team>                |   data:                            |
+      | query:                             |     users:                         |
+      |   fields: users.email              |       - email: shown-a-<run>@x.com |
+      |   deep:                            |                                    |
+      |     users:                         |                                    |
+      |       _filter:                     |                                    |
+      |         email:                     |                                    |
+      |           _eq: $CURRENT_USER.title |                                    |
+
+  Scenario: an admin's deep filter on $CURRENT_USER.email reads no other user's row
+    Given the rows of directus_roles:
+      | id       | name         |
+      | <others> | others-<run> |
+    And the rows of directus_users:
+      | id      | email             | role     |
+      | <other> | other-<run>@x.com | <others> |
+    Then these requests get these responses:
+      | request                                  | response        |
+      | method: GET                              | code: 200       |+
+      | path: /roles/<others>                    | body:           |
+      | query:                                   |   data:         |
+      |   fields: users.email                    |     users: []   |
+      |   deep:                                  |                 |
+      |     users:                               |                 |
+      |       _filter:                           |                 |
+      |         email:                           |                 |
+      |           _eq: $CURRENT_USER.email       |                 |
+      | method: POST                             | code: 200       |+
+      | path: /query-syntax-version-probe/run    | body:           |
+      | payload:                                 |   data:         |
+      |   service: ItemsService                  |     - users: [] |
+      |   collection: directus_roles             |     - users: [] |
+      |   query_syntax_version: 2                |                 |
+      |   calls:                                 |                 |
+      |     - - readOne                          |                 |
+      |       - <others>                         |                 |
+      |       - fields: [{ users: [email] }]     |                 |
+      |         deep:                            |                 |
+      |           users:                         |                 |
+      |             _filter:                     |                 |
+      |               email:                     |                 |
+      |                 _eq: $CURRENT_USER.email |                 |
+      |     - - readOne                          |                 |
+      |       - <others>                         |                 |
+      |       - fields: [users.email]            |                 |
+      |         deep:                            |                 |
+      |           users:                         |                 |
+      |             _filter:                     |                 |
+      |               email:                     |                 |
+      |                 _eq: $CURRENT_USER.email |                 |
+      |       - querySyntaxVersion: 1            |                 |
 
   Scenario: a query syntax version no service reads is refused, named
     Then these requests get these responses:

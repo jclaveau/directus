@@ -29,7 +29,9 @@ vi.mock('../../../scoped-cache/index.js', async (importOriginal) => {
 	};
 });
 
+import { isParsedFilter } from '../../../utils/parse-filter.js';
 import type { GraphQLService } from '../index.js';
+import { parseArgs } from '../schema/parse-args.js';
 import { resolveQuery } from './query.js';
 
 afterEach(() => {
@@ -91,5 +93,38 @@ describe('resolveQuery scoped cache fingerprints', () => {
 			articles: '2',
 			directus_versions: '7',
 		});
+	});
+});
+
+describe('resolveQuery by id', () => {
+	test('compares an id $NOW as the text, its filter resolved', async () => {
+		vi.mocked(parseArgs).mockReturnValueOnce({ id: '$NOW' });
+
+		const gql = {
+			scope: 'items',
+			schema: {
+				collections: { articles: { primary: 'id', singleton: false } },
+			},
+			accountability: null,
+			read: vi.fn(async () => [{ id: '$NOW' }]),
+			scopedCacheFingerprints: [],
+			scopedCacheEpochs: {},
+		} as unknown as GraphQLService;
+
+		await resolveQuery(gql, {
+			fieldName: 'articles_by_id',
+			fieldNodes: [{ arguments: [] }],
+			fragments: {},
+			variableValues: {},
+		} as any);
+
+		expect(gql.read).toHaveBeenCalledWith('articles', {
+			filter: { _and: [{}, { id: { _eq: '$NOW' } }] },
+			limit: 1,
+		});
+
+		const readQuery = vi.mocked(gql.read).mock.calls[0]![1];
+
+		expect(isParsedFilter(readQuery.filter)).toBe(true);
 	});
 });

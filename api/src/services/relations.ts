@@ -33,6 +33,7 @@ import {
 } from '../utils/clear-caches-then-fire-actions.js';
 import { shouldClearCache } from '../utils/should-clear-cache.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
+import { markParsedFilter } from '../utils/parse-filter.js';
 import { FieldsService } from './fields.js';
 import { ItemsService } from './items.js';
 
@@ -113,12 +114,13 @@ export class RelationsService {
 			limit: -1,
 		};
 
+		// A name is data: a collection `$NOW` is compared as the text.
 		if (collection) {
-			metaReadQuery.filter = {
+			metaReadQuery.filter = markParsedFilter({
 				many_collection: {
 					_eq: collection,
 				},
-			};
+			});
 		}
 
 		const metaRows = [
@@ -173,7 +175,8 @@ export class RelationsService {
 
 		const metaRow = await this.relationsItemService.readByQuery({
 			limit: 1,
-			filter: {
+			// A name is data: a field `$NOW` is compared as the text.
+			filter: markParsedFilter({
 				_and: [
 					{
 						many_collection: {
@@ -186,7 +189,7 @@ export class RelationsService {
 						},
 					},
 				],
-			},
+			}),
 		});
 
 		const schemaRow = (await this.foreignKeys(collection)).find((foreignKey) => foreignKey.column === field);
