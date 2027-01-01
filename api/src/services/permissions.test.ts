@@ -64,6 +64,7 @@ const { PermissionsService } = await import('./permissions.js');
 const { ItemsService } = await import('./items.js');
 const { clearSystemCache } = await import('../cache.js');
 const { transaction } = await import('../utils/transaction.js');
+const { withMeta } = await import('../utils/read-meta.js');
 
 const plainSchema = new SchemaBuilder()
 	.collection('articles', (c) => {
@@ -333,5 +334,58 @@ describe('PermissionsService refuses an unreadable $NOW on save', () => {
 		}));
 
 		expect(upsertMany).not.toHaveBeenCalled();
+	});
+});
+
+describe('PermissionsService reads a syntax 2 query', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it('adds the app minimal permissions its converted filter reads', async () => {
+		vi.spyOn(ItemsService.prototype, 'readByQuery')
+			.mockResolvedValue(withMeta([], { scopedCacheFingerprints: [] }));
+
+		await expect(new PermissionsService({
+			knex: knex.default({ client: MockClient }),
+			schema: plainSchema,
+			accountability: nonAdmin,
+			querySyntaxVersion: 2,
+		}).readByQuery({
+			filter: {
+				collection: { _in: 'directus_settings,directus_translations' },
+			},
+		})).resolves.toEqual([
+			{
+				policy: null,
+				permissions: {},
+				validation: null,
+				presets: null,
+				fields: ['*'],
+				system: true,
+				collection: 'directus_translations',
+				action: 'read',
+			},
+			{
+				policy: null,
+				permissions: {},
+				validation: null,
+				presets: null,
+				fields: ['*'],
+				system: true,
+				collection: 'directus_settings',
+				action: 'read',
+			},
+			{
+				policy: null,
+				permissions: {},
+				validation: null,
+				presets: null,
+				fields: ['*'],
+				system: true,
+				collection: 'directus_translations',
+				action: 'read',
+			},
+		]);
 	});
 });
