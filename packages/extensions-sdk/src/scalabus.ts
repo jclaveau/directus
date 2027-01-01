@@ -38,6 +38,7 @@ export type {
 	MigrationPhase,
 	SsoAuthProtocolInstance,
 	SsoProfile,
+	SsoPrompt,
 	User,
 	UserIdentity,
 	WithDeclaredEnvVars,

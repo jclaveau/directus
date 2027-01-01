@@ -9,6 +9,7 @@ import type {
 	AuthProtocolOptions,
 	FlowPurpose,
 	IdentityLookupOptions,
+	SsoPrompt,
 	User,
 	UserIdentity,
 } from '@directus/extensions-sdk/scalabus';
@@ -16,6 +17,7 @@ import {
 	readMappedRole,
 	readRoleMap,
 	refreshStoredToken,
+	toPromptParams,
 	toProtocolError,
 	toUpdatePayload,
 	type RoleMap,
@@ -115,8 +117,9 @@ export function createOAuth2AuthProtocol(
 
 		generateAuthUrl(
 			codeVerifier: string,
-			prompt: boolean,
+			prompt: SsoPrompt,
 			flowPurpose: FlowPurpose,
+			loginHint?: string,
 		): string {
 			const { plainCodeChallenge } = this.providerConfig;
 
@@ -128,9 +131,7 @@ export function createOAuth2AuthProtocol(
 				return this.client.authorizationUrl({
 					scope: this.providerConfig['scope'] ?? DEFAULT_SCOPE,
 					access_type: 'offline',
-					prompt: prompt
-						? 'consent'
-						: undefined,
+					...toPromptParams(prompt, loginHint),
 					...(typeof this.providerConfig['params'] === 'object'
 						? this.providerConfig['params']
 						: {}),

@@ -505,6 +505,30 @@ describe('OpenIDAuthProtocol generateAuthUrl', () => {
 		});
 	});
 
+	test('a prompt none login asks no screen of the login hint (92 A)', async () => {
+		await new OpenIDAuthProtocol(
+			{ knex: 'knex-handle', schema: 'schema-handle' },
+			{
+				provider: 'oidc',
+				issuerUrl: 'https://idp.example.com',
+				clientId: 'client-id',
+				clientSecret: 'secret',
+			},
+		).generateAuthUrl('verifier', 'none', 'login', 'ana@x.io');
+
+		expect(fakeClient.authorizationUrl).toHaveBeenCalledExactlyOnceWith({
+			scope: 'openid profile email',
+			access_type: 'offline',
+			prompt: 'none',
+			login_hint: 'ana@x.io',
+			redirect_uri: 'http://localhost:8055/auth/login/oidc/callback',
+			code_challenge: 'challenge-of-verifier',
+			code_challenge_method: 'S256',
+			state: 'challenge-of-verifier',
+			nonce: 'challenge-of-verifier',
+		});
+	});
+
 	test('a login flow defaults to no prompt', async () => {
 		await new OpenIDAuthProtocol(
 			{ knex: 'knex-handle', schema: 'schema-handle' },

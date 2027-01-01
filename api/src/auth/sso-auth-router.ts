@@ -7,7 +7,10 @@ import {
 	isDirectusError,
 	UserSuspendedError,
 } from '@directus/errors';
-import type { SsoAuthProtocolInstance } from '@directus/extensions/scalabus';
+import type {
+	SsoAuthProtocolInstance,
+	SsoPrompt,
+} from '@directus/extensions/scalabus';
 import type { Accountability } from '@directus/types';
 import express, { Router, type Response } from 'express';
 import jwt from 'jsonwebtoken';
@@ -44,6 +47,50 @@ import {
 import { toFlowCookieName } from './utils/sso-purpose.js';
 
 /**
+ * 92 A: what a provider answers a prompt none login it would show a screen to,
+ * the OpenID Connect `error` of its callback
+ */
+const PROMPT_NONE_REFUSALS = new Set<unknown>([
+	'login_required',
+	'interaction_required',
+	'consent_required',
+	'account_selection_required',
+]);
+
+/**
+ * 92 A: a start's `?prompt=`, `true` the INVALID_TOKEN retry's consent, `none`
+ * no screen; any other value is refused by name
+ */
+function readStartPrompt(queryPrompt: unknown): SsoPrompt {
+	if (queryPrompt === undefined) {
+		return false;
+	}
+
+	if (queryPrompt === 'true') {
+		return true;
+	}
+
+	if (queryPrompt === 'none') {
+		return 'none';
+	}
+
+	throw new InvalidPayloadError({
+		reason: `Prompt ${JSON.stringify(queryPrompt)} isn't one a login can ask`,
+	});
+}
+
+/** 92 A: a start's `?login_hint=`, the address the provider logs in */
+function readLoginHint(queryLoginHint: unknown): string | undefined {
+	if (queryLoginHint === undefined || typeof queryLoginHint === 'string') {
+		return queryLoginHint;
+	}
+
+	throw new InvalidPayloadError({
+		reason: `Login hint ${JSON.stringify(queryLoginHint)} isn't one text`,
+	});
+}
+
+/**
  * Point 53 A: the login, link, register and reauthenticate (160 A) router
  * of an oauth2 or openid provider, `protocolName` naming its cookie and its
  * logs; each protocol keeps its own token exchange.
@@ -66,7 +113,7 @@ export function createSsoAuthRouter(
 		res: Response,
 		flowCookiePayload: {
 			redirect: unknown;
-			prompt: boolean;
+			prompt: SsoPrompt;
 			accountUserId: string | null;
 			/**
 			 * 156 A: the session a reauthenticate proves, the callback writes; 5 A,
@@ -74,6 +121,7 @@ export function createSsoAuthRouter(
 			 */
 			loginId?: string;
 		},
+		loginHint?: string,
 	) => {
 		const provider = getAuthProvider(providerName) as SsoAuthProtocolInstance;
 		const codeVerifier = provider.generateCodeVerifier();
@@ -102,6 +150,7 @@ export function createSsoAuthRouter(
 				codeVerifier,
 				flowCookiePayload.prompt,
 				flowPurpose,
+				loginHint,
 			));
 		}
 		catch {
@@ -135,6 +184,9 @@ export function createSsoAuthRouter(
 						+ " can't be used to redirect after login",
 				});
 			}
+
+			const prompt = readStartPrompt(req.query['prompt']);
+			const loginHint = readLoginHint(req.query['login_hint']);
 
 			let accountUserId: string | null = null;
 			let loginId: string | undefined;
@@ -185,10 +237,10 @@ export function createSsoAuthRouter(
 
 			return await startFlow(res, {
 				redirect,
-				prompt: !!req.query['prompt'],
+				prompt,
 				accountUserId,
 				...(loginId !== undefined && { loginId }),
-			});
+			}, loginHint);
 		}),
 		respond,
 	);
@@ -216,7 +268,7 @@ export function createSsoAuthRouter(
 					provider: string;
 					verifier: string;
 					redirect?: string;
-					prompt: boolean;
+					prompt: SsoPrompt;
 					accountUserId?: string | null;
 					loginId?: string;
 				};
@@ -250,6 +302,20 @@ export function createSsoAuthRouter(
 				accountUserId,
 				loginId,
 			} = tokenData;
+
+			// 92 A: the provider asks a screen of a prompt none login, which starts
+			// again asking none; the new cookie says no prompt, so it starts once
+			if (
+				prompt === 'none'
+				&& req.query['code'] === undefined
+				&& PROMPT_NONE_REFUSALS.has(req.query['error'])
+			) {
+				res.clearCookie(cookieName);
+
+				return res.redirect(redirect
+					? `./?redirect=${encodeURIComponent(redirect)}`
+					: './');
+			}
 
 			const accountability: Accountability = createDefaultAccountability({
 				ip: getIPFromReq(req),
@@ -356,7 +422,8 @@ export function createSsoAuthRouter(
 			}
 			catch (error: any) {
 				// Prompt user for a new refresh_token if invalidated
-				if (isDirectusError(error, ErrorCode.InvalidToken) && !prompt) {
+				// 92 A: a prompt none login asks the consent it asked no screen of
+				if (isDirectusError(error, ErrorCode.InvalidToken) && prompt !== true) {
 					// Point 26 C: SameSite=strict withholds the session here, so a
 					// link signs its cookie again from the one it verified
 					if (flowPurpose === 'link' || flowPurpose === 'reauthenticate') {

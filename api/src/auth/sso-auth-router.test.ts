@@ -764,8 +764,12 @@ describe('the openid reauthenticate flow (160 A)', () => {
 		expect(vi.mocked(readLoginId).mock.calls)
 			.toStrictEqual([['database', 'session-1', 'user-1']]);
 
-		expect(generateAuthUrl)
-			.toHaveBeenCalledWith('verifier', false, 'reauthenticate');
+		expect(generateAuthUrl).toHaveBeenCalledWith(
+			'verifier',
+			false,
+			'reauthenticate',
+			undefined,
+		);
 	});
 
 	test('refuses a start without a session', async () => {
@@ -1136,7 +1140,9 @@ test(oneLine`
 		loginId: 'login-1',
 	});
 
-	expect(generateAuthUrl).toHaveBeenCalledWith('verifier-2', true, 'link');
+	expect(generateAuthUrl)
+		.toHaveBeenCalledWith('verifier-2', true, 'link', undefined);
+
 	expect(res.redirect).toHaveBeenCalledWith('https://idp.example.com/authorize');
 });
 
@@ -1248,4 +1254,271 @@ test('a login start whose auth URL fails redirects to the login', async () => {
 	expect(res.redirect).toHaveBeenCalledWith(
 		'https://front.example.com/login?reason=SERVICE_UNAVAILABLE',
 	);
+});
+
+describe('a login start asking no screen (92 A)', () => {
+	test('sends prompt none and the login hint, its cookie says none', async () => {
+		const generateAuthUrl = vi.fn(() => 'https://idp.example.com/authorize');
+
+		// as: the route reads the two code-flow methods only
+		vi.mocked(getAuthProvider).mockReturnValue({
+			generateCodeVerifier: () => 'verifier',
+			generateAuthUrl,
+		} as any);
+
+		const res = { cookie: vi.fn(), redirect: vi.fn() };
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/' && layer.route.methods.get;
+			})
+			.route.stack.at(-2).handle({
+				cookies: {},
+				query: { prompt: 'none', login_hint: 'ana@x.io' },
+			}, res, vi.fn());
+
+		expect(generateAuthUrl).toHaveBeenCalledExactlyOnceWith(
+			'verifier',
+			'none',
+			'login',
+			'ana@x.io',
+		);
+
+		expect(jwt.decode(res.cookie.mock.calls[0]![1])).toMatchObject({
+			prompt: 'none',
+		});
+
+		expect(res.redirect)
+			.toHaveBeenCalledWith('https://idp.example.com/authorize');
+	});
+
+	test.each([
+		{ queryPrompt: undefined, prompt: false },
+		{ queryPrompt: 'true', prompt: true },
+	])('a prompt $queryPrompt asks $prompt of the provider', async ({
+		queryPrompt,
+		prompt,
+	}) => {
+		const generateAuthUrl = vi.fn(() => 'https://idp.example.com/authorize');
+
+		// as: the route reads the two code-flow methods only
+		vi.mocked(getAuthProvider).mockReturnValue({
+			generateCodeVerifier: () => 'verifier',
+			generateAuthUrl,
+		} as any);
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'oauth2', 'login').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/' && layer.route.methods.get;
+			})
+			.route.stack.at(-2).handle({
+				cookies: {},
+				query: { prompt: queryPrompt },
+			}, { cookie: vi.fn(), redirect: vi.fn() }, vi.fn());
+
+		expect(generateAuthUrl).toHaveBeenCalledExactlyOnceWith(
+			'verifier',
+			prompt,
+			'login',
+			undefined,
+		);
+	});
+
+	test.each([
+		{
+			query: { prompt: 'login' },
+			reason: 'Prompt "login" isn\'t one a login can ask',
+		},
+		{
+			query: { prompt: '' },
+			reason: 'Prompt "" isn\'t one a login can ask',
+		},
+		{
+			query: { prompt: ['none', 'none'] },
+			reason: 'Prompt ["none","none"] isn\'t one a login can ask',
+		},
+		{
+			query: { prompt: 'none', login_hint: ['ana@x.io', 'bob@x.io'] },
+			reason: 'Login hint ["ana@x.io","bob@x.io"] isn\'t one text',
+		},
+	])('refuses the query $query', async ({ query, reason }) => {
+		const generateAuthUrl = vi.fn();
+
+		// as: the route reads the two code-flow methods only
+		vi.mocked(getAuthProvider).mockReturnValue({
+			generateCodeVerifier: () => 'verifier',
+			generateAuthUrl,
+		} as any);
+
+		const next = vi.fn();
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/' && layer.route.methods.get;
+			})
+			.route.stack.at(-2).handle({ cookies: {}, query }, {}, next);
+
+		expect(next).toHaveBeenCalledWith(new InvalidPayloadError({ reason }));
+		expect(generateAuthUrl).not.toHaveBeenCalled();
+	});
+});
+
+describe('a provider refusing a prompt none login (92 A)', () => {
+	test.each([
+		'login_required',
+		'interaction_required',
+		'consent_required',
+		'account_selection_required',
+	])('%s starts the login again, asking no prompt', async (providerError) => {
+		vi.mocked(verifyJWT).mockReturnValue({
+			purpose: 'login',
+			provider: 'sso',
+			verifier: 'verifier',
+			redirect: 'https://front.example.com/login?sso=sso',
+			prompt: 'none',
+		});
+
+		const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/callback' && layer.route.methods.get;
+			})
+			.route.stack.at(-2).handle(
+				{
+					cookies: {},
+					ip: '127.0.0.1',
+					query: { error: providerError, state: 'state' },
+					get: () => undefined,
+				},
+				res,
+				vi.fn(),
+			);
+
+		expect(res.clearCookie).toHaveBeenCalledWith('openid.sso.login');
+
+		expect(res.redirect).toHaveBeenCalledExactlyOnceWith(
+			'./?redirect=https%3A%2F%2Ffront.example.com%2Flogin%3Fsso%3Dsso',
+		);
+
+		expect(mockLogin).not.toHaveBeenCalled();
+	});
+
+	test('without a redirect starts the login again bare', async () => {
+		vi.mocked(verifyJWT).mockReturnValue({
+			purpose: 'register',
+			provider: 'sso',
+			verifier: 'verifier',
+			prompt: 'none',
+		});
+
+		const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'oauth2', 'register').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/callback' && layer.route.methods.get;
+			})
+			.route.stack.at(-2).handle(
+				{
+					cookies: {},
+					ip: '127.0.0.1',
+					query: { error: 'login_required' },
+					get: () => undefined,
+				},
+				res,
+				vi.fn(),
+			);
+
+		expect(res.redirect).toHaveBeenCalledExactlyOnceWith('./');
+	});
+
+	test.each([
+		{
+			prompt: false,
+			query: { error: 'login_required', state: 'state' },
+		},
+		{
+			prompt: 'none',
+			query: { error: 'access_denied', state: 'state' },
+		},
+		{
+			prompt: 'none',
+			query: { error: 'login_required', code: 'code', state: 'state' },
+		},
+	])('a $prompt prompt answered $query fails as a login', async ({
+		prompt,
+		query,
+	}) => {
+		vi.mocked(verifyJWT).mockReturnValue({
+			purpose: 'login',
+			provider: 'sso',
+			verifier: 'verifier',
+			redirect: 'https://front.example.com/login?sso=sso',
+			prompt,
+		});
+
+		mockLogin.mockRejectedValueOnce(new InvalidCredentialsError());
+
+		const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/callback' && layer.route.methods.get;
+			})
+			.route.stack.at(-2).handle(
+				{
+					cookies: {},
+					ip: '127.0.0.1',
+					query,
+					get: () => undefined,
+				},
+				res,
+				vi.fn(),
+			);
+
+		expect(res.redirect).toHaveBeenCalledExactlyOnceWith(
+			'https://front.example.com/login?reason=INVALID_CREDENTIALS',
+		);
+	});
+
+	test('a revoked token asks consent of a prompt none login', async () => {
+		vi.mocked(verifyJWT).mockReturnValue({
+			purpose: 'login',
+			provider: 'sso',
+			verifier: 'verifier',
+			redirect: 'https://front.example.com/login?sso=sso',
+			prompt: 'none',
+		});
+
+		mockLogin.mockRejectedValueOnce(new InvalidTokenError());
+
+		const res = { cookie: vi.fn(), clearCookie: vi.fn(), redirect: vi.fn() };
+
+		// as: express types no layer's route, the test calls its handler
+		await (createSsoAuthRouter('sso', 'openid', 'login').stack as any[])
+			.find((layer) => {
+				return layer.route?.path === '/callback' && layer.route.methods.get;
+			})
+			.route.stack.at(-2).handle(
+				{
+					cookies: {},
+					ip: '127.0.0.1',
+					query: { code: 'code', state: 'state' },
+					get: () => undefined,
+				},
+				res,
+				vi.fn(),
+			);
+
+		expect(res.redirect).toHaveBeenCalledExactlyOnceWith(
+			'./?redirect=https%3A%2F%2Ffront.example.com%2Flogin%3Fsso%3Dsso'
+				+ '&prompt=true',
+		);
+	});
 });

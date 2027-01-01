@@ -6,3 +6,4 @@ export {
 	type ProtocolName,
 } from './to-protocol-error.js';
 export { toUpdatePayload } from './to-update-payload.js';
+export { toPromptParams } from './to-prompt-params.js';

@@ -271,6 +271,29 @@ describe('OAuth2AuthProtocol generateAuthUrl', () => {
 		});
 	});
 
+	test('a prompt none login asks no screen of the login hint (92 A)', () => {
+		(new OAuth2AuthProtocol(providerOptions, {
+			provider: 'github',
+			authorizeUrl: 'https://idp.example.com/authorize',
+			accessUrl: 'https://idp.example.com/token',
+			profileUrl: 'https://idp.example.com/profile',
+			clientId: 'client-id',
+			clientSecret: 'client-secret',
+		}) as SsoAuthProtocolInstance)
+			.generateAuthUrl('verifier', 'none', 'login', 'ana@x.io');
+
+		expect(mockedDeps.authorizationUrl).toHaveBeenCalledExactlyOnceWith({
+			scope: 'email',
+			access_type: 'offline',
+			prompt: 'none',
+			login_hint: 'ana@x.io',
+			redirect_uri: 'http://localhost:8055/login/github/callback',
+			code_challenge: 'challenge',
+			code_challenge_method: 'S256',
+			state: 'challenge',
+		});
+	});
+
 	test.each([
 		{ purpose: 'login', prompt: 'none' },
 		{ purpose: 'link', prompt: 'login' },

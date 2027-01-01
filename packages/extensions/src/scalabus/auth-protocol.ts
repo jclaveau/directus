@@ -52,6 +52,12 @@ export interface User {
  */
 export type FlowPurpose = 'login' | 'link' | 'register' | 'reauthenticate';
 
+/**
+ * What a flow's start asks the provider: `true` its consent again, `'none'`
+ * no screen at all (92 A), `false` what the provider sees fit
+ */
+export type SsoPrompt = boolean | 'none';
+
 export interface IdentityLookupOptions {
 	purpose: FlowPurpose;
 	/**
@@ -94,8 +100,10 @@ export interface SsoAuthProtocolInstance extends AuthProtocolInstance {
 	generateCodeVerifier(): string;
 	generateAuthUrl(
 		codeVerifier: string,
-		prompt: boolean,
+		prompt: SsoPrompt,
 		flowPurpose: FlowPurpose,
+		/** 92 A: the account the provider logs in, by its address */
+		loginHint?: string,
 	): string | Promise<string>;
 }
 

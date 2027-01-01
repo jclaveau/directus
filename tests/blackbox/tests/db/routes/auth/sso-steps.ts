@@ -47,8 +47,9 @@ type LoginCell = {
 	remember_session?: string;
 	remember_proof?: string;
 	redirect?: string;
-	prompt?: boolean;
+	prompt?: boolean | string;
 	start_query?: string;
+	authorize_error?: string;
 	logged_in_ago?: number;
 	callback_method?: 'GET' | 'POST';
 	headers?: Record<string, string>;
@@ -88,6 +89,7 @@ const LOGIN_CELL_KEYS = [
 	'redirect',
 	'prompt',
 	'start_query',
+	'authorize_error',
 	'logged_in_ago',
 	'callback_method',
 	'headers',
@@ -180,7 +182,8 @@ const REGISTRATION_FIELDS = [
  * as the admin sent once the provider answered, `flow_cookie` the value the
  * callback sends as the flow cookie in place of the signed one (`''` sends
  * none); `remember_flow_cookie: name` keeps the signed one. `prompt` is the
- * start's `?prompt=`, `start_query` its whole query as it is sent, `headers`
+ * start's `?prompt=`, `start_query` its whole query as it is sent,
+ * `authorize_error` the `error` the provider answers in place of a code, `headers`
  * the callback's, `callback_method: POST` a provider answering by form_post,
  * and `logged_in_ago` the seconds since the person logged in to the provider.
  * A flow's response may state
@@ -424,6 +427,7 @@ async function logIn(
 	provider.nextUserInfo = loginCell.userinfo ?? null;
 	provider.nextTokenType = loginCell.token_type ?? 'Bearer';
 	provider.nextLoginAge = loginCell.logged_in_ago ?? 0;
+	provider.nextAuthorizeError = loginCell.authorize_error ?? null;
 	provider.registeredClient = { ...knownClient, ...loginCell.registered_client };
 
 	try {

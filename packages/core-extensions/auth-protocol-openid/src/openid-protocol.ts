@@ -8,6 +8,7 @@ import type {
 	AuthProtocolOptions,
 	FlowPurpose,
 	IdentityLookupOptions,
+	SsoPrompt,
 	User,
 	UserIdentity,
 } from '@directus/extensions-sdk/scalabus';
@@ -15,6 +16,7 @@ import {
 	readMappedRole,
 	readRoleMap,
 	refreshStoredToken,
+	toPromptParams,
 	toProtocolError,
 	toUpdatePayload,
 	type RoleMap,
@@ -219,8 +221,9 @@ export function createOpenIDAuthProtocol(
 
 		async generateAuthUrl(
 			codeVerifier: string,
-			prompt = false,
+			prompt: SsoPrompt = false,
 			flowPurpose: FlowPurpose = 'login',
+			loginHint?: string,
 		): Promise<string> {
 			const { plainCodeChallenge } = this.config;
 
@@ -234,9 +237,7 @@ export function createOpenIDAuthProtocol(
 				return client.authorizationUrl({
 					scope: this.config['scope'] ?? DEFAULT_SCOPE,
 					access_type: 'offline',
-					prompt: prompt
-						? 'consent'
-						: undefined,
+					...toPromptParams(prompt, loginHint),
 					...(typeof this.config['params'] === 'object'
 						? this.config['params']
 						: {}),

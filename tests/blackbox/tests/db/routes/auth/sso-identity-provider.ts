@@ -55,6 +55,11 @@ export class MockIdentityProvider {
 	nextTokenType = 'Bearer';
 	/** The seconds since the next login's person logged in here */
 	nextLoginAge = 0;
+	/**
+	 * 92 A: the `error` the next `/authorize` sends back in place of a code, as
+	 * a provider asked no screen answers `login_required`
+	 */
+	nextAuthorizeError: string | null = null;
 	registeredClient: RegisteredClient;
 
 	private readonly httpServer: Server;
@@ -141,6 +146,22 @@ export class MockIdentityProvider {
 	}
 
 	private authorize(requestUrl: URL, outgoing: ServerResponse) {
+		if (this.nextAuthorizeError !== null) {
+			const refusedCallbackUrl = new URL(
+				requestUrl.searchParams.get('redirect_uri') ?? '',
+			);
+
+			refusedCallbackUrl.searchParams.set('error', this.nextAuthorizeError);
+
+			refusedCallbackUrl.searchParams.set(
+				'state',
+				requestUrl.searchParams.get('state') ?? '',
+			);
+
+			outgoing.writeHead(302, { Location: refusedCallbackUrl.toString() }).end();
+			return;
+		}
+
 		if (this.nextProfile === null) {
 			outgoing.writeHead(400).end('no profile for this login');
 			return;

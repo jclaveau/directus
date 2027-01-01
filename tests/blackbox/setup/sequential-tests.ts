@@ -165,6 +165,7 @@ export const sequentialTestsList: Record<
 			// other's register (`Public registration is disabled`).
 			'/tests/db/routes/auth/sso-login.test.ts',
 			'/tests/db/routes/auth/sso-login-unmapped.test.ts',
+			'/tests/db/routes/auth/sso-prompt-none.test.ts',
 			'/tests/db/routes/auth/sso-link.test.ts',
 			'/tests/db/routes/auth/sso-address.test.ts',
 			'/tests/db/routes/auth/mail-domain.test.ts',
