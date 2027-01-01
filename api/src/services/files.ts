@@ -558,10 +558,10 @@ export class FilesService extends ItemsService<File> {
 		return keys;
 	}
 
-	override async readByQuery( // bb-out-of-scope: #709 file storage
+	override async readByQuery(
 		query: Query | Syntax2Query,
 		opts?: QueryOptions | undefined,
-	) {
+	) { // bb-out-of-scope: #709 file storage
 		// A spread, not a deep clone: a clone would drop the resolved marks of the
 		// filter, and the read would resolve its data a second time.
 		const filteredQuery = { ...query };
