@@ -1,4 +1,9 @@
-import { ForbiddenError, InvalidPayloadError } from '@directus/errors';
+import {
+	ForbiddenError,
+	InvalidPayloadError,
+	InvalidQueryError,
+	RouteNotFoundError,
+} from '@directus/errors';
 import {
 	createItem,
 	createItems,
@@ -240,7 +245,7 @@ describe('writes', () => {
 		await expect(createServicesSdk({ schema, accountability })
 			.request(createItem('notes', { label: 'a' })))
 			.rejects
-			.toThrow(new Error('Invalid payload. broken.'));
+			.toThrow(new InvalidPayloadError({ reason: 'broken' }));
 	});
 
 	test('an update reads the updated item back', async () => {
@@ -282,41 +287,52 @@ describe('refusals', () => {
 	test.each([
 		{
 			command: readUsers(),
-			message: 'The services sdk runs no "GET" "/users"',
+			error: new Error('The services sdk runs no "GET" "/users"'),
 		},
 		{
 			command: updateItems('notes', [1, 2], { label: 'b' }),
-			message: 'The services sdk runs no "PATCH" "/items/notes"',
+			error: new Error('The services sdk runs no "PATCH" "/items/notes"'),
 		},
 		{
 			command: () => ({ path: '/items/notes/7', method: 'POST', body: '{}' }),
-			message: 'The services sdk runs no "POST" "/items/notes/7"',
+			error: new Error('The services sdk runs no "POST" "/items/notes/7"'),
 		},
 		{
 			command: readItems('notes', { meta: 'total_count' } as object),
-			message: 'The services sdk reads no query "meta" on "GET" "/items/notes"',
+			error: new Error(oneLine`
+				The services sdk reads no query "meta"
+				on "GET" "/items/notes"
+			`),
 		},
 		{
 			command: readItem('notes', 7, { version: 'draft' } as object),
-			message: 'The services sdk reads no query "version" on "GET" "/items/notes/7"',
+			error: new Error(oneLine`
+				The services sdk reads no query "version"
+				on "GET" "/items/notes/7"
+			`),
 		},
 		{
 			command: () => {
 				return { path: '/items/notes', method: 'POST', body: new FormData() };
 			},
-			message: 'The services sdk reads no non-JSON body on "POST" "/items/notes"',
+			error: new Error(oneLine`
+				The services sdk reads no non-JSON body
+				on "POST" "/items/notes"
+			`),
 		},
 		{
 			command: readItems('unknown_notes'),
-			message: 'You don\'t have permission to access this.',
+			error: new ForbiddenError(),
 		},
 		{
 			command: () => ({ path: '/items/directus_users', method: 'GET' }),
-			message: 'Forbidden access to directus_* collections',
+			error: new ForbiddenError({
+				reason: 'Forbidden access to directus_* collections',
+			}),
 		},
 		{
 			command: createItem('home_page', { title: 'Home' }),
-			message: 'Route /items/home_page doesn\'t exist.',
+			error: new RouteNotFoundError({ path: '/items/home_page' }),
 		},
 		{
 			command: createItem(
@@ -324,15 +340,19 @@ describe('refusals', () => {
 				{ label: 'a' },
 				{ mutationBatching: 'all' } as object,
 			),
-			message: 'Invalid query. "mutationBatching" must be one of'
-				+ ' minimizeMutations, preserveMutationOrder, disableBatching.',
+			error: new InvalidQueryError({
+				reason: oneLine`
+					"mutationBatching" must be one of minimizeMutations,
+					preserveMutationOrder, disableBatching
+				`,
+			}),
 		},
-	])('$message', async ({ command, message }) => {
+	])('$error.message', async ({ command, error }) => {
 		vi.mocked(sanitizeQuery).mockResolvedValue({});
 
 		await expect(createServicesSdk({ schema, accountability }).request(command))
 			.rejects
-			.toThrow(new Error(message));
+			.toThrow(error);
 
 		expect(ItemsService.prototype.createOne).not.toHaveBeenCalled();
 		expect(ItemsService.prototype.readByQuery).not.toHaveBeenCalled();
