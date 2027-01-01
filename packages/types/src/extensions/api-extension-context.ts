@@ -13,7 +13,9 @@ export type ApiExtensionContext = {
 	logger: Logger;
 	getSchema: (options?: { database?: Knex; bypassCache?: boolean }, attempt?: number) => Promise<SchemaOverview>;
 	scopedCache: ScopedCacheExtensionHandle;
-	createServicesSdk: <Schema = any>(options: ServicesSdkOptions) => ServicesSdk<Schema>;
+	createServicesSdk: <Schema = any>(
+		options: ServicesSdkOptions,
+	) => ServicesSdk<Schema>;
 };
 
 /**
