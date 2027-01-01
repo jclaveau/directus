@@ -35,6 +35,7 @@ import emitter from './emitter.js';
 import {
 	createScopedCacheExtensionHandle,
 } from './extensions/lib/scoped-cache-handle.js';
+import { createServicesSdk } from './extensions/lib/services-sdk.js';
 import { useLogger } from './logger/index.js';
 import { fetchPermissions } from './permissions/lib/fetch-permissions.js';
 import { fetchPolicies } from './permissions/lib/fetch-policies.js';
@@ -753,6 +754,7 @@ class FlowManager {
 				logger,
 				getSchema,
 				scopedCache: createScopedCacheExtensionHandle(getSchema),
+				createServicesSdk,
 				data: keyedData,
 				accountability: null,
 				...context,

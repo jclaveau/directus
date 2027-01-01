@@ -1,0 +1,200 @@
+import { ErrorCode, ForbiddenError, isDirectusError, RouteNotFoundError } from '@directus/errors';
+import { queryToParams } from '@directus/sdk';
+import { isSystemCollection } from '@directus/system-data';
+import type {
+	PrimaryKey,
+	Query,
+	ServicesSdk,
+	ServicesSdkCommand,
+	ServicesSdkOptions,
+} from '@directus/types';
+import { oneLine } from '@directus/utils';
+import { ItemsService } from '../../services/items.js';
+import { mutationBatchingFromQuery } from '../../utils/mutation-batching-from-query.js';
+import { nestedUpdatesFromQuery } from '../../utils/nested-updates-from-query.js';
+import { sanitizeQuery } from '../../utils/sanitize-query.js';
+import { validateQuery } from '../../utils/validate-query.js';
+
+const itemsPathPattern = /^\/items\/([^/]+)(?:\/([^/]+))?$/;
+
+// What the items routes read off the query string. `meta`, `version` and `export`
+// are refused: the sdk's answer drops the meta, and no route here merges a version
+// or exports.
+const routeQueryKeys = [
+	'fields',
+	'limit',
+	'offset',
+	'page',
+	'sort',
+	'filter',
+	'search',
+	'deep',
+	'alias',
+	'aggregate',
+	'groupBy',
+	'backlink',
+	'mutationBatching',
+	'nestedUpdates',
+];
+
+/**
+ * Runs `@directus/sdk` REST commands on the items routes through the services, on
+ * the caller's `knex`, the query sanitized as the REST middleware does.
+ */
+export function createServicesSdk(
+	{ schema, accountability, knex }: ServicesSdkOptions,
+): ServicesSdk {
+	return {
+		async request(command: ServicesSdkCommand) {
+			const { path, method = 'GET', params = {}, body } = command();
+			const routeName = `${JSON.stringify(method)} ${JSON.stringify(path)}`;
+			const itemsPathMatch = path.match(itemsPathPattern);
+
+			if (itemsPathMatch === null) {
+				throw new Error(`The services sdk runs no ${routeName}`);
+			}
+
+			const collection = decodeURIComponent(itemsPathMatch[1]!);
+			const encodedKey = itemsPathMatch[2];
+			const primaryKey = encodedKey === undefined
+				? undefined
+				: decodeURIComponent(encodedKey);
+
+			const rawQuery = queryToParams(params);
+
+			for (const queryKey of Object.keys(rawQuery)) {
+				if (!routeQueryKeys.includes(queryKey)) {
+					throw new Error(oneLine`
+						The services sdk reads no query ${JSON.stringify(queryKey)}
+						on ${routeName}
+					`);
+				}
+			}
+
+			// REST sanitizes the query in a middleware, before the route checks.
+			const sanitizedQuery = await sanitizedQueryOf(rawQuery, { schema, accountability });
+
+			if (!(collection in schema.collections)) {
+				throw new ForbiddenError();
+			}
+
+			if (isSystemCollection(collection)) {
+				throw new ForbiddenError({
+					reason: 'Forbidden access to directus_* collections',
+				});
+			}
+
+			const isSingleton = schema.collections[collection]!.singleton;
+			const itemsService = new ItemsService(collection, { schema, accountability, knex });
+
+			const writeOptions = {
+				allowFilterCancel: true,
+				mutationBatching: mutationBatchingFromQuery(rawQuery),
+				nestedUpdates: nestedUpdatesFromQuery(rawQuery),
+			} as const;
+
+			if (method === 'GET' && primaryKey === undefined) {
+				return isSingleton
+					? itemsService.readSingleton(sanitizedQuery)
+					: itemsService.readByQuery(sanitizedQuery);
+			}
+
+			if (method === 'GET') {
+				return await itemsService.readOne(primaryKey!, sanitizedQuery) || null;
+			}
+
+			if ((method === 'POST' || method === 'PATCH') && isSingleton) {
+				throw new RouteNotFoundError({ path });
+			}
+
+			if (method === 'POST' && primaryKey === undefined) {
+				const payload = jsonBodyOf(body, routeName);
+
+				if (Array.isArray(payload)) {
+					const createdKeys = await itemsService.createMany(payload, writeOptions);
+
+					// Cancelled creates come back as null, as REST drops them.
+					return readBackOrNull(() => itemsService.readMany(
+						createdKeys.filter((key): key is PrimaryKey => key !== null),
+						sanitizedQuery,
+					));
+				}
+
+				const createdKey = await itemsService.createOne(payload, writeOptions);
+
+				if (createdKey === null) {
+					return null;
+				}
+
+				return readBackOrNull(() => itemsService.readOne(createdKey, sanitizedQuery));
+			}
+
+			if (method === 'PATCH' && primaryKey !== undefined) {
+				const updatedKey = await itemsService.updateOne(
+					primaryKey,
+					jsonBodyOf(body, routeName),
+					writeOptions,
+				);
+
+				return readBackOrNull(() => itemsService.readOne(updatedKey, sanitizedQuery));
+			}
+
+			if (method === 'DELETE' && primaryKey !== undefined) {
+				await itemsService.deleteOne(primaryKey, { allowFilterCancel: true });
+
+				return null;
+			}
+
+			throw new Error(`The services sdk runs no ${routeName}`);
+		},
+	};
+}
+
+// The REST middleware leaves an empty query empty, and defaults `fields` to `*`
+// on any other.
+async function sanitizedQueryOf(
+	rawQuery: Record<string, string>,
+	{ schema, accountability }: Omit<ServicesSdkOptions, 'knex'>,
+): Promise<Query> {
+	if (Object.keys(rawQuery).length === 0) {
+		return {};
+	}
+
+	const sanitizedQuery = await sanitizeQuery(
+		{ fields: rawQuery['fields'] || '*', ...rawQuery },
+		schema,
+		accountability,
+	);
+
+	validateQuery(sanitizedQuery);
+
+	return sanitizedQuery;
+}
+
+// The sdk sends a JSON string; REST reads a missing body as `{}`.
+function jsonBodyOf(body: unknown, routeName: string) {
+	if (body === undefined) {
+		return {};
+	}
+
+	if (typeof body !== 'string') {
+		throw new Error(`The services sdk reads no non-JSON body on ${routeName}`);
+	}
+
+	return JSON.parse(body);
+}
+
+// REST answers a write whose item the user may not read back with a 204, which
+// the sdk reads as `null`.
+async function readBackOrNull<ReadResult>(readBack: () => Promise<ReadResult>) {
+	try {
+		return await readBack() ?? null;
+	}
+	catch (error: unknown) {
+		if (isDirectusError(error, ErrorCode.Forbidden)) {
+			return null;
+		}
+
+		throw error;
+	}
+}
