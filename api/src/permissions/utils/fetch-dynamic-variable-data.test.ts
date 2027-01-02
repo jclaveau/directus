@@ -35,6 +35,8 @@ vi.mock('../../services/policies.js', () => ({
 beforeEach(() => {
 	vi.mocked(getCacheValue).mockClear();
 	vi.mocked(setCacheValue).mockClear();
+	vi.mocked(cacheEnabled).mockReturnValue(false);
+	vi.mocked(getCache).mockReturnValue({ cache: null } as never);
 	UsersService.prototype.readOne = vi.fn();
 	RolesService.prototype.readOne = vi.fn();
 	RolesService.prototype.readMany = vi.fn();
