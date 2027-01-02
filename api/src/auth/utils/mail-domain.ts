@@ -18,7 +18,7 @@ const NO_RECORD_CODES = ['ENOTFOUND', 'ENODATA'];
  * @throws ServiceUnavailableError when the DNS server doesn't answer
  */
 export async function refuseUnmailableDomain(address: string): Promise<void> {
-	if (useEnv()['AUTH_EMAIL_CHECK_DOMAIN'] === false) {
+	if (useEnv()['AUTH_EMAIL_REFUSE_UNMAILABLE_DOMAIN'] === false) {
 		return;
 	}
 

@@ -53,7 +53,7 @@ defineSingularWriteFeature('./tests/db/routes/auth/mail-domain.feature', {
 			NODE_OPTIONS: [config.envs[vendor]['NODE_OPTIONS'], resolverNodeOption]
 				.filter(Boolean)
 				.join(' '),
-			AUTH_EMAIL_CHECK_DOMAIN: 'true',
+			AUTH_EMAIL_REFUSE_UNMAILABLE_DOMAIN: 'true',
 			EMAIL_SMTP_PORT: '1',
 			AUTH_PROVIDERS: 'email,mockvouch,mockhost',
 

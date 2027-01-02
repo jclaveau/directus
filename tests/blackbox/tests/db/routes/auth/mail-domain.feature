@@ -1,7 +1,7 @@
 Feature: An address is taken when its domain receives mail
 
   - The instance checks the domain of a registered address
-    (AUTH_EMAIL_CHECK_DOMAIN) with a DNS server the file starts:
+    (AUTH_EMAIL_REFUSE_UNMAILABLE_DOMAIN) with a DNS server the file starts:
     - "mails.example.com" lists "mx.mails.example.com"
     - "hosted.example.com" lists "mx1.Corp.example.net"
     - "null-mx.example.com" lists none on purpose (RFC 7505)

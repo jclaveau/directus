@@ -67,8 +67,8 @@ test('asks the ASCII form of the domain after the last @', async () => {
 	]);
 });
 
-test('asks nothing when AUTH_EMAIL_CHECK_DOMAIN is false', async () => {
-	mockedEnv.current = { AUTH_EMAIL_CHECK_DOMAIN: false };
+test('asks nothing when AUTH_EMAIL_REFUSE_UNMAILABLE_DOMAIN is false', async () => {
+	mockedEnv.current = { AUTH_EMAIL_REFUSE_UNMAILABLE_DOMAIN: false };
 
 	await expect(refuseUnmailableDomain('ann@gmail.fr')).resolves.toBe(undefined);
 

@@ -250,7 +250,7 @@ export const ENV_VAR_DECLARATIONS = {
 
 	ACCESS_TOKEN_TTL: { type: 'string', default: '15m' },
 
-	AUTH_EMAIL_CHECK_DOMAIN: { type: 'boolean', default: true },
+	AUTH_EMAIL_REFUSE_UNMAILABLE_DOMAIN: { type: 'boolean', default: true },
 
 	EMAIL_VERIFICATION_TOKEN_TTL: { type: 'string', default: '7d' },
 	EMAIL_FROM: { type: 'string', default: 'no-reply@example.com' },

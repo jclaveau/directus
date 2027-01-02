@@ -88,7 +88,7 @@ vi.mock('@directus/env', () => {
 		useEnv: vi.fn().mockReturnValue({
 			AUTH_PROVIDERS: ['google', 'email'],
 			AUTH_EMAIL_PROTOCOL: 'password',
-			AUTH_EMAIL_CHECK_DOMAIN: false,
+			AUTH_EMAIL_REFUSE_UNMAILABLE_DOMAIN: false,
 			EMAIL_TEMPLATES_PATH: './templates',
 			EMAIL_VERIFICATION_TOKEN_TTL: '7d',
 			PUBLIC_URL: 'http://localhost:8055',
