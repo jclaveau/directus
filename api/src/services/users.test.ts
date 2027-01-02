@@ -94,7 +94,7 @@ vi.mock('@directus/env', () => ({
 		USER_LOGIN_URL: 'https://front.example.com/login',
 		USER_ACCOUNT_URL: 'https://front.example.com/account',
 		REAUTHENTICATION_TTL: '5m',
-		ACCOUNT_ATTEMPTS_WINDOW: '1h',
+		ACCOUNT_ATTEMPTS_TTL: '1h',
 		SECRET: 'test-secret-of-32-characters-long',
 	}),
 }));

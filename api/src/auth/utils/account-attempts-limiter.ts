@@ -17,7 +17,7 @@ const limiterByAttemptKind = new Map<AttemptKind, RateLimiterAbstract>();
 
 /**
  * Spends one of the `auth_login_attempts` an account gets of a kind within
- * `ACCOUNT_ATTEMPTS_WINDOW`. Unlike a login's, a spent count never suspends.
+ * `ACCOUNT_ATTEMPTS_TTL`. Unlike a login's, a spent count never suspends.
  *
  * @param countedKey the account, or an address when nobody is logged in
  * @throws HitRateLimitError past `auth_login_attempts`
@@ -86,18 +86,18 @@ function readAttemptLimiter(attemptKind: AttemptKind): RateLimiterAbstract {
 }
 
 /**
- * ACCOUNT_ATTEMPTS_WINDOW in the seconds a limiter counts in; the boot already
+ * ACCOUNT_ATTEMPTS_TTL in the seconds a limiter counts in; the boot already
  * refused a malformed one
  *
  * @throws Error naming the value when it does not parse
  */
 function readAttemptsWindowSeconds(): number {
-	const windowValue = useEnv()['ACCOUNT_ATTEMPTS_WINDOW'];
-	const windowMs = getMilliseconds(windowValue);
+	const ttlValue = useEnv()['ACCOUNT_ATTEMPTS_TTL'];
+	const windowMs = getMilliseconds(ttlValue);
 
 	if (windowMs === undefined) { // bb-unit-only: the boot refuses it first
 		throw new Error(
-			`ACCOUNT_ATTEMPTS_WINDOW ${JSON.stringify(windowValue)} is not a duration`,
+			`ACCOUNT_ATTEMPTS_TTL ${JSON.stringify(ttlValue)} is not a duration`,
 		);
 	}
 

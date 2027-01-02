@@ -65,7 +65,7 @@ vi.mock('@directus/env', () => {
 			EMAIL_VERIFICATION_TOKEN_TTL: '7d',
 			PUBLIC_URL: 'http://localhost:8055',
 			REAUTHENTICATION_TTL: '5m',
-			ACCOUNT_ATTEMPTS_WINDOW: '1h',
+			ACCOUNT_ATTEMPTS_TTL: '1h',
 			SECRET: 'test-secret-of-32-characters-long',
 			USER_IDENTITY_VERIFY_URL_ALLOW_LIST: [
 				'https://app.example.com/verify-email',

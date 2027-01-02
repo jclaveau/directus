@@ -4,13 +4,13 @@ Feature: An account gets a count of attempts outside its login
     /users/me/tfa/generate and /enable, /users/emails/verify and
     /verify-proven) count per account, whatever the IP. Past
     auth_login_attempts a check gets 429, the right password included, until
-    ACCOUNT_ATTEMPTS_WINDOW ends.
+    ACCOUNT_ATTEMPTS_TTL ends.
   - The verification mails an account asks for have a count of their own, the
     address another account holds included, and its reset mails another one:
     past it a reset request mails nothing and answers as ever. No step reads
     the mails of an instance of its own: the unit tests count them.
   - The feature runs against an instance of its own, with
-    ACCOUNT_ATTEMPTS_WINDOW 1h. Each scenario sets auth_login_attempts, a
+    ACCOUNT_ATTEMPTS_TTL 1h. Each scenario sets auth_login_attempts, a
     setting every instance shares: the feature puts it back once its scenarios
     ran.
   - A Given states the database rows a scenario starts from. A request

@@ -24,7 +24,7 @@ defineSpawnedWriteFeature(
 	'./tests/db/routes/users/account-attempts.feature',
 	{
 		envOverrides: {
-			ACCOUNT_ATTEMPTS_WINDOW: '1h',
+			ACCOUNT_ATTEMPTS_TTL: '1h',
 		},
 		knownKeys: () => {
 			return { 'first-password-hash': FIRST_PASSWORD_HASH };

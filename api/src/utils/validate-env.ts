@@ -72,21 +72,21 @@ export function validateDurationEnv(keys: EnvVarName[]): void {
 }
 
 /**
- * Refuse an `ACCOUNT_ATTEMPTS_WINDOW` under the second a limiter counts in, as 0
+ * Refuse an `ACCOUNT_ATTEMPTS_TTL` under the second a limiter counts in, as 0
  * would never give the attempts back, or over the 24 days a timer of the memory
  * store holds: past them it fires at once, and nothing is counted.
  */
 export function validateAttemptsWindowEnv(): void {
-	const windowValue = useEnv()['ACCOUNT_ATTEMPTS_WINDOW'];
-	const windowMs = getMilliseconds(windowValue, 0);
+	const ttlValue = useEnv()['ACCOUNT_ATTEMPTS_TTL'];
+	const windowMs = getMilliseconds(ttlValue, 0);
 
 	if (windowMs >= 1000 && windowMs <= 24 * 24 * 60 * 60 * 1000) {
 		return;
 	}
 
 	useLogger().error(
-		'"ACCOUNT_ATTEMPTS_WINDOW" Environment Variable is '
-			+ `${JSON.stringify(windowValue)}, which is not a duration from 1s to 24d.`,
+		'"ACCOUNT_ATTEMPTS_TTL" Environment Variable is '
+			+ `${JSON.stringify(ttlValue)}, which is not a duration from 1s to 24d.`,
 	);
 
 	process.exit(1);

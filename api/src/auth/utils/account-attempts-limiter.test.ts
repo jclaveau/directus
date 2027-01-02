@@ -18,7 +18,7 @@ const mockedDeps = vi.hoisted(() => {
 
 vi.mock('@directus/env', () => {
 	return {
-		useEnv: vi.fn(() => ({ ACCOUNT_ATTEMPTS_WINDOW: '1h' })),
+		useEnv: vi.fn(() => ({ ACCOUNT_ATTEMPTS_TTL: '1h' })),
 	};
 });
 
@@ -47,13 +47,13 @@ afterEach(() => {
 // First: the limiter of a kind is kept once made
 test('refuses a window that is no duration, naming it', async () => {
 	vi.mocked(useEnv, { partial: true })
-		.mockReturnValueOnce({ ACCOUNT_ATTEMPTS_WINDOW: 'soon' });
+		.mockReturnValueOnce({ ACCOUNT_ATTEMPTS_TTL: 'soon' });
 
 	mockedDeps.readSettings.mockResolvedValueOnce({ auth_login_attempts: 3 });
 
 	await expect(spendAccountAttempt({} as any, 'password-check', 'user-ada'))
 		.rejects.toStrictEqual(
-			new Error('ACCOUNT_ATTEMPTS_WINDOW "soon" is not a duration'),
+			new Error('ACCOUNT_ATTEMPTS_TTL "soon" is not a duration'),
 		);
 
 	expect(vi.mocked(createRateLimiter).mock.calls).toStrictEqual([]);
