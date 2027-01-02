@@ -72,7 +72,7 @@ test('spends one attempt of the settings, in the window of the env', async () =>
 		[
 			'RATE_LIMITER',
 			{
-				keyPrefix: 'password-check',
+				keyPrefix: 'rate-limiter-password-check',
 				duration: 3600,
 				blockDuration: 0,
 				execEvenly: false,
