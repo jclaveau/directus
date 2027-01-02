@@ -129,7 +129,7 @@ export async function recordClaimAndCreateHeldAddressError(
 ): Promise<Error> {
 	const { address } = addressRow;
 
-	const providers = await listAccountProviders(context.knex, addressRow.user);
+	const accountProviders = await listAccountProviders(context.knex, addressRow.user);
 
 	await recordAuthEvents(context, [{
 		event: 'address_claim',
@@ -139,10 +139,10 @@ export async function recordClaimAndCreateHeldAddressError(
 
 	return new AddressOnOtherAccountError({
 		address,
-		providers,
+		providers: accountProviders,
 		canRegister: proofOptions.canRegister,
 		proof: signAddressProof(
-			{ address, providers, ...proofOptions },
+			{ address, providers: accountProviders, ...proofOptions },
 			'5m',
 		),
 		...proofOptions.identity !== undefined && {

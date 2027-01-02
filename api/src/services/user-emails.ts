@@ -293,15 +293,15 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			return emailAddress.toLowerCase();
 		});
 
-		const duplicates = loweredAddresses.filter((value, index, array) => {
+		const duplicateAddresses = loweredAddresses.filter((value, index, array) => {
 			return array.indexOf(value) !== index;
 		});
 
-		if (duplicates.length) {
+		if (duplicateAddresses.length) {
 			throw new RecordNotUniqueError({
 				collection: EMAILS_COLLECTION,
 				field: 'address',
-				value: JSON.stringify(duplicates),
+				value: JSON.stringify(duplicateAddresses),
 			});
 		}
 
@@ -614,18 +614,18 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 
 		for (const [groupIndex, { data: sentData, keys }] of groups.entries()) {
 			try {
-				const data = await this.readChangedData(keys, sentData);
+				const changedData = await this.readChangedData(keys, sentData);
 
-				changedGroups[groupIndex] = { keys, data };
+				changedGroups[groupIndex] = { keys, data: changedData };
 
 				// The api's own writes, with no accountability, move an address
 				if (this.accountability !== null) {
-					refuseUnpatchableEmailKeys([data]);
+					refuseUnpatchableEmailKeys([changedData]);
 				}
 
 				// An identity verifies an address, no column does
 				refuseUnpatchableEmailKeys([Object.fromEntries(
-					Object.entries(data).filter(([addressKey]) => {
+					Object.entries(changedData).filter(([addressKey]) => {
 						return VERIFICATION_KEYS.includes(addressKey);
 					}),
 				)]);
@@ -633,9 +633,9 @@ export class UserEmailsService extends ItemsService<StoredUserEmail> {
 			catch (error: any) {
 				opts.preMutationErrorsByKey ??= new Map();
 
-				for (const key of keys) {
-					if (!opts.preMutationErrorsByKey.has(String(key))) {
-						opts.preMutationErrorsByKey.set(String(key), error);
+				for (const emailKey of keys) {
+					if (!opts.preMutationErrorsByKey.has(String(emailKey))) {
+						opts.preMutationErrorsByKey.set(String(emailKey), error);
 					}
 				}
 			}

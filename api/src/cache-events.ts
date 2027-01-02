@@ -3023,15 +3023,15 @@ function toCacheEntryUser(
 	row: Record<string, unknown>,
 	accountRows: EntryAccountRows,
 ): { id: string; email: string | null; name: string } {
-	const emails = accountRows.emails.filter(({ user }) => user === userId);
+	const userEmails = accountRows.emails.filter(({ user }) => user === userId);
 
 	return {
 		id: userId,
-		email: findContactEmail(emails),
+		email: findContactEmail(userEmails),
 		name: userName({
 			first_name: (row['user_first_name'] as string | null) ?? null,
 			last_name: (row['user_last_name'] as string | null) ?? null,
-			emails,
+			emails: userEmails,
 			identities: accountRows.identities.filter(({ user }) => {
 				return user === userId;
 			}),

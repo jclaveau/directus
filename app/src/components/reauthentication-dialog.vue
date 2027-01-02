@@ -60,17 +60,17 @@ watch(proofAsked, async (askedNow) => {
 	passwordRequestSent.value = false;
 
 	try {
-		const response = await api.get('/users/me', {
+		const meResponse = await api.get('/users/me', {
 			params: { fields: ['identities.kind', 'password', 'contact_email'] },
 		});
 
 		// 14 A: a mail-link identity is no login to prove the account by
-		identityKinds.value = response.data.data.identities
+		identityKinds.value = meResponse.data.data.identities
 			.map(({ kind }: { kind: string }) => kind)
 			.filter((kind: string) => kind !== MAIL_LINK_IDENTITY_KIND);
 
-		passwordMissing.value = response.data.data.password === null;
-		contactAddress.value = response.data.data.contact_email ?? null;
+		passwordMissing.value = meResponse.data.data.password === null;
+		contactAddress.value = meResponse.data.data.contact_email ?? null;
 	}
 	catch (error) {
 		identityKinds.value = [];

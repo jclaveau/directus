@@ -129,7 +129,7 @@ export class AddressProofsService {
 			throw createAddressVerifiedError(addressRow, userId, address);
 		}
 
-		const token = signAddressVerification({ user: userId, address, flow: 'add' });
+		const verificationToken = signAddressVerification({ user: userId, address, flow: 'add' });
 
 		const mailedUrl = verificationUrl === null
 			? toUserPageUrl('USER_VERIFY_EMAIL_URL')
@@ -142,7 +142,7 @@ export class AddressProofsService {
 				en: 'Verify your email address',
 				fr: 'Vérifiez votre adresse e-mail',
 			},
-			data: { url: mailedUrl.setQuery('token', token).toString() },
+			data: { url: mailedUrl.setQuery('token', verificationToken).toString() },
 		});
 
 		try {

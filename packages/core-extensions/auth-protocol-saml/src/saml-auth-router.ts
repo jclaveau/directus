@@ -133,11 +133,11 @@ export function createSamlAuthRouter(
 		'/',
 		authKit.checkAuthRateLimit,
 		authKit.asyncHandler(async (req, res) => {
-			const redirect = req.query['redirect'];
+			const redirectTarget = req.query['redirect'];
 
-			if (authKit.isLoginRedirectAllowed(redirect, providerName) === false) {
+			if (authKit.isLoginRedirectAllowed(redirectTarget, providerName) === false) {
 				throw new InvalidPayloadError({
-					reason: `URL "${redirect}" can't be used to redirect after login`,
+					reason: `URL "${redirectTarget}" can't be used to redirect after login`,
 				});
 			}
 
@@ -152,14 +152,14 @@ export function createSamlAuthRouter(
 				context: url,
 			} = sp.createLoginRequest(idp, 'redirect');
 
-			const nonce = randomBytes(32).toString('base64url');
+			const relayNonce = randomBytes(32).toString('base64url');
 
 			const flowCookiePayload: SamlFlowState = {
 				purpose: flowPurpose,
 				accountUserId,
-				redirect: (redirect as string | undefined) ?? null,
+				redirect: (redirectTarget as string | undefined) ?? null,
 				requestId,
-				nonce,
+				nonce: relayNonce,
 			};
 
 			res.cookie(
@@ -172,7 +172,7 @@ export function createSamlAuthRouter(
 			);
 
 			const parsedUrl = new URL(url);
-			parsedUrl.searchParams.append('RelayState', nonce);
+			parsedUrl.searchParams.append('RelayState', relayNonce);
 
 			return res.redirect(parsedUrl.toString());
 		}),
@@ -237,7 +237,7 @@ export function createSamlAuthRouter(
 				relayState,
 			);
 
-			const redirect = flowCookiePayload === null
+			const redirectTarget = flowCookiePayload === null
 				? toUnsolicitedRedirect(context, relayState, providerName)
 				: flowCookiePayload.redirect;
 
@@ -296,8 +296,8 @@ export function createSamlAuthRouter(
 						},
 					);
 
-					if (redirect) {
-						return res.redirect(redirect);
+					if (redirectTarget) {
+						return res.redirect(redirectTarget);
 					}
 
 					res.locals['payload'] = { data: { id: linkedIdentity.id } };
@@ -333,7 +333,7 @@ export function createSamlAuthRouter(
 					},
 				};
 
-				if (redirect) {
+				if (redirectTarget) {
 					if (authMode === 'session') {
 						res.cookie(
 							env['SESSION_COOKIE_NAME'],
@@ -349,17 +349,17 @@ export function createSamlAuthRouter(
 						);
 					}
 
-					return res.redirect(redirect);
+					return res.redirect(redirectTarget);
 				}
 
 				return next();
 			}
 			catch (error) {
-				if (redirect) {
-					let reason = 'UNKNOWN_EXCEPTION';
+				if (redirectTarget) {
+					let errorReason = 'UNKNOWN_EXCEPTION';
 
 					if (isDirectusError(error)) {
-						reason = error.code;
+						errorReason = error.code;
 					}
 					else {
 						logger.warn(
@@ -368,7 +368,7 @@ export function createSamlAuthRouter(
 						);
 					}
 
-					return res.redirect(`${redirect.split('?')[0]}?reason=${reason}`);
+					return res.redirect(`${redirectTarget.split('?')[0]}?reason=${errorReason}`);
 				}
 
 				logger.warn(

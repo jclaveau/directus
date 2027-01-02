@@ -29,7 +29,7 @@ const initialProviderOption = unref(providerOptions)
 	.find((option) => option.value === EMAIL_AUTH_PROVIDER)
 	?? unref(providerOptions)[0];
 
-const protocol = ref(initialProviderOption?.protocol);
+const selectedProtocol = ref(initialProviderOption?.protocol);
 const provider = ref(initialProviderOption?.value);
 
 const providerSelect = computed({
@@ -39,7 +39,7 @@ const providerSelect = computed({
 	set(value: string) {
 		provider.value = value;
 
-		protocol.value = unref(auth).providers
+		selectedProtocol.value = unref(auth).providers
 			.find((provider) => provider.name === value)?.protocol;
 	},
 });
@@ -73,9 +73,9 @@ useHead({
 
 		<continue-as v-if="authenticated" />
 
-		<ldap-form v-else-if="protocol === 'ldap'" :provider="provider" />
+		<ldap-form v-else-if="selectedProtocol === 'ldap'" :provider="provider" />
 
-		<login-form v-else-if="protocol === 'password'" :provider="provider" />
+		<login-form v-else-if="selectedProtocol === 'password'" :provider="provider" />
 
 		<sso-links v-if="!authenticated" :providers="auth.providers" />
 

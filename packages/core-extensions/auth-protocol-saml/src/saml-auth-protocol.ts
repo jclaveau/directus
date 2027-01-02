@@ -62,13 +62,13 @@ export function createSamlAuthProtocol(
 				allowPublicRegistration,
 			} = this.config;
 
-			const email = payload[emailKey ?? `${CLAIMS_URI}emailaddress`];
+			const claimEmail = payload[emailKey ?? `${CLAIMS_URI}emailaddress`];
 
-			const identifier = payload[
+			const claimIdentifier = payload[
 				identifierKey || `${CLAIMS_URI}nameidentifier`
 			];
 
-			if (!identifier) {
+			if (!claimIdentifier) {
 				logger.warn(
 					`[saml:${provider}] Failed to find user identifier for provider`
 						+ ` "${provider}"`,
@@ -79,7 +79,7 @@ export function createSamlAuthProtocol(
 
 			const firstName = payload[givenNameKey ?? `${CLAIMS_URI}givenname`];
 			const lastName = payload[familyNameKey ?? `${CLAIMS_URI}surname`];
-			const lowerIdentifier = identifier.toLowerCase();
+			const lowerIdentifier = claimIdentifier.toLowerCase();
 
 			return await authKit.resolveSsoIdentity(
 				{ knex: this.knex, schema: this.schema },
@@ -87,8 +87,8 @@ export function createSamlAuthProtocol(
 					logPrefix: `[saml:${provider}]`,
 					provider,
 					identifier: lowerIdentifier,
-					email: email
-						? String(email)
+					email: claimEmail
+						? String(claimEmail)
 						: undefined,
 					requireVerifiedEmail: this.config['requireVerifiedEmail'] !== false,
 					userInfo: { ...payload },
@@ -98,7 +98,7 @@ export function createSamlAuthProtocol(
 						provider,
 						first_name: firstName,
 						last_name: lastName,
-						email: email,
+						email: claimEmail,
 						external_identifier: lowerIdentifier,
 						role: this.config['defaultRoleId'],
 					},

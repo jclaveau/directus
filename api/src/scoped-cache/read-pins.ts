@@ -799,7 +799,7 @@ export function scopedCacheCollectionsBeyondNestedRows(
 		// The aliased path of a to-many node, whose sort may be deferred to the rows.
 		nodePath: string[] | null = null,
 	): void => {
-		const query = withUserAddressSearch(collection, nodeQuery);
+		const searchQuery = withUserAddressSearch(collection, nodeQuery);
 
 		const ownColumn = (
 			[path, entry]: [string, { collection: CollectionKey }],
@@ -809,7 +809,7 @@ export function scopedCacheCollectionsBeyondNestedRows(
 
 		const queryFieldMap: FieldMap = { read: new Map(), other: new Map() };
 
-		extractFieldsFromQuery(collection, query, queryFieldMap, schema);
+		extractFieldsFromQuery(collection, searchQuery, queryFieldMap, schema);
 
 		const queriedEntries = [...queryFieldMap.read, ...queryFieldMap.other]
 			.filter((entry) => !(ownColumnsCovered && ownColumn(entry)));
@@ -844,20 +844,20 @@ export function scopedCacheCollectionsBeyondNestedRows(
 		// key from one holding `undefined`, and `Query` declares these optional.
 		const sortedQuery: Query = {};
 
-		if (query.sort) {
-			sortedQuery.sort = query.sort;
+		if (searchQuery.sort) {
+			sortedQuery.sort = searchQuery.sort;
 		}
 
 		extractFieldsFromQuery(collection, sortedQuery, sortedFieldMap, schema);
 
 		const groupedQuery: Query = {};
 
-		if (query.group) {
-			groupedQuery.group = query.group;
+		if (searchQuery.group) {
+			groupedQuery.group = searchQuery.group;
 		}
 
-		if (query.aggregate) {
-			groupedQuery.aggregate = query.aggregate;
+		if (searchQuery.aggregate) {
+			groupedQuery.aggregate = searchQuery.aggregate;
 		}
 
 		extractFieldsFromQuery(collection, groupedQuery, groupedFieldMap, schema);
@@ -873,12 +873,12 @@ export function scopedCacheCollectionsBeyondNestedRows(
 		const filteredFieldMap: FieldMap = { read: new Map(), other: new Map() };
 		const filteredQuery: Query = {};
 
-		if (query.filter) {
-			filteredQuery.filter = query.filter;
+		if (searchQuery.filter) {
+			filteredQuery.filter = searchQuery.filter;
 		}
 
-		if (query.search) {
-			filteredQuery.search = query.search;
+		if (searchQuery.search) {
+			filteredQuery.search = searchQuery.search;
 		}
 
 		extractFieldsFromQuery(collection, filteredQuery, filteredFieldMap, schema);
@@ -943,8 +943,8 @@ export function scopedCacheCollectionsBeyondNestedRows(
 
 				deferrals.push({
 					nodePath,
-					limit: query.limit ?? null,
-					paged: (query.page ?? 0) > 1 || (query.offset ?? 0) > 0,
+					limit: searchQuery.limit ?? null,
+					paged: (searchQuery.page ?? 0) > 1 || (searchQuery.offset ?? 0) > 0,
 				});
 
 				sortDeferredOut.set(queried, deferrals);

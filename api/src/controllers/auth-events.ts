@@ -21,14 +21,14 @@ const readHandler = asyncHandler(async (req, res, next) => {
 		schema: req.schema,
 	});
 
-	const records = await service.readByQuery(req.sanitizedQuery);
+	const eventRecords = await service.readByQuery(req.sanitizedQuery);
 
-	const meta = await metaService.getMetaForQuery(
+	const eventMeta = await metaService.getMetaForQuery(
 		'directus_auth_events',
 		req.sanitizedQuery,
 	);
 
-	res.locals['payload'] = { data: records || null, meta };
+	res.locals['payload'] = { data: eventRecords || null, meta: eventMeta };
 	return next();
 });
 
@@ -43,9 +43,9 @@ router.get(
 			schema: req.schema,
 		});
 
-		const record = await service.readOne(req.params['pk']!, req.sanitizedQuery);
+		const eventRecord = await service.readOne(req.params['pk']!, req.sanitizedQuery);
 
-		res.locals['payload'] = { data: record || null };
+		res.locals['payload'] = { data: eventRecord || null };
 		return next();
 	}),
 	respond,

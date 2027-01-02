@@ -371,8 +371,8 @@ async function buildComputedSourceNodes(
 
 	const sourceNodes: O2MNode[] = [];
 
-	for (const source of COMPUTED_SOURCES) {
-		const isAsked = source.computedFields.some((computedField) => {
+	for (const computedSource of COMPUTED_SOURCES) {
+		const isAsked = computedSource.computedFields.some((computedField) => {
 			return askedFields.includes(computedField);
 		});
 
@@ -380,7 +380,7 @@ async function buildComputedSourceNodes(
 			&& getRelation(
 				context.schema.relations,
 				'directus_users',
-				source.aliasField,
+				computedSource.aliasField,
 			);
 
 		if (!relation) {
@@ -390,7 +390,7 @@ async function buildComputedSourceNodes(
 		const rowFields = await readSourceFields(
 			options,
 			context,
-			source,
+			computedSource,
 			relation.collection,
 			askedFields,
 		);
@@ -398,7 +398,7 @@ async function buildComputedSourceNodes(
 		sourceNodes.push({
 			type: 'o2m',
 			name: relation.collection,
-			fieldKey: source.fieldKey,
+			fieldKey: computedSource.fieldKey,
 			parentKey: context.schema.collections['directus_users']!.primary,
 			relatedKey: context.schema.collections[relation.collection]!.primary,
 			relation,

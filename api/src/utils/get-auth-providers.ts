@@ -59,12 +59,12 @@ export function getAuthProviders({ sessionOnly } = { sessionOnly: false }): Auth
 
 	if (sessionOnly) {
 		providers = providers.filter((provider) => {
-			const protocol = env[
+			const protocolName = env[
 				`AUTH_${provider.toUpperCase()}_PROTOCOL` as const
 			] as string;
 
 			// only the following 3 protocols require a mode selection
-			if (['oauth2', 'openid', 'saml'].includes(protocol)) {
+			if (['oauth2', 'openid', 'saml'].includes(protocolName)) {
 				const authModeEnvVarName = `AUTH_${provider.toUpperCase()}_MODE` as const;
 				const mode = env[authModeEnvVarName];
 				// if mode is not defined it defaults to session

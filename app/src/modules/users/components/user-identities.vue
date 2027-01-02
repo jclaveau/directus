@@ -223,7 +223,7 @@ function buildLinkUrl(providerName: string, redirectUrl: string): string {
 
 async function fetchIdentities() {
 	try {
-		const response = await api.get('/users/me', {
+		const meResponse = await api.get('/users/me', {
 			params: {
 				fields: [
 					'emails.id',
@@ -239,8 +239,8 @@ async function fetchIdentities() {
 			},
 		});
 
-		userEmails.value = response.data.data.emails;
-		userIdentities.value = response.data.data.identities;
+		userEmails.value = meResponse.data.data.emails;
+		userIdentities.value = meResponse.data.data.identities;
 	}
 	catch (error) {
 		unexpectedError(error);
@@ -305,13 +305,13 @@ async function openVerification(shownEmail: ShownEmail) {
 	provingProviderNames.value = [];
 
 	try {
-		const response = await api.get('/users/me/emails/proving-providers', {
+		const providersResponse = await api.get('/users/me/emails/proving-providers', {
 			params: { address: shownEmail.address },
 		});
 
 		// A dialog closed or reopened meanwhile shows another address
 		if (emailToVerify.value?.id === shownEmail.id) {
-			provingProviderNames.value = response.data.data;
+			provingProviderNames.value = providersResponse.data.data;
 		}
 	}
 	catch (error) {

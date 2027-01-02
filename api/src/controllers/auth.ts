@@ -281,14 +281,14 @@ router.post(
 			throw new InvalidPayloadError({ reason: '"password" is required' });
 		}
 
-		const otp = typeof req.body.otp === 'string'
+		const otpCode = typeof req.body.otp === 'string'
 			? req.body.otp
 			: undefined;
 
 		await new AuthenticationService({
 			accountability: req.accountability,
 			schema: req.schema,
-		}).verifyPasswordAndOtp(accountUser, req.body.password, otp);
+		}).verifyPasswordAndOtp(accountUser, req.body.password, otpCode);
 
 		await recordReauthentication(
 			getDatabase(),

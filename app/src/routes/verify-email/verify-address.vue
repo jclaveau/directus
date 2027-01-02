@@ -22,7 +22,7 @@ const route = useRoute();
 const router = useRouter();
 const appStore = useAppStore();
 
-const verifying = ref(true);
+const isVerifying = ref(true);
 const errorText = ref<string | null>(null);
 
 /** The account's providers once its login is asked (185 A) */
@@ -37,7 +37,7 @@ async function verifyAddress(
 	accountPassword: string | null = null,
 	accountOtp: string | null = null,
 ) {
-	verifying.value = true;
+	isVerifying.value = true;
 	errorText.value = null;
 
 	try {
@@ -57,16 +57,16 @@ async function verifyAddress(
 			return;
 		}
 
-		const extensions = readApiError(error)?.extensions;
-		const asksLogin = extensions?.code === 'ACCOUNT_LOGIN_REQUIRED';
+		const errorExtensions = readApiError(error)?.extensions;
+		const asksLogin = errorExtensions?.code === 'ACCOUNT_LOGIN_REQUIRED';
 
-		if (!otpAsked.value && extensions?.code === 'INVALID_OTP') {
+		if (!otpAsked.value && errorExtensions?.code === 'INVALID_OTP') {
 			otpAsked.value = true;
 			return;
 		}
 
 		if (asksLogin) {
-			loginProviders.value = extensions.providers ?? [];
+			loginProviders.value = errorExtensions.providers ?? [];
 		}
 
 		// Nobody is logged in yet: asking for it is no refusal
@@ -75,14 +75,14 @@ async function verifyAddress(
 		}
 	}
 	finally {
-		verifying.value = false;
+		isVerifying.value = false;
 	}
 }
 </script>
 
 <template>
 	<div class="verify-address">
-		<v-progress-circular v-if="verifying && !loginProviders" indeterminate />
+		<v-progress-circular v-if="isVerifying && !loginProviders" indeterminate />
 
 		<v-notice v-if="errorText" class="refusal" type="warning">
 			{{ errorText }}
@@ -93,7 +93,7 @@ async function verifyAddress(
 			<account-login
 				:account-providers="loginProviders"
 				:return-path="route.fullPath"
-				:sending="verifying"
+				:sending="isVerifying"
 				:asks-otp="otpAsked"
 				@password="verifyAddress"
 			/>

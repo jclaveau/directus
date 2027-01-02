@@ -196,8 +196,8 @@ async function settleSentRows(
 		return !account.isNew && isSameKey(storedRow['user'], account.key);
 	});
 
-	const created: Partial<Item>[] = [];
-	const updated: Partial<Item>[] = [];
+	const createdItems: Partial<Item>[] = [];
+	const updatedItems: Partial<Item>[] = [];
 
 	for (const { row, mustExist } of sentRows) {
 		const hasRowId = (storedRow: Partial<Item>) => {
@@ -210,7 +210,7 @@ async function settleSentRows(
 			const changedValues = pickChangedValues(schema, collection, ownRow, row);
 
 			if (!isEmpty(changedValues)) {
-				updated.push({ id: row['id'], ...changedValues });
+				updatedItems.push({ id: row['id'], ...changedValues });
 			}
 
 			continue;
@@ -233,7 +233,7 @@ async function settleSentRows(
 			});
 		}
 
-		created.push(createdRow);
+		createdItems.push(createdRow);
 	}
 
 	// A list is the account's full set, as the o2m write reads it
@@ -245,7 +245,7 @@ async function settleSentRows(
 			.map((ownRow) => ownRow['id'])
 		: (nestedPayload as Partial<Item> | undefined)?.['delete'] ?? [];
 
-	return { ownRows, created, updated, removedIds };
+	return { ownRows, created: createdItems, updated: updatedItems, removedIds };
 }
 
 /**
@@ -448,13 +448,13 @@ export async function settleAccountRows(
 		['emails', settledEmails],
 		['identities', settledIdentities],
 	] as const) {
-		const alterations = toAlterations(data[nestedAlias], settledRows);
+		const nestedAlterations = toAlterations(data[nestedAlias], settledRows);
 
-		if (isEmpty(alterations)) {
+		if (isEmpty(nestedAlterations)) {
 			delete settledData[nestedAlias];
 		}
 		else {
-			settledData[nestedAlias] = alterations;
+			settledData[nestedAlias] = nestedAlterations;
 		}
 	}
 

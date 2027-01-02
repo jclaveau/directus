@@ -163,10 +163,10 @@ export function createOpenIDAuthProtocol(
 				};
 			}
 
-			const issuer = await Issuer.discover(issuerUrl);
+			const providerIssuer = await Issuer.discover(issuerUrl);
 
 			if (
-				!(issuer.metadata['response_types_supported'] as string[] | undefined)
+				!(providerIssuer.metadata['response_types_supported'] as string[] | undefined)
 					?.includes('code')
 			) {
 				logger.error(
@@ -177,7 +177,7 @@ export function createOpenIDAuthProtocol(
 				throw new InvalidAuthProviderConfigError({ provider });
 			}
 
-			const client = new issuer.Client(
+			const openidClient = new providerIssuer.Client(
 				{
 					client_id: clientId,
 					...(!isPrivateKeyJwtAuthMethod && { client_secret: clientSecret }),
@@ -202,7 +202,7 @@ export function createOpenIDAuthProtocol(
 			);
 
 			if (clientHttpOptions) {
-				client[custom.http_options] = (_url, httpOptions) => {
+				openidClient[custom.http_options] = (_url, httpOptions) => {
 					return {
 						...httpOptions,
 						...clientHttpOptions,
@@ -210,9 +210,9 @@ export function createOpenIDAuthProtocol(
 				};
 			}
 
-			this.client = client;
+			this.client = openidClient;
 
-			return client;
+			return openidClient;
 		}
 
 		generateCodeVerifier(): string {
@@ -228,13 +228,13 @@ export function createOpenIDAuthProtocol(
 			const { plainCodeChallenge } = this.config;
 
 			try {
-				const client = await this.getClient();
+				const openidClient = await this.getClient();
 
 				const codeChallenge = plainCodeChallenge
 					? codeVerifier
 					: generators.codeChallenge(codeVerifier);
 
-				return client.authorizationUrl({
+				return openidClient.authorizationUrl({
 					scope: this.config['scope'] ?? DEFAULT_SCOPE,
 					access_type: 'offline',
 					...(typeof this.config['params'] === 'object'
@@ -291,13 +291,13 @@ export function createOpenIDAuthProtocol(
 			let userInfo;
 
 			try {
-				const client = await this.getClient();
+				const openidClient = await this.getClient();
 
 				const codeChallenge = plainCodeChallenge
 					? payload['codeVerifier']
 					: generators.codeChallenge(payload['codeVerifier']);
 
-				tokenSet = await client.callback(
+				tokenSet = await openidClient.callback(
 					authKit.toCallbackUrl(this.config['provider'], options.purpose),
 					{
 						code: payload['code'],
@@ -318,10 +318,10 @@ export function createOpenIDAuthProtocol(
 				// answering another subject than the ID token's; 466 A: it would
 				// send the token_type the provider answered, which may not be
 				// the Bearer its userinfo takes
-				if (client.issuer.metadata['userinfo_endpoint']) {
+				if (openidClient.issuer.metadata['userinfo_endpoint']) {
 					userInfo = mergeUserinfoClaims(
 						idTokenClaims,
-						await client.userinfo(tokenSet, { tokenType: 'Bearer' }),
+						await openidClient.userinfo(tokenSet, { tokenType: 'Bearer' }),
 					);
 				}
 			}
@@ -351,18 +351,18 @@ export function createOpenIDAuthProtocol(
 				allowPublicRegistration,
 			} = this.config;
 
-			const email = flatUserInfo['email']
+			const claimEmail = flatUserInfo['email']
 				? String(flatUserInfo['email'])
 				: undefined;
 
 			const identifierClaim = flatUserInfo[identifierKey ?? 'sub'];
 
 			// Fallback to email if explicit identifier not found
-			const identifier = identifierClaim
+			const claimIdentifier = identifierClaim
 				? String(identifierClaim)
-				: email;
+				: claimEmail;
 
-			if (!identifier) {
+			if (!claimIdentifier) {
 				logger.warn(
 					`[openid:${provider}] Failed to find user identifier for provider`
 						+ ` "${provider}"`,
@@ -375,8 +375,8 @@ export function createOpenIDAuthProtocol(
 				provider,
 				first_name: flatUserInfo['given_name'],
 				last_name: flatUserInfo['family_name'],
-				email: email,
-				external_identifier: identifier,
+				email: claimEmail,
+				external_identifier: claimIdentifier,
 				role: mappedRole,
 				auth_data: tokenSet.refresh_token
 					&& JSON.stringify({ refreshToken: tokenSet.refresh_token }),
@@ -387,8 +387,8 @@ export function createOpenIDAuthProtocol(
 				{
 					logPrefix: `[openid:${provider}]`,
 					provider,
-					identifier,
-					email,
+					identifier: claimIdentifier,
+					email: claimEmail,
 					requireVerifiedEmail: this.config['requireVerifiedEmail'] !== false,
 					emailVerifiedClaim: flatUserInfo['email_verified'],
 					// From the signed ID token: the userinfo answer says nothing of when
@@ -405,7 +405,7 @@ export function createOpenIDAuthProtocol(
 					updatePayload: toUpdatePayload(userPayload, this.config),
 					createPayload: userPayload,
 					hookMeta: {
-						identifier,
+						identifier: claimIdentifier,
 						provider: this.config['provider'],
 						providerPayload: {
 							accessToken: tokenSet.access_token,

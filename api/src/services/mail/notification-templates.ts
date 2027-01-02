@@ -64,9 +64,9 @@ export async function translateTemplateNotification({
 		renderContext,
 	);
 
-	const message = renderedText.trim();
+	const trimmedMessage = renderedText.trim();
 
-	if (message === '') {
+	if (trimmedMessage === '') {
 		throw new InvalidPayloadError({
 			reason: `Template ${JSON.stringify(templatePath)} sets an empty message`,
 		});
@@ -75,6 +75,6 @@ export async function translateTemplateNotification({
 	return {
 		subject: readCapturedSubject(renderContext, templatePath)
 			?? codedNotification.subject,
-		message,
+		message: trimmedMessage,
 	};
 }

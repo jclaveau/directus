@@ -132,10 +132,10 @@ export function createSsoAuthRouter(
 			loginHint?: string;
 		},
 	) => {
-		const provider = getAuthProvider(providerName) as SsoAuthProtocolInstance;
-		const codeVerifier = provider.generateCodeVerifier();
+		const authProvider = getAuthProvider(providerName) as SsoAuthProtocolInstance;
+		const codeVerifier = authProvider.generateCodeVerifier();
 
-		const token = jwt.sign({
+		const signedToken = jwt.sign({
 			purpose: flowPurpose,
 			provider: providerName,
 			verifier: codeVerifier,
@@ -147,7 +147,7 @@ export function createSsoAuthRouter(
 			issuer: 'directus',
 		});
 
-		res.cookie(cookieName, token, {
+		res.cookie(cookieName, signedToken, {
 			httpOnly: true,
 			sameSite: 'lax',
 			// 5 A: sent over https only, as the session cookie is
@@ -155,7 +155,7 @@ export function createSsoAuthRouter(
 		});
 
 		try {
-			return res.redirect(await provider.generateAuthUrl(
+			return res.redirect(await authProvider.generateAuthUrl(
 				codeVerifier,
 				flowCookiePayload.prompt,
 				flowPurpose,
@@ -183,18 +183,18 @@ export function createSsoAuthRouter(
 		// Ruling 70 A: the browser opens the start from the SSO button
 		checkCallbackRateLimit,
 		asyncHandler(async (req, res) => {
-			const redirect = req.query['redirect'];
+			const redirectTarget = req.query['redirect'];
 
 			// 197 A: the redirect is checked first, so a stale proof never sends the
 			// browser to a refused URL
-			if (isLoginRedirectAllowed(redirect, providerName) === false) {
+			if (isLoginRedirectAllowed(redirectTarget, providerName) === false) {
 				throw new InvalidPayloadError({
-					reason: `URL ${JSON.stringify(redirect)}`
+					reason: `URL ${JSON.stringify(redirectTarget)}`
 						+ " can't be used to redirect after login",
 				});
 			}
 
-			const prompt = readStartPrompt(req.query['prompt'], flowPurpose);
+			const startPrompt = readStartPrompt(req.query['prompt'], flowPurpose);
 			const loginHint = readLoginHint(req.query['login_hint']);
 
 			let accountUserId: string | null = null;
@@ -216,12 +216,12 @@ export function createSsoAuthRouter(
 				catch (error) {
 					// 197 A: the popup lands on the redirect, whose opener asks the proof
 					// again, as a refused callback does (38 A)
-					if (typeof redirect === 'string' && redirect !== '' && isDirectusError(
+					if (typeof redirectTarget === 'string' && redirectTarget !== '' && isDirectusError(
 						error,
 						ErrorCode.ReauthenticationRequired,
 					)) {
 						return res.redirect(
-							`${redirect.split('?')[0]}?reason=${error.code}`,
+							`${redirectTarget.split('?')[0]}?reason=${error.code}`,
 						);
 					}
 
@@ -245,8 +245,8 @@ export function createSsoAuthRouter(
 			}
 
 			return await startFlow(res, {
-				redirect,
-				prompt,
+				redirect: redirectTarget,
+				prompt: startPrompt,
 				accountUserId,
 				...(loginId !== undefined && { loginId }),
 				...(loginHint !== undefined && { loginHint }),
@@ -342,24 +342,24 @@ export function createSsoAuthRouter(
 				return res.redirect(`./?${restartParams.join('&')}`);
 			}
 
-			const accountability: Accountability = createDefaultAccountability({
+			const defaultAccountability: Accountability = createDefaultAccountability({
 				ip: getIPFromReq(req),
 			});
 
 			const userAgent = req.get('user-agent')?.substring(0, 1024);
 
 			if (userAgent) {
-				accountability.userAgent = userAgent;
+				defaultAccountability.userAgent = userAgent;
 			}
 
-			const origin = req.get('origin');
+			const requestOrigin = req.get('origin');
 
-			if (origin) {
-				accountability.origin = origin;
+			if (requestOrigin) {
+				defaultAccountability.origin = requestOrigin;
 			}
 
 			const authenticationService = new AuthenticationService({
-				accountability,
+				accountability: defaultAccountability,
 				schema: req.schema,
 			});
 
@@ -402,7 +402,7 @@ export function createSsoAuthRouter(
 						.getIdentity(callbackPayload, {
 							purpose: 'link',
 							accountUserId: accountUserId ?? null,
-							ip: accountability.ip,
+							ip: defaultAccountability.ip,
 						});
 
 					if (redirect) {
@@ -423,7 +423,7 @@ export function createSsoAuthRouter(
 					await getAuthProvider(providerName).getIdentity(callbackPayload, {
 						purpose: 'reauthenticate',
 						accountUserId,
-						ip: accountability.ip,
+						ip: defaultAccountability.ip,
 					});
 
 					await recordLoginReauthentication(
@@ -468,11 +468,11 @@ export function createSsoAuthRouter(
 				}
 
 				if (redirect) {
-					let reason = 'UNKNOWN_EXCEPTION';
+					let errorReason = 'UNKNOWN_EXCEPTION';
 					let proofFragment = '';
 
 					if (isDirectusError(error)) {
-						reason = error.code;
+						errorReason = error.code;
 
 						// 173.1 A: a fragment stays out of every server's logs
 						if (isDirectusError<{ proof?: string }>(
@@ -492,7 +492,7 @@ export function createSsoAuthRouter(
 					}
 
 					return res.redirect(
-						`${redirect.split('?')[0]}?reason=${reason}${proofFragment}`,
+						`${redirect.split('?')[0]}?reason=${errorReason}${proofFragment}`,
 					);
 				}
 

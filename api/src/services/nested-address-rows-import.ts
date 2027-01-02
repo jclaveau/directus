@@ -109,22 +109,22 @@ export class NestedAddressRowsImport extends AddressRowsImport {
 		itemRow: Partial<Item>,
 	): AddressList[] {
 		return Object.entries(itemRow).flatMap(([fieldName, nestedValue]) => {
-			const relation = nestedValue !== null && typeof nestedValue === 'object'
+			const nestedRelation = nestedValue !== null && typeof nestedValue === 'object'
 				? getRelation(this.service.schema.relations, collection, fieldName)
 				: undefined;
 
-			if (!relation) {
+			if (!nestedRelation) {
 				return [];
 			}
 
 			// The other side is a many to one, or a many to any
-			const listsRows = relation.related_collection === collection
-				&& relation.meta?.one_field === fieldName;
+			const listsRows = nestedRelation.related_collection === collection
+				&& nestedRelation.meta?.one_field === fieldName;
 
 			const nestedCollection = listsRows
-				? relation.collection
-				: relation.related_collection
-					?? itemRow[relation.meta?.one_collection_field ?? ''];
+				? nestedRelation.collection
+				: nestedRelation.related_collection
+					?? itemRow[nestedRelation.meta?.one_collection_field ?? ''];
 
 			const alteredRows = listsRows && !Array.isArray(nestedValue)
 				? [nestedValue['create'], nestedValue['update']].flat()

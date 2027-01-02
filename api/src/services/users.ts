@@ -574,21 +574,21 @@ export class UsersService extends ItemsService {
 				refuseMaskedSecrets([sentData], USER_SECRET_FIELDS);
 
 				// One row named for several users is refused below
-				const data = this.accountability?.admin === true && keys.length === 1
+				const changedData = this.accountability?.admin === true && keys.length === 1
 					? await settleAccountRows(this, sentData, {
 						key: keys[0]!,
 						isNew: false,
 					})
 					: sentData;
 
-				settledGroups[groupIndex] = { keys, data };
+				settledGroups[groupIndex] = { keys, data: changedData };
 
-				this.refuseIdentityKeys(data);
+				this.refuseIdentityKeys(changedData);
 
-				const nestedEmails = toNestedRows(data, 'emails');
+				const nestedEmails = toNestedRows(changedData, 'emails');
 
 				refuseUnpatchableEmailKeys(nestedEmails.updated);
-				refuseIdentityWrite(toNestedRows(data, 'identities').updated);
+				refuseIdentityWrite(toNestedRows(changedData, 'identities').updated);
 
 				// 102 B: the stored rows' flags are checked by the addresses' update
 				refuseDoublyFlaggedContact([
@@ -597,7 +597,7 @@ export class UsersService extends ItemsService {
 				]);
 
 				for (const nestedAlias of NESTED_ALIAS_NAMES) {
-					const nestedRows = toNestedRows(data, nestedAlias);
+					const nestedRows = toNestedRows(changedData, nestedAlias);
 
 					this.refuseNonAdminRowCreate(nestedAlias, nestedRows.created);
 
@@ -623,7 +623,7 @@ export class UsersService extends ItemsService {
 					});
 				}
 
-				if (isCredentialWrite(data)) {
+				if (isCredentialWrite(changedData)) {
 					await refuseStaleReauthentication(
 						this.knex,
 						this.accountability,
@@ -631,11 +631,11 @@ export class UsersService extends ItemsService {
 					);
 				}
 
-				if (data['password']) {
-					await this.checkPasswordPolicy([data['password']]);
+				if (changedData['password']) {
+					await this.checkPasswordPolicy([changedData['password']]);
 				}
 
-				if (data['tfa_secret'] !== undefined) {
+				if (changedData['tfa_secret'] !== undefined) {
 					throw new InvalidPayloadError({
 						reason: `You can't change the "tfa_secret" value manually`,
 					});

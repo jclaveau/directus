@@ -16,17 +16,17 @@ export function refuseComputedPermissionFilters(
 	permissions: Permission[],
 	schema: SchemaOverview,
 ) {
-	for (const permission of permissions) {
-		if (!permission.permissions) {
+	for (const checkedPermission of permissions) {
+		if (!checkedPermission.permissions) {
 			continue;
 		}
 
 		const { readOnlyPaths } = extractPathsFromQuery({
-			filter: permission.permissions,
+			filter: checkedPermission.permissions,
 		});
 
 		for (const filterPath of readOnlyPaths) {
-			let collectionContext: string | null = permission.collection;
+			let collectionContext: string | null = checkedPermission.collection;
 
 			for (const pathPart of filterPath) {
 				if (collectionContext === null) {

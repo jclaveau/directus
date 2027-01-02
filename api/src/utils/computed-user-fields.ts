@@ -133,17 +133,17 @@ export function fillComputedUserFields(
 		? items
 		: [items];
 
-	for (const item of itemList) {
-		const emailRows = item[EMAIL_ROWS_KEY] ?? [];
-		const identityRows = item[IDENTITY_ROWS_KEY] ?? [];
+	for (const userItem of itemList) {
+		const emailRows = userItem[EMAIL_ROWS_KEY] ?? [];
+		const identityRows = userItem[IDENTITY_ROWS_KEY] ?? [];
 
-		for (const child of computedChildren) {
-			item[child.fieldKey] = child.name === 'contact_email'
+		for (const computedChild of computedChildren) {
+			userItem[computedChild.fieldKey] = computedChild.name === 'contact_email'
 				? findContactEmail(emailRows)
 				: findPrimaryIdentifier(emailRows, identityRows);
 		}
 
-		delete item[EMAIL_ROWS_KEY];
-		delete item[IDENTITY_ROWS_KEY];
+		delete userItem[EMAIL_ROWS_KEY];
+		delete userItem[IDENTITY_ROWS_KEY];
 	}
 }

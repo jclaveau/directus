@@ -71,11 +71,11 @@ export async function listOtherLogins(
 			return [];
 		}
 
-		const address = addressRows.find(({ id }) => id === email)?.address;
+		const matchedAddress = addressRows.find(({ id }) => id === email)?.address;
 
 		return [{
 			provider: toProviderLabel(providerName),
-			...address !== undefined && { address },
+			...matchedAddress !== undefined && { address: matchedAddress },
 		}];
 	});
 

@@ -18,7 +18,7 @@ export async function transactionEmittingActions<T>(
 ): Promise<T> {
 	const heldActionEvents: ActionEventParams[] = [];
 
-	const written = await transactionHoldingActions(
+	const writtenResult = await transactionHoldingActions(
 		knex,
 		heldActionEvents,
 		(trx) => {
@@ -30,5 +30,5 @@ export async function transactionEmittingActions<T>(
 
 	await emitActionEvents(heldActionEvents, {});
 
-	return written;
+	return writtenResult;
 }

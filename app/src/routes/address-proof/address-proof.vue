@@ -34,10 +34,10 @@ const userStore = useUserStore();
 
 const proofToken = ref<string | null>(null);
 const addressProof = ref<AddressProof | null>(null);
-const sending = ref(false);
+const isSending = ref(false);
 const errorText = ref<string | null>(null);
 const registerOpen = ref(false);
-const outcome = ref<'claimed' | 'taken_back' | 'registered' | null>(null);
+const shownOutcome = ref<'claimed' | 'taken_back' | 'registered' | null>(null);
 // 462 A: asked once the password alone was refused for it
 const otpAsked = ref(false);
 
@@ -104,7 +104,7 @@ async function confirmProof(
 		? '/users/me/emails/take-back-unverified'
 		: '/users/emails/verify-proven';
 
-	sending.value = true;
+	isSending.value = true;
 	errorText.value = null;
 
 	try {
@@ -133,7 +133,7 @@ async function confirmProof(
 		}
 	}
 	finally {
-		sending.value = false;
+		isSending.value = false;
 	}
 }
 
@@ -141,7 +141,7 @@ async function closeProof(
 	proofOutcome: 'claimed' | 'taken_back' | 'registered',
 ) {
 	clearProofToken();
-	outcome.value = proofOutcome;
+	shownOutcome.value = proofOutcome;
 
 	// 175 A: an account waiting for an address is let in again
 	if (appStore.hydrated) {
@@ -158,18 +158,18 @@ useHead({
 	<public-view>
 		<h1 class="type-title">{{ t('address_proof_title') }}</h1>
 
-		<template v-if="outcome">
+		<template v-if="shownOutcome">
 			<v-notice class="outcome" type="success">
-				{{ t(`address_proof_${outcome}`, { address: addressProof!.address }) }}
+				{{ t(`address_proof_${shownOutcome}`, { address: addressProof!.address }) }}
 			</v-notice>
 			<v-button
 				class="leave"
 				large
-				:to="appStore.authenticated && outcome !== 'registered'
+				:to="appStore.authenticated && shownOutcome !== 'registered'
 					? '/content'
 					: '/login'"
 			>
-				{{ appStore.authenticated && outcome !== 'registered'
+				{{ appStore.authenticated && shownOutcome !== 'registered'
 					? t('continue_label')
 					: t('sign_in') }}
 			</v-button>
@@ -196,7 +196,7 @@ useHead({
 			<v-button
 				v-if="sessionFits"
 				class="confirm-proof"
-				:loading="sending"
+				:loading="isSending"
 				large
 				@click="confirmProof()"
 			>
@@ -211,7 +211,7 @@ useHead({
 					? accountProviders
 					: []"
 				return-path="/address-proof"
-				:sending="sending"
+				:sending="isSending"
 				:asks-otp="otpAsked"
 				@password="confirmProof"
 				@login="storeProofClaim"

@@ -41,7 +41,7 @@ type ContactResponse = {
 
 async function fetchContactAddress() {
 	try {
-		const response = await api.get('/users/me', {
+		const meResponse = await api.get('/users/me', {
 			params: {
 				fields: [
 					'id',
@@ -53,13 +53,13 @@ async function fetchContactAddress() {
 			},
 		});
 
-		const account: ContactResponse = response.data.data;
-		const contactEmail = account.emails.find(({ contact }) => contact);
+		const contactAccount: ContactResponse = meResponse.data.data;
+		const contactEmail = contactAccount.emails.find(({ contact }) => contact);
 
 		const neededBefore = verifiedContactNeeded.value;
 
-		verifiedContactNeeded.value = needsVerifiedContact(account);
-		accountPath.value = `/users/${account.id}`;
+		verifiedContactNeeded.value = needsVerifiedContact(contactAccount);
+		accountPath.value = `/users/${contactAccount.id}`;
 
 		unverifiedAddress.value = verifiedContactNeeded.value
 			? contactEmail?.address ?? null
@@ -83,12 +83,12 @@ useEventListener(document, 'visibilitychange', () => {
 });
 
 async function sendVerification() {
-	const address = unverifiedAddress.value;
+	const addressToVerify = unverifiedAddress.value;
 	sendingVerification.value = true;
 
 	try {
-		await api.post('/users/me/emails', { address });
-		notify({ title: t('verification_mail_sent', { address }) });
+		await api.post('/users/me/emails', { address: addressToVerify });
+		notify({ title: t('verification_mail_sent', { address: addressToVerify }) });
 	}
 	catch (sendError) {
 		unexpectedError(sendError);

@@ -332,9 +332,9 @@ export class UserIdentitiesService extends ItemsService<UserIdentity> {
 			catch (error: any) {
 				opts.preMutationErrorsByKey ??= new Map();
 
-				for (const key of keys) {
-					if (!opts.preMutationErrorsByKey.has(String(key))) {
-						opts.preMutationErrorsByKey.set(String(key), error);
+				for (const identityKey of keys) {
+					if (!opts.preMutationErrorsByKey.has(String(identityKey))) {
+						opts.preMutationErrorsByKey.set(String(identityKey), error);
 					}
 				}
 			}

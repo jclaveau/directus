@@ -565,7 +565,7 @@ async function joinAccountByAddress(
 		&& await isResettableByVouch(context, addressRow);
 
 	if (!addressProven && !resetByVouch) {
-		const account = await readOfferedAccount(
+		const offeredAccount = await readOfferedAccount(
 			context,
 			ssoProfile,
 			provenAddress,
@@ -575,11 +575,11 @@ async function joinAccountByAddress(
 			toEventContext(context, null),
 			addressRow,
 			{
-				canRegister: account !== null,
+				canRegister: offeredAccount !== null,
 				identity: {
 					kind: ssoProfile.provider,
 					value: ssoProfile.identifier,
-					...account !== null && { account },
+					...offeredAccount !== null && { account: offeredAccount },
 				},
 			},
 		);
