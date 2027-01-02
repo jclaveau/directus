@@ -89,7 +89,7 @@ async function verifyAddress(
 		</v-notice>
 
 		<template v-if="loginProviders">
-			<p class="intro">{{ t('verify_email_login') }}</p>
+			<p class="intro">{{ t('address_verify_login') }}</p>
 			<account-login
 				:account-providers="loginProviders"
 				:return-path="route.fullPath"

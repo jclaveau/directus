@@ -31,13 +31,13 @@ async function showVerified() {
 }
 
 useHead({
-	title: t('verify_email'),
+	title: t('address_verify'),
 });
 </script>
 
 <template>
 	<public-view>
-		<h1 class="type-title">{{ t('verify_email') }}</h1>
+		<h1 class="type-title">{{ t('address_verify') }}</h1>
 
 		<v-notice v-if="!verifyToken" class="no-token" type="danger">
 			{{ t('errors.INVALID_TOKEN') }}
@@ -49,7 +49,7 @@ useHead({
 		/>
 		<template v-else>
 			<v-notice class="email-verified" type="success">
-				{{ t('email_verified') }}
+				{{ t('address_verified') }}
 			</v-notice>
 			<v-button large :to="appStore.authenticated ? '/content' : '/login'">
 				{{ appStore.authenticated ? t('continue_label') : t('sign_in') }}
