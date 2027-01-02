@@ -1,6 +1,7 @@
 import { oneLine } from '@directus/utils';
 import { InvalidQueryError } from '@directus/errors';
 import type { Query, SchemaOverview } from '@directus/types';
+import { type OperationDefinitionNode, parse } from 'graphql';
 import type { Knex } from 'knex';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { fetchPolicies } from '../permissions/lib/fetch-policies.js';
@@ -364,6 +365,47 @@ describe('parseQueryDynamicVariables', () => {
 				alias: {},
 				filter: { dean: { _eq: '$NOW' } },
 				deep: {},
+			});
+	});
+
+	test('resolves none of a GraphQL deep filter\'s data a second time', async () => {
+		const emptySchema = {
+			collections: {},
+			relations: [],
+		} as unknown as SchemaOverview;
+
+		vi.mocked(fetchPolicies).mockResolvedValue([]);
+
+		vi.mocked(fetchDynamicVariableData).mockResolvedValue({
+			$CURRENT_USER: { first_name: '$NOW' },
+		});
+
+		const graphqlDocument = parse(`{
+			faculty(filter: { dean: { _eq: "$CURRENT_USER.first_name" } }) { id }
+		}`);
+
+		const graphqlQuery = await getQuery(
+			{},
+			emptySchema,
+			(graphqlDocument.definitions[0] as OperationDefinitionNode)
+				.selectionSet.selections,
+			{},
+			nonAdminAccountability,
+		);
+
+		await expect(parseQueryDynamicVariables(
+			graphqlQuery,
+			{
+				schema: emptySchema,
+				accountability: nonAdminAccountability,
+				knex: {} as Knex,
+			},
+		))
+			.resolves
+			.toStrictEqual({
+				fields: ['faculty.id'],
+				alias: {},
+				deep: { faculty: { _filter: { dean: { _eq: '$NOW' } } } },
 			});
 	});
 

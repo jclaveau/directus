@@ -700,6 +700,16 @@ describe('Services / Relations', () => {
 				{ collection: 'directus_relations' },
 			]);
 
+			expect(readByQuery).toHaveBeenCalledWith({
+				limit: 1,
+				filter: {
+					_and: [
+						{ many_collection: { _eq: 'test' } },
+						{ many_field: { _eq: 'related' } },
+					],
+				},
+			});
+
 			expect(isParsedFilter(readByQuery.mock.calls[0]![0].filter)).toBe(true);
 		});
 

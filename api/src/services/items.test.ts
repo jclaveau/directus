@@ -12635,6 +12635,17 @@ describe('Services / Items / querySyntaxVersion', () => {
 				'$NOW',
 			]);
 		});
+
+		it('primary keys starting with $NOW as the text they are', async () => {
+			await new ItemsService('labels', { knex: db, schema })
+				.readMany(['$NOW'], { filter: { name: { _eq: '$NOW' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				'$NOW',
+				new Date('2027-01-01T00:00:00.000Z'),
+				1,
+			]);
+		});
 	});
 
 	describe('a dynamic variable\'s data starting with $NOW is resolved once', () => {
