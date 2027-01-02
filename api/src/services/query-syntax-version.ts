@@ -70,13 +70,15 @@ const serviceReadQueryKeys = [
 /**
  * Turns a query of the `@directus/sdk` syntax (`fields: [{ faculty: ['name'] }]`)
  * into the one the services read (`fields: ['faculty.name']`), through the REST
- * query string and its sanitizing: dynamic variables resolve as in REST.
+ * query string and its sanitizing: dynamic variables resolve as in REST,
+ * through the caller's knex.
  */
 export async function syntax1QueryOf(
 	syntax2Query: Record<string, any>,
-	{ schema, accountability }: {
+	{ schema, accountability, knex }: {
 		schema: SchemaOverview;
 		accountability: Accountability | null;
+		knex: Knex;
 	},
 ): Promise<Query> {
 	const rawQuery = queryToParams(syntax2Query);
@@ -97,13 +99,12 @@ export async function syntax1QueryOf(
 		return {};
 	}
 
-	// TODO(#610): sanitizeQuery reads the dynamic variables' data through
-	// getDatabase(), not the caller's knex: on a pool of 1 (SQLite), a read
-	// inside the caller's transaction would wait on it.
+	// The dynamic variables read through the caller's knex, as in syntax 1.
 	const sanitizedQuery = await sanitizeQuery(
 		{ ...rawQuery, fields: rawQuery['fields'] || '*' },
 		schema,
 		accountability,
+		knex,
 	);
 
 	validateQuery(sanitizedQuery);

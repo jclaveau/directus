@@ -454,6 +454,7 @@ implements AbstractService<Item> {
 		return syntax1QueryOf(query, {
 			schema: this.schema,
 			accountability: this.accountability,
+			knex: this.knex,
 		});
 	}
 

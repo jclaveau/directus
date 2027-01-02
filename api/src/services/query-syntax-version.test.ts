@@ -55,7 +55,7 @@ describe('a syntax 1 query read under syntax 2 is left unchanged', () => {
 
 		await expect(syntax1QueryOf(
 			syntax1Query,
-			{ schema: emptySchema, accountability: null },
+			{ schema: emptySchema, accountability: null, knex: {} as Knex },
 		))
 			.resolves
 			.toStrictEqual(syntax1Query);
@@ -111,7 +111,7 @@ describe('a query read under syntax 2 is read as REST reads it', () => {
 
 		await expect(syntax1QueryOf(
 			syntax2Query,
-			{ schema: emptySchema, accountability: null },
+			{ schema: emptySchema, accountability: null, knex: {} as Knex },
 		))
 			.resolves
 			.toStrictEqual(syntax1Query);
@@ -128,7 +128,7 @@ test(oneLine`
 
 	await expect(syntax1QueryOf(
 		{ fields: undefined, limit: 2 },
-		{ schema: emptySchema, accountability: null },
+		{ schema: emptySchema, accountability: null, knex: {} as Knex },
 	))
 		.resolves
 		.toStrictEqual({ fields: ['*'], limit: 2 });
@@ -160,7 +160,7 @@ describe('a query key no items route reads is a 400, named', () => {
 
 		await expect(syntax1QueryOf(
 			syntax2Query,
-			{ schema: emptySchema, accountability: null },
+			{ schema: emptySchema, accountability: null, knex: {} as Knex },
 		))
 			.rejects
 			.toThrow(new InvalidQueryError({ reason: refusalReason }));
@@ -283,6 +283,85 @@ describe('parseQueryDynamicVariables', () => {
 			.toStrictEqual(new InvalidQueryError({ reason: 'Invalid filter object' }));
 	});
 
+	// A read in the caller's transaction sees the transaction's own write to
+	// the user, as under syntax 1.
+	test(oneLine`
+		a syntax 2 query reads its filters' data through the caller's knex
+	`, async () => {
+		const emptySchema = {
+			collections: {},
+			relations: [],
+		} as unknown as SchemaOverview;
+
+		const callerKnex = { caller: true } as unknown as Knex;
+
+		vi.mocked(fetchPolicies).mockResolvedValue(['policy-1']);
+
+		vi.mocked(fetchDynamicVariableData).mockResolvedValue({
+			$CURRENT_USER: { email: 'user-1@example.com' },
+		});
+
+		await expect(syntax1QueryOf(
+			{
+				fields: ['id'],
+				filter: { label: { _eq: '$CURRENT_USER.email' } },
+				deep: {
+					faculty: { _filter: { dean: { _eq: '$CURRENT_USER.email' } } },
+				},
+			},
+			{
+				schema: emptySchema,
+				accountability: nonAdminAccountability,
+				knex: callerKnex,
+			},
+		))
+			.resolves
+			.toStrictEqual({
+				fields: ['id'],
+				filter: { label: { _eq: 'user-1@example.com' } },
+				deep: {
+					faculty: { _filter: { dean: { _eq: 'user-1@example.com' } } },
+				},
+			});
+
+		expect(vi.mocked(fetchDynamicVariableData).mock.calls).toStrictEqual([
+			[
+				{
+					dynamicVariableContext: {
+						$CURRENT_USER: new Set(['email']),
+						$CURRENT_ROLE: new Set(),
+						$CURRENT_ROLES: new Set(),
+						$CURRENT_POLICIES: new Set(),
+					},
+					accountability: nonAdminAccountability,
+					policies: ['policy-1'],
+				},
+				{
+					schema: emptySchema,
+					knex: callerKnex,
+					accountability: nonAdminAccountability,
+				},
+			],
+			[
+				{
+					dynamicVariableContext: {
+						$CURRENT_USER: new Set(['email']),
+						$CURRENT_ROLE: new Set(),
+						$CURRENT_ROLES: new Set(),
+						$CURRENT_POLICIES: new Set(),
+					},
+					accountability: nonAdminAccountability,
+					policies: ['policy-1'],
+				},
+				{
+					schema: emptySchema,
+					knex: callerKnex,
+					accountability: nonAdminAccountability,
+				},
+			],
+		]);
+	});
+
 	test('resolves none of a syntax 2 query\'s data a second time', async () => {
 		const emptySchema = {
 			collections: {},
@@ -300,6 +379,7 @@ describe('parseQueryDynamicVariables', () => {
 			{
 				schema: emptySchema,
 				accountability: nonAdminAccountability,
+				knex: {} as Knex,
 			},
 		);
 

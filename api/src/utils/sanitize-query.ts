@@ -19,12 +19,14 @@ import type { Context } from '../permissions/types.js';
 import { flatten, get, isPlainObject, merge, set } from './lodash-es-used.js';
 
 /**
- * Sanitize the query parameters and parse them where necessary.
+ * Sanitize the query parameters and parse them where necessary. The filters'
+ * dynamic variables read their data through `knex`, the database by default.
  */
 export async function sanitizeQuery(
 	rawQuery: Record<string, any>,
 	schema: SchemaOverview,
 	accountability?: Accountability | null,
+	knex?: Knex,
 ): Promise<Query> {
 	const env = useEnv();
 
@@ -65,7 +67,12 @@ export async function sanitizeQuery(
 	}
 
 	if (rawQuery['filter']) {
-		query.filter = await sanitizeFilter(rawQuery['filter'], schema, accountability || null);
+		query.filter = await sanitizeFilter(
+			rawQuery['filter'],
+			schema,
+			accountability || null,
+			knex,
+		);
 	}
 
 	if (rawQuery['offset'] !== undefined) {
@@ -100,7 +107,12 @@ export async function sanitizeQuery(
 	if (rawQuery['deep'] as Record<string, any>) {
 		if (!query.deep) query.deep = {};
 
-		query.deep = await sanitizeDeep(rawQuery['deep'], schema, accountability);
+		query.deep = await sanitizeDeep(
+			rawQuery['deep'],
+			schema,
+			accountability,
+			knex,
+		);
 	}
 
 	if (rawQuery['alias']) {
@@ -172,7 +184,12 @@ function sanitizeAggregate(rawAggregate: any): Aggregate {
 	return aggregate as Aggregate;
 }
 
-async function sanitizeFilter(rawFilter: any, schema: SchemaOverview, accountability: Accountability | null) {
+async function sanitizeFilter(
+	rawFilter: any,
+	schema: SchemaOverview,
+	accountability: Accountability | null,
+	knex: Knex | undefined,
+) {
 	let filters = rawFilter;
 
 	if (typeof filters === 'string') {
@@ -188,7 +205,7 @@ async function sanitizeFilter(rawFilter: any, schema: SchemaOverview, accountabi
 			? await fetchFilterContext(filters, {
 				schema,
 				accountability,
-				knex: getDatabase(),
+				knex: knex ?? getDatabase(),
 			})
 			: undefined;
 
@@ -270,7 +287,12 @@ function sanitizeBacklink(rawBacklink: unknown) {
 	return rawBacklink !== false && rawBacklink !== 'false';
 }
 
-async function sanitizeDeep(deep: Record<string, any>, schema: SchemaOverview, accountability?: Accountability | null) {
+async function sanitizeDeep(
+	deep: Record<string, any>,
+	schema: SchemaOverview,
+	accountability: Accountability | null | undefined,
+	knex: Knex | undefined,
+) {
 	const logger = useLogger();
 
 	const result: Record<string, any> = {};
@@ -305,7 +327,12 @@ async function sanitizeDeep(deep: Record<string, any>, schema: SchemaOverview, a
 
 		if (Object.keys(subQuery).length > 0) {
 			// Sanitize the entire sub query
-			const parsedSubQuery = await sanitizeQuery(subQuery, schema, accountability);
+			const parsedSubQuery = await sanitizeQuery(
+				subQuery,
+				schema,
+				accountability,
+				knex,
+			);
 
 			for (const [parsedKey, parsedValue] of Object.entries(parsedSubQuery)) {
 				parsedLevel[`_${parsedKey}`] = parsedValue;
