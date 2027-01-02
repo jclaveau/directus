@@ -446,7 +446,7 @@ describe('linking a provider', () => {
 
 		expect(wrapper.find('.link-refusal').text()).toBe(
 			'This provider sent no email address. Add one there and verify it,'
-			+ ' then sign in again.',
+			+ ' then log in again.',
 		);
 	});
 

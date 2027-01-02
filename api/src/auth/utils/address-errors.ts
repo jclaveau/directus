@@ -36,7 +36,7 @@ export const AddressNotVouchedError = createError<AddressNotVouchedExtensions>(
 
 		return `${toProviderLabel(provider)} doesn't vouch for`
 			+ ` ${JSON.stringify(address)}.`
-			+ ' Sign in with an external provider that verified your email'
+			+ ' Log in with an external provider that verified your email'
 			+ `${otherList}${passwordOffer}, please.`;
 	},
 	403,
@@ -49,7 +49,7 @@ export const AddressNotProvidedError = createError<{ provider: string }>(
 		const providerLabel = toProviderLabel(provider);
 
 		return `${providerLabel} sent no email address. Add one in ${providerLabel}`
-			+ ' and verify it, then sign in again.';
+			+ ' and verify it, then log in again.';
 	},
 	403,
 );
@@ -127,7 +127,7 @@ export const AccountLoginRequiredError = createError<{ providers: string[] }>(
 export const ProofOfOtherBrowserError = createError<{ provider: string }>(
 	ErrorCode.ProofOfOtherBrowser,
 	({ provider }) => {
-		return 'This proof was opened in another browser. Sign in with'
+		return 'This proof was opened in another browser. Log in with'
 			+ ` ${provider} again from this one.`;
 	},
 	403,

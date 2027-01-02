@@ -36,7 +36,7 @@ Feature: An SSO login brings the address its provider verified
       |   sub: ana-address-openid        |   errors:                                |
       |   email: ana@address.example.com |   - message: >-                          |
       |   email_verified: false          |       Mock OpenID doesn't vouch for      |
-      |                                  |       "ana@address.example.com". Sign    |
+      |                                  |       "ana@address.example.com". Log     |
       |                                  |       in with an external provider that  |
       |                                  |       verified your email (Mock OAuth)   |
       |                                  |       or with a password, please.        |
@@ -48,7 +48,7 @@ Feature: An SSO login brings the address its provider verified
       |                                  |   - message: >-                          |
       |                                  |       Mock OpenID sent no email address. |
       |                                  |       Add one in Mock OpenID and verify  |
-      |                                  |       it, then sign in again.            |
+      |                                  |       it, then log in again.             |
       |                                  |     extensions:                          |
       |                                  |       code: ADDRESS_NOT_PROVIDED         |
       | method: GET                      | code: 200                                |+
@@ -266,7 +266,7 @@ Feature: An SSO login brings the address its provider verified
       |   sub: kim-address-openid        |   errors:                               |
       |   email: kim@address.example.com |   - message: >-                         |
       |   email_verified: false          |       Mock OpenID doesn't vouch for     |
-      |                                  |       "kim@address.example.com". Sign   |
+      |                                  |       "kim@address.example.com". Log    |
       |                                  |       in with an external provider that |
       |                                  |       verified your email (Mock OAuth)  |
       |                                  |       or with a password, please.       |
@@ -461,7 +461,7 @@ Feature: An SSO login brings the address its provider verified
       | browser: sia                      |   errors:                        |
       | payload:                          |     - message: >-                |
       |   proof: <rex_proof>              |         This proof was opened in |
-      |   password: first-password        |         another browser. Sign in |
+      |   password: first-password        |         another browser. Log in  |
       |                                   |         with Mock OpenID again   |
       |                                   |         from this one.           |
       |                                   |       extensions:                |
@@ -503,7 +503,7 @@ Feature: An SSO login brings the address its provider verified
       | browser: uma                         |   errors:                        |
       | payload:                             |     - message: >-                |
       |   proof: <rex_uma_proof>             |         This proof was opened in |
-      |                                      |         another browser. Sign in |
+      |                                      |         another browser. Log in  |
       |                                      |         with Mock OpenID again   |
       |                                      |         from this one.           |
       |                                      |       extensions:                |

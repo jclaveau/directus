@@ -45,11 +45,11 @@ test('shows the message of an address refusal', () => {
 test('shows the message of a proof opened in another browser', () => {
 	expect(describeApiError({
 		errors: [{
-			message: 'This proof was opened in another browser. Sign in with'
+			message: 'This proof was opened in another browser. Log in with'
 				+ ' Mock OpenID again from this one.',
 			extensions: { code: 'PROOF_OF_OTHER_BROWSER', provider: 'Mock OpenID' },
 		}],
-	})).toBe('This proof was opened in another browser. Sign in with Mock OpenID'
+	})).toBe('This proof was opened in another browser. Log in with Mock OpenID'
 		+ ' again from this one.');
 });
 

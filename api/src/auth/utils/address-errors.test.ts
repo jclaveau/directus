@@ -27,7 +27,7 @@ test.each([
 			AUTH_EMAIL_PROTOCOL: 'password',
 		},
 		publicRegistration: true,
-		message: 'GitHub doesn\'t vouch for "ann@example.com". Sign in with an'
+		message: 'GitHub doesn\'t vouch for "ann@example.com". Log in with an'
 			+ ' external provider that verified your email (Google, LDAP) or with a'
 			+ ' password, please.',
 	},
@@ -38,7 +38,7 @@ test.each([
 			AUTH_EMAIL_PROTOCOL: 'password',
 		},
 		publicRegistration: false,
-		message: 'GitHub doesn\'t vouch for "ann@example.com". Sign in with an'
+		message: 'GitHub doesn\'t vouch for "ann@example.com". Log in with an'
 			+ ' external provider that verified your email (Google), please.',
 	},
 	{
@@ -47,7 +47,7 @@ test.each([
 			AUTH_PROVIDERS: ['github', 'google'],
 		},
 		publicRegistration: true,
-		message: 'GitHub doesn\'t vouch for "ann@example.com". Sign in with an'
+		message: 'GitHub doesn\'t vouch for "ann@example.com". Log in with an'
 			+ ' external provider that verified your email (Google), please.',
 	},
 	{
@@ -56,7 +56,7 @@ test.each([
 			AUTH_PROVIDERS: ['github'],
 		},
 		publicRegistration: false,
-		message: 'GitHub doesn\'t vouch for "ann@example.com". Sign in with an'
+		message: 'GitHub doesn\'t vouch for "ann@example.com". Log in with an'
 			+ ' external provider that verified your email, please.',
 	},
 ])('AddressNotVouchedError offers $title', (
@@ -87,7 +87,7 @@ test('AddressNotProvidedError names the provider by its label', () => {
 		code: 'ADDRESS_NOT_PROVIDED',
 		status: 403,
 		message: 'Forge sent no email address. Add one in Forge and verify it, then'
-			+ ' sign in again.',
+			+ ' log in again.',
 		extensions: { provider: 'github' },
 	});
 });
@@ -200,12 +200,12 @@ test.each([
 });
 
 // 474 A: its own code, the provider label for the front to word it
-test('ProofOfOtherBrowserError names the provider to sign in with again', () => {
+test('ProofOfOtherBrowserError names the provider to log in with again', () => {
 	expect(new ProofOfOtherBrowserError({ provider: 'Mock OpenID' }))
 		.toMatchObject({
 			code: 'PROOF_OF_OTHER_BROWSER',
 			status: 403,
-			message: 'This proof was opened in another browser. Sign in with'
+			message: 'This proof was opened in another browser. Log in with'
 				+ ' Mock OpenID again from this one.',
 			extensions: { provider: 'Mock OpenID' },
 		});
