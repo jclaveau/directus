@@ -201,3 +201,72 @@ test('a read fails when the cache cannot store its result', async () => {
 		new Error('Connection is closed.'),
 	);
 });
+
+// A read on the caller's transaction may hold rows a rollback removes, and a
+// warm entry would hide the transaction's own writes.
+test.each<[string, unknown]>([
+	['a transaction', Object.assign(() => {}, { isTransaction: true })],
+	[
+		'a context on a transaction',
+		{ knex: Object.assign(() => {}, { isTransaction: true }) },
+	],
+])('a read on %s neither reads, stores nor shares an entry', async (
+	_knexName,
+	knexOrContext,
+) => {
+	const cachedHandler = vi.fn(async (_options: object, _knex: unknown) => {
+		return ['row'];
+	});
+
+	const cachedRead = withCache('rows', cachedHandler);
+
+	const readResults = await Promise.all([
+		cachedRead({ policies: ['a'] }, knexOrContext),
+		cachedRead({ policies: ['a'] }, knexOrContext),
+	]);
+
+	expect(readResults).toEqual([['row'], ['row']]);
+	expect(cachedHandler).toHaveBeenCalledTimes(2);
+	expect(useCache().getWithGeneration).not.toHaveBeenCalled();
+	expect(useCache().setUnlessCleared).not.toHaveBeenCalled();
+});
+
+test('a read on a transaction gets the picked options', async () => {
+	const transactionKnex = Object.assign(() => {}, { isTransaction: true });
+
+	const cachedHandler = vi.fn(async (_options: object, _knex: unknown) => {
+		return ['row'];
+	});
+
+	const cachedRead = withCache(
+		'rows',
+		cachedHandler,
+		({ policies }: { policies: string[]; user?: string }) => ({ policies }),
+	);
+
+	await cachedRead({ policies: ['a'], user: 'user-1' }, transactionKnex);
+
+	expect(cachedHandler).toHaveBeenCalledWith(
+		{ policies: ['a'] },
+		transactionKnex,
+	);
+});
+
+test('a read on a knex outside a transaction is cached', async () => {
+	const cachedHandler = vi.fn(async (_options: object, _knex: unknown) => {
+		return ['row'];
+	});
+
+	const cachedRead = withCache('rows', cachedHandler);
+
+	await cachedRead(
+		{ policies: ['a'] },
+		{ knex: Object.assign(() => {}, { isTransaction: false }) },
+	);
+
+	expect(useCache().setUnlessCleared).toHaveBeenCalledWith(
+		expect.stringMatching(/^rows-/),
+		['row'],
+		0,
+	);
+});

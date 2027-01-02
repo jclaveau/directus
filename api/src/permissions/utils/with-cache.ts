@@ -1,4 +1,5 @@
 import { getSimpleHash } from '@directus/utils';
+import type { Knex } from 'knex';
 import { useCache } from '../cache.js';
 import { runningReads } from '../running-reads.js';
 
@@ -45,6 +46,12 @@ export function withCache<F extends (arg0: Arg0, ...args: any[]) => R, R, Arg0 =
 			arg0 = prepareArg(arg0);
 		}
 
+		// A read on the caller's transaction sees rows no commit gave yet, and a
+		// warm entry misses them: it neither reads, stores nor shares an entry.
+		if (readsInTransaction(args[0])) {
+			return handler(arg0, ...args);
+		}
+
 		const key = `${namespace}-${getSimpleHash(JSON.stringify(arg0))}`;
 
 		const runningRead = runningReads.get(key) as
@@ -81,4 +88,15 @@ export function withCache<F extends (arg0: Arg0, ...args: any[]) => R, R, Arg0 =
 			}
 		}
 	}) as F;
+}
+
+// Every handler takes the knex it reads through second, as is (a knex) or in
+// its context (`{ knex }`).
+function readsInTransaction(knexOrContext: unknown): boolean {
+	if (typeof knexOrContext === 'function') {
+		return (knexOrContext as Knex).isTransaction === true;
+	}
+
+	return (knexOrContext as { knex?: Knex } | undefined)?.knex?.isTransaction
+		=== true;
 }
