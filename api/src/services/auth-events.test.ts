@@ -20,7 +20,7 @@ const schema = new SchemaBuilder()
 		c.field('address').string();
 		c.field('from_user').uuid();
 		c.field('to_user').uuid();
-		c.field('date').timestamp();
+		c.field('date_created').timestamp();
 	})
 	.build();
 
@@ -76,7 +76,7 @@ test('the events of one write share date and requester (174 B, 302 B)', async ()
 			to_user: 'user-ada',
 			user_created: 'user-admin',
 			ip: '203.0.113.7',
-			date: new Date('2026-12-03T10:00:00.000Z'),
+			date_created: new Date('2026-12-03T10:00:00.000Z'),
 		},
 		{
 			event: 'address_take_back',
@@ -85,7 +85,7 @@ test('the events of one write share date and requester (174 B, 302 B)', async ()
 			to_user: 'user-ada',
 			user_created: 'user-admin',
 			ip: '203.0.113.7',
-			date: new Date('2026-12-03T10:00:00.000Z'),
+			date_created: new Date('2026-12-03T10:00:00.000Z'),
 		},
 	], { bypassEmitAction: undefined }]]);
 
@@ -125,7 +125,7 @@ test.each([
 		to_user: null,
 		user_created: null,
 		ip: keptIp,
-		date: expect.any(Date),
+		date_created: expect.any(Date),
 	}]);
 });
 

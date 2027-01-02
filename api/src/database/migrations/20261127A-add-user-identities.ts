@@ -256,7 +256,7 @@ async function createAccountTables(knex: Knex): Promise<void> {
 		table.uuid('user_created');
 		table.string('ip', 50);
 
-		table.timestamp('date', { useTz: true })
+		table.timestamp('date_created', { useTz: true })
 			.notNullable()
 			.defaultTo(knex.fn.now());
 	});

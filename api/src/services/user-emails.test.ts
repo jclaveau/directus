@@ -528,7 +528,7 @@ describe('the events of the added addresses (302 B)', () => {
 				to_user: 'user-own',
 				user_created: 'user-admin',
 				ip: '203.0.113.7',
-				date: new Date('2026-12-03T10:00:00.000Z'),
+				date_created: new Date('2026-12-03T10:00:00.000Z'),
 			}], { bypassEmitAction: expect.any(Function) }]]);
 
 		// The address and its event are committed together
@@ -1740,7 +1740,7 @@ describe('the addresses a delete keeps', () => {
 			to_user: null,
 			user_created: 'user-own',
 			ip: '203.0.113.7',
-			date: new Date('2026-12-03T10:00:00.000Z'),
+			date_created: new Date('2026-12-03T10:00:00.000Z'),
 		}], { bypassEmitAction: undefined }]]);
 	});
 });

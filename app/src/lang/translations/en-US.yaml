@@ -1569,7 +1569,7 @@ fields:
     to_user: To User
     user_created: User Created
     ip: IP Address
-    date: Date
+    date_created: Date Created
   directus_shares:
     name: Name
     role: Role

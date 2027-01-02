@@ -534,7 +534,7 @@ export class AddressProofsService {
 			.select('id')
 			.from(AUTH_EVENTS_COLLECTION)
 			.where({ event: 'address_remove', from_user: userId })
-			.andWhere('date', '>', mailedAt)
+			.andWhere('date_created', '>', mailedAt)
 			.whereRaw('LOWER(??) = LOWER(?)', ['address', address])
 			.first();
 

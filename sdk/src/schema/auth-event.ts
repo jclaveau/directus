@@ -23,6 +23,6 @@ export type DirectusAuthEvent<Schema = any> = MergeCoreCollection<
 		/** Who made the request: the account's owner, or an admin */
 		user_created: string | null;
 		ip: string | null;
-		date: 'datetime';
+		date_created: 'datetime';
 	}
 >;

@@ -36,7 +36,7 @@ export type AuthEvent = {
 	to_user: string | null;
 	user_created: string | null;
 	ip: string | null;
-	date: string;
+	date_created: string;
 };
 
 /**
@@ -98,7 +98,7 @@ export async function recordAuthEvents(
 				...authEvent,
 				user_created: context.requester.user,
 				ip: toStoredIp(context.requester.ip),
-				date: eventDate as unknown as string,
+				date_created: eventDate as unknown as string,
 			};
 		}), { bypassEmitAction: context.bypassEmitAction });
 }

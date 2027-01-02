@@ -22,7 +22,7 @@ fields:
   - field: ip
     width: half
     readonly: true
-  - field: date
+  - field: date_created
     width: half
     special:
       - date-created

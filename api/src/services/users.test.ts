@@ -200,7 +200,7 @@ const schema = new SchemaBuilder()
 		c.field('address').string();
 		c.field('from_user').uuid();
 		c.field('to_user').uuid();
-		c.field('date').timestamp();
+		c.field('date_created').timestamp();
 	})
 	.collection('directus_comments', (c) => {
 		c.field('id').uuid()
@@ -2610,7 +2610,7 @@ describe('Integration Tests', () => {
 						address: 'ada@example.com',
 						user_created: 'user-id-1',
 						ip: '203.0.113.7',
-						date: new Date(1_764_460_800_000),
+						date_created: new Date(1_764_460_800_000),
 					}], { bypassEmitAction: expect.any(Function) }]]);
 
 				expect(vi.mocked(ItemsService.prototype.createMany).mock.contexts[0])

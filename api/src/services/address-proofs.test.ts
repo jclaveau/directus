@@ -594,7 +594,7 @@ describe('verifyAddress (185 A)', () => {
 			},
 			{
 				sql: 'select "id" from "directus_auth_events"'
-					+ ' where "event" = $1 and "from_user" = $2 and "date" > $3'
+					+ ' where "event" = $1 and "from_user" = $2 and "date_created" > $3'
 					+ ' and LOWER("address") = LOWER($4) limit $5',
 				bindings: [
 					'address_remove',
