@@ -8,7 +8,7 @@ import { sortAccountRows } from './sort-account-rows.js';
 export const MAIL_LINK_IDENTITY_KIND = 'mail-link';
 
 /** A user's oldest identity it logs in by: a mail-link one proves an address */
-export function findFirstIdentity(
+export function findFirstLoginIdentity(
 	identities: (string | Partial<UserIdentity> | null)[],
 ): Partial<UserIdentity> | undefined {
 	return sortAccountRows<UserIdentity>(identities)

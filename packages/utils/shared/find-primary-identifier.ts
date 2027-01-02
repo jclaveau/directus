@@ -1,5 +1,5 @@
 import type { UserEmail, UserIdentity } from '@directus/types';
-import { findFirstIdentity } from './find-first-identity.js';
+import { findFirstLoginIdentity } from './find-first-login-identity.js';
 import { findContactEmail } from './find-contact-email.js';
 
 /** The fields of a user `findPrimaryIdentifier` reads */
@@ -28,7 +28,7 @@ export function findPrimaryIdentifier(
 		return contactEmail;
 	}
 
-	const firstIdentity = findFirstIdentity(identities);
+	const firstIdentity = findFirstLoginIdentity(identities);
 
 	if (!firstIdentity?.kind || !firstIdentity.value) {
 		return null;
