@@ -283,6 +283,25 @@ describe('parseQueryDynamicVariables', () => {
 			.toStrictEqual(new InvalidQueryError({ reason: 'Invalid filter object' }));
 	});
 
+	// The errorHandler answers it: logged, a 500, its message for an admin only.
+	test('rethrows any other error of the $CURRENT_USER read as is', async () => {
+		const timeoutError = new Error('canceling statement due to statement timeout');
+
+		vi.mocked(fetchPolicies).mockResolvedValue([]);
+		vi.mocked(fetchDynamicVariableData).mockRejectedValue(timeoutError);
+
+		await expect(parseQueryDynamicVariables(
+			{ fields: ['id'], filter: { label: { _eq: '$CURRENT_USER.first_name' } } },
+			{
+				schema: { collections: {}, relations: [] } as unknown as SchemaOverview,
+				accountability: nonAdminAccountability,
+				knex: {} as Knex,
+			},
+		))
+			.rejects
+			.toBe(timeoutError);
+	});
+
 	// A read in the caller's transaction sees the transaction's own write to
 	// the user, as under syntax 1.
 	test(oneLine`

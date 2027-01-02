@@ -1,5 +1,5 @@
 import { useEnv } from '@directus/env';
-import { InvalidQueryError } from '@directus/errors';
+import { ForbiddenError, InvalidQueryError } from '@directus/errors';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { fetchDynamicVariableData } from '../permissions/utils/fetch-dynamic-variable-data.js';
 import { sanitizeQuery } from './sanitize-query.js';
@@ -240,6 +240,31 @@ describe('filter', () => {
 		await expect(async () => await sanitizeQuery({ filter }, null as any)).rejects.toThrowError(
 			'Invalid query. Invalid filter object.',
 		);
+	});
+
+	test('refuses a $CURRENT_USER field the user cannot read with a 400', async () => {
+		vi.mocked(fetchDynamicVariableData).mockRejectedValue(new ForbiddenError());
+
+		await expect(sanitizeQuery(
+			{ filter: { label: { _eq: '$CURRENT_USER.first_name' } } },
+			null as any,
+			{} as any,
+		)).rejects.toStrictEqual(new InvalidQueryError({
+			reason: 'Invalid filter object',
+		}));
+	});
+
+	// The errorHandler answers it: logged, a 500, its message for an admin only.
+	test('rethrows any other error of the $CURRENT_USER read as is', async () => {
+		const timeoutError = new Error('canceling statement due to statement timeout');
+
+		vi.mocked(fetchDynamicVariableData).mockRejectedValue(timeoutError);
+
+		await expect(sanitizeQuery(
+			{ filter: { label: { _eq: '$CURRENT_USER.first_name' } } },
+			null as any,
+			{} as any,
+		)).rejects.toBe(timeoutError);
 	});
 
 	test('refuses a $NOW holding no date adjustment', async () => {

@@ -139,7 +139,7 @@ export async function parseQueryDynamicVariables(
 	}
 
 	const filterContext = accountability
-		? await fetchSyntax1FilterContext(unparsedFilters, {
+		? await fetchFilterContext(unparsedFilters, {
 			schema,
 			accountability,
 			knex,
@@ -165,22 +165,6 @@ export async function parseQueryDynamicVariables(
 	}
 
 	return parsedQuery;
-}
-
-/**
- * The filter context of a syntax 1 query, refused as sanitizeQuery refuses the
- * one of a REST or syntax 2 filter: a `$CURRENT_USER` field the user cannot
- * read answers the same 400 in every syntax.
- */
-async function fetchSyntax1FilterContext(
-	...fetchArgs: Parameters<typeof fetchFilterContext>
-): ReturnType<typeof fetchFilterContext> {
-	try {
-		return await fetchFilterContext(...fetchArgs);
-	}
-	catch {
-		throw new InvalidQueryError({ reason: 'Invalid filter object' });
-	}
 }
 
 function deepFiltersOf(

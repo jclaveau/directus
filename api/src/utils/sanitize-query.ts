@@ -1,5 +1,5 @@
 import { useEnv } from '@directus/env';
-import { InvalidQueryError } from '@directus/errors';
+import { ForbiddenError, InvalidQueryError } from '@directus/errors';
 import type { Accountability, Aggregate, Query, SchemaOverview } from '@directus/types';
 import type { Knex } from 'knex';
 import {
@@ -200,15 +200,15 @@ async function sanitizeFilter(
 		}
 	}
 
-	try {
-		const filterContext = accountability
-			? await fetchFilterContext(filters, {
-				schema,
-				accountability,
-				knex: knex ?? getDatabase(),
-			})
-			: undefined;
+	const filterContext = accountability
+		? await fetchFilterContext(filters, {
+			schema,
+			accountability,
+			knex: knex ?? getDatabase(),
+		})
+		: undefined;
 
+	try {
 		return markParsedFilter(parseFilter(filters, accountability, filterContext));
 	}
 	catch (filterParseError) {
@@ -222,7 +222,8 @@ async function sanitizeFilter(
 
 /**
  * The data of the `$CURRENT_USER.<field>`-like dynamic variables the filters
- * read, fetched through the given knex; undefined when they read none.
+ * read, fetched through the given knex; undefined when they read none. A field
+ * the user cannot read is a 400 in every syntax; any other error is rethrown.
  */
 export async function fetchFilterContext(
 	filters: unknown,
@@ -244,14 +245,23 @@ export async function fetchFilterContext(
 
 	context.accountability = accountability;
 
-	return fetchDynamicVariableData(
-		{
-			dynamicVariableContext,
-			accountability,
-			policies,
-		},
-		context,
-	);
+	try {
+		return await fetchDynamicVariableData(
+			{
+				dynamicVariableContext,
+				accountability,
+				policies,
+			},
+			context,
+		);
+	}
+	catch (contextReadError) {
+		if (contextReadError instanceof ForbiddenError) {
+			throw new InvalidQueryError({ reason: 'Invalid filter object' });
+		}
+
+		throw contextReadError;
+	}
 }
 
 function sanitizeLimit(rawLimit: any) {
