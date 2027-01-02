@@ -11,6 +11,7 @@ import { ItemsService } from '../items.js';
 import { useLogger } from '../../logger/index.js';
 import getDatabase from '../../database/index.js';
 import { omit } from '../../utils/lodash-es-used.js';
+import { markParsedFilter } from '../../utils/parse-filter.js';
 
 export type TusDataStoreConfig = {
 	constants: {
@@ -344,12 +345,14 @@ export class TusDataStore extends DataStore {
 			schema: this.schema,
 		});
 
+		// A tus id is data: an id `$CURRENT_USER` is compared as the text, never
+		// read as a null that finds a file of this storage uploaded without tus.
 		const results = await sudoFilesItemsService.readByQuery({
-			filter: {
+			filter: markParsedFilter({
 				tus_id: { _eq: tus_id },
 				storage: { _eq: this.location },
 				...(this.accountability?.user ? { uploaded_by: { _eq: this.accountability.user } } : {}),
-			},
+			}),
 		});
 
 		if (!results || !results[0]) {

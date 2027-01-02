@@ -1,6 +1,7 @@
 import type { Accountability, Query, SchemaOverview } from '@directus/types';
 import type { FieldNode, GraphQLResolveInfo, InlineFragmentNode, SelectionNode } from 'graphql';
 import { get, mapKeys, merge, set, uniq } from '../../../utils/lodash-es-used.js';
+import { markParsedFilter } from '../../../utils/parse-filter.js';
 import { sanitizeQuery } from '../../../utils/sanitize-query.js';
 import { validateQuery } from '../../../utils/validate-query.js';
 import { replaceFuncs } from '../utils/replace-funcs.js';
@@ -141,6 +142,10 @@ export async function getQuery(
 
 		query.deep = filterReplaceM2ADeep(query.deep, collection, schema);
 	}
+
+	// Resolved by sanitizeQuery: the rebuilds above dropped the resolved marks.
+	markParsedFilter(query.filter);
+	markParsedFilter(query.deep);
 
 	validateQuery(query);
 

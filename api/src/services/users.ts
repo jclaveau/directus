@@ -27,6 +27,7 @@ import { getSecret } from '../utils/get-secret.js';
 import isUrlAllowed from '../utils/is-url-allowed.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { chunk, isEmpty } from '../utils/lodash-es-used.js';
+import { markParsedFilter } from '../utils/parse-filter.js';
 import { stall } from '../utils/stall.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
 import { Url } from '../utils/url.js';
@@ -406,7 +407,8 @@ export class UsersService extends ItemsService {
 
 					const unlinkedKeys = await itemsService.getKeysByQuery(
 						{
-							filter: { [userField]: { _in: keys } },
+							// The caller's keys: a `$CURRENT_USER` is compared as the text.
+							filter: markParsedFilter({ [userField]: { _in: keys } }),
 							limit: -1,
 						},
 						{ emitEvents: false },

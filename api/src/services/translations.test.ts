@@ -163,7 +163,7 @@ describe('Services / Translations', () => {
 
 	describe('updateBatch', () => {
 		it('moves a row by its key and language onto a free pair', async () => {
-			vi.spyOn(ItemsService.prototype, 'readMany')
+			const readMany = vi.spyOn(ItemsService.prototype, 'readMany')
 				.mockResolvedValueOnce(withMeta(
 					[{ id: 'translation-id-1', key: 'hello', language: 'de-DE' }],
 					{ scopedCacheFingerprints: [] },
@@ -181,6 +181,12 @@ describe('Services / Translations', () => {
 			}).updateBatch([
 				{ id: 'translation-id-1', key: 'greeting', language: 'en-US' },
 			])).resolves.toStrictEqual(['translation-id-1']);
+
+			expect(readMany).toHaveBeenCalledWith(
+				['translation-id-1'],
+				{},
+				{ querySyntaxVersion: 1 },
+			);
 		});
 
 		it('moves a row named by its upper-case uuid', async () => {

@@ -1,4 +1,4 @@
-import type { DirectusOperation } from '../../../schema/operation.js';
+import type { DirectusOperation } from '@directus/types/sdk';
 import { throwIfEmpty } from '../../utils/index.js';
 import type { RestCommand } from '../../types.js';
 

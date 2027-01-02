@@ -11,7 +11,11 @@ export class TFAService {
 
 	constructor(options: AbstractServiceOptions) {
 		this.knex = options.knex || getDatabase();
-		this.itemsService = new ItemsService('directus_users', options);
+
+		this.itemsService = new ItemsService(
+			'directus_users',
+			{ ...options, querySyntaxVersion: 1 },
+		);
 	}
 
 	async verifyOTP(key: PrimaryKey, otp: string, secret?: string): Promise<boolean> {

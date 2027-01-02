@@ -7,6 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Knex } from 'knex';
 import type { Tracker } from 'knex-mock-client';
 import emitter from '../emitter.js';
+import { isParsedFilter } from '../utils/parse-filter.js';
 import { readMeta, withMeta } from '../utils/read-meta.js';
 import { FieldsService } from './fields.js';
 import { ItemsService } from './items.js';
@@ -41,10 +42,17 @@ beforeAll(() => {
 
 afterEach(() => {
 	tracker.reset();
+	vi.restoreAllMocks();
 	vi.clearAllMocks();
 });
 
 describe('Services / Fields', () => {
+	it('its items service reads syntax 1, whatever it was given', () => {
+		const service = new FieldsService({ knex: db, schema, querySyntaxVersion: 2 });
+
+		expect(service.itemsService.querySyntaxVersion).toBe(1);
+	});
+
 	describe('createField', () => {
 		it('throws ForbiddenError for non-admin user', async () => {
 			const service = new FieldsService({ knex: db, schema, accountability: nonAdmin });
@@ -214,6 +222,41 @@ describe('Services / Fields', () => {
 		});
 	});
 
+	describe('deleteField', () => {
+		it('deletes its field row by a resolved name filter', async () => {
+			tracker.on.any(/alter table/).response(undefined);
+			tracker.on.select(() => true).response([]);
+			tracker.on.update(() => true).response(1);
+
+			const deleteByQuery = vi
+				.spyOn(ItemsService.prototype, 'deleteByQuery')
+				.mockResolvedValue([]);
+
+			await new FieldsService({
+				knex: db,
+				schema: new SchemaBuilder()
+					.collection('articles', (c) => {
+						c.field('id').id();
+						c.field('$NOW').string();
+					})
+					.build(),
+				accountability: admin,
+			}).deleteField('articles', '$NOW', { emitEvents: false });
+
+			expect(deleteByQuery).toHaveBeenCalledWith(
+				{
+					filter: {
+						collection: { _eq: 'articles' },
+						field: { _eq: '$NOW' },
+					},
+				},
+				{ emitEvents: false, bypassEmitAction: expect.any(Function) },
+			);
+
+			expect(isParsedFilter(deleteByQuery.mock.calls[0]![0].filter)).toBe(true);
+		});
+	});
+
 	describe('deleteField that rolled back', () => {
 		it('fires no action of its nested relation delete', async () => {
 			const emitActionSpy = vi
@@ -350,6 +393,8 @@ describe('Services / Fields', () => {
 				filter: { collection: { _eq: 'test' } },
 				limit: -1,
 			});
+
+			expect(isParsedFilter(readByQuery.mock.calls[0]![0].filter)).toBe(true);
 		});
 
 		it('leaves the relation_alias column out of an alias meta', async () => {

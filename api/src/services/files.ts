@@ -15,6 +15,7 @@ import type {
 	PrimaryKey,
 	Query,
 	QueryOptions,
+	Syntax2Query,
 	UpdateGroup,
 } from '@directus/types';
 import type { Driver } from '@directus/storage';
@@ -34,7 +35,8 @@ import { useLogger } from '../logger/index.js';
 import { validateAccess } from '../permissions/modules/validate-access/validate-access.js';
 import { getAxios } from '../request/index.js';
 import { getStorage } from '../storage/index.js';
-import { clone, cloneDeep, escapeRegExp } from '../utils/lodash-es-used.js';
+import { clone, escapeRegExp } from '../utils/lodash-es-used.js';
+import { isParsedFilter, markParsedFilter } from '../utils/parse-filter.js';
 import { unnormalisedDiskNameReason } from './files/lib/disk-name.js';
 import { extractMetadata } from './files/lib/extract-metadata.js';
 import { ItemsService, type DeferredPurgeOptions } from './items.js';
@@ -557,20 +559,34 @@ export class FilesService extends ItemsService<File> {
 		return keys;
 	}
 
-	override async readByQuery(query: Query, opts?: QueryOptions | undefined) { // bb-out-of-scope: #709 file storage
-		const filteredQuery = cloneDeep(query);
+	override async readByQuery(
+		query: Query | Syntax2Query,
+		opts?: QueryOptions | undefined,
+	) { // bb-out-of-scope: #709 file storage
+		// A spread, not a deep clone: a clone would drop the resolved marks of the
+		// filter, and the read would resolve its data a second time.
+		const filteredQuery = { ...query };
 
 		if (RESUMABLE_UPLOADS.ENABLED === true) {
 			const filterPartialUploads = { tus_id: { _null: true } };
+			const isQueryFilterParsed = isParsedFilter(filteredQuery.filter);
 
 			if (!filteredQuery.filter) {
 				filteredQuery.filter = filterPartialUploads;
 			} else if ('_and' in filteredQuery.filter && Array.isArray(filteredQuery.filter['_and'])) {
-				filteredQuery.filter['_and'].push(filterPartialUploads);
+				filteredQuery.filter = {
+					...filteredQuery.filter,
+					_and: [...filteredQuery.filter['_and'], filterPartialUploads],
+				};
 			} else {
 				filteredQuery.filter = {
 					_and: [filteredQuery.filter, filterPartialUploads],
 				};
+			}
+
+			// Resolved already, the wrapped filter is not read for its variables again.
+			if (isQueryFilterParsed) {
+				markParsedFilter(filteredQuery.filter);
 			}
 		}
 

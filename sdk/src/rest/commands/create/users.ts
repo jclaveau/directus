@@ -1,9 +1,9 @@
-import type { DirectusUser } from '../../../schema/user.js';
 import type {
+	DirectusUser,
 	ApplyQueryFields,
 	Query,
 	QueryMutation,
-} from '../../../types/index.js';
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 export type CreateUserOutput<

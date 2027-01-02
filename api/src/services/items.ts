@@ -18,10 +18,13 @@ import type {
 	CreateEntry,
 	Item as AnyItem,
 	MutationTracker,
+	MutationByQueryOptions,
 	MutationOptions,
 	PrimaryKey,
 	Query,
 	QueryOptions,
+	QuerySyntaxVersion,
+	Syntax2Query,
 	SchemaOverview,
 	Type,
 	UpdateEntries,
@@ -63,6 +66,7 @@ import { useLogger } from '../logger/index.js';
 import { processAst } from '../permissions/modules/process-ast/process-ast.js';
 import { processPayload } from '../permissions/modules/process-payload/process-payload.js';
 import { validateAccess } from '../permissions/modules/validate-access/validate-access.js';
+import { markParsedFilter } from '../utils/parse-filter.js';
 import { readMeta, withMeta } from '../utils/read-meta.js';
 import { resolveMutationBatching } from '../utils/resolve-mutation-batching.js';
 import {
@@ -91,6 +95,12 @@ import {
 import { validateKeys } from '../utils/validate-keys.js';
 import { validateUserCountIntegrity } from '../utils/validate-user-count-integrity.js';
 import { PayloadService } from './payload.js';
+import {
+	knownQuerySyntaxVersion,
+	parseQueryDynamicVariables,
+	refuseQuerySyntaxVersion,
+	syntax1QueryOf,
+} from './query-syntax-version.js';
 
 const env = useEnv();
 
@@ -377,6 +387,8 @@ implements AbstractService<Item> {
 
 	scopedCache: ItemScopedCacheService;
 
+	private serviceQuerySyntaxVersion: QuerySyntaxVersion = 1;
+
 	constructor(collection: Collection, options: AbstractServiceOptions) {
 		this.collection = collection;
 		this.knex = options.knex || getDatabaseForAccountability(options.accountability);
@@ -390,6 +402,11 @@ implements AbstractService<Item> {
 		this.cache = getCache().cache;
 		this.nested = options.nested ?? [];
 
+		// undefined only: a null is refused, named, as on a call's option
+		this.querySyntaxVersion = options.querySyntaxVersion === undefined
+			? 1
+			: options.querySyntaxVersion;
+
 		this.scopedCache = new ItemScopedCacheService(
 			this.collection,
 			this.schema,
@@ -399,6 +416,46 @@ implements AbstractService<Item> {
 		);
 
 		return this;
+	}
+
+	/**
+	 * The syntax a read takes its query in when its options name none; a fork and
+	 * the services a service builds read syntax 1.
+	 */
+	get querySyntaxVersion(): QuerySyntaxVersion {
+		return this.serviceQuerySyntaxVersion;
+	}
+
+	set querySyntaxVersion(querySyntaxVersion: QuerySyntaxVersion) {
+		this.serviceQuerySyntaxVersion = knownQuerySyntaxVersion(querySyntaxVersion);
+	}
+
+	/**
+	 * The call's query in syntax 1, its dynamic variables resolved: the call's
+	 * `querySyntaxVersion`, else the service's, says which syntax it came in.
+	 */
+	protected async syntax1QueryOfCall(
+		query: Query | Syntax2Query,
+		opts: Pick<QueryOptions, 'querySyntaxVersion'> | undefined,
+	): Promise<Query> {
+		const querySyntaxVersion = opts?.querySyntaxVersion === undefined
+			? this.querySyntaxVersion
+			: knownQuerySyntaxVersion(opts.querySyntaxVersion);
+
+		// Under version 1 the query is of the services' syntax.
+		if (querySyntaxVersion === 1) {
+			return parseQueryDynamicVariables(query as Query, {
+				schema: this.schema,
+				accountability: this.accountability,
+				knex: this.knex,
+			});
+		}
+
+		return syntax1QueryOf(query, {
+			schema: this.schema,
+			accountability: this.accountability,
+			knex: this.knex,
+		});
 	}
 
 	/**
@@ -451,12 +508,17 @@ implements AbstractService<Item> {
 	}
 
 	async getKeysByQuery(
-		query: Query,
-		opts?: Pick<QueryOptions, 'emitEvents'>,
+		query: Query | Syntax2Query,
+		opts?: Pick<QueryOptions, 'emitEvents' | 'querySyntaxVersion'>,
 	): Promise<PrimaryKey[]> {
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
-		const readQuery = cloneDeep(query);
-		readQuery.fields = [primaryKeyField];
+
+		// A spread, not a deep clone: a clone would drop the resolved marks of
+		// the filter, and the read would resolve its data a second time.
+		const readQuery = {
+			...await this.syntax1QueryOfCall(query, opts),
+			fields: [primaryKeyField],
+		};
 
 		// Allow unauthenticated access
 		const itemsService = new ItemsService(this.collection, {
@@ -473,6 +535,7 @@ implements AbstractService<Item> {
 		// round trip can know its rows never reach the cache.
 		const items = await itemsService.readByQuery(readQuery, {
 			...opts,
+			querySyntaxVersion: 1,
 			skipScopedCacheEpochs: true,
 		});
 
@@ -485,6 +548,8 @@ implements AbstractService<Item> {
 	async createOne(data: Partial<Item>, opts: MutationOptions & { allowFilterCancel: true }): Promise<PrimaryKey | null>;
 	async createOne(data: Partial<Item>, opts?: MutationOptions): Promise<PrimaryKey>;
 	async createOne(data: Partial<Item>, opts: MutationOptions = {}): Promise<PrimaryKey | null> {
+		refuseQuerySyntaxVersion('createOne', opts);
+
 		const [primaryKey] = await this.createMany([data], opts);
 		return primaryKey ?? null;
 	}
@@ -501,6 +566,8 @@ implements AbstractService<Item> {
 
 	async createMany(data: Partial<Item>[], opts?: MutationOptions): Promise<PrimaryKey[]>;
 	async createMany(data: Partial<Item>[], opts: MutationOptions = {}): Promise<(PrimaryKey | null)[]> {
+		refuseQuerySyntaxVersion('createMany', opts);
+
 		if (!opts.mutationTracker) {
 			opts.mutationTracker = this.createMutationTracker();
 		}
@@ -1662,14 +1729,19 @@ implements AbstractService<Item> {
 	/**
 	 * Get items by query.
 	 */
-	async readByQuery(query: Query, opts?: QueryOptions): Promise<WithMeta<Item[]>> {
+	async readByQuery(
+		query: Query | Syntax2Query,
+		opts?: QueryOptions,
+	): Promise<WithMeta<Item[]>> {
+		const syntax1Query = await this.syntax1QueryOfCall(query, opts);
+
 		const updatedQuery =
 			opts?.emitEvents !== false
 				? await emitter.emitFilter(
 					this.eventScope === 'items'
 						? ['items.query', `${this.collection}.items.query`]
 						: `${this.eventScope}.query`,
-					query,
+					syntax1Query,
 					{
 						collection: this.collection,
 					},
@@ -1679,7 +1751,7 @@ implements AbstractService<Item> {
 						accountability: this.accountability,
 					},
 				)
-				: query;
+				: syntax1Query;
 
 		const ownershipInjections =
 			this.scopedCache.ownershipInjections(updatedQuery);
@@ -1828,16 +1900,27 @@ implements AbstractService<Item> {
 	 */
 	async readOne(
 		key: PrimaryKey,
-		query: Query = {},
+		query: Query | Syntax2Query = {},
 		opts?: QueryOptions,
 	): Promise<WithMeta<Item>> {
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
 		validateKeys(this.schema, this.collection, primaryKeyField, key);
 
-		const filterWithKey = assign({}, query.filter, { [primaryKeyField]: { _eq: key } });
-		const queryWithKey = assign({}, query, { filter: filterWithKey });
+		// Before the key joins the filter: syntax 2 would read a key "true" as true.
+		const syntax1Query = await this.syntax1QueryOfCall(query, opts);
 
-		const results = await this.readByQuery(queryWithKey, opts);
+		const filterWithKey = markParsedFilter(assign(
+			{},
+			syntax1Query.filter,
+			{ [primaryKeyField]: { _eq: key } },
+		));
+
+		const queryWithKey = assign({}, syntax1Query, { filter: filterWithKey });
+
+		const results = await this.readByQuery(
+			queryWithKey,
+			{ ...opts, querySyntaxVersion: 1 },
+		);
 
 		if (results.length === 0) {
 			// A row the query's own filter excludes still exists, and stays a 403.
@@ -1862,21 +1945,34 @@ implements AbstractService<Item> {
 	 */
 	async readMany(
 		keys: PrimaryKey[],
-		query: Query = {},
+		query: Query | Syntax2Query = {},
 		opts?: QueryOptions,
 	): Promise<WithMeta<Item[]>> {
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
 		validateKeys(this.schema, this.collection, primaryKeyField, keys);
 
-		const filterWithKey = { _and: [{ [primaryKeyField]: { _in: keys } }, query.filter ?? {}] };
-		const queryWithKey = assign({}, query, { filter: filterWithKey });
+		// Before the keys join the filter: syntax 2 would read a key "true" as true.
+		const syntax1Query = await this.syntax1QueryOfCall(query, opts);
 
-		// Set query limit as the number of keys
-		if (Array.isArray(keys) && keys.length > 0 && !queryWithKey.limit) {
+		const filterWithKey = markParsedFilter({
+			_and: [
+				{ [primaryKeyField]: { _in: keys } },
+				syntax1Query.filter ?? {},
+			],
+		});
+
+		const queryWithKey = assign({}, syntax1Query, { filter: filterWithKey });
+
+		// Set query limit as the number of keys, unless the caller wrote one: a
+		// syntax 2 query holds the default limit of a list once converted.
+		if (Array.isArray(keys) && keys.length > 0 && !query.limit) {
 			queryWithKey.limit = keys.length;
 		}
 
-		const results = await this.readByQuery(queryWithKey, opts);
+		const results = await this.readByQuery(
+			queryWithKey,
+			{ ...opts, querySyntaxVersion: 1 },
+		);
 
 		return results;
 	}
@@ -1886,13 +1982,23 @@ implements AbstractService<Item> {
 	 *
 	 * Uses `this.updateMany` under the hood.
 	 */
-	async updateByQuery(query: Query, data: Partial<Item>, opts?: MutationOptions): Promise<PrimaryKey[]> {
+	async updateByQuery(
+		query: Query | Syntax2Query,
+		data: Partial<Item>,
+		opts?: MutationByQueryOptions,
+	): Promise<PrimaryKey[]> {
+		// The option is for this query only: the writes read syntax 1 queries.
+		const { querySyntaxVersion, ...writeOpts } = opts ?? {};
+
 		const keys = await this.getKeysByQuery(query, {
 			emitEvents: opts?.emitEvents ?? true,
+			...(querySyntaxVersion === undefined
+				? {}
+				: { querySyntaxVersion }),
 		});
 
 		return keys.length
-			? await this.updateMany(keys, data, opts)
+			? await this.updateMany(keys, data, writeOpts)
 			: [];
 	}
 
@@ -1902,6 +2008,8 @@ implements AbstractService<Item> {
 	 * Uses `this.updateMany` under the hood.
 	 */
 	async updateOne(key: PrimaryKey, data: Partial<Item>, opts?: MutationOptions): Promise<PrimaryKey> {
+		refuseQuerySyntaxVersion('updateOne', opts);
+
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
 		validateKeys(this.schema, this.collection, primaryKeyField, key);
 
@@ -1920,6 +2028,8 @@ implements AbstractService<Item> {
 	 * Update multiple items in a single transaction.
 	 */
 	async updateBatch(data: Partial<Item>[], opts: MutationOptions = {}): Promise<PrimaryKey[]> {
+		refuseQuerySyntaxVersion('updateBatch', opts);
+
 		if (!Array.isArray(data)) {
 			throw new InvalidPayloadError({ reason: 'Input should be an array of items' });
 		}
@@ -1967,6 +2077,8 @@ implements AbstractService<Item> {
 		data: Partial<Item>,
 		opts: MutationOptions = {},
 	): Promise<(PrimaryKey | null)[]> {
+		refuseQuerySyntaxVersion('updateMany', opts);
+
 		return await this.updateGroups(
 			[{ data, keys }],
 			opts as MutationOptions & { allowFilterCancel: true },
@@ -2302,6 +2414,8 @@ implements AbstractService<Item> {
 		groups: UpdateGroup<Item>[],
 		opts: DeferredPurgeOptions = {},
 	): Promise<(PrimaryKey | null)[]> {
+		refuseQuerySyntaxVersion('updateGroups', opts);
+
 		// Captured, so the transaction callback below still sees it set.
 		const mutationTracker = opts.mutationTracker ?? this.createMutationTracker();
 
@@ -3936,6 +4050,8 @@ implements AbstractService<Item> {
 	 * hook adds, as `updateOne` does.
 	 */
 	async upsertOne(payload: Partial<Item>, opts?: MutationOptions): Promise<PrimaryKey> {
+		refuseQuerySyntaxVersion('upsertOne', opts);
+
 		const [primaryKey] = await this.upsertMany([payload], {
 			...opts,
 			refuseHookAddedRows: opts?.refuseHookAddedRows ?? true,
@@ -3957,6 +4073,8 @@ implements AbstractService<Item> {
 		payloads: Partial<Item>[],
 		opts: MutationOptions & ResponseCacheFlushDeferral = {},
 	): Promise<PrimaryKey[]> {
+		refuseQuerySyntaxVersion('upsertMany', opts);
+
 		if (!opts.mutationTracker) {
 			opts.mutationTracker = this.createMutationTracker();
 		}
@@ -4691,16 +4809,25 @@ implements AbstractService<Item> {
 	 *
 	 * Uses `this.deleteMany` under the hood.
 	 */
-	async deleteByQuery(query: Query, opts?: MutationOptions): Promise<PrimaryKey[]> {
+	async deleteByQuery(
+		query: Query | Syntax2Query,
+		opts?: MutationByQueryOptions,
+	): Promise<PrimaryKey[]> {
+		// The option is for this query only: the writes read syntax 1 queries.
+		const { querySyntaxVersion, ...writeOpts } = opts ?? {};
+
 		const keys = await this.getKeysByQuery(query, {
 			emitEvents: opts?.emitEvents ?? true,
+			...(querySyntaxVersion === undefined
+				? {}
+				: { querySyntaxVersion }),
 		});
 
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
 		validateKeys(this.schema, this.collection, primaryKeyField, keys);
 
 		return keys.length
-			? await this.deleteMany(keys, { ...opts, keysFromQuery: true })
+			? await this.deleteMany(keys, { ...writeOpts, keysFromQuery: true })
 			: [];
 	}
 
@@ -4710,6 +4837,8 @@ implements AbstractService<Item> {
 	 * Uses `this.deleteMany` under the hood.
 	 */
 	async deleteOne(key: PrimaryKey, opts?: MutationOptions): Promise<PrimaryKey> {
+		refuseQuerySyntaxVersion('deleteOne', opts);
+
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
 		validateKeys(this.schema, this.collection, primaryKeyField, key);
 
@@ -4919,6 +5048,8 @@ implements AbstractService<Item> {
 
 	async deleteMany(keys: PrimaryKey[], opts?: MutationOptions): Promise<PrimaryKey[]>;
 	async deleteMany(keys: PrimaryKey[], opts: MutationOptions = {}): Promise<(PrimaryKey | null)[]> {
+		refuseQuerySyntaxVersion('deleteMany', opts);
+
 		if (!opts.mutationTracker) {
 			opts.mutationTracker = this.createMutationTracker();
 		}
@@ -5246,12 +5377,20 @@ implements AbstractService<Item> {
 	/**
 	 * Read/treat collection as singleton.
 	 */
-	async readSingleton(query: Query, opts?: QueryOptions): Promise<WithMeta<Partial<Item>>> {
-		query = clone(query);
+	async readSingleton(
+		syntaxQuery: Query | Syntax2Query,
+		opts?: QueryOptions,
+	): Promise<WithMeta<Partial<Item>>> {
+		// The defaults below read the query's `fields` in syntax 1.
+		const query = clone(await this.syntax1QueryOfCall(syntaxQuery, opts));
 
 		query.limit = 1;
 
-		const records = await this.readByQuery(query, opts);
+		const records = await this.readByQuery(
+			query,
+			{ ...opts, querySyntaxVersion: 1 },
+		);
+
 		const singletonMeta = readMeta(records) ?? { scopedCacheFingerprints: [] };
 		const record = records[0];
 
@@ -5288,6 +5427,8 @@ implements AbstractService<Item> {
 	 * Uses `this.createOne` / `this.updateOne` under the hood.
 	 */
 	async upsertSingleton(data: Partial<Item>, opts?: MutationOptions): Promise<PrimaryKey> {
+		refuseQuerySyntaxVersion('upsertSingleton', opts);
+
 		const primaryKeyField = this.schema.collections[this.collection]!.primary;
 
 		const record = await this.knex.select(primaryKeyField).from(this.collection)

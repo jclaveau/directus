@@ -4,7 +4,10 @@ import {
 	KNEX_TYPES,
 } from '@directus/constants';
 import { useEnv } from '@directus/env';
-import { refuseUnsavableFieldMeta } from '../utils/parse-filter.js';
+import {
+	markParsedFilter,
+	refuseUnsavableFieldMeta,
+} from '../utils/parse-filter.js';
 import { withoutMeta } from '../utils/read-meta.js';
 import {
 	ForbiddenError,
@@ -102,7 +105,12 @@ export class FieldsService {
 		this.helpers = getHelpers(this.knex);
 		this.schemaInspector = options.knex ? createInspector(options.knex) : getSchemaInspector();
 		this.accountability = options.accountability || null;
-		this.itemsService = new ItemsService('directus_fields', options);
+
+		this.itemsService = new ItemsService(
+			'directus_fields',
+			{ ...options, querySyntaxVersion: 1 },
+		);
+
 		this.payloadService = new PayloadService('directus_fields', options);
 		this.schema = options.schema;
 
@@ -168,7 +176,8 @@ export class FieldsService {
 
 		if (collection) {
 			fields = withoutMeta(await nonAuthorizedItemsService.readByQuery({
-				filter: { collection: { _eq: collection } },
+				// A name is data: a collection `$NOW` is compared as the text.
+				filter: markParsedFilter({ collection: { _eq: collection } }),
 				limit: -1,
 			})) as FieldMeta[];
 
@@ -874,10 +883,11 @@ export class FieldsService {
 
 				await itemsService.deleteByQuery(
 					{
-						filter: {
+						// A name is data: a field `$NOW` is compared as the text.
+						filter: markParsedFilter({
 							collection: { _eq: collection },
 							field: { _eq: field },
-						},
+						}),
 					},
 					{
 						emitEvents: false,

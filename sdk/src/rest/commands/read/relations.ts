@@ -1,5 +1,4 @@
-import type { DirectusRelation } from '../../../schema/relation.js';
-import type { ApplyQueryFields } from '../../../types/index.js';
+import type { DirectusRelation, ApplyQueryFields } from '@directus/types/sdk';
 import { throwIfEmpty } from '../../utils/index.js';
 import type { RestCommand } from '../../types.js';
 

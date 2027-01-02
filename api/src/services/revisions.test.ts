@@ -64,7 +64,7 @@ describe('Services / Revisions', () => {
 				schema,
 			}).revert(1);
 
-			expect(readOne).toHaveBeenCalledWith(1);
+			expect(readOne).toHaveBeenCalledWith(1, {}, { querySyntaxVersion: 1 });
 
 			expect(updateOne).toHaveBeenCalledWith(7, { title: 'Old title' });
 

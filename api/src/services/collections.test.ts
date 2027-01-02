@@ -15,6 +15,7 @@ import {
 } from '../permissions/modules/validate-access/validate-access.js';
 import { flushResponseCache } from '../scoped-cache/index.js';
 import { getSchema } from '../utils/get-schema.js';
+import { isParsedFilter } from '../utils/parse-filter.js';
 import { withMeta } from '../utils/read-meta.js';
 import { shouldClearCache } from '../utils/should-clear-cache.js';
 import { CollectionsService } from './collections.js';
@@ -1084,7 +1085,9 @@ describe('Services / Collections / deleteOne', () => {
 			.spyOn(ItemsService.prototype, 'deleteOne')
 			.mockResolvedValue('articles');
 
-		vi.spyOn(ItemsService.prototype, 'deleteByQuery').mockResolvedValue([]);
+		const deleteByQuerySpy = vi
+			.spyOn(ItemsService.prototype, 'deleteByQuery')
+			.mockResolvedValue([]);
 
 		const deleteFieldSpy = vi
 			.spyOn(FieldsService.prototype, 'deleteField')
@@ -1118,6 +1121,14 @@ describe('Services / Collections / deleteOne', () => {
 		expect(deleteOneSpy).toHaveBeenCalledWith('articles', {
 			bypassEmitAction: expect.any(Function),
 		});
+
+		expect(deleteByQuerySpy).toHaveBeenCalledWith(
+			{ filter: { collection: { _eq: 'articles' } } },
+			{ bypassEmitAction: expect.any(Function) },
+		);
+
+		expect(isParsedFilter(deleteByQuerySpy.mock.calls[0]![0].filter))
+			.toBe(true);
 
 		expect(deleteFieldSpy).toHaveBeenCalledWith('authors', 'articles', {
 			autoPurgeCache: false,

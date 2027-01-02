@@ -193,6 +193,9 @@ Feature: Users are updated by query, by themselves and in their sessions
       | 1       | pg_constraint        | 1      | 0      | 0      | 0      | 0    |
       | 1       | pg_index             | 2      | 0      | 0      | 0      | 0    |
       | 1       | pg_proc              | 1      | 0      | 0      | 0      | 0    |
+      | 2       | directus_access      | 1      | 0      | 0      | 0      | 0    |
+      | 2       | directus_permissions | 3      | 0      | 0      | 0      | 0    |
+      | 2       | directus_policies    | 1      | 0      | 0      | 0      | 0    |
       | 2       | directus_users       | 2      | 0      | 0      | 0      | 0    |
       | 3       | directus_access      | 4      | 0      | 0      | 0      | 0    |
       | 3       | directus_activity    | 0      | 1      | 0      | 0      | 0    |

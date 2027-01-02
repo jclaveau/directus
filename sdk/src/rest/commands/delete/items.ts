@@ -1,4 +1,4 @@
-import type { Query } from '../../../types/index.js';
+import type { Query } from '@directus/types/sdk';
 import { throwIfCoreCollection, throwIfEmpty } from '../../utils/index.js';
 import type { RestCommand } from '../../types.js';
 

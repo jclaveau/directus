@@ -1,6 +1,6 @@
 import { throwIfEmpty } from '../../utils/index.js';
 import type { RestCommand } from '../../types.js';
-import type { DirectusPolicy } from '../../../schema/policy.js';
+import type { DirectusPolicy } from '@directus/types/sdk';
 
 /**
  * Delete multiple existing policies

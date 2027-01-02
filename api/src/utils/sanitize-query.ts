@@ -1,6 +1,7 @@
 import { useEnv } from '@directus/env';
-import { InvalidQueryError } from '@directus/errors';
+import { ForbiddenError, InvalidQueryError } from '@directus/errors';
 import type { Accountability, Aggregate, Query, SchemaOverview } from '@directus/types';
+import type { Knex } from 'knex';
 import {
 	InvalidDateAdjustmentError,
 	parseFilter,
@@ -13,16 +14,19 @@ import { contextHasDynamicVariables } from '../permissions/modules/process-ast/u
 import { extractRequiredDynamicVariableContext } from '../permissions/utils/extract-required-dynamic-variable-context.js';
 import { fetchDynamicVariableData } from '../permissions/utils/fetch-dynamic-variable-data.js';
 import { Meta } from '../types/index.js';
+import { markParsedFilter } from './parse-filter.js';
 import type { Context } from '../permissions/types.js';
 import { flatten, get, isPlainObject, merge, set } from './lodash-es-used.js';
 
 /**
- * Sanitize the query parameters and parse them where necessary.
+ * Sanitize the query parameters and parse them where necessary. The filters'
+ * dynamic variables read their data through `knex`, the database by default.
  */
 export async function sanitizeQuery(
 	rawQuery: Record<string, any>,
 	schema: SchemaOverview,
 	accountability?: Accountability | null,
+	knex?: Knex,
 ): Promise<Query> {
 	const env = useEnv();
 
@@ -63,7 +67,12 @@ export async function sanitizeQuery(
 	}
 
 	if (rawQuery['filter']) {
-		query.filter = await sanitizeFilter(rawQuery['filter'], schema, accountability || null);
+		query.filter = await sanitizeFilter(
+			rawQuery['filter'],
+			schema,
+			accountability || null,
+			knex,
+		);
 	}
 
 	if (rawQuery['offset'] !== undefined) {
@@ -98,7 +107,12 @@ export async function sanitizeQuery(
 	if (rawQuery['deep'] as Record<string, any>) {
 		if (!query.deep) query.deep = {};
 
-		query.deep = await sanitizeDeep(rawQuery['deep'], schema, accountability);
+		query.deep = await sanitizeDeep(
+			rawQuery['deep'],
+			schema,
+			accountability,
+			knex,
+		);
 	}
 
 	if (rawQuery['alias']) {
@@ -170,7 +184,12 @@ function sanitizeAggregate(rawAggregate: any): Aggregate {
 	return aggregate as Aggregate;
 }
 
-async function sanitizeFilter(rawFilter: any, schema: SchemaOverview, accountability: Accountability | null) {
+async function sanitizeFilter(
+	rawFilter: any,
+	schema: SchemaOverview,
+	accountability: Accountability | null,
+	knex: Knex | undefined,
+) {
 	let filters = rawFilter;
 
 	if (typeof filters === 'string') {
@@ -181,34 +200,16 @@ async function sanitizeFilter(rawFilter: any, schema: SchemaOverview, accountabi
 		}
 	}
 
+	const filterContext = accountability
+		? await fetchFilterContext(filters, {
+			schema,
+			accountability,
+			knex: knex ?? getDatabase(),
+		})
+		: undefined;
+
 	try {
-		let filterContext;
-
-		if (accountability) {
-			const dynamicVariableContext = extractRequiredDynamicVariableContext(filters);
-
-			if (contextHasDynamicVariables(dynamicVariableContext)) {
-				const context: Context = {
-					schema,
-					knex: getDatabase(),
-				};
-
-				const policies = await fetchPolicies(accountability, context);
-
-				context.accountability = accountability;
-
-				filterContext = await fetchDynamicVariableData(
-					{
-						dynamicVariableContext,
-						accountability,
-						policies,
-					},
-					context,
-				);
-			}
-		}
-
-		return parseFilter(filters, accountability, filterContext);
+		return markParsedFilter(parseFilter(filters, accountability, filterContext));
 	}
 	catch (filterParseError) {
 		if (filterParseError instanceof InvalidDateAdjustmentError) {
@@ -216,6 +217,50 @@ async function sanitizeFilter(rawFilter: any, schema: SchemaOverview, accountabi
 		}
 
 		throw new InvalidQueryError({ reason: 'Invalid filter object' });
+	}
+}
+
+/**
+ * The data of the `$CURRENT_USER.<field>`-like dynamic variables the filters
+ * read, fetched through the given knex; undefined when they read none. A field
+ * the user cannot read is a 400 in every syntax; any other error is rethrown.
+ */
+export async function fetchFilterContext(
+	filters: unknown,
+	{ schema, accountability, knex }: {
+		schema: SchemaOverview;
+		accountability: Accountability;
+		knex: Knex;
+	},
+) {
+	const dynamicVariableContext = extractRequiredDynamicVariableContext(filters);
+
+	if (!contextHasDynamicVariables(dynamicVariableContext)) {
+		return undefined;
+	}
+
+	const context: Context = { schema, knex };
+
+	const policies = await fetchPolicies(accountability, context);
+
+	context.accountability = accountability;
+
+	try {
+		return await fetchDynamicVariableData(
+			{
+				dynamicVariableContext,
+				accountability,
+				policies,
+			},
+			context,
+		);
+	}
+	catch (contextReadError) {
+		if (contextReadError instanceof ForbiddenError) {
+			throw new InvalidQueryError({ reason: 'Invalid filter object' });
+		}
+
+		throw contextReadError;
 	}
 }
 
@@ -252,7 +297,12 @@ function sanitizeBacklink(rawBacklink: unknown) {
 	return rawBacklink !== false && rawBacklink !== 'false';
 }
 
-async function sanitizeDeep(deep: Record<string, any>, schema: SchemaOverview, accountability?: Accountability | null) {
+async function sanitizeDeep(
+	deep: Record<string, any>,
+	schema: SchemaOverview,
+	accountability: Accountability | null | undefined,
+	knex: Knex | undefined,
+) {
 	const logger = useLogger();
 
 	const result: Record<string, any> = {};
@@ -280,13 +330,19 @@ async function sanitizeDeep(deep: Record<string, any>, schema: SchemaOverview, a
 				// Collect all sub query parameters without the leading underscore
 				subQuery[key.substring(1)] = value;
 			} else if (isPlainObject(value)) {
-				parse(value, [...path, key]);
+				// Awaited: a nested level reading `$CURRENT_USER.x` waits on the DB.
+				await parse(value, [...path, key]);
 			}
 		}
 
 		if (Object.keys(subQuery).length > 0) {
 			// Sanitize the entire sub query
-			const parsedSubQuery = await sanitizeQuery(subQuery, schema, accountability);
+			const parsedSubQuery = await sanitizeQuery(
+				subQuery,
+				schema,
+				accountability,
+				knex,
+			);
 
 			for (const [parsedKey, parsedValue] of Object.entries(parsedSubQuery)) {
 				parsedLevel[`_${parsedKey}`] = parsedValue;
@@ -294,7 +350,10 @@ async function sanitizeDeep(deep: Record<string, any>, schema: SchemaOverview, a
 		}
 
 		if (Object.keys(parsedLevel).length > 0) {
-			set(result, path, merge({}, get(result, path, {}), parsedLevel));
+			// merge copies each _filter: marked again, a read resolves it once only
+			const mergedDeepLevel = merge({}, get(result, path, {}), parsedLevel);
+
+			set(result, path, markParsedFilter(mergedDeepLevel));
 		}
 	}
 }

@@ -23,6 +23,7 @@ import type { Knex } from 'knex';
 import getDatabase from '../database/index.js';
 import { getExtensionManager } from '../extensions/index.js';
 import { useLogger } from '../logger/index.js';
+import { markParsedFilter } from '../utils/parse-filter.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
 import { isPlainPathSegment } from './files/lib/disk-name.js';
 import { emitActionEvents, ItemsService } from './items.js';
@@ -262,14 +263,15 @@ export class ExtensionsService {
 			const [folderHolder] = hasMovedPlacement
 				? await this.extensionsItemService.readByQuery({
 					fields: ['id'],
-					filter: {
+					// A folder is data: a folder `$NOW` is compared as the text.
+					filter: markParsedFilter({
 						id: { _neq: id },
 						source: { _eq: placedMeta.source },
 						bundle: placedMeta.bundle === null
 							? { _null: true }
 							: { _eq: placedMeta.bundle },
 						folder: { _eq: placedMeta.folder },
-					},
+					}),
 					limit: 1,
 				})
 				: [];
@@ -382,7 +384,11 @@ export class ExtensionsService {
 		}
 
 		const [entryRow] = await this.extensionsItemService.readByQuery({
-			filter: { bundle: { _eq: bundleId }, folder: { _eq: entryName } },
+			// An entry name is data: an entry `$NOW` is compared as the text.
+			filter: markParsedFilter({
+				bundle: { _eq: bundleId },
+				folder: { _eq: entryName },
+			}),
 			limit: 1,
 		});
 

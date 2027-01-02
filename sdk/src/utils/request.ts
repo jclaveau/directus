@@ -1,4 +1,4 @@
-import type { FetchInterface } from '../index.js';
+import type { FetchInterface } from '@directus/types/sdk';
 import { extractData } from './extract-data.js';
 
 /**

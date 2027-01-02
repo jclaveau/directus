@@ -5,7 +5,7 @@ import type {
 	Query,
 	QueryMutation,
 	UnpackList,
-} from '../../../types/index.js';
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 export type CreateItemOutput<

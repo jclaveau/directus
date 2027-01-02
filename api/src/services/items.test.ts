@@ -3,6 +3,7 @@ import {
 	InvalidCredentialsError,
 	InvalidForeignKeyError,
 	InvalidPayloadError,
+	InvalidQueryError,
 	ItemNotFoundError,
 	NotNullViolationError,
 	RecordNotUniqueError,
@@ -11,9 +12,11 @@ import { SchemaBuilder } from '@directus/schema-builder';
 import {
 	type AbstractServiceOptions,
 	type CreateEntry,
+	type ExtensionsServices,
 	type Item,
 	type MutationOptions,
 	type PrimaryKey,
+	type Query,
 	type UpdateGroup,
 	UserIntegrityCheckFlag,
 } from '@directus/types';
@@ -26,6 +29,7 @@ import {
 	beforeEach,
 	describe,
 	expect,
+	expectTypeOf,
 	it,
 	type MockInstance,
 	vi,
@@ -50,10 +54,14 @@ import {
 	processPayload,
 } from '../permissions/modules/process-payload/process-payload.js';
 import { readMeta, withMeta } from '../utils/read-meta.js';
+import { sanitizeQuery } from '../utils/sanitize-query.js';
 import { transaction } from '../utils/transaction.js';
 import { validateUserCountIntegrity } from '../utils/validate-user-count-integrity.js';
+import { FilesService } from './files.js';
 import { ItemsService } from './items.js';
+import { TFAService } from './tfa.js';
 import { UsersService } from './users.js';
+import { VersionsService } from './versions.js';
 
 // Mirrors scoped-cache-purge.test.ts: force auto-purge on so shouldClearCache() routes to a
 // truthy cache, mock the database client to postgres, and stub the scoped-cache module so the
@@ -12022,5 +12030,771 @@ describe('Services / Items / mutationBatching', () => {
 
 		expect(sqlStatements).toStrictEqual([]);
 		expect(hookCalls).toStrictEqual([]);
+	});
+});
+
+describe('Services / Items / querySyntaxVersion', () => {
+	const schema = new SchemaBuilder()
+		.collection('articles', (c) => {
+			c.field('id').id();
+			c.field('title').string();
+			c.field('publish_at').timestamp();
+		})
+		.collection('labels', (c) => {
+			c.field('code').string()
+				.primary();
+
+			c.field('name').string();
+		})
+		.collection('directus_versions', (c) => {
+			c.field('id').uuid()
+				.primary();
+
+			c.field('key').string();
+			c.field('collection').string();
+			c.field('item').string();
+			c.field('delta').json();
+		})
+		.collection('banner', (c) => {
+			c.field('id').id();
+			c.field('caption').string();
+		})
+		.collection('directus_files', (c) => {
+			c.field('id').uuid()
+				.primary();
+
+			c.field('title').string();
+		})
+		.build();
+
+	schema.collections['banner']!.singleton = true;
+
+	let db: Knex;
+	let tracker: Tracker;
+
+	beforeAll(() => {
+		db = knex.default({ client: MockClient });
+		tracker = createTracker(db);
+	});
+
+	beforeEach(() => {
+		vi.useFakeTimers({
+			now: new Date('2027-01-01T00:00:00.000Z'),
+			toFake: ['Date'],
+		});
+
+		tracker.on.select('articles').response([{ id: 1 }]);
+		tracker.on.select('labels').response([{ code: 'true' }]);
+		tracker.on.select('banner').response([{ id: 1, caption: 'true' }]);
+		tracker.on.delete('articles').response(1);
+		tracker.on.update('articles').response(1);
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		tracker.reset();
+		vi.restoreAllMocks();
+	});
+
+	describe('which version a read takes its query in', () => {
+		it('syntax 1 with no version named', async () => {
+			await new ItemsService('articles', { knex: db, schema })
+				.readByQuery({ filter: { title: { _eq: 'true' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual(['true']);
+		});
+
+		it('syntax 2 from the constructor option', async () => {
+			await new ItemsService('articles', { knex: db, schema, querySyntaxVersion: 2 })
+				.readByQuery({ filter: { title: { _eq: 'true' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([true]);
+		});
+
+		it('the setter over the constructor option', async () => {
+			const service = new ItemsService('articles', {
+				knex: db,
+				schema,
+				querySyntaxVersion: 2,
+			});
+
+			service.querySyntaxVersion = 1;
+
+			await service.readByQuery({ filter: { title: { _eq: 'true' } } });
+
+			expect(service.querySyntaxVersion).toBe(1);
+			expect(tracker.history.select[0]!.bindings).toStrictEqual(['true']);
+		});
+
+		it('the call\'s option over the setter', async () => {
+			const service = new ItemsService('articles', { knex: db, schema });
+
+			service.querySyntaxVersion = 2;
+
+			await service.readByQuery(
+				{ filter: { title: { _eq: 'true' } } },
+				{ querySyntaxVersion: 1 },
+			);
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual(['true']);
+		});
+
+		it('the call\'s option over the constructor option', async () => {
+			await new ItemsService('articles', { knex: db, schema, querySyntaxVersion: 1 })
+				.readByQuery(
+					{ filter: { title: { _eq: 'true' } } },
+					{ querySyntaxVersion: 2 },
+				);
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([true]);
+		});
+
+		it('a syntax 2 read resolves $NOW as REST does', async () => {
+			await new ItemsService('articles', { knex: db, schema, querySyntaxVersion: 2 })
+				.readByQuery({
+					fields: ['id'],
+					filter: { publish_at: { _lt: '$NOW' } },
+				});
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				'2027-01-01T00:00:00.000Z',
+			]);
+		});
+
+		it(oneLine`
+			readOne reads "null" as null, a key "true" as the string, under
+			syntax 2
+		`, async () => {
+			await new ItemsService('labels', { knex: db, schema, querySyntaxVersion: 2 })
+				.readOne('true', { filter: { name: { _neq: 'null' } } });
+
+			expect(tracker.history.select[0]!.bindings)
+				.toStrictEqual(['true']);
+		});
+
+		it(oneLine`
+			readMany reads "null" as null, a key "true" as the string, under
+			syntax 2
+		`, async () => {
+			await new ItemsService('labels', { knex: db, schema, querySyntaxVersion: 2 })
+				.readMany(['true'], { filter: { name: { _neq: 'null' } } });
+
+			expect(tracker.history.select[0]!.bindings)
+				.toStrictEqual(['true', 1]);
+		});
+
+		it('readSingleton reads "true" as true under syntax 2', async () => {
+			await new ItemsService('banner', { knex: db, schema, querySyntaxVersion: 2 })
+				.readSingleton({ filter: { caption: { _eq: 'true' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([true, 1]);
+		});
+
+		it('readSingleton reads a syntax 2 groupBy once', async () => {
+			await expect(new ItemsService('banner', {
+				knex: db,
+				schema,
+				querySyntaxVersion: 2,
+			}).readSingleton({ groupBy: ['caption'] }))
+				.resolves
+				.toStrictEqual({ caption: 'true' });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([1]);
+		});
+
+		it('readOne reads a call\'s syntax 2 "true" once', async () => {
+			await new ItemsService('labels', { knex: db, schema })
+				.readOne(
+					'true',
+					{ filter: { name: { _eq: 'true' } } },
+					{ querySyntaxVersion: 2 },
+				);
+
+			expect(tracker.history.select[0]!.bindings)
+				.toStrictEqual([true, 'true']);
+		});
+
+		it('readMany reads a call\'s syntax 2 "true" once', async () => {
+			await new ItemsService('labels', { knex: db, schema })
+				.readMany(
+					['true'],
+					{ filter: { name: { _eq: 'true' } } },
+					{ querySyntaxVersion: 2 },
+				);
+
+			expect(tracker.history.select[0]!.bindings)
+				.toStrictEqual(['true', true, 1]);
+		});
+
+		describe('readMany under syntax 2, QUERY_LIMIT_MAX set', () => {
+			beforeEach(() => {
+				env['QUERY_LIMIT_DEFAULT'] = 1;
+				env['QUERY_LIMIT_MAX'] = 10;
+			});
+
+			afterEach(() => {
+				delete env['QUERY_LIMIT_DEFAULT'];
+				delete env['QUERY_LIMIT_MAX'];
+			});
+
+			it('reads every key asked, with no limit written', async () => {
+				await new ItemsService('labels', { knex: db, schema, querySyntaxVersion: 2 })
+					.readMany(['first', 'second'], { fields: ['code'] });
+
+				expect(tracker.history.select[0]!.bindings)
+					.toStrictEqual(['first', 'second', 2]);
+			});
+
+			it('caps the keys by the limit the caller wrote', async () => {
+				await new ItemsService('labels', { knex: db, schema, querySyntaxVersion: 2 })
+					.readMany(['first', 'second'], { fields: ['code'], limit: 1 });
+
+				expect(tracker.history.select[0]!.bindings)
+					.toStrictEqual(['first', 'second', 1]);
+			});
+		});
+	});
+
+	describe('an unknown version is refused, named', () => {
+		it('from the constructor option', () => {
+			expect(() => {
+				return new ItemsService('articles', {
+					knex: db,
+					schema,
+					querySyntaxVersion: 3 as never,
+				});
+			}).toThrow(new Error('No query syntax version 3: a service reads 1 or 2'));
+		});
+
+		it('null from the constructor option, as from the call\'s option', () => {
+			expect(() => {
+				return new ItemsService('articles', {
+					knex: db,
+					schema,
+					querySyntaxVersion: null as never,
+				});
+			}).toThrow(new Error('No query syntax version null: a service reads 1 or 2'));
+		});
+
+		it('from the setter', () => {
+			const service = new ItemsService('articles', { knex: db, schema });
+
+			expect(() => {
+				service.querySyntaxVersion = '2' as never;
+			}).toThrow(new Error('No query syntax version "2": a service reads 1 or 2'));
+		});
+
+		it('from the call\'s option', async () => {
+			await expect(new ItemsService('articles', { knex: db, schema })
+				.readByQuery({}, { querySyntaxVersion: 3 as never }))
+				.rejects
+				.toThrow(new Error('No query syntax version 3: a service reads 1 or 2'));
+
+			expect(tracker.history.select).toStrictEqual([]);
+		});
+	});
+
+	it('types a read\'s query as a syntax 1 Query or an @directus/sdk one', () => {
+		type SdkFieldsQuery = { fields: ['title', { author: ['name'] }] };
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ItemsService['readByQuery']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ItemsService['readOne']>[1]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ItemsService['readMany']>[1]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ItemsService['readSingleton']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ItemsService['getKeysByQuery']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ItemsService['updateByQuery']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ItemsService['deleteByQuery']>[0]>();
+
+		expectTypeOf<Query>()
+			.toExtend<Parameters<ItemsService['readByQuery']>[0]>();
+
+		expectTypeOf<{ fields: [42] }>()
+			.not.toExtend<Parameters<ItemsService['readByQuery']>[0]>();
+	});
+
+	it('types an extension\'s ItemsService read as an @directus/sdk query', () => {
+		type SdkFieldsQuery = { fields: ['title', { author: ['name'] }] };
+		type ExtensionItemsService = InstanceType<ExtensionsServices['ItemsService']>;
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ExtensionItemsService['readByQuery']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ExtensionItemsService['readOne']>[1]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ExtensionItemsService['readMany']>[1]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ExtensionItemsService['readSingleton']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ExtensionItemsService['getKeysByQuery']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ExtensionItemsService['updateByQuery']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ExtensionItemsService['deleteByQuery']>[0]>();
+
+		expectTypeOf<Query>()
+			.toExtend<Parameters<ExtensionItemsService['readByQuery']>[0]>();
+
+		expectTypeOf<{ fields: [42] }>()
+			.not.toExtend<Parameters<ExtensionItemsService['readByQuery']>[0]>();
+	});
+
+	describe('a write reading no query refuses a querySyntaxVersion, named', () => {
+		it.each<[string, (service: ItemsService) => Promise<unknown>]>([
+			[
+				'createOne',
+				(service: ItemsService) => {
+					return service.createOne(
+						{ title: 'New' },
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'createMany',
+				(service: ItemsService) => {
+					return service.createMany(
+						[{ title: 'New' }],
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'updateOne',
+				(service: ItemsService) => {
+					return service.updateOne(
+						1,
+						{ title: 'Renamed' },
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'updateBatch',
+				(service: ItemsService) => {
+					return service.updateBatch(
+						[{ id: 1, title: 'Renamed' }],
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'updateMany',
+				(service: ItemsService) => {
+					return service.updateMany(
+						[1],
+						{ title: 'Renamed' },
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'upsertOne',
+				(service: ItemsService) => {
+					return service.upsertOne(
+						{ id: 1, title: 'Renamed' },
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'upsertMany',
+				(service: ItemsService) => {
+					return service.upsertMany(
+						[{ id: 1, title: 'Renamed' }],
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'upsertSingleton',
+				(service: ItemsService) => {
+					return service.upsertSingleton(
+						{ title: 'Renamed' },
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'deleteOne',
+				(service: ItemsService) => {
+					return service.deleteOne(
+						1,
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'deleteMany',
+				(service: ItemsService) => {
+					return service.deleteMany(
+						[1],
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+			[
+				'updateGroups',
+				(service: ItemsService) => {
+					return service.updateGroups(
+						[{ keys: [1], data: { title: 'Renamed' } }],
+						// @ts-expect-error MutationOptions holds no querySyntaxVersion
+						{ querySyntaxVersion: 2 },
+					);
+				},
+			],
+		])('%s', async (writeName, callWrite) => {
+			await expect(callWrite(new ItemsService('articles', { knex: db, schema })))
+				.rejects
+				.toThrow(new Error(oneLine`
+					${writeName} reads no query: only updateByQuery and deleteByQuery
+					read a querySyntaxVersion
+				`));
+
+			expect(tracker.history.all).toStrictEqual([]);
+		});
+	});
+
+	describe('a write by query reads its keys in the service\'s version', () => {
+		it('deleteByQuery resolves $NOW under syntax 2', async () => {
+			const deletedKeys = await new ItemsService('articles', {
+				knex: db,
+				schema,
+				querySyntaxVersion: 2,
+			}).deleteByQuery({ filter: { publish_at: { _lt: '$NOW' } } });
+
+			expect(deletedKeys).toStrictEqual([1]);
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				'2027-01-01T00:00:00.000Z',
+			]);
+		});
+
+		it('updateByQuery resolves $NOW under syntax 2', async () => {
+			const updatedKeys = await new ItemsService('articles', {
+				knex: db,
+				schema,
+				querySyntaxVersion: 2,
+			}).updateByQuery(
+				{ filter: { publish_at: { _lt: '$NOW' } } },
+				{ title: 'Archived' },
+			);
+
+			expect(updatedKeys).toStrictEqual([1]);
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				'2027-01-01T00:00:00.000Z',
+			]);
+		});
+
+		it('deleteByQuery takes the call\'s version over the service\'s', async () => {
+			const deleteManySpy = vi.spyOn(ItemsService.prototype, 'deleteMany');
+
+			await new ItemsService('articles', { knex: db, schema })
+				.deleteByQuery(
+					{ filter: { title: { _eq: 'true' } } },
+					{ querySyntaxVersion: 2 },
+				);
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([true]);
+
+			expect(deleteManySpy).toHaveBeenCalledWith([1], {
+				keysFromQuery: true,
+				mutationTracker: expect.any(Object),
+			});
+		});
+
+		it('updateByQuery takes the call\'s version over the service\'s', async () => {
+			const updateManySpy = vi.spyOn(ItemsService.prototype, 'updateMany');
+
+			await new ItemsService('articles', { knex: db, schema })
+				.updateByQuery(
+					{ filter: { title: { _eq: 'true' } } },
+					{ title: 'Archived' },
+					{ querySyntaxVersion: 2 },
+				);
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([true]);
+
+			expect(updateManySpy).toHaveBeenCalledWith([1], { title: 'Archived' }, {
+				mutationTracker: expect.any(Object),
+			});
+		});
+
+		it('getKeysByQuery takes the call\'s version over the service\'s', async () => {
+			await new ItemsService('articles', { knex: db, schema, querySyntaxVersion: 2 })
+				.getKeysByQuery(
+					{ filter: { title: { _eq: 'true' } } },
+					{ querySyntaxVersion: 1 },
+				);
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual(['true']);
+		});
+
+		it('getKeysByQuery reads a call\'s syntax 2 groupBy once', async () => {
+			await expect(new ItemsService('articles', { knex: db, schema })
+				.getKeysByQuery(
+					{ groupBy: ['title'] },
+					{ querySyntaxVersion: 2 },
+				))
+				.resolves
+				.toStrictEqual([]);
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([]);
+		});
+	});
+
+	describe('a syntax 1 call resolves its dynamic variables as syntax 2 does', () => {
+		it.each([1, 2] as const)('$NOW on a text field, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', { knex: db, schema, querySyntaxVersion })
+				.readByQuery({ filter: { title: { _eq: '$NOW' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				new Date('2027-01-01T00:00:00.000Z'),
+			]);
+		});
+
+		it.each([1, 2] as const)('a $NOW list of _between, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', { knex: db, schema, querySyntaxVersion })
+				.readByQuery({
+					filter: {
+						publish_at: { _between: '$NOW(-30 days),$NOW(-7 days)' },
+					},
+				});
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				'2026-12-02T00:00:00.000Z',
+				'2026-12-25T00:00:00.000Z',
+			]);
+		});
+
+		it.each([1, 2] as const)('a $NOW list of _in, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', { knex: db, schema, querySyntaxVersion })
+				.readByQuery({
+					filter: { publish_at: { _in: '$NOW(-1 day),$NOW' } },
+				});
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				'2026-12-31T00:00:00.000Z',
+				'2027-01-01T00:00:00.000Z',
+			]);
+		});
+
+		it('a $NOW list of _nbetween in a deleteByQuery\'s keys', async () => {
+			await new ItemsService('articles', { knex: db, schema })
+				.deleteByQuery({
+					filter: {
+						publish_at: { _nbetween: '$NOW(-30 days),$NOW(-7 days)' },
+					},
+				});
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				'2026-12-02T00:00:00.000Z',
+				'2026-12-25T00:00:00.000Z',
+			]);
+		});
+
+		it.each([1, 2] as const)('$CURRENT_USER, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', {
+				knex: db,
+				schema,
+				querySyntaxVersion,
+				accountability: {
+					user: 'user-1',
+					role: null,
+					roles: [],
+					admin: true,
+					app: false,
+					ip: null,
+				},
+			}).readByQuery({ filter: { title: { _eq: '$CURRENT_USER' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual(['user-1']);
+		});
+
+		it('an unreadable $NOW adjustment as a 400, under syntax 1', async () => {
+			await expect(new ItemsService('articles', { knex: db, schema })
+				.readByQuery({ filter: { publish_at: { _gt: '$NOW(-1 dya)' } } }))
+				.rejects
+				.toThrowError(new InvalidQueryError({
+					reason: '"$NOW(-1 dya)" holds no date adjustment',
+				}));
+
+			expect(tracker.history.select).toStrictEqual([]);
+		});
+
+		it('a primary key starting with $NOW as the text it is', async () => {
+			await new ItemsService('labels', { knex: db, schema })
+				.readOne('$NOW', { filter: { name: { _eq: '$NOW' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				new Date('2027-01-01T00:00:00.000Z'),
+				'$NOW',
+			]);
+		});
+
+		it('primary keys starting with $NOW as the text they are', async () => {
+			await new ItemsService('labels', { knex: db, schema })
+				.readMany(['$NOW'], { filter: { name: { _eq: '$NOW' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				'$NOW',
+				new Date('2027-01-01T00:00:00.000Z'),
+				1,
+			]);
+		});
+	});
+
+	describe('a dynamic variable\'s data starting with $NOW is resolved once', () => {
+		// `$CURRENT_USER` resolves to the user, here the text `$NOW`.
+		const accountability = {
+			user: '$NOW',
+			role: null,
+			roles: [],
+			admin: true,
+			app: false,
+			ip: null,
+		};
+
+		it.each([1, 2] as const)('by readByQuery, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', {
+				knex: db,
+				schema,
+				querySyntaxVersion,
+				accountability,
+			}).readByQuery({ filter: { publish_at: { _eq: '$CURRENT_USER' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual(['$NOW']);
+		});
+
+		it.each([1, 2] as const)('by readOne, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', {
+				knex: db,
+				schema,
+				querySyntaxVersion,
+				accountability,
+			}).readOne(1, { filter: { publish_at: { _eq: '$CURRENT_USER' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual(['$NOW', 1]);
+		});
+
+		it.each([1, 2] as const)('by readMany, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', {
+				knex: db,
+				schema,
+				querySyntaxVersion,
+				accountability,
+			}).readMany([1], { filter: { publish_at: { _eq: '$CURRENT_USER' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([1, '$NOW', 1]);
+		});
+
+		it.each([1, 2] as const)('by deleteByQuery, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			await new ItemsService('articles', {
+				knex: db,
+				schema,
+				querySyntaxVersion,
+				accountability,
+			}).deleteByQuery({ filter: { publish_at: { _eq: '$CURRENT_USER' } } });
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual(['$NOW']);
+		});
+
+		it.each([1, 2] as const)('by FilesService.readOne, under syntax %d', async (
+			querySyntaxVersion,
+		) => {
+			tracker.on.select('directus_files')
+				.response([{ id: '7d1f4b2e-9c3a-4e5f-8a6b-1c2d3e4f5a6b' }]);
+
+			await new FilesService({
+				knex: db,
+				schema,
+				querySyntaxVersion,
+				accountability,
+			}).readOne(
+				'7d1f4b2e-9c3a-4e5f-8a6b-1c2d3e4f5a6b',
+				{ filter: { title: { _eq: '$CURRENT_USER' } } },
+			);
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual([
+				'$NOW',
+				'7d1f4b2e-9c3a-4e5f-8a6b-1c2d3e4f5a6b',
+			]);
+		});
+
+		it('by a syntax 1 read of a REST query', async () => {
+			const restQuery = await sanitizeQuery(
+				{ filter: { publish_at: { _eq: '$CURRENT_USER' } } },
+				schema,
+				accountability,
+			);
+
+			await new ItemsService('articles', { knex: db, schema, accountability })
+				.readByQuery(restQuery);
+
+			expect(tracker.history.select[0]!.bindings).toStrictEqual(['$NOW']);
+		});
+	});
+
+	it('a syntax 2 TFAService reads its users in syntax 1', () => {
+		const service = new TFAService({ knex: db, schema, querySyntaxVersion: 2 });
+
+		expect(service.itemsService.querySyntaxVersion).toBe(1);
+	});
+
+	it('a syntax 2 VersionsService finds the version keyed "true"', async () => {
+		tracker.on.select('directus_versions').response([{ delta: { title: 'Draft' } }]);
+
+		await expect(new VersionsService({ knex: db, schema, querySyntaxVersion: 2 })
+			.getVersionSaves('true', 'articles', '1'))
+			.resolves
+			.toStrictEqual([{ title: 'Draft' }]);
+
+		expect(tracker.history.select[0]!.bindings)
+			.toStrictEqual(['true', 'articles', '1']);
 	});
 });

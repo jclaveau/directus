@@ -1,4 +1,8 @@
-import type { ClientGlobals, ClientOptions, DirectusClient } from './types/client.js';
+import type {
+	ClientGlobals,
+	ClientOptions,
+	DirectusClient,
+} from '@directus/types/sdk';
 
 /**
  * The default globals supplied to the client

@@ -29,6 +29,7 @@ import getDatabase from '../database/index.js';
 import { format, isValid, parseISO } from '../utils/date-fns-used.js';
 import { generateHash } from '../utils/generate-hash.js';
 import { isMissingPrimaryKey, isPrimaryKey } from '../utils/is-primary-key.js';
+import { markParsedFilter } from '../utils/parse-filter.js';
 import {
 	chunk,
 	clone,
@@ -1222,8 +1223,9 @@ export class PayloadService {
 				}
 
 				if (alterations.delete) {
+					// The keys are data: a key `$NOW` is compared as the text.
 					const query: Query = {
-						filter: {
+						filter: markParsedFilter({
 							_and: [
 								{
 									[relation.field]: {
@@ -1236,7 +1238,7 @@ export class PayloadService {
 									},
 								},
 							],
-						},
+						}),
 						limit: -1,
 					};
 
@@ -1536,8 +1538,9 @@ export class PayloadService {
 				continue;
 			}
 
+			// The keys are data: a key `$NOW` is compared as the text.
 			const query: Query = {
-				filter: {
+				filter: markParsedFilter({
 					_and: [
 						{
 							[relation.field]: {
@@ -1550,7 +1553,7 @@ export class PayloadService {
 							},
 						},
 					],
-				},
+				}),
 				limit: -1,
 			};
 

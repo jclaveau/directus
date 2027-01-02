@@ -1,5 +1,4 @@
-import type { DirectusExtension } from '../../../schema/extension.js';
-import type { NestedPartial } from '../../../types/index.js';
+import type { DirectusExtension, NestedPartial } from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 import { throwIfEmpty } from '../../utils/index.js';
 

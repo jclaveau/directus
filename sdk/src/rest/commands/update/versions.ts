@@ -1,10 +1,10 @@
-import type { DirectusVersion } from '../../../schema/version.js';
 import type {
+	DirectusVersion,
 	ApplyQueryFields,
 	NestedPartial,
 	Query,
 	QueryMutation,
-} from '../../../types/index.js';
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 import { throwIfEmpty } from '../../utils/index.js';
 

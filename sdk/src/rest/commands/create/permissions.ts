@@ -1,9 +1,9 @@
-import type { DirectusPermission } from '../../../schema/permission.js';
 import type {
+	DirectusPermission,
 	ApplyQueryFields,
 	Query,
 	QueryMutation,
-} from '../../../types/index.js';
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 export type CreatePermissionOutput<

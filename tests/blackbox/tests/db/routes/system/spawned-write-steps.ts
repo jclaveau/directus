@@ -27,7 +27,7 @@ import { yamlSchemaFor } from './singular-write-steps';
 
 type RequestCell = {
 	as?: string;
-	method: 'DELETE' | 'GET' | 'HEAD' | 'PATCH' | 'POST';
+	method: 'DELETE' | 'GET' | 'HEAD' | 'PATCH' | 'POST' | 'SEARCH';
 	path: string;
 	query?: Record<string, string>;
 	headers?: Record<string, string>;
@@ -236,6 +236,7 @@ function sendRequest(instanceUrl: string, requestCell: RequestCell) {
 		HEAD: () => request(instanceUrl).head(path),
 		PATCH: () => request(instanceUrl).patch(path),
 		POST: () => request(instanceUrl).post(path),
+		SEARCH: () => request(instanceUrl).search(path),
 	}[method]();
 
 	const authorization = token === undefined

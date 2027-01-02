@@ -1,6 +1,9 @@
-import { type AllCollections } from '../../../index.js';
+import type {
+	AllCollections,
+	AggregationOptions,
+	AggregationOutput,
+} from '@directus/types/sdk';
 import { throwIfEmpty } from '../../utils/index.js';
-import type { AggregationOptions, AggregationOutput } from '../../../types/aggregate.js';
 import type { RestCommand } from '../../types.js';
 import { isSystemCollection } from '../../utils/is-system-collection.js';
 

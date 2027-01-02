@@ -1,9 +1,9 @@
-import type { DirectusComment } from '../../../schema/comment.js';
 import type {
+	DirectusComment,
 	ApplyQueryFields,
 	Query,
 	QueryMutation,
-} from '../../../types/index.js';
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 import { throwIfEmpty } from '../../utils/index.js';
 

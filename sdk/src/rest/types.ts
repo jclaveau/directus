@@ -1,4 +1,8 @@
-import type { RequestOptions, RequestTransformer, ResponseTransformer } from '../types/request.js';
+import type {
+	RequestOptions,
+	RequestTransformer,
+	ResponseTransformer,
+} from '@directus/types/sdk';
 
 export interface RestCommand<_Output extends object | unknown, _Schema> {
 	(): RequestOptions;

@@ -1,4 +1,4 @@
-import type { DirectusCollection } from '../../../schema/collection.js';
+import type { DirectusCollection } from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 /**

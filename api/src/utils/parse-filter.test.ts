@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 import {
+	isParsedFilter,
+	markParsedFilter,
 	parseStoredFilter,
 	parseStoredPreset,
 	refuseUnsavableFieldMeta,
@@ -88,4 +90,13 @@ test('a saved condition rule holding an unreadable $NOW is refused', () => {
 test('a saved field meta without conditions passes', () => {
 	expect(refuseUnsavableFieldMeta(null)).toBeUndefined();
 	expect(refuseUnsavableFieldMeta({ conditions: null })).toBeUndefined();
+});
+
+test('a filter marked resolved marks each node in it', () => {
+	const titleFilter = { title: { _eq: '$NOW' } };
+
+	markParsedFilter({ _and: [titleFilter] });
+
+	expect(isParsedFilter(titleFilter)).toBe(true);
+	expect(isParsedFilter(titleFilter.title)).toBe(true);
 });

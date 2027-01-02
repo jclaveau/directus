@@ -1,4 +1,4 @@
-import type { RequestTransformer } from '../../index.js';
+import type { RequestTransformer } from '@directus/types/sdk';
 import type { RestCommand } from '../types.js';
 
 /**

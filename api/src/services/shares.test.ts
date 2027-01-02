@@ -671,6 +671,13 @@ describe('Services / Shares', () => {
 				share: 1,
 			});
 
+			expect(readOne).toHaveBeenNthCalledWith(
+				1,
+				1,
+				{ fields: ['collection'] },
+				{ querySyntaxVersion: 1 },
+			);
+
 			expect(send).toHaveBeenCalledTimes(2);
 
 			expect(send.mock.calls.map(([options]) => options.to)).toEqual([

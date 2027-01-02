@@ -128,23 +128,124 @@ function parseFilterEntry(
 ): Filter {
 	if (['_or', '_and'].includes(String(key))) {
 		return { [key]: value.map((filter: Filter) => parseFilterRecursive(filter, accountability, context)) };
-	} else if (['_in', '_nin', '_between', '_nbetween'].includes(String(key))) {
-		// When array indices are above 20 (default value),
-		// the query parser (qs) parses them as a key-value pair object instead of an array,
-		// so we will need to convert them back to an array
-		const val = isObject(value) ? Object.values(value) : value;
-		return { [key]: toArray(val).flatMap((value) => parseDynamicVariable(value, accountability, context)) } as Filter;
 	} else if (['_intersects', '_nintersects', '_intersects_bbox', '_nintersects_bbox'].includes(String(key))) {
 		// Geometry filters always expect to operate against a GeoJSON object. Parse the
 		// value to JSON in case a stringified JSON blob is passed
 		return {
 			[key]: parseDynamicVariable(typeof value === 'string' ? parseJSON(value) : value, accountability, context),
 		};
-	} else if (String(key).startsWith('_') && !bypassOperators.includes(key)) {
-		return { [key]: parseDynamicVariable(value, accountability, context) };
+	}
+	else if (isValueOperator(key)) {
+		return {
+			[key]: parseOperatorValue(key, value, accountability, context),
+		} as Filter;
 	} else {
 		return { [key]: parseFilterRecursive(value, accountability, context) } as Filter;
 	}
+}
+
+const listOperators = ['_in', '_nin', '_between', '_nbetween'];
+
+function isValueOperator(filterKey: string): boolean {
+	return filterKey.startsWith('_')
+		&& !logicalFilterOperators.includes(filterKey)
+		&& !bypassOperators.includes(filterKey);
+}
+
+function parseOperatorValue(
+	filterOperator: string,
+	operatorValue: any,
+	accountability: BasicAccountability | null,
+	context: ParseFilterContext,
+) {
+	if (!listOperators.includes(filterOperator)) {
+		return parseDynamicVariable(operatorValue, accountability, context);
+	}
+
+	// When array indices are above 20 (default value), the query parser (qs)
+	// parses them as a key-value pair object instead of an array, so we will
+	// need to convert them back to an array
+	const listValue = isObject(operatorValue)
+		? Object.values(operatorValue)
+		: operatorValue;
+
+	return toArray(listValue).flatMap((listItem) => {
+		return parseDynamicVariable(listItem, accountability, context);
+	});
+}
+
+/**
+ * The filter with each dynamic variable resolved as `parseFilter` resolves it,
+ * in the shape written: no "true"/"null" coercion, no `_and` regrouping. A node
+ * of `parsedFilterNodes` is kept as it is: its values are data, resolved already.
+ */
+export function parseFilterDynamicVariables(
+	filter: Filter,
+	accountability: BasicAccountability | null,
+	context: ParseFilterContext = {},
+	parsedFilterNodes: WeakSet<object> = new WeakSet(),
+): Filter {
+	return parseFilterNodeVariables(
+		filter,
+		accountability,
+		context,
+		parsedFilterNodes,
+	) as Filter;
+}
+
+function isFilterNode(filterValue: unknown): filterValue is object {
+	return isObjectLike(filterValue) && !(filterValue instanceof Date);
+}
+
+function parseFilterNodeVariables(
+	filterNode: unknown,
+	accountability: BasicAccountability | null,
+	context: ParseFilterContext,
+	parsedFilterNodes: WeakSet<object>,
+): unknown {
+	if (!isFilterNode(filterNode) || parsedFilterNodes.has(filterNode)) {
+		return filterNode;
+	}
+
+	if (Array.isArray(filterNode)) {
+		return filterNode.map((childNode) => {
+			return parseFilterNodeVariables(
+				childNode,
+				accountability,
+				context,
+				parsedFilterNodes,
+			);
+		});
+	}
+
+	return Object.fromEntries(Object.entries(filterNode).map(([
+		filterKey,
+		filterValue,
+	]) => {
+		if (isValueOperator(filterKey)) {
+			return [
+				filterKey,
+				parseOperatorValue(filterKey, filterValue, accountability, context),
+			];
+		}
+
+		if (!isFilterNode(filterValue)) {
+			return [
+				filterKey,
+				parseDynamicVariable(filterValue, accountability, context),
+			];
+		}
+
+		return [
+			filterKey,
+			parseFilterNodeVariables(
+				filterValue,
+				accountability,
+				context,
+				parsedFilterNodes,
+			),
+		];
+	}));
 }
 
 function parseDynamicVariable(value: any, accountability: BasicAccountability | null, context: ParseFilterContext) {

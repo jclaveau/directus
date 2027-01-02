@@ -8,6 +8,7 @@ import type {
 	PrimaryKey,
 	Query,
 	QueryOptions,
+	Syntax2Query,
 	UpdateGroup,
 	WithMeta,
 } from '@directus/types';
@@ -35,10 +36,16 @@ export class PermissionsService extends ItemsService {
 	}
 
 	override async readByQuery(
-		query: Query,
+		query: Query | Syntax2Query,
 		opts?: QueryOptions,
 	): Promise<WithMeta<Partial<Item>[]>> {
-		const result = await super.readByQuery(query, opts);
+		// The app minimal permissions are filtered by the same filter as the rows.
+		const syntax1Query = await this.syntax1QueryOfCall(query, opts);
+
+		const result = await super.readByQuery(
+			syntax1Query,
+			{ ...opts, querySyntaxVersion: 1 },
+		);
 
 		// withAppMinimalPermissions returns a fresh array, so carry the read's scoped
 		// cache fingerprint rider across.
@@ -46,7 +53,7 @@ export class PermissionsService extends ItemsService {
 			withAppMinimalPermissions(
 				this.accountability,
 				withoutMeta(result) as Permission[],
-				query.filter,
+				syntax1Query.filter,
 			) as Partial<Item>[],
 			result.getMeta(),
 		);

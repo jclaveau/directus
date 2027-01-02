@@ -1,9 +1,9 @@
-import type { DirectusPanel } from '../../../schema/panel.js';
 import type {
+	DirectusPanel,
 	ApplyQueryFields,
 	Query,
 	QueryMutation,
-} from '../../../types/index.js';
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 export type CreatePanelOutput<

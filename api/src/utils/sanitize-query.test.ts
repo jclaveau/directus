@@ -1,4 +1,5 @@
 import { useEnv } from '@directus/env';
+import { ForbiddenError, InvalidQueryError } from '@directus/errors';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { fetchDynamicVariableData } from '../permissions/utils/fetch-dynamic-variable-data.js';
 import { sanitizeQuery } from './sanitize-query.js';
@@ -241,6 +242,31 @@ describe('filter', () => {
 		);
 	});
 
+	test('refuses a $CURRENT_USER field the user cannot read with a 400', async () => {
+		vi.mocked(fetchDynamicVariableData).mockRejectedValue(new ForbiddenError());
+
+		await expect(sanitizeQuery(
+			{ filter: { label: { _eq: '$CURRENT_USER.first_name' } } },
+			null as any,
+			{} as any,
+		)).rejects.toStrictEqual(new InvalidQueryError({
+			reason: 'Invalid filter object',
+		}));
+	});
+
+	// The errorHandler answers it: logged, a 500, its message for an admin only.
+	test('rethrows any other error of the $CURRENT_USER read as is', async () => {
+		const timeoutError = new Error('canceling statement due to statement timeout');
+
+		vi.mocked(fetchDynamicVariableData).mockRejectedValue(timeoutError);
+
+		await expect(sanitizeQuery(
+			{ filter: { label: { _eq: '$CURRENT_USER.first_name' } } },
+			null as any,
+			{} as any,
+		)).rejects.toBe(timeoutError);
+	});
+
 	test('refuses a $NOW holding no date adjustment', async () => {
 		const filter = { due_on: { _eq: '$NOW((-1 day)' } };
 
@@ -414,6 +440,30 @@ describe('deep', () => {
 		const sanitizedQuery = await sanitizeQuery({ deep }, null as any);
 
 		expect(sanitizedQuery.deep).toEqual({ deep: { relational_field_a: { _limit: 100, _sort: ['name'] } } });
+	});
+
+	test('applies a nested _filter reading the user data', async () => {
+		vi.mocked(fetchDynamicVariableData)
+			.mockResolvedValue({ $CURRENT_USER: { email: 'ada@example.com' } });
+
+		const sanitizedQuery = await sanitizeQuery(
+			{ deep: { users: { _filter: { email: { _eq: '$CURRENT_USER.email' } } } } },
+			null as any,
+			{} as any,
+		);
+
+		expect(sanitizedQuery.deep).toStrictEqual({
+			users: { _filter: { email: { _eq: 'ada@example.com' } } },
+		});
+	});
+
+	test('refuses a nested _filter it cannot read', async () => {
+		await expect(sanitizeQuery(
+			{ deep: { users: { _filter: { email: null } } } },
+			null as any,
+		)).rejects.toStrictEqual(new InvalidQueryError({
+			reason: 'Invalid filter object',
+		}));
 	});
 });
 

@@ -5,6 +5,7 @@ import { Server } from '@tus/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import emitter from '../../emitter.js';
 import { getStorage } from '../../storage/index.js';
+import { isParsedFilter } from '../../utils/parse-filter.js';
 import { extractMetadata } from '../files/lib/extract-metadata.js';
 import { ItemsService } from '../index.js';
 import { TusDataStore } from './data-store.js';
@@ -212,6 +213,28 @@ describe('createTusServer', () => {
 });
 
 describe('createTusServer onUploadFinish', () => {
+	test('compares an upload id $NOW as the text, its filter resolved', async () => {
+		await createTusServer({ schema: { collections: {}, relations: [] } });
+		const { onUploadFinish } = vi.mocked(Server).mock.calls[0]![0];
+
+		mockedDeps.filesService.readByQuery.mockResolvedValueOnce([]);
+
+		await expect(onUploadFinish!(
+			{ schema: { collections: {} } } as any,
+			'response' as any,
+			{ id: '$NOW' } as any,
+		)).resolves.toBe('response');
+
+		expect(mockedDeps.filesService.readByQuery).toHaveBeenCalledWith({
+			filter: { tus_id: { _eq: '$NOW' } },
+			limit: 1,
+		});
+
+		expect(isParsedFilter(
+			mockedDeps.filesService.readByQuery.mock.calls[0]![0].filter,
+		)).toBe(true);
+	});
+
 	test('does nothing when no file holds the upload', async () => {
 		await createTusServer({ schema: { collections: {}, relations: [] } });
 		const { onUploadFinish } = vi.mocked(Server).mock.calls[0]![0];

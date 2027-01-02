@@ -115,12 +115,12 @@ Feature: A user's one role resolves the role variables and orders the presets
       |                                              |     tag: from the parent |
     And on postgres the requests ran these statements:
       | request | table                | select | insert | update | delete | with |
-      | 1       | directus_access      | 3      | 0      | 0      | 0      | 0    |
+      | 1       | directus_access      | 4      | 0      | 0      | 0      | 0    |
       | 1       | directus_activity    | 0      | 1      | 0      | 0      | 0    |
       | 1       | directus_collections | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_fields      | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_permissions | 3      | 0      | 0      | 0      | 0    |
-      | 1       | directus_policies    | 1      | 0      | 0      | 0      | 0    |
+      | 1       | directus_policies    | 2      | 0      | 0      | 0      | 0    |
       | 1       | directus_relations   | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_revisions   | 0      | 1      | 0      | 0      | 0    |
       | 1       | directus_roles       | 2      | 0      | 0      | 0      | 0    |
@@ -245,9 +245,14 @@ Feature: A user's one role resolves the role variables and orders the presets
       | 1       | role_variable_notes  | 1      | 0      | 0      | 0      |
       | 2       | directus_users       | 1      | 0      | 0      | 0      |
       | 2       | role_variable_notes  | 1      | 0      | 0      | 0      |
+      | 3       | directus_access      | 1      | 0      | 0      | 0      |
       | 3       | directus_permissions | 1      | 0      | 0      | 0      |
+      | 3       | directus_policies    | 1      | 0      | 0      | 0      |
       | 3       | directus_users       | 1      | 0      | 0      | 0      |
+      | 4       | directus_access      | 1      | 0      | 0      | 0      |
       | 4       | directus_activity    | 0      | 1      | 0      | 0      |
+      | 4       | directus_permissions | 1      | 0      | 0      | 0      |
+      | 4       | directus_policies    | 1      | 0      | 0      | 0      |
       | 4       | directus_revisions   | 0      | 1      | 0      | 0      |
       | 4       | directus_users       | 1      | 0      | 0      | 0      |
       | 4       | role_variable_notes  | 1      | 1      | 0      | 0      |

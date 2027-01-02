@@ -1,6 +1,9 @@
 import type { AuthenticationClient } from '../auth/types.js';
-import type { ConsoleInterface, WebSocketInterface } from '../index.js';
-import type { DirectusClient } from '../types/client.js';
+import type {
+	ConsoleInterface,
+	WebSocketInterface,
+	DirectusClient,
+} from '@directus/types/sdk';
 import { auth } from './commands/auth.js';
 import { pong } from './commands/pong.js';
 import type {

@@ -1,4 +1,4 @@
-import type { AggregationTypes, GroupByFields, Query } from '../../types/index.js';
+import type { AggregationTypes, GroupByFields, Query } from '@directus/types/sdk';
 
 type ExtendedQuery<Schema, Item> = Query<Schema, Item> & {
 	aggregate?: Record<keyof AggregationTypes, string>;

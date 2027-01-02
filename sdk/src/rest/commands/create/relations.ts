@@ -1,5 +1,8 @@
-import type { DirectusRelation } from '../../../schema/relation.js';
-import type { ApplyQueryFields, NestedPartial } from '../../../types/index.js';
+import type {
+	DirectusRelation,
+	ApplyQueryFields,
+	NestedPartial,
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 export type CreateRelationOutput<Schema, Item extends object = DirectusRelation<Schema>> = ApplyQueryFields<

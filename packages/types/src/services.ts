@@ -17,7 +17,14 @@ import type { BusboyFileStream, File } from './files.js';
 import type { FlowRaw } from './flows.js';
 import type { GQLScope, GraphQLParams } from './graphql.js';
 import type { ExportFormat } from './import-export.js';
-import type { Item, PrimaryKey, MutationOptions, QueryOptions } from './items.js';
+import type {
+	Item,
+	PrimaryKey,
+	MutationByQueryOptions,
+	MutationOptions,
+	QueryOptions,
+	QuerySyntaxVersion,
+} from './items.js';
 import type { SchemaOverview } from './schema.js';
 import type { ItemPermissions } from './permissions.js';
 import type { Policy } from './policies.js';
@@ -29,7 +36,7 @@ import type {
 	PayloadServiceProcessO2MResult,
 	PayloadServiceProcessRowsResult,
 } from './payload.js';
-import type { Aggregate, Query } from './query.js';
+import type { Aggregate, Query, Syntax2Query } from './query.js';
 import type { FieldOverview } from './schema.js';
 import type { Range, Stat } from './storage.js';
 import type { OperationRaw } from './flows.js';
@@ -44,6 +51,8 @@ export type AbstractServiceOptions = {
 	accountability?: Accountability | null | undefined;
 	schema: SchemaOverview;
 	nested?: string[];
+	/** The syntax the items services read a query in, 1 when left out. */
+	querySyntaxVersion?: QuerySyntaxVersion;
 };
 
 /**
@@ -468,7 +477,9 @@ export interface AbstractService<T extends Item = Item> {
 	knex: Knex;
 	accountability: Accountability | null | undefined;
 	nested: string[];
-	getKeysByQuery(query: Query): Promise<PrimaryKey[]>;
+	/** The syntax a read takes its query in when its options name none. */
+	querySyntaxVersion: QuerySyntaxVersion;
+	getKeysByQuery(query: Query | Syntax2Query): Promise<PrimaryKey[]>;
 	/**
 	 * Create a single new item.
 	 */
@@ -482,25 +493,40 @@ export interface AbstractService<T extends Item = Item> {
 	/**
 	 * Get items by query.
 	 */
-	readByQuery(query: Query, opts?: QueryOptions): Promise<WithMeta<T[]>>;
+	readByQuery(
+		query: Query | Syntax2Query,
+		opts?: QueryOptions,
+	): Promise<WithMeta<T[]>>;
 	/**
 	 * Get single item by primary key.
 	 *
 	 * Uses `this.readByQuery` under the hood.
 	 */
-	readOne(key: PrimaryKey, query?: Query, opts?: QueryOptions): Promise<WithMeta<T>>;
+	readOne(
+		key: PrimaryKey,
+		query?: Query | Syntax2Query,
+		opts?: QueryOptions,
+	): Promise<WithMeta<T>>;
 	/**
 	 * Get multiple items by primary keys.
 	 *
 	 * Uses `this.readByQuery` under the hood.
 	 */
-	readMany(keys: PrimaryKey[], query?: Query, opts?: QueryOptions): Promise<WithMeta<T[]>>;
+	readMany(
+		keys: PrimaryKey[],
+		query?: Query | Syntax2Query,
+		opts?: QueryOptions,
+	): Promise<WithMeta<T[]>>;
 	/**
 	 * Update multiple items by query.
 	 *
 	 * Uses `this.updateMany` under the hood.
 	 */
-	updateByQuery(query: Query, data: Partial<T>, opts?: MutationOptions): Promise<PrimaryKey[]>;
+	updateByQuery(
+		query: Query | Syntax2Query,
+		data: Partial<T>,
+		opts?: MutationByQueryOptions,
+	): Promise<PrimaryKey[]>;
 	/**
 	 * Update a single item by primary key.
 	 *
@@ -534,7 +560,10 @@ export interface AbstractService<T extends Item = Item> {
 	 *
 	 * Uses `this.deleteMany` under the hood.
 	 */
-	deleteByQuery(query: Query, opts?: MutationOptions): Promise<PrimaryKey[]>;
+	deleteByQuery(
+		query: Query | Syntax2Query,
+		opts?: MutationByQueryOptions,
+	): Promise<PrimaryKey[]>;
 	/**
 	 * Delete a single item by primary key.
 	 *
@@ -548,7 +577,10 @@ export interface AbstractService<T extends Item = Item> {
 	/**
 	 * Read/treat collection as singleton.
 	 */
-	readSingleton(query: Query, opts?: QueryOptions): Promise<Partial<T>>;
+	readSingleton(
+		query: Query | Syntax2Query,
+		opts?: QueryOptions,
+	): Promise<Partial<T>>;
 	/**
 	 * Upsert/treat collection as singleton.
 	 *

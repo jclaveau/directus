@@ -14,7 +14,7 @@ export class RevisionsService extends ItemsService {
 	}
 
 	async revert(pk: PrimaryKey): Promise<void> {
-		const revision = await super.readOne(pk);
+		const revision = await super.readOne(pk, {}, { querySyntaxVersion: 1 });
 
 		if (!revision['data']) throw new InvalidPayloadError({ reason: `Revision doesn't contain data to revert to` });
 

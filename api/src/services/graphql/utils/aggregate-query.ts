@@ -1,5 +1,6 @@
 import type { Accountability, Aggregate, Query, SchemaOverview } from '@directus/types';
 import type { FieldNode, SelectionNode } from 'graphql';
+import { markParsedFilter } from '../../../utils/parse-filter.js';
 import { sanitizeQuery } from '../../../utils/sanitize-query.js';
 import { validateQuery } from '../../../utils/validate-query.js';
 import { replaceFuncs } from './replace-funcs.js';
@@ -37,8 +38,9 @@ export async function getAggregateQuery(
 				}) ?? [];
 	}
 
+	// Resolved by sanitizeQuery: the rebuild drops the resolved marks.
 	if (query.filter) {
-		query.filter = replaceFuncs(query.filter);
+		query.filter = markParsedFilter(replaceFuncs(query.filter));
 	}
 
 	validateQuery(query);

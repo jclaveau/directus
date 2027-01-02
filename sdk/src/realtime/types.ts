@@ -1,5 +1,9 @@
-import type { Query } from '../types/query.js';
-import type { ApplyQueryFields, CollectionType, WebSocketInterface } from '../index.js';
+import type {
+	Query,
+	ApplyQueryFields,
+	CollectionType,
+	WebSocketInterface,
+} from '@directus/types/sdk';
 
 export type WebSocketAuthModes = 'public' | 'handshake' | 'strict';
 

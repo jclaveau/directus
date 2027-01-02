@@ -1,4 +1,4 @@
-import type { DirectusClient } from '../types/client.js';
+import type { DirectusClient } from '@directus/types/sdk';
 import type { StaticTokenClient } from './types.js';
 
 /**

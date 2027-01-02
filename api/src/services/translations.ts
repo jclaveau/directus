@@ -116,7 +116,7 @@ export class TranslationsService extends ItemsService {
 				});
 			}
 			else if ('key' in data || 'language' in data) {
-				const items = await this.readMany(keys);
+				const items = await this.readMany(keys, {}, { querySyntaxVersion: 1 });
 
 				for (const key of keys) {
 					const item = items.find((readItem) => {

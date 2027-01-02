@@ -13,6 +13,7 @@ import {
 	vi,
 } from 'vitest';
 import getDatabase from '../../database/index.js';
+import { isParsedFilter } from '../../utils/parse-filter.js';
 import { ItemsService } from '../items.js';
 import { TusDataStore } from './data-store.js';
 
@@ -1589,6 +1590,37 @@ describe('TusDataStore.deleteExpired', () => {
 });
 
 describe('TusDataStore.getUpload', () => {
+	test('reads a tus id $CURRENT_USER as the text, resolved', async () => {
+		mockedDeps.filesService.readByQuery.mockResolvedValueOnce([]);
+
+		await expect(new TusDataStore({
+			constants: {
+				ENABLED: true,
+				CHUNK_SIZE: null,
+				MAX_SIZE: null,
+				EXPIRATION_TIME: 600000,
+				SCHEDULE: '*/5 * * * *',
+			},
+			location: 'local',
+			driver: mockedDeps.storageDriver as any,
+			schema: { collections: {}, relations: [] },
+			accountability: undefined,
+		}).getUpload('$CURRENT_USER')).rejects.toBe(
+			ERRORS.FILE_NOT_FOUND,
+		);
+
+		expect(mockedDeps.filesService.readByQuery).toHaveBeenCalledWith({
+			filter: {
+				tus_id: { _eq: '$CURRENT_USER' },
+				storage: { _eq: 'local' },
+			},
+		});
+
+		expect(isParsedFilter(
+			mockedDeps.filesService.readByQuery.mock.calls[0]![0].filter,
+		)).toBe(true);
+	});
+
 	test('rebuilds the upload from the stored tus data', async () => {
 		const tusStore = new TusDataStore({
 			constants: {

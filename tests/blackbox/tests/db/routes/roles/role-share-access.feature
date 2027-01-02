@@ -121,16 +121,19 @@ Feature: A share reads with its sender's role chain and its own
       |                                      |         root.                      |
     And on postgres the requests ran these statements:
       | request | table                | select | insert | update | delete |
-      | 1       | directus_access      | 3      | 0      | 0      | 0      |
+      | 1       | directus_access      | 4      | 0      | 0      | 0      |
       | 1       | directus_activity    | 0      | 1      | 0      | 0      |
       | 1       | directus_permissions | 6      | 0      | 0      | 0      |
-      | 1       | directus_policies    | 1      | 0      | 0      | 0      |
+      | 1       | directus_policies    | 2      | 0      | 0      | 0      |
       | 1       | directus_revisions   | 0      | 1      | 0      | 0      |
       | 1       | directus_roles       | 2      | 0      | 0      | 0      |
       | 1       | directus_shares      | 1      | 1      | 0      | 0      |
       | 1       | directus_users       | 1      | 0      | 0      | 0      |
       | 1       | role_share_notes     | 1      | 0      | 0      | 0      |
+      | 2       | directus_access      | 1      | 0      | 0      | 0      |
       | 2       | directus_activity    | 0      | 1      | 0      | 0      |
+      | 2       | directus_permissions | 1      | 0      | 0      | 0      |
+      | 2       | directus_policies    | 1      | 0      | 0      | 0      |
       | 2       | directus_revisions   | 0      | 1      | 0      | 0      |
       | 2       | directus_shares      | 1      | 1      | 0      | 0      |
       | 2       | directus_users       | 1      | 0      | 0      | 0      |
