@@ -1,35 +1,35 @@
 {
-	"name": "@scalabus/auth-provider-presets",
-	"version": "0.1.0",
-	"description": "Auth provider presets an AUTH_<P>_PRESET names",
-	"private": true,
-	"license": "BUSL-1.1",
-	"type": "module",
-	"exports": {
-		"./package.json": "./package.json"
-	},
-	"directus:extension": {
-		"type": "bundle",
-		"path": {
-			"app": "dist/app.js",
-			"api": "dist/api.js"
-		},
-		"host": "^11.10.0"
-	},
-	"files": [
-		"dist"
-	],
-	"scripts": {
-		"build": "directus-extension build",
-		"test": "vitest run",
-		"test:coverage": "vitest run --coverage"
-	},
-	"devDependencies": {
-		"@directus/extensions-sdk": "workspace:*",
-		"@directus/tsconfig": "catalog:",
-		"@types/node": "catalog:",
-		"@vitest/coverage-v8": "catalog:",
-		"typescript": "catalog:",
-		"vitest": "catalog:"
-	}
+  "name": "@scalabus/auth-provider-presets",
+  "version": "0.1.0",
+  "description": "Auth provider presets an AUTH_<P>_PRESET names",
+  "private": true,
+  "license": "BUSL-1.1",
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "directus:extension": {
+    "type": "bundle",
+    "path": {
+      "app": "dist/app.js",
+      "api": "dist/api.js"
+    },
+    "host": "^11.10.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "devDependencies": {
+    "@directus/extensions-sdk": "16.0.0",
+    "@directus/tsconfig": "4.0.0",
+    "@types/node": "22.20.1",
+    "@vitest/coverage-v8": "4.1.11",
+    "typescript": "5.8.3",
+    "vitest": "4.1.11"
+  },
+  "scripts": {
+    "build": "directus-extension build",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  }
 }

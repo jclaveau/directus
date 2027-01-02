@@ -1,0 +1,43 @@
+{% layout "base" %} {% block content %}
+
+<h1>Vérifiez votre adresse e-mail</h1>
+
+<p style="padding-bottom: 30px">
+  Un compte <i>{{ projectName }}</i> demande à ajouter cette adresse. Si elle
+  vous appartient, cliquez sur le lien suivant pour la confirmer.
+</p>
+
+<a
+  class="button"
+  rel="noopener"
+  target="_blank"
+  href="{{url}}"
+  style="
+    font-size: 16px;
+    font-weight: 600;
+    color: #ffffff;
+    text-decoration: none;
+    display: inline-block;
+    padding: 11px 24px;
+    border-radius: 8px;
+    background: #171717;
+    border: 1px solid #ffffff;
+  "
+>
+  <!--[if mso]>
+    <i style="letter-spacing: 25px; mso-font-width: -100%; mso-text-raise: 30pt"
+      >&nbsp;</i
+    >
+  <![endif]-->
+  <span style="mso-text-raise: 15pt">Vérifier votre adresse</span>
+  <!--[if mso]>
+    <i style="letter-spacing: 25px; mso-font-width: -100%">&nbsp;</i>
+  <![endif]-->
+</a>
+
+<p style="padding-top: 30px">
+  Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet
+  e-mail.
+</p>
+
+{% endblock %}

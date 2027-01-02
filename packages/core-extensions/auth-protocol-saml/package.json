@@ -1,46 +1,46 @@
 {
-	"name": "@scalabus/auth-protocol-saml",
-	"version": "0.1.0",
-	"description": "SAML 2.0 login protocol an AUTH_<P>_PROTOCOL names",
-	"private": true,
-	"license": "BUSL-1.1",
-	"type": "module",
-	"exports": {
-		"./package.json": "./package.json"
-	},
-	"directus:extension": {
-		"type": "bundle",
-		"path": {
-			"app": "dist/app.js",
-			"api": "dist/api.js"
-		},
-		"host": "^11.10.0"
-	},
-	"files": [
-		"dist"
-	],
-	"scripts": {
-		"build": "directus-extension build --external samlify,@authenio/samlify-node-xmllint,express,jsonwebtoken",
-		"test": "vitest run",
-		"test:coverage": "vitest run --coverage"
-	},
-	"dependencies": {
-		"@directus/errors": "workspace:*",
-		"@authenio/samlify-node-xmllint": "catalog:",
-		"express": "catalog:",
-		"jsonwebtoken": "catalog:",
-		"samlify": "catalog:"
-	},
-	"devDependencies": {
-		"@directus/extensions-sdk": "workspace:*",
-		"@directus/tsconfig": "catalog:",
-		"@directus/types": "workspace:*",
-		"@types/express": "catalog:",
-		"@types/jsonwebtoken": "catalog:",
-		"@types/node": "catalog:",
-		"@vitest/coverage-v8": "catalog:",
-		"knex": "catalog:",
-		"typescript": "catalog:",
-		"vitest": "catalog:"
-	}
+  "name": "@scalabus/auth-protocol-saml",
+  "version": "0.1.0",
+  "description": "SAML 2.0 login protocol an AUTH_<P>_PROTOCOL names",
+  "private": true,
+  "license": "BUSL-1.1",
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "directus:extension": {
+    "type": "bundle",
+    "path": {
+      "app": "dist/app.js",
+      "api": "dist/api.js"
+    },
+    "host": "^11.10.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@directus/errors": "2.0.3",
+    "@authenio/samlify-node-xmllint": "2.0.0",
+    "express": "4.22.2",
+    "jsonwebtoken": "9.0.3",
+    "samlify": "2.10.1"
+  },
+  "devDependencies": {
+    "@directus/extensions-sdk": "16.0.0",
+    "@directus/tsconfig": "4.0.0",
+    "@directus/types": "13.2.1",
+    "@types/express": "4.17.25",
+    "@types/jsonwebtoken": "9.0.10",
+    "@types/node": "22.20.1",
+    "@vitest/coverage-v8": "4.1.11",
+    "knex": "git+https://github.com/jclaveau/knex.git#4e2ff562d2e3a703d0b02e26849629e0ace17e9d",
+    "typescript": "5.8.3",
+    "vitest": "4.1.11"
+  },
+  "scripts": {
+    "build": "directus-extension build --external samlify,@authenio/samlify-node-xmllint,express,jsonwebtoken",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  }
 }

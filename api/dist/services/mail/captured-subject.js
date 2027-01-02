@@ -1,0 +1,22 @@
+import { InvalidPayloadError } from "@directus/errors";
+
+//#region src/services/mail/captured-subject.ts
+/**
+* 57 A: the `{% capture subject %}` of a rendered template, undefined when it
+* sets none. The capture lands in the context's bottom scope; a
+* `{% render %}` partial gets a scope of its own, so its capture is lost.
+*
+* @throws InvalidPayloadError when the subject is no text or empty
+*/
+function readCapturedSubject(renderContext, templatePath) {
+	const bottomScope = renderContext.bottom();
+	if (!Object.hasOwn(bottomScope, "subject")) return;
+	const capturedSubject = bottomScope["subject"];
+	if (typeof capturedSubject !== "string") throw new InvalidPayloadError({ reason: `Template ${JSON.stringify(templatePath)} sets a subject that is not text` });
+	const templateSubject = capturedSubject.replace(/\s+/g, " ").trim();
+	if (templateSubject === "") throw new InvalidPayloadError({ reason: `Template ${JSON.stringify(templatePath)} sets an empty subject` });
+	return templateSubject;
+}
+
+//#endregion
+export { readCapturedSubject };

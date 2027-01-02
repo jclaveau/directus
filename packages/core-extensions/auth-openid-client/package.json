@@ -1,30 +1,30 @@
 {
-	"name": "@scalabus/auth-openid-client",
-	"version": "0.1.0",
-	"description": "What the oauth2 and openid bundles share, compiled into each",
-	"private": true,
-	"license": "BUSL-1.1",
-	"type": "module",
-	"exports": {
-		".": "./src/index.ts",
-		"./package.json": "./package.json"
-	},
-	"scripts": {
-		"test": "vitest run",
-		"test:coverage": "vitest run --coverage"
-	},
-	"dependencies": {
-		"@directus/errors": "workspace:*",
-		"openid-client": "catalog:"
-	},
-	"devDependencies": {
-		"@directus/extensions-sdk": "workspace:*",
-		"@directus/tsconfig": "catalog:",
-		"@directus/types": "workspace:*",
-		"@types/node": "catalog:",
-		"@vitest/coverage-v8": "catalog:",
-		"knex": "catalog:",
-		"typescript": "catalog:",
-		"vitest": "catalog:"
-	}
+  "name": "@scalabus/auth-openid-client",
+  "version": "0.1.0",
+  "description": "What the oauth2 and openid bundles share, compiled into each",
+  "private": true,
+  "license": "BUSL-1.1",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@directus/errors": "2.0.3",
+    "openid-client": "5.7.1"
+  },
+  "devDependencies": {
+    "@directus/extensions-sdk": "16.0.0",
+    "@directus/tsconfig": "4.0.0",
+    "@directus/types": "13.2.1",
+    "@types/node": "22.20.1",
+    "@vitest/coverage-v8": "4.1.11",
+    "knex": "git+https://github.com/jclaveau/knex.git#4e2ff562d2e3a703d0b02e26849629e0ace17e9d",
+    "typescript": "5.8.3",
+    "vitest": "4.1.11"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  }
 }

@@ -1,0 +1,2 @@
+function e(e){return typeof e==`object`&&!!e&&`errors`in e&&Array.isArray(e.errors)&&typeof e.errors[0]==`object`&&e.errors[0]!==null&&`message`in e.errors[0]&&typeof e.errors[0].extensions==`object`&&e.errors[0].extensions!==null&&`extensions`in e.errors[0]&&`code`in e.errors[0].extensions}exports.isDirectusError=e;
+//# sourceMappingURL=is-directus-error.cjs.map

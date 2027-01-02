@@ -1,0 +1,2 @@
+import{throwIfEmpty as e}from"../../utils/throw-if-empty.js";const t=e=>()=>({path:`/auth-events`,params:e??{},method:`GET`}),n=(t,n)=>()=>(e(String(t),`Key cannot be empty`),{path:`/auth-events/${t}`,params:n??{},method:`GET`});export{n as readAuthEvent,t as readAuthEvents};
+//# sourceMappingURL=auth-events.js.map
