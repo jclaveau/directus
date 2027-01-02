@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { useCache } from '../cache.js';
 import { runningReads } from '../running-reads.js';
@@ -205,12 +206,15 @@ test('a read fails when the cache cannot store its result', async () => {
 // A read on the caller's transaction may hold rows a rollback removes, and a
 // warm entry would hide the transaction's own writes.
 test.each<[string, unknown]>([
-	['a transaction', Object.assign(() => {}, { isTransaction: true })],
+	[
+		'a transaction',
+		Object.assign(() => {}, { isTransaction: true, on: vi.fn() }),
+	],
 	[
 		'a context on a transaction',
-		{ knex: Object.assign(() => {}, { isTransaction: true }) },
+		{ knex: Object.assign(() => {}, { isTransaction: true, on: vi.fn() }) },
 	],
-])('a read on %s neither reads, stores nor shares an entry', async (
+])('a read on %s neither reads nor stores an entry', async (
 	_knexName,
 	knexOrContext,
 ) => {
@@ -226,13 +230,16 @@ test.each<[string, unknown]>([
 	]);
 
 	expect(readResults).toEqual([['row'], ['row']]);
-	expect(cachedHandler).toHaveBeenCalledTimes(2);
+	expect(cachedHandler).toHaveBeenCalledTimes(1);
 	expect(useCache().getWithGeneration).not.toHaveBeenCalled();
 	expect(useCache().setUnlessCleared).not.toHaveBeenCalled();
 });
 
 test('a read on a transaction gets the picked options', async () => {
-	const transactionKnex = Object.assign(() => {}, { isTransaction: true });
+	const transactionKnex = Object.assign(() => {}, {
+		isTransaction: true,
+		on: vi.fn(),
+	});
 
 	const cachedHandler = vi.fn(async (_options: object, _knex: unknown) => {
 		return ['row'];
@@ -269,4 +276,143 @@ test('a read on a knex outside a transaction is cached', async () => {
 		['row'],
 		0,
 	);
+});
+
+test('two reads on one transaction read once', async () => {
+	const transactionKnex = Object.assign(() => {}, {
+		isTransaction: true,
+		on: vi.fn(),
+	});
+
+	const cachedHandler = vi.fn(async (_options: object, _knex: unknown) => {
+		return ['row'];
+	});
+
+	const cachedRead = withCache('rows', cachedHandler);
+
+	await cachedRead({ policies: ['a'] }, transactionKnex);
+
+	await expect(
+		cachedRead({ policies: ['a'] }, transactionKnex),
+	).resolves.toEqual(['row']);
+
+	expect(cachedHandler).toHaveBeenCalledTimes(1);
+});
+
+test('two transactions read on their own', async () => {
+	const cachedHandler = vi.fn(async (_options: object, _knex: unknown) => {
+		return ['row'];
+	});
+
+	const cachedRead = withCache('rows', cachedHandler);
+
+	await cachedRead(
+		{ policies: ['a'] },
+		Object.assign(() => {}, { isTransaction: true, on: vi.fn() }),
+	);
+
+	await cachedRead(
+		{ policies: ['a'] },
+		Object.assign(() => {}, { isTransaction: true, on: vi.fn() }),
+	);
+
+	expect(cachedHandler).toHaveBeenCalledTimes(2);
+});
+
+test('a savepoint reads what its transaction read', async () => {
+	const transactionKnex = Object.assign(() => {}, {
+		isTransaction: true,
+		on: vi.fn(),
+	});
+
+	const cachedHandler = vi.fn(async (_options: object, _knex: unknown) => {
+		return ['row'];
+	});
+
+	const cachedRead = withCache('rows', cachedHandler);
+
+	await cachedRead({ policies: ['a'] }, transactionKnex);
+
+	await cachedRead(
+		{ policies: ['a'] },
+		Object.assign(() => {}, {
+			isTransaction: true,
+			parentTransaction: transactionKnex,
+		}),
+	);
+
+	expect(cachedHandler).toHaveBeenCalledTimes(1);
+});
+
+// Each statement, a service's or a raw knex one, is a `query` event of the
+// transaction before it runs.
+test.each([
+	'insert into "directus_access" ("id", "user") values (?, ?)',
+	'update "directus_policies" set "admin_access" = ?',
+	'delete from "public"."directus_permissions" where "id" = ?',
+	'ROLLBACK TO SAVEPOINT trx2',
+])('a transaction reads again after %s', async (statementSql) => {
+	const queryEvents = new EventEmitter();
+
+	const transactionKnex = Object.assign(() => {}, {
+		isTransaction: true,
+		on: queryEvents.on.bind(queryEvents),
+	});
+
+	const cachedHandler = vi.fn(async (_options: object, _knex: unknown) => {
+		return ['row'];
+	});
+
+	const cachedRead = withCache('rows', cachedHandler);
+
+	await cachedRead({ policies: ['a'] }, transactionKnex);
+	queryEvents.emit('query', { sql: statementSql });
+	await cachedRead({ policies: ['a'] }, transactionKnex);
+
+	expect(cachedHandler).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+	'select "id" from "directus_access" where "user" = ?',
+	'insert into "articles" ("title") values (?)',
+])('a transaction keeps its reads after %s', async (statementSql) => {
+	const queryEvents = new EventEmitter();
+
+	const transactionKnex = Object.assign(() => {}, {
+		isTransaction: true,
+		on: queryEvents.on.bind(queryEvents),
+	});
+
+	const cachedHandler = vi.fn(async (_options: object, _knex: unknown) => {
+		return ['row'];
+	});
+
+	const cachedRead = withCache('rows', cachedHandler);
+
+	await cachedRead({ policies: ['a'] }, transactionKnex);
+	queryEvents.emit('query', { sql: statementSql });
+	await cachedRead({ policies: ['a'] }, transactionKnex);
+
+	expect(cachedHandler).toHaveBeenCalledTimes(1);
+});
+
+test('a failed read on a transaction is read again', async () => {
+	const transactionKnex = Object.assign(() => {}, {
+		isTransaction: true,
+		on: vi.fn(),
+	});
+
+	const cachedHandler = vi.fn()
+		.mockRejectedValueOnce(new Error('read failed'))
+		.mockResolvedValueOnce(['row']);
+
+	const cachedRead = withCache('rows', cachedHandler);
+
+	await expect(
+		cachedRead({ policies: ['a'] }, transactionKnex),
+	).rejects.toEqual(new Error('read failed'));
+
+	await expect(
+		cachedRead({ policies: ['a'] }, transactionKnex),
+	).resolves.toEqual(['row']);
 });

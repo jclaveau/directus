@@ -270,10 +270,14 @@ Feature: A single access row grants its policy from the next request on
       | 2       | test_singular_access | 1      | 0      | 1      | 0      |
       | 3       | directus_users       | 1      | 0      | 0      | 0      |
       | 3       | test_singular_access | 2      | 0      | 0      | 1      |
-      | 5       | directus_permissions | 2      | 0      | 0      | 0      |
+      | 5       | directus_access      | 1      | 0      | 0      | 0      |
+      | 5       | directus_permissions | 3      | 0      | 0      | 0      |
+      | 5       | directus_policies    | 1      | 0      | 0      | 0      |
       | 5       | directus_users       | 1      | 0      | 0      | 0      |
       | 5       | test_singular_access | 1      | 0      | 0      | 0      |
-      | 6       | directus_permissions | 2      | 0      | 0      | 0      |
+      | 6       | directus_access      | 1      | 0      | 0      | 0      |
+      | 6       | directus_permissions | 3      | 0      | 0      | 0      |
+      | 6       | directus_policies    | 1      | 0      | 0      | 0      |
       | 6       | directus_users       | 1      | 0      | 0      | 0      |
       | 6       | test_singular_access | 1      | 0      | 0      | 0      |
 

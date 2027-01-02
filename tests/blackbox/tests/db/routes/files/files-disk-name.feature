@@ -167,13 +167,13 @@ Feature: A file's disk name is held by one file, whichever way it is written
       |   filename_disk: rolled-<run>.txt     |           |
     And on postgres the requests ran these statements:
       | request | table                | select | insert | update | delete | with |
-      | 1       | directus_access      | 3      | 0      | 0      | 0      | 0    |
+      | 1       | directus_access      | 5      | 0      | 0      | 0      | 0    |
       | 1       | directus_activity    | 0      | 1      | 0      | 0      | 0    |
       | 1       | directus_collections | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_fields      | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_files       | 1      | 1      | 0      | 1      | 0    |
-      | 1       | directus_permissions | 3      | 0      | 0      | 0      | 0    |
-      | 1       | directus_policies    | 1      | 0      | 0      | 0      | 0    |
+      | 1       | directus_permissions | 4      | 0      | 0      | 0      | 0    |
+      | 1       | directus_policies    | 3      | 0      | 0      | 0      | 0    |
       | 1       | directus_relations   | 1      | 0      | 0      | 0      | 0    |
       | 1       | directus_revisions   | 0      | 1      | 0      | 0      | 0    |
       | 1       | directus_settings    | 1      | 0      | 0      | 0      | 0    |
@@ -183,8 +183,11 @@ Feature: A file's disk name is held by one file, whichever way it is written
       | 1       | pg_constraint        | 1      | 0      | 0      | 0      | 0    |
       | 1       | pg_index             | 2      | 0      | 0      | 0      | 0    |
       | 1       | pg_proc              | 1      | 0      | 0      | 0      | 0    |
+      | 2       | directus_access      | 2      | 0      | 0      | 0      | 0    |
       | 2       | directus_activity    | 0      | 1      | 0      | 0      | 0    |
       | 2       | directus_files       | 1      | 1      | 0      | 1      | 0    |
+      | 2       | directus_permissions | 3      | 0      | 0      | 0      | 0    |
+      | 2       | directus_policies    | 2      | 0      | 0      | 0      | 0    |
       | 2       | directus_revisions   | 0      | 1      | 0      | 0      | 0    |
       | 2       | directus_settings    | 1      | 0      | 0      | 0      | 0    |
       | 2       | directus_users       | 1      | 0      | 0      | 0      | 0    |

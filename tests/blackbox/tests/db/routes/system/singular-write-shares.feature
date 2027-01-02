@@ -91,8 +91,10 @@ Feature: A single share is created only for an item its sender may share
       | 2       | directus_policies    | 1      | 0      | 0      | 0      |
       | 2       | directus_users       | 1      | 0      | 0      | 0      |
       | 2       | test_singular_shares | 1      | 0      | 0      | 0      |
+      | 3       | directus_access      | 1      | 0      | 0      | 0      |
       | 3       | directus_activity    | 0      | 1      | 0      | 0      |
       | 3       | directus_permissions | 3      | 0      | 0      | 0      |
+      | 3       | directus_policies    | 1      | 0      | 0      | 0      |
       | 3       | directus_revisions   | 0      | 1      | 0      | 0      |
       | 3       | directus_shares      | 1      | 1      | 0      | 0      |
       | 3       | directus_users       | 1      | 0      | 0      | 0      |
@@ -286,8 +288,10 @@ Feature: A single share is created only for an item its sender may share
       | 1       | pg_index             | 2      | 0      | 0      | 0      | 0    |
       | 1       | pg_proc              | 1      | 0      | 0      | 0      | 0    |
       | 1       | test_singular_shares | 1      | 0      | 0      | 0      | 0    |
+      | 3       | directus_access      | 1      | 0      | 0      | 0      | 0    |
       | 3       | directus_activity    | 0      | 1      | 0      | 0      | 0    |
       | 3       | directus_permissions | 3      | 0      | 0      | 0      | 0    |
+      | 3       | directus_policies    | 1      | 0      | 0      | 0      | 0    |
       | 3       | directus_revisions   | 0      | 1      | 0      | 0      | 0    |
       | 3       | directus_shares      | 1      | 1      | 0      | 0      | 0    |
       | 3       | directus_users       | 1      | 0      | 0      | 0      | 0    |
@@ -397,10 +401,10 @@ Feature: A single share is created only for an item its sender may share
       | 3       | directus_shares      | 1      | 0      | 0      | 0      | 0    |
       | 3       | directus_users       | 1      | 0      | 0      | 0      | 0    |
       | 3       | test_singular_shares | 1      | 0      | 0      | 0      | 0    |
-      | 4       | directus_access      | 1      | 0      | 0      | 0      | 0    |
+      | 4       | directus_access      | 2      | 0      | 0      | 0      | 0    |
       | 4       | directus_activity    | 0      | 1      | 0      | 0      | 0    |
       | 4       | directus_permissions | 5      | 0      | 0      | 0      | 0    |
-      | 4       | directus_policies    | 1      | 0      | 0      | 0      | 0    |
+      | 4       | directus_policies    | 2      | 0      | 0      | 0      | 0    |
       | 4       | directus_revisions   | 0      | 1      | 0      | 0      | 0    |
       | 4       | directus_shares      | 3      | 0      | 1      | 0      | 0    |
       | 4       | directus_users       | 1      | 0      | 0      | 0      | 0    |

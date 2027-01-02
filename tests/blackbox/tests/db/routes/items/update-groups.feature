@@ -332,10 +332,10 @@ Feature: An update reaches its hooks as one grouped event
       | twice | archived |
     And on postgres the requests ran these statements:
       | request | table                  | select | insert | update | delete |
-      | 1       | directus_access        | 3      | 0      | 0      | 0      |
+      | 1       | directus_access        | 4      | 0      | 0      | 0      |
       | 1       | directus_activity      | 0      | 1      | 0      | 0      |
-      | 1       | directus_permissions   | 4      | 0      | 0      | 0      |
-      | 1       | directus_policies      | 1      | 0      | 0      | 0      |
+      | 1       | directus_permissions   | 5      | 0      | 0      | 0      |
+      | 1       | directus_policies      | 2      | 0      | 0      | 0      |
       | 1       | directus_revisions     | 0      | 1      | 0      | 0      |
       | 1       | directus_roles         | 1      | 0      | 0      | 0      |
       | 1       | directus_users         | 1      | 0      | 0      | 0      |
