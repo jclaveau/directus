@@ -129,7 +129,11 @@ export class AddressProofsService {
 			throw createAddressVerifiedError(addressRow, userId, address);
 		}
 
-		const verificationToken = signAddressVerification({ user: userId, address, flow: 'add' });
+		const verificationToken = signAddressVerification({
+			user: userId,
+			address,
+			flow: 'add',
+		});
 
 		const mailedUrl = verificationUrl === null
 			? toUserPageUrl('USER_VERIFY_EMAIL_URL')

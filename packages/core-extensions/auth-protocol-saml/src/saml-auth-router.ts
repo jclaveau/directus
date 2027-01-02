@@ -368,7 +368,9 @@ export function createSamlAuthRouter(
 						);
 					}
 
-					return res.redirect(`${redirectTarget.split('?')[0]}?reason=${errorReason}`);
+					return res.redirect(
+						`${redirectTarget.split('?')[0]}?reason=${errorReason}`,
+					);
 				}
 
 				logger.warn(

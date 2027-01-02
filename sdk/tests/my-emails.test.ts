@@ -34,7 +34,7 @@ it('mailMyEmailVerification sends the page the link opens', () => {
 	});
 });
 
-it('readEmailProvingProviders lists the providers proving the address (12 A)', () => {
+it('readEmailProvingProviders lists the proving providers (12 A)', () => {
 	expect(readEmailProvingProviders('ada@gmail.com')()).toEqual({
 		method: 'GET',
 		path: '/users/me/emails/proving-providers',

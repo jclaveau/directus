@@ -160,7 +160,9 @@ export class Emitter {
 			events.flatMap((event) => {
 				const actionMeta = { event, ...meta };
 				const actionContext = context ?? this.getDefaultContext();
-				const actionListeners = this.actionEmitter.listeners(event) as ActionHandler[];
+
+				const actionListeners = this.actionEmitter
+					.listeners(event) as ActionHandler[];
 
 				// Not `emitAsync`: a listener throwing at once rejects it and stops the
 				// listeners after it

@@ -163,10 +163,10 @@ export function createOpenIDAuthProtocol(
 				};
 			}
 
-			const providerIssuer = await Issuer.discover(issuerUrl);
+			const oidcIssuer = await Issuer.discover(issuerUrl);
 
 			if (
-				!(providerIssuer.metadata['response_types_supported'] as string[] | undefined)
+				!(oidcIssuer.metadata['response_types_supported'] as string[] | undefined)
 					?.includes('code')
 			) {
 				logger.error(
@@ -177,7 +177,7 @@ export function createOpenIDAuthProtocol(
 				throw new InvalidAuthProviderConfigError({ provider });
 			}
 
-			const openidClient = new providerIssuer.Client(
+			const openidClient = new oidcIssuer.Client(
 				{
 					client_id: clientId,
 					...(!isPrivateKeyJwtAuthMethod && { client_secret: clientSecret }),

@@ -216,10 +216,11 @@ export function createSsoAuthRouter(
 				catch (error) {
 					// 197 A: the popup lands on the redirect, whose opener asks the proof
 					// again, as a refused callback does (38 A)
-					if (typeof redirectTarget === 'string' && redirectTarget !== '' && isDirectusError(
-						error,
-						ErrorCode.ReauthenticationRequired,
-					)) {
+					if (
+						typeof redirectTarget === 'string'
+						&& redirectTarget !== ''
+						&& isDirectusError(error, ErrorCode.ReauthenticationRequired)
+					) {
 						return res.redirect(
 							`${redirectTarget.split('?')[0]}?reason=${error.code}`,
 						);
