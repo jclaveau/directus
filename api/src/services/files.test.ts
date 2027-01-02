@@ -23,6 +23,7 @@ import {
 	vi,
 	type MockInstance,
 } from 'vitest';
+import { RESUMABLE_UPLOADS } from '../constants.js';
 import { getDatabaseClient } from '../database/index.js';
 import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';
@@ -31,6 +32,7 @@ import {
 } from '../permissions/modules/validate-access/validate-access.js';
 import { getStorage } from '../storage/index.js';
 import { extractMetadata } from './files/lib/extract-metadata.js';
+import { isParsedFilter, markParsedFilter } from '../utils/parse-filter.js';
 import { withMeta } from '../utils/read-meta.js';
 import { FilesService, ItemsService } from './index.js';
 
@@ -1429,6 +1431,33 @@ describe('Integration Tests', () => {
 				).resolves.toStrictEqual([]);
 			});
 
+		});
+
+		describe('readByQuery', () => {
+			it('keeps a resolved filter marked, tus uploads excluded', async () => {
+				vi.spyOn(RESUMABLE_UPLOADS, 'ENABLED', 'get').mockReturnValue(true);
+
+				const readByQuery = vi.spyOn(ItemsService.prototype, 'readByQuery')
+					.mockResolvedValue(withMeta([], { scopedCacheFingerprints: [] }));
+
+				await new FilesService({
+					knex: db,
+					schema: { collections: {}, relations: [] },
+				}).readByQuery({
+					filter: markParsedFilter({ title: { _eq: '$CURRENT_USER.first_name' } }),
+				});
+
+				expect(readByQuery).toHaveBeenCalledWith({
+					filter: {
+						_and: [
+							{ title: { _eq: '$CURRENT_USER.first_name' } },
+							{ tus_id: { _null: true } },
+						],
+					},
+				}, undefined);
+
+				expect(isParsedFilter(readByQuery.mock.calls[0]![0].filter)).toBe(true);
+			});
 		});
 
 		describe('deleteMany', () => {

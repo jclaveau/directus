@@ -35,6 +35,7 @@ import { validateAccess } from '../permissions/modules/validate-access/validate-
 import { getAxios } from '../request/index.js';
 import { getStorage } from '../storage/index.js';
 import { clone, escapeRegExp } from '../utils/lodash-es-used.js';
+import { isParsedFilter, markParsedFilter } from '../utils/parse-filter.js';
 import { unnormalisedDiskNameReason } from './files/lib/disk-name.js';
 import { extractMetadata } from './files/lib/extract-metadata.js';
 import { ItemsService, type DeferredPurgeOptions } from './items.js';
@@ -568,6 +569,7 @@ export class FilesService extends ItemsService<File> {
 
 		if (RESUMABLE_UPLOADS.ENABLED === true) {
 			const filterPartialUploads = { tus_id: { _null: true } };
+			const isQueryFilterParsed = isParsedFilter(filteredQuery.filter);
 
 			if (!filteredQuery.filter) {
 				filteredQuery.filter = filterPartialUploads;
@@ -580,6 +582,11 @@ export class FilesService extends ItemsService<File> {
 				filteredQuery.filter = {
 					_and: [filteredQuery.filter, filterPartialUploads],
 				};
+			}
+
+			// Resolved already, the wrapped filter is not read for its variables again.
+			if (isQueryFilterParsed) {
+				markParsedFilter(filteredQuery.filter);
 			}
 		}
 
