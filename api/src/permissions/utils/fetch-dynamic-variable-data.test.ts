@@ -1,7 +1,7 @@
 import type { Accountability } from '@directus/types';
 import { beforeEach, test, vi, expect } from 'vitest';
 import { cacheEnabled } from '../../cache-settings.js';
-import { getCache, getCacheValue } from '../../cache.js';
+import { getCache, getCacheValue, setCacheValue } from '../../cache.js';
 import { PoliciesService } from '../../services/policies.js';
 import { UsersService } from '../../services/users.js';
 import { RolesService } from '../../services/roles.js';
@@ -33,6 +33,8 @@ vi.mock('../../services/policies.js', () => ({
 }));
 
 beforeEach(() => {
+	vi.mocked(getCacheValue).mockClear();
+	vi.mocked(setCacheValue).mockClear();
 	UsersService.prototype.readOne = vi.fn();
 	RolesService.prototype.readOne = vi.fn();
 	RolesService.prototype.readMany = vi.fn();
@@ -140,4 +142,91 @@ test('reads no filter context from a cache that is not serving', async () => {
 
 	expect(contextData['$CURRENT_USER']).toBe(currentUser);
 	expect(getCacheValue).not.toHaveBeenCalled();
+});
+
+test('writes no filter context read in a transaction to the cache', async () => {
+	const currentUser = withMeta(
+		{ email: 'draft@example.com' },
+		{ scopedCacheFingerprints: [] },
+	);
+
+	vi.mocked(getCache).mockReturnValue({ cache: {} } as never);
+	vi.mocked(cacheEnabled).mockReturnValue(true);
+	vi.mocked(getCacheValue).mockResolvedValue(undefined);
+	vi.mocked(UsersService.prototype.readOne).mockResolvedValue(currentUser);
+
+	const contextData = await fetchDynamicVariableData(
+		{
+			accountability: { user: 'user', roles: [] as string[] } as Accountability,
+			policies: [],
+			dynamicVariableContext: {
+				$CURRENT_USER: new Set(['email']),
+				$CURRENT_ROLE: new Set(),
+				$CURRENT_ROLES: new Set(),
+				$CURRENT_POLICIES: new Set(),
+			},
+		},
+		{ knex: { isTransaction: true } } as Context,
+	);
+
+	expect(contextData['$CURRENT_USER']).toBe(currentUser);
+	expect(setCacheValue).not.toHaveBeenCalled();
+});
+
+// The transaction reads its own write, not the committed value cached before it.
+test('serves no cached filter context to a read in a transaction', async () => {
+	const currentUser = withMeta(
+		{ email: 'draft@example.com' },
+		{ scopedCacheFingerprints: [] },
+	);
+
+	vi.mocked(getCache).mockReturnValue({ cache: {} } as never);
+	vi.mocked(cacheEnabled).mockReturnValue(true);
+	vi.mocked(getCacheValue).mockResolvedValue({ email: 'committed@example.com' });
+	vi.mocked(UsersService.prototype.readOne).mockResolvedValue(currentUser);
+
+	const contextData = await fetchDynamicVariableData(
+		{
+			accountability: { user: 'user', roles: [] as string[] } as Accountability,
+			policies: [],
+			dynamicVariableContext: {
+				$CURRENT_USER: new Set(['email']),
+				$CURRENT_ROLE: new Set(),
+				$CURRENT_ROLES: new Set(),
+				$CURRENT_POLICIES: new Set(),
+			},
+		},
+		{ knex: { isTransaction: true } } as Context,
+	);
+
+	expect(contextData['$CURRENT_USER']).toBe(currentUser);
+	expect(getCacheValue).not.toHaveBeenCalled();
+});
+
+test('caches the filter context read outside a transaction', async () => {
+	const currentUser = withMeta(
+		{ email: 'ada@example.com' },
+		{ scopedCacheFingerprints: [] },
+	);
+
+	vi.mocked(getCache).mockReturnValue({ cache: {} } as never);
+	vi.mocked(cacheEnabled).mockReturnValue(true);
+	vi.mocked(getCacheValue).mockResolvedValue(undefined);
+	vi.mocked(UsersService.prototype.readOne).mockResolvedValue(currentUser);
+
+	await fetchDynamicVariableData(
+		{
+			accountability: { user: 'user', roles: [] as string[] } as Accountability,
+			policies: [],
+			dynamicVariableContext: {
+				$CURRENT_USER: new Set(['email']),
+				$CURRENT_ROLE: new Set(),
+				$CURRENT_ROLES: new Set(),
+				$CURRENT_POLICIES: new Set(),
+			},
+		},
+		{ knex: { isTransaction: false } } as Context,
+	);
+
+	expect(setCacheValue).toHaveBeenCalledOnce();
 });

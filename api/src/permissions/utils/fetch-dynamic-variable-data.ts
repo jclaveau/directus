@@ -19,11 +19,13 @@ export async function fetchDynamicVariableData(options: FetchDynamicVariableCont
 	const { PoliciesService } = await import('../../services/policies.js');
 
 	const contextData: Record<string, any> = {};
+	const readsInTransaction = context.knex?.isTransaction === true;
 
 	if (options.accountability.user && (options.dynamicVariableContext.$CURRENT_USER?.size ?? 0) > 0) {
 		contextData['$CURRENT_USER'] = await fetchContextData(
 			'$CURRENT_USER',
 			options.dynamicVariableContext,
+			readsInTransaction,
 			{ user: options.accountability.user },
 			async (fields) => {
 				const usersService = new UsersService(context);
@@ -39,6 +41,7 @@ export async function fetchDynamicVariableData(options: FetchDynamicVariableCont
 		contextData['$CURRENT_ROLE'] = await fetchContextData(
 			'$CURRENT_ROLE',
 			options.dynamicVariableContext,
+			readsInTransaction,
 			{ role: options.accountability.role },
 			async (fields) => {
 				const rolesService = new RolesService(context);
@@ -58,6 +61,7 @@ export async function fetchDynamicVariableData(options: FetchDynamicVariableCont
 		contextData['$CURRENT_ROLES'] = await fetchContextData(
 			'$CURRENT_ROLES',
 			options.dynamicVariableContext,
+			readsInTransaction,
 			{ roles: options.accountability.roles },
 			async (fields) => {
 				const rolesService = new RolesService(context);
@@ -77,6 +81,7 @@ export async function fetchDynamicVariableData(options: FetchDynamicVariableCont
 			contextData['$CURRENT_POLICIES'] = await fetchContextData(
 				'$CURRENT_POLICIES',
 				options.dynamicVariableContext,
+				readsInTransaction,
 				{ policies: options.policies },
 				async (fields) => {
 					const policiesService = new PoliciesService(context);
@@ -98,11 +103,14 @@ export async function fetchDynamicVariableData(options: FetchDynamicVariableCont
 async function fetchContextData(
 	key: keyof DynamicVariableContext,
 	permissionContext: DynamicVariableContext,
+	readsInTransaction: boolean,
 	cacheContext: Record<string, any>,
 	fetch: (fields: string[]) => Promise<Record<string, any>>,
 ) {
-	// Nothing fills it while serving is off, so what it holds may be stale.
-	const cache = cacheEnabled()
+	// Nothing fills it while serving is off, so what it holds may be stale. A
+	// transaction reads its own writes, and may roll them back: the shared entry
+	// would serve it a value it overwrote, and serve others one never committed.
+	const cache = cacheEnabled() && !readsInTransaction
 		? getCache().cache
 		: null;
 
