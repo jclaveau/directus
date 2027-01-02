@@ -9,6 +9,7 @@ import type {
 } from '@directus/types';
 import { UserIntegrityCheckFlag } from '@directus/types';
 import { clearCachesAfterCommit } from '../utils/clear-caches-after-commit.js';
+import { markParsedFilter } from '../utils/parse-filter.js';
 import {
 	clearCachesThenFireActions,
 } from '../utils/clear-caches-then-fire-actions.js';
@@ -91,6 +92,7 @@ export class RolesService extends ItemsService {
 			const usersService = new UsersService(options);
 
 			// Delete permissions/presets for this role, suspend all remaining users in role
+			// The keys are the caller's: a `$CURRENT_ROLE` is compared as the text.
 
 			await accessService.deleteRoleAccess(
 				keys,
@@ -99,14 +101,14 @@ export class RolesService extends ItemsService {
 
 			await presetsService.deleteByQuery(
 				{
-					filter: { role: { _in: keys } },
+					filter: markParsedFilter({ role: { _in: keys } }),
 				},
 				{ ...holdingOpts, bypassLimits: true },
 			);
 
 			await usersService.updateByQuery(
 				{
-					filter: { role: { _in: keys } },
+					filter: markParsedFilter({ role: { _in: keys } }),
 				},
 				{
 					status: 'suspended',
@@ -119,7 +121,7 @@ export class RolesService extends ItemsService {
 			// Use a newly created RolesService here that works within the current transaction
 			await rolesService.updateByQuery(
 				{
-					filter: { parent: { _in: keys } },
+					filter: markParsedFilter({ parent: { _in: keys } }),
 				},
 				{ parent: null },
 				{ bypassEmitAction: holdingOpts.bypassEmitAction },

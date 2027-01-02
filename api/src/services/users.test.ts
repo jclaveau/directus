@@ -17,6 +17,7 @@ import { getDatabaseClient } from '../database/index.js';
 import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';
 import { verifyJWT } from '../utils/jwt.js';
+import { isParsedFilter } from '../utils/parse-filter.js';
 import { transaction } from '../utils/transaction.js';
 import { withMeta } from '../utils/read-meta.js';
 import { ItemsService, MailService, UsersService } from './index.js';
@@ -719,6 +720,15 @@ describe('Integration Tests', () => {
 						{ filter: { user_updated: { _in: ['user-id-16'] } }, limit: -1 },
 					],
 				]);
+
+				expect(isParsedFilter(getKeysByQuerySpy.mock.calls[0]![0].filter))
+					.toBe(true);
+
+				expect(isParsedFilter(getKeysByQuerySpy.mock.calls[1]![0].filter))
+					.toBe(true);
+
+				expect(isParsedFilter(getKeysByQuerySpy.mock.calls[2]![0].filter))
+					.toBe(true);
 			});
 
 			it(oneLine`

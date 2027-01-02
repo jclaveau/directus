@@ -14,6 +14,7 @@ import {
 } from '../permissions/modules/validate-access/validate-access.js';
 import { AccessService } from './access.js';
 import { ActivityService } from './activity.js';
+import { isParsedFilter } from '../utils/parse-filter.js';
 import { transaction } from '../utils/transaction.js';
 import { ItemsService } from './items.js';
 
@@ -810,6 +811,8 @@ describe('Services / Access', () => {
 				{ filter: { role: { _in: ['role-id-7'] } } },
 				{ querySyntaxVersion: 1 },
 			);
+
+			expect(isParsedFilter(getKeysByQuery.mock.calls[0]![0].filter)).toBe(true);
 
 			expect(deleteMany).toHaveBeenCalledWith(
 				['6f1c2a4e-0000-4000-8000-000000000007'],

@@ -9,6 +9,7 @@ import { InvalidPayloadError } from '@directus/errors';
 import { UserIntegrityCheckFlag } from '@directus/types';
 import type { Knex } from 'knex';
 import { clearCachesAfterCommit } from '../utils/clear-caches-after-commit.js';
+import { markParsedFilter } from '../utils/parse-filter.js';
 import { ItemsService } from './items.js';
 
 const MANAGED_ACCESS_GRANT_FIELDS = ['role', 'user', 'policy'] as const;
@@ -272,7 +273,8 @@ export class AccessService extends ItemsService {
 		opts: MutationOptions = {},
 	): Promise<PrimaryKey[]> {
 		const accessKeys = await this.getKeysByQuery(
-			{ filter: { role: { _in: roleKeys } } },
+			// The keys are the caller's: a `$CURRENT_ROLE` is compared as the text.
+			{ filter: markParsedFilter({ role: { _in: roleKeys } }) },
 			{ querySyntaxVersion: 1 },
 		);
 

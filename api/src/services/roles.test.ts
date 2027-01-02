@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearSystemCache } from '../cache.js';
 import { getDatabaseClient } from '../database/index.js';
 import emitter from '../emitter.js';
+import { isParsedFilter } from '../utils/parse-filter.js';
 import { transaction } from '../utils/transaction.js';
 import { AccessService, ItemsService, PresetsService, RolesService, UsersService } from './index.js';
 
@@ -247,6 +248,16 @@ describe('Integration Tests', () => {
 					userIntegrityCheckFlags: UserIntegrityCheckFlag.All,
 					bypassEmitAction: expect.any(Function),
 				});
+
+				// The keys are the caller's: a `$CURRENT_ROLE` is compared as the text.
+				expect(isParsedFilter(presetsDeleteByQuerySpy.mock.calls[0]![0].filter))
+					.toBe(true);
+
+				expect(isParsedFilter(usersUpdateByQuerySpy.mock.calls[0]![0].filter))
+					.toBe(true);
+
+				expect(isParsedFilter(rolesUpdateByQuerySpy.mock.calls[0]![0].filter))
+					.toBe(true);
 			});
 
 			it('fires no action of a delete that rolled back', async () => {
