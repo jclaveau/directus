@@ -141,30 +141,30 @@ Feature: An address is taken when its domain receives mail
       | id    | token       |
       | <fay> | <fay-token> |
     Then these requests get these responses:
-      | request                            | response                      |
-      | as: <fay-token>                    | code: 200                     |+
-      | method: GET                        | body:                         |
-      | path: /users/me/email-providers    |   data: [mockhost, mockvouch] |
-      | query:                             |                               |
-      |   address: fay@hosted.example.com  |                               |
-      | as: <fay-token>                    | code: 200                     |+
-      | method: GET                        | body:                         |
-      | path: /users/me/email-providers    |   data: [mockvouch]           |
-      | query:                             |                               |
-      |   address: fay@mails.example.com   |                               |
-      | as: <fay-token>                    | code: 200                     |+
-      | method: GET                        | body:                         |
-      | path: /users/me/email-providers    |   data: [mockvouch]           |
-      | query:                             |                               |
-      |   address: fay@unknown.example.com |                               |
-      | as: <fay-token>                    | code: 503                     |+
-      | method: GET                        | body:                         |
-      | path: /users/me/email-providers    |   errors:                     |
-      | query:                             |     - message: >-             |
-      |   address: fay@broken.example.com  |         Service "dns" is      |
-      |                                    |         unavailable.          |
-      |                                    |         Could not check       |
-      |                                    |         that                  |
-      |                                    |         "broken.example.com"  |
-      |                                    |         receives mail:        |
-      |                                    |         "ESERVFAIL".          |
+      | request                                  | response                      |
+      | as: <fay-token>                          | code: 200                     |+
+      | method: GET                              | body:                         |
+      | path: /users/me/emails/proving-providers |   data: [mockhost, mockvouch] |
+      | query:                                   |                               |
+      |   address: fay@hosted.example.com        |                               |
+      | as: <fay-token>                          | code: 200                     |+
+      | method: GET                              | body:                         |
+      | path: /users/me/emails/proving-providers |   data: [mockvouch]           |
+      | query:                                   |                               |
+      |   address: fay@mails.example.com         |                               |
+      | as: <fay-token>                          | code: 200                     |+
+      | method: GET                              | body:                         |
+      | path: /users/me/emails/proving-providers |   data: [mockvouch]           |
+      | query:                                   |                               |
+      |   address: fay@unknown.example.com       |                               |
+      | as: <fay-token>                          | code: 503                     |+
+      | method: GET                              | body:                         |
+      | path: /users/me/emails/proving-providers |   errors:                     |
+      | query:                                   |     - message: >-             |
+      |   address: fay@broken.example.com        |         Service "dns" is      |
+      |                                          |         unavailable.          |
+      |                                          |         Could not check       |
+      |                                          |         that                  |
+      |                                          |         "broken.example.com"  |
+      |                                          |         receives mail:        |
+      |                                          |         "ESERVFAIL".          |

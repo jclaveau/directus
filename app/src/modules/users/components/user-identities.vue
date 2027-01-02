@@ -305,7 +305,7 @@ async function openVerification(shownEmail: ShownEmail) {
 	provingProviderNames.value = [];
 
 	try {
-		const response = await api.get('/users/me/email-providers', {
+		const response = await api.get('/users/me/emails/proving-providers', {
 			params: { address: shownEmail.address },
 		});
 

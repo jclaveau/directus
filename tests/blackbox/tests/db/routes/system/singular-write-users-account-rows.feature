@@ -641,7 +641,7 @@ Feature: The rows a users payload names by id are written once, or refused
       |     "<github>"]) { ids } }                  |                                   |
       | as: public                                  | code: 401                         |+
       | method: GET                                 |                                   |
-      | path: /users/me/email-providers             |                                   |
+      | path: /users/me/emails/proving-providers    |                                   |
       | query:                                      |                                   |
       |   address: in-<run>@example.com             |                                   |
       | as: public                                  | code: 401                         |+

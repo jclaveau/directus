@@ -374,7 +374,7 @@ const addressProvingQuerySchema = Joi.object<{ address: string }>({
  * its mail first, then those vouching an address
  */
 router.get(
-	'/me/email-providers',
+	'/me/emails/proving-providers',
 	asyncHandler(async (req, res, next) => {
 		if (!req.accountability?.user) {
 			throw new InvalidCredentialsError();

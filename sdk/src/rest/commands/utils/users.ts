@@ -358,12 +358,12 @@ export const mailUserEmailVerification = <Schema>(
  *
  * @returns The names of the providers
  */
-export const readEmailProviders = <Schema>(
+export const readEmailProvingProviders = <Schema>(
 	address: string,
 ): RestCommand<string[], Schema> => {
 	return () => {
 		return {
-			path: '/users/me/email-providers',
+			path: '/users/me/emails/proving-providers',
 			method: 'GET',
 			params: { address },
 		};

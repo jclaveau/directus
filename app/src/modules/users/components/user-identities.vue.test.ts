@@ -560,7 +560,7 @@ describe('verifying an address (ruling 7 A, 225 B, 227 A)', () => {
 
 		await flushPromises();
 
-		expect(api.get).toHaveBeenLastCalledWith('/users/me/email-providers', {
+		expect(api.get).toHaveBeenLastCalledWith('/users/me/emails/proving-providers', {
 			params: { address: 'ada@gmail.com' },
 		});
 

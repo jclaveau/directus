@@ -7,7 +7,7 @@ import {
 	verifyProvenEmail,
 	mailMyEmailVerification,
 	mailUserEmailVerification,
-	readEmailProviders,
+	readEmailProvingProviders,
 	deleteMyEmail,
 	takeBackUnverifiedEmail,
 	registerUserWithProvenAddress,
@@ -34,10 +34,10 @@ it('mailMyEmailVerification sends the page the link opens', () => {
 	});
 });
 
-it('readEmailProviders lists the providers proving the address (12 A)', () => {
-	expect(readEmailProviders('ada@gmail.com')()).toEqual({
+it('readEmailProvingProviders lists the providers proving the address (12 A)', () => {
+	expect(readEmailProvingProviders('ada@gmail.com')()).toEqual({
 		method: 'GET',
-		path: '/users/me/email-providers',
+		path: '/users/me/emails/proving-providers',
 		params: { address: 'ada@gmail.com' },
 	});
 });

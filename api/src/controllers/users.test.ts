@@ -739,7 +739,7 @@ describe('users controller POST /me/emails (179.1 A)', () => {
 	});
 });
 
-describe('users controller GET /me/email-providers (225 B)', () => {
+describe('users controller GET /me/emails/proving-providers (225 B)', () => {
 	beforeEach(() => vi.clearAllMocks());
 
 	test('lists the providers proving the address', async () => {
@@ -748,7 +748,7 @@ describe('users controller GET /me/email-providers (225 B)', () => {
 		const response = { locals: {} };
 
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/me/email-providers';
+			return l.route?.path === '/me/emails/proving-providers';
 		});
 
 		// as any: the stubs carry only what the handler reads
@@ -778,7 +778,7 @@ describe('users controller GET /me/email-providers (225 B)', () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/me/email-providers';
+			return l.route?.path === '/me/emails/proving-providers';
 		});
 
 		// as any: the stubs carry only what the handler reads
@@ -799,7 +799,7 @@ describe('users controller GET /me/email-providers (225 B)', () => {
 		const next = vi.fn();
 
 		const layer = router.stack.find((l: any) => {
-			return l.route?.path === '/me/email-providers';
+			return l.route?.path === '/me/emails/proving-providers';
 		});
 
 		// as any: the stubs carry only what the handler reads
