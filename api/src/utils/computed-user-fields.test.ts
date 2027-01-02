@@ -5,7 +5,7 @@ test('fills the computed fields from the nested rows, then drops the rows', () =
 	const items = [
 		{
 			id: 1,
-			__contact_email_rows: [
+			__computed_contact_email_rows: [
 				{
 					id: 'b',
 					user: 1,
@@ -14,7 +14,7 @@ test('fills the computed fields from the nested rows, then drops the rows', () =
 					date_created: '2026-02-01T10:00:00Z',
 				},
 			],
-			__primary_identity_rows: [
+			__computed_primary_identity_rows: [
 				{
 					id: 'a',
 					user: 1,
@@ -26,8 +26,8 @@ test('fills the computed fields from the nested rows, then drops the rows', () =
 		},
 		{
 			id: 2,
-			__contact_email_rows: [],
-			__primary_identity_rows: [
+			__computed_contact_email_rows: [],
+			__computed_primary_identity_rows: [
 				{
 					id: 'c',
 					user: 2,
@@ -64,8 +64,8 @@ test('fills the computed fields from the nested rows, then drops the rows', () =
 test('fills null for a user whose rows are unread', () => {
 	const item = {
 		id: 1,
-		__contact_email_rows: null,
-		__primary_identity_rows: null,
+		__computed_contact_email_rows: null,
+		__computed_primary_identity_rows: null,
 	};
 
 	fillComputedUserFields(

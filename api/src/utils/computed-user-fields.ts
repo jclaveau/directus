@@ -26,8 +26,8 @@ export type ComputedSource = {
 	computedFields: ComputedUserField[];
 };
 
-const EMAIL_ROWS_KEY = '__contact_email_rows';
-const IDENTITY_ROWS_KEY = '__primary_identity_rows';
+const EMAIL_ROWS_KEY = '__computed_contact_email_rows';
+const IDENTITY_ROWS_KEY = '__computed_primary_identity_rows';
 
 export const COMPUTED_SOURCES: ComputedSource[] = [
 	{

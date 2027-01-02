@@ -417,7 +417,7 @@ test('keeps the computed fields, not the rows they read', () => {
 			{
 				type: 'o2m',
 				name: 'directus_user_emails',
-				fieldKey: '__contact_email_rows',
+				fieldKey: '__computed_contact_email_rows',
 				parentKey: 'id',
 				relatedKey: 'id',
 				relation: usersSchema.relations[0]!,
