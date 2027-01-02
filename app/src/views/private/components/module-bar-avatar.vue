@@ -2,7 +2,7 @@
 import { useNotificationsStore } from '@/stores/notifications';
 import { useUserStore } from '@/stores/user';
 import { getAssetUrl } from '@/utils/get-asset-url';
-import { needsEmail } from '@/utils/needs-email';
+import { needsContactEmail } from '@/utils/needs-contact-email';
 import { useAppStore } from '@directus/stores';
 import { User } from '@directus/types';
 import { storeToRefs } from 'pinia';
@@ -22,7 +22,7 @@ const userStore = useUserStore();
 const signOutActive = ref(false);
 
 // 175 A: nothing else logs in to an account left without an address
-const signOutHidden = computed(() => needsEmail(userStore.currentUser));
+const signOutHidden = computed(() => needsContactEmail(userStore.currentUser));
 
 const avatarURL = computed<string | null>(() => {
 	if (!userStore.currentUser || !('avatar' in userStore.currentUser) || !userStore.currentUser?.avatar) return null;

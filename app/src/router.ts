@@ -15,7 +15,7 @@ import VerifyEmailRoute from '@/routes/verify-email/verify-email.vue';
 import { useServerStore } from '@/stores/server';
 import { useUserStore } from '@/stores/user';
 import { getRootPath } from '@/utils/get-root-path';
-import { needsEmail } from '@/utils/needs-email';
+import { needsContactEmail } from '@/utils/needs-contact-email';
 import { needsVerifiedContact } from '@/utils/needs-verified-contact';
 import { readProofHash, toAddressProofPage } from '@/utils/address-proof';
 import { useAppStore } from '@directus/stores';
@@ -157,7 +157,7 @@ export const onBeforeEach: NavigationGuard = async (to) => {
 	}
 
 	// 175 A: the session is the account's last way in until it has an address
-	if (to.path === '/logout' && needsEmail(userStore.currentUser)) {
+	if (to.path === '/logout' && needsContactEmail(userStore.currentUser)) {
 		return `/users/${userStore.currentUser.id}`;
 	}
 
@@ -211,7 +211,7 @@ export const onBeforeEach: NavigationGuard = async (to) => {
 				return userStore.currentUser.last_page || '/login';
 			}
 
-			if (needsEmail(userStore.currentUser)) {
+			if (needsContactEmail(userStore.currentUser)) {
 				if (to.path !== accountPath && to.path !== '/tfa-setup') {
 					return accountPath;
 				}

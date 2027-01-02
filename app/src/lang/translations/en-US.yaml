@@ -896,7 +896,7 @@ reauthentication_password_missing: For your security, set a password first
 reauthentication_password_request: Mail me a link to set it
 register_with: 'Register with {provider}'
 link_identity_with: 'Link {provider}'
-add_email_identity: Add an Email
+add_email_address: Add an Email
 set_contact_address: Make Contact
 contact: Contact
 verify_address: Verify Address

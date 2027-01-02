@@ -5,7 +5,7 @@ import { translateAPIError } from '@/lang';
 import { useServerStore } from '@/stores/server';
 import { useUserStore } from '@/stores/user';
 import { getRootPath } from '@/utils/get-root-path';
-import { needsEmail } from '@/utils/needs-email';
+import { needsContactEmail } from '@/utils/needs-contact-email';
 import { needsVerifiedContact } from '@/utils/needs-verified-contact';
 import { notify } from '@/utils/notify';
 import { describeProvider } from '@/utils/provider-labels';
@@ -97,7 +97,7 @@ const hasRemovableIdentity = computed(() => {
 		&& (loginIdentities.value.length > 1 || userEmails.value.length > 0);
 });
 
-const addressMissing = computed(() => needsEmail(userStore.currentUser));
+const addressMissing = computed(() => needsContactEmail(userStore.currentUser));
 
 // A link the provider's login or its address refused
 const linkRefusal = computed(() => {
@@ -589,7 +589,7 @@ async function addEmail() {
 		<div class="linking-providers">
 			<v-button class="add-email" secondary small @click="openEmailAdd">
 				<v-icon name="alternate_email" left small />
-				{{ t('add_email_identity') }}
+				{{ t('add_email_address') }}
 			</v-button>
 			<v-button
 				v-for="provider in linkingProviders"
