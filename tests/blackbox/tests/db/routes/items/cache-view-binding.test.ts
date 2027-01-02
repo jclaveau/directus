@@ -180,6 +180,8 @@ describe.each(vendors)('%s', (vendor) => {
 			.send({
 				first_name: 'view binding user',
 				token: userToken,
+				password: 'user-password',
+				emails: [{ address: `${userToken}@example.com` }],
 				policies: {
 					create: [{
 						policy: {

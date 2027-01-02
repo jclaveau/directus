@@ -5,8 +5,18 @@ export function jwtPayload(token: string): any {
 
 	if (!payloadBase64) throw new Error('Invalid JWT token');
 
-	const payloadBase64Clean = payloadBase64.replace('-', '+').replace('_', '/');
-	const payloadDecoded = decode(payloadBase64Clean);
+	const payloadBase64Clean = payloadBase64
+		.replaceAll('-', '+')
+		.replaceAll('_', '/');
+
+	// `decode` gives a character per byte, the payload is UTF-8
+	const payloadDecoded = new TextDecoder().decode(
+		Uint8Array.from(
+			decode(payloadBase64Clean),
+			(byteCharacter) => byteCharacter.charCodeAt(0),
+		),
+	);
+
 	const payloadObject = JSON.parse(payloadDecoded);
 
 	return payloadObject;

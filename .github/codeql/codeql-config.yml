@@ -2,3 +2,12 @@ paths-ignore:
   - '**/*.test.ts'
   - '**/*.test.js'
   - '**/node_modules'
+queries:
+  - uses: ./.github/codeql/directus-queries
+query-filters:
+  # the stock js/missing-rate-limiting gives way to directus-queries' copy, which
+  # knows the fork's limiters; the copy keeps the id, so past dismissals still apply
+  - exclude:
+      id: js/missing-rate-limiting
+  - include:
+      tags contain: scalabus

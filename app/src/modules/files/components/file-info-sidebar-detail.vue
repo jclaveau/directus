@@ -8,6 +8,7 @@ import { userName } from '@/utils/user-name';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { File } from '@directus/types';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { useClipboard } from '@/composables/use-clipboard';
 
 const props = defineProps<{
@@ -96,7 +97,13 @@ function useUser() {
 		try {
 			const response = await api.get(`/users/${props.file.uploaded_by}`, {
 				params: {
-					fields: ['id', 'email', 'first_name', 'last_name', 'role'],
+					fields: [
+						'id',
+						...PRIMARY_IDENTIFIER_FIELDS,
+						'first_name',
+						'last_name',
+						'role',
+					],
 				},
 			});
 
@@ -111,7 +118,13 @@ function useUser() {
 			if (props.file.modified_by) {
 				const response = await api.get(`/users/${props.file.modified_by}`, {
 					params: {
-						fields: ['id', 'email', 'first_name', 'last_name', 'role'],
+						fields: [
+							'id',
+							...PRIMARY_IDENTIFIER_FIELDS,
+							'first_name',
+							'last_name',
+							'role',
+						],
 					},
 				});
 

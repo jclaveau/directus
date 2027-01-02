@@ -1,12 +1,15 @@
 import api, { replaceQueue } from '@/api';
-import { AUTH_SSO_DRIVERS, DEFAULT_AUTH_DRIVER, DEFAULT_AUTH_PROVIDER } from '@/constants';
-import { i18n } from '@/lang';
+import { AUTH_SSO_PROTOCOLS } from '@/constants';
 import { AuthProvider } from '@/types/login';
 import formatTitle from '@directus/format-title';
 import { acceptHMRUpdate, defineStore } from 'pinia';
 import { computed, reactive } from 'vue';
 
 export type Info = {
+	/** The address the instance's mails come from */
+	supportAddress?: string | null;
+	/** False: the api refuses a user's delete of an identity */
+	userIdentityDeleteAllowed?: boolean;
 	project: null | {
 		project_name: string | null;
 		project_descriptor: string | null;
@@ -76,11 +79,12 @@ export type Info = {
 
 export type Auth = {
 	providers: AuthProvider[];
-	disableDefault: boolean;
 };
 
 export const useServerStore = defineStore('serverStore', () => {
 	const info = reactive<Info>({
+		supportAddress: undefined,
+		userIdentityDeleteAllowed: undefined,
 		project: null,
 		extensions: undefined,
 		rateLimit: undefined,
@@ -91,23 +95,18 @@ export const useServerStore = defineStore('serverStore', () => {
 
 	const auth = reactive<Auth>({
 		providers: [],
-		disableDefault: false,
 	});
 
 	const providerOptions = computed(() => {
-		const options = auth.providers
-			.filter((provider) => !AUTH_SSO_DRIVERS.includes(provider.driver))
-			.map((provider) => ({ text: formatTitle(provider.name), value: provider.name, driver: provider.driver }));
-
-		if (!auth.disableDefault) {
-			options.unshift({
-				text: i18n.global.t('default_provider'),
-				value: DEFAULT_AUTH_PROVIDER,
-				driver: DEFAULT_AUTH_DRIVER,
+		return auth.providers
+			.filter((provider) => !AUTH_SSO_PROTOCOLS.includes(provider.protocol))
+			.map((provider) => {
+				return {
+					text: formatTitle(provider.name),
+					value: provider.name,
+					protocol: provider.protocol,
+				};
 			});
-		}
-
-		return options;
 	});
 
 	const hydrate = async () => {
@@ -115,6 +114,11 @@ export const useServerStore = defineStore('serverStore', () => {
 			api.get(`/server/info`),
 			api.get('/auth?sessionOnly'),
 		]);
+
+		info.supportAddress = serverInfoResponse.data.data?.supportAddress;
+
+		info.userIdentityDeleteAllowed
+			= serverInfoResponse.data.data?.userIdentityDeleteAllowed;
 
 		info.project = serverInfoResponse.data.data?.project;
 		info.queryLimit = serverInfoResponse.data.data?.queryLimit;
@@ -124,7 +128,6 @@ export const useServerStore = defineStore('serverStore', () => {
 		info.uploads = serverInfoResponse.data.data?.uploads;
 
 		auth.providers = authResponse.data.data;
-		auth.disableDefault = authResponse.data.disableDefault;
 
 		if (serverInfoResponse.data.data?.rateLimit !== undefined) {
 			if (serverInfoResponse.data.data?.rateLimit === false) {
@@ -143,7 +146,6 @@ export const useServerStore = defineStore('serverStore', () => {
 		info.project = null;
 
 		auth.providers = [];
-		auth.disableDefault = false;
 	};
 
 	return { info, auth, providerOptions, hydrate, dehydrate };

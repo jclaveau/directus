@@ -1,6 +1,7 @@
 export interface AuthProvider {
-	driver: string;
+	protocol: string;
 	name: string;
 	icon?: string;
 	label?: string;
+	allowPublicRegistration?: boolean;
 }

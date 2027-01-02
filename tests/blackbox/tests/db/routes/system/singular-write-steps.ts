@@ -9,6 +9,12 @@ import {
 } from '@common/cucumber';
 import vendors, { type Vendor } from '@common/get-dbs-to-test';
 import {
+	expectMailsSent,
+	expectNoMailSent,
+	type MailReader,
+	type SentMailCell,
+} from '@common/mail-steps';
+import {
 	defineStatementCountsStep,
 	instanceUrlForFeature,
 } from '@common/query-audit-steps';
@@ -66,6 +72,12 @@ type SentTo = {
 type FeatureHooks = {
 	beforeFeature?: (vendor: Vendor) => Promise<void>;
 	afterFeature?: (vendor: Vendor) => Promise<void>;
+	/** The value a `<name>` stands for in every scenario of the feature */
+	presetKeysByName?: Record<string, string>;
+	/** The instance the requests go to, in place of the shared one */
+	instanceUrlOf?: (vendor: Vendor) => () => string;
+	/** Where `these mails were sent` reads, in place of mailpit */
+	mailReader?: MailReader;
 };
 
 const AUTH = `Bearer ${USER.ADMIN.TOKEN}`;
@@ -100,14 +112,15 @@ export function defineSingularWriteFeature(
 		}
 
 		// After the feature's own hooks, so the instance boots on what they seeded.
-		const instanceUrl = instanceUrlForFeature(feature, vendor);
+		const instanceUrl = featureHooks.instanceUrlOf?.(vendor)
+			?? instanceUrlForFeature(feature, vendor);
 
 		defineFeature(feature, (scenario) => {
 			for (const { title } of feature.scenarios) {
 				scenario(title, ({ given, then, and }) => {
 					const scenarioKeys: ScenarioKeys = {
 						run: randomUUID(),
-						keysByName: {},
+						keysByName: { ...featureHooks.presetKeysByName },
 					};
 
 					const receivedResponses: Response[] = [];
@@ -139,6 +152,29 @@ export function defineSingularWriteFeature(
 						'these requests get these responses:',
 						async (table: Row[]) => {
 							receivedResponses.push(...await sendRows(sentTo, table, false));
+						},
+					);
+
+					and.optional(
+						'these mails were sent:',
+						(table: { to: string; mail: string }[]) => {
+							return expectMailsSent(table.map(({ to, mail }) => {
+								return {
+									to: withKeys(to, scenarioKeys),
+									mail: loadYaml(
+										withKeys(mail, scenarioKeys),
+									) as SentMailCell,
+								};
+							}), featureHooks.mailReader);
+						},
+					);
+
+					and.optional(
+						'no mail was sent to:',
+						(table: { to: string }[]) => {
+							return expectNoMailSent(table.map(({ to }) => {
+								return withKeys(to, scenarioKeys);
+							}), featureHooks.mailReader);
 						},
 					);
 
@@ -216,12 +252,40 @@ function currentTotp(secret: string) {
 
 // A password read near the end of its step could expire before the server
 // checks it: wait for the next one instead.
-async function awaitFreshTotpStep() {
+export async function awaitFreshTotpStep() {
 	const msLeft = TOTP_STEP_MS - (Date.now() % TOTP_STEP_MS);
 
 	if (msLeft < 3_000) {
 		await sleep(msLeft);
 	}
+}
+
+// `!between [1, 300000]` matches a number from the first to the second, both
+// included: a value the server counts down, as the ms a proof has left.
+function numberBetween(boundNumbers: unknown) {
+	const [lowNumber, highNumber] = Array.isArray(boundNumbers)
+		? boundNumbers
+		: [];
+
+	if (
+		!Array.isArray(boundNumbers)
+		|| boundNumbers.length !== 2
+		|| typeof lowNumber !== 'number'
+		|| typeof highNumber !== 'number'
+	) {
+		throw new Error(
+			`!between takes [<low>, <high>], not ${JSON.stringify(boundNumbers)}`,
+		);
+	}
+
+	return {
+		asymmetricMatch: (receivedValue: unknown) => {
+			return typeof receivedValue === 'number'
+				&& receivedValue >= lowNumber
+				&& receivedValue <= highNumber;
+		},
+		toAsymmetricMatcher: () => `!between [${lowNumber}, ${highNumber}]`,
+	};
 }
 
 // Spawned-write signs its `!jwt` cells with it too.
@@ -237,10 +301,14 @@ export function yamlSchemaFor(vendor: Vendor) {
 			kind: 'scalar',
 			construct: (totpSecret: string) => currentTotp(totpSecret),
 		}),
+		new Type('!between', {
+			kind: 'sequence',
+			construct: numberBetween,
+		}),
 	]);
 }
 
-function sessionTokenOf(response: Response) {
+export function sessionTokenOf(response: Response) {
 	return ([] as string[])
 		.concat(response.headers['set-cookie'] ?? [])
 		// A session-mode answer sets the session token, a cookie-mode one the
@@ -373,13 +441,29 @@ async function createReader(
 	const response = await request(instanceUrl())
 		.post('/users')
 		.send({
-			email: `reader-${scenarioKeys.run}@example.com`,
+			password: `reader-${scenarioKeys.run}-password`,
+			emails: [{
+				address: `reader-${scenarioKeys.run}@example.com`,
+			}],
 			token: withKeys(tokenCell, scenarioKeys),
 			policies,
 		})
 		.set('Authorization', AUTH);
 
 	expect(response.statusCode).toEqual(200);
+}
+
+/** The key of the row a response answers, alone or in a list of one */
+function answeredKey(answeredData: unknown): unknown {
+	const answeredRows = [answeredData].flat() as ({ id?: unknown } | undefined)[];
+
+	if (answeredRows.length !== 1) {
+		throw new Error(
+			`A remembered row is one row, not ${answeredRows.length}`,
+		);
+	}
+
+	return answeredRows[0]?.id;
 }
 
 // One row at a time, so a row can name the key one before it remembered. A
@@ -433,7 +517,7 @@ async function sendRows(
 		if (requestCell.remember !== undefined) {
 			scenarioKeys.keysByName[requestCell.remember] = rememberedText(
 				requestCell.remember,
-				response.body.data?.id,
+				answeredKey(response.body.data),
 			);
 		}
 

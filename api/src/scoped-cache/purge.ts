@@ -61,6 +61,7 @@ import {
 	type ScopedCacheFingerprint,
 } from './fingerprint.js';
 import {
+	bumpResponseCacheClears,
 	bumpScopedCacheEpochs,
 	bumpScopedCacheEpochsInEveryMode,
 	scopedCacheEpochTtlSeconds,
@@ -754,21 +755,19 @@ export async function dropScopedCacheIndex(): Promise<ScopedCacheUnlinkTally> {
  * whether it was that FLUSHDB.
  */
 export async function clearResponseCache(cache: Keyv | null): Promise<boolean> {
-	await bumpScopedCacheEpochs(['*']);
+	await bumpResponseCacheClears();
 
 	const databaseFlush = await flushCacheRedisDatabase((flushTransaction) => {
-		if (scopedCachePurgeEnabled()) {
-			flushTransaction.eval(
-				scopedCacheEpochBumpScript,
-				1,
-				scopedCacheEpochKey('*'),
-				scopedCacheEpochTtlSeconds(),
-			);
-		}
+		flushTransaction.eval(
+			scopedCacheEpochBumpScript,
+			1,
+			scopedCacheEpochKey('*'),
+			scopedCacheEpochTtlSeconds(),
+		);
 	});
 
 	if (databaseFlush === 'flushed-queued-command-failed') {
-		await bumpScopedCacheEpochs(['*']);
+		await bumpResponseCacheClears();
 	}
 
 	if (databaseFlush !== 'not-flushed') {
@@ -1198,6 +1197,7 @@ async function drainPendingScopedCachePurges(): Promise<number> {
 	for (const target of pending) {
 		try {
 			if (target.mode === 'namespace') {
+				await bumpResponseCacheClears();
 				await cache.clear();
 
 				queueCachePurge({
@@ -1608,7 +1608,10 @@ async function purgeScopedCacheUnrecorded(
 
 	if (!scopedCachePurgeEnabled()) {
 		const cleared = await purgeOrRecord(
-			() => cache.clear(),
+			async () => {
+				await bumpResponseCacheClears();
+				await cache.clear();
+			},
 			{ mode: 'namespace', collection: null, scopedCacheFingerprints: [] },
 		);
 

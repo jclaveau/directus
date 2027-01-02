@@ -15,7 +15,7 @@ import type {
 	Query,
 	SchemaOverview,
 } from '@directus/types';
-import { parseJSON } from '@directus/utils';
+import { parseJSON, PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { createTmpFile } from '@directus/utils/node';
 import { queue } from 'async';
 import destroyStream from 'destroy';
@@ -28,18 +28,21 @@ import { appendFile } from 'node:fs/promises';
 import { finished, type Readable, type Stream } from 'node:stream';
 import Papa from 'papaparse';
 import StreamArray from 'stream-json/streamers/stream-array.js';
+import { EMAILS_COLLECTION } from '../auth/utils/stored-user-emails.js';
 import getDatabase from '../database/index.js';
 import emitter from '../emitter.js';
 import { useLogger } from '../logger/index.js';
 import { validateAccess } from '../permissions/modules/validate-access/validate-access.js';
 import type { FunctionFieldNode, FieldNode, NestedCollectionNode } from '../types/index.js';
+import { toStaffMailAdminUrl } from '../utils/staff-mail-admin-url.js';
 import { getDateFormatted } from '../utils/get-date-formatted.js';
 import { getService } from '../utils/get-service.js';
 import { transactionHoldingActions } from '../utils/transaction-holding-actions.js';
 import { queueAfterCommit, transaction } from '../utils/transaction.js';
-import { Url } from '../utils/url.js';
 import { userName } from '../utils/user-name.js';
+import { AddressRowsImport } from './address-rows-import.js';
 import { FilesService } from './files.js';
+import { NestedAddressRowsImport } from './nested-address-rows-import.js';
 import { NotificationsService } from './notifications.js';
 import { UsersService } from './users.js';
 import { parseFields } from '../database/get-ast-from-query/lib/parse-fields.js';
@@ -129,18 +132,24 @@ export class ImportService {
 		const extractJSON = StreamArray.withParserAsStream();
 		const nestedActionEvents: ActionEventParams[] = [];
 
-		await transactionHoldingActions(this.knex, nestedActionEvents, (trx) => {
+		await transactionHoldingActions(this.knex, nestedActionEvents, async (trx) => {
 			const service = getService(collection, {
 				knex: trx,
 				schema: this.schema,
 				accountability: this.accountability,
 			});
 
+			const addressRowsImport = collection === EMAILS_COLLECTION
+				? new AddressRowsImport(service)
+				: new NestedAddressRowsImport(service);
+
 			const saveQueue = queue(async (value: Record<string, unknown>) => {
-				return await service.upsertOne(value, { bypassEmitAction: (params) => nestedActionEvents.push(params) });
+				return await addressRowsImport.upsertOne(value, {
+					bypassEmitAction: (params) => nestedActionEvents.push(params),
+				});
 			});
 
-			return new Promise<void>((resolve, reject) => {
+			await new Promise<void>((resolve, reject) => {
 				finished(stream, (sourceError) => {
 					if (!sourceError) {
 						return;
@@ -180,6 +189,8 @@ export class ImportService {
 					});
 				});
 			});
+
+			await addressRowsImport.refuseUnreplacedContacts();
 		});
 
 		fireActionsAfterCommit(this.knex, nestedActionEvents);
@@ -191,15 +202,21 @@ export class ImportService {
 
 		const nestedActionEvents: ActionEventParams[] = [];
 
-		await transactionHoldingActions(this.knex, nestedActionEvents, (trx) => {
+		await transactionHoldingActions(this.knex, nestedActionEvents, async (trx) => {
 			const service = getService(collection, {
 				knex: trx,
 				schema: this.schema,
 				accountability: this.accountability,
 			});
 
+			const addressRowsImport = collection === EMAILS_COLLECTION
+				? new AddressRowsImport(service)
+				: new NestedAddressRowsImport(service);
+
 			const saveQueue = queue(async (value: Record<string, unknown>) => {
-				return await service.upsertOne(value, { bypassEmitAction: (action) => nestedActionEvents.push(action) });
+				return await addressRowsImport.upsertOne(value, {
+					bypassEmitAction: (action) => nestedActionEvents.push(action),
+				});
 			});
 
 			const transform = (value: string) => {
@@ -225,7 +242,7 @@ export class ImportService {
 				transform,
 			};
 
-			return new Promise<void>((resolve, reject) => {
+			await new Promise<void>((resolve, reject) => {
 				const streams: Stream[] = [stream];
 
 				let tmpFileCleaned = false;
@@ -314,6 +331,8 @@ export class ImportService {
 
 				stream.pipe(fileWriteStream);
 			});
+
+			await addressRowsImport.refuseUnreplacedContacts();
 		});
 
 		fireActionsAfterCommit(this.knex, nestedActionEvents);
@@ -468,17 +487,23 @@ export class ExportService {
 				});
 
 				const user = await usersService.readOne(this.accountability.user, {
-					fields: ['first_name', 'last_name', 'email'],
+					fields: [
+						'first_name',
+						'last_name',
+						...PRIMARY_IDENTIFIER_FIELDS,
+					],
 				});
 
-				const href = new Url(env['PUBLIC_URL'])
-					.addPath('admin', 'files', savedFile)
-					.toString();
+				const href = toStaffMailAdminUrl(['files', String(savedFile)]);
+
+				const viewLink = href === null
+					? ''
+					: ` <a href="${href}">Click here to view.</a>`;
 
 				const message = `
 Hello ${userName(user)},
 
-Your export of ${collection} is ready. <a href="${href}">Click here to view.</a>
+Your export of ${collection} is ready.${viewLink}
 `;
 
 				await notificationsService.createOne({

@@ -179,6 +179,7 @@ const {
 	flushResponseCache,
 	indexScopedCacheEntry,
 	purgeScopedCache,
+	readResponseCacheClears,
 	scopedCacheFingerprintOf,
 	scopedCachePurgeEnabled,
 	warnFullPurgeDeprecated,
@@ -1177,7 +1178,7 @@ describe('scoped cache purging', () => {
 			);
 		});
 
-		test('full mode flushes the whole cache and never touches redis', async () => {
+		test('full mode flushes the whole cache and reads no index', async () => {
 			env['CACHE_AUTO_PURGE_MODE'] = 'full';
 			const cache = { clear: vi.fn(), delete: vi.fn() } as unknown as Keyv;
 
@@ -1186,6 +1187,7 @@ describe('scoped cache purging', () => {
 			]);
 
 			expect(cache.clear).toHaveBeenCalledTimes(1);
+			expect(redis.scopedCacheEpochBump).toHaveBeenCalledBefore(cache.clear as any);
 			expect(cache.delete).not.toHaveBeenCalled();
 			expect(redis.sscan).not.toHaveBeenCalled();
 			expect(redis.scan).not.toHaveBeenCalled();
@@ -1362,6 +1364,22 @@ describe('getCache', () => {
 
 		expect(held).toMatch(/^\{"envelope":2,"base64":"/);
 		expect((await caches.cache!.get('k') as Buffer).toString()).toBe('bytes');
+	});
+
+	test('counts the clears of a memory response cache (311 A)', async () => {
+		setEnv({
+			CACHE_ENABLED: true,
+			CACHE_NAMESPACE: 'scalabus',
+			CACHE_TTL: '5m',
+			CACHE_STORE: 'memory',
+		});
+
+		const { cache } = getCache();
+		const clearsBefore = Number(await readResponseCacheClears());
+
+		await cache!.clear();
+
+		expect(await readResponseCacheClears()).toBe(String(clearsBefore + 1));
 	});
 
 	test('narrows CACHE_STORE=redis through the store ternary', () => {

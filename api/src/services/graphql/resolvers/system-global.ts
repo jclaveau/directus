@@ -14,8 +14,15 @@ import {
 import { SchemaComposer } from 'graphql-compose';
 import { clearSystemCache, getCache } from '../../../cache.js';
 import { flushResponseCache } from '../../../scoped-cache/index.js';
-import { DEFAULT_AUTH_PROVIDER, REFRESH_COOKIE_OPTIONS, SESSION_COOKIE_OPTIONS } from '../../../constants.js';
-import { rateLimiter } from '../../../middleware/rate-limiter-registration.js';
+import {
+	EMAIL_AUTH_PROVIDER,
+	REFRESH_COOKIE_OPTIONS,
+	SESSION_COOKIE_OPTIONS,
+} from '../../../constants.js';
+import { spendAuthBudget } from '../../../middleware/rate-limiter-auth.js';
+import {
+	spendRegistrationBudget,
+} from '../../../middleware/rate-limiter-registration.js';
 import { createDefaultAccountability } from '../../../permissions/utils/create-default-accountability.js';
 import type { AuthenticationMode } from '../../../types/index.js';
 import {
@@ -26,7 +33,12 @@ import { getIPFromReq } from '../../../utils/get-ip-from-req.js';
 import { getSecret } from '../../../utils/get-secret.js';
 import isDirectusJWT from '../../../utils/is-directus-jwt.js';
 import { verifyAccessJWT } from '../../../utils/jwt.js';
+import { AddressProofsService } from '../../address-proofs.js';
 import { AuthenticationService } from '../../authentication.js';
+import {
+	proveAccountPassword,
+	proveAccountUser,
+} from '../../../auth/utils/prove-account-user.js';
 import { RevisionsService } from '../../revisions.js';
 import { TFAService } from '../../tfa.js';
 import { UsersService } from '../../users.js';
@@ -69,6 +81,11 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 				otp: GraphQLString,
 			},
 			resolve: async (_, args, { req, res }) => {
+				// 5 A: the login budget, as REST's POST /auth/login/<provider>
+				if (req) {
+					await spendAuthBudget(req, res);
+				}
+
 				const accountability: Accountability = createDefaultAccountability();
 
 				if (req?.ip) accountability.ip = req.ip;
@@ -86,10 +103,11 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 
 				const mode: AuthenticationMode = args['mode'] ?? 'json';
 
-				const { accessToken, refreshToken, expires } = await authenticationService.login(DEFAULT_AUTH_PROVIDER, args, {
-					session: mode === 'session',
-					otp: args?.otp,
-				});
+				const { accessToken, refreshToken, expires }
+					= await authenticationService.login(EMAIL_AUTH_PROVIDER, args, {
+						session: mode === 'session',
+						otp: args?.otp,
+					});
 
 				const payload = { expires } as { expires: number; access_token?: string; refresh_token?: string };
 
@@ -288,9 +306,11 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 				password: new GraphQLNonNull(GraphQLString),
 			},
 			resolve: async (_, args, { req }) => {
-				const accountability: Accountability = createDefaultAccountability();
-
-				if (req?.ip) accountability.ip = req.ip;
+				const accountability: Accountability = createDefaultAccountability({
+					ip: req
+						? getIPFromReq(req)
+						: null,
+				});
 
 				const userAgent = req?.get('user-agent');
 				if (userAgent) accountability.userAgent = userAgent;
@@ -312,9 +332,15 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 				},
 			}),
 			args: {
-				password: new GraphQLNonNull(GraphQLString),
+				password: { type: GraphQLString },
+				otp: { type: GraphQLString },
 			},
-			resolve: async (_, args) => {
+			resolve: async (_, args, { req, res }) => {
+				// 6 A: the login budget, as REST's POST /users/me/tfa/generate
+				if (req) {
+					await spendAuthBudget(req, res);
+				}
+
 				if (!gql.accountability?.user) return null;
 
 				const service = new TFAService({
@@ -322,12 +348,14 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 					schema: gql.schema,
 				});
 
-				const authService = new AuthenticationService({
-					accountability: gql.accountability,
-					schema: gql.schema,
-				});
+				await proveAccountUser(
+					gql.accountability,
+					gql.accountability.user,
+					gql.schema,
+					args['password'],
+					args['otp'] ?? undefined,
+				);
 
-				await authService.verifyPassword(gql.accountability.user, args['password']);
 				const { url, secret } = await service.generateTFA(gql.accountability.user);
 				return { secret, otpauth_url: url };
 			},
@@ -337,14 +365,28 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 			args: {
 				otp: new GraphQLNonNull(GraphQLString),
 				secret: new GraphQLNonNull(GraphQLString),
+				password: { type: GraphQLString },
 			},
-			resolve: async (_, args) => {
+			resolve: async (_, args, { req, res }) => {
+				// 313 A: the login budget, as REST's POST /users/me/tfa/enable
+				if (req) {
+					await spendAuthBudget(req, res);
+				}
+
 				if (!gql.accountability?.user) return null;
 
 				const service = new TFAService({
 					accountability: gql.accountability,
 					schema: gql.schema,
 				});
+
+				// `otp` checks the new secret, an account with TFA is refused below
+				await proveAccountPassword(
+					gql.accountability,
+					gql.accountability.user,
+					gql.schema,
+					args['password'],
+				);
 
 				await service.enableTFA(gql.accountability.user, args['otp'], args['secret']);
 				return true;
@@ -355,7 +397,12 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 			args: {
 				otp: new GraphQLNonNull(GraphQLString),
 			},
-			resolve: async (_, args) => {
+			resolve: async (_, args, { req, res }) => {
+				// 6 A: the login budget, as REST's POST /users/me/tfa/disable
+				if (req) {
+					await spendAuthBudget(req, res);
+				}
+
 				if (!gql.accountability?.user) return null;
 
 				const service = new TFAService({
@@ -487,13 +534,13 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 				first_name: GraphQLString,
 				last_name: GraphQLString,
 			},
-			resolve: async (_, args, { req }) => {
+			resolve: async (_, args, { req, res }) => {
 				const service = new UsersService({ accountability: null, schema: gql.schema });
 
 				const ip = req ? getIPFromReq(req) : null;
 
-				if (ip) {
-					await rateLimiter.consume(ip);
+				if (req) {
+					await spendRegistrationBudget(req, res);
 				}
 
 				await service.registerUser({
@@ -502,7 +549,7 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 					verification_url: args.verification_url,
 					first_name: args.first_name,
 					last_name: args.last_name,
-				});
+				}, ip);
 
 				return true;
 			},
@@ -511,10 +558,24 @@ export function globalResolvers(gql: GraphQLService, schemaComposer: SchemaCompo
 			type: GraphQLBoolean,
 			args: {
 				token: new GraphQLNonNull(GraphQLString),
+				password: GraphQLString,
+				otp: GraphQLString,
 			},
-			resolve: async (_, args) => {
-				const service = new UsersService({ accountability: null, schema: gql.schema });
-				await service.verifyRegistration(args.token);
+			resolve: async (_, args, { req, res }) => {
+				// 7 A: the login budget, as REST's POST /users/emails/verify
+				if (req) {
+					await spendAuthBudget(req, res);
+				}
+
+				await new AddressProofsService({
+					accountability: gql.accountability,
+					schema: gql.schema,
+				}).verifyAddress(
+					args.token,
+					args.password ?? null,
+					args.otp ?? undefined,
+				);
+
 				return true;
 			},
 		},

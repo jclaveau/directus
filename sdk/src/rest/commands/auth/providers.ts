@@ -2,7 +2,7 @@ import type { RestCommand } from '../../types.js';
 
 export interface ReadProviderOutput {
 	name: string;
-	driver: string;
+	protocol: string;
 	icon?: string | null;
 }
 

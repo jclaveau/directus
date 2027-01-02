@@ -1,8 +1,9 @@
 /* eslint-disable no-console */
 // Merge the per-server istanbul dumps written by api/src/server.ts on shutdown (one file per
 // spawned blackbox server) into a single lcov report for Codecov's `blackbox` flag. The dumps
-// are keyed by source path (src/controllers/*.ts, src/auth/drivers/*.ts, …) because the build
-// is instrumented with `unbundle: true`, so the lcov maps straight onto the api sources.
+// are keyed by source path (src/controllers/*.ts, src/auth/protocols/*.ts, ...)
+// because the build is instrumented with `unbundle: true`, so the lcov maps
+// straight onto the api sources.
 import libCoverage from 'istanbul-lib-coverage';
 import libReport from 'istanbul-lib-report';
 import { readdirSync, readFileSync } from 'node:fs';

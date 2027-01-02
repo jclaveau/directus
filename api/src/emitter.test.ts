@@ -1,6 +1,10 @@
 import type { EventContext } from '@directus/types';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import emitter from './emitter.js';
+
+const logger = vi.hoisted(() => ({ warn: vi.fn() }));
+
+vi.mock('./logger/index.js', () => ({ useLogger: () => logger }));
 
 const context = {} as EventContext;
 
@@ -79,5 +83,70 @@ describe('emitFilter', () => {
 
 	it('returns the payload untouched when no filter is registered', async () => {
 		expect(await emitter.emitFilter('test.event', { a: 1 }, {}, context)).toEqual({ a: 1 });
+	});
+});
+
+describe('emitAction', () => {
+	afterEach(() => {
+		emitter.offAll();
+		logger.warn.mockClear();
+	});
+
+	it('logs a handler throwing at once, runs the others (306 A)', async () => {
+		const ranHandlers: string[] = [];
+
+		emitter.onAction('first.event', () => {
+			throw new Error('Hook failed');
+		});
+
+		emitter.onAction('first.event', () => {
+			ranHandlers.push('first.event');
+		});
+
+		emitter.onAction('second.event', () => {
+			ranHandlers.push('second.event');
+		});
+
+		await emitter.emitAction(['first.event', 'second.event'], {}, context);
+
+		expect(ranHandlers).toStrictEqual(['first.event', 'second.event']);
+
+		expect(logger.warn.mock.calls).toStrictEqual([
+			['An error was thrown while executing action "first.event"'],
+			[new Error('Hook failed')],
+		]);
+	});
+
+	it('logs an async handler rejecting and waits for every other one', async () => {
+		const ranHandlers: string[] = [];
+
+		emitter.onAction('test.event', async () => {
+			throw new Error('Hook failed');
+		});
+
+		emitter.onAction('test.event', async () => {
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			ranHandlers.push('test.event');
+		});
+
+		await emitter.emitAction('test.event', {}, context);
+
+		expect(ranHandlers).toStrictEqual(['test.event']);
+
+		expect(logger.warn.mock.calls).toStrictEqual([
+			['An error was thrown while executing action "test.event"'],
+			[new Error('Hook failed')],
+		]);
+	});
+
+	it('hands every handler the event, the meta and the context', async () => {
+		const actionHandler = vi.fn();
+		emitter.onAction('items.*', actionHandler);
+
+		await emitter.emitAction('items.create', { key: 1 }, context);
+
+		expect(actionHandler.mock.calls).toStrictEqual([
+			[{ event: 'items.create', key: 1 }, context],
+		]);
 	});
 });

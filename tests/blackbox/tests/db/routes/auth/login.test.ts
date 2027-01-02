@@ -16,7 +16,7 @@ describe('/auth', () => {
 							async (vendor) => {
 								// Action
 								const response = await request(getUrl(vendor))
-									.post(`/auth/login`)
+									.post(`/auth/login/email`)
 									.send({ email: USER[userKey].EMAIL, password: USER[userKey].PASSWORD })
 									.expect('Content-Type', /application\/json/);
 
@@ -94,7 +94,7 @@ describe('/auth', () => {
 						it.each(vendors)('%s', async (vendor) => {
 							// Action
 							const response = await request(getUrl(vendor))
-								.post(`/auth/login`)
+								.post(`/auth/login/email`)
 								.send({
 									email: USER[userKey].EMAIL,
 									password: USER[userKey].PASSWORD + 'typo',
@@ -173,7 +173,7 @@ describe('/auth', () => {
 						it.each(vendors)('%s', async (vendor) => {
 							// Action
 							const response = await request(getUrl(vendor))
-								.post(`/auth/login`)
+								.post(`/auth/login/email`)
 								.send({
 									email: 'test@fake.com',
 									password: USER[userKey].PASSWORD,
@@ -252,7 +252,7 @@ describe('/auth', () => {
 						it.each(vendors)('%s', async (vendor) => {
 							// Action
 							const response = await request(getUrl(vendor))
-								.post(`/auth/login`)
+								.post(`/auth/login/email`)
 								.send({
 									email: 'invalidEmail',
 									password: USER[userKey].PASSWORD,
@@ -325,7 +325,7 @@ describe('/auth', () => {
 						it.each(vendors)('%s', async (vendor) => {
 							// Action
 							const response = await request(getUrl(vendor))
-								.post(`/auth/login`)
+								.post(`/auth/login/email`)
 								.send({
 									email: USER[userKey].EMAIL,
 								})

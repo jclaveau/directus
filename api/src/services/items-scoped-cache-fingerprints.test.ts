@@ -3,7 +3,15 @@ import type { Filter } from '@directus/types';
 import { oneLine } from '@directus/utils';
 import knex from 'knex';
 import { MockClient } from 'knex-mock-client';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	onTestFinished,
+	test,
+	vi,
+} from 'vitest';
 
 // Isolate from the real cache module (redis/bus) and force scoped mode on, so readByQuery runs its
 // pin-accumulation branch. runAst is the only DB-touching call in the read path;
@@ -28,6 +36,13 @@ vi.mock('../scoped-cache/config.js', async (importOriginal) => {
 	};
 });
 
+vi.mock('../scoped-cache/fill-guard.js', async (importOriginal) => {
+	return {
+		...(await importOriginal<typeof import('../scoped-cache/fill-guard.js')>()),
+		readScopedCacheEpochs: vi.fn(async () => ({})),
+	};
+});
+
 vi.mock('../database/run-ast/run-ast.js', () => ({ runAst: vi.fn(async () => []) }));
 
 vi.mock('../scoped-cache/pins.js', async (importOriginal) => {
@@ -46,6 +61,7 @@ vi.mock('../permissions/lib/fetch-permissions.js', () => {
 });
 
 import {
+	readScopedCacheEpochs,
 	scopedCachePinKeys,
 	scopedCachePurgeEnabled,
 } from '../scoped-cache/index.js';
@@ -100,6 +116,48 @@ describe('readByQuery scoped cache fingerprint accumulation', () => {
 				.map((fingerprint) => fingerprint.collection)
 				.sort(),
 		).toEqual(['articles']);
+	});
+
+	test(oneLine`
+		keeps the clear counter read before the rules when a clear races them (311 A)
+	`, async () => {
+		vi.mocked(fetchPermissions).mockResolvedValue([{
+			id: 1,
+			policy: 'policy',
+			collection: 'articles',
+			action: 'read',
+			fields: ['*'],
+			permissions: {},
+			validation: null,
+			presets: null,
+		}]);
+
+		onTestFinished(() => {
+			vi.mocked(fetchPermissions).mockResolvedValue([]);
+		});
+
+		vi.mocked(readScopedCacheEpochs)
+			.mockResolvedValueOnce({ '*': '1' })
+			.mockResolvedValueOnce({ articles: '7', '*': '2' });
+
+		const result = await new ItemsService('articles', {
+			knex: db,
+			schema,
+			accountability: {
+				user: 'u1',
+				role: 'r1',
+				roles: ['r1'],
+				admin: false,
+				app: true,
+				ip: null,
+			},
+		}).readByQuery({ fields: ['id'] }, { emitEvents: false });
+
+		expect(readMeta(result)?.scopedCacheEpochs)
+			.toEqual({ 'articles': '7', '*': '1' });
+
+		expect(vi.mocked(readScopedCacheEpochs).mock.invocationCallOrder[0])
+			.toBeLessThan(vi.mocked(fetchPermissions).mock.invocationCallOrder[0]!);
 	});
 
 	test('files no view for a read whose view is every field', async () => {

@@ -144,6 +144,7 @@ async function startInstance(
 			PACKAGE_FILE_LOCATION: extensionPackage,
 			PORT: String(port),
 			PUBLIC_URL: `http://127.0.0.1:${port}`,
+			USER_URLS_FALL_BACK_TO_ADMIN: 'true',
 			...env,
 		},
 	});

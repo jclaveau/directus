@@ -3,6 +3,8 @@ import { RequestError } from '@/api';
 import { login } from '@/auth';
 import { translateAPIError } from '@/lang';
 import { useUserStore } from '@/stores/user';
+import { describeApiError, readApiError } from '@/utils/api-error';
+import { readAddressProofPage } from '@/utils/address-proof';
 import { computed, ref, toRefs, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -43,12 +45,12 @@ watch(provider, () => {
 });
 
 const errorFormatted = computed(() => {
-	if (error.value === 'INVALID_PAYLOAD') {
+	if (readApiError(error.value)?.extensions?.code === 'INVALID_PAYLOAD') {
 		return translateAPIError('INVALID_CREDENTIALS');
 	}
 
 	if (error.value) {
-		return translateAPIError(error.value);
+		return describeApiError(error.value);
 	}
 
 	return null;
@@ -84,7 +86,14 @@ async function onSubmit() {
 		if (err.errors?.[0]?.extensions?.code === 'INVALID_OTP' && requiresTFA.value === false) {
 			requiresTFA.value = true;
 		} else {
-			error.value = err.errors?.[0]?.extensions?.code || err;
+			const proofPage = readAddressProofPage(err);
+
+			if (proofPage) {
+				router.push(proofPage);
+				return;
+			}
+
+			error.value = err;
 		}
 	} finally {
 		loggingIn.value = false;

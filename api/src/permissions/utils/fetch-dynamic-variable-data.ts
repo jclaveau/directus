@@ -3,6 +3,9 @@ import { getSimpleHash } from '@directus/utils';
 import { resolvedCacheTtl } from '../../cache-config.js';
 import { cacheEnabled } from '../../cache-settings.js';
 import { getCache, getCacheValue, setCacheValue } from '../../cache.js';
+import {
+	readResponseCacheClears,
+} from '../../scoped-cache/fill-guard.js';
 import type { Context } from '../types.js';
 import { getMilliseconds } from '../../utils/get-milliseconds.js';
 import { type DynamicVariableContext } from './extract-required-dynamic-variable-context.js';
@@ -28,9 +31,11 @@ export async function fetchDynamicVariableData(options: FetchDynamicVariableCont
 			async (fields) => {
 				const usersService = new UsersService(context);
 
-				return await usersService.readOne(options.accountability.user!, {
-					fields,
+				const userRow = await usersService.readOne(options.accountability.user!, {
+					fields: toUserReadFields(fields),
 				});
+
+				return withVerifiedAddress(userRow, fields);
 			},
 		);
 	}
@@ -95,6 +100,45 @@ export async function fetchDynamicVariableData(options: FetchDynamicVariableCont
 	return contextData;
 }
 
+/**
+ * 94 A: `$CURRENT_USER.emails.verified_address` is no column. It is the
+ * address while an identity proves it, else null, so an `_in` filter on it
+ * matches only the addresses the user proved.
+ */
+const VERIFIED_ADDRESS_FIELD = 'emails.verified_address';
+
+function toUserReadFields(fields: string[]): string[] {
+	if (!fields.includes(VERIFIED_ADDRESS_FIELD)) {
+		return fields;
+	}
+
+	const readFields = fields.filter((field) => field !== VERIFIED_ADDRESS_FIELD);
+
+	return [...new Set([...readFields, 'emails.address', 'emails.identities.id'])];
+}
+
+function withVerifiedAddress(
+	userRow: Record<string, any>,
+	fields: string[],
+): Record<string, any> {
+	const addressRows = userRow['emails'];
+
+	if (!fields.includes(VERIFIED_ADDRESS_FIELD) || !Array.isArray(addressRows)) {
+		return userRow;
+	}
+
+	// In place: the row carries the read meta the scoped cache tags with
+	for (const addressRow of addressRows) {
+		const proofRows = addressRow.identities;
+
+		addressRow.verified_address = Array.isArray(proofRows) && proofRows.length > 0
+			? (addressRow.address ?? null)
+			: null;
+	}
+
+	return userRow;
+}
+
 async function fetchContextData(
 	key: keyof DynamicVariableContext,
 	permissionContext: DynamicVariableContext,
@@ -108,25 +152,43 @@ async function fetchContextData(
 
 	const fields = Array.from(permissionContext[key]!);
 
-	const cacheKey = cache
-		? `filter-context-${key.slice(1)}-${getSimpleHash(JSON.stringify({ ...cacheContext, fields }))}`
-		: '';
+	const clearsBeforeFetch = cache
+		? await readResponseCacheClears()
+		: undefined;
+
+	// 311 A: in the key, so no read after a clear finds an entry stored before it
+	const contextHash = getSimpleHash(
+		JSON.stringify({ ...cacheContext, fields, clears: clearsBeforeFetch }),
+	);
+
+	const cacheKey = `filter-context-${key.slice(1)}-${contextHash}`;
 
 	let data = undefined;
 
-	if (cache) {
+	if (cache && clearsBeforeFetch !== undefined) {
 		data = await getCacheValue(cache, cacheKey);
 	}
 
 	if (!data) {
 		data = await fetch(fields);
 
-		if (cache) {
+		// 311 A: a clear during the fetch makes what it read stale, and this entry
+		// bears no tag a later purge would find.
+		if (
+			cache
+			&& clearsBeforeFetch !== undefined
+			&& await readResponseCacheClears() === clearsBeforeFetch
+		) {
 			// Pass the live TTL so these entries honour a cache-page override, not the
 			// response Keyv's boot-time default (the one other response-cache write that
 			// would otherwise ignore the override).
 			const ttl = getMilliseconds(resolvedCacheTtl());
 			await setCacheValue(cache, cacheKey, data, ttl);
+
+			// A clear between the compare above and the store left this entry behind.
+			if (await readResponseCacheClears() !== clearsBeforeFetch) { // bb-unit-only: a clear between two awaits
+				await cache.delete(cacheKey);
+			}
 		}
 	}
 

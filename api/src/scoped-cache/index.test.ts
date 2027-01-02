@@ -1785,16 +1785,17 @@ describe('flushResponseCache', () => {
 	});
 
 	it(oneLine`
-		clears and nothing more with scoped purging off — there is no counter a read
-		snapshot and no index to drop, and the scan would still walk the whole
-		keyspace on every permission, field or collection change
+		moves the counter, clears and nothing more with scoped purging off — a filter
+		context snapshots it in every mode, and there is no index to drop: the scan
+		would still walk the whole keyspace on every permission, field or collection
+		change
 	`, async () => {
 		const { calls, cache } = recordFlush();
 		env['CACHE_AUTO_PURGE_MODE'] = 'full';
 
 		await flushResponseCache(cache);
 
-		expect(calls).toEqual(['clear']);
+		expect(calls).toEqual(['bump ns:scoped-cache-epoch:*', 'clear']);
 	});
 
 	it(oneLine`
@@ -6446,6 +6447,40 @@ describe('ScopedCacheReadPlan.fieldsByCollection', () => {
 		expect(plan.fieldsByCollection()).toEqual(new Map([
 			['article', ['body', 'id', 'title', 'views']],
 		]));
+	});
+
+	it('names the addresses a users search matches (113 A)', () => {
+		const schema = new SchemaBuilder()
+			.collection('directus_users', (c) => {
+				c.field('id').id();
+				c.field('first_name').string();
+				c.field('emails').o2m('directus_user_emails', 'user');
+			})
+			.collection('directus_user_emails', (c) => {
+				c.field('id').id();
+				c.field('address').string();
+			})
+			.build();
+
+		const plan = new ScopedCacheReadPlan('directus_users', schema, {
+			type: 'root',
+			name: 'directus_users',
+			query: {
+				search: 'ada@x.test',
+				filter: { first_name: { _eq: 'Ada' } },
+			},
+			cases: [],
+			children: [
+				{ type: 'field', name: 'id', fieldKey: 'id', whenCase: [] },
+			],
+		} as unknown as AST, []);
+
+		expect(plan.fieldsByCollection()).toEqual(new Map([
+			['directus_users', ['emails', 'first_name', 'id']],
+			['directus_user_emails', ['address', 'user']],
+		]));
+
+		expect([...plan.beyondNestedRows]).toContain('directus_user_emails');
 	});
 
 	it('names every column a nested node\'s deep search can match', () => {

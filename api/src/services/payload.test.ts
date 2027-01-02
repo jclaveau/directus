@@ -960,6 +960,45 @@ describe('Integration Tests', () => {
 				]);
 			});
 
+			test(oneLine`
+				writes the addresses before the identities naming them, whichever
+				relation the schema lists first (247 C)
+			`, async () => {
+				const createMany = vi.spyOn(ItemsService.prototype, 'createMany')
+					.mockResolvedValue([]);
+
+				await new PayloadService('directus_users', {
+					knex: db,
+					schema: new SchemaBuilder()
+						.collection('directus_users', (c) => {
+							c.field('id').id();
+							c.field('identities').o2m('directus_user_identities', 'user');
+							c.field('emails').o2m('directus_user_emails', 'user');
+						})
+						.collection('directus_user_identities', (c) => {
+							c.field('id').id();
+							c.field('user').integer();
+						})
+						.collection('directus_user_emails', (c) => {
+							c.field('id').id();
+							c.field('user').integer();
+						})
+						.build(),
+				}).processO2M([{
+					data: {
+						identities: { create: [{ kind: 'google' }] },
+						emails: { create: [{ address: 'ada@x.io' }] },
+					},
+					key: 1,
+				}]);
+
+				expect(createMany.mock.calls.map(([createdRows]) => createdRows))
+					.toStrictEqual([
+						[{ address: 'ada@x.io', user: 1 }],
+						[{ kind: 'google', user: 1 }],
+					]);
+			});
+
 			test('refuses a revision reported without the key of its item', async () => {
 				vi.spyOn(ItemsService.prototype, 'upsertMany')
 					.mockImplementation(async (_payloads, opts) => {

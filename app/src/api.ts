@@ -1,6 +1,7 @@
 import { useLatencyStore } from '@/stores/latency';
 import { useRequestsStore } from '@/stores/requests';
 import { getRootPath } from '@/utils/get-root-path';
+import { requestReauthentication } from '@/utils/reauthentication';
 import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import PQueue, { Options, QueueAddOptions } from 'p-queue';
 import sdk from './sdk';
@@ -22,6 +23,10 @@ export type RequestConfig = InternalAxiosRequestConfig & { measureLatency?: bool
 type InternalRequestConfig = RequestConfig & { id: string; start?: number };
 type Response = AxiosResponse & { config: RequestConfig };
 export type RequestError = AxiosError & { response: Response };
+
+type ReauthenticatingConfig = InternalAxiosRequestConfig & {
+	reauthenticated?: boolean;
+};
 
 export const onRequest = (config: InternalAxiosRequestConfig): Promise<InternalAxiosRequestConfig> => {
 	const requestsStore = useRequestsStore();
@@ -51,8 +56,21 @@ export const onResponse = (response: AxiosResponse | Response): AxiosResponse | 
 	return response;
 };
 
-export const onError = async (error: RequestError): Promise<RequestError> => {
+export const onError = async (error: RequestError): Promise<AxiosResponse> => {
 	onRequestEnd(error.response);
+
+	// 188 A: an own account's guarded write is sent again once, after the
+	// user proved it is them
+	const refusedConfig = error.config as ReauthenticatingConfig | undefined;
+	const refusalCode = error.response?.data?.errors?.[0]?.extensions?.code;
+
+	if (refusalCode === 'REAUTHENTICATION_REQUIRED'
+		&& refusedConfig !== undefined
+		&& refusedConfig.reauthenticated !== true
+		&& await requestReauthentication()) {
+		return api.request({ ...refusedConfig, reauthenticated: true });
+	}
+
 	return Promise.reject(error);
 };
 

@@ -1,7 +1,9 @@
 import { InvalidPayloadError } from '@directus/errors';
 import type { AbstractServiceOptions } from '@directus/types';
 import knex from 'knex';
-import { MockClient } from 'knex-mock-client';
+import { createTracker, MockClient } from 'knex-mock-client';
+import fse from 'fs-extra';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import emitter from '../../emitter.js';
 import getMailer from '../../mailer.js';
@@ -182,6 +184,102 @@ describe('MailService', () => {
 					},
 				}),
 			);
+		});
+	});
+
+	test('a project without a name mails as Scalabus', async () => {
+		const settingsKnex = knex({ client: MockClient });
+		createTracker(settingsKnex).on.select('directus_settings').response(undefined);
+
+		vi.mocked(emitter.emitFilter).mockResolvedValue({
+			to: 'ada@example.com',
+			subject: 'Password Reset Request',
+			template: { name: 'password-reset', data: {} },
+		});
+
+		vi.mocked(MailService.prototype as any).getDefaultTemplateData.mockRestore();
+
+		await new MailService({ ...mockServiceOptions, knex: settingsKnex }).send({
+			to: 'ada@example.com',
+		});
+
+		expect(vi.mocked(getMailer)().sendMail).toHaveBeenCalledWith({
+			to: 'ada@example.com',
+			subject: 'Password Reset Request',
+			from: { name: 'Scalabus', address: 'test@example.com' },
+			html: '<html>Scalabus</html>',
+			attachments: [{
+				filename: 'scalabus-logo.png',
+				path: fileURLToPath(new URL('img/scalabus-logo.png', import.meta.url)),
+				cid: 'scalabus-logo',
+			}],
+		});
+	});
+
+	test('no project logo shows the attached Scalabus logo (3 A)', async () => {
+		const settingsKnex = knex({ client: MockClient });
+
+		createTracker(settingsKnex).on.select('directus_settings').response({
+			project_name: 'Acme',
+			project_logo: null,
+		});
+
+		vi.mocked(emitter.emitFilter).mockResolvedValue({
+			to: 'ada@example.com',
+			subject: 'Password Reset Request',
+			template: { name: 'password-reset', data: {} },
+		});
+
+		vi.mocked(fse.readFile)
+			.mockResolvedValueOnce('<img src="{{ projectLogo }}">' as any);
+
+		vi.mocked(MailService.prototype as any).getDefaultTemplateData.mockRestore();
+
+		await new MailService({ ...mockServiceOptions, knex: settingsKnex }).send({
+			to: 'ada@example.com',
+		});
+
+		expect(vi.mocked(getMailer)().sendMail).toHaveBeenCalledWith({
+			to: 'ada@example.com',
+			subject: 'Password Reset Request',
+			from: { name: 'Acme', address: 'test@example.com' },
+			html: '<img src="cid:scalabus-logo">',
+			attachments: [{
+				filename: 'scalabus-logo.png',
+				path: fileURLToPath(new URL('img/scalabus-logo.png', import.meta.url)),
+				cid: 'scalabus-logo',
+			}],
+		});
+	});
+
+	test('a project logo is linked from the assets, nothing attached', async () => {
+		const settingsKnex = knex({ client: MockClient });
+
+		createTracker(settingsKnex).on.select('directus_settings').response({
+			project_name: 'Acme',
+			project_logo: 'logo-file-1',
+		});
+
+		vi.mocked(emitter.emitFilter).mockResolvedValue({
+			to: 'ada@example.com',
+			subject: 'Password Reset Request',
+			template: { name: 'password-reset', data: {} },
+		});
+
+		vi.mocked(fse.readFile)
+			.mockResolvedValueOnce('<img src="{{ projectLogo }}">' as any);
+
+		vi.mocked(MailService.prototype as any).getDefaultTemplateData.mockRestore();
+
+		await new MailService({ ...mockServiceOptions, knex: settingsKnex }).send({
+			to: 'ada@example.com',
+		});
+
+		expect(vi.mocked(getMailer)().sendMail).toHaveBeenCalledWith({
+			to: 'ada@example.com',
+			subject: 'Password Reset Request',
+			from: { name: 'Acme', address: 'test@example.com' },
+			html: '<img src="http://localhost/assets/logo-file-1">',
 		});
 	});
 });

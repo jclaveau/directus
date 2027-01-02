@@ -6,6 +6,7 @@ import { localizedFormatDistance } from '@/utils/localized-format-distance';
 import { unexpectedError } from '@/utils/unexpected-error';
 import { Action } from '@directus/constants';
 import type { ContentVersion, Filter } from '@directus/types';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { format, isThisYear, isToday, isYesterday, parseISO } from 'date-fns';
 import { groupBy, orderBy } from 'lodash';
 import { Ref, ref, unref, watch } from 'vue';
@@ -102,7 +103,9 @@ export function useRevisions(
 						'activity.action',
 						'activity.timestamp',
 						'activity.user.id',
-						'activity.user.email',
+						...PRIMARY_IDENTIFIER_FIELDS.map((fieldPath) => {
+							return `activity.user.${fieldPath}`;
+						}),
 						'activity.user.first_name',
 						'activity.user.last_name',
 						'activity.ip',

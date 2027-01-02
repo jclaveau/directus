@@ -19,6 +19,7 @@ const nonPublicRoutes = ['first', 'second', 'third'].map((route) => ({
 let router: Router;
 const authRefresh = vi.fn();
 const userStoreTrackPage = vi.fn();
+let currentUser: Record<string, unknown> | null = null;
 
 vi.mock('@/auth', () => ({
 	refresh: authRefresh,
@@ -41,6 +42,7 @@ vi.mock('@/stores/user', () => ({
 	useUserStore: vi.fn().mockImplementation(() => {
 		return {
 			trackPage: userStoreTrackPage,
+			currentUser,
 		};
 	}),
 }));
@@ -69,6 +71,7 @@ afterEach(() => {
 	vi.resetModules();
 
 	vi.clearAllMocks();
+	currentUser = null;
 });
 
 describe('onBeforeEach', () => {
@@ -101,6 +104,123 @@ describe('onBeforeEach', () => {
 		await router.push('/login');
 
 		expect(authRefresh).not.toHaveBeenCalled();
+	});
+
+	test('opens the page of an address another account holds', async () => {
+		await router.push('/login?continue=#proof=a.b.c');
+
+		expect(router.currentRoute.value.path).toBe('/address-proof');
+		expect(router.currentRoute.value.hash).toBe('#proof=a.b.c');
+	});
+
+	test('keeps an account without an address on its page (175 A)', async () => {
+		router.push('/');
+		await router.isReady();
+
+		const appStore = useAppStore();
+		appStore.hydrated = true;
+		appStore.authenticated = true;
+		currentUser = { id: 'eve', emails: [], identities: [] };
+
+		await router.push('/first');
+		expect(router.currentRoute.value.path).toBe('/users/eve');
+
+		await router.push('/logout');
+		expect(router.currentRoute.value.path).toBe('/users/eve');
+
+		await router.push('/verify-email?token=a.b.c');
+		expect(router.currentRoute.value.path).toBe('/verify-email');
+	});
+
+	describe('an enforced TFA not set up yet (333 A)', () => {
+		beforeEach(async () => {
+			router.push('/');
+			await router.isReady();
+
+			const appStore = useAppStore();
+			appStore.hydrated = true;
+			appStore.authenticated = true;
+		});
+
+		test('leaves its account page to an unverified contact', async () => {
+			currentUser = {
+				id: 'eve',
+				enforce_tfa: true,
+				tfa_secret: null,
+				emails: [
+					{ id: 'home', contact: false },
+					{ id: 'lost', contact: true },
+				],
+				identities: [{ id: 'home-link', email: 'home' }],
+			};
+
+			await router.push('/users/eve?reason=INVALID_CREDENTIALS');
+
+			expect(router.currentRoute.value.fullPath)
+				.toBe('/users/eve?reason=INVALID_CREDENTIALS');
+
+			await router.push('/users/ada');
+
+			expect(router.currentRoute.value.fullPath)
+				.toBe('/tfa-setup?redirect=/users/ada');
+
+			await router.push('/content');
+
+			expect(router.currentRoute.value.fullPath)
+				.toBe('/tfa-setup?redirect=/content');
+		});
+
+		test('asks TFA there once a verified address is contact', async () => {
+			currentUser = {
+				id: 'eve',
+				enforce_tfa: true,
+				tfa_secret: null,
+				emails: [
+					{ id: 'home', contact: true },
+					{ id: 'lost', contact: false },
+				],
+				identities: [{ id: 'home-link', email: 'home' }],
+			};
+
+			await router.push('/users/eve');
+
+			expect(router.currentRoute.value.fullPath)
+				.toBe('/tfa-setup?redirect=/users/eve');
+		});
+
+		test('leaves it to an account without address', async () => {
+			currentUser = {
+				id: 'eve',
+				enforce_tfa: true,
+				tfa_secret: null,
+				emails: [],
+				identities: [],
+			};
+
+			await router.push('/content');
+
+			expect(router.currentRoute.value.fullPath)
+				.toBe('/tfa-setup?redirect=/content');
+
+			await router.push('/users/eve');
+			expect(router.currentRoute.value.fullPath).toBe('/users/eve');
+
+			await router.push('/logout');
+			expect(router.currentRoute.value.fullPath).toBe('/users/eve');
+		});
+
+		test('leaves it to a login whose provider sent no address', async () => {
+			currentUser = {
+				id: 'eve',
+				enforce_tfa: true,
+				tfa_secret: null,
+				emails: [],
+				identities: [{ id: 'discord-identity', email: null }],
+			};
+
+			await router.push('/users/eve');
+			expect(router.currentRoute.value.fullPath).toBe('/users/eve');
+		});
 	});
 });
 

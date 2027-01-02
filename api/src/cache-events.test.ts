@@ -47,13 +47,15 @@ import {
 import getDatabase from './database/index.js';
 import { redisConfigAvailable, useRedis } from './redis/index.js';
 
-const env: Record<string, any> = {
-	CACHE_STATS_ENABLED: true,
-	CACHE_NAMESPACE: 'scalabus',
-	CACHE_STATS_MAX_BYTES: false,
-	CACHE_STATS_MAX_BUFFER: false,
-	CACHE_STATS_GAP_LOOKBACK: '1h',
-};
+const env = vi.hoisted((): Record<string, any> => {
+	return {
+		CACHE_STATS_ENABLED: true,
+		CACHE_NAMESPACE: 'scalabus',
+		CACHE_STATS_MAX_BYTES: false,
+		CACHE_STATS_MAX_BUFFER: false,
+		CACHE_STATS_GAP_LOOKBACK: '1h',
+	};
+});
 
 vi.mock('@directus/env', () => ({ useEnv: () => env }));
 
@@ -2219,7 +2221,6 @@ describe('listCacheEntries', () => {
 				path: '/items/a',
 				collection: 'a',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/a',
 				bytes: '10',
@@ -2241,7 +2242,6 @@ describe('listCacheEntries', () => {
 				path: '/items/b',
 				collection: 'b',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/b',
 				bytes: '10',
@@ -2295,7 +2295,6 @@ describe('listCacheEntries', () => {
 				path: '/items/articles',
 				collection: 'articles',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/articles',
 				bytes: '10',
@@ -2338,7 +2337,6 @@ describe('listCacheEntries', () => {
 				path: '/items/articles',
 				collection: 'articles',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/articles',
 				bytes: '10',
@@ -2389,7 +2387,8 @@ describe('listCacheEntries', () => {
 				path: '/items/a',
 				collection: 'a',
 				user_id: 'u1',
-				user_email: 'alice@corp.io',
+				user_first_name: null,
+				user_last_name: null,
 				query: 'limit=5',
 				bytes: '42',
 				last_filled: new Date(1000).toISOString(),
@@ -2427,6 +2426,26 @@ describe('listCacheEntries', () => {
 			},
 		];
 
+		rowsByTable['directus_user_emails'] = [
+			{
+				id: 'e1',
+				user: 'u1',
+				address: 'alice@corp.io',
+				contact: true,
+				date_created: '2026-01-01T00:00:00.000Z',
+			},
+		];
+
+		rowsByTable['directus_user_identities'] = [
+			{
+				id: 'i1',
+				user: 'u1',
+				kind: 'github',
+				value: 'alice-sub',
+				date_created: '2026-01-01T00:00:00.000Z',
+			},
+		];
+
 		const entries = await listCacheEntries();
 
 		expect(mockDb).toHaveBeenCalledWith('directus_cache_stats_descriptors as d');
@@ -2443,7 +2462,7 @@ describe('listCacheEntries', () => {
 				method: 'GET',
 				path: '/items/a',
 				collection: 'a',
-				user: { id: 'u1', email: 'alice@corp.io' },
+				user: { id: 'u1', email: 'alice@corp.io', name: 'alice@corp.io' },
 				query: 'limit=5',
 				url: '/items/a?limit=5',
 				size: 42,
@@ -2492,6 +2511,179 @@ describe('listCacheEntries', () => {
 		]);
 	});
 
+	it(oneLine`
+		names each listed user by its name, its contact address, its oldest one,
+		then its oldest login
+	`, async () => {
+		queryRows = [
+			{
+				cache_key: 'k1',
+				path: '/items/a',
+				query: '',
+				user_id: 'named',
+				user_first_name: 'Ada',
+				user_last_name: 'Lovelace',
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				cache_key: 'k2',
+				path: '/items/a',
+				query: '',
+				user_id: 'contact',
+				user_first_name: null,
+				user_last_name: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				cache_key: 'k3',
+				path: '/items/a',
+				query: '',
+				user_id: 'unflagged',
+				user_first_name: null,
+				user_last_name: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				cache_key: 'k4',
+				path: '/items/a',
+				query: '',
+				user_id: 'login',
+				user_first_name: null,
+				user_last_name: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				cache_key: 'k5',
+				path: '/items/a',
+				query: '',
+				user_id: 'bare',
+				user_first_name: null,
+				user_last_name: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				cache_key: 'k6',
+				path: '/items/a',
+				query: '',
+				user_id: 'deleted',
+				user_first_name: null,
+				user_last_name: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				cache_key: 'k7',
+				path: '/items/a',
+				query: '',
+				user_id: null,
+				user_first_name: null,
+				user_last_name: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				cache_key: 'k8',
+				path: '/items/a',
+				query: '',
+				user_id: 'contact',
+				user_first_name: null,
+				user_last_name: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+		];
+
+		rowsByTable['directus_user_emails'] = [
+			{
+				id: 'e1',
+				user: 'named',
+				address: 'ada@corp.io',
+				contact: true,
+				date_created: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				id: 'e2',
+				user: 'contact',
+				address: 'old@corp.io',
+				contact: false,
+				date_created: '2026-01-01T00:00:00.000Z',
+			},
+			{
+				id: 'e3',
+				user: 'contact',
+				address: 'contact@corp.io',
+				contact: true,
+				date_created: '2026-02-01T00:00:00.000Z',
+			},
+			{
+				id: 'e4',
+				user: 'unflagged',
+				address: 'newer@corp.io',
+				contact: false,
+				date_created: '2026-02-01T00:00:00.000Z',
+			},
+			{
+				id: 'e5',
+				user: 'unflagged',
+				address: 'oldest@corp.io',
+				contact: false,
+				date_created: '2026-01-01T00:00:00.000Z',
+			},
+		];
+
+		rowsByTable['directus_user_identities'] = [
+			{
+				id: 'i1',
+				user: 'login',
+				kind: 'google',
+				value: '1084',
+				date_created: '2026-02-01T00:00:00.000Z',
+			},
+			{
+				id: 'i2',
+				user: 'login',
+				kind: 'github',
+				value: 'octocat',
+				date_created: '2026-01-01T00:00:00.000Z',
+			},
+		];
+
+		const entries = await listCacheEntries();
+
+		expect(entries.map((entry) => entry.user)).toEqual([
+			{ id: 'named', email: 'ada@corp.io', name: 'Ada Lovelace' },
+			{ id: 'contact', email: 'contact@corp.io', name: 'contact@corp.io' },
+			{ id: 'unflagged', email: 'oldest@corp.io', name: 'oldest@corp.io' },
+			{ id: 'login', email: null, name: 'github:octocat' },
+			{ id: 'bare', email: null, name: 'Unknown User' },
+			{ id: 'deleted', email: null, name: 'Unknown User' },
+			null,
+			{ id: 'contact', email: 'contact@corp.io', name: 'contact@corp.io' },
+		]);
+
+		// One select per table, each user asked once
+		expect(builder.whereIn.mock.calls.slice(-2)).toEqual([
+			['user', ['named', 'contact', 'unflagged', 'login', 'bare', 'deleted']],
+			['user', ['named', 'contact', 'unflagged', 'login', 'bare', 'deleted']],
+		]);
+	});
+
+	it('reads no address nor identity when no entry has a user', async () => {
+		queryRows = [
+			{
+				cache_key: 'k1',
+				path: '/items/a',
+				query: '',
+				user_id: null,
+				user_first_name: null,
+				user_last_name: null,
+				last_filled: '2026-01-01T00:00:00.000Z',
+			},
+		];
+
+		await expect(listCacheEntries()).resolves.toMatchObject([{ user: null }]);
+
+		expect(mockDb).not.toHaveBeenCalledWith('directus_user_emails');
+		expect(mockDb).not.toHaveBeenCalledWith('directus_user_identities');
+	});
+
 	// The ranking is decided in SQL and the merge must not re-derive it: reading
 	// the order back off the descriptor lookup would re-rank the page by key.
 	it('keeps the order the aggregate returned', async () => {
@@ -2504,7 +2696,6 @@ describe('listCacheEntries', () => {
 				path: '/items/b',
 				collection: 'b',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/b',
 				bytes: '10',
@@ -2526,7 +2717,6 @@ describe('listCacheEntries', () => {
 				path: '/items/a',
 				collection: 'a',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/a',
 				bytes: '10',
@@ -2589,7 +2779,6 @@ describe('listCacheEntries', () => {
 				path: '/items/a',
 				collection: 'a',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/a',
 				bytes: '10',
@@ -2604,7 +2793,6 @@ describe('listCacheEntries', () => {
 				path: '/items/b',
 				collection: 'b',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/b',
 				bytes: '20',
@@ -2637,7 +2825,6 @@ describe('listCacheEntries', () => {
 				path: '/items/a',
 				collection: 'a',
 				user_id: null,
-				user_email: null,
 				query: 'limit=5',
 				bytes: '10',
 				last_filled: new Date(500).toISOString(),
@@ -2674,7 +2861,6 @@ describe('listCacheEntries', () => {
 				path: '/items/a',
 				collection: 'a',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/a',
 				bytes: '10',
@@ -2740,7 +2926,6 @@ describe('listCacheEntries', () => {
 				path: '/items/a',
 				collection: 'a',
 				user_id: null,
-				user_email: null,
 				query: '{}',
 				url: '/items/a',
 				bytes: '10',

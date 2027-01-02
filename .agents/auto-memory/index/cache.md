@@ -37,3 +37,4 @@ Full hooks for this area. The routing keys live in `../MEMORY.md`.
 - [Gate closed routes before the cache](../project_directus_gate_routes_before_cache.md) — router-level 404 gate runs after app.use(cache): a cached 200 leaks through; mount in app.ts first
 - [Directus filter `_eq` shorthand](../reference_directus_filter_eq_shorthand.md) — `{field: value}` and a list `fields` sanitize to the same query, so the cache key does not move
 - [Cache clear generation](../project_directus_cache_clear_generation.md) — `${ns}-generation` outside `ns:*`, bumped before the removal; setUnlessCleared CAS; withCache neither stores nor shares a read a clear crossed (#751)
+- [Raw SQL permission edit needs a cache flush](../reference_directus_raw_sql_permission_edit_needs_cache_flush.md) — psql UPDATE of directus_permissions unseen across restarts; flush db1 + `<ns>:permissions:*`, THEN restart; prefer PATCH /permissions

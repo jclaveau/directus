@@ -117,26 +117,28 @@ Feature: A file's disk name is held by one file, whichever way it is written
 
   Scenario: an upload that fails to start leaves neither its row nor its file behind
     Given these requests are sent:
-      | request                            | response  |
-      | method: POST                       | code: 200 |+
-      | path: /policies                    |           |
-      | payload:                           |           |
-      |   id: <creator-policy>             |           |
-      |   name: creator-<run>              |           |
-      |   app_access: false                |           |
-      |   admin_access: false              |           |
-      |   permissions:                     |           |
-      |     - collection: directus_files   |           |
-      |       action: create               |           |
-      |       fields:                      |           |
-      |         - '*'                      |           |
-      | method: POST                       | code: 200 |+
-      | path: /users                       |           |
-      | payload:                           |           |
-      |   email: creator-<run>@example.com |           |
-      |   token: <creator-token>           |           |
-      |   policies:                        |           |
-      |     - policy: <creator-policy>     |           |
+      | request                                  | response  |
+      | method: POST                             | code: 200 |+
+      | path: /policies                          |           |
+      | payload:                                 |           |
+      |   id: <creator-policy>                   |           |
+      |   name: creator-<run>                    |           |
+      |   app_access: false                      |           |
+      |   admin_access: false                    |           |
+      |   permissions:                           |           |
+      |     - collection: directus_files         |           |
+      |       action: create                     |           |
+      |       fields:                            |           |
+      |         - '*'                            |           |
+      | method: POST                             | code: 200 |+
+      | path: /users                             |           |
+      | payload:                                 |           |
+      |   password: user-password                |           |
+      |   emails:                                |           |
+      |     - address: creator-<run>@example.com |           |
+      |   token: <creator-token>                 |           |
+      |   policies:                              |           |
+      |     - policy: <creator-policy>           |           |
     Then these requests get these responses:
       | request                               | response  |
       | as: <creator-token>                   | code: 500 |+
@@ -223,35 +225,37 @@ Feature: A file's disk name is held by one file, whichever way it is written
 
   Scenario: a disk name a permission preset claims is refused when another file holds it
     Given these requests are sent:
-      | request                               | response  |
-      | method: POST                          | code: 200 |+
-      | path: /files                          |           |
-      | payload:                              |           |
-      |   type: text/plain                    |           |
-      |   storage: local                      |           |
-      |   filename_download: held-<run>.txt   |           |
-      |   filename_disk: held-<run>.txt       |           |
-      | method: POST                          | code: 200 |+
-      | path: /policies                       |           |
-      | payload:                              |           |
-      |   id: <preset-policy>                 |           |
-      |   name: preset-<run>                  |           |
-      |   app_access: false                   |           |
-      |   admin_access: false                 |           |
-      |   permissions:                        |           |
-      |     - collection: directus_files      |           |
-      |       action: create                  |           |
-      |       fields:                         |           |
-      |         - '*'                         |           |
-      |       presets:                        |           |
-      |         filename_disk: held-<run>.txt |           |
-      | method: POST                          | code: 200 |+
-      | path: /users                          |           |
-      | payload:                              |           |
-      |   email: preset-<run>@example.com     |           |
-      |   token: <preset-token>               |           |
-      |   policies:                           |           |
-      |     - policy: <preset-policy>         |           |
+      | request                                 | response  |
+      | method: POST                            | code: 200 |+
+      | path: /files                            |           |
+      | payload:                                |           |
+      |   type: text/plain                      |           |
+      |   storage: local                        |           |
+      |   filename_download: held-<run>.txt     |           |
+      |   filename_disk: held-<run>.txt         |           |
+      | method: POST                            | code: 200 |+
+      | path: /policies                         |           |
+      | payload:                                |           |
+      |   id: <preset-policy>                   |           |
+      |   name: preset-<run>                    |           |
+      |   app_access: false                     |           |
+      |   admin_access: false                   |           |
+      |   permissions:                          |           |
+      |     - collection: directus_files        |           |
+      |       action: create                    |           |
+      |       fields:                           |           |
+      |         - '*'                           |           |
+      |       presets:                          |           |
+      |         filename_disk: held-<run>.txt   |           |
+      | method: POST                            | code: 200 |+
+      | path: /users                            |           |
+      | payload:                                |           |
+      |   password: user-password               |           |
+      |   emails:                               |           |
+      |     - address: preset-<run>@example.com |           |
+      |   token: <preset-token>                 |           |
+      |   policies:                             |           |
+      |     - policy: <preset-policy>           |           |
     Then these requests get these responses:
       | request                               | response                            |
       | as: <preset-token>                    | code: 400                           |+

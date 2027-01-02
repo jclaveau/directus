@@ -21,6 +21,9 @@ import {
 	dropScopedCacheIndex,
 	scopedCachePurgeEnabled,
 } from './scoped-cache/index.js';
+import {
+	countLocalResponseCacheClear,
+} from './scoped-cache/fill-guard.js';
 import { requestScopedCacheIndexReap } from './scoped-cache/reap-requests.js';
 import { compress, decompress } from './utils/compress.js';
 import { getConfigFromEnv } from './utils/get-config-from-env.js';
@@ -147,6 +150,7 @@ export function buildResponseCache(): Keyv {
 		);
 
 		warnOnCacheFailure(cache, 'response-cache');
+		cache.on('clear', countLocalResponseCacheClear);
 	}
 
 	return cache;

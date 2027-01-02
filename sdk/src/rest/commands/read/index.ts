@@ -1,4 +1,5 @@
 export * from './activity.js';
+export * from './auth-events.js';
 export * from './aggregate.js';
 export * from './assets.js';
 export * from './collections.js';

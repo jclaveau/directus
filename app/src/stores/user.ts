@@ -4,7 +4,7 @@ import { setLanguage } from '@/lang/set-language';
 import { useServerStore } from '@/stores/server';
 import { AppUser, ShareUser } from '@/types/user';
 import { userName } from '@/utils/user-name';
-import { isIn } from '@directus/utils';
+import { isIn, PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { merge } from 'lodash';
 import { defineStore } from 'pinia';
 import { computed, ref, unref, watch } from 'vue';
@@ -66,7 +66,13 @@ export const useUserStore = defineStore('userStore', () => {
 		loading.value = true;
 
 		try {
-			const fields = ['*', 'role.id'];
+			// The emails and identities name the user when it has no first or last name
+			const fields = [
+				'*',
+				'role.id',
+				...PRIMARY_IDENTIFIER_FIELDS,
+				'identities.email',
+			];
 
 			const [{ data: user }, { data: globals }, { data: roles }] = await Promise.all([
 				api.get('/users/me', { params: { fields } }),

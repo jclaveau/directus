@@ -23,7 +23,6 @@ about: 앱 정보
 identifier: 식별자
 avatar: 아바타
 application: 애플리케이션
-default_provider: 기본값
 method: 방식
 published: 발행됨
 draft: 초안

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import api from '@/api';
 import { getAssetUrl } from '@/utils/get-asset-url';
+import { toContactEmail } from '@/utils/to-contact-email';
 import { userName } from '@/utils/user-name';
 import { User } from '@directus/types';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -29,6 +31,8 @@ const avatarSrc = computed(() => {
 	return null;
 });
 
+const shownEmail = computed(() => toContactEmail(data.value));
+
 const active = ref(false);
 
 watch(active, () => {
@@ -50,7 +54,15 @@ async function fetchUser() {
 	try {
 		const response = await api.get(`/users/${props.user}`, {
 			params: {
-				fields: ['id', 'first_name', 'last_name', 'avatar.id', 'role.name', 'status', 'email'],
+				fields: [
+					'id',
+					'first_name',
+					'last_name',
+					'avatar.id',
+					'role.name',
+					'status',
+					...PRIMARY_IDENTIFIER_FIELDS,
+				],
 			},
 		});
 
@@ -95,7 +107,7 @@ function navigateToUser() {
 					{{ t(`fields.directus_users.status_${data.status}`) }}
 				</v-chip>
 				<v-chip v-if="data.role?.name" small>{{ data.role.name }}</v-chip>
-				<div class="email">{{ data.email }}</div>
+				<div v-if="shownEmail" class="email">{{ shownEmail }}</div>
 			</div>
 		</div>
 	</v-menu>

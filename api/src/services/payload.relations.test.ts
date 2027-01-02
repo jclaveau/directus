@@ -474,6 +474,69 @@ describe('processO2M', () => {
 		);
 	});
 
+	test('tells a listed child the parents a create inserted (121 A)', async () => {
+		tracker.on.select('city').response([]);
+		const upsertManySpy = vi.fn().mockResolvedValue([5]);
+
+		vi.mocked(getService).mockReturnValue({
+			upsertMany: upsertManySpy,
+			updateByQuery: vi.fn().mockResolvedValue([]),
+		} as unknown as ItemsService);
+
+		await new PayloadService('country', { knex: db, schema }).processO2M(
+			[{ data: { cities: [{ name: 'Lyon' }] }, key: 1 }],
+			{},
+			[1],
+		);
+
+		expect(upsertManySpy).toHaveBeenCalledWith(
+			[{ name: 'Lyon', country_id: 1 }],
+			expect.objectContaining({ createdParentKeys: [1] }),
+		);
+	});
+
+	test('tells a created child the parents a create inserted (121 A)', async () => {
+		const createManySpy = vi.fn().mockResolvedValue([5]);
+
+		vi.mocked(getService).mockReturnValue({
+			createMany: createManySpy,
+		} as unknown as ItemsService);
+
+		await new PayloadService('country', { knex: db, schema }).processO2M(
+			[{ data: { cities: { create: [{ name: 'Lyon' }] } }, key: 1 }],
+			{},
+			[1],
+		);
+
+		expect(createManySpy).toHaveBeenCalledWith(
+			[{ name: 'Lyon', country_id: 1 }],
+			expect.objectContaining({ createdParentKeys: [1] }),
+		);
+	});
+
+	test(
+		'passes on no inserted parents the caller\'s options carry (121 A)',
+		async () => {
+			tracker.on.select('city').response([]);
+			const upsertManySpy = vi.fn().mockResolvedValue([5]);
+
+			vi.mocked(getService).mockReturnValue({
+				upsertMany: upsertManySpy,
+				updateByQuery: vi.fn().mockResolvedValue([]),
+			} as unknown as ItemsService);
+
+			await new PayloadService('country', { knex: db, schema }).processO2M(
+				[{ data: { cities: [{ name: 'Lyon' }] }, key: 1 }],
+				{ createdParentKeys: [9] },
+			);
+
+			expect(upsertManySpy).toHaveBeenCalledWith(
+				[{ name: 'Lyon', country_id: 1 }],
+				expect.not.objectContaining({ createdParentKeys: [9] }),
+			);
+		},
+	);
+
 	test('sorts a created record last unless it carries a sort', async () => {
 		const sortedSchema = new SchemaBuilder()
 			.collection('country', (c) => {

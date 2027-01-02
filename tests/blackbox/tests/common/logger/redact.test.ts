@@ -56,7 +56,7 @@ describe('Logger Redact Tests', () => {
 						// Setup
 						const refreshToken = (
 							await request(getUrl(vendor, env))
-								.post(`/auth/login`)
+								.post(`/auth/login/email`)
 								.send({ email: USER[userKey].EMAIL, password: USER[userKey].PASSWORD })
 								.expect('Content-Type', /application\/json/)
 						).body.data.refresh_token;
@@ -144,7 +144,7 @@ describe('Logger Redact Tests', () => {
 					it.each(vendors)('%s', async (vendor) => {
 						// Setup
 						const loginResponse = await request(getUrl(vendor, env))
-							.post(`/auth/login`)
+							.post(`/auth/login/email`)
 							.send({ email: USER[userKey].EMAIL, password: USER[userKey].PASSWORD, mode })
 							.expect('Content-Type', /application\/json/);
 

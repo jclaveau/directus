@@ -1,5 +1,8 @@
 import type { Query, SchemaOverview } from '@directus/types';
 import { parseFilterKey } from '../../../../utils/parse-filter-key.js';
+import {
+	refuseComputedUserField,
+} from '../../../../utils/computed-user-fields.js';
 import type { CollectionKey, FieldKey, FieldMap } from '../types.js';
 import { extractPathsFromQuery } from '../utils/extract-paths-from-query.js';
 import { findRelatedCollection } from '../utils/find-related-collection.js';
@@ -53,6 +56,8 @@ export function extractFieldsFromQuery(
 					// Don't add this implicit relation field to fields, as it will be accounted for in the reverse direction
 				} else {
 					const { fieldName } = parseFilterKey(part);
+
+					refuseComputedUserField(collectionContext, fieldName);
 					info.fields.add(fieldName);
 				}
 

@@ -2,7 +2,11 @@ import { findIndex } from 'lodash-es';
 import fs from 'node:fs/promises';
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
 import { filesForShard } from './shard-files';
-import { flatAfterList, sequentialTestsList } from './sequential-tests';
+import {
+	type BlackboxProject,
+	flatAfterList,
+	sequentialTestsList,
+} from './sequential-tests';
 
 export default class CustomSequencer extends BaseSequencer {
 	// Split files across `--shard=i/n` jobs, but keep every `before` file in each
@@ -18,7 +22,7 @@ export default class CustomSequencer extends BaseSequencer {
 		const mine = new Set(
 			filesForShard(
 				files.map((spec) => spec.moduleId),
-				files[0]!.project.name as 'db' | 'common',
+				files[0]!.project.name as BlackboxProject,
 				shard.index,
 				shard.count,
 			),
@@ -28,7 +32,7 @@ export default class CustomSequencer extends BaseSequencer {
 	}
 
 	override async sort(files: TestSpecification[]) {
-		const project = files[0]!.project.name as 'db' | 'common';
+		const project = files[0]!.project.name as BlackboxProject;
 
 		if (files.length > 1) {
 			const list = sequentialTestsList[project];

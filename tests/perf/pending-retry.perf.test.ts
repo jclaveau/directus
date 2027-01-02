@@ -115,6 +115,7 @@ async function startInstance(): Promise<ChildProcess> {
 			PACKAGE_FILE_LOCATION: extensionPackage,
 			PORT: String(instancePort),
 			PUBLIC_URL: base,
+			USER_URLS_FALL_BACK_TO_ADMIN: 'true',
 			CACHE_ENABLED: 'true',
 			CACHE_STORE: 'redis',
 			CACHE_AUTO_PURGE: 'true',

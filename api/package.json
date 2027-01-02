@@ -58,7 +58,7 @@
 		"dist"
 	],
 	"scripts": {
-		"build": "tsdown && copyfiles \"src/**/*.{yaml,liquid,md}\" -u 1 dist",
+		"build": "tsdown && copyfiles \"src/**/*.{yaml,liquid,md,png}\" -u 1 dist",
 		"cli": "NODE_ENV=development SERVE_APP=false node --import @oxc-node/core/register src/cli/run.ts",
 		"dev": "NODE_ENV=development SERVE_APP=true node --watch --watch-path=./src --watch-preserve-output --import @oxc-node/core/register src/start.ts",
 		"test": "vitest run",

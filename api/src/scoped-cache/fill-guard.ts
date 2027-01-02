@@ -3,7 +3,10 @@ import {
 	useLogger,
 } from '../logger/index.js';
 import type { ScopedCacheFingerprint } from '@directus/types';
-import { scopedCachePurgeEnabled } from './config.js';
+import {
+	scopedCacheIndexStoreAvailable,
+	scopedCachePurgeEnabled,
+} from './config.js';
 import { useScopedCacheStore } from './store.js';
 import { getMilliseconds } from '../utils/get-milliseconds.js';
 import { earlierScopedCacheEpoch } from './pins.js';
@@ -159,6 +162,45 @@ export async function bumpScopedCacheEpochsInEveryMode(
 			+ `unguarded: ${error}`,
 		);
 	}
+}
+
+// Moved by this node's own response Keyv: see `cache.ts`.
+let localResponseCacheClears = 0;
+
+export function countLocalResponseCacheClear(): void {
+	localResponseCacheClears++;
+}
+
+/** Whether the nodes share the response cache, and so its clear counter. */
+function responseCacheShared(): boolean {
+	return env['CACHE_STORE'] === 'redis' && scopedCacheIndexStoreAvailable();
+}
+
+/**
+ * Move the response cache's clear counter, in every purge mode: `*` on Redis. A
+ * memory store counts its own clears.
+ */
+export async function bumpResponseCacheClears(): Promise<void> {
+	if (responseCacheShared()) {
+		await bumpScopedCacheEpochsInEveryMode(['*']);
+	}
+}
+
+/**
+ * The response cache's clear counter, `null` where none is held yet and
+ * `undefined` when Redis can't be read.
+ */
+export async function readResponseCacheClears(): Promise<string | null | undefined> {
+	if (!responseCacheShared()) {
+		return String(localResponseCacheClears);
+	}
+
+	const clearCounts = await useScopedCacheStore()
+		.readPurgeEpochs([scopedCacheEpochKey('*')]);
+
+	return clearCounts === null
+		? undefined
+		: clearCounts[0] ?? null;
 }
 
 /**

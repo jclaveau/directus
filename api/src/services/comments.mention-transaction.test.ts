@@ -134,6 +134,9 @@ describe('a comment mention in its caller\'s transaction', () => {
 		queryTracker.on.insert('directus_comments').response([1]);
 		queryTracker.on.insert('directus_notifications').response([7]);
 
+		queryTracker.on.select('directus_user_emails')
+			.response({ address: 'jane@example.com' });
+
 		vi.mocked(UsersService.prototype.readByQuery).mockResolvedValue(withMeta([{
 			id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
 			first_name: 'Jane',
@@ -151,7 +154,7 @@ describe('a comment mention in its caller\'s transaction', () => {
 				id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
 				first_name: 'Jane',
 				last_name: 'Doe',
-				email: 'jane@example.com',
+				emails: [{ address: 'jane@example.com' }],
 				email_notifications: true,
 				role: null,
 			}, { scopedCacheFingerprints: [] }));
@@ -284,8 +287,6 @@ Hello Jane Doe,
 Sam Sender has mentioned you in a comment:
 
 > hey <em>Jane Doe</em>
-
-<a href="http://example.com/admin/content/articles/42">Click here to view.</a>
 `,
 						collection: 'articles',
 						item: '42',
@@ -306,7 +307,6 @@ Sam Sender has mentioned you in a comment:
 <blockquote>
 <p>hey <em>Jane Doe</em></p>
 </blockquote>
-<p><a href="http://example.com/admin/content/articles/42">Click here to view.</a></p>
 `,
 				},
 			},

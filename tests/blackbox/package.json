@@ -10,6 +10,10 @@
 		"timings": "node setup/timings-summary.mjs"
 	},
 	"dependencies": {
+		"@scalabus/auth-protocol-ldap": "workspace:*",
+		"@scalabus/auth-protocol-oauth2": "workspace:*",
+		"@scalabus/auth-protocol-openid": "workspace:*",
+		"@scalabus/auth-protocol-saml": "workspace:*",
 		"blackbox-extensions": "link:./extensions",
 		"code-entries-probe": "link:./extensions/code-entries-probe",
 		"extension-settings-probe": "link:./extensions/extension-settings-probe"
@@ -33,6 +37,7 @@
 		"get-port": "7.2.0",
 		"globby": "16.2.2",
 		"graphql-ws": "6.2.0",
+		"imapflow": "catalog:",
 		"ioredis": "catalog:",
 		"istanbul-lib-coverage": "3.2.2",
 		"istanbul-lib-report": "3.0.1",

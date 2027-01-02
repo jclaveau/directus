@@ -37,6 +37,93 @@ describe('Services / Revisions', () => {
 			}));
 		});
 
+		it('refuses an identity revision, admin included (80 C)', async () => {
+			vi.spyOn(ItemsService.prototype, 'readOne').mockResolvedValue({
+				id: 1,
+				collection: 'directus_user_identities',
+				item: 'identity-own',
+				data: { value: 'old@x.test' },
+			});
+
+			const updateOne = vi.spyOn(ItemsService.prototype, 'updateOne')
+				.mockResolvedValue('identity-own');
+
+			await expect(new RevisionsService({
+				accountability: {
+					admin: true,
+					app: true,
+					ip: null,
+					role: 'admin',
+					roles: ['admin'],
+					user: 'user-admin',
+				},
+				knex: knex.default({ client: MockClient }),
+				schema,
+			}).revert(1)).rejects.toEqual(new InvalidPayloadError({
+				reason: 'An identity revision can\'t be reverted',
+			}));
+
+			expect(updateOne).not.toHaveBeenCalled();
+		});
+
+		it('refuses an address revision, admin included (80 C)', async () => {
+			vi.spyOn(ItemsService.prototype, 'readOne').mockResolvedValue({
+				id: 1,
+				collection: 'directus_user_emails',
+				item: 'email-own',
+				data: { address: 'old@example.com', contact: true },
+			});
+
+			const updateOne = vi.spyOn(ItemsService.prototype, 'updateOne')
+				.mockResolvedValue('email-own');
+
+			await expect(new RevisionsService({
+				accountability: {
+					admin: true,
+					app: true,
+					ip: null,
+					role: 'admin',
+					roles: ['admin'],
+					user: 'user-admin',
+				},
+				knex: knex.default({ client: MockClient }),
+				schema,
+			}).revert(1)).rejects.toStrictEqual(new InvalidPayloadError({
+				reason: 'An address revision can\'t be reverted',
+			}));
+
+			expect(updateOne).not.toHaveBeenCalled();
+		});
+
+		it('refuses a user revision, admin included (249)', async () => {
+			vi.spyOn(ItemsService.prototype, 'readOne').mockResolvedValue({
+				id: 1,
+				collection: 'directus_users',
+				item: 'user-ada',
+				data: { first_name: 'Ada' },
+			});
+
+			const updateOne = vi.spyOn(ItemsService.prototype, 'updateOne')
+				.mockResolvedValue('user-ada');
+
+			await expect(new RevisionsService({
+				accountability: {
+					admin: true,
+					app: true,
+					ip: null,
+					role: 'admin',
+					roles: ['admin'],
+					user: 'user-admin',
+				},
+				knex: knex.default({ client: MockClient }),
+				schema,
+			}).revert(1)).rejects.toStrictEqual(new InvalidPayloadError({
+				reason: 'A user revision can\'t be reverted',
+			}));
+
+			expect(updateOne).not.toHaveBeenCalled();
+		});
+
 		it('writes the revision\'s data back onto its item', async () => {
 			const readOne = vi.spyOn(ItemsService.prototype, 'readOne')
 				.mockResolvedValue({

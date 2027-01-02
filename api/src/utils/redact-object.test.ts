@@ -83,6 +83,39 @@ test('should support wildcard path', () => {
 	);
 });
 
+test('redacts the items of an array on a deep path', () => {
+	const result = redactObject(
+		{
+			payload: {
+				first_name: 'Ada',
+				identities: {
+					create: [{ kind: 'github', value: 'ada-gh', auth_data: 'secret' }],
+				},
+			},
+		},
+		{
+			keys: [
+				['**', 'identities', '**', 'value'],
+				['**', 'identities', '**', 'auth_data'],
+			],
+		},
+		getRedactedString,
+	);
+
+	expect(result).toStrictEqual({
+		payload: {
+			first_name: 'Ada',
+			identities: {
+				create: [{
+					kind: 'github',
+					value: REDACTED_TEXT,
+					auth_data: REDACTED_TEXT,
+				}],
+			},
+		},
+	});
+});
+
 test('should support deep path', () => {
 	const result = redactObject(input, { keys: [['**', 'password']] }, getRedactedString);
 

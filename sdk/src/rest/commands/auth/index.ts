@@ -3,4 +3,5 @@ export * from './logout.js';
 export * from './password-request.js';
 export * from './password-reset.js';
 export * from './providers.js';
+export * from './reauthenticate.js';
 export * from './refresh.js';

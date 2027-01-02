@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useEditsGuard } from '@/composables/use-edits-guard';
+import { EMAIL_AUTH_PROVIDER } from '@/constants';
 import { useItem } from '@/composables/use-item';
 import { useShortcut } from '@/composables/use-shortcut';
 import { useServerStore } from '@/stores/server';
@@ -38,7 +39,11 @@ const { edits, hasEdits, item, saving, loading, save, remove, deleting, validati
 	},
 );
 
-const canInviteUsers = computed(() => !serverStore.auth.disableDefault);
+const canInviteUsers = computed(() => {
+	return serverStore.auth.providers.some((provider) => {
+		return provider.name === EMAIL_AUTH_PROVIDER;
+	});
+});
 
 const confirmDelete = ref(false);
 

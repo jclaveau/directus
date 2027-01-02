@@ -9,6 +9,7 @@ vi.mock('graphql', async () => {
 });
 
 vi.mock('../../../bus/index.js', () => ({ useBus: () => ({ subscribe: vi.fn() }) }));
+vi.mock('../../../middleware/respond.js', () => ({ respond: vi.fn() }));
 vi.mock('../index.js', () => ({ GraphQLService: vi.fn() }));
 vi.mock('../resolvers/mutation.js', () => ({ resolveMutation: vi.fn() }));
 

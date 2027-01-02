@@ -62,7 +62,12 @@ export function useTFASetup(initialEnabled: boolean) {
 		let success = false;
 
 		try {
-			await api.post('/users/me/tfa/enable', { otp: otp.value, secret: secret.value });
+			await api.post('/users/me/tfa/enable', {
+				otp: otp.value,
+				secret: secret.value,
+				password: password.value,
+			});
+
 			success = true;
 			tfaEnabled.value = true;
 			tfaGenerated.value = false;

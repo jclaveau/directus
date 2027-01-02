@@ -1,6 +1,6 @@
 ---
 name: project_directus_blackbox_run_and_logs
-description: Blackbox runs on every PR touching a non-doc file since 66e5e32501 (2026-08-05) — the Run Blackbox label only forces it and, added after the push, fires a second Check run that cancels the first; how to read its logs (REST job logs lack the containerized vitest output, use the run-logs ZIP).
+description: Blackbox runs on every PR touching a non-doc file since 66e5e32501 (2026-08-05) — the Run Blackbox label only forces it and, added after the push, fires a second Check run that cancels the first; how to read its logs (since 2026-12 the REST job log holds the vitest output; the run-logs ZIP still works).
 metadata:
   author: Jean Claveau
   type: project
@@ -27,7 +27,12 @@ the **PR head/merge ref** — so the head's suite runs regardless of base. Used 
 the upstream **`v11.10.1` tag** (pushed as branch `upstream-v11.10.1`) as a clean baseline — 87-file fork diff,
 full blackbox green, proving a SAML failure was the dep not the line.
 
-**Its logs are unreadable via REST.** The directus server + vitest run inside docker-compose containers, so the
+**Update 2026-12-02: the REST job log now holds vitest's output.** Measured on run
+46627186314, job 142572069652: `…/actions/jobs/<id>/logs` carries the vitest `✓` lines and
+the `FAIL |db|` blocks (#781's `copy-statement-counts` reads them). The two "REST log is
+empty" paragraphs below are historical.
+
+**(Historical) Its logs were unreadable via REST.** The directus server + vitest run inside docker-compose containers, so the
 job log fetched via `…/actions/jobs/<id>/logs` contains only the runner's checkout/setup/cleanup — the actual
 vitest failure isn't there (greps for the test name return nothing). The error IS in the **streamed** log: the
 server-startup throw / vitest summary sits just before `ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL` + `ELIFECYCLE`. Read
@@ -88,6 +93,24 @@ block + the exact test file:name are there). ZIP is empty while the run is in-pr
 failure in an earlier setup step (Start database/services) = infra flake → rerun. bb runs inside the `Check`
 workflow (workflowName=`Check`); find its run id via `gh run list --branch <b> --json databaseId,workflowName,headSha` filtered by head sha; find the failing job id via `gh run view <run-id> --json jobs`.
 push+PR double-run means two `Check` runs per head — the one WITH the bb jobs is the `pull_request` one.
+
+**"CI green" must name the blackbox shards.** `blackbox-pr.yml` shows as `Check` and can
+appear after the other runs. #772 (2026-11-30): reports listed Acceptance Tests, CodeQL
+and Admin smoke while one scenario was red on `8f674f53f8` and `b1abb17239` (last green
+`30f0dcce3c`), found only heads later. Before reporting a head, find its
+`Blackbox Tests / postgres (shard N)` jobs; none yet = say blackbox has not run.
+
+**A row-table step does not name the failing row**: it stops at the first mismatch and
+prints only `- "code": 200, + "code": 401`. Walk the rows against the code before editing
+one (#772: a guessed fix cost two more red runs). A user seeded with no policy gets 403
+on its own `PATCH /users/me`: seed `directus_policies` + `directus_access` +
+permissions `directus_users` update on the field AND read on `id` (the route reads the
+user back).
+
+**Statement-count tables: never fill them from an interleaved log.** #772
+(2026-11-29): tables copied from a log mixing several requests' lines were wrong,
+shard red on `2f49437e21`, redone in `5c71c122df`. Take each table from output
+attributable to its one scenario.
 
 **Server logs artifact (since ae171d4151, #574):** every process a suite spawns
 (own-instance suites included) is teed by `tests/blackbox/setup/server-log-tee.mjs`

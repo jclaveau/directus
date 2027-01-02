@@ -70,6 +70,9 @@ export class ServerService {
 		});
 
 		info['project'] = projectInfo;
+		// 9 A: a variable of its own, EMAIL_FROM is a no-reply sender
+		info['supportAddress'] = env['SUPPORT_ADDRESS'] ?? null;
+		info['userIdentityDeleteAllowed'] = env['USER_IDENTITY_DELETE_ALLOWED'];
 
 		if (this.accountability?.user) {
 			if (env['RATE_LIMITER_ENABLED']) {

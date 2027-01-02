@@ -3,6 +3,7 @@ import type { Revision } from '@/types/revisions';
 import { localizedFormat } from '@/utils/localized-format';
 import { localizedFormatDistance } from '@/utils/localized-format-distance';
 import { unexpectedError } from '@/utils/unexpected-error';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { format, parseISO } from 'date-fns';
 import { Ref, ref, unref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -48,7 +49,9 @@ export function useRevision(primaryKey: Ref<number | undefined>) {
 						'activity.action',
 						'activity.timestamp',
 						'activity.user.id',
-						'activity.user.email',
+						...PRIMARY_IDENTIFIER_FIELDS.map((fieldPath) => {
+							return `activity.user.${fieldPath}`;
+						}),
 						'activity.user.first_name',
 						'activity.user.last_name',
 						'activity.ip',

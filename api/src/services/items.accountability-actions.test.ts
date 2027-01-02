@@ -1,5 +1,9 @@
 import { SchemaBuilder } from '@directus/schema-builder';
-import type { Accountability } from '@directus/types';
+import type {
+	AbstractServiceOptions,
+	Accountability,
+	MutationOptions,
+} from '@directus/types';
 import { oneLine } from '@directus/utils';
 import knex, { type Knex } from 'knex';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -494,5 +498,128 @@ describe('Services / Items / activity and revision actions', () => {
 		).resolves.toStrictEqual([
 			{ data: '{"id":1,"name":"uno","author":null}' },
 		]);
+	});
+
+	describe('a write nested in the validation of one (305 A)', () => {
+		class NestingService extends ItemsService {
+			constructor(options: AbstractServiceOptions) {
+				super('test', options);
+			}
+
+			protected override async validateGroupsToUpdate(
+				_groups: unknown,
+				trx: Knex,
+				{ bypassEmitAction }: MutationOptions,
+			): Promise<void> {
+				await new ItemsService('authors', { knex: trx, schema })
+					.createOne({ id: 1, name: 'ann' }, { bypassEmitAction });
+			}
+
+			protected override async validateKeysToDelete(
+				_keys: unknown,
+				{ bypassEmitAction }: MutationOptions,
+				trx: Knex,
+			): Promise<void> {
+				await new ItemsService('authors', { knex: trx, schema })
+					.createOne({ id: 1, name: 'ann' }, { bypassEmitAction });
+			}
+		}
+
+		it('fires its action after the commit of the delete', async () => {
+			await new NestingService({ knex: database, schema })
+				.deleteOne(1);
+
+			expect(writeLog).toStrictEqual([
+				'BEGIN;',
+				'insert into `authors`',
+				'delete from `test` where `id` in',
+				'COMMIT;',
+				'item action',
+				'item action',
+			]);
+		});
+
+		it('fires its action after the commit of the update', async () => {
+			await new NestingService({ knex: database, schema })
+				.updateOne(1, { name: 'uno' });
+
+			expect(writeLog).toStrictEqual([
+				'BEGIN;',
+				'insert into `authors`',
+				'update `test` set `name` = ? where `id` in',
+				'COMMIT;',
+				'item action',
+				'item action',
+			]);
+		});
+
+		it('fires no action of a delete rolled back', async () => {
+			await database.raw(`
+				create trigger keep_rows before delete on test
+				begin select raise(abort, 'row kept'); end
+			`);
+
+			writeLog = [];
+
+			await expect(new NestingService({ knex: database, schema })
+				.deleteOne(1)).rejects.toThrow('row kept');
+
+			expect(writeLog).toStrictEqual([
+				'BEGIN;',
+				'insert into `authors`',
+				'delete from `test` where `id` in',
+				'ROLLBACK',
+			]);
+		});
+
+		it('fires no action of an update rolled back', async () => {
+			await expect(new NestingService({ knex: database, schema })
+				.updateOne(1, { name: null })).rejects.toThrow(
+				'Value for field "name" in collection "test" can\'t be null.',
+			);
+
+			expect(writeLog).toStrictEqual([
+				'BEGIN;',
+				'insert into `authors`',
+				'update `test` set `name` = ? where `id` in',
+				'ROLLBACK',
+			]);
+		});
+
+		it('hands its action to the caller holding the delete\'s own', async () => {
+			const heldEvents: unknown[] = [];
+
+			await new NestingService({ knex: database, schema })
+				.deleteOne(1, {
+					bypassEmitAction: ({ event }) => {
+						heldEvents.push(event);
+					},
+				});
+
+			expect(heldEvents).toStrictEqual([
+				['items.delete', 'test.items.delete'],
+				['items.create', 'authors.items.create'],
+			]);
+
+			expect(writeLog).toStrictEqual([
+				'BEGIN;',
+				'insert into `authors`',
+				'delete from `test` where `id` in',
+				'COMMIT;',
+			]);
+		});
+
+		it('fires its action alone for a delete emitting no event', async () => {
+			await new NestingService({ knex: database, schema })
+				.deleteOne(1, { emitEvents: false });
+
+			expect(writeLog).toStrictEqual([
+				'BEGIN;',
+				'insert into `authors`',
+				'delete from `test` where `id` in',
+				'COMMIT;',
+				'item action',
+			]);
+		});
 	});
 });

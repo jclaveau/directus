@@ -12,6 +12,7 @@ const state = vi.hoisted(() => {
 	};
 });
 
+const bumpResponseCacheClears = vi.hoisted(() => vi.fn());
 const purgeScopedCache = vi.hoisted(() => vi.fn());
 const scopedCacheSnapshot = vi.hoisted(() => vi.fn());
 const loggerWarn = vi.hoisted(() => vi.fn());
@@ -48,6 +49,7 @@ vi.mock('../../scoped-cache/index.js', async (importOriginal) => {
 		ItemScopedCacheService: class {
 			snapshot = scopedCacheSnapshot;
 		},
+		bumpResponseCacheClears,
 		purgeScopedCache,
 		scopedCachePurgeEnabled: () => state.scopedEnabled,
 	};
@@ -348,6 +350,7 @@ describe('createScopedCacheExtensionHandle', () => {
 		await handle.purgeForMutatedRows('articles', [{ owner: 7 }]);
 
 		expect(state.cache.clear).toHaveBeenCalledTimes(1);
+		expect(bumpResponseCacheClears).toHaveBeenCalledBefore(state.cache.clear);
 		expect(purgeScopedCache).not.toHaveBeenCalled();
 	});
 

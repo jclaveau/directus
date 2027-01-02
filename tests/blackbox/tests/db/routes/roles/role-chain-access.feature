@@ -57,7 +57,9 @@ Feature: A user holds one role and gets the policies of its whole parent chain
       | method: POST                              | code: 200 |+
       | path: /users                              |           |
       | payload:                                  |           |
-      |   email: child-<run>@example.com          |           |
+      |   password: user-password                 |           |
+      |   emails:                                 |           |
+      |     - address: child-<run>@example.com    |           |
       |   role: <child-role>                      |           |
       |   token: child-<run>                      |           |
     Then these requests get these responses:
@@ -94,34 +96,36 @@ Feature: A user holds one role and gets the policies of its whole parent chain
 
   Scenario: a user of a child role is an admin when the parent role is
     Given these requests are sent:
-      | request                          | response  |
-      | method: POST                     | code: 200 |+
-      | path: /policies                  |           |
-      | payload:                         |           |
-      |   id: <admin-policy>             |           |
-      |   name: admin-<run>              |           |
-      |   app_access: true               |           |
-      |   admin_access: true             |           |
-      | method: POST                     | code: 200 |+
-      | path: /roles                     |           |
-      | payload:                         |           |
-      |   id: <admin-role>               |           |
-      |   name: admin-<run>              |           |
-      |   policies:                      |           |
-      |     - policy: <admin-policy>     |           |
-      | method: POST                     | code: 200 |+
-      | path: /roles                     |           |
-      | payload:                         |           |
-      |   id: <child-role>               |           |
-      |   name: child-<run>              |           |
-      |   parent: <admin-role>           |           |
-      | method: POST                     | code: 200 |+
-      | path: /users                     |           |
-      | payload:                         |           |
-      |   id: <child-user>               |           |
-      |   email: child-<run>@example.com |           |
-      |   role: <child-role>             |           |
-      |   token: child-<run>             |           |
+      | request                                | response  |
+      | method: POST                           | code: 200 |+
+      | path: /policies                        |           |
+      | payload:                               |           |
+      |   id: <admin-policy>                   |           |
+      |   name: admin-<run>                    |           |
+      |   app_access: true                     |           |
+      |   admin_access: true                   |           |
+      | method: POST                           | code: 200 |+
+      | path: /roles                           |           |
+      | payload:                               |           |
+      |   id: <admin-role>                     |           |
+      |   name: admin-<run>                    |           |
+      |   policies:                            |           |
+      |     - policy: <admin-policy>           |           |
+      | method: POST                           | code: 200 |+
+      | path: /roles                           |           |
+      | payload:                               |           |
+      |   id: <child-role>                     |           |
+      |   name: child-<run>                    |           |
+      |   parent: <admin-role>                 |           |
+      | method: POST                           | code: 200 |+
+      | path: /users                           |           |
+      | payload:                               |           |
+      |   id: <child-user>                     |           |
+      |   password: user-password              |           |
+      |   emails:                              |           |
+      |     - address: child-<run>@example.com |           |
+      |   role: <child-role>                   |           |
+      |   token: child-<run>                   |           |
     Then these requests get these responses:
       | request                    | response               |
       | as: child-<run>            | code: 200              |+
@@ -190,24 +194,26 @@ Feature: A user holds one role and gets the policies of its whole parent chain
 
   Scenario: a user who cannot read the roles gets the ids of their chain
     Given these requests are sent:
-      | request                          | response  |
-      | method: POST                     | code: 200 |+
-      | path: /roles                     |           |
-      | payload:                         |           |
-      |   id: <parent-role>              |           |
-      |   name: parent-<run>             |           |
-      | method: POST                     | code: 200 |+
-      | path: /roles                     |           |
-      | payload:                         |           |
-      |   id: <child-role>               |           |
-      |   name: child-<run>              |           |
-      |   parent: <parent-role>          |           |
-      | method: POST                     | code: 200 |+
-      | path: /users                     |           |
-      | payload:                         |           |
-      |   email: blind-<run>@example.com |           |
-      |   role: <child-role>             |           |
-      |   token: blind-<run>             |           |
+      | request                                | response  |
+      | method: POST                           | code: 200 |+
+      | path: /roles                           |           |
+      | payload:                               |           |
+      |   id: <parent-role>                    |           |
+      |   name: parent-<run>                   |           |
+      | method: POST                           | code: 200 |+
+      | path: /roles                           |           |
+      | payload:                               |           |
+      |   id: <child-role>                     |           |
+      |   name: child-<run>                    |           |
+      |   parent: <parent-role>                |           |
+      | method: POST                           | code: 200 |+
+      | path: /users                           |           |
+      | payload:                               |           |
+      |   password: user-password              |           |
+      |   emails:                              |           |
+      |     - address: blind-<run>@example.com |           |
+      |   role: <child-role>                   |           |
+      |   token: blind-<run>                   |           |
     Then these requests get these responses:
       | request         | response                |
       | as: blind-<run> | code: 200               |+
@@ -224,33 +230,35 @@ Feature: A user holds one role and gets the policies of its whole parent chain
 
   Scenario: graphql lists the roles of the user's chain
     Given these requests are sent:
-      | request                            | response  |
-      | method: POST                       | code: 200 |+
-      | path: /policies                    |           |
-      | payload:                           |           |
-      |   id: <app-policy>                 |           |
-      |   name: app-<run>                  |           |
-      |   app_access: true                 |           |
-      |   admin_access: false              |           |
-      | method: POST                       | code: 200 |+
-      | path: /roles                       |           |
-      | payload:                           |           |
-      |   id: <parent-role>                |           |
-      |   name: chain-<run>                |           |
-      | method: POST                       | code: 200 |+
-      | path: /roles                       |           |
-      | payload:                           |           |
-      |   id: <child-role>                 |           |
-      |   name: chain-<run>                |           |
-      |   parent: <parent-role>            |           |
-      |   policies:                        |           |
-      |     - policy: <app-policy>         |           |
-      | method: POST                       | code: 200 |+
-      | path: /users                       |           |
-      | payload:                           |           |
-      |   email: graphql-<run>@example.com |           |
-      |   role: <child-role>               |           |
-      |   token: graphql-<run>             |           |
+      | request                                  | response  |
+      | method: POST                             | code: 200 |+
+      | path: /policies                          |           |
+      | payload:                                 |           |
+      |   id: <app-policy>                       |           |
+      |   name: app-<run>                        |           |
+      |   app_access: true                       |           |
+      |   admin_access: false                    |           |
+      | method: POST                             | code: 200 |+
+      | path: /roles                             |           |
+      | payload:                                 |           |
+      |   id: <parent-role>                      |           |
+      |   name: chain-<run>                      |           |
+      | method: POST                             | code: 200 |+
+      | path: /roles                             |           |
+      | payload:                                 |           |
+      |   id: <child-role>                       |           |
+      |   name: chain-<run>                      |           |
+      |   parent: <parent-role>                  |           |
+      |   policies:                              |           |
+      |     - policy: <app-policy>               |           |
+      | method: POST                             | code: 200 |+
+      | path: /users                             |           |
+      | payload:                                 |           |
+      |   password: user-password                |           |
+      |   emails:                                |           |
+      |     - address: graphql-<run>@example.com |           |
+      |   role: <child-role>                     |           |
+      |   token: graphql-<run>                   |           |
     Then these requests get these responses:
       | request                          | response                  |
       | as: graphql-<run>                | code: 200                 |+

@@ -134,6 +134,14 @@ services:
       timeout: 2s
       retries: 30
 
+  # Point 21 A: the instances mail over SMTP to mailpit, and the step `these
+  # mails were sent` reads its API
+  mailpit:
+    image: ghcr.io/axllent/mailpit:v1.28.0
+    ports:
+      - 8883:8025
+      - 8884:1025
+
   auth-saml:
     image: ghcr.io/jclaveau/test-saml-idp:latest
     ports:

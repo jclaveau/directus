@@ -1,3 +1,4 @@
+import { oneLine } from '@directus/utils';
 import { InvalidCredentialsError } from '@directus/errors';
 import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
@@ -30,6 +31,7 @@ vi.mock('@directus/env', () => ({
 	useEnv: vi.fn().mockReturnValue({
 		SECRET: 'test',
 		SESSION_COOKIE_NAME: 'directus_session',
+		REFRESH_TOKEN_COOKIE_NAME: 'directus_refresh_token',
 		// needed for constants.ts top level mocking
 		REFRESH_TOKEN_COOKIE_DOMAIN: '',
 		REFRESH_TOKEN_TTL: 0,
@@ -186,6 +188,37 @@ test('Sets accountability to payload contents if valid token is passed', async (
 	});
 
 	expect(next).toHaveBeenCalledTimes(1);
+});
+
+test(oneLine`
+	a token naming no session takes the refresh cookie as its session (156 A)
+`, async () => {
+	const req = {
+		socket: { remoteAddress: '127.0.0.1' },
+		headers: {},
+		cookies: { directus_refresh_token: 'refresh-ada' },
+		get: vi.fn(reqGetImplementation),
+		token: jwt.sign(
+			{ id: 'user-ada', role: null, app_access: true, admin_access: false },
+			'test',
+			{ issuer: 'directus' },
+		),
+	} as unknown as Request;
+
+	vi.mocked(fetchRolesTree).mockResolvedValue([]);
+
+	vi.mocked(fetchGlobalAccess).mockResolvedValue({
+		app: true,
+		admin: false,
+		grantedDbConnections: [],
+	});
+
+	await handler(req, {} as Response, vi.fn());
+
+	expect(req.accountability).toMatchObject({
+		user: 'user-ada',
+		session: 'refresh-ada',
+	});
 });
 
 test('Throws InvalidCredentialsError when static token is used, but user does not exist', async () => {

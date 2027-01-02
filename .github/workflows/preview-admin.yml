@@ -515,6 +515,17 @@ jobs:
           PREVIEW_STRIPE_PUBLISHABLE_KEY: >-
             ${{ steps.real-providers.outputs.ready == 'true'
               && secrets.SUBSCRIPTIONS_STRIPE_PUBLISHABLE_KEY || '' }}
+          # 224 A: the preview mails through the CI gmail account on a manual run
+          # or a PR of this repository only. A fork's PR runs its own code, and the
+          # app password opens the whole mailbox: its preview mails nothing.
+          PREVIEW_GMAIL_ADDRESS: >-
+            ${{ (github.event_name == 'workflow_dispatch'
+              || github.event.pull_request.head.repo.full_name == github.repository)
+              && secrets.CI_GMAIL_ADDRESS || '' }}
+          PREVIEW_GMAIL_APP_PASSWORD: >-
+            ${{ (github.event_name == 'workflow_dispatch'
+              || github.event.pull_request.head.repo.full_name == github.repository)
+              && secrets.CI_GMAIL_APP_PASSWORD || '' }}
         run: |
           # Not masked on purpose: it shows in the run summary for manual login. On a public
           # repo that summary is world-readable — acceptable here, the instance is a throwaway
@@ -532,7 +543,7 @@ jobs:
           docker exec "$PG" psql -U directus -d directus -c \
             "UPDATE directus_policies SET db_connections='premium' WHERE admin_access = true;"
 
-          # Auto-login endpoint: relays a server-side session /auth/login to the browser,
+          # Auto-login endpoint: relays a server-side session /auth/login/email to the browser,
           # so opening <url>/auto-login lands in the Data Studio with no password typing.
           # Extensions load as the dependencies of the PACKAGE_FILE_LOCATION package.
           AUTO_LOGIN=preview-extensions/node_modules/directus-extension-auto-login
@@ -565,7 +576,7 @@ jobs:
               router.get('/', async (req, res) => {
                 try {
                   const port = env.PORT ?? 8055;
-                  const upstream = await fetch(`http://127.0.0.1:${port}/auth/login`, {
+                  const upstream = await fetch(`http://127.0.0.1:${port}/auth/login/email`, {
                     method: 'POST',
                     headers: { 'content-type': 'application/json' },
                     body: JSON.stringify({
@@ -575,7 +586,7 @@ jobs:
                     }),
                   });
                   if (!upstream.ok) {
-                    logger.error(`auto-login: /auth/login returned ${upstream.status}`);
+                    logger.error(`auto-login: /auth/login/email returned ${upstream.status}`);
                     res.status(502).send('auto-login failed');
                     return;
                   }
@@ -627,10 +638,27 @@ jobs:
             fi
           done
 
+          if [ -n "$PREVIEW_GMAIL_ADDRESS" ] && [ -n "$PREVIEW_GMAIL_APP_PASSWORD" ]; then
+            export EMAIL_TRANSPORT=smtp
+            export EMAIL_FROM="$PREVIEW_GMAIL_ADDRESS"
+            export EMAIL_SMTP_HOST=smtp.gmail.com
+            export EMAIL_SMTP_PORT=465
+            export EMAIL_SMTP_SECURE=true
+            export EMAIL_SMTP_USER="$PREVIEW_GMAIL_ADDRESS"
+            export EMAIL_SMTP_PASSWORD="$PREVIEW_GMAIL_APP_PASSWORD"
+            echo "mails go out through gmail as the CI account"
+          else
+            echo "no gmail account for this preview: mails go nowhere"
+          fi
+
           # --wait-ready and the matching listen_timeout are what
           # ecosystem.config.cjs declares, and a rolling restart retiring a
           # worker before its replacement serves is what they prevent.
-          ADMIN_PASSWORD="$PW" PUBLIC_URL="$URL" \
+          # No front of its own: mails and redirects link the admin app.
+          # 10 B: registration closed, so no visitor makes the CI account mail
+          # an address of theirs
+          ADMIN_PASSWORD="$PW" PUBLIC_URL="$URL" USER_URLS_FALL_BACK_TO_ADMIN=true \
+            AUTH_EMAIL_ALLOW_PUBLIC_REGISTRATION=false \
             PACKAGE_FILE_LOCATION="$PWD/preview-extensions" \
             pm2 start directus/cli.js \
             --name directus \
@@ -658,7 +686,7 @@ jobs:
           cat > /tmp/seed.mjs <<'JS'
           const BASE = 'http://localhost:8055';
 
-          const login = await fetch(`${BASE}/auth/login`, {
+          const login = await fetch(`${BASE}/auth/login/email`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ email: 'admin@example.com', password: process.env.ADMIN_PASSWORD }),
@@ -774,7 +802,7 @@ jobs:
           import { writeFileSync } from 'node:fs';
           const BASE = 'http://localhost:8055';
 
-          const login = await fetch(`${BASE}/auth/login`, {
+          const login = await fetch(`${BASE}/auth/login/email`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ email: 'admin@example.com', password: process.env.ADMIN_PASSWORD }),

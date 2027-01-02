@@ -3,6 +3,7 @@ import api from '@/api';
 import { unexpectedError } from '@/utils/unexpected-error';
 import { userName } from '@/utils/user-name';
 import DrawerCollection from '@/views/private/components/drawer-collection.vue';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -98,7 +99,12 @@ async function loadItemName() {
 		} else if (endpoint === 'user') {
 			const result = await api.get('/users/' + id, {
 				params: {
-					fields: ['id', 'first_name', 'last_name', 'email'],
+					fields: [
+						'id',
+						'first_name',
+						'last_name',
+						...PRIMARY_IDENTIFIER_FIELDS,
+					],
 				},
 			});
 

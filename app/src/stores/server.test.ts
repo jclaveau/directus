@@ -14,6 +14,7 @@ beforeEach(() => {
 });
 
 const mockServerInfo: Info = {
+	userIdentityDeleteAllowed: false,
 	project: {
 		project_name: 'Directus',
 		project_descriptor: null,
@@ -37,7 +38,7 @@ const mockServerInfo: Info = {
 
 const mockAuthProviders: Auth['providers'] = [
 	{
-		driver: 'oauth2',
+		protocol: 'oauth2',
 		name: 'directus',
 		label: 'Directus',
 	},
@@ -91,7 +92,6 @@ describe('hydrate action', async () => {
 				return Promise.resolve({
 					data: {
 						data: mockAuthProviders,
-						disableDefault: true,
 					},
 				});
 			}
@@ -103,12 +103,10 @@ describe('hydrate action', async () => {
 
 		// test initial values
 		expect(serverStore.auth.providers).toEqual([]);
-		expect(serverStore.auth.disableDefault).toEqual(false);
 
 		await serverStore.hydrate();
 
 		expect(serverStore.auth.providers).toEqual(mockAuthProviders);
-		expect(serverStore.auth.disableDefault).toEqual(true);
 	});
 
 	test('should not call replaceQueue when there is no rateLimit', async () => {
@@ -210,7 +208,6 @@ describe('dehydrate action', () => {
 				return Promise.resolve({
 					data: {
 						data: mockAuthProviders,
-						disableDefault: true,
 					},
 				});
 			}
@@ -224,6 +221,35 @@ describe('dehydrate action', () => {
 
 		expect(serverStore.info.project).toEqual(null);
 		expect(serverStore.auth.providers).toEqual([]);
-		expect(serverStore.auth.disableDefault).toEqual(false);
+	});
+});
+
+describe('providerOptions', () => {
+	test('lists the email provider like the others, none named default', async () => {
+		apiGetSpy.mockImplementation((path: string) => {
+			if (path === '/server/info') {
+				return Promise.resolve({ data: {} });
+			}
+
+			if (path.startsWith('/auth')) {
+				return Promise.resolve({
+					data: {
+						data: [
+							{ protocol: 'password', name: 'email' },
+							{ protocol: 'oauth2', name: 'github' },
+						],
+					},
+				});
+			}
+
+			return;
+		});
+
+		const serverStore = useServerStore();
+		await serverStore.hydrate();
+
+		expect(serverStore.providerOptions).toEqual([
+			{ text: 'Email', value: 'email', protocol: 'password' },
+		]);
 	});
 });

@@ -129,8 +129,8 @@ describe('GraphQLSubscriptionController', () => {
 	});
 
 	test(oneLine`
-		an upgraded connection keeps the IP of its upgrade request until it
-		authenticates
+		an upgraded connection keeps its upgrade request and, until it
+		authenticates, its IP
 	`, async () => {
 		const controller = new GraphQLSubscriptionController(
 			new EventEmitter() as unknown as HttpServer,
@@ -144,8 +144,10 @@ describe('GraphQLSubscriptionController', () => {
 
 		const emit = vi.spyOn(controller.server, 'emit').mockReturnValue(true);
 
+		const upgradeRequest = { headers: {} };
+
 		await (controller as any).handleHandshakeUpgrade({
-			request: {},
+			request: upgradeRequest,
 			socket: {},
 			head: Buffer.alloc(0),
 			accountabilityOverrides: { ip: '10.10.10.1' },
@@ -154,6 +156,7 @@ describe('GraphQLSubscriptionController', () => {
 		expect(emit).toHaveBeenCalledWith('connection', ws, {
 			accountability: expect.objectContaining({ ip: '10.10.10.1' }),
 			expires_at: null,
+			upgradeRequest,
 		});
 	});
 

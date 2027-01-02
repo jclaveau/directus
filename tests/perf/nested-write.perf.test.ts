@@ -90,6 +90,7 @@ async function startInstance(): Promise<ChildProcess> {
 			PACKAGE_FILE_LOCATION: await createExtensionPackage(),
 			PORT: String(instancePort),
 			PUBLIC_URL: base,
+			USER_URLS_FALL_BACK_TO_ADMIN: 'true',
 			// The bench times the write, not the front door.
 			PRESSURE_LIMITER_ENABLED: 'false',
 			CACHE_ENABLED: 'true',

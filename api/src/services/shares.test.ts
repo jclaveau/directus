@@ -680,13 +680,29 @@ describe('Services / Shares', () => {
 
 			const first = send.mock.calls[0]?.[0];
 
-			expect(first?.subject).toBe(
+			expect(first?.template?.codedSubject).toBe(
 				'Ada Lovelace has shared an item with you',
 			);
 
 			expect(first?.template?.data['html']).toContain(
 				'Ada Lovelace has invited you',
 			);
+
+			expect(readOne.mock.calls[1]).toStrictEqual(['user-1', {
+				fields: [
+					'first_name',
+					'last_name',
+					'emails.address',
+					'emails.contact',
+					'emails.date_created',
+					'emails.id',
+					'identities.kind',
+					'identities.value',
+					'identities.date_created',
+					'identities.id',
+					'id',
+				],
+			}]);
 		});
 
 		it('logs an invite mail that fails to send', async () => {

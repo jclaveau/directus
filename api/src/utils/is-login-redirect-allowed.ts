@@ -13,7 +13,11 @@ export function isLoginRedirectAllowed(redirect: unknown, provider: string): boo
 	const publicUrl = env['PUBLIC_URL'];
 
 	if (URL.canParse(redirect) === false) {
-		if (redirect.startsWith('//') === false) {
+		// 1 A: a browser reads `/\evil.io` as `//evil.io`, another host
+		const isSameHostPath = URL.canParse(redirect, 'http://same.host')
+			&& new URL(redirect, 'http://same.host').host === 'same.host';
+
+		if (redirect.startsWith('//') === false && isSameHostPath) {
 			// should be a relative path like `/admin/test`
 			return true;
 		}

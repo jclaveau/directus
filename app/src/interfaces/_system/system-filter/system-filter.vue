@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { useFieldsStore } from '@/stores/fields';
 import { useRelationsStore } from '@/stores/relations';
-import { ClientFilterOperator, FieldFunction, Filter, Type } from '@directus/types';
+import {
+	ClientFilterOperator,
+	Field,
+	FieldFunction,
+	Filter,
+	Type,
+} from '@directus/types';
 import {
 	getFilterOperatorsForType,
 	getOutputTypeForFunction,
@@ -26,6 +32,12 @@ interface Props {
 	 */
 	fieldName?: string;
 
+	/**
+	 * The field the locked fieldName is typed from, for a key no field of the
+	 * collection holds
+	 */
+	fieldTypedFrom?: { collection: string; field: string };
+
 	inline?: boolean;
 	includeValidation?: boolean;
 	includeRelations?: boolean;
@@ -42,6 +54,7 @@ const props = withDefaults(defineProps<Props>(), {
 	collectionField: undefined,
 	collectionRequired: true,
 	fieldName: undefined,
+	fieldTypedFrom: undefined,
 	inline: false,
 	includeValidation: false,
 	includeRelations: true,
@@ -65,6 +78,28 @@ const collection = computed(() => {
 
 const fieldsStore = useFieldsStore();
 const relationsStore = useRelationsStore();
+
+const typedFields = computed<Record<string, Field>>(() => {
+	const typeSource = props.fieldTypedFrom;
+
+	if (!props.fieldName || !typeSource) {
+		return {};
+	}
+
+	const sourceField = fieldsStore.getField(
+		typeSource.collection,
+		typeSource.field,
+	);
+
+	if (!sourceField) {
+		throw new Error(
+			`The field ${JSON.stringify(props.fieldName)} is typed from`
+			+ ` ${JSON.stringify(typeSource)}, which doesn't exist`,
+		);
+	}
+
+	return { [props.fieldName]: sourceField };
+});
 
 const innerValue = computed<Filter[]>({
 	get() {
@@ -102,7 +137,10 @@ function addNode(key: string) {
 		innerValue.value = innerValue.value.concat({ _and: [] });
 	} else {
 		let type: Type;
-		const field = fieldsStore.getField(collection.value, key);
+
+		const field = typedFields.value[key]
+			?? fieldsStore.getField(collection.value, key);
+
 		const isVersion = key === '$version';
 
 		if (isVersion) {
@@ -182,6 +220,7 @@ function addKeyAsNode() {
 				v-model:filter="innerValue"
 				:collection="collection"
 				:field="fieldName"
+				:typed-fields="typedFields"
 				:depth="1"
 				:include-validation="includeValidation"
 				:include-relations="includeRelations"

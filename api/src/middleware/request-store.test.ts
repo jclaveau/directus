@@ -13,7 +13,7 @@ test('opens an empty purged list the rest of the request records into', () => {
 	const res = new EventEmitter() as unknown as Response;
 	let requestState: unknown;
 
-	openRequestStore({} as Request, res, () => {
+	openRequestStore({ get: vi.fn() } as unknown as Request, res, () => {
 		recordScopedCachePurged([{ collection: 'rounds' }]);
 		requestState = requestStore.getStore();
 	});
@@ -21,6 +21,26 @@ test('opens an empty purged list the rest of the request records into', () => {
 	expect(requestState).toEqual({
 		scopedCachePurged: {
 			purged: [{ collection: 'rounds' }],
+			queuedPurges: [],
+		},
+	});
+});
+
+test('keeps the Accept-Language header the mails of the request read', () => {
+	const res = new EventEmitter() as unknown as Response;
+	const req = { get: vi.fn().mockReturnValue('fr-FR') } as unknown as Request;
+	let requestState: unknown;
+
+	openRequestStore(req, res, () => {
+		requestState = requestStore.getStore();
+	});
+
+	expect(vi.mocked(req.get)).toHaveBeenCalledWith('accept-language');
+
+	expect(requestState).toEqual({
+		acceptLanguage: 'fr-FR',
+		scopedCachePurged: {
+			purged: [],
 			queuedPurges: [],
 		},
 	});

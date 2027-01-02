@@ -4,6 +4,7 @@ import { logout } from '@/auth';
 import { hydrate } from '@/hydrate';
 import { unexpectedError } from '@/utils/unexpected-error';
 import { userName } from '@/utils/user-name';
+import { PRIMARY_IDENTIFIER_FIELDS } from '@directus/utils';
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -30,7 +31,12 @@ async function fetchUser() {
 	try {
 		const response = await api.get(`/users/me`, {
 			params: {
-				fields: ['email', 'first_name', 'last_name', 'last_page'],
+				fields: [
+					...PRIMARY_IDENTIFIER_FIELDS,
+					'first_name',
+					'last_name',
+					'last_page',
+				],
 			},
 		});
 

@@ -100,7 +100,10 @@ describe.each(vendors)('%s', (vendor) => {
 		const response = await request(getUrl(vendor))
 			.post('/users')
 			.send({
-				email: `reader-${token}@ip-gated.example.com`,
+				password: 'user-password',
+				emails: [{
+					address: `reader-${token}@ip-gated.example.com`,
+				}],
 				token,
 				policies: [{ policy: policyId }],
 			})

@@ -14,7 +14,7 @@ post:
               type: string
               example: eyJ0eXAiOiJKV...
               description:
-                The refresh token to invalidate. If you have the refresh token in a cookie through /auth/login, you
+                The refresh token to invalidate. If you have the refresh token in a cookie through /auth/login/email, you
                 don't have to submit it here.
             mode:
               type: string

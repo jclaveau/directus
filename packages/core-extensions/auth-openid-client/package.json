@@ -1,0 +1,30 @@
+{
+	"name": "@scalabus/auth-openid-client",
+	"version": "0.1.0",
+	"description": "What the oauth2 and openid bundles share, compiled into each",
+	"private": true,
+	"license": "BUSL-1.1",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./package.json": "./package.json"
+	},
+	"scripts": {
+		"test": "vitest run",
+		"test:coverage": "vitest run --coverage"
+	},
+	"dependencies": {
+		"@directus/errors": "workspace:*",
+		"openid-client": "catalog:"
+	},
+	"devDependencies": {
+		"@directus/extensions-sdk": "workspace:*",
+		"@directus/tsconfig": "catalog:",
+		"@directus/types": "workspace:*",
+		"@types/node": "catalog:",
+		"@vitest/coverage-v8": "catalog:",
+		"knex": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	}
+}

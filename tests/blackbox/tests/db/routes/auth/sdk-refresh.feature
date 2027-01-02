@@ -10,20 +10,21 @@ Feature: A refused cookie-mode refresh answers a 4xx with a Directus errors body
 
   Scenario: a fresh refresh cookie gets a new session
     Given these requests are sent:
-      | request                              | response  |
-      | method: POST                         | code: 200 |+
-      | path: /users                         |           |
-      | payload:                             |           |
-      |   email: refresher-<run>@example.com |           |
-      |   password: refresher-password       |           |
-      | as: public                           | code: 200 |+
-      | method: POST                         |           |
-      | path: /auth/login                    |           |
-      | payload:                             |           |
-      |   email: refresher-<run>@example.com |           |
-      |   password: refresher-password       |           |
-      |   mode: cookie                       |           |
-      | remember_session: first-refresh      |           |
+      | request                                    | response  |
+      | method: POST                               | code: 200 |+
+      | path: /users                               |           |
+      | payload:                                   |           |
+      |   emails:                                  |           |
+      |     - address: refresher-<run>@example.com |           |
+      |   password: refresher-password             |           |
+      | as: public                                 | code: 200 |+
+      | method: POST                               |           |
+      | path: /auth/login/email                    |           |
+      | payload:                                   |           |
+      |   email: refresher-<run>@example.com       |           |
+      |   password: refresher-password             |           |
+      |   mode: cookie                             |           |
+      | remember_session: first-refresh            |           |
     Then these requests get these responses:
       | request                                    | response                |
       | as: public                                 | code: 200               |+
@@ -66,11 +67,12 @@ Feature: A refused cookie-mode refresh answers a 4xx with a Directus errors body
       | method: POST                               | code: 200 |+
       | path: /users                               |           |
       | payload:                                   |           |
-      |   email: refresher-<run>@example.com       |           |
+      |   emails:                                  |           |
+      |     - address: refresher-<run>@example.com |           |
       |   password: refresher-password             |           |
       | as: public                                 | code: 200 |+
       | method: POST                               |           |
-      | path: /auth/login                          |           |
+      | path: /auth/login/email                    |           |
       | payload:                                   |           |
       |   email: refresher-<run>@example.com       |           |
       |   password: refresher-password             |           |
@@ -101,11 +103,12 @@ Feature: A refused cookie-mode refresh answers a 4xx with a Directus errors body
       | method: POST                               | code: 200 |+
       | path: /users                               |           |
       | payload:                                   |           |
-      |   email: refresher-<run>@example.com       |           |
+      |   emails:                                  |           |
+      |     - address: refresher-<run>@example.com |           |
       |   password: refresher-password             |           |
       | as: public                                 | code: 200 |+
       | method: POST                               |           |
-      | path: /auth/login                          |           |
+      | path: /auth/login/email                    |           |
       | payload:                                   |           |
       |   email: refresher-<run>@example.com       |           |
       |   password: refresher-password             |           |

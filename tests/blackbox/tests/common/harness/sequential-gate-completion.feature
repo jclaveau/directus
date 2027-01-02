@@ -12,6 +12,10 @@ Feature: Every file of a shard reports its completion to the sequential gate
   The gate counts the completions posted, so one posted twice opens it a file
   early: an `after` file then drops what a file still running reads.
 
+  A `before` file waits for the `before` files ahead of it. A file whose every
+  test is skipped runs no gate and reports at once, so a gate counting every
+  completion opens on it: `common.test.ts` then ran beside `seed-database`.
+
   Scenario: a skipped file and a file that fails to load report like a passing one
     Given a shard of these files:
       | file               |
@@ -30,3 +34,16 @@ Feature: Every file of a shard reports its completion to the sequential gate
     And the answer to the first completion posted is lost
     When the shard runs with the suite's setup files and reporters
     Then each of them posted its completion
+
+  Scenario: a before file waits for the before file ahead of it, not a skipped one
+    Given a shard of these files:
+      | file               | before |
+      | seeding.fixture.ts | 1      |
+      | reading.fixture.ts | 2      |
+      | skipped.fixture.ts |        |
+    When the shard runs with the suite's setup files and reporters
+    Then the files completed in this order:
+      | file               |
+      | skipped.fixture.ts |
+      | seeding.fixture.ts |
+      | reading.fixture.ts |

@@ -23,6 +23,7 @@ import Joi from 'joi';
 import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
 import { parse as wktToGeoJSON } from 'wellknown';
+import { IDENTITIES_COLLECTION } from '../auth/utils/stored-user-identities.js';
 import type { Helpers } from '../database/helpers/index.js';
 import { getHelpers } from '../database/helpers/index.js';
 import getDatabase from '../database/index.js';
@@ -37,7 +38,9 @@ import {
 	isObject,
 	isPlainObject,
 	pick,
+	sortBy,
 } from '../utils/lodash-es-used.js';
+import { MASKED_SECRET } from '../utils/masked-secrets.js';
 import { primaryKeyNameOf } from '../utils/primary-key-name.js';
 import { resolveMutationBatching } from '../utils/resolve-mutation-batching.js';
 import { validateKeys } from '../utils/validate-keys.js';
@@ -136,7 +139,12 @@ export class PayloadService {
 			return value;
 		},
 		async conceal({ action, value }) {
-			if (action === 'read') return value ? '**********' : null;
+			if (action === 'read') {
+				return value
+					? MASKED_SECRET
+					: null;
+			}
+
 			return value;
 		},
 		async 'user-created'({ action, value, accountability }) {
@@ -1001,10 +1009,15 @@ export class PayloadService {
 	 * naming it, and a child moving from one parent of the call to another is
 	 * not nullified on the way. An alterations object ({ create, update,
 	 * delete }) is applied for its parent in its place between the lists.
+	 *
+	 * A create passes the keys it inserted as `createdParentKeys`, which the
+	 * children's mutations get: never read from `opts`, which a nested create
+	 * of an update carries too.
 	 */
 	async processO2M(
 		parentRows: { data: Partial<Item>; key: PrimaryKey }[],
 		opts?: MutationOptions,
+		createdParentKeys?: PrimaryKey[],
 	): Promise<PayloadServiceProcessO2MResult> {
 		// a caller of the former processO2M(data, key) would get a TypeError
 		if (!Array.isArray(parentRows)) {
@@ -1030,11 +1043,16 @@ export class PayloadService {
 			mutationTracker: opts?.mutationTracker,
 			mutationBatching: opts?.mutationBatching,
 			nestedUpdates: opts?.nestedUpdates,
+			createdParentKeys,
 		};
 
-		const relations = this.schema.relations.filter((relation) => {
-			return relation.related_collection === this.collection;
-		});
+		// An identity names its address, which is written first (247 C)
+		const relations = sortBy(
+			this.schema.relations.filter((relation) => {
+				return relation.related_collection === this.collection;
+			}),
+			({ collection }) => collection === IDENTITIES_COLLECTION,
+		);
 
 		const nestedUpdateSchema = Joi.object({
 			create: Joi.array().items(Joi.object().unknown()),
@@ -1152,6 +1170,7 @@ export class PayloadService {
 						mutationTracker: opts?.mutationTracker,
 						mutationBatching: opts?.mutationBatching,
 						nestedUpdates: opts?.nestedUpdates,
+						createdParentKeys,
 					});
 				}
 
@@ -1172,6 +1191,13 @@ export class PayloadService {
 
 					for (const item of alterations.update) {
 						const { [relatedPrimaryKeyField]: key, ...fields } = item;
+
+						validateKeys(
+							this.schema,
+							relation.collection,
+							relatedPrimaryKeyField,
+							key,
+						);
 
 						const existingRecord = await this.knex
 							.select(relatedPrimaryKeyField, relation.field)

@@ -186,7 +186,10 @@ describe.each(vendors)('%s', (vendor) => {
 			const created = await request(getUrl(vendor, env))
 				.post('/users')
 				.send({
-					email: `version-reader-${token}@content-version.example.com`,
+					password: 'user-password',
+					emails: [{
+						address: `version-reader-${token}@content-version.example.com`,
+					}],
 					token,
 					role: adminRoleId,
 				})

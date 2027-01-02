@@ -80,7 +80,22 @@ try {
 function collectAddedLines() {
 	// Map each changed lintable file to the set of line numbers it ADDS (the `+` side, vs the
 	// working tree so a local run sees uncommitted edits; in CI the tree equals HEAD).
-	const diff = git(['diff', '--unified=0', mergeBase, '--', '*.ts', '*.tsx', '*.vue', '*.js', '*.mjs', '*.liquid', '*.feature']);
+	// Histogram, not git's default: its Myers shortcut on a long file can pair the
+	// wrong lines and mark old ones added.
+	const diff = git([
+		'diff',
+		'--unified=0',
+		'--diff-algorithm=histogram',
+		mergeBase,
+		'--',
+		'*.ts',
+		'*.tsx',
+		'*.vue',
+		'*.js',
+		'*.mjs',
+		'*.liquid',
+		'*.feature',
+	]);
 	const addedByFile = new Map();
 
 	// An upstream line whose only change is an appended blackbox audit tag keeps its

@@ -100,6 +100,8 @@ describe(oneLine`
 				.send({
 					first_name: 'crossing perm user',
 					token: userToken,
+					password: 'user-password',
+					emails: [{ address: `${userToken}@example.com` }],
 					policies: {
 						create: [{
 							policy: {

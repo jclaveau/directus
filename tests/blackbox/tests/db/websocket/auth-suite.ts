@@ -181,7 +181,7 @@ export function describeAuthConnects(authMethod: WebSocketAuthMethod): void {
 						// Setup
 						const { access_token } = (
 							await request(getUrl(vendor))
-								.post('/auth/login')
+								.post('/auth/login/email')
 								.send({ email: USER[userKey].EMAIL, password: USER[userKey].PASSWORD })
 						).body.data;
 
@@ -274,7 +274,7 @@ export function describeAuthConnects(authMethod: WebSocketAuthMethod): void {
 						// Setup
 						const { access_token } = (
 							await request(getUrl(vendor))
-								.post('/auth/login')
+								.post('/auth/login/email')
 								.send({ email: USER[userKey].EMAIL, password: USER[userKey].PASSWORD })
 						).body.data;
 

@@ -9,49 +9,51 @@ Feature: A deleted permission refuses the next read at once
 
   Scenario: a reader is refused as soon as their permission is deleted
     Given these requests are sent:
-      | request                           | response  |
-      | method: POST                      | code: 200 |+
-      | path: /collections                |           |
-      | payload:                          |           |
-      |   collection: clear_notes         |           |
-      |   schema: {}                      |           |
-      |   meta: {}                        |           |
-      |   fields:                         |           |
-      |     - field: label                |           |
-      |       type: string                |           |
-      |       meta: {}                    |           |
-      | method: POST                      | code: 200 |+
-      | path: /items/clear_notes          |           |
-      | payload:                          |           |
-      |   label: before the change        |           |
-      | method: POST                      | code: 200 |+
-      | path: /policies                   |           |
-      | payload:                          |           |
-      |   id: <reader-policy>             |           |
-      |   name: reader-<run>              |           |
-      |   app_access: false               |           |
-      |   admin_access: false             |           |
-      | method: POST                      | code: 200 |+
-      | path: /permissions                |           |
-      | payload:                          |           |
-      |   policy: <reader-policy>         |           |
-      |   collection: clear_notes         |           |
-      |   action: read                    |           |
-      |   fields: ['*']                   |           |
-      | remember: grant                   |           |
-      | method: POST                      | code: 200 |+
-      | path: /roles                      |           |
-      | payload:                          |           |
-      |   id: <reader-role>               |           |
-      |   name: reader-<run>              |           |
-      |   policies:                       |           |
-      |     - policy: <reader-policy>     |           |
-      | method: POST                      | code: 200 |+
-      | path: /users                      |           |
-      | payload:                          |           |
-      |   email: reader-<run>@example.com |           |
-      |   role: <reader-role>             |           |
-      |   token: reader-<run>             |           |
+      | request                                 | response  |
+      | method: POST                            | code: 200 |+
+      | path: /collections                      |           |
+      | payload:                                |           |
+      |   collection: clear_notes               |           |
+      |   schema: {}                            |           |
+      |   meta: {}                              |           |
+      |   fields:                               |           |
+      |     - field: label                      |           |
+      |       type: string                      |           |
+      |       meta: {}                          |           |
+      | method: POST                            | code: 200 |+
+      | path: /items/clear_notes                |           |
+      | payload:                                |           |
+      |   label: before the change              |           |
+      | method: POST                            | code: 200 |+
+      | path: /policies                         |           |
+      | payload:                                |           |
+      |   id: <reader-policy>                   |           |
+      |   name: reader-<run>                    |           |
+      |   app_access: false                     |           |
+      |   admin_access: false                   |           |
+      | method: POST                            | code: 200 |+
+      | path: /permissions                      |           |
+      | payload:                                |           |
+      |   policy: <reader-policy>               |           |
+      |   collection: clear_notes               |           |
+      |   action: read                          |           |
+      |   fields: ['*']                         |           |
+      | remember: grant                         |           |
+      | method: POST                            | code: 200 |+
+      | path: /roles                            |           |
+      | payload:                                |           |
+      |   id: <reader-role>                     |           |
+      |   name: reader-<run>                    |           |
+      |   policies:                             |           |
+      |     - policy: <reader-policy>           |           |
+      | method: POST                            | code: 200 |+
+      | path: /users                            |           |
+      | payload:                                |           |
+      |   password: user-password               |           |
+      |   emails:                               |           |
+      |     - address: reader-<run>@example.com |           |
+      |   role: <reader-role>                   |           |
+      |   token: reader-<run>                   |           |
     Then these requests get these responses:
       | request                    | response                                    |
       | as: reader-<run>           | code: 200                                   |+

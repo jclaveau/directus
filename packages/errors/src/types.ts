@@ -7,7 +7,9 @@ import type { HitRateLimitErrorExtensions } from './errors/hit-rate-limit.js';
 import type { IllegalAssetTransformationErrorExtensions } from './errors/illegal-asset-transformation.js';
 import type { InvalidForeignKeyErrorExtensions } from './errors/invalid-foreign-key.js';
 import type { InvalidPayloadErrorExtensions } from './errors/invalid-payload.js';
-import type { InvalidProviderConfigErrorExtensions } from './errors/invalid-provider-config.js';
+import type {
+	InvalidAuthProviderConfigErrorExtensions,
+} from './errors/invalid-auth-provider-config.js';
 import type { InvalidQueryErrorExtensions } from './errors/invalid-query.js';
 import type { ItemNotFoundErrorExtensions } from './errors/item-not-found.js';
 import type { MethodNotAllowedErrorExtensions } from './errors/method-not-allowed.js';
@@ -27,7 +29,7 @@ type Map = {
 	[ErrorCode.IllegalAssetTransformation]: IllegalAssetTransformationErrorExtensions;
 	[ErrorCode.InvalidForeignKey]: InvalidForeignKeyErrorExtensions;
 	[ErrorCode.InvalidPayload]: InvalidPayloadErrorExtensions;
-	[ErrorCode.InvalidProviderConfig]: InvalidProviderConfigErrorExtensions;
+	[ErrorCode.InvalidAuthProviderConfig]: InvalidAuthProviderConfigErrorExtensions;
 	[ErrorCode.InvalidQuery]: InvalidQueryErrorExtensions;
 	[ErrorCode.ItemNotFound]: ItemNotFoundErrorExtensions;
 	[ErrorCode.MethodNotAllowed]: MethodNotAllowedErrorExtensions;

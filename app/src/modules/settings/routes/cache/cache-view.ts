@@ -8,7 +8,7 @@ export interface CacheEntry {
 	path: string;
 	method: string;
 	collection: string | null;
-	user: { id: string; email: string | null } | null;
+	user: { id: string; email: string | null; name: string } | null;
 	query: string;
 	url: string;
 	createdAt: number;
@@ -240,10 +240,12 @@ export function formatLastHit(
 }
 
 export function formatUser(
-	user: { email: string | null } | null,
+	user: { name: string } | null,
 	publicLabel: string,
 ): string {
-	return user?.email ?? publicLabel;
+	return user === null
+		? publicLabel
+		: user.name;
 }
 
 export function shortKey(key: string): string {
@@ -290,6 +292,8 @@ export function filterEntries(
 			entry.path,
 			entry.query,
 			entry.user?.email,
+			// The shown label, an SSO-only user having no email
+			entry.user?.name,
 			entry.key,
 			entry.redisKey,
 			entry.method,
@@ -353,7 +357,7 @@ export function sortEntries(entries: CacheEntry[], sort: EntrySort): CacheEntry[
 		EntrySortField,
 		(entry: CacheEntry) => string | number | null
 	> = {
-		user: (entry) => entry.user?.email ?? null,
+		user: (entry) => entry.user?.name ?? null,
 		hits: (entry) => entry.hits,
 		ratio: (entry) => {
 			const total = entry.hits + entry.fills;

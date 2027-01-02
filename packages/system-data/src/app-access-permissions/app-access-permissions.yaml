@@ -104,6 +104,33 @@
     user_created:
       _eq: $CURRENT_USER
 
+- collection: directus_user_emails
+  action: read
+  permissions:
+    user:
+      _eq: $CURRENT_USER
+  fields:
+    - id
+    - user
+    - address
+    - contact
+    - date_created
+    - identities
+
+- collection: directus_user_identities
+  action: read
+  permissions:
+    user:
+      _eq: $CURRENT_USER
+  fields:
+    - id
+    - user
+    - kind
+    - value
+    - email
+    - date_created
+    - scope
+
 - collection: directus_users
   action: read
   permissions:
@@ -114,7 +141,10 @@
     - first_name
     - last_name
     - last_page
-    - email
+    - emails
+    - identities
+    - contact_email
+    - primary_identifier
     - password
     - location
     - title
