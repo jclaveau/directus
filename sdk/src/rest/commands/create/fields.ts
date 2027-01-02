@@ -1,5 +1,9 @@
-import type { DirectusField } from '../../../schema/field.js';
-import type { ApplyQueryFields, NestedPartial, Query } from '../../../types/index.js';
+import type {
+	DirectusField,
+	ApplyQueryFields,
+	NestedPartial,
+	Query,
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 export type CreateFieldOutput<

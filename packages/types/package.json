@@ -16,6 +16,7 @@
 	"sideEffects": false,
 	"exports": {
 		".": "./dist/index.js",
+		"./sdk": "./dist/sdk/index.js",
 		"./package.json": "./package.json"
 	},
 	"main": "dist/index.js",

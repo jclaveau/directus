@@ -1,4 +1,4 @@
-import type { MergeCoreCollection } from '../index.js';
+import type { MergeCoreCollection } from '../types/index.js';
 import type { DirectusFolder } from './folder.js';
 import type { DirectusUser } from './user.js';
 

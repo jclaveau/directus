@@ -1,4 +1,4 @@
-import type { DirectusPermission } from '../../../schema/permission.js';
+import type { DirectusPermission } from '@directus/types/sdk';
 import { throwIfEmpty } from '../../utils/index.js';
 import type { RestCommand } from '../../types.js';
 

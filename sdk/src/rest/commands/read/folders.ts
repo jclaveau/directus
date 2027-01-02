@@ -1,5 +1,4 @@
-import type { DirectusFolder } from '../../../schema/folder.js';
-import type { ApplyQueryFields, Query } from '../../../types/index.js';
+import type { DirectusFolder, ApplyQueryFields, Query } from '@directus/types/sdk';
 import { throwIfEmpty } from '../../utils/index.js';
 import type { RestCommand } from '../../types.js';
 

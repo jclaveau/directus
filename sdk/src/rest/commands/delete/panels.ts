@@ -1,4 +1,4 @@
-import type { DirectusPanel } from '../../../schema/panel.js';
+import type { DirectusPanel } from '@directus/types/sdk';
 import { throwIfEmpty } from '../../utils/index.js';
 import type { RestCommand } from '../../types.js';
 

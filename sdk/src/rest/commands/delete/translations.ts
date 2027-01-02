@@ -1,4 +1,4 @@
-import type { DirectusTranslation } from '../../../schema/translation.js';
+import type { DirectusTranslation } from '@directus/types/sdk';
 import { throwIfEmpty } from '../../utils/index.js';
 import type { RestCommand } from '../../types.js';
 

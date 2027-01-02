@@ -24,6 +24,7 @@ import type {
 	Query,
 	QueryOptions,
 	QuerySyntaxVersion,
+	Syntax2Query,
 	SchemaOverview,
 	Type,
 	UpdateEntries,
@@ -99,7 +100,6 @@ import {
 	parseQueryDynamicVariables,
 	refuseQuerySyntaxVersion,
 	syntax1QueryOf,
-	type Syntax2Query,
 } from './query-syntax-version.js';
 
 const env = useEnv();

@@ -1,4 +1,4 @@
-import type { MergeCoreCollection } from '../index.js';
+import type { MergeCoreCollection } from '../types/index.js';
 
 export type DirectusFolder<Schema = any> = MergeCoreCollection<
 	Schema,

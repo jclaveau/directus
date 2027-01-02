@@ -1,5 +1,5 @@
 import { getAuthEndpoint } from '../rest/utils/get-auth-endpoint.js';
-import type { DirectusClient } from '../types/client.js';
+import type { DirectusClient } from '@directus/types/sdk';
 import { getRequestUrl } from '../utils/get-request-url.js';
 import { request } from '../utils/request.js';
 import type {

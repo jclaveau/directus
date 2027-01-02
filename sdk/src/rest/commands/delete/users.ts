@@ -1,6 +1,6 @@
 import type { RestCommand } from '../../types.js';
 import { throwIfEmpty } from '../../utils/index.js';
-import type { DirectusUser } from '../../../schema/user.js';
+import type { DirectusUser } from '@directus/types/sdk';
 
 /**
  * Delete multiple existing users.

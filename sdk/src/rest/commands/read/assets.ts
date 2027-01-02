@@ -1,5 +1,4 @@
-import type { DirectusFile } from '../../../schema/file.js';
-import type { AssetsQuery } from '../../../types/index.js';
+import type { DirectusFile, AssetsQuery } from '@directus/types/sdk';
 import { throwIfEmpty } from '../../utils/index.js';
 import type { RestCommand } from '../../types.js';
 

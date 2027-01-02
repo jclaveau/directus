@@ -1,10 +1,10 @@
-import type { DirectusShare } from '../../../schema/share.js';
 import type {
+	DirectusShare,
 	ApplyQueryFields,
 	NestedPartial,
 	Query,
 	QueryMutation,
-} from '../../../types/index.js';
+} from '@directus/types/sdk';
 import { throwIfEmpty } from '../../utils/index.js';
 import type { RestCommand } from '../../types.js';
 

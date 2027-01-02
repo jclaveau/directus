@@ -36,7 +36,7 @@ import type {
 	PayloadServiceProcessO2MResult,
 	PayloadServiceProcessRowsResult,
 } from './payload.js';
-import type { Aggregate, Query } from './query.js';
+import type { Aggregate, Query, Syntax2Query } from './query.js';
 import type { FieldOverview } from './schema.js';
 import type { Range, Stat } from './storage.js';
 import type { OperationRaw } from './flows.js';
@@ -479,7 +479,7 @@ export interface AbstractService<T extends Item = Item> {
 	nested: string[];
 	/** The syntax a read takes its query in when its options name none. */
 	querySyntaxVersion: QuerySyntaxVersion;
-	getKeysByQuery(query: Query): Promise<PrimaryKey[]>;
+	getKeysByQuery(query: Query | Syntax2Query): Promise<PrimaryKey[]>;
 	/**
 	 * Create a single new item.
 	 */
@@ -493,26 +493,37 @@ export interface AbstractService<T extends Item = Item> {
 	/**
 	 * Get items by query.
 	 */
-	readByQuery(query: Query, opts?: QueryOptions): Promise<WithMeta<T[]>>;
+	readByQuery(
+		query: Query | Syntax2Query,
+		opts?: QueryOptions,
+	): Promise<WithMeta<T[]>>;
 	/**
 	 * Get single item by primary key.
 	 *
 	 * Uses `this.readByQuery` under the hood.
 	 */
-	readOne(key: PrimaryKey, query?: Query, opts?: QueryOptions): Promise<WithMeta<T>>;
+	readOne(
+		key: PrimaryKey,
+		query?: Query | Syntax2Query,
+		opts?: QueryOptions,
+	): Promise<WithMeta<T>>;
 	/**
 	 * Get multiple items by primary keys.
 	 *
 	 * Uses `this.readByQuery` under the hood.
 	 */
-	readMany(keys: PrimaryKey[], query?: Query, opts?: QueryOptions): Promise<WithMeta<T[]>>;
+	readMany(
+		keys: PrimaryKey[],
+		query?: Query | Syntax2Query,
+		opts?: QueryOptions,
+	): Promise<WithMeta<T[]>>;
 	/**
 	 * Update multiple items by query.
 	 *
 	 * Uses `this.updateMany` under the hood.
 	 */
 	updateByQuery(
-		query: Query,
+		query: Query | Syntax2Query,
 		data: Partial<T>,
 		opts?: MutationByQueryOptions,
 	): Promise<PrimaryKey[]>;
@@ -549,7 +560,10 @@ export interface AbstractService<T extends Item = Item> {
 	 *
 	 * Uses `this.deleteMany` under the hood.
 	 */
-	deleteByQuery(query: Query, opts?: MutationByQueryOptions): Promise<PrimaryKey[]>;
+	deleteByQuery(
+		query: Query | Syntax2Query,
+		opts?: MutationByQueryOptions,
+	): Promise<PrimaryKey[]>;
 	/**
 	 * Delete a single item by primary key.
 	 *
@@ -563,7 +577,10 @@ export interface AbstractService<T extends Item = Item> {
 	/**
 	 * Read/treat collection as singleton.
 	 */
-	readSingleton(query: Query, opts?: QueryOptions): Promise<Partial<T>>;
+	readSingleton(
+		query: Query | Syntax2Query,
+		opts?: QueryOptions,
+	): Promise<Partial<T>>;
 	/**
 	 * Upsert/treat collection as singleton.
 	 *

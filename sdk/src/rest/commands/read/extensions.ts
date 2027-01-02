@@ -1,4 +1,4 @@
-import type { DirectusExtension } from '../../../schema/extension.js';
+import type { DirectusExtension } from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 /**

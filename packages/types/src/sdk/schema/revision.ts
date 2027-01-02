@@ -1,4 +1,4 @@
-import type { MergeCoreCollection } from '../index.js';
+import type { MergeCoreCollection } from '../types/index.js';
 import type { DirectusActivity } from './activity.js';
 import type { DirectusVersion } from './version.js';
 

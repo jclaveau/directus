@@ -1,4 +1,10 @@
-import type { ApplyQueryFields, CollectionType, Query, QueryItem, SingletonCollections } from '../../../types/index.js';
+import type {
+	ApplyQueryFields,
+	CollectionType,
+	Query,
+	QueryItem,
+	SingletonCollections,
+} from '@directus/types/sdk';
 import { throwIfCoreCollection, throwIfEmpty } from '../../utils/index.js';
 import type { RestCommand } from '../../types.js';
 

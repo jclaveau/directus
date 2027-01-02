@@ -1,4 +1,4 @@
-import type { DirectusVersion } from '../../../schema/version.js';
+import type { DirectusVersion } from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 import { throwIfEmpty } from '../../utils/index.js';
 

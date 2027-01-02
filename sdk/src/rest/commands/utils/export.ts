@@ -1,5 +1,4 @@
-import type { Query } from '../../../index.js';
-import type { DirectusFile } from '../../../schema/file.js';
+import type { Query, DirectusFile } from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 export type FileFormat = 'csv' | 'json' | 'xml' | 'yaml';

@@ -1,10 +1,10 @@
-import type { DirectusRole } from '../../../schema/role.js';
 import type {
+	DirectusRole,
 	ApplyQueryFields,
 	NestedPartial,
 	Query,
 	QueryMutation,
-} from '../../../types/index.js';
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 export type CreateRoleOutput<

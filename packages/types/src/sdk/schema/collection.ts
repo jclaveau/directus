@@ -1,4 +1,5 @@
-import type { DirectusField, MergeCoreCollection, NestedPartial } from '../index.js';
+import type { MergeCoreCollection, NestedPartial } from '../types/index.js';
+import type { DirectusField } from './field.js';
 
 export type DirectusCollection<Schema = any> = {
 	collection: string; // TODO keyof complete schema

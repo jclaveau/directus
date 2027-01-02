@@ -1,5 +1,9 @@
-import type { DirectusPermission } from '../../../schema/permission.js';
-import type { AllCollections, ApplyQueryFields, Query } from '../../../types/index.js';
+import type {
+	DirectusPermission,
+	AllCollections,
+	ApplyQueryFields,
+	Query,
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 import { throwIfEmpty } from '../../utils/index.js';
 

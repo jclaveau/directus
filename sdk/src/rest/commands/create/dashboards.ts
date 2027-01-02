@@ -1,9 +1,9 @@
-import type { DirectusDashboard } from '../../../schema/dashboard.js';
 import type {
+	DirectusDashboard,
 	ApplyQueryFields,
 	Query,
 	QueryMutation,
-} from '../../../types/index.js';
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 export type CreateDashboardOutput<

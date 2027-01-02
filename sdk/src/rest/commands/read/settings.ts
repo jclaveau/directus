@@ -1,5 +1,4 @@
-import type { DirectusSettings } from '../../../schema/settings.js';
-import type { ApplyQueryFields, Query } from '../../../types/index.js';
+import type { DirectusSettings, ApplyQueryFields, Query } from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 export type ReadSettingOutput<

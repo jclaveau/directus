@@ -1,9 +1,9 @@
-import type { DirectusShare } from '../../../schema/share.js';
 import type {
+	DirectusShare,
 	ApplyQueryFields,
 	Query,
 	QueryMutation,
-} from '../../../types/index.js';
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 export type CreateShareOutput<

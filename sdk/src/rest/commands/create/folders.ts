@@ -1,9 +1,9 @@
-import type { DirectusFolder } from '../../../schema/folder.js';
 import type {
+	DirectusFolder,
 	ApplyQueryFields,
 	Query,
 	QueryMutation,
-} from '../../../types/index.js';
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 export type CreateFolderOutput<

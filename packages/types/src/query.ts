@@ -1,4 +1,5 @@
 import type { Filter } from './filter.js';
+import type { AggregateRecord, Query as SdkQuery } from './sdk/index.js';
 
 export type Query = {
 	fields?: string[] | null;
@@ -51,4 +52,13 @@ export type Aggregate = {
 	min?: string[];
 	max?: string[];
 	countAll?: string[];
+};
+
+/**
+ * A query of the `@directus/sdk` syntax, read under `querySyntaxVersion: 2`:
+ * the sdk's query, with the aggregate of its `aggregate` command and a groupBy.
+ */
+export type Syntax2Query = SdkQuery<any, any> & {
+	aggregate?: AggregateRecord;
+	groupBy?: string[];
 };

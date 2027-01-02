@@ -1,5 +1,8 @@
-import type { DirectusOperation } from '../../../schema/operation.js';
-import type { ApplyQueryFields, Query } from '../../../types/index.js';
+import type {
+	DirectusOperation,
+	ApplyQueryFields,
+	Query,
+} from '@directus/types/sdk';
 import { throwIfEmpty } from '../../utils/index.js';
 import type { RestCommand } from '../../types.js';
 

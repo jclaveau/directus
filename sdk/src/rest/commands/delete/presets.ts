@@ -1,4 +1,4 @@
-import type { DirectusPreset } from '../../../schema/preset.js';
+import type { DirectusPreset } from '@directus/types/sdk';
 import { throwIfEmpty } from '../../utils/index.js';
 import type { RestCommand } from '../../types.js';
 

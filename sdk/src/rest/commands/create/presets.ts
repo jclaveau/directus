@@ -1,9 +1,9 @@
-import type { DirectusPreset } from '../../../schema/preset.js';
 import type {
+	DirectusPreset,
 	ApplyQueryFields,
 	Query,
 	QueryMutation,
-} from '../../../types/index.js';
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 export type CreatePresetOutput<

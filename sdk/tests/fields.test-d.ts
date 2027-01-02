@@ -1,5 +1,5 @@
 import { assertType, describe, test } from 'vitest';
-import type { QueryFields } from '../src/types/fields.js';
+import type { QueryFields } from '@directus/types/sdk';
 import type { CollectionA, CollectionC, TestSchema } from './schema.js';
 
 describe('Test QueryFields', () => {

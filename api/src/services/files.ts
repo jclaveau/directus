@@ -15,6 +15,7 @@ import type {
 	PrimaryKey,
 	Query,
 	QueryOptions,
+	Syntax2Query,
 	UpdateGroup,
 } from '@directus/types';
 import type { Driver } from '@directus/storage';
@@ -39,7 +40,6 @@ import { isParsedFilter, markParsedFilter } from '../utils/parse-filter.js';
 import { unnormalisedDiskNameReason } from './files/lib/disk-name.js';
 import { extractMetadata } from './files/lib/extract-metadata.js';
 import { ItemsService, type DeferredPurgeOptions } from './items.js';
-import type { Syntax2Query } from './query-syntax-version.js';
 
 const env = useEnv();
 const logger = useLogger();

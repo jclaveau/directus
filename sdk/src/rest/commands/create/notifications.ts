@@ -1,9 +1,9 @@
-import type { DirectusNotification } from '../../../schema/notification.js';
 import type {
+	DirectusNotification,
 	ApplyQueryFields,
 	Query,
 	QueryMutation,
-} from '../../../types/index.js';
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 export type CreateNotificationOutput<

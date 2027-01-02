@@ -1,5 +1,4 @@
-import type { DirectusPolicy } from '../../../schema/policy.js';
-import type { ApplyQueryFields, Query } from '../../../types/index.js';
+import type { DirectusPolicy, ApplyQueryFields, Query } from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 import { throwIfEmpty } from '../../utils/index.js';
 

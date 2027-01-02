@@ -1,4 +1,4 @@
-import type { DirectusClient } from '../types/client.js';
+import type { DirectusClient } from '@directus/types/sdk';
 import type { GraphqlClient, GraphqlConfig } from './types.js';
 import { request } from '../utils/request.js';
 import { getRequestUrl } from '../utils/get-request-url.js';

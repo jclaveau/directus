@@ -1,5 +1,9 @@
-import type { DirectusCollection } from '../../../schema/collection.js';
-import type { ApplyQueryFields, NestedPartial, Query } from '../../../types/index.js';
+import type {
+	DirectusCollection,
+	ApplyQueryFields,
+	NestedPartial,
+	Query,
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 
 export type CreateCollectionOutput<

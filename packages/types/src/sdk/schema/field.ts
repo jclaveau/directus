@@ -1,4 +1,4 @@
-import type { MergeCoreCollection } from '../index.js';
+import type { MergeCoreCollection } from '../types/index.js';
 
 export type DirectusField<Schema = any> = {
 	collection: string; // TODO keyof complete schema

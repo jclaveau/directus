@@ -5,7 +5,7 @@ import type {
 	QueryMutation,
 	QueryUpdate,
 	UnpackList,
-} from '../../../types/index.js';
+} from '@directus/types/sdk';
 import type { RestCommand } from '../../types.js';
 import { throwIfCoreCollection, throwIfEmpty } from '../../utils/index.js';
 

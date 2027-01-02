@@ -8,6 +8,7 @@ import type {
 	PrimaryKey,
 	Query,
 	QueryOptions,
+	Syntax2Query,
 	UpdateGroup,
 	WithMeta,
 } from '@directus/types';
@@ -24,7 +25,6 @@ import {
 	refuseUnsavablePreset,
 } from '../utils/parse-filter.js';
 import { ItemsService } from './items.js';
-import type { Syntax2Query } from './query-syntax-version.js';
 
 export class PermissionsService extends ItemsService {
 	constructor(options: AbstractServiceOptions) {

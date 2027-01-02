@@ -12,6 +12,7 @@ import { SchemaBuilder } from '@directus/schema-builder';
 import {
 	type AbstractServiceOptions,
 	type CreateEntry,
+	type ExtensionsServices,
 	type Item,
 	type MutationOptions,
 	type PrimaryKey,
@@ -12322,6 +12323,38 @@ describe('Services / Items / querySyntaxVersion', () => {
 
 		expectTypeOf<{ fields: [42] }>()
 			.not.toExtend<Parameters<ItemsService['readByQuery']>[0]>();
+	});
+
+	it('types an extension\'s ItemsService read as an @directus/sdk query', () => {
+		type SdkFieldsQuery = { fields: ['title', { author: ['name'] }] };
+		type ExtensionItemsService = InstanceType<ExtensionsServices['ItemsService']>;
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ExtensionItemsService['readByQuery']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ExtensionItemsService['readOne']>[1]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ExtensionItemsService['readMany']>[1]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ExtensionItemsService['readSingleton']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ExtensionItemsService['getKeysByQuery']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ExtensionItemsService['updateByQuery']>[0]>();
+
+		expectTypeOf<SdkFieldsQuery>()
+			.toExtend<Parameters<ExtensionItemsService['deleteByQuery']>[0]>();
+
+		expectTypeOf<Query>()
+			.toExtend<Parameters<ExtensionItemsService['readByQuery']>[0]>();
+
+		expectTypeOf<{ fields: [42] }>()
+			.not.toExtend<Parameters<ExtensionItemsService['readByQuery']>[0]>();
 	});
 
 	describe('a write reading no query refuses a querySyntaxVersion, named', () => {
