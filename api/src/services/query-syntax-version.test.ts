@@ -1,5 +1,5 @@
 import { oneLine } from '@directus/utils';
-import { InvalidQueryError } from '@directus/errors';
+import { ForbiddenError, InvalidQueryError } from '@directus/errors';
 import type { Query, SchemaOverview } from '@directus/types';
 import { type OperationDefinitionNode, parse } from 'graphql';
 import type { Knex } from 'knex';
@@ -263,6 +263,24 @@ describe('parseQueryDynamicVariables', () => {
 				accountability: nonAdminAccountability,
 			},
 		);
+	});
+
+	// The refusal of sanitizeQuery's filter, so syntax 1, syntax 2 and REST
+	// answer one query with one status.
+	test('refuses a $CURRENT_USER field the user cannot read with a 400', async () => {
+		vi.mocked(fetchPolicies).mockResolvedValue([]);
+		vi.mocked(fetchDynamicVariableData).mockRejectedValue(new ForbiddenError());
+
+		await expect(parseQueryDynamicVariables(
+			{ fields: ['id'], filter: { label: { _eq: '$CURRENT_USER.first_name' } } },
+			{
+				schema: { collections: {}, relations: [] } as unknown as SchemaOverview,
+				accountability: nonAdminAccountability,
+				knex: {} as Knex,
+			},
+		))
+			.rejects
+			.toStrictEqual(new InvalidQueryError({ reason: 'Invalid filter object' }));
 	});
 
 	test('resolves none of a syntax 2 query\'s data a second time', async () => {

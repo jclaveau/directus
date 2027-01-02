@@ -302,6 +302,56 @@ Feature: A service reads its query in the syntax its querySyntaxVersion names
       |           label:                         |                                  |
       |             _eq: $CURRENT_USER.email     |                                  |
 
+  Scenario: a $CURRENT_USER field the user cannot read is a 400 in every syntax
+    Given the rows of directus_policies:
+      | id       | name         | app_access | admin_access |
+      | <reader> | reader-<run> | false      | false        |
+    And the rows of directus_permissions:
+      | policy   | collection                 | action | fields   |
+      | <reader> | query_syntax_version_notes | read   | *        |
+      | <reader> | directus_users             | read   | id,email |
+    And the rows of directus_users:
+      | id     | email              | first_name | token   |
+      | <user> | reader-<run>@x.com | ada        | <token> |
+    And the rows of directus_access:
+      | id       | user   | policy   |
+      | <access> | <user> | <reader> |
+    Then these requests get these responses:
+      | request                                    | response                   |
+      | as: <token>                                | code: 400                  |+
+      | method: GET                                | body:                      |
+      | path: /items/query_syntax_version_notes    |   errors:                  |
+      | query:                                     |     - message: >-          |
+      |   fields: label                            |         Invalid query.     |
+      |   filter[label][_eq]: >-                   |         Invalid filter     |
+      |     $CURRENT_USER.first_name               |         object.            |
+      | as: <token>                                | code: 400                  |+
+      | method: POST                               | body:                      |
+      | path: /query-syntax-version-probe/run      |   message: >-              |
+      | payload:                                   |     Invalid query. Invalid |
+      |   service: ItemsService                    |     filter object.         |
+      |   collection: query_syntax_version_notes   |                            |
+      |   query_syntax_version: 1                  |                            |
+      |   calls:                                   |                            |
+      |     - - readByQuery                        |                            |
+      |       - fields: [label]                    |                            |
+      |         filter:                            |                            |
+      |           label:                           |                            |
+      |             _eq: $CURRENT_USER.first_name  |                            |
+      | as: <token>                                | code: 400                  |+
+      | method: POST                               | body:                      |
+      | path: /query-syntax-version-probe/run      |   message: >-              |
+      | payload:                                   |     Invalid query. Invalid |
+      |   service: ItemsService                    |     filter object.         |
+      |   collection: query_syntax_version_notes   |                            |
+      |   query_syntax_version: 2                  |                            |
+      |   calls:                                   |                            |
+      |     - - readByQuery                        |                            |
+      |       - fields: [label]                    |                            |
+      |         filter:                            |                            |
+      |           label:                           |                            |
+      |             _eq: $CURRENT_USER.first_name  |                            |
+
   Scenario: a syntax 1 deleteByQuery deletes the rows its $NOW filter reads
     Given the rows of query_syntax_version_notes:
       | id      | label | batch | due                      |
