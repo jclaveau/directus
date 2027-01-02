@@ -152,7 +152,7 @@ const schema = new SchemaBuilder()
 		c.field('to_user').uuid();
 		c.field('user_created').uuid();
 		c.field('ip').string();
-		c.field('date').timestamp();
+		c.field('date_created').timestamp();
 	})
 	.collection('directus_notifications', (c) => {
 		c.field('id').id();
@@ -478,7 +478,7 @@ describe('the action hooks of the account writes (305 A)', () => {
 			table.string('to_user');
 			table.string('user_created');
 			table.string('ip');
-			table.timestamp('date');
+			table.timestamp('date_created');
 		});
 
 		await database.schema.createTable('directus_notifications', (table) => {

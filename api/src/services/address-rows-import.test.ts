@@ -63,7 +63,7 @@ const schema = new SchemaBuilder()
 		c.field('to_user').uuid();
 		c.field('user_created').uuid();
 		c.field('ip').string();
-		c.field('date').timestamp();
+		c.field('date_created').timestamp();
 	})
 	.build();
 
@@ -127,7 +127,7 @@ describe('an import moves the contact flag to the row holding it (319 A)', () =>
 			table.string('to_user');
 			table.string('user_created');
 			table.string('ip');
-			table.timestamp('date');
+			table.timestamp('date_created');
 		});
 	});
 
