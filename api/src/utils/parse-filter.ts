@@ -39,25 +39,29 @@ const parsedFilterNodes = new WeakSet<object>();
 
 /** Marks the filter and each node in it as resolved, answers the filter. */
 export function markParsedFilter<MarkedFilter>(
-	filter: MarkedFilter,
+	filterNode: MarkedFilter,
 ): MarkedFilter {
-	if (filter === null || typeof filter !== 'object' || filter instanceof Date) {
-		return filter;
+	if (
+		filterNode === null
+		|| typeof filterNode !== 'object'
+		|| filterNode instanceof Date
+	) {
+		return filterNode;
 	}
 
-	parsedFilterNodes.add(filter);
+	parsedFilterNodes.add(filterNode);
 
-	for (const childNode of Object.values(filter)) {
+	for (const childNode of Object.values(filterNode)) {
 		markParsedFilter(childNode);
 	}
 
-	return filter;
+	return filterNode;
 }
 
-export function isParsedFilter(filter: unknown): boolean {
-	return typeof filter === 'object'
-		&& filter !== null
-		&& parsedFilterNodes.has(filter);
+export function isParsedFilter(filterNode: unknown): boolean {
+	return typeof filterNode === 'object'
+		&& filterNode !== null
+		&& parsedFilterNodes.has(filterNode);
 }
 
 /**
@@ -65,15 +69,15 @@ export function isParsedFilter(filter: unknown): boolean {
  * them, each node marked resolved: a second pass leaves it as it is.
  */
 export function parseServiceFilter(
-	filter: Filter,
+	serviceFilter: Filter,
 	accountability: Accountability | null,
-	context: Parameters<typeof parseFilterDynamicVariables>[2],
+	filterContext: Parameters<typeof parseFilterDynamicVariables>[2],
 ): Filter {
 	return markParsedFilter(refuseUnreadableDateAdjustment(() => {
 		return parseFilterDynamicVariables(
-			filter,
+			serviceFilter,
 			accountability,
-			context,
+			filterContext,
 			parsedFilterNodes,
 		);
 	}));

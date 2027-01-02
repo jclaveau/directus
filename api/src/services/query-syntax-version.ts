@@ -180,13 +180,13 @@ export async function parseQueryDynamicVariables(
 }
 
 function deepFiltersOf(
-	deep: DeepQuery | NestedDeepQuery | null | undefined,
+	deepQuery: DeepQuery | NestedDeepQuery | null | undefined,
 ): Filter[] {
-	if (!deep) {
+	if (!deepQuery) {
 		return [];
 	}
 
-	return Object.entries(deep).flatMap(([deepKey, deepValue]) => {
+	return Object.entries(deepQuery).flatMap(([deepKey, deepValue]) => {
 		if (deepKey === '_filter') {
 			return [deepValue as Filter];
 		}
@@ -200,10 +200,10 @@ function deepFiltersOf(
 }
 
 function parseDeepFilters<Deep extends DeepQuery | NestedDeepQuery>(
-	deep: Deep,
+	deepQuery: Deep,
 	parseQueryFilter: (queryFilter: Filter) => Filter,
 ): Deep {
-	return Object.fromEntries(Object.entries(deep).map(([deepKey, deepValue]) => {
+	return Object.fromEntries(Object.entries(deepQuery).map(([deepKey, deepValue]) => {
 		if (deepKey === '_filter' && isDeepLevel(deepValue)) {
 			return [deepKey, parseQueryFilter(deepValue as Filter)];
 		}

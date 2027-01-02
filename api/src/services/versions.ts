@@ -83,7 +83,7 @@ export class VersionsService extends ItemsService {
 			schema: this.schema,
 		});
 
-		// A stored key is data: a key `$NOW` is compared as the text.
+		// A version key is data: a key `$NOW` is compared as the text.
 		const existingVersions = await sudoService.readByQuery({
 			aggregate: { count: ['*'] },
 			filter: markParsedFilter({
@@ -132,7 +132,7 @@ export class VersionsService extends ItemsService {
 			filter['item'] = { _eq: item };
 		}
 
-		// A stored key is data: a key `$NOW` is compared as the text.
+		// A version key is data: a key `$NOW` is compared as the text.
 		const versions = await this.readByQuery(
 			{ filter: markParsedFilter(filter) },
 			{ querySyntaxVersion: 1 },
@@ -237,7 +237,7 @@ export class VersionsService extends ItemsService {
 
 				keyCombos.add(keyCombo);
 
-				// A stored key is data: a key `$NOW` is compared as the text.
+				// A version key is data: a key `$NOW` is compared as the text.
 				const existingVersions = await super.readByQuery({
 					aggregate: { count: ['*'] },
 					filter: markParsedFilter({

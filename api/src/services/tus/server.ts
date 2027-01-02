@@ -59,7 +59,8 @@ export async function createTusServer(context: Context): Promise<[Server, () => 
 
 			const file = (
 				await service.readByQuery({
-					// A tus id is data: an id `$NOW` is compared as the text.
+					// A tus id is data: an id `$CURRENT_USER` is compared as the text, never
+					// read as a null that finds a file uploaded without tus.
 					filter: markParsedFilter({ tus_id: { _eq: upload.id } }),
 					limit: 1,
 				})

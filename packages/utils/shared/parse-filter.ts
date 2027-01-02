@@ -146,28 +146,28 @@ function parseFilterEntry(
 
 const listOperators = ['_in', '_nin', '_between', '_nbetween'];
 
-function isValueOperator(key: string): boolean {
-	return key.startsWith('_')
-		&& !logicalFilterOperators.includes(key)
-		&& !bypassOperators.includes(key);
+function isValueOperator(filterKey: string): boolean {
+	return filterKey.startsWith('_')
+		&& !logicalFilterOperators.includes(filterKey)
+		&& !bypassOperators.includes(filterKey);
 }
 
 function parseOperatorValue(
-	operator: string,
-	value: any,
+	filterOperator: string,
+	operatorValue: any,
 	accountability: BasicAccountability | null,
 	context: ParseFilterContext,
 ) {
-	if (!listOperators.includes(operator)) {
-		return parseDynamicVariable(value, accountability, context);
+	if (!listOperators.includes(filterOperator)) {
+		return parseDynamicVariable(operatorValue, accountability, context);
 	}
 
 	// When array indices are above 20 (default value), the query parser (qs)
 	// parses them as a key-value pair object instead of an array, so we will
 	// need to convert them back to an array
-	const listValue = isObject(value)
-		? Object.values(value)
-		: value;
+	const listValue = isObject(operatorValue)
+		? Object.values(operatorValue)
+		: operatorValue;
 
 	return toArray(listValue).flatMap((listItem) => {
 		return parseDynamicVariable(listItem, accountability, context);
@@ -193,8 +193,8 @@ export function parseFilterDynamicVariables(
 	) as Filter;
 }
 
-function isFilterNode(value: unknown): value is object {
-	return isObjectLike(value) && !(value instanceof Date);
+function isFilterNode(filterValue: unknown): filterValue is object {
+	return isObjectLike(filterValue) && !(filterValue instanceof Date);
 }
 
 function parseFilterNodeVariables(
@@ -218,18 +218,32 @@ function parseFilterNodeVariables(
 		});
 	}
 
-	return Object.fromEntries(Object.entries(filterNode).map(([key, value]) => {
-		if (isValueOperator(key)) {
-			return [key, parseOperatorValue(key, value, accountability, context)];
+	return Object.fromEntries(Object.entries(filterNode).map(([
+		filterKey,
+		filterValue,
+	]) => {
+		if (isValueOperator(filterKey)) {
+			return [
+				filterKey,
+				parseOperatorValue(filterKey, filterValue, accountability, context),
+			];
 		}
 
-		if (!isFilterNode(value)) {
-			return [key, parseDynamicVariable(value, accountability, context)];
+		if (!isFilterNode(filterValue)) {
+			return [
+				filterKey,
+				parseDynamicVariable(filterValue, accountability, context),
+			];
 		}
 
 		return [
-			key,
-			parseFilterNodeVariables(value, accountability, context, parsedFilterNodes),
+			filterKey,
+			parseFilterNodeVariables(
+				filterValue,
+				accountability,
+				context,
+				parsedFilterNodes,
+			),
 		];
 	}));
 }

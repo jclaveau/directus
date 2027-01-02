@@ -114,8 +114,8 @@ export class RelationsService {
 			limit: -1,
 		};
 
-		// A name is data: a collection `$NOW` is compared as the text.
 		if (collection) {
+			// A name is data: a collection `$NOW` is compared as the text.
 			metaReadQuery.filter = markParsedFilter({
 				many_collection: {
 					_eq: collection,

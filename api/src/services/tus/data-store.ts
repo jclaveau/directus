@@ -346,7 +346,7 @@ export class TusDataStore extends DataStore {
 		});
 
 		// A tus id is data: an id `$CURRENT_USER` is compared as the text, never
-		// read as a null that finds every file uploaded without tus.
+		// read as a null that finds a file of this storage uploaded without tus.
 		const results = await sudoFilesItemsService.readByQuery({
 			filter: markParsedFilter({
 				tus_id: { _eq: tus_id },

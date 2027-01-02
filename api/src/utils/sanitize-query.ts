@@ -314,9 +314,9 @@ async function sanitizeDeep(deep: Record<string, any>, schema: SchemaOverview, a
 
 		if (Object.keys(parsedLevel).length > 0) {
 			// merge copies each _filter: marked again, a read resolves it once only
-			const mergedLevel = merge({}, get(result, path, {}), parsedLevel);
+			const mergedDeepLevel = merge({}, get(result, path, {}), parsedLevel);
 
-			set(result, path, markParsedFilter(mergedLevel));
+			set(result, path, markParsedFilter(mergedDeepLevel));
 		}
 	}
 }
