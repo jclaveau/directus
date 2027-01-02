@@ -266,9 +266,11 @@ describe('Services / Versions', () => {
 				key: '$NOW',
 				collection: 'articles',
 				item: '1',
-			})).rejects.toThrowError(oneLine`
-				Version "$NOW" already exists for item "1" in collection "articles"
-			`);
+			})).rejects.toStrictEqual(new UnprocessableContentError({
+				reason: oneLine`
+					Version "$NOW" already exists for item "1" in collection "articles"
+				`,
+			}));
 
 			expect(readByQuery).toHaveBeenCalledWith({
 				aggregate: { count: ['*'] },
@@ -702,9 +704,11 @@ describe('Services / Versions', () => {
 
 			await expect(new VersionsService({ knex: db, schema })
 				.updateBatch([{ id: 1, key: '$NOW' }]))
-				.rejects.toThrowError(oneLine`
-					Version "$NOW" already exists for item "1" in collection "articles"
-				`);
+				.rejects.toStrictEqual(new UnprocessableContentError({
+					reason: oneLine`
+						Version "$NOW" already exists for item "1" in collection "articles"
+					`,
+				}));
 
 			expect(readByQuery).toHaveBeenCalledWith({
 				aggregate: { count: ['*'] },

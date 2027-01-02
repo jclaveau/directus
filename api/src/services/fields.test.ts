@@ -42,6 +42,7 @@ beforeAll(() => {
 
 afterEach(() => {
 	tracker.reset();
+	vi.restoreAllMocks();
 	vi.clearAllMocks();
 });
 

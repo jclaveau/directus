@@ -1,4 +1,5 @@
 import { useEnv } from '@directus/env';
+import { InvalidQueryError } from '@directus/errors';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { fetchDynamicVariableData } from '../permissions/utils/fetch-dynamic-variable-data.js';
 import { sanitizeQuery } from './sanitize-query.js';
@@ -435,7 +436,9 @@ describe('deep', () => {
 		await expect(sanitizeQuery(
 			{ deep: { users: { _filter: { email: null } } } },
 			null as any,
-		)).rejects.toThrowError('Invalid query. Invalid filter object.');
+		)).rejects.toStrictEqual(new InvalidQueryError({
+			reason: 'Invalid filter object',
+		}));
 	});
 });
 
